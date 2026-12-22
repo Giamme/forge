@@ -17,6 +17,7 @@ export const many = (n, one, more = `${one}s`) => `${count(n)} ${n === 1 ? one :
 export const opens = (width, height) => width >= 284 && height >= 172
 const FADE = 170 // ms, in which one opens or closes
 const BAND = 26 // how far a layer reaches over and under its parts
+const LEAST = 9 // the smallest letters of a name
 
 export class Painter {
   constructor(canvas) {
@@ -158,8 +159,8 @@ export class Painter {
       const alpha = way === null ? 0.16 : news ? 1 : way ? 0.9 : 0.3
       return { colour, alpha, dash: road.was === 'gone' ? [5, 4] : dash, wide: news ? 1.5 : 1, over: !!news || !!way }
     }
-    if (way) return { colour: colours[way], alpha: 1, dash, wide: 1.35, over: true }
     if (look.bad?.has(road.id)) return { colour: colours.red, alpha: way === null ? 0.3 : 1, dash, wide: 1.4, over: true }
+    if (way) return { colour: colours[way], alpha: 1, dash, wide: 1.35, over: true }
     // One that leads back up is part of a circle, or against the order of things. Layers have an order of their own.
     const back = line?.up && !soft && !dash.length && !this.scene.layers
     return { colour: back ? mix(colours.amber, colours.road, 0.75) : colours.road, alpha: way === null ? 0.14 : soft ? 0.5 : 0.85, dash, wide: soft ? 0.7 : 1, over: false }
@@ -325,6 +326,16 @@ export class Painter {
     }
   }
 
+  // write puts a name into the room there is: a little smaller where it does not fit, then its shorter form, and cut
+  // where that is not enough.
+  write(words, x, y, room, size, { weight, short = words }) {
+    const { ctx, colours } = this
+    ctx.font = font(colours, size, { weight })
+    const wide = widthOf(ctx, words)
+    if (wide > room && size > LEAST) ctx.font = font(colours, Math.max(LEAST, Math.floor((size * room * 2) / wide) / 2), { weight })
+    ctx.fillText(cut(ctx, widthOf(ctx, words) > room ? short : words, room), x, y)
+  }
+
   folderName(id, part, at, open) {
     const { ctx, colours, atlas } = this
     if (at.width < 40 || at.height < 20) return
@@ -339,11 +350,10 @@ export class Painter {
       const size = Math.min(14, Math.max(10, at.width * 0.088))
       const pic = at.width > 100 ? size + 3 : 0
       if (pic) glyph(ctx, iconOf(atlas, id), at.x + pad, at.y + pad, pic, colours.muted)
-      ctx.font = font(colours, size, { weight: 600 })
       ctx.fillStyle = colours.strong
       const left = at.x + pad + (pic ? pic + 7 : 0)
       const line = at.y + pad + size * 0.98 + (pic ? 0.5 : 0)
-      ctx.fillText(cut(ctx, title, at.x + at.width - pad - left), left, line)
+      this.write(title, left, line, at.x + at.width - pad - left, size, { weight: 600 })
       let y = line + 19
       const foot = at.height > 74 && at.width > 120
       if (text && at.width > 164 && at.height > 104) {
@@ -404,19 +414,25 @@ export class Painter {
     const middle = tall ? at.y + pad + size : at.y + at.height / 2 + 0.5
     ctx.font = font(colours, size, { weight: 500 })
     ctx.fillStyle = was === 'gone' ? colours.delInk : was === 'new' ? colours.addInk : colours.ink
-    const facts = at.width > 118 ? count(part.lines) : ''
+    // Its lines, or in a comparison how many came and went.
+    const facts = at.width <= 118 ? [] : was ? [part.less && [`−${count(part.less)}`, colours.delInk], part.more && [`+${count(part.more)}`, colours.addInk]].filter(Boolean) : [[count(part.lines), colours.muted]]
     ctx.textAlign = 'left'
     let room = at.width - pad * 2
-    if (facts) {
+    if (facts.length) {
       ctx.save()
       ctx.font = font(colours, Math.min(11, size))
-      ctx.fillStyle = colours.muted
       ctx.textAlign = 'right'
-      room -= widthOf(ctx, facts) + 8
-      ctx.fillText(facts, at.x + at.width - pad, middle)
+      for (const [words, colour] of facts) {
+        ctx.fillStyle = colour
+        ctx.fillText(words, at.x + pad + room, middle)
+        room -= widthOf(ctx, words) + 5
+      }
+      room -= 3
       ctx.restore()
     }
-    ctx.fillText(cut(ctx, labelOf(atlas, id), room, { end: true }), at.x + pad, middle)
+    // Without its ending a name still says which file it is.
+    const name = labelOf(atlas, id)
+    this.write(name, at.x + pad, middle, room, size, { weight: 500, short: name.replace(/(.)\.[^.]+$/, '$1') })
     if (!tall) return
     // Near enough to read, a file says what it defines.
     const said = (atlas.files.get(id).after ?? atlas.files.get(id).before).said
@@ -441,12 +457,13 @@ export class Painter {
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
     const pad = Math.min(14, at.width * 0.08)
-    const pic = at.width > 70 ? size + 3 : 0
-    if (pic) glyph(ctx, SYSTEM_ICONS[part.sort] ?? 'cloud', at.x + pad, at.y + at.height / 2 - pic / 2, pic, colours.muted)
     ctx.font = font(colours, size, { weight: 500 })
+    // Its name says more than its picture.
+    const pic = at.width > 70 && widthOf(ctx, part.name) < at.width - pad * 2 - size - 10 ? size + 3 : 0
+    if (pic) glyph(ctx, SYSTEM_ICONS[part.sort] ?? 'cloud', at.x + pad, at.y + at.height / 2 - pic / 2, pic, colours.muted)
     ctx.fillStyle = part.was === 'new' && this.look.mode === 'changes' ? colours.addInk : colours.ink
     const left = at.x + pad + (pic ? pic + 7 : 0)
-    ctx.fillText(cut(ctx, part.name, at.x + at.width - pad - left), left, at.y + at.height / 2 + 0.5)
+    this.write(part.name, left, at.y + at.height / 2 + 0.5, at.x + at.width - pad - left, size, { weight: 500 })
   }
 
   // ---- a flow: its steps as bows from part to part, with their numbers

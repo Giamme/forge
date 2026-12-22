@@ -8,7 +8,7 @@ import { order } from '../map/cycles.js'
 
 const GAP = { x: 30, y: 54, thin: 13 }
 const PASS = 9 // the width of a road that passes a row
-const MOST_SPREAD = 2.8
+const MOST_SPREAD = { x: 5, y: 2.1 }
 const MOST_PASSED = 260 // of more parts than this the roads are not led around
 
 // place answers {width, height, boxes: Map(id -> {x, y, width, height, row}), roads: Map(id -> {points, up, side}), rows, bands}
@@ -33,7 +33,7 @@ export function place(items, roads, { aspect = 1.6 } = {}) {
   sort(lines)
   const { spread, wide } = roomier(lines, aspect)
   across(lines, Math.max(room, wide), spread)
-  return finish({ lines, own, alone, room, all, bands: bands ? rows.map((row) => row.band) : null })
+  return finish({ lines, own, alone, room, aspect, bands: bands ? rows.map((row) => row.band) : null })
 }
 
 // ---- rows
@@ -59,7 +59,8 @@ function levels(items, roads) {
   return level
 }
 
-const widthOf = (row) => row.reduce((sum, item) => sum + item.width + GAP.x, -GAP.x)
+const sum = (all) => all.reduce((total, one) => total + one, 0)
+const widthOf = (row) => sum(row.map((item) => item.width + GAP.x)) - GAP.x
 const heightOf = (row) => Math.max(...row.map((item) => item.height))
 
 function layered(items, roads, room, aspect) {
@@ -206,12 +207,16 @@ function sort(lines) {
 const gap = (a, b) => (a.item && b.item ? GAP.x : a.item || b.item ? GAP.x * 0.62 : GAP.thin)
 const apart = (a, b, spread) => (a.width + b.width) / 2 + gap(a, b) * spread
 
+// How high a row is, and how much room is over it: more where many roads run to it.
+const highOf = (line) => Math.max(20, ...line.filter((node) => node.item).map((node) => node.item.height))
+const overOf = (lines, row) => (row ? GAP.y + Math.min(46, sum(lines[row - 1].map((node) => node.near.length)) * 1.3) : 0)
+
 // roomier is how much wider the gaps may be: a picture that is high for its place leaves room at its sides, and roads
 // are told apart more easily where the parts stand further from each other.
 function roomier(lines, aspect) {
-  const high = lines.reduce((sum, line) => sum + Math.max(20, ...line.filter((node) => node.item).map((node) => node.item.height)) + GAP.y * 1.3, 0)
+  const high = sum(lines.map((line, row) => highOf(line) + overOf(lines, row)))
   const wanted = high * aspect * 0.95
-  let spread = MOST_SPREAD
+  let spread = MOST_SPREAD.x
   for (const line of lines) {
     const cards = line.reduce((sum, node) => sum + node.width, 0)
     const gaps = line.reduce((sum, node, i) => sum + (i ? gap(line[i - 1], node) : 0), 0)
@@ -269,16 +274,21 @@ function across(lines, room, spread) {
 
 // ---- the picture
 
-function finish({ lines, own, alone, room, all, bands }) {
+function finish({ lines, own, alone, room, aspect, bands }) {
   const boxes = new Map()
   const rows = []
   let y = 0
-  const left = Math.min(0, ...lines.flatMap((line) => line.map((node) => node.x - node.width / 2)))
+  const nodes = lines.flat()
+  const left = nodes.length ? Math.min(...nodes.map((node) => node.x - node.width / 2)) : 0
+  const heights = lines.map(highOf)
+  const over = lines.map((_, row) => overOf(lines, row))
+  // A picture that is wide for its place has the rest of its height for the roads.
+  const long = nodes.length ? Math.max(...nodes.map((node) => node.x + node.width / 2)) - left : 0
+  const free = alone.length ? 0 : (long / aspect - sum(heights)) / sum(over)
+  const spread = Math.min(MOST_SPREAD.y, Math.max(1, free || 1))
   lines.forEach((line, row) => {
-    const height = Math.max(20, ...line.filter((node) => node.item).map((node) => node.item.height))
-    // More room where many roads run between two rows.
-    const busy = row ? lines[row - 1].reduce((sum, node) => sum + node.near.length, 0) : 0
-    if (row) y += GAP.y + Math.min(46, busy * 1.3)
+    const height = heights[row]
+    y += over[row] * spread
     rows.push({ y, height, band: bands ? bands[row] : null })
     for (const node of line) {
       node.x -= left
@@ -287,37 +297,51 @@ function finish({ lines, own, alone, room, all, bands }) {
     }
     y += height
   })
-  let width = Math.max(1, ...[...boxes.values()].map((box) => box.x + box.width))
+  let width = Math.max(1, long)
 
   // Those that nothing joins stand under the rest, in rows as wide as it.
   if (alone.length) {
     const line = [...alone].sort((a, b) => b.height - a.height || b.width - a.width || (a.id < b.id ? -1 : 1))
-    const most = Math.max(lines.length ? width : 0, Math.min(room, widthOf(line)), ...line.map((item) => item.width))
+    const most = lines.length ? Math.max(width, Math.min(room, widthOf(line)), ...line.map((item) => item.width)) : fitting(line, aspect)
     if (lines.length) y += GAP.y
-    let row = []
-    const put = () => {
-      const long = widthOf(row)
+    for (const row of filled(line, most)) {
       const height = heightOf(row)
-      let x = lines.length ? (most - long) / 2 : 0
+      let x = lines.length ? (most - widthOf(row)) / 2 : 0
       for (const item of row) {
         boxes.set(item.id, { x, y: y + (height - item.height) / 2, width: item.width, height: item.height, row: rows.length, alone: true })
         x += item.width + GAP.x
       }
+      width = Math.max(width, x - GAP.x)
       rows.push({ y, height, band: null })
       y += height + GAP.x
-      row = []
     }
-    for (const item of line) {
-      if (row.length && widthOf([...row, item]) > most) put()
-      row.push(item)
-    }
-    if (row.length) put()
     y -= GAP.x
-    if (!lines.length) for (const box of boxes.values()) if (box.alone) width = Math.max(width, box.x + box.width)
-    const over = Math.max(0, ...[...boxes.values()].map((box) => box.x + box.width))
-    width = Math.max(width, over)
   }
-  return { width, height: Math.max(1, y), boxes, rows, roads: routes({ lines, own, rows, boxes, all }) }
+  return { width, height: Math.max(1, y), boxes, rows, roads: routes({ lines, own, rows, boxes }) }
+}
+
+// filled puts parts one after the other into rows of a width.
+function filled(line, most) {
+  const rows = []
+  let row = null
+  for (const item of line) {
+    if (!row || widthOf([...row, item]) > most) rows.push((row = []))
+    row.push(item)
+  }
+  return rows
+}
+
+// fitting is the width at which rows of parts fill a place best: with so many beside each other as take its shape.
+function fitting(line, aspect) {
+  let best = { off: Infinity, most: 0 }
+  for (let n = 1; n <= Math.min(line.length, 60); n++) {
+    const most = widthOf(line.slice(0, n))
+    const rows = filled(line, most)
+    const shape = Math.max(...rows.map(widthOf)) / (sum(rows.map(heightOf)) + GAP.x * (rows.length - 1))
+    const off = Math.abs(Math.log(shape / aspect))
+    if (off < best.off) best = { off, most }
+  }
+  return best.most
 }
 
 // routes leads each road from its part to the next: {points: [[x, y]], up, side}. Down it leaves at the bottom and

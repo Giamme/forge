@@ -221,18 +221,25 @@ export class Git {
       })
   }
 
-  // changed lists the files two commits differ in, a moved one with where it was: [{path, state, from}].
-  async changed(one, two) {
-    const entries = fields0(await this.ask('changed', { one, two }))
-    const out = []
+  // changed lists the files two commits differ in, a moved one with where it was, and how many lines came and went in
+  // each: [{path, state, from, more, less}]. Without two it is what git knows of the files on the disk.
+  async changed(one, two = null) {
+    const entries = fields0(await (two ? this.ask('changed', { one, two }) : this.ask('changed-now', { one })))
+    const out = new Map()
     for (let i = 0; i < entries.length; i++) {
       const state = /^:\d+ \d+ [0-9a-f]+ [0-9a-f]+ (\w)\d*$/.exec(entries[i])?.[1]
-      if (!state) continue
-      const path = entries[++i]
-      if (state === 'R' || state === 'C') out.push({ path: entries[++i], state: state === 'R' ? 'moved' : 'new', from: path })
-      else out.push({ path, state: { A: 'new', D: 'gone' }[state] ?? 'changed' })
+      const count = state ? null : /^(-|\d+)\t(-|\d+)\t([\s\S]*)$/.exec(entries[i])
+      if (state) {
+        const from = state === 'R' || state === 'C' ? entries[++i] : undefined
+        const path = entries[++i]
+        out.set(path, { path, state: { A: 'new', C: 'new', D: 'gone', R: 'moved' }[state] ?? 'changed', ...(from !== undefined && { from }), more: 0, less: 0 })
+      } else if (count) {
+        // Of one that moved both its places follow.
+        const path = count[3] || entries[(i += 2)]
+        if (out.has(path)) Object.assign(out.get(path), { more: Number(count[1]) || 0, less: Number(count[2]) || 0 })
+      }
     }
-    return out
+    return [...out.values()]
   }
 
   // diff is the change of one file between two commits, or between one and the working tree; old is where it was, when

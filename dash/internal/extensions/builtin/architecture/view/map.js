@@ -22,6 +22,8 @@ export class MapView {
     this.look = {}
     this.hover = null
     this.fingers = new Set()
+    this.free = { top: 0, right: 0, bottom: 0, left: 0 } // how much of each edge something else lies over
+    this.whole = null // the part that was fitted into the view, until somebody moves it
     // First what is not the stage's: two fingers on a trackpad move the map, and nobody falls into a file.
     el.addEventListener('wheel', (event) => this.wheel(event), { capture: true, passive: false })
     this.stage = stage(el, document.createElement('div'), { least: 0.02, most: 1e8, wheel: 'zoom', changed: () => this.moved() })
@@ -34,11 +36,26 @@ export class MapView {
       event.preventDefault()
       this.on.menu?.(this.under(event), event)
     })
-    new ResizeObserver(() => this.draw()).observe(el)
+    new ResizeObserver(() => this.fits()).observe(el)
   }
 
   get size() {
     return { width: this.el.clientWidth, height: this.el.clientHeight }
+  }
+  // clear is the part of the view that nothing lies over, and middle the place in the middle of it.
+  get clear() {
+    const { width, height } = this.size
+    const { top, right, bottom, left } = this.free
+    return { x: left, y: top, width: Math.max(80, width - left - right), height: Math.max(80, height - top - bottom) }
+  }
+  get middle() {
+    const { x, y, width, height } = this.clear
+    return [x + width / 2, y + height / 2]
+  }
+  // shape is how much wider than high that part is, in steps: the whole project is laid out for it.
+  get shape() {
+    const { width, height } = this.clear
+    return Math.round(Math.min(2.2, Math.max(0.7, width / height)) * 5) / 5
   }
 
   // ---- drawing
@@ -106,13 +123,13 @@ export class MapView {
   // anchor is the smallest open folder that holds the middle of the view, and where it is on the screen; hold puts the
   // view so that it is there again.
   anchor() {
-    const { width, height } = this.size
-    const id = this.folderAt(width / 2, height / 2)
+    const id = this.folderAt(...this.middle)
     const box = this.box(id)
-    return { id, x: box.x, y: box.y, width: box.width }
+    return { id, x: box.x, y: box.y, width: box.width, whole: this.whole }
   }
-  hold({ id, x, y, width }) {
+  hold({ id, x, y, width, whole = null }) {
     const { atlas } = this.scene
+    if (whole !== null && atlas.get(whole)) return this.fit(whole, { smooth: false })
     // A folder that is gone: the nearest over it that is there.
     let at = id
     while (at !== '' && !atlas.get(at)) at = at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : ''
@@ -141,14 +158,15 @@ export class MapView {
   }
   // here is the folder one is in: the smallest that takes up most of the view.
   get here() {
-    const { width, height } = this.size
+    const { x, y, width, height } = this.clear
     let id = ''
     for (;;) {
-      const next = this.childAt(id, width / 2, height / 2)
+      const next = this.childAt(id, x + width / 2, y + height / 2)
       if (!next || !this.isOpen(next)) return id
       const box = this.box(next)
-      const seen = Math.max(0, Math.min(width, box.x + box.width) - Math.max(0, box.x)) * Math.max(0, Math.min(height, box.y + box.height) - Math.max(0, box.y))
-      if (seen < width * height * 0.36) return id
+      const across = Math.min(x + width, box.x + box.width) - Math.max(x, box.x)
+      const down = Math.min(y + height, box.y + box.height) - Math.max(y, box.y)
+      if (Math.max(0, across) * Math.max(0, down) < width * height * 0.36) return id
       id = next
     }
   }
@@ -224,9 +242,16 @@ export class MapView {
 
   // ---- going somewhere
 
-  // fit shows a part so that it fills the view: a folder with what is in it, a file as a card one can read.
+  // fit shows a part so that it fills the view: a folder with what is in it, a file as a card one can read. It stays
+  // so when the view gets another size.
   fit(id = '', options) {
-    if (this.scene?.atlas.standing(id).length) this.go(this.viewOf([id]), options)
+    if (!this.scene?.atlas.standing(id).length) return
+    this.go(this.viewOf([id]), options)
+    this.whole = id
+  }
+  fits({ smooth = false } = {}) {
+    if (this.whole !== null && !this.flying) this.fit(this.whole, { smooth })
+    this.draw()
   }
 
   // viewOf is the view that shows these parts together.
@@ -237,9 +262,8 @@ export class MapView {
     const y = Math.min(...boxes.map((box) => box.y))
     const width = Math.max(...boxes.map((box) => box.x + box.width)) - x
     const height = Math.max(...boxes.map((box) => box.y + box.height)) - y
-    const { size } = this
-    const free = this.free ?? { top: 0, right: 0, bottom: 0, left: 0 }
-    const [w, h] = [size.width - free.left - free.right, size.height - free.top - free.bottom]
+    const { clear } = this
+    const [w, h] = [clear.width, clear.height]
     const small = ids.every((id) => this.scene.atlas.get(id).kind !== 'folder')
     const pad = Math.min(28, w * 0.04)
     // One card alone does not fill the view: it is as large as one reads it.
@@ -247,12 +271,11 @@ export class MapView {
     // A small project is not blown up.
     const own = ids.includes('') ? 1.25 : Infinity
     const zoom = Math.min((w - pad * 2) / width, (h - pad * 2) / height, most, own)
-    return { zoom, x: free.left + w / 2 - (x + width / 2) * zoom, y: free.top + h / 2 - (y + height / 2) * zoom }
+    return { zoom, x: clear.x + w / 2 - (x + width / 2) * zoom, y: clear.y + h / 2 - (y + height / 2) * zoom }
   }
 
   go(to, { smooth = true } = {}) {
-    cancelAnimationFrame(this.flying)
-    this.flying = 0
+    this.halt({ hand: true })
     if (!smooth || still() || document.hidden || !this.size.width) return this.stage.set(to)
     const way = fly(this.stage.at, to, this.size)
     if (!(way.long > 1e-4)) return this.stage.set(to)
@@ -261,14 +284,17 @@ export class MapView {
     const step = (now) => {
       const t = Math.min(1, Math.max(0, (now - start) / time))
       const ease = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2
-      this.stage.set(t >= 1 ? to : way.at(ease))
+      // The view may have got another size on the way.
+      this.stage.set(t < 1 ? way.at(ease) : this.whole === null ? to : this.viewOf([this.whole]))
       this.flying = t < 1 ? requestAnimationFrame(step) : 0
     }
     this.flying = requestAnimationFrame(step)
     return undefined
   }
-  halt() {
-    if (this.flying) cancelAnimationFrame(this.flying)
+  // halt stops a flight; hand: somebody moves the view themselves.
+  halt({ hand = false } = {}) {
+    if (this.flying || hand) this.whole = null
+    cancelAnimationFrame(this.flying)
     this.flying = 0
   }
 
@@ -276,22 +302,22 @@ export class MapView {
   reveal(ids, options) {
     const own = ids.flatMap((id) => this.scene.atlas.standing(id))
     if (!own.length) return
-    const { width, height } = this.size
-    const clear = own.every((id) => {
+    const { x, y, width, height } = this.clear
+    const seen = own.every((id) => {
       const box = this.box(id)
       const { over } = this.scene.atlas.get(id)
       const open = id === '' || over === '' || this.isOpen(over)
-      const inside = box.x > -4 && box.y > -4 && box.x + box.width < width + 4 && box.y + box.height < height + 4
+      const inside = box.x > x - 4 && box.y > y - 4 && box.x + box.width < x + width + 4 && box.y + box.height < y + height + 4
       return open && inside && box.width > (this.scene.atlas.get(id).kind === 'folder' ? 90 : 70)
     })
-    if (clear) return
+    if (seen) return
     // A part is shown among its neighbours: the folder it is in, or the one where several meet.
     const folder = this.meetingOf(own)
     const one = own.length === 1 && own[0] !== '' ? this.scene.atlas.get(own[0]).over : folder
-    this.go(this.viewOf([one]), options)
-    const zoom = this.viewOf([one]).zoom
+    const { zoom } = this.viewOf([one])
     const small = own.some((id) => this.scene.at(id).width * zoom < (this.scene.atlas.get(id).kind === 'folder' ? 90 : 60))
     if (small) this.go(this.viewOf(own), options)
+    else this.fit(one, options)
   }
   // meetingOf is the smallest folder that holds all of some parts.
   meetingOf(ids) {
@@ -304,18 +330,24 @@ export class MapView {
   }
 
   zoomIn() {
-    this.halt()
-    this.stage.zoomIn()
+    this.nearer(1.4)
   }
   zoomOut() {
-    this.halt()
-    this.stage.zoomOut()
+    this.nearer(1 / 1.4)
+  }
+  // nearer zooms around the middle of what one sees.
+  nearer(by) {
+    const [px, py] = this.middle
+    if (this.atEnd(px, py, by > 1)) return
+    this.halt({ hand: true })
+    const { x, y, zoom } = this.stage.at
+    this.stage.set({ zoom: zoom * by, x: px - (px - x) * by, y: py - (py - y) * by }, { smooth: true })
   }
 
   // ---- the pointer
 
   wheel(event) {
-    this.halt()
+    this.halt({ hand: true })
     const { x, y } = this.stage.at
     // A trackpad says its way in the old field with another measure than a wheel does.
     const pad = event.deltaMode === 0 && (event.wheelDeltaY ? event.wheelDeltaY === -3 * event.deltaY : event.deltaX !== 0)
@@ -359,6 +391,7 @@ export class MapView {
       if (this.fingers.size > 1) return end(e) // two fingers are the stage's
       if (!moved) {
         moved = true
+        this.whole = null
         this.el.setPointerCapture(event.pointerId)
         this.el.toggleAttribute('data-panning', true)
         this.leave()

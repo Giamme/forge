@@ -1,5 +1,5 @@
-// goal.js: the goal of a run that starts from the map: what is picked, or what is to be mended, with the lines that
-// show it, so that the run begins where the person was looking.
+// goal.js: what the map hands on in words: the goal of a run that starts from it, with what is picked or what is to be
+// mended and the lines that show it, and what the Architect is asked to explain.
 import { titleOf } from '../map/names.js'
 
 const LINES = 14
@@ -8,6 +8,9 @@ const listed = (at) => {
   const all = [...new Set(at.filter(({ line }) => line > 0).map(({ path, line }) => `${path}:${line}`))]
   return all.length ? `\n\nWhere:\n${all.slice(0, LINES).map((one) => `- ${one}`).join('\n')}${all.length > LINES ? `\n- and ${all.length - LINES} more` : ''}` : ''
 }
+
+// toExplain asks for the note of a comparison.
+export const toExplain = ({ title }) => `Explain what ${title} does to the architecture: what is new, what it means for the parts around it, and what to look at before it is merged. Write it down as the note of this comparison.`
 
 export function goalOf(studio, { text = '', one = null } = {}) {
   const { atlas, picked, road, compare } = studio

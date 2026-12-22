@@ -69,20 +69,16 @@ export function widthOf(ctx, text) {
 // A size that changes with the zoom would fill the table: a font is rounded to half a pixel.
 export const font = (colours, size, { weight = 400, mono = false } = {}) => `${weight} ${Math.round(size * 2) / 2}px ${mono ? colours.mono : colours.sans}`
 
-// cut shortens a text to a width, with an ellipsis; what tells files apart is often at the end, so a name with an
-// ending keeps it.
-export function cut(ctx, text, width, { end = false } = {}) {
+// cut shortens a text to a width, with an ellipsis.
+export function cut(ctx, text, width) {
   if (widthOf(ctx, text) <= width) return text
-  const dot = end ? text.lastIndexOf('.') : -1
-  const tail = dot > 0 ? text.slice(dot) : ''
-  const head = dot > 0 ? text.slice(0, dot) : text
-  let [low, high] = [0, head.length]
+  let [low, high] = [0, text.length]
   while (low < high) {
     const mid = (low + high + 1) >> 1
-    if (widthOf(ctx, `${head.slice(0, mid)}…${tail}`) <= width) low = mid
+    if (widthOf(ctx, `${text.slice(0, mid)}…`) <= width) low = mid
     else high = mid - 1
   }
-  return low ? `${head.slice(0, low)}…${tail}` : ''
+  return low ? `${text.slice(0, low)}…` : ''
 }
 
 // lines breaks a text into so many lines of a width.

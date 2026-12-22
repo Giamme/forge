@@ -1,5 +1,5 @@
 // save.js: the map taken along: as a picture, as SVG, as Mermaid for a README, and the whole architecture in words.
-import { aboutOf, titleOf } from '../map/names.js'
+import { aboutOf, labelOf, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { wordsOf } from '../map/compare.js'
 import { markdownOf } from './changes.js'
@@ -47,14 +47,15 @@ export function svgOf(studio) {
   return pen.text()
 }
 
-// mermaidOf writes the parts of a folder and the roads between them as a Mermaid chart, for a README.
+// mermaidOf writes the parts of a folder and the roads between them as a Mermaid chart, for a README: as the map shows
+// them, in their folders or in their layers.
 export function mermaidOf(studio, folder = '') {
-  const { atlas } = studio
+  const { atlas } = studio.scene
   const { parts } = atlas.get(folder)
   const ids = new Map(parts.map((id, i) => [id, `p${i + 1}`]))
   const words = (text) => `"${text.replaceAll('"', '#quot;')}"`
   const box = (id) => {
-    const name = words(titleOf(atlas, id))
+    const name = words(labelOf(atlas, id))
     const part = atlas.get(id)
     return `${ids.get(id)}${part.kind === 'system' ? `[(${name})]` : part.kind === 'file' ? `[${name}]` : `(${name})`}`
   }

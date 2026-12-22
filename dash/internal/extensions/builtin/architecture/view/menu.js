@@ -18,7 +18,7 @@ export function menuOf(studio, { part = null, roads = [] }) {
       ...roads.slice(0, 8).map((road) => ({ title: `${titleOf(atlas, road.from)} → ${titleOf(atlas, road.to)}`, icon: 'arrow-right', run: () => studio.pickRoad(road.from, road.to) })),
       null,
       { title: `Never let ${names[0]} use ${names[1]}`, icon: 'ban', disabled: readOnly || roads.length > 1, run: run(() => studio.forbid(from, to)) },
-      { title: 'Ask why it is there', icon: 'sparkles', disabled: roads.length > 1, run: () => studio.talk(`Why does \`${from}\` need \`${to}\`? Could it do without?`) },
+      { title: 'Ask why it is there', icon: 'sparkles', disabled: readOnly || roads.length > 1, run: () => studio.talk(`Why does \`${from}\` need \`${to}\`? Could it do without?`) },
     ]
   }
   if (part === null) {
@@ -51,7 +51,7 @@ export function menuOf(studio, { part = null, roads = [] }) {
     one.kind === 'folder' && !one.outside && layers.length > 0 && { title: several ? 'Put them in the layer' : 'Put it in the layer', icon: 'layers', disabled: readOnly, items: layers.map((layer) => ({ title: layer.title, checked: studio.atlas.said(part).layer === layer.id, run: run(() => studio.say('Put a part in a layer', studio.picked.map((id) => [['parts', studio.atlas.keyOf(id), 'layer'], layer.id]))) })) },
     entryOf(studio, 'hide'),
     null,
-    { title: several ? 'Ask about them' : `Ask about ${name}`, icon: 'sparkles', run: () => studio.talk(several ? `How do ${studio.picked.map((id) => `\`${id}\``).join(' and ')} work together?` : `Explain \`${part}\` to me: what it does, what it leans on, and what to know before changing it.`) },
+    { title: several ? 'Ask about them' : `Ask about ${name}`, icon: 'sparkles', disabled: readOnly, run: () => studio.talk(several ? `How do ${studio.picked.map((id) => `\`${id}\``).join(' and ')} work together?` : `Explain \`${part}\` to me: what it does, what it leans on, and what to know before changing it.`) },
     { title: several ? 'Start a run on them' : 'Start a run on it', icon: 'rocket', disabled: readOnly, run: run(() => studio.startRun()) },
     null,
     entryOf(studio, 'copy'),

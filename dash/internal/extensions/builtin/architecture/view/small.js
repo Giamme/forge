@@ -10,10 +10,10 @@ export class Small {
     const go = (event) => {
       const at = this.at(event)
       const { map } = studio
-      const { width, height } = map.size
+      const [x, y] = map.middle
       const { zoom } = map.stage.at
-      map.halt()
-      map.stage.set({ x: width / 2 - at.x * zoom, y: height / 2 - at.y * zoom })
+      map.halt({ hand: true })
+      map.stage.set({ x: x - at.x * zoom, y: y - at.y * zoom })
     }
     canvas.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || !studio.scene) return
@@ -65,7 +65,7 @@ export class Small {
       const part = scene.atlas.get(id)
       const box = scene.at(id)
       ctx.fillStyle = changes && part.was ? { new: colours.addInk, gone: colours.delInk, changed: colours.amber }[part.was] : colours.rule2
-      ctx.globalAlpha = changes && !part.was ? 0.5 : 1
+      ctx.globalAlpha = !changes ? 1 : !part.was ? 0.5 : part.was === 'changed' ? 0.55 : 0.9
       ctx.beginPath()
       ctx.roundRect(x + box.x * unit, y + box.y * unit, Math.max(2, box.width * unit), Math.max(1.5, box.height * unit), 1.5)
       ctx.fill()

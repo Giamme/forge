@@ -148,12 +148,20 @@
     },
     "changed": {
       "title": "List the files two commits differ in",
-      "run": ["git", "diff-tree", "-r", "-z", "--raw", "--abbrev=40", "-M", "{one}", "{two}", "--"],
+      "run": ["git", "diff-tree", "-r", "-z", "--raw", "--numstat", "--abbrev=40", "-M", "{one}", "{two}", "--"],
       "fields": {
         "one": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
         "two": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" }
       },
-      "cwd": "project"
+      "cwd": "project",
+      "timeout": 60
+    },
+    "changed-now": {
+      "title": "List the files that changed since a commit",
+      "run": ["git", "--no-optional-locks", "diff", "--no-ext-diff", "--no-textconv", "-z", "--raw", "--numstat", "--abbrev=40", "-M", "{one}", "--"],
+      "fields": { "one": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" } },
+      "cwd": "project",
+      "timeout": 60
     },
     "diff": {
       "title": "Show the change of a file",

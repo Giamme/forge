@@ -25,7 +25,7 @@ export function plainTitle(atlas, id) {
 export function labelOf(atlas, id) {
   if (id === '') return titleOf(atlas, id)
   // By its layers a folder may show without those of its parts that have one (layered.js).
-  if (atlas.get(id)?.rest) return `${labelOf(atlas.base, id)}, the rest`
+  if (atlas.get(id)?.rest) return `${labelOf(atlas.base, id)} (rest)`
   return (
     atlas.said(id).title ||
     atlas.once(`label ${id}`, () => {

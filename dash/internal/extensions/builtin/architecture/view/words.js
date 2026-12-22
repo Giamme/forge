@@ -2,11 +2,17 @@
 // and times.
 import { html, nothing } from '../~kit/html.js'
 import { iconOf } from '../map/sorts.js'
-import { titleOf } from '../map/names.js'
+import { labelOf, titleOf } from '../map/names.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 
 export const number = (n) => n.toLocaleString('en')
 export const plural = (n, one, more = `${one}s`) => `${number(n)} ${n === 1 ? one : more}`
+
+// sizes is how many lines came and went in something: +12 −3.
+export const sizes = ({ more, less }) => html`${more ? html`<span data-was="new">+${number(more)}</span>` : nothing}${more && less ? ' ' : nothing}${less ? html`<span data-was="gone">−${number(less)}</span>` : nothing}`
+
+// address is one a program calls, without the code that is in it.
+export const address = (text) => text.replace(/^ANY /, '').replace(/\$\{[^{}]*\}/g, '…').replace(/(.)\?.*$/, '$1')
 
 // ago says when something was, from a time in seconds.
 export function ago(time, now = Date.now()) {
@@ -35,17 +41,24 @@ export function sentence(studio, say, { keys = false } = {}) {
   })
 }
 
+// talkKey hands a question to the Architect, and mendKey a piece of work to a run: a read-only app has neither.
+const handKey = (studio, title, icon, run, variant) =>
+  studio.readOnly ? nothing : html`<button type="button" class="fd-key" data-size="small" data-variant=${variant || nothing} @click=${run}><fd-icon name=${icon} size="14"></fd-icon>${title}</button>`
+export const talkKey = (studio, title, words, { variant = 'ghost' } = {}) => handKey(studio, title, 'sparkles', () => studio.talk(words), variant)
+export const mendKey = (studio, title, words, what, { variant = 'ghost', icon = 'rocket' } = {}) => handKey(studio, title, icon, () => studio.mend(words, what), variant)
+
 const KIND_WORDS = { type: 'type', late: 'when needed', call: 'address', name: 'by name', const: 'text only', said: 'written on the map', near: '' }
 
-// evidence lists lines of files, each a key that opens it: at as changes and findings have them.
-//   whole: also those past the first dozen
+// evidence lists lines of files, each a key that opens it: at as changes and findings have them. A line that has
+// something to say of its own, such as the address it calls, stands alone; the others of a file stand together.
 export function evidence(studio, at, { most = 12, side } = {}) {
-  const files = new Map()
+  const rows = new Map()
   for (const one of at) {
-    const list = files.get(one.path) ?? files.set(one.path, []).get(one.path)
+    const name = one.text ? `${one.path}\n${one.text}` : one.path
+    const list = rows.get(name) ?? rows.set(name, []).get(name)
     if (!list.some((other) => other.line === one.line)) list.push(one)
   }
-  const all = [...files]
+  const all = [...rows.values()].map((lines) => [lines[0].path, lines])
   const open = studio.whole === at
   const shown = open ? all : all.slice(0, most)
   if (!all.length) return nothing
@@ -57,21 +70,24 @@ export function evidence(studio, at, { most = 12, side } = {}) {
       return html`<li>
         ${lines.slice(0, open ? 40 : 4).map((one, i) => html`<button type="button" class="line" title=${`${path}:${one.line}`} @click=${() => studio.peek({ path, line: one.line, side: one.side ?? side })}>${i ? nothing : html`<span>${baseOf(path)}</span>`}<i>${one.line > 0 ? `:${one.line}` : ''}</i></button>`)}
         ${lines.length > 4 && !open ? html`<small>and ${lines.length - 4} more</small>` : nothing}
-        <small title=${names.join(', ')}>${[text ?? names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : ''), ...kinds].filter(Boolean).join(' · ') || dirOf(path)}</small>
+        <small title=${names.join(', ') || path}>${[text ? (lines[0].kind === 'call' ? address(text) : text) : names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : ''), ...(text ? [] : kinds)].filter(Boolean).join(' · ') || dirOf(path)}</small>
       </li>`
     })}
-    ${all.length > shown.length ? html`<li><button type="button" class="more" @click=${() => { studio.whole = at; studio.draw() }}>${plural(all.length - shown.length, 'more file')}</button></li>` : nothing}
+    ${all.length > shown.length ? html`<li><button type="button" class="more" @click=${() => { studio.whole = at; studio.draw() }}>${number(all.length - shown.length)} more</button></li>` : nothing}
   </ul>`
 }
 
 // partKey is a part as a key with its icon: a press picks it, and the pointer over it marks it on the map.
-export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '', on } = {}) {
+//   weight, most: how much of the most it is, as a bar behind its name; way: which way that counts
+//   deep: it stands under the part that holds it
+export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '', deep = false, on } = {}) {
   const { atlas } = studio
   const part = atlas.get(id)
   const was = studio.compare ? part.was : ''
   return html`<button
     type="button"
     class="use"
+    ?data-deep=${deep}
     data-way=${way || nothing}
     data-was=${was || nothing}
     title=${part.outside ? part.name : id}
@@ -80,9 +96,9 @@ export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '',
     @pointerleave=${() => studio.point(null)}
   >
     <fd-icon name=${iconOf(atlas, id)} size="14"></fd-icon>
-    <span>${titleOf(atlas, id)}</span>
+    <span>${deep ? labelOf(atlas, id) : titleOf(atlas, id)}</span>
     ${note ? html`<small>${note}</small>` : nothing}
-    ${weight ? html`<i class="weight" style=${`--w: ${Math.max(0.06, Math.min(1, weight / most))}`}></i>` : nothing}
+    ${weight / most > 0.2 ? html`<i class="weight" style=${`--w: ${Math.min(1, weight / most)}`}></i>` : nothing}
   </button>`
 }
 

@@ -4,7 +4,7 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
 import { titleOf } from '../map/names.js'
-import { plural } from './words.js'
+import { plural, talkKey } from './words.js'
 
 const BEAT = 2600 // how long a step stays while a flow plays
 
@@ -41,7 +41,7 @@ export class Flows {
       <div class="lead">
         <p>A flow shows how something goes through the parts: a login, an order, a request.</p>
         ${readOnly ? nothing : html`<div class="keys"><button type="button" class="fd-key" data-size="small" @click=${() => this.begin()}><fd-icon name="plus" size="14"></fd-icon>New flow</button>
-          <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.talk('Write a flow for the most important thing this project does, from where it begins to where it ends.')}><fd-icon name="sparkles" size="14"></fd-icon>Ask for one</button></div>`}
+          ${talkKey(studio, 'Ask for one', 'Write a flow for the most important thing this project does, from where it begins to where it ends.')}</div>`}
       </div>
       ${flows.length
         ? html`<ul class="rows">${flows.map((flow) => html`<li><button type="button" class="row" @click=${() => studio.pickStep(flow.id, 0)}><span class="top"><fd-icon name="route" size="14"></fd-icon><b>${flow.title}</b><small>${plural(flow.steps?.length ?? 0, 'step')}</small></span>${flow.about ? html`<span class="said">${flow.about}</span>` : nothing}</button></li>`)}</ul>`
@@ -116,7 +116,7 @@ export class Flows {
     const { studio } = this
     studio.forge.menu(at, [
       { title: 'Save as Markdown', icon: 'download', run: () => studio.attempt(() => studio.save('flow')) },
-      { title: 'Ask the Architect about it', icon: 'sparkles', run: () => studio.talk(`Check the flow “${flow.title}” against the code, and mend what is wrong or missing.`) },
+      { title: 'Ask the Architect about it', icon: 'sparkles', disabled: studio.readOnly, run: () => studio.talk(`Check the flow “${flow.title}” against the code, and mend what is wrong or missing.`) },
       null,
       { title: 'Delete the flow', icon: 'trash', danger: true, run: () => studio.attempt(async () => { studio.step = null; await studio.say('Delete a flow', [[['flows', flow.id], undefined]]) }) },
     ])

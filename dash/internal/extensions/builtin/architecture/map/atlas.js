@@ -23,10 +23,11 @@ export const strongest = (kinds) => kinds.reduce((best, kind) => (RANK[kind] > R
 
 export class Atlas {
   // after: the state the map shows. before: the one it is compared with. moved: the files that only changed place in
-  // between, old path to new: they are the same file still. book: what people and the AI said of it.
+  // between, old path to new: they are the same file still. sizes: how many lines came and went in each file, by its
+  // path. book: what people and the AI said of it.
   // tests: also show tests; packages: also show the outside packages, not only the systems.
-  constructor({ after, before = null, moved = new Map(), book = null, tests = false, packages = false, name = '' }) {
-    Object.assign(this, { after, before, book, tests, packages, name })
+  constructor({ after, before = null, moved = new Map(), sizes = new Map(), book = null, tests = false, packages = false, name = '' }) {
+    Object.assign(this, { after, before, sizes, book, tests, packages, name })
     this.moved = before ? new Map([...moved].filter(([from, to]) => before.files.has(from) && after.files.has(to) && !after.files.has(from) && !before.files.has(to))) : new Map()
     this.parts = new Map()
     this.joined = new Map()
@@ -136,9 +137,9 @@ export class Atlas {
       if (before && after && before.path !== after.path) part.moved = before.path
       if (part.moved && !part.was) part.was = 'changed'
       if (this.before && part.was) {
-        part.changed = 1
-        part.more = Math.max(0, (after?.lines ?? 0) - (before?.lines ?? 0))
-        part.less = Math.max(0, (before?.lines ?? 0) - (after?.lines ?? 0))
+        const [now, then] = [after?.lines ?? 0, before?.lines ?? 0]
+        const [more, less] = this.sizes.get(path) ?? [Math.max(0, now - then), Math.max(0, then - now)]
+        Object.assign(part, { changed: 1, more, less })
       }
     } else part.count = { new: 0, gone: 0 }
     this.parts.set(id, part)

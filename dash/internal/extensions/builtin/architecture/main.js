@@ -78,6 +78,11 @@ Object.assign(studio, {
     return map.fit(id)
   },
   peek: (what) => studio.attempt(() => code.open(what)),
+  // sight has the map show some parts in what is left of it, now that something else lies over it, or does no more.
+  sight(ids) {
+    room({ smooth: true })
+    map.reveal(ids)
+  },
   menu: (under, at) => studio.atlas && forge.menu(at, menuOf(studio, under)),
   ask: (what, anchor, more) => forms.open(what, anchor, more),
   save: (what) => save(studio, what),
@@ -135,7 +140,6 @@ Object.assign(studio, {
 
   // ---- the AI, and runs
   talk: (text) => studio.attempt(() => forge.chat.open({ chat: 'architect', text })),
-  explain: () => studio.talk(`Explain what ${studio.compare.title} does to the architecture: what is new, what it means for the parts around it, and what to look at before it is merged. Write it down as the note of this comparison.`),
   mend: (text, one) => studio.attempt(() => forge.ui.start_run({ goal: goalOf(studio, { text, one }) })),
   startRun: () => studio.attempt(() => forge.ui.start_run({ goal: goalOf(studio) })),
 
@@ -166,7 +170,7 @@ function pick(part, { add }) {
 let step = ''
 function paint(what) {
   const { atlas, view, compare } = studio
-  const empty = !atlas
+  const empty = !atlas?.root.parts.length
   $('app').toggleAttribute('data-empty', empty)
   if (studio.step && JSON.stringify(studio.step) !== step) map.play()
   step = JSON.stringify(studio.step)
@@ -189,6 +193,15 @@ function paint(what) {
   tell()
   return undefined
 }
+
+// room tells the map what lies over its edges: the way and the tools, the code, and the panes where there is little room.
+function room({ smooth = false } = {}) {
+  const over = (key) => (key.over && key.open ? key.pane.offsetWidth : 0)
+  map.free = { top: $('strip').offsetHeight ? 88 : 42, bottom: 58 + $('code').offsetHeight, left: over(sides[0]), right: over(sides[1]) }
+  map.fits({ smooth })
+}
+const watch = new ResizeObserver(() => room())
+for (const id of ['left', 'right', 'code', 'strip']) watch.observe($(id))
 
 // moved follows the view as it moves: where one is, and what may be read now that one is there.
 function moved() {
@@ -222,14 +235,17 @@ function speak() {
 
 function head() {
   const { compare, readOnly } = studio
-  const { status, last } = studio.desk
-  const label = studio.ref === 'now' ? 'As it is now' : nameOfEnd(studio.ref, studio.ref)
-  const branch = studio.ref === 'now' ? (last?.branch ?? '') : ''
+  const now = studio.ref === 'now'
+  const label = now ? 'As it is now' : nameOfEnd(studio.ref, studio.ref)
+  const branch = now ? (studio.desk.last?.branch ?? '') : ''
+  const [from, to] = compare ? [nameOfEnd(compare.from, compare.one), compare.now ? 'now' : nameOfEnd(compare.to, compare.two)] : []
   const { changes, findings } = { changes: compare?.changes?.filter((one) => one.weight >= 40).length ?? 0, findings: compare ? 0 : studio.findings.filter((one) => one.level === 'high').length }
   const count = { changes, health: findings }
   return html`<div class="fd-pane-head">
-      <button type="button" class="switch" aria-haspopup="menu" aria-label=${`The map shows ${label}${branch && ` on ${branch}`}: choose another version`} @click=${(event) => versions(event.currentTarget)}><fd-icon name=${studio.ref === 'now' ? 'map' : 'git-branch'} size="14"></fd-icon><b>${label}</b>${branch ? html`<small>${branch}</small>` : nothing}<fd-icon name="chevrons-up-down" size="13"></fd-icon></button>
-      ${readOnly ? html`<fd-badge>look only</fd-badge>` : nothing}${status ? nothing : nothing}
+      <button type="button" class="switch" aria-haspopup="menu" aria-label=${`The map shows ${compare ? `what changed from ${from} to ${to}` : `${label}${branch && ` on ${branch}`}`}: choose another version`} title=${compare ? `${from} → ${to}` : nothing} @click=${(event) => versions(event.currentTarget)}>${compare
+        ? html`<fd-icon name="git-compare" size="14"></fd-icon><b>${from}</b><fd-icon name="arrow-right" size="12"></fd-icon><b data-long>${to}</b>`
+        : html`<fd-icon name=${now ? 'map' : 'git-branch'} size="14"></fd-icon><b ?data-long=${!now}>${label}</b>${branch ? html`<small>${branch}</small>` : nothing}`}<fd-icon name="chevrons-up-down" size="13"></fd-icon></button>
+      ${readOnly ? html`<fd-badge>look only</fd-badge>` : nothing}
     </div>
     <div class="tabs"><fd-segmented label="What to see of the project" .options=${Object.entries(TABS).map(([value, title]) => ({ value, title: count[value] ? `${title} ${count[value]}` : title }))} .value=${studio.view.tab} @change=${({ detail }) => studio.tab(detail.value)}></fd-segmented></div>`
 }
@@ -246,6 +262,7 @@ async function versions(at) {
     const tags = rows('tag', 'tag', 40)
     const remote = rows('remote', 'cloud', 60)
     await forge.menu(at, [
+      ...(studio.compare ? [{ title: 'Leave the comparison', icon: 'x', run: () => studio.leaveCompare() }, null] : []),
       { title: 'As it is now, with what is not committed', icon: 'map', checked: studio.ref === 'now', run: look('now') },
       null,
       ...rows('branch', 'git-branch', 18),
@@ -266,12 +283,13 @@ async function versions(at) {
 // missing is what the page shows when there is no map: why, and what to do.
 function missing() {
   const { project, problem, work, atlas } = studio
-  if (atlas && !atlas.root.parts.length) return html`<fd-empty heading="No code to map yet" description="The map reads JavaScript, TypeScript, Go, Python, Rust, Java, C#, Ruby, PHP and twenty more. When the first files are here, scan again."></fd-empty><button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.refresh())}>Scan again</button>`
-  if (atlas) return nothing
-  if (!project) return html`<fd-empty heading="Pick a project" description="The map is of one project: pick it in the bar at the top, or start a run in it."></fd-empty>`
-  if (project.missing) return html`<fd-empty heading="The project’s folder is not there" description=${`${project.root} was moved or deleted.`}></fd-empty>`
-  if (problem) return html`<fd-icon name=${problem.icon} size="28"></fd-icon><fd-empty heading=${problem.title} description=${problem.text}></fd-empty><button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.refresh())}>Try again</button>`
-  return html`<div class="reading" role="status"><fd-icon name="waypoints" size="28"></fd-icon><h2>Reading ${project.name}</h2><p>The first time every file is read once. After that only what changed.</p><fd-progress .value=${work?.share ?? null} label="Reading the project"></fd-progress></div>`
+  const say = (icon, title, text, more = nothing) => html`<div class="say"><fd-icon name=${icon} size="24"></fd-icon><fd-empty heading=${title} description=${text}></fd-empty>${more}</div>`
+  const again = (title) => html`<button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.refresh())}>${title}</button>`
+  if (atlas) return atlas.root.parts.length ? nothing : say('waypoints', 'No code to map yet', 'The map reads JavaScript, TypeScript, Go, Python, Rust, Java, C#, Ruby, PHP and twenty more. It shows here with the first files.', again('Scan again'))
+  if (!project) return say('folder', 'Pick a project', 'The map is of one project: pick it in the bar at the top, or start a run in it.')
+  if (project.missing) return say('folder', 'The project’s folder is not there', `${project.root} was moved or deleted.`, again('Look again'))
+  if (problem) return say(problem.icon, problem.title, problem.text, again('Try again'))
+  return say('waypoints', `Reading ${project.name}`, 'The first time every file is read once. After that only what changed.', html`<fd-progress .value=${work?.share ?? null} label="Reading the project"></fd-progress>`)
 }
 
 // ---- the pointer on the map
@@ -407,9 +425,9 @@ const keepSoon = soon(() => {
   if (!studio.compare) kept.places = Object.fromEntries([[project.id, map.anchor()], ...Object.entries(kept.places).filter(([id]) => id !== project.id)].slice(0, 30))
   once('state', { state: { ...kept, view } }, forge.state.set)
 }, 600)
-for (const id of ['left', 'right']) {
+for (const id of ['left', 'right', 'code']) {
   const handle = document.querySelector(`fd-handle[for="${id}"]`)
-  if (kept[id]) handle.setAttribute('size', kept[id])
+  if (kept[id]) handle.parentElement.style.setProperty(`--${id}`, `${kept[id]}px`)
   handle.addEventListener('change', ({ detail }) => {
     kept[id] = detail.value
     keepSoon()
@@ -463,6 +481,7 @@ async function begin(project, context = null) {
     forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder comes with the first word that is written
     if (studio.atlas) {
       const at = kept.places[project.id]
+      room()
       if (at && studio.atlas.get(at.id)) map.hold(at)
       else map.fit('', { smooth: false })
     }

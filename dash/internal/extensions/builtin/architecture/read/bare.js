@@ -18,6 +18,12 @@ const KINDS = {
 
 const isComment = { slashes: /^\//, hash: /^#/, shell: /^#/, dashes: /^(--|\/\*|\{-)/, markup: /^</, mixed: /^(\/|#)/ }
 
+// found lists the comments and strings of a text, in order: {at, words, comment}.
+export function* found(text, kind) {
+  if (!KINDS[kind]) return
+  for (const match of text.matchAll(KINDS[kind])) yield { at: match.index, words: match[0], comment: isComment[kind].test(match[0]) }
+}
+
 export function bare(text, kind) {
   const comments = isComment[kind]
   if (!comments) return text

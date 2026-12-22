@@ -15,7 +15,8 @@ const usesOf = (links) => links.flatMap((link) => link.after.map(({ from, line, 
 const ENTRANCE = /(^|\/)(index|main|app|server|cli|setup|manage|wsgi|asgi|conftest|__init__|__main__|mod|lib|build|gulpfile|gruntfile|rakefile|program|startup|background|worker|sw|service-worker)\.\w+$|\.(config|conf|setup|rc|stories|d)\.\w+$|(^|\/)(pages|routes?|app|scripts?|bin|cmd|tools?|examples?|migrations?|versions|commands|management|plugins?|public|static|assets|docs?|templates?|seeds?|benches|benchmarks?)\//i
 const NAMED = new Set(['ts', 'js', 'py', 'vue', 'svelte'])
 
-// findingsOf answers [{id, kind, level, say, why, mend, parts, roads, links, at}], the worst first.
+// findingsOf answers [{id, kind, level, say, why, mend, parts, links, at}], the worst first; a circle also has the
+// roads to cut.
 //   history: what turnsOf made of the last commits, once it was read
 export function findingsOf(atlas, history = null) {
   return atlas.once(history ? 'findings with history' : 'findings', () => {
@@ -49,9 +50,8 @@ export function findingsOf(atlas, history = null) {
         why: 'None of them can be understood, tested or moved without the others.',
         mend: cut.length === 1 ? ['Cut ', { part: first.from }, ' → ', { part: first.to }, `: ${many(lines.length, 'line')}. Move what they share into a part of its own, or hand it in.`] : [`Cutting ${many(cut.length, 'link')} would do, ${many(lines.length, 'line')} in all; the lightest is `, { part: first.from }, ' → ', { part: first.to }, '.'],
         parts: cycle.parts,
-        roads: cycle.way.map((part, i) => ({ from: part, to: cycle.way[(i + 1) % cycle.way.length] })),
         cut,
-        links: cut.flatMap((road) => road.links),
+        links: cycle.roads.flatMap((road) => road.links),
         at: lines,
       })
     }

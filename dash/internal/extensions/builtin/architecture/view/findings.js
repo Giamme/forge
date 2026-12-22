@@ -3,7 +3,7 @@
 import { html, nothing, render } from '../~kit/html.js'
 import { wordsOf } from '../map/compare.js'
 import { KIND_TITLES } from '../map/health.js'
-import { evidence, plural, sentence } from './words.js'
+import { evidence, mendKey, plural, sentence, talkKey } from './words.js'
 
 const ICONS = { rule: 'shield-alert', cycle: 'refresh-cw', door: 'door-open', together: 'link', hub: 'orbit', long: 'file-text', alone: 'circle-dashed', unlisted: 'package', lost: 'unlink', layer: 'layers', stale: 'eraser' }
 const LEVELS = [
@@ -72,8 +72,8 @@ export class Findings {
         <p>${typeof one.mend === 'string' ? one.mend : sentence(studio, one.mend, { keys: true })}</p>
         ${evidence(studio, one.at)}
         <div class="keys">
-          <button type="button" class="fd-key" data-size="small" @click=${() => studio.mend(wordsOf(studio.atlas, one.say), one)}><fd-icon name="rocket" size="13"></fd-icon>Mend it with a run</button>
-          <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.talk(`How would you mend this? “${wordsOf(studio.atlas, one.say)}”`)}><fd-icon name="sparkles" size="13"></fd-icon>Ask</button>
+          ${mendKey(studio, 'Mend it with a run', wordsOf(studio.atlas, one.say), one, { variant: '' })}
+          ${talkKey(studio, 'Ask', `How would you mend this? “${wordsOf(studio.atlas, one.say)}”`)}
           ${studio.readOnly ? nothing : html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(() => this.accept(one))}>Accept</button>`}
         </div></div>` : nothing}
     </li>`

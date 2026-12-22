@@ -92,21 +92,22 @@ export class Desk {
     return { commit, now: false }
   }
 
-  // between reads two states and what moved from one to the other. Of a branch the comparison begins where it left
+  // between reads two states, what moved from one to the other, and how many lines came and went in each file. Of a branch the comparison begins where it left
   // the other, unless direct is set.
   async between({ from, to, direct = false, work, signal }) {
     const two = await this.resolve(to)
     const start = await this.resolve(from)
     const one = direct || start.now ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
-    const [before, after, changed] = [await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal }), await this.git.changed(one, two.commit)]
+    const [before, after, changed] = [await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal }), await this.git.changed(one, two.now ? null : two.commit)]
+    const sizes = new Map(changed.map(({ path, more, less }) => [path, [more, less]]))
     const moved = new Map(changed.filter((file) => file.state === 'moved').map((file) => [file.from, file.path]))
     if (two.now) for (const { path, from: old } of this.last.files) if (old) moved.set(old, path)
-    return { one, two: two.commit, now: two.now, before, after, moved }
+    return { one, two: two.commit, now: two.now, before, after, moved, sizes }
   }
 
   // atlas makes the parts and links of a state, or of two.
-  atlas({ after, before = null, moved, tests = false, packages = false, name = '' }) {
-    return new Atlas({ after, before, moved, book: this.book.data, tests, packages, name })
+  atlas({ after, before = null, moved, sizes, tests = false, packages = false, name = '' }) {
+    return new Atlas({ after, before, moved, sizes, book: this.book.data, tests, packages, name })
   }
 
   // near reads what the files of one folder use of each other where that needs no import, and adds it to the state.

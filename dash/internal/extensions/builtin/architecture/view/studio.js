@@ -24,7 +24,7 @@ export class Studio {
 
   clear() {
     this.abort?.abort()
-    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null })
+    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined })
     this.letGo()
   }
   // letGo picks nothing.
@@ -182,9 +182,19 @@ export class Studio {
   }
   // arrange lays the same parts out again.
   arrange({ smooth = true } = {}) {
-    this.scene = new Scene(this.atlas, { layers: this.view.layers })
+    this.shape ??= this.map?.shape
+    this.scene = new Scene(this.atlas, { layers: this.view.layers, shape: this.shape })
     this.map?.show(this.scene, { smooth })
     this.draw()
+  }
+  // whole shows all of the project, laid out for the shape the window has now.
+  whole() {
+    const { shape } = this.map
+    if (shape !== this.shape) {
+      this.shape = shape
+      this.arrange()
+    }
+    this.map.fit('')
   }
   // set changes how the map is looked at.
   set(view) {
@@ -192,7 +202,11 @@ export class Studio {
     this.view = { ...old, ...view }
     if (!this.atlas) return this.draw()
     if (old.tests !== this.view.tests || old.packages !== this.view.packages) return this.use()
-    if (old.layers !== this.view.layers) return this.arrange()
+    if (old.layers !== this.view.layers) {
+      this.shape = this.map.shape
+      this.arrange()
+      return this.map.fit('')
+    }
     return this.draw()
   }
 
@@ -259,38 +273,43 @@ export class Studio {
     if (add) this.picked = own.reduce((all, id) => (all.includes(id) ? all.filter((one) => one !== id) : [...all.filter((one) => !this.atlas.holds(one, id) && !this.atlas.holds(id, one)), id]), before)
     else this.picked = own
     if (tab) this.view = { ...this.view, tab }
-    if (show) this.map?.reveal(this.picked)
+    if (show) this.reveal()
     this.draw()
   }
   pickRoad(from, to, { show = false } = {}) {
     this.letGo()
     if (this.atlas.road(from, to)) this.road = { from, to }
-    if (show) this.map?.reveal([from, to])
+    if (show) this.reveal()
     this.draw()
   }
   // pickChange and pickFinding take a line of the lists: the map shows its parts and links.
   pickChange(id, { show = true } = {}) {
     this.letGo()
     this.change = id
-    if (show) this.showParts(this.openChange?.parts)
+    if (show) this.reveal()
     this.draw()
   }
   pickFinding(id, { show = true } = {}) {
     this.letGo()
     this.finding = id
-    if (show) this.showParts(this.openFinding?.parts)
+    if (show) this.reveal()
     this.draw()
   }
   pickStep(flow, step) {
     this.letGo()
     this.step = { flow, step }
-    const one = this.openStep
-    if (one) this.showParts([one.from, one.to].map((path) => this.atlas.at(path ?? '')).filter(Boolean))
+    this.reveal()
     this.draw()
   }
-  showParts(parts = []) {
-    const own = parts.filter((id) => id && this.atlas.get(id))
-    if (own.length) this.map?.reveal(own.slice(0, 12))
+  // subject are the parts one looks at: what is picked, or what the open road, change, finding or step is about.
+  get subject() {
+    const { road, picked, atlas } = this
+    const step = this.openStep
+    const some = road ? [road.from, road.to] : picked.length ? picked : step ? [step.from, step.to].map((path) => path && atlas.at(path)) : ((this.openChange ?? this.openFinding)?.parts ?? [])
+    return some.filter((id) => id && atlas.get(id)).slice(0, 12)
+  }
+  reveal() {
+    this.map?.reveal(this.subject)
   }
 
   get openChange() {

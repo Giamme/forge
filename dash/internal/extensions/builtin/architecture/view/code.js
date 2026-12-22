@@ -1,9 +1,9 @@
 // code.js: the lines behind what the map says, under it: a file as it was or is, or what changed in it, with the lines
 // one came for in view.
-import { html, nothing, render } from '../~kit/html.js'
-import { bare } from '../read/bare.js'
+import { guard, html, nothing, render } from '../~kit/html.js'
 import { languageOf, LANGUAGES } from '../read/languages.js'
 import { baseOf, dirOf } from '../read/resolve.js'
+import { inkOf } from './ink.js'
 
 const BLOCK = 200 // lines drawn as one piece: those out of sight cost nothing
 const MOST = 20_000
@@ -23,13 +23,16 @@ export class Code {
     // Of one that came or went all lines are news: it is shown as it is.
     const changed = !!compare && !!file?.before && !!file.after && atlas.get(file.after.path)?.was === 'changed'
     const view = !compare ? 'after' : changed ? 'diff' : file && !file.after ? 'before' : file && !file.before ? 'after' : (side ?? 'after')
-    this.at = { path, line, side: side ?? 'after', view, changed, text: null }
-    studio.draw()
+    this.at = { path, line, side: side ?? 'after', view, changed, text: null, of: compare }
+    studio.now()
+    // It lies over the foot of the map: what one looks at goes up.
+    studio.sight(studio.subject.length ? studio.subject : [atlas.at(file?.after?.path ?? path)].filter(Boolean))
     await this.read()
   }
   close() {
     this.at = null
-    this.studio.draw()
+    this.studio.now()
+    this.studio.sight([])
     this.studio.map.el.focus({ preventScroll: true })
   }
   async set(view) {
@@ -61,7 +64,10 @@ export class Code {
   }
 
   draw() {
-    const { at, studio } = this
+    const { studio } = this
+    // It was opened to show something of what the map showed then.
+    if (this.at && this.at.of !== studio.compare) this.at = null
+    const { at } = this
     this.el.hidden = !at
     if (!at) return render(nothing, this.el)
     const { compare } = studio
@@ -80,24 +86,23 @@ export class Code {
     return undefined
   }
 
-  // lines writes the file with its numbers; comments step back, and the lines of what is picked are marked.
+  // lines writes the file with its numbers, and marks the lines of what is picked.
   lines(at) {
-    const language = languageOf(at.path)
-    const quiet = language ? bare(at.text, LANGUAGES[language].comments) : at.text
-    const [text, plain] = [at.text.split('\n'), quiet.split('\n')]
-    if (text.at(-1) === '') text.pop()
-    const shown = text.slice(0, MOST)
     const marks = this.marked(at)
+    return html`<div class="fd-scroll code" tabindex="0" role="region" aria-label=${at.path}>${guard([at.text, at.line, [...marks].join()], () => this.written(at, marks))}</div>`
+  }
+  written({ path, text, line: here }, marks) {
+    const language = languageOf(path)
+    const lines = inkOf(text, { id: language, ...LANGUAGES[language] })
+    if (!lines[lines.length - 1].length) lines.pop()
+    const shown = lines.slice(0, MOST)
     const blocks = []
     for (let i = 0; i < shown.length; i += BLOCK) blocks.push(i)
-    const wide = String(shown.length).length
-    return html`<div class="fd-scroll code" tabindex="0" role="region" aria-label=${at.path} style=${`--digits: ${wide}`}>
-      ${blocks.map((from) => html`<pre style=${`contain-intrinsic-size: auto ${Math.min(BLOCK, shown.length - from) * 18}px`}>${shown.slice(from, from + BLOCK).map((line, i) => {
-        const n = from + i + 1
-        return html`<span class="l" ?data-here=${n === at.line} ?data-mark=${marks.has(n)}><i>${n}</i>${ink(line, plain[from + i] ?? line)}\n</span>`
-      })}</pre>`)}
-      ${text.length > MOST ? html`<p class="fd-caption pad">The rest of the file, ${text.length - MOST} lines, is left out here.</p>` : nothing}
-    </div>`
+    return html`${blocks.map((from) => html`<pre style=${`--digits: ${String(shown.length).length}; contain-intrinsic-size: auto ${Math.min(BLOCK, shown.length - from) * 18}px`}>${shown.slice(from, from + BLOCK).map((line, i) => {
+      const n = from + i + 1
+      return html`<span class="l" ?data-here=${n === here} ?data-mark=${marks.has(n)}><i>${n}</i>${line.map(([words, what]) => (what ? html`<em data-ink=${what}>${words}</em>` : words))}\n</span>`
+    })}</pre>`)}
+      ${lines.length > MOST ? html`<p class="fd-caption pad">The rest of the file, ${lines.length - MOST} lines, is left out here.</p>` : nothing}`
   }
   marked({ path, view }) {
     const { studio } = this
@@ -106,21 +111,4 @@ export class Code {
     const side = view === 'before' ? 'before' : 'after'
     return new Set([...(one?.at ?? []).filter((at) => at.path === path && (at.side ?? side) === side).map((at) => at.line), ...links.flatMap((link) => link[side]).filter((use) => use.from === path).map((use) => use.line)])
   }
-}
-
-// ink sets off the comments of a line: the letters that are blank in its bare form.
-function ink(line, plain) {
-  if (line === plain) return line
-  const out = []
-  let from = 0
-  let quiet = false
-  for (let i = 0; i <= line.length; i++) {
-    const now = i < line.length && plain[i] !== line[i] ? true : i < line.length && line[i] === ' ' ? quiet : false
-    if (i === line.length || now !== quiet) {
-      if (i > from) out.push(quiet ? html`<em>${line.slice(from, i)}</em>` : line.slice(from, i))
-      from = i
-      quiet = now
-    }
-  }
-  return out
 }

@@ -1,5 +1,6 @@
 // commands.js: what one can do on the page, by a key, a menu, the palette or a control: each once, with its words,
 // its keys and when it is there.
+import { toExplain } from './goal.js'
 
 const compared = (studio) => !!studio.compare
 const shown = (studio) => !!studio.atlas
@@ -15,18 +16,14 @@ function step(studio, by) {
   if (!list.length) return
   const open = list.findIndex((item) => item.id === (studio.compare ? studio.change : studio.finding))
   const next = list[open < 0 ? (by > 0 ? 0 : list.length - 1) : (open + by + list.length) % list.length]
-  if (studio.compare) {
-    studio.view = { ...studio.view, tab: 'changes' }
-    studio.pickChange(next.id)
-  } else {
-    studio.view = { ...studio.view, tab: 'health' }
-    studio.pickFinding(next.id)
-  }
+  studio.tab(studio.compare ? 'changes' : 'health')
+  if (studio.compare) studio.pickChange(next.id)
+  else studio.pickFinding(next.id)
 }
 
 export const COMMANDS = [
   { id: 'find', title: 'Find a part or a name', icon: 'search', keys: '/', group: 'The map', when: shown, run: (studio) => studio.seek() },
-  { id: 'whole', title: 'See the whole project', icon: 'maximize', keys: '0', group: 'The map', when: shown, run: (studio) => studio.map.fit('') },
+  { id: 'whole', title: 'See the whole project', icon: 'maximize', keys: '0', group: 'The map', when: shown, run: (studio) => studio.whole() },
   { id: 'near', title: 'Go to what is picked', icon: 'focus', keys: 'F', group: 'The map', when: (studio) => shown(studio) && (studio.picked.length > 0 || !!studio.road), run: (studio) => (studio.road ? studio.map.go(studio.map.viewOf([studio.road.from, studio.road.to])) : studio.picked.length === 1 ? studio.go(studio.picked[0]) : studio.map.go(studio.map.viewOf(studio.picked))) },
   { id: 'out', title: 'Go out one level', icon: 'corner-up-left', keys: 'Backspace', group: 'The map', when: (studio) => shown(studio) && over(studio) !== null, run: (studio) => {
     const to = over(studio)
@@ -52,7 +49,7 @@ export const COMMANDS = [
   } },
   { id: 'next', title: 'The next change or finding', icon: 'arrow-down', keys: 'N', group: 'What changed', when: shown, run: (studio) => step(studio, 1) },
   { id: 'last', title: 'The one before', icon: 'arrow-up', keys: 'Shift N', group: 'What changed', when: shown, run: (studio) => step(studio, -1) },
-  { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: compared, run: (studio) => studio.explain() },
+  { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => compared(studio) && !studio.readOnly, run: (studio) => studio.talk(toExplain(studio.compare)) },
   { id: 'leave', title: 'Leave the comparison', icon: 'x', group: 'What changed', when: compared, run: (studio) => studio.leaveCompare() },
 
   { id: 'read', title: 'Read its code', icon: 'file-code', keys: 'Shift Enter', group: 'What is picked', when: (studio) => one(studio) && studio.atlas.get(studio.picked[0]).kind === 'file', run: (studio) => studio.peek({ path: studio.picked[0] }) },

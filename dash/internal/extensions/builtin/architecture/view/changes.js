@@ -3,7 +3,8 @@
 import { html, nothing, ref, render } from '../~kit/html.js'
 import { wordsOf } from '../map/compare.js'
 import { baseOf } from '../read/resolve.js'
-import { ago, evidence, plural, sentence } from './words.js'
+import { toExplain } from './goal.js'
+import { ago, evidence, mendKey, partKey, plural, sentence, sizes, talkKey } from './words.js'
 
 const MOST = { runs: 12, branches: 10, commits: 14, steps: 30 }
 
@@ -194,12 +195,11 @@ export class Changes {
       <header class="about">
         <p class="fd-line"><button type="button" class="fd-tool" aria-label="Back to what can be compared" data-tip="Back" data-keys="Escape" @click=${() => this.back()}><fd-icon name="arrow-left" size="15"></fd-icon></button><b class="fd-grow" title=${compare.title}>${compare.title}</b>
           <button type="button" class="fd-tool" aria-label="More about this comparison" aria-haspopup="menu" @click=${(event) => this.more(event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button></p>
-        <p class="ends"><code title=${compare.one}>${nameOfEnd(compare.from, compare.one)}</code><fd-icon name="arrow-right" size="12"></fd-icon><code title=${compare.now ? 'As it is on the disk' : compare.two}>${compare.now ? 'now' : nameOfEnd(compare.to, compare.two)}</code></p>
         <h2>${compare.headline}</h2>
-        <p class="fd-caption">${plural(atlas.root.changed, 'file')} changed${atlas.root.more || atlas.root.less ? `, ${plural(atlas.root.more, 'line')} more in some and ${plural(atlas.root.less, 'line')} less in others` : ''}</p>
+        <p class="fd-caption">${plural(atlas.root.changed, 'file')} changed ${sizes(atlas.root)}</p>
         ${note ? html`<div class="note"><fd-markdown .text=${note.text}></fd-markdown><small>Written by ${note.by || 'the Architect'}</small></div>` : nothing}
         <div class="keys">
-          <button type="button" class="fd-key" data-size="small" @click=${() => studio.explain()}><fd-icon name="sparkles" size="14"></fd-icon>${note ? 'Explain it again' : 'Explain it'}</button>
+          ${talkKey(studio, note ? 'Explain it again' : 'Explain it', toExplain(compare), { variant: '' })}
           <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => this.copy()}><fd-icon name="copy" size="14"></fd-icon>Copy as text</button>
         </div>
       </header>
@@ -226,13 +226,22 @@ export class Changes {
     const names = one.items ?? one.packages?.map(({ name, version, was, path }) => ({ text: was ? `${name} ${was} → ${version}` : `${name} ${version}`, path, line: 0 }))
     return html`
       ${one.kind === 'cycle' && one.was === 'new' ? html`<p>None of them can be understood, tested or moved without the others.</p>` : nothing}
+      ${one.size ? html`<p>${one.size}</p>` : nothing}
+      ${this.around(one)}
       ${one.broken?.rule?.why ? html`<p>${one.broken.rule.why}</p>` : nothing}
       ${one.moves ? html`<ul class="proof">${one.moves.slice(0, 20).map(([from, to]) => html`<li><button type="button" class="line" @click=${() => studio.pick([to], { show: true })}><span>${baseOf(to)}</span></button><small>from ${from}</small></li>`)}</ul>` : nothing}
       ${names ? html`<ul class="proof">${names.slice(0, 40).map((item) => html`<li><button type="button" class="line" title=${item.path} @click=${() => studio.peek({ path: item.path, line: item.line, side: item.side })}><span>${item.text}</span></button><small>${baseOf(item.path)}${item.line ? `:${item.line}` : ''}</small></li>`)}</ul>` : one.moves ? nothing : evidence(studio, one.at)}
       <div class="keys">
-        <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.talk(`What does this change mean, and is it a good idea? “${wordsOf(studio.atlas, one.say)}”`)}><fd-icon name="sparkles" size="13"></fd-icon>Ask</button>
-        ${one.tone === 'bad' ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.mend(wordsOf(studio.atlas, one.say), one)}><fd-icon name="rocket" size="13"></fd-icon>Mend it with a run</button>` : nothing}
+        ${talkKey(studio, 'Ask', `What does this change mean, and is it a good idea? “${wordsOf(studio.atlas, one.say)}”`)}
+        ${one.tone === 'bad' ? mendKey(studio, 'Mend it with a run', wordsOf(studio.atlas, one.say), one) : nothing}
       </div>`
+  }
+
+  // around are the parts a new one leans on, and those that use it already.
+  around({ uses = [], used = [] }) {
+    const { studio } = this
+    const list = (title, all, way) => (all.length ? html`<div class="around"><h4>${title}</h4>${all.slice(0, 6).map((id) => partKey(studio, id, { way }))}${all.length > 6 ? html`<small>and ${all.length - 6} more</small>` : nothing}</div>` : nothing)
+    return html`${list('Uses', uses, 'uses')}${list('Used by', used, 'used')}`
   }
 
   // down moves through the sentences with the arrows.

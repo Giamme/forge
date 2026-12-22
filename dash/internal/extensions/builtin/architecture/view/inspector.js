@@ -7,7 +7,7 @@ import { aboutOf, packOf, plainTitle, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { iconOf, languagesOf } from '../map/sorts.js'
 import { baseOf, dirOf } from '../read/resolve.js'
-import { evidence, number, partKey, plural, sentence, shares } from './words.js'
+import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey } from './words.js'
 
 const FEW = 8
 // The pictures a part may have; the kit has more, these say something about a part of a program.
@@ -28,7 +28,7 @@ export class Inspector {
     if (!studio.atlas) return render(nothing, this.el)
     const { picked } = studio
     const road = studio.openRoad
-    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : this.project()}</div>`, this.el)
+    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
     return undefined
   }
 
@@ -74,14 +74,15 @@ export class Inspector {
         ${this.languages(part)}
         ${compare ? this.counts(part) : nothing}
         <div class="keys">
-          ${file ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.peek({ path: id })}><fd-icon name="file-code" size="14"></fd-icon>Read it</button>` : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.go(id)}><fd-icon name="maximize" size="14"></fd-icon>Look inside</button>`}
-          <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.talk(`Explain \`${id}\` to me: what it does, what it leans on, and what to know before changing it.`)}><fd-icon name="sparkles" size="14"></fd-icon>Explain it</button>
+          ${file ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.peek({ path: id })}><fd-icon name=${part.was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${part.was === 'changed' ? 'See what changed' : 'Read it'}</button>` : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.go(id)}><fd-icon name="maximize" size="14"></fd-icon>Look inside</button>`}
+          ${talkKey(studio, 'Explain it', `Explain \`${id}\` to me: what it does, what it leans on, and what to know before changing it.`)}
         </div>
       </div>
       ${file ? nothing : html`<div class="fd-section"><h3>Layer<span class="fd-spacer"></span>${this.layerPick([id], said.layer, layer)}</h3></div>`}
+      ${compare && (part.was || part.changed) ? this.changes(id) : nothing}
       ${this.uses(id, 'from', 'Uses')}
       ${this.uses(id, 'to', 'Used by')}
-      ${offers.map(({ title, list, icon }) => this.section(title, html`<ul class="proof">${this.some(`${title} ${id}`, list, (one) => html`<li><button type="button" class="line" title=${`${one.path}:${one.line}`} @click=${() => studio.peek({ path: one.path, line: one.line })}><span>${one.text}</span></button>${file ? html`<small>:${one.line}</small>` : html`<small>${baseOf(one.path)}:${one.line}</small>`}</li>`, 10)}</ul>`, { count: list.length, open: list.length < 30, icon }))}
+      ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class="line" title=${one.text} @click=${() => studio.peek({ path: one.path, line: one.line })}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small></li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
       ${findings.length ? this.section('Worth a look', html`<ul class="proof">${this.some(`findings ${id}`, findings, (one) => html`<li><button type="button" class="line words" @click=${() => { studio.set({ tab: 'health' }); studio.pickFinding(one.id) }}>${sentence(studio, one.say)}</button></li>`, 5)}</ul>`, { count: findings.length }) : nothing}
       ${file ? this.friends(id) : nothing}`
   }
@@ -108,10 +109,48 @@ export class Inspector {
 
   counts(part) {
     if (!part.changed && !part.was) return html`<p class="fd-caption">Nothing in it changed.</p>`
-    if (part.kind === 'file') return html`<p class="counts"><b data-was=${part.was}>${part.was === 'changed' && part.moved ? `moved from ${part.moved}` : part.was}</b>${part.more ? html`<span data-was="new">+${number(part.more)}</span>` : nothing}${part.less ? html`<span data-was="gone">−${number(part.less)}</span>` : nothing}</p>`
+    if (part.kind === 'file') return html`<p class="counts"><b data-was=${part.was}>${part.moved ? `moved from ${part.moved}` : part.was}</b><span>${sizes(part)}</span></p>`
     const { new: fresh, gone } = part.count
     const other = part.changed - fresh - gone
-    return html`<p class="counts">${part.was === 'new' || part.was === 'gone' ? html`<b data-was=${part.was}>${part.was === 'new' ? 'A new part' : 'This part is gone'}</b>` : html`${fresh ? html`<span data-was="new">${plural(fresh, 'file')} new</span>` : nothing}${gone ? html`<span data-was="gone">${number(gone)} gone</span>` : nothing}${other ? html`<span data-was="changed">${number(other)} changed</span>` : nothing}`}</p>`
+    const whole = { new: 'A new part', gone: 'This part is gone' }[part.was]
+    return html`<p class="counts">${whole ? html`<b data-was=${part.was}>${whole}</b>` : html`${other ? html`<span data-was="changed">${plural(other, 'file')} changed</span>` : nothing}${fresh ? html`<span data-was="new">${number(fresh)} new</span>` : nothing}${gone ? html`<span data-was="gone">${number(gone)} gone</span>` : nothing}`}<span>${sizes(part)}</span></p>`
+  }
+
+  // changes are what the comparison says of a part, and its files that changed.
+  changes(id) {
+    const { studio } = this
+    const { atlas, compare } = studio
+    const said = compare.changes.filter((one) => one.parts.some((part) => atlas.holds(id, part)))
+    return html`
+      ${said.length ? this.section('What changed', html`<ul class="proof">${this.some(`changes ${id}`, said, (one) => html`<li><button type="button" class="line words" @click=${() => studio.pickChange(one.id)}>${sentence(studio, one.say)}</button></li>`, 5)}</ul>`, { count: said.length }) : nothing}
+      ${atlas.get(id).kind === 'file' ? nothing : this.section('Files', this.touched(id), { count: atlas.get(id).changed })}`
+  }
+
+  // touched lists the files that changed under the parts they are in, where the most did first. A press shows what
+  // changed in one.
+  touched(id) {
+    const { studio } = this
+    const { atlas } = studio
+    const groups = new Map()
+    for (const path of atlas.under(id)) {
+      const file = atlas.get(path)
+      if (file.was) groups.get(file.over)?.push(file) ?? groups.set(file.over, [file])
+    }
+    const size = (files) => files.reduce((sum, file) => sum + file.more + file.less, 0)
+    const rows = [...groups]
+      .sort((a, b) => size(b[1]) - size(a[1]))
+      .flatMap(([over, files]) => [...(over === id ? [] : [{ part: over, note: plural(files.length, 'file') }]), ...files.sort((a, b) => size([b]) - size([a])).map((file) => ({ part: file.id, note: sizes(file), deep: over !== id, on: () => studio.peek({ path: file.id }) }))])
+    return this.some(`touched ${id}`, rows, ({ part, ...how }) => partKey(studio, part, how), 24)
+  }
+
+  // ---- a comparison, while nothing of it is picked
+
+  comparison() {
+    const { studio } = this
+    const { root } = studio.atlas
+    return html`
+      <header class="who"><span class="picture"><fd-icon name="git-compare" size="18"></fd-icon></span><b class="name">What it touches</b><small class="where words">${root.changed ? html`${plural(root.changed, 'file')} ${sizes(root)}` : 'no file'}</small></header>
+      ${root.changed ? html`<div class="fd-section">${this.touched('')}</div>` : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}`
   }
 
   // uses lists what a part uses, or what uses it, as keys with a bar for how much; a press shows the lines.
@@ -119,7 +158,8 @@ export class Inspector {
     const { studio } = this
     const all = studio.atlas.neighbours(id, dir)
     if (!all.length) return html`<div class="fd-section"><h3>${title}<span class="fd-spacer"></span><small>${dir === 'from' ? 'nothing here' : 'nothing here does'}</small></h3></div>`
-    const most = all[0].weight || 1
+    // Bars tell which it leans on the most: of equals they would tell nothing.
+    const most = all[0].weight > all.at(-1).weight ? all[0].weight : Infinity
     return this.section(
       title,
       this.some(`${dir} ${id}`, all, (one) => partKey(studio, one.part, { note: noteOf(one), weight: one.weight, most, way: dir === 'from' ? 'uses' : 'used', on: () => (dir === 'from' ? studio.pickRoad(id, one.part) : studio.pickRoad(one.part, id)) })),
@@ -134,7 +174,9 @@ export class Inspector {
     for (const path of atlas.under(id)) {
       const { after, before } = atlas.files.get(path)
       const { said } = after ?? before
-      for (const [line, kind, text] of said.offers) out[kind]?.push({ path, line, text })
+      // An address this project answers itself is told as it is written there.
+      const calls = new Map((atlas.from.get(path) ?? []).flatMap((link) => (link.after.length ? link.after : link.before)).filter((use) => use.kind === 'call').map((use) => [use.line, use.text]))
+      for (const [line, kind, text] of said.offers) out[kind]?.push({ path, line, text: kind === 'call' ? (calls.get(line) ?? address(text)) : text.replace(/^ANY /, '') })
       if (path === id) for (const [line, text] of said.names) out.name.push({ path, line, text })
     }
     const once = (list) => [...new Map(list.map((one) => [one.text, one])).values()]
@@ -214,8 +256,8 @@ export class Inspector {
         ${evidence(studio, uses, { side })}
         <div class="keys">
           ${readOnly || ruled ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.forbid(from, to)}><fd-icon name="ban" size="13"></fd-icon>Never allow it</button>`}
-          <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.mend(`${titleOf(atlas, from)} uses ${titleOf(atlas, to)}`, { kind: 'cut', parts: [from, to], at: uses })}><fd-icon name="scissors" size="13"></fd-icon>Take it out with a run</button>
-          <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.talk(`Why does \`${from}\` need \`${to}\`? Could it do without?`)}><fd-icon name="sparkles" size="13"></fd-icon>Ask why</button>
+          ${mendKey(studio, 'Take it out with a run', `${titleOf(atlas, from)} uses ${titleOf(atlas, to)}`, { kind: 'cut', parts: [from, to], at: uses }, { icon: 'scissors' })}
+          ${talkKey(studio, 'Ask why', `Why does \`${from}\` need \`${to}\`? Could it do without?`)}
         </div>
         ${ruled ? html`<p class="ruled"><fd-icon name="shield-alert" size="14"></fd-icon><span>${sentence(studio, ruleWords(atlas, ruled))}${ruled.why ? `: ${ruled.why}` : ''}</span></p>` : nothing}
       </div>`
@@ -254,7 +296,7 @@ export class Inspector {
         ${ids.map((id) => partKey(studio, id, { note: atlas.get(id).lines ? plural(atlas.get(id).lines, 'line') : '' }))}
         <div class="keys">
           <button type="button" class="fd-key" data-size="small" @click=${() => studio.map.go(studio.map.viewOf(ids))}><fd-icon name="maximize" size="14"></fd-icon>Look at them</button>
-          <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.talk(`How do ${ids.map((id) => `\`${id}\``).join(' and ')} work together?`)}><fd-icon name="sparkles" size="14"></fd-icon>Ask about them</button>
+          ${talkKey(studio, 'Ask about them', `How do ${ids.map((id) => `\`${id}\``).join(' and ')} work together?`)}
         </div>
       </div>
       ${folders.length === ids.length && !readOnly ? html`<div class="fd-section"><h3>Layer<span class="fd-spacer"></span>${this.layerPick(ids, ids.every((id) => atlas.said(id).layer === atlas.said(ids[0]).layer) ? atlas.said(ids[0]).layer : undefined, null)}</h3></div>` : nothing}
@@ -282,7 +324,7 @@ export class Inspector {
         ${this.languages(root)}
         ${bare && !readOnly
           ? html`<div class="nudge"><p><b>The map knows what the code is. You know what it is for.</b> Let the Architect name the parts, say what each does and put them in layers. It is kept in docs/architecture, for all who work here.</p>
-              <button type="button" class="fd-key" data-size="small" data-variant="primary" @click=${() => studio.talk('Read this project and write its map: name the main parts, say what each is for in a sentence, put them in layers, and note the rules the code already follows.')}><fd-icon name="sparkles" size="14"></fd-icon>Write the map</button></div>`
+              ${talkKey(studio, 'Write the map', 'Read this project and write its map: name the main parts, say what each is for in a sentence, put them in layers, and note the rules the code already follows.', { variant: 'primary' })}</div>`
           : nothing}
       </div>
       ${desk.book.broken ? html`<p class="ruled pad"><fd-icon name="warning" size="14"></fd-icon><span>docs/architecture/map.json can’t be read: ${desk.book.broken}. The map shows what it held before.</span></p>` : nothing}
@@ -320,8 +362,8 @@ export class Inspector {
             ${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label=${`More about the layer ${layer.title}`} aria-haspopup="menu" @click=${(event) => this.layerMenu(layer, i, event.currentTarget)}><fd-icon name="ellipsis" size="14"></fd-icon></button>`}
           </li>`,
         )}</ol>
-        ${readOnly ? nothing : html`<div class="keys"><button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(() => this.putInLayer([], '+'))}><fd-icon name="plus" size="13"></fd-icon>New layer</button>${layers.length ? nothing : html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.talk('Propose layers for this project from what its parts use of each other, and put the parts in them.')}><fd-icon name="sparkles" size="13"></fd-icon>Propose some</button>`}</div>`}`,
-      { count: layers.length, open: layers.length > 0 },
+        ${readOnly ? nothing : html`<div class="keys"><button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(() => this.putInLayer([], '+'))}><fd-icon name="plus" size="13"></fd-icon>New layer</button>${layers.length ? nothing : html`${talkKey(studio, 'Propose some', 'Propose layers for this project from what its parts use of each other, and put the parts in them.')}`}</div>`}`,
+      { count: layers.length },
     )
   }
   layerMenu(layer, i, at) {
@@ -357,7 +399,7 @@ export class Inspector {
 function noteOf({ links, kind, soft, was }) {
   if (was === 'new' || was === 'gone') return was
   if (kind === 'said') return 'written down'
-  if (kind === 'call') return 'over its addresses'
+  if (kind === 'call') return links.length === 1 ? 'by its address' : `${links.length} by address`
   return soft ? 'types only' : links.length === 1 ? '' : `${links.length} links`
 }
 

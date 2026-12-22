@@ -10,13 +10,15 @@ const SYSTEM = { width: 176, height: 52 }
 // What a card keeps free around its inside, as a share of itself: the name stands at the top.
 const FREE = { top: 0.17, side: 0.03, bottom: 0.045 }
 const HIGH = 0.62 // a folder's card, for each one it is wide
-// What a picture is made for: the view, which stands between two panes, or the inside of a card.
-const ASPECT = { view: 1.2, card: (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom)) }
+// How much wider than high the inside of a card is: what is in it is laid out for that.
+const INSIDE = (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom))
 
 export class Scene {
-  // layers: stand the parts in their layers, one under the other
-  constructor(atlas, { layers = false } = {}) {
+  // layers: stand the parts in their layers, one under the other. shape: how much wider than high the view is that
+  // shows the whole.
+  constructor(atlas, { layers = false, shape = 1.2 } = {}) {
     this.layers = layers && !!atlas.book?.layers.length
+    this.shape = shape
     // By its layers the project has other folders at the top, so the scene has an atlas of its own.
     this.atlas = this.layers ? layered(atlas) : atlas
     this.insides = new Map()
@@ -51,7 +53,7 @@ export class Scene {
     const { roads } = atlas.inside(id)
     // Who stands over whom is for the code to say: types, addresses and what people wrote down only help.
     const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'said' ? 0.2 : 1) }))
-    const map = { ...place(items, drawn, { aspect: id === '' ? ASPECT.view : ASPECT.card }), own: new Map(roads.map((road) => [road.id, road])) }
+    const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE }), own: new Map(roads.map((road) => [road.id, road])) }
     this.insides.set(id, map)
     return map
   }

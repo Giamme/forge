@@ -144,7 +144,8 @@ function pyNeeds(lines) {
 function pyproject(text) {
   const said = toml(text)
   const poetry = said['tool.poetry'] ?? {}
-  const { python: _python, ...old } = said['tool.poetry.dependencies'] ?? {}
+  const old = { ...said['tool.poetry.dependencies'] }
+  delete old.python // the language itself
   return { kind: 'py', name: words(said.project?.name ?? poetry.name), about: words(said.project?.description ?? poetry.description), needs: { ...pyNeeds([said.project?.dependencies ?? []].flat()), ...versions(old) } }
 }
 function setup(text) {
