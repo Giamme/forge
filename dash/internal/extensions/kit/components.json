@@ -365,6 +365,7 @@
     { "file": "html.js", "about": "lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML." },
     { "file": "stage.js", "about": "stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture." },
     { "file": "history.js", "about": "history(options): undo and redo with titles, one step after the other." },
+    { "file": "css.js", "about": "parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces; inline(text) for a style attribute; weight(selector)." },
     { "file": "patch.js", "about": "diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places." },
     { "file": "picture.js", "about": "pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture." },
     { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },

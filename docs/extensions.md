@@ -440,12 +440,13 @@ them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, 
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
 tooltips with their keys, and about 380 icons.
 
-Beside it are seven modules, for a page that needs them:
+Beside it are eight modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
 | `~kit/html.js` | templates that redraw only what changed ([lit-html](https://lit.dev/docs/libraries/standalone-templates/)), with no build step |
 | `~kit/history.js` | undo and redo with titles, and who did each step |
+| `~kit/css.js` | a stylesheet with the place of everything in it, to change it as a person would |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since |
 | `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
 | `~kit/picture.js` | an element of the page as a picture, to save or for an AI to look at |
@@ -883,6 +884,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. |
 | `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. |
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
+| `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
