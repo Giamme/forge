@@ -349,9 +349,9 @@ keeps its own tiles at its own address (`#/terminals/<view>`). **Tiles** lays a 
 once, in their order: one tile, two columns, two rows, two by two, one large with two stacked, or three
 columns, each with Undo. **Follow a run** (or **Follow in Terminals** on a run's page) makes a view
 whose tiles are the run's tasks at work, each showing its session with the line to steer it; a task
-that stops dims, and **Hide ended** hides it. The sidebar lists the tiles in the view, the other
-sessions with the view that holds each, and those that ended today; drag a session onto the view to
-tile it there.
+that stops dims, and **Hide ended** hides it until you turn that off or the task is at work again. The
+sidebar lists the tiles in the view, the other sessions with the view that holds each, and those that
+ended today; drag a session onto the view to tile it there.
 
 On other pages the drawer keeps a small Terminals panel: one terminal with a tab for each, and **Open
 in Terminals** to move it to a view.

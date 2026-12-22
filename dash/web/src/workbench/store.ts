@@ -68,7 +68,7 @@ import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } fro
 import { BLANK, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, keepFocus, takesFocus } from './panel-focus'
-import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, TASK_KIND, taskOf, taskTileId, terminalOf, TILE_KIND, tileId, type TerminalLaunch } from './tiles'
+import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, TASK_KIND, taskOf, taskTileId, TILE_KIND, tileId, tileOf, type TerminalLaunch, type Tile } from './tiles'
 import {
   copyName,
   freeName,
@@ -161,6 +161,15 @@ interface Step {
   arrangement: SerializedDockview
   tabs: string | null
   wasChanged: boolean
+  follow?: Followed // on a view that follows a run: which tasks had joined it then
+}
+
+// Followed is what a view that follows a run keeps of the run's tasks.
+type Followed = Pick<TerminalViewDef, 'seen' | 'hidden'>
+
+interface TaskAtWork {
+  id: string
+  atWork: boolean
 }
 
 interface NavLast {
@@ -928,6 +937,7 @@ export class WorkbenchStore {
     const before = this.arrangement()
     const tabsBefore = this.tabsGroup
     const wasChanged = this.isChanged(key)
+    const follow = this.followed()
     void this.prefs.set(working(key), undefined)
     this.key = ''
     this.load(r, key)
@@ -935,10 +945,11 @@ export class WorkbenchStore {
     this.clearChanged(key)
     this.forgetPlaces(key)
     this.lastClosed = null
+    if (follow) this.setFollowed({}) // the run's tasks at work join anew
     this.saveNow()
     this.changed()
     if (before) {
-      const step = this.pushStep({ key, label: `Reset ${this.pageName()}`, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged })
+      const step = this.pushStep({ key, label: `Reset ${this.pageName()}`, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged, follow })
       toast.add({ title: step.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
     }
   }
@@ -984,7 +995,8 @@ export class WorkbenchStore {
     }
   }
 
-  private pushStep(step: Step): Step {
+  private pushStep(made: Step): Step {
+    const step = 'follow' in made ? made : { ...made, follow: this.followed() }
     this.steps = [...this.steps, step].slice(-UNDO_DEPTH)
     return step
   }
@@ -1015,6 +1027,12 @@ export class WorkbenchStore {
     this.steps = this.steps.filter((s, i) => i < at || s.key !== step.key)
     this.lastClosed = null
     this.undoReset(step.key, step.arrangement, step.tabs, step.wasChanged)
+    if (step.follow) {
+      // The tasks that joined the view since have no tile in it now: they come back as hidden ones do.
+      const { seen = [], hidden = [] } = step.follow
+      const joined = (this.followed()?.seen ?? []).filter((task) => !seen.includes(task))
+      this.setFollowed({ seen: [...seen, ...joined], hidden: [...hidden, ...joined] })
+    }
   }
 
   private undoReset(key: string, arrangement: SerializedDockview, tabs: string | null, wasChanged: boolean) {
@@ -1306,6 +1324,7 @@ export class WorkbenchStore {
     else delete all[this.key]
     void this.prefs.set(LOCKED, all)
     this.applyLock()
+    this.catchUp()
     this.changed()
   }
 
@@ -1565,22 +1584,20 @@ export class WorkbenchStore {
     }
   }
 
-  // tilesHere are the terminals the view shows as tiles, in reading order (the main area's, then the
-  // rest: floating, popped out, docked).
-  tilesHere(): string[] {
+  // tilesHere are the view's tiles, terminals and tasks' sessions, in reading order (the main area's, then
+  // the rest: floating, popped out, docked).
+  tilesHere(): Tile[] {
     const api = this.api
     if (!api) return []
-    const grid = gridPanels(api).map((p) => p.id)
-    const rest = api.panels.map((p) => p.id).filter((id) => !grid.includes(id))
-    return [...grid, ...rest].map(terminalOf).filter((id): id is string => !!id)
+    const grid = gridPanels(api)
+    return [...grid, ...api.panels.filter((p) => !grid.includes(p))].flatMap((p) => tileOf(p.id, p.title) ?? [])
   }
 
-  // focusTile brings a tile to the front and gives it the keys.
-  focusTile(terminal: string) {
-    const id = tileId(terminal)
-    if (!this.api?.getPanel(id)) return
-    this.reveal(id)
-    focusPanel(id)
+  // focusTile brings a tile to the front, by its panel, and gives it the keys.
+  focusTile(panel: string) {
+    if (!this.api?.getPanel(panel)) return
+    this.reveal(panel)
+    focusPanel(panel)
   }
 
   // showSession shows a terminal on the Terminals page: its tile here, else the view that holds it,
@@ -1588,11 +1605,12 @@ export class WorkbenchStore {
   showSession(info: TerminalInfo) {
     const r = this.resolved
     if (!r?.page.tiles) return
-    if (this.api?.getPanel(tileId(info.id))) return this.focusTile(info.id)
+    const id = tileId(info.id)
+    if (this.api?.getPanel(id)) return this.focusTile(id)
     const other = this.viewHolding(info.id)
     if (other) {
       this.go(pageAddress(r.page, { view: other.id }))
-      if (this.api?.getPanel(tileId(info.id))) return this.focusTile(info.id)
+      if (this.api?.getPanel(id)) return this.focusTile(id)
     }
     this.openTile(info)
   }
@@ -1672,7 +1690,7 @@ export class WorkbenchStore {
     const shape = this.prefs.get(working(`terminals/${id}`))
     if (shape && typeof shape === 'object') void this.prefs.set(working(`terminals/${copy}`), structuredClone(shape))
     const at = views.indexOf(view)
-    this.setViews([...views.slice(0, at + 1), { id: copy, name, ...(view.follows ? { follows: view.follows } : {}) }, ...views.slice(at + 1)])
+    this.setViews([...views.slice(0, at + 1), { ...view, id: copy, name }, ...views.slice(at + 1)])
     this.go(pageAddress(PAGE_BY_ID.terminals, { view: copy }))
     return copy
   }
@@ -1708,47 +1726,70 @@ export class WorkbenchStore {
 
   // syncFollow keeps a view that follows a run up with it: each task at work that has not joined the
   // view yet joins as a tile, taking room while a tile keeps 320 by 160 px, then as a tab; with ended
-  // ones hidden, the tiles of tasks no longer at work go, and come back when they are shown. The tile in
-  // use stays so, and so does the field the user writes in.
-  syncFollow(viewId: string, run: string, tasks: { id: string; atWork: boolean }[]) {
-    keepFocus(() => this.quietly(() => this.syncFollowNow(viewId, run, tasks)))
+  // ones hidden, the tiles of tasks no longer at work go, and come back when they are shown, or once
+  // their task is at work again. The tile in use stays so, and so does the field the user writes in.
+  syncFollow(view: string, run: string, tasks: TaskAtWork[]) {
+    this.atWork = { view, run, tasks }
+    this.catchUp()
   }
 
-  private syncFollowNow(viewId: string, run: string, tasks: { id: string; atWork: boolean }[]) {
-    const api = this.api
+  // The tasks of the run the view follows, as its live answer had them last.
+  private atWork: { view: string; run: string; tasks: TaskAtWork[] } | null = null
+
+  // catchUp puts the view in step with those: when they change, after a Reset or an Undo, once unlocked.
+  // It is the app's doing: no Undo, and the view is no more Customized than it was.
+  private catchUp() {
     const view = this.terminalView()
-    if (!api || !view || view.id !== viewId || view.follows !== run || this.locked()) return
-    const seen = new Set(view.seen ?? [])
-    const joined: string[] = []
-    for (const task of tasks) {
-      if (!task.atWork || seen.has(task.id)) continue
-      this.openTaskTile(run, task.id)
-      joined.push(task.id)
-    }
-    const ended = new Set(tasks.filter((t) => !t.atWork).map((t) => t.id))
-    for (const panel of [...api.panels]) {
-      const shown = taskOf(panel.id)
-      if (view.hideEnded && shown && shown.run === run && ended.has(shown.task)) this.removeQuietly(panel.id)
-    }
-    if (!view.hideEnded) {
-      for (const task of view.seen ?? []) if (ended.has(task) && this.hiddenEnded.has(`${view.id}/${task}`)) this.openTaskTile(run, task)
-    }
-    if (joined.length) this.setViews(this.terminalViews().map((v) => (v.id === view.id ? { ...v, seen: [...(v.seen ?? []), ...joined] } : v)))
+    if (!this.api || !view || !this.atWork || view.id !== this.atWork.view || view.follows !== this.atWork.run || this.locked()) return
+    const { tasks } = this.atWork
+    keepFocus(() => this.quietly(() => this.catchUpNow(view, tasks)))
+    this.settle()
   }
 
-  // The ended tasks' tiles the switch hid, by view: shown again when the switch goes off.
-  private hiddenEnded = new Set<string>()
-
-  // setHideEnded hides the tiles of a followed run's tasks no longer at work, or shows them again.
-  setHideEnded(viewId: string, on: boolean, ended: string[] = []) {
-    const api = this.api
-    if (on && api) {
-      for (const task of ended) {
-        const view = this.terminalViews().find((v) => v.id === viewId)
-        if (view?.follows && api.getPanel(taskTileId(view.follows, task))) this.hiddenEnded.add(`${viewId}/${task}`)
+  private catchUpNow(view: TerminalViewDef, tasks: TaskAtWork[]) {
+    const run = view.follows!
+    const seen = new Set(view.seen)
+    const hidden = new Set(view.hidden)
+    for (const { id, atWork } of tasks) {
+      const back = hidden.has(id) && (atWork || !view.hideEnded)
+      if (!back && (!atWork || seen.has(id))) continue
+      this.openTaskTile(run, id)
+      seen.add(id)
+      hidden.delete(id)
+    }
+    if (view.hideEnded) {
+      const ended = new Set(tasks.filter((t) => !t.atWork).map((t) => t.id))
+      for (const panel of [...this.api!.panels]) {
+        const shown = taskOf(panel.id)
+        if (shown?.run !== run || !ended.has(shown.task)) continue
+        this.removeQuietly(panel.id)
+        hidden.add(shown.task)
       }
     }
-    this.setViews(this.terminalViews().map((v) => (v.id === viewId ? { ...v, hideEnded: on } : v)))
+    const same = (before: string[] | undefined, now: Set<string>) => (before?.length ?? 0) === now.size && [...now].every((id) => before?.includes(id))
+    if (!same(view.seen, seen) || !same(view.hidden, hidden)) this.keepFollowed({ seen: [...seen], hidden: [...hidden] })
+  }
+
+  // followed is what the view shown keeps of the run it follows, if it follows one.
+  private followed(): Followed | undefined {
+    const view = this.terminalView()
+    return view?.follows ? { seen: view.seen, hidden: view.hidden } : undefined
+  }
+
+  private keepFollowed({ seen, hidden }: Followed) {
+    const id = this.terminalView()?.id
+    this.setViews(this.terminalViews().map((v) => (v.id === id ? { ...v, seen: seen?.length ? seen : undefined, hidden: hidden?.length ? hidden : undefined } : v)))
+  }
+
+  private setFollowed(followed: Followed) {
+    this.keepFollowed(followed)
+    this.catchUp()
+  }
+
+  // setHideEnded hides the tiles of a followed run's tasks no longer at work, or shows them again.
+  setHideEnded(view: string, on: boolean) {
+    this.setViews(this.terminalViews().map((v) => (v.id === view ? { ...v, hideEnded: on } : v)))
+    this.catchUp()
   }
 
   // openTaskTile tiles a task's session beside the largest tile, or as a tab behind it once a half would
@@ -1756,9 +1797,7 @@ export class WorkbenchStore {
   private openTaskTile(run: string, task: string) {
     const api = this.api
     if (!api) return
-    const id = taskTileId(run, task)
-    this.hiddenEnded.delete(`${this.terminalView()?.id}/${task}`)
-    if (api.getPanel(id)) return
+    if (api.getPanel(taskTileId(run, task))) return
     const largest = this.gridGroups().reduce<DockviewGroupPanel | undefined>((best, g) => (!best || g.width * g.height > best.width * best.height ? g : best), undefined)
     const beside = largest?.activePanel
     const options: InstanceOptions = { title: task, params: { run, task } }

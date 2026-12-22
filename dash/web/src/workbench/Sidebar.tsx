@@ -13,13 +13,13 @@ import { useChats, chatTitle } from '@/lib/chats'
 import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
-import { useRuns, useTopic } from '@/lib/live'
+import { useRun, useRuns, useTopic } from '@/lib/live'
 import { PLAN_LOOKS, planHref, planTitle, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { SECTIONS, SETTING_WORDS, settingMatch } from '@/lib/settings'
-import { RUN_STATES, runState } from '@/lib/status'
+import { RUN_STATES, runState, taskLook } from '@/lib/status'
 import { sessionOf, terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { format } from './address'
@@ -32,7 +32,7 @@ import { isExtensionPanel, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
 import { NewTerminalKey } from './tile-chrome'
 import { NewWorkspaceKey } from './WorkspaceHeader'
-import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, terminalOf, tileId } from './tiles'
+import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, type Tile } from './tiles'
 import type { WorkbenchStore } from './store'
 
 const MIN = 200
@@ -488,20 +488,27 @@ function shellOf(t: TerminalInfo): string {
   return t.harness ?? t.command[0]?.split(/[/\\]/).pop() ?? 'shell'
 }
 
-// TerminalsList (Z21): the terminals in this view, in their order; the other sessions the app has; those
-// that ended today. A click shows the tile, or goes to the view that holds it, or tiles the terminal here;
-// a session dragged onto the view tiles it where it lands.
+// TaskRow is the tile of a task of the run the view follows: its lamp is the task's.
+function TaskRow({ run, task, ...row }: { run: string; task: string } & RowProps) {
+  const found = useRun(run).value?.tasks.find((t) => t.id === task)
+  const look = found && taskLook(found)
+  return <SideRow {...row} lamp={look?.lamp ?? 'off'} lampLabel={look?.word} />
+}
+
+// TerminalsList (Z21): the tiles of this view, in their order: terminals, and the tasks of a run it
+// follows; the other sessions the app has; those that ended today. A click shows the tile, or goes to the
+// view that holds it, or tiles the terminal here; a session dragged onto the view tiles it where it lands.
 function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useTopic<TerminalList>('terminals')
   const href = format(store.address())
   const here = store.tilesHere()
-  const focused = terminalOf(store.activePanel()?.id ?? '')
+  const focused = store.activePanel()?.id
   const fits = (t: TerminalInfo) => matches(filter, t.title, t.dir, t.harness)
   // A tile whose terminal is gone (ended elsewhere, or the app restarted) is still in the view.
   const inView = here
-    .map((id) => ({ id, session: sessionOf(list, id), title: store.api?.getPanel(tileId(id))?.title ?? id }))
-    .filter(({ session, title }) => (session ? fits(session) : matches(filter, title)))
-  const sessions = (list?.sessions ?? []).filter((t) => !here.includes(t.id) && fits(t))
+    .map((tile, index) => ({ tile, meta: `tile ${index + 1}`, session: tile.terminal ? sessionOf(list, tile.terminal) : undefined }))
+    .filter(({ session, tile }) => (session ? fits(session) : matches(filter, tile.title)))
+  const sessions = (list?.sessions ?? []).filter((t) => !here.some((tile) => tile.terminal === t.id) && fits(t))
   const other = sessions.filter((t) => t.running)
   const ended = sessions.filter((t) => !t.running && endedToday(t))
   const drag = (t: TerminalInfo) => (event: DragEvent<HTMLAnchorElement>) => {
@@ -510,7 +517,7 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
     event.dataTransfer.setData(SESSION_DRAG_TYPE, t.id)
     event.dataTransfer.effectAllowed = 'copyMove'
   }
-  const row = (t: TerminalInfo, meta: string | undefined, opts: { current?: boolean; tiled?: boolean } = {}) => {
+  const row = (t: TerminalInfo, meta: string | undefined, tile?: Tile) => {
     const lamp = terminalLamp(t)
     return (
       <SideRow
@@ -520,8 +527,8 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
         lamp={lamp.state}
         lampLabel={lamp.word}
         meta={meta}
-        current={opts.current}
-        onOpen={() => (opts.tiled ? store.focusTile(t.id) : store.showSession(t))}
+        current={!!tile && tile.panel === focused}
+        onOpen={() => (tile ? store.focusTile(tile.panel) : store.showSession(t))}
         onDragStart={drag(t)}
         onDragEnd={endSessionDrag}
       />
@@ -532,13 +539,15 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
     <>
       <SideGroup id="terminals.view" title="In this view" count={inView.length}>
         {inView.length ? (
-          inView.map(({ id, session, title }) =>
-            session ? (
-              row(session, `tile ${here.indexOf(id) + 1}`, { current: id === focused, tiled: true })
+          inView.map(({ tile, meta, session }) => {
+            if (session) return row(session, meta, tile)
+            const own = { href, label: tile.title, current: tile.panel === focused, onOpen: () => store.focusTile(tile.panel) }
+            return tile.task ? (
+              <TaskRow key={tile.panel} {...own} {...tile.task} meta={meta} />
             ) : (
-              <SideRow key={id} href={href} label={title} lamp="off" lampLabel="gone" meta="gone" current={id === focused} onOpen={() => store.focusTile(id)} />
-            ),
-          )
+              <SideRow key={tile.panel} {...own} lamp="off" lampLabel="gone" meta="gone" />
+            )
+          })
         ) : (
           <Say>No tile yet. New terminal, or drag a session here.</Say>
         )}

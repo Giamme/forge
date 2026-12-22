@@ -57,6 +57,21 @@ export function taskOf(panel: string): { run: string; task: string } | null {
   return dot > 0 && dot < instance.key.length - 1 ? { run: instance.key.slice(0, dot), task: instance.key.slice(dot + 1) } : null
 }
 
+// Tile is a tile of a Terminals view: a terminal, or the session of a task of the run the view follows.
+export interface Tile {
+  panel: string
+  title: string
+  terminal: string | null
+  task: { run: string; task: string } | null
+}
+
+// tileOf is the tile a panel is, or null for one that is neither.
+export function tileOf(panel: string, title?: string): Tile | null {
+  const terminal = terminalOf(panel)
+  const task = taskOf(panel)
+  return terminal || task ? { panel, title: title ?? task?.task ?? panel, terminal, task } : null
+}
+
 // TerminalLaunch is enough to start a tile's terminal again (after it ended, or the app restarted): a
 // harness with its model, or a command (none: the user's shell), in a folder. A tile keeps it in its
 // parameters, so its view keeps it.
