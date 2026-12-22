@@ -26,6 +26,12 @@ a FAIL made only of those (with no failing tests reported) is accepted, and eith
 recorded in `known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never
 block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
 
+Besides correctness, the prompt asks the reviewer what a hostile value can do. It follows each value
+the change takes from outside the program (a request, a file, a template, a model's answer) to where
+it is used, such as HTML, SQL, a shell, a header or a file path, and tries one made to break out. A
+way in is a finding at P1 or worse, whether or not the task mentions security. The implementer gets
+the same rule: escape, check or refuse such a value where it is used.
+
 Only a standalone final line counts, and the parser is shared by every runner (solo
 and decomposed). The prompt shows each verdict with a dash and its
 meaning, and some reviewers copy that whole line, so `FORGE_VERDICT: PASS — meaning` is

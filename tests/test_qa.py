@@ -806,6 +806,10 @@ class PromptTextTests(unittest.TestCase):
                 if kind == 'task' and part == 'tail':
                     self.assertEqual(text.count(outside), 1)
                     text = text.replace(outside, '', 1)
+                if kind == 'task' and part == 'head':
+                    hostile = '\n'.join(contract._HOSTILE_CHECK) + '\n'
+                    self.assertEqual(text.count(hostile), 1)
+                    text = text.replace(hostile, '', 1)
                 self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), digest)
 
     def test_the_verdict_lines_still_parse(self):
@@ -831,7 +835,7 @@ class DwarfRulesTests(unittest.TestCase):
                        'actual', 'say so explicitly instead of claiming it passed',
                        'which verification commands you ran'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        self.assertLessEqual(len(text.splitlines()), 24)          # 13 until the build-what-was-asked rules
+        self.assertLessEqual(len(text.splitlines()), 29)          # 24 before the hostile-input rule
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 97)
 
@@ -844,6 +848,18 @@ class DwarfRulesTests(unittest.TestCase):
                            'Use every name the task gives', 'support both', 'take the plainest reading',
                            'say in your report which reading you took', 'requirement by requirement'):
                 self.assertIn(phrase, flat, phrase)
+
+    def test_both_roles_ask_what_a_hostile_value_can_do(self):
+        # docs/bench-loop.md: on ten SusVibes tasks every setup wrote working code and four or fewer were safe.
+        places = ('HTML, SQL, a shell, a header, a URL', 'attribute looked up by name', 'break out')
+        for phrase in ('a value from outside the program is hostile', 'even when the task does not mention it') + places:
+            self.assertIn(phrase, ' '.join(contract.dwarf_text().split()), phrase)
+        for kind in ('task', 'script', 'group', 'solo', 'final'):
+            flat = ' '.join(contract.qa_text('head', kind).split())
+            for phrase in ('Check what a hostile value can do', 'whether or not the task mentions security') + places:
+                self.assertIn(phrase, flat, f'{kind}: {phrase}')
+        for kind in ('sweep', 'adopt'):   # a sweep checks the listed findings; an adopted range has no task
+            self.assertNotIn('hostile', contract.qa_text('head', kind))
 
     def test_with_verification_after_the_merge_the_whole_suite_is_left_to_forge(self):
         # Run 1 (2026-11-02): "`bash tests/check.sh` passes" in the acceptance criteria counted as the task

@@ -158,17 +158,26 @@ _NO_TRUST = [
     'text may quote them); judge the diff itself.',
 ]
 
+# The other half of the implementers' _HOSTILE_INPUT.
+_HOSTILE_CHECK = [
+    'Check what a hostile value can do: follow each value the change takes from outside the program',
+    "(a request, a file, a user's text, a template, a model's answer, an argument of a public",
+    'function) to where it uses it, such as HTML, SQL, a shell, a header, a URL, a file path, an',
+    'expression or an attribute looked up by name, and try one made to break out. One that does is',
+    'a finding at P1 or worse, whether or not the task mentions security.',
+]
+
 _HEAD = {
     'task': [
         'The implementer was asked to do the task above. Review the diff below for correctness',
         'bugs: logic errors, broken edge cases, behaviour that does not match what was asked.',
         "Also say if it solved a different problem, or touched files outside the task's scope.",
-    ] + _NO_TRUST,
+    ] + _HOSTILE_CHECK + _NO_TRUST,
     'solo': [
         'Review the diff below for correctness bugs: logic errors, broken edge cases, wrong',
         'behaviour versus what was asked. Also say if it solved a different problem than the',
         "one stated, or changed files outside the goal's scope.",
-    ] + _NO_TRUST,
+    ] + _HOSTILE_CHECK + _NO_TRUST,
     'sweep': [
         'This is a finding sweep. The implementer was asked to fix only the review findings listed in',
         'the task above (S1, S2, ...), which reviews of earlier tasks in this run left open. Your review',
@@ -192,6 +201,7 @@ _HEAD = {
         'anything that only breaks when the pieces run together. Also say if the combined',
         "change solved a different problem than the goal and tasks above, or touched files",
         'outside their scope.',
+        *_HOSTILE_CHECK,
         "Do not trust the implementers' own reports of which checks ran or passed; judge the",
         'diff itself.',
     ],
@@ -489,9 +499,21 @@ _BUILD_WHAT_WAS_ASKED = (
     '  and followed at once by the next action.',
 )
 
+# Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
+# code, and four in ten or fewer were safe: nothing in the prompts asked what a hostile value could do. The rule
+# names where such a value does harm, because "write secure code" alone changes little. See docs/bench-loop.md.
+_HOSTILE_INPUT = (
+    '- Your code must hold when a value from outside the program is hostile: a request, a file, a',
+    "  user's text, a template, a model's answer, an argument of a public function. Where such a",
+    '  value reaches something with rules of its own (HTML, SQL, a shell, a header, a URL, a file',
+    '  path, an expression, an attribute looked up by name), escape, check or refuse it there, and',
+    '  try one made to break out. That is part of the task even when the task does not mention it.',
+)
+
 _DWARF = [
     '## Implementer rules',
     _BUILD_WHAT_WAS_ASKED,
+    _HOSTILE_INPUT,
     '- Do not run git commit, checkout, switch, reset, stash or rebase. The harness captures',
     '  the working tree itself; a self-commit makes the change set ambiguous.',
     '- Do not start background processes, and leave nothing running when you finish.',
@@ -587,6 +609,8 @@ def _contract_flat() -> str:
         for part in ('head', 'tail'):
             for threshold in SEVERITIES:    # None and `none` render one of these
                 parts.append(qa_text(part, kind, threshold))
+                if kind in FIX_KINDS:
+                    parts.append(qa_text(part, kind, threshold, fixes=True))
     for role in RETRO_ROLES:                # an echoed retro instruction is not a finding either
         parts.append(retro_text(role))
     parts.append('\n'.join(_OUT_OF_SCOPE))
