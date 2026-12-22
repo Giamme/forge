@@ -351,6 +351,34 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   if (both?.title !== `forge/${id}/basket against main` || both.headline !== '1 broken rule' || afterForm !== 'map' || shows !== 'true,after' || !left) fail(`two versions by hand: ${JSON.stringify({ both, afterForm, shows, left })}`)
   else step('two versions are compared with the keys alone, by the names of their branches')
 
+  // ---- A pull request this clone does not have, as another extension opens it: it waits beside the map, and once the
+  // person says yes it is fetched, with the command the app shows.
+  const [far, others] = [join(dirname(dir), 'harbour.git'), join(dirname(dir), 'harbour-others')]
+  git('clone', '-q', '--bare', dir, far)
+  git('clone', '-q', far, others)
+  mkdirSync(join(others, 'services', 'api', 'src', 'gifts'))
+  writeFileSync(join(others, 'services', 'api', 'src', 'gifts', 'gift.ts'), "import { placeOrder } from '../orders/place'\n\nexport const gift = () => placeOrder(['sencha'])\n")
+  git('-C', others, 'add', '-A')
+  git('-C', others, 'commit', '-q', '-m', 'Tea as a gift')
+  git('-C', others, 'push', '-q', 'origin', 'HEAD:refs/pull/7/head')
+  git('remote', 'add', 'origin', far)
+  git('fetch', '-q', 'origin', 'main')
+  await frame.evaluate((commit) => window.studio.forge.ui.open({ panel: 'map', context: { branch: 'feat/gifts', base: 'main', commit, pull: 7, title: 'Tea as a gift' } }), git('-C', others, 'rev-parse', 'HEAD'))
+  const card = frame.locator('.away')
+  const waits = await card.textContent({ timeout: 10_000 }).catch(() => '')
+  await card.getByRole('button', { name: 'Fetch it' }).click({ timeout: 5000 })
+  const asks = page.getByRole('alertdialog')
+  const command = await until(async () => /git fetch --no-tags origin pull\/7\/head/.exec(await asks.textContent({ timeout: 500 }).catch(() => ''))?.[0], 100)
+  await picture('architecture-fetch')
+  await asks.getByRole('button', { name: 'Run', exact: true }).click()
+  const brought = await until(() => frame.evaluate(() => !window.studio.work && window.studio.compare && [window.studio.compare.title, window.studio.compare.headline].join(': ')), 150)
+  await asks.getByRole('button', { name: 'Close' }).click({ timeout: 10_000 }) // what git said
+  await rest()
+  if (!waits.includes('Tea as a gift is not in this clone yet') || !command || brought !== 'Tea as a gift: 1 new part') fail(`a pull request from elsewhere: ${JSON.stringify({ waits, command, brought })}`)
+  else step('a pull request that is not in the clone waits beside the map, and is fetched and told once the person says yes')
+  git('remote', 'remove', 'origin')
+  await frame.getByRole('button', { name: 'Leave the comparison' }).click()
+
   // The arrows walk over the parts, Enter goes in, Backspace out; a slash finds a function and reads it.
   await whole()
   await page.keyboard.press('ArrowDown')
