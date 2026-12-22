@@ -470,13 +470,27 @@ export class WorkbenchStore {
     }
     this.applyParams(r, a)
     const key = this.arrangementKey(r)
-    if (key !== this.key) {
+    const other = key !== this.key
+    if (other) {
       this.saveNow()
       this.load(r, key)
     }
     this.resolved = r
-    if (r.tab) this.reveal(r.tab.panel, true)
+    if (r.tab && (other || !this.staying)) this.reveal(r.tab.panel, true)
     this.remember(a, r)
+  }
+
+  // stay makes the address name what the user picked on the page, which stays as it is: the panel in use
+  // keeps the keys, and a pane they hid stays hidden. Going to an address brings its tab to the front.
+  private staying = false
+
+  private stay(change: () => void) {
+    this.staying = true
+    try {
+      change()
+    } finally {
+      this.staying = false
+    }
   }
 
   // registryChanged follows the extensions: on a project or run page their scoped tabs come and go with
@@ -683,7 +697,7 @@ export class WorkbenchStore {
   // leaveRunFilter takes the run filter All runs' address names out of it: the user changed it.
   leaveRunFilter() {
     const a = this.address()
-    if (this.resolved?.page.id === 'runs/all' && (a.query.show || a.query.model)) this.go(withQuery(a, { show: null, model: null }), { replace: true })
+    if (this.resolved?.page.id === 'runs/all' && (a.query.show || a.query.model)) this.stay(() => this.history.go(withQuery(a, { show: null, model: null }), { replace: true }))
   }
 
   // activeChanged follows a panel brought to the front in the tabs group: the address names its tab.
@@ -696,7 +710,7 @@ export class WorkbenchStore {
     const t = r.tabs.find((tab) => tab.panel === active.id)
     if (!t || t.id === r.tab?.id) return
     const to = this.tabAddress(t.id)
-    if (to) this.history.go(to, { replace: true })
+    if (to) this.stay(() => this.history.go(to, { replace: true }))
   }
 
   // selectionChanged keeps the address naming the run and task picked, when the page shows one: a task in
@@ -712,7 +726,7 @@ export class WorkbenchStore {
       const a = this.address()
       if (run === a.query.run) return
       this.keepPicks(r.params.workspace, { run, project: a.query.project })
-      return this.history.go(withQuery(a, { run: run ?? null }), { replace: true })
+      return this.stay(() => this.history.go(withQuery(a, { run: run ?? null }), { replace: true }))
     }
     if (!r || this.showing || r.page.id !== 'runs/run') return
     const { run, task } = this.selection.get()
@@ -720,9 +734,9 @@ export class WorkbenchStore {
     if (run && run !== r.params.run) {
       const walking = Date.now() - this.walkedAt < WALK
       this.walkedAt = Date.now()
-      return this.history.go(pageAddress(r.page, { run }, r.tab?.id ?? null, { task }), { replace: walking })
+      return this.stay(() => this.history.go(pageAddress(r.page, { run }, r.tab?.id ?? null, { task }), { replace: walking }))
     }
-    if ((task ?? undefined) !== a.query.task) this.history.go(withQuery(a, { task }), { replace: true })
+    if ((task ?? undefined) !== a.query.task) this.stay(() => this.history.go(withQuery(a, { task }), { replace: true }))
   }
 
   // ---- what is shown
@@ -1517,7 +1531,7 @@ export class WorkbenchStore {
     if (!this.api || r?.page.id !== 'projects/project') return
     // A page that names no project names the one it shows, and a project that is new to the list is picked.
     const { project } = r.params
-    if (project ? ids.includes(project) && this.prefs.get(PICKED_PROJECT) !== project : ids.length) this.show(this.address())
+    if (project ? ids.includes(project) && this.prefs.get(PICKED_PROJECT) !== project : ids.length) this.stay(() => this.show(this.address()))
   }
 
   private knowsProject(id: string): boolean {

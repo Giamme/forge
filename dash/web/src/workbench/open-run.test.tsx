@@ -82,6 +82,53 @@ describe('a run picked on a run’s page', () => {
   })
 })
 
+describe('what is picked on a page', () => {
+  const front = (m: Mounted) => m.api.activePanel?.id
+
+  it('leaves the page as it is: the panel in use keeps the keys, and a pane the user hid stays hidden', () => {
+    const m = mount('#/runs/k1/tasks')
+    m.api.getPanel('inspector')!.api.setActive()
+    m.store.selection.pickTask('auth')
+    expect(hash()).toBe('#/runs/k1/tasks?task=auth')
+    expect(front(m)).toBe('inspector')
+    m.store.selection.pickRun('k2')
+    expect(hash()).toBe('#/runs/k2/tasks')
+    expect(front(m)).toBe('inspector')
+    // The page's own tab, in a pane the user hid: a pick leaves it there, and going to it shows it.
+    m.store.moveTo(m.api.getPanel('tasks')!, 'drawer')
+    m.store.toggleRegion('drawer')
+    m.store.selection.pickTask('api')
+    expect(m.store.regionShown('drawer')).toBe(false)
+    m.store.openTask('k2', 'api')
+    expect(m.store.regionShown('drawer')).toBe(true)
+    expect(front(m)).toBe('tasks')
+  })
+
+  it('shows the arrangement of the run’s project, when each has its own, at the same tab', () => {
+    mounted = mountWorkbench({ 'layouts.perProject': true }, [], '#/runs/k1/map')
+    const m = mounted
+    m.store.setRuns([{ key: 'k1', repo: 'shop' }, { key: 'k2', repo: 'site' }])
+    m.api.getPanel('inspector')!.api.setActive()
+    m.store.selection.pickRun('k2')
+    expect(hash()).toBe('#/runs/k2/map')
+    expect(m.store.key).toBe('runs/run@site')
+    expect(front(m)).toBe('run-map')
+  })
+
+  it('keeps the keys in the filter a run list’s address had set, and in a pane when the list of projects comes', () => {
+    const m = mount('#/runs/all/table?show=waiting')
+    m.api.getPanel('run-filters')!.api.setActive()
+    m.store.leaveRunFilter()
+    expect(hash()).toBe('#/runs/all/table')
+    expect(front(m)).toBe('run-filters')
+    m.store.go('#/projects/shop/runs')
+    m.api.getPanel('triage')!.api.setActive()
+    m.store.setProjects(['shop'])
+    expect(m.prefs.get('projects.picked')).toBe('shop')
+    expect(front(m)).toBe('triage')
+  })
+})
+
 describe('an agent at work, followed', () => {
   it('shows its session on its run’s page when the page is about another run', async () => {
     const m = mount('#/runs/k1/changes')
