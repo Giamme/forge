@@ -600,7 +600,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   await newRun.locator('[data-piece="design/attach"]').click()
   const picks = page.frameLocator('iframe[data-piece="design/attach"]')
   await picks.getByRole('searchbox').fill('Screen 7')
-  await picks.getByRole('button', { name: 'Attach Screen 7', exact: true }).click()
+  await pressOn(page, picks.getByRole('button', { name: 'Attach Screen 7', exact: true })) // the list opens over the message box
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('Screen 7'))
   await picture('design-attached')
   if (!attached) fail('a frame picked over the message is not on it')
