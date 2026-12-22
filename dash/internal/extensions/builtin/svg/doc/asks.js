@@ -5,7 +5,8 @@ const PLACE = { key: 'asks', scope: 'project' }
 const MOST = 40
 
 // A request is {id, when, words, many, folder, like (made one of the drawings there), size (px, or null), of ({id, title},
-// the result that is to be drawn again)}.
+// the result that is to be drawn again), after (the picture that it is drawn after: {path} of the project's, or {name,
+// address} of a small copy)}.
 export class Asks {
   constructor(bridge) {
     this.bridge = bridge
@@ -41,13 +42,14 @@ export class Asks {
 }
 
 // messageOf is a request as the person says it to their AI; more asks for so many ideas on top of those there.
-export function messageOf({ id, words, many, folder, like, size, of }, { more = 0 } = {}) {
+export function messageOf({ id, words, many, folder, like, size, of, after }, { more = 0 } = {}) {
   const said = words.trim().replace(/[\s.,;:]+$/, '')
+  const from = after ? ` after the picture ${after.path ?? `${after.name}, which goes with this message`}` : ''
   const where = [`for ${folder || 'the project’s own folder'}`, like && 'like the others there', size && `${size} × ${size}`].filter(Boolean).join(', ')
   const what = more
-    ? `Draw ${more === 1 ? 'one more idea' : `${more} more ideas`} for “${said}”, other ones than are there already, ${where}`
+    ? `Draw ${more === 1 ? 'one more idea' : `${more} more ideas`} for “${said}”${from}, other ones than are there already, ${where}`
     : of
       ? `Draw “${of.title}” (result ${of.id}) again, ${where}: ${said}`
-      : `Draw “${said}”${many > 1 ? `: ${many} different ideas` : ''}, ${where}`
+      : `Draw “${said}”${from}${many > 1 ? `: ${many} different ideas` : ''}, ${where}`
   return `${what}. Request ${id}.`
 }

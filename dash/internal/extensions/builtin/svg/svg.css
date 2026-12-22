@@ -1250,13 +1250,13 @@ svg-compare[data-large] > .paper > img:first-child {
 }
 svg-compare[data-mode="before"] > .paper > img:not(:nth-child(1)),
 svg-compare[data-mode="after"] > .paper > img:not(:nth-child(2)),
-svg-compare[data-mode="wipe"] > .paper > img:nth-child(3),
+svg-compare:is([data-mode="wipe"], [data-mode="grows"]) > .paper > img:nth-child(3),
 svg-compare[data-mode="lines"] > .paper > img:nth-child(2),
 svg-compare:not([data-mode="wipe"]) > .wipe,
 svg-compare > .paper > img[hidden] {
   display: none;
 }
-svg-compare[data-mode="lines"] > .paper > img:nth-child(1) {
+svg-compare:is([data-mode="lines"], [data-mode="grows"]) > .paper > img:nth-child(1) {
   opacity: 0.3;
 }
 .wipe {
@@ -1589,4 +1589,148 @@ dialog::backdrop {
 }
 dd.path {
   overflow-wrap: anywhere;
+}
+
+/* ---- who draws a picture */
+.who {
+  padding: 0 var(--fd-space-3) 12px;
+}
+.who > fd-segmented {
+  width: 100%;
+}
+.fd-section > :is(.rows-of, .keys) + .fd-caption,
+.fd-section > .fd-caption + :is(.rows-of, .problems) {
+  margin-top: 10px;
+}
+.fd-section > .fd-caption + fd-progress {
+  margin-top: 14px;
+}
+.fd-section > .keys {
+  padding: 10px 0 0;
+}
+.tries-of {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.tries-of > button {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  box-shadow: 0 0 0 1px var(--fd-rule);
+  cursor: pointer;
+}
+.tries-of > button:hover {
+  box-shadow: 0 0 0 1px var(--fd-rule-2);
+}
+.tries-of > button[aria-current="true"] {
+  box-shadow:
+    0 0 0 1px var(--fd-module),
+    0 0 0 3px var(--pick);
+}
+.tries-of > button:focus-visible {
+  outline: 2px solid var(--fd-route);
+  outline-offset: 3px;
+}
+
+/* ---- what can draw */
+#engines {
+  overflow: auto;
+  scrollbar-color: var(--fd-rule-2) transparent;
+  scrollbar-width: thin;
+}
+.engines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+  max-width: 1180px;
+  padding: 18px 20px 28px;
+}
+.engine {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-panel);
+  outline: 0;
+  background: var(--fd-module);
+  color: var(--fd-ink-2);
+  font: 13px / 1.5 var(--fd-font-sans);
+}
+.engine:focus-visible {
+  box-shadow: 0 0 0 1px var(--fd-route);
+  border-color: var(--fd-route);
+}
+.engine > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  align-items: center;
+  color: var(--fd-ink-strong);
+}
+.engine h2 {
+  flex: 1;
+  margin: 0;
+  font: 600 15px / 1.4 var(--fd-font-sans);
+  white-space: nowrap;
+}
+.engine .stands {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--fd-ink-2);
+  font-size: 12px;
+}
+.engine p {
+  margin: 0;
+}
+.engine > ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.engine > ul > li {
+  display: flex;
+  gap: 8px;
+}
+.engine > ul fd-icon {
+  margin-top: 3px;
+  color: var(--fd-lamp-green);
+}
+.engine > .facts {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--fd-rule);
+}
+.engine > .acts {
+  margin: 0;
+}
+.engine .getting {
+  display: grid;
+  gap: 8px;
+}
+.engine .getting > .keys {
+  padding: 0;
+}
+.engine .line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+.engine .line > p {
+  grid-column: 1 / -1;
+}
+.engine code {
+  overflow: hidden;
+  padding: 6px 9px;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-ink);
+  font: 12px / 1.4 var(--fd-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

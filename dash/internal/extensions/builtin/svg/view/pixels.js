@@ -6,15 +6,15 @@ import { kindOf as looks } from '../trace/trace.js'
 const MOST = { drawing: 1400, ink: 1400, lines: 1400, photo: 1000, pixels: 4096 } // pixels along the longer side
 const KEPT = 1024 // the same of a copy, for an AI to look at and for a result to be worked on again
 
-// read answers {name, path, size, bitmap, width, height, address}. from is a File, an entry of the library's pictures, or
-// {name, path, address} of a copy.
+// read answers {name, path, size, blob, bitmap, width, height, address}. from is a File, an entry of the library's
+// pictures, or {name, path, address} of a copy.
 export async function read(from) {
   const name = from.path?.split('/').at(-1) ?? from.name
   const blob = from instanceof Blob ? from : from.href ? await fetched(`${from.href}?v=${from.modified}`, name) : blobOf(from.address)
   const bitmap = await createImageBitmap(blob).catch(() => null)
   if (!bitmap) throw new Error(`${name} does not read as a picture`)
   const { width, height } = bitmap
-  return { name, path: from.path ?? null, size: blob.size, bitmap, width, height, address: URL.createObjectURL(blob), read: new Map() }
+  return { name, path: from.path ?? null, size: blob.size, blob, bitmap, width, height, address: URL.createObjectURL(blob), read: new Map(), copies: new Map() }
 }
 
 async function fetched(address, name) {
@@ -60,12 +60,15 @@ export function kindOf(picture) {
 }
 export const squareOf = (picture) => (picture.square ??= squares(pixelsOf(picture, 'pixels')).size)
 
-// copyOf is a small copy of a picture, as a Blob.
-export const copyOf = (picture) => (picture.copy ??= new Promise((done) => canvasOf(picture, KEPT).toBlob(done, 'image/webp', 0.9)))
+// copyOf is a copy of a picture, as a Blob, with no more pixels along its longer side than most.
+export function copyOf(picture, most = KEPT) {
+  if (!picture.copies.has(most)) picture.copies.set(most, new Promise((done) => canvasOf(picture, most).toBlob(done, 'image/webp', 0.9)))
+  return picture.copies.get(most)
+}
 
 // addressOfCopy is the same as an address that holds the picture itself.
-export async function addressOfCopy(picture) {
-  const bytes = new Uint8Array(await (await copyOf(picture)).arrayBuffer())
+export async function addressOfCopy(picture, most) {
+  const bytes = new Uint8Array(await (await copyOf(picture, most)).arrayBuffer())
   let text = ''
   for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192))
   return `data:image/webp;base64,${btoa(text)}`

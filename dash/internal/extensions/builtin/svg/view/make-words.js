@@ -2,23 +2,26 @@
 // the page (agents/illustrator.md), and they wait here under the words they came from, until one is kept or drawn again.
 import { html, live, nothing } from '../~kit/html.js'
 import { messageOf } from '../doc/asks.js'
+import { addressOfCopy, copyOf, forget, read } from './pixels.js'
 import { SIZES, Wall } from './wall.js'
 import { Where } from './where.js'
 
 const CHAT = 'illustrator'
-const MANY = [1, 2, 4, 6].map((value) => ({ value, title: `${value}` }))
+export const IDEAS = [1, 2, 4, 6].map((value) => ({ value, title: `${value}` }))
 const EXAMPLES = ['An empty basket, for a shop with nothing in it', 'A paper plane that has just left', 'A mountain at dawn, in three flat colours', 'A friendly robot’s head, from the front']
 const START = 20_000 // ms that the agent may take to begin
 const ASIDE = '/' // the group of what was drawn without a request
+const SMALL = 640 // pixels of the copy that is kept of a picture that is not in the project
 
 export class FromWords {
-  // on: {look(item), menu(at, item), open(take), take(take), takes(list), away(), pane(side, show)}: how the gallery
-  // shows results, what their details are, how those that are marked are thrown away, and how a side pane is shown
+  // on: {look(item), menu(at, item), open(take), take(take), takes(list), away(), pane(side, show), tellChat()}: how the
+  // gallery shows results, what their details are, how those that are marked are thrown away, how a side pane is shown,
+  // and how the chat gets what is `along`
   constructor(studio, on) {
     this.studio = studio
     this.on = on
     this.words = ''
-    this.sent = null // the request that the agent was given: {id, of, when, many (to come), had (there before), begun}
+    this.sent = null // the request that the agent was given: {id, of, when, many (to come), had (there before), begun, along}
     this.met = undefined // whether the agent was at work already as the page was opened, and still is
     this.where = Object.assign(new Where(studio), { likely: true })
     const { mark } = this
@@ -105,6 +108,11 @@ export class FromWords {
     return { words: words.trim(), many: studio.many, folder: where.folder, like: where.join, size: where.join || typeof where.size !== 'number' ? null : where.size }
   }
 
+  // along is what goes to the agent with a request, until it has begun with that.
+  get along() {
+    return this.sent && !this.sent.begun ? this.sent.along : null
+  }
+
   // must refuses to ask while the agent cannot hear.
   must() {
     this.studio.must()
@@ -115,10 +123,12 @@ export class FromWords {
   async send(ask, { more = 0 } = {}) {
     const { studio } = this
     this.must()
+    const along = ask.after ? await this.after(ask.after) : null
     const had = studio.takes.list.filter((take) => take.request === ask.id).length
-    this.sent = { id: ask.id, of: ask.of?.id, when: Date.now(), many: more || ask.many, had, begun: false }
+    this.sent = { id: ask.id, of: ask.of?.id, when: Date.now(), many: more || ask.many, had, begun: false, along }
     studio.draw()
     try {
+      if (along) await this.on.tellChat()
       await studio.bridge.chat.send({ chat: CHAT, text: messageOf(ask, { more }) })
     } catch (error) {
       this.sent = null
@@ -127,10 +137,22 @@ export class FromWords {
     setTimeout(() => studio.draw(), START + 100)
   }
 
-  // give makes a request and gives it to the agent. What comes of it is in the middle.
-  async give(fields) {
+  // after is a picture as it goes to the agent with the words.
+  async after({ path, name, address }) {
+    const from = path ? this.studio.library.pictures.find((one) => one.path === path) : { name, address }
+    if (!from) throw new Error(`${path} is no longer in the project`)
+    const picture = await read(from)
+    const image = await copyOf(picture)
+    forget(picture)
+    return { id: 'picture', title: picture.name, icon: 'image', text: `The picture to draw after${path ? `: ${path}` : ''}`, image }
+  }
+
+  // give makes a request and gives it to the agent. picture is one that it is to be drawn after, as pixels.js reads it.
+  // What comes of it is in the middle.
+  async give({ picture, ...fields }) {
     const { studio, wall, on } = this
     this.must()
+    if (picture) fields.after = picture.path ? { path: picture.path } : { name: picture.name, address: await addressOfCopy(picture, SMALL) }
     const ask = await studio.asks.add(fields)
     for (const side of ['left', 'right']) on.pane(side, false)
     wall.top()
@@ -154,8 +176,8 @@ export class FromWords {
   async again(take, words) {
     const { studio } = this
     const folder = take.folder ?? studio.home
-    const { like, size } = studio.asks.list.find((ask) => ask.id === take.request) ?? { like: !!studio.library.set(folder), size: null }
-    await this.give({ words, many: 1, folder, like, size, of: { id: take.id, title: take.title } })
+    const { like, size, after } = studio.asks.list.find((ask) => ask.id === take.request) ?? { like: !!studio.library.set(folder), size: null }
+    await this.give({ words, many: 1, folder, like, size, ...(after && { after }), of: { id: take.id, title: take.title } })
   }
 
   // ---- the page
@@ -168,7 +190,7 @@ export class FromWords {
         <h3>What to draw</h3>
         <div class="rows-of">
           <textarea class="source" rows="4" maxlength="2000" aria-label="What to draw" placeholder=${EXAMPLES[1]} .value=${live(words)} @input=${({ target }) => ((this.words = target.value), draw())} @keydown=${(event) => this.key(event, this.ask)}></textarea>
-          <label class="dial"><span>Ideas</span><fd-segmented label="How many ideas" .options=${MANY} .value=${live(studio.many)} @change=${({ detail }) => ((studio.many = detail.value), draw())}></fd-segmented></label>
+          <label class="dial"><span>Ideas</span><fd-segmented label="How many ideas" .options=${IDEAS} .value=${live(studio.many)} @change=${({ detail }) => ((studio.many = detail.value), draw())}></fd-segmented></label>
           <button type="button" class="fd-key" data-variant="primary" data-keys="Enter" data-tip=${running ? 'It is still answering' : 'Have it drawn'} ?disabled=${locked || running || !words.trim()} @click=${this.ask}><fd-icon name="sparkles" size="14"></fd-icon>Draw</button>
         </div>
       </section>
@@ -237,13 +259,14 @@ export class FromWords {
     const ask = asks.list.find((one) => one.id === group)
     const waits = this.waits(ask)
     const drawn = studio.takes.list.filter((take) => take.request === ask.id).length
+    const from = ask.after && (ask.after.path?.split('/').at(-1) ?? ask.after.name)
     const go = (title, icon, run) => html`<button type="button" class="more" tabindex="-1" ?disabled=${locked || running || !!this.waits(asks.list[0])} @click=${() => studio.attempt(run)}><fd-icon name=${icon} size="12"></fd-icon>${title}</button>`
     return html`<div title=${ask.words}>
       <b>${ask.of ? `${ask.of.title}: ${ask.words}` : ask.words}</b>
       ${waits
         ? html`<small><fd-lamp state="amber"></fd-lamp> being drawn</small>`
         : drawn
-          ? html`<small>${ask.folder || 'the project’s own folder'}</small>${ask.of ? nothing : go('More ideas', 'plus', () => this.send(ask, { more: Math.max(2, ask.many) }))}`
+          ? html`<small>${from ? `after ${from}, ` : ''}${ask.folder || 'the project’s own folder'}</small>${ask.of ? nothing : go('More ideas', 'plus', () => this.send(ask, { more: Math.max(2, ask.many) }))}`
           : html`<small>nothing came of it, the chat says why</small>${go('Ask again', 'rotate-cw', () => this.send(ask))}`}
     </div>`
   }
@@ -253,7 +276,7 @@ export class FromWords {
     const mine = studio.takes.list.filter((take) => studio.marked.has(take.id))
     if (mine.length === 1) return on.take(mine[0])
     if (mine.length) return on.takes(mine)
-    return this.items.length ? html`<div class="fd-pane-head"><h2>Ideas</h2></div><div class="fd-scroll"><p class="fd-caption about">Press one to see it as it will be used, and to put it into the project. Say what should be different, and it is drawn again.</p></div>` : nothing
+    return this.items.length ? html`<div class="fd-pane-head"><h2>Ideas</h2></div><div class="fd-scroll"><p class="fd-caption about">Press one to see it as it will be used, and to put it into the project. Say what should be different, and it is drawn again.</p></div>` : null
   }
 
   // press is a key: whether it did something.

@@ -195,7 +195,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     events: ['models.changed'],
     about:
-      'The models of the manifest, with what of each is here: {models: [{id, title, state, have, size, rate, problem, url}]}. state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready',
+      'The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready',
   },
   {
     name: 'models.get',
@@ -441,7 +441,7 @@ export function kitTypesText(): string {
     '/** The bridge, for the project the rows are of: its calls work in that project. */',
     'export type PieceCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { signal: AbortSignal }',
     'export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }',
-    'export interface Model { id: string; title: string; state: \'missing\' | \'waiting\' | \'getting\' | \'paused\' | \'ready\' | \'failed\'; have: number; size: number; rate?: number; problem?: string; url?: string }',
+    'export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: \'missing\' | \'waiting\' | \'getting\' | \'paused\' | \'ready\' | \'failed\'; have: number; size: number; rate?: number; problem?: string; url?: string }',
     'export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }',
     '',
     'export interface Forge {',

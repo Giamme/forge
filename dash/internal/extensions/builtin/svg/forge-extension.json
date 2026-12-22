@@ -927,6 +927,19 @@
             "minLength": 1,
             "maxLength": 300
           },
+          "by": {
+            "description": "Who draws. tracer (when left out) follows the edges, at once. model is a small model on the user's graphics card that draws what it sees: whole shapes in named layers, in a minute or some; only picture, name, freedom, folder, as, match and look are for it",
+            "enum": [
+              "tracer",
+              "model"
+            ]
+          },
+          "freedom": {
+            "type": "number",
+            "description": "For by model, 0 to 80: how far it may go from the likeliest line. 0 when left out, for logos, charts and icons; 50 or more for photos, or when it went round in circles",
+            "minimum": 0,
+            "maximum": 80
+          },
           "name": {
             "type": "string",
             "description": "What to call the drawing. Left out: as the picture",
@@ -1014,7 +1027,7 @@
         ]
       },
       "changes": "document",
-      "timeout": 300
+      "timeout": 600
     },
     "find_icons": {
       "title": "Find icons",
@@ -1371,6 +1384,69 @@
       }
     }
   },
+  "models": [
+    {
+      "id": "unlimited-svg",
+      "title": "Unlimited-SVG",
+      "about": "Draws a picture anew as an SVG in named layers. Baidu's small model, on your graphics card: a drawing takes from half a minute to some minutes, and nothing is sent anywhere.",
+      "license": "MIT",
+      "home": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX",
+      "needs": [
+        "gpu"
+      ],
+      "memory": 4096,
+      "files": [
+        {
+          "path": "onnx/vision_encoder_fp16.onnx",
+          "url": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX/resolve/d9f71597c0b90fbb71db3997aaeb00dadf68bc61/onnx/vision_encoder_fp16.onnx",
+          "sha256": "ac3d91da07fe55346b588cd5f48a65d9b78f91df506b8e8bc44ac2b12b64ccb4",
+          "size": 1372993
+        },
+        {
+          "path": "onnx/vision_encoder_fp16.onnx_data",
+          "url": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX/resolve/d9f71597c0b90fbb71db3997aaeb00dadf68bc61/onnx/vision_encoder_fp16.onnx_data",
+          "sha256": "c729b01eee0a6f5db4b084b9deb118800dfc57c130c36bdde5c32733b3101f4e",
+          "size": 838978560
+        },
+        {
+          "path": "onnx/embed_tokens_q4f16.onnx",
+          "url": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX/resolve/d9f71597c0b90fbb71db3997aaeb00dadf68bc61/onnx/embed_tokens_q4f16.onnx",
+          "sha256": "f00f6cb4fe0b349b8d0c37591bec6e0f3e99a15d52ca8fc7604f4e38fa1647d6",
+          "size": 594
+        },
+        {
+          "path": "onnx/embed_tokens_q4f16.onnx_data",
+          "url": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX/resolve/d9f71597c0b90fbb71db3997aaeb00dadf68bc61/onnx/embed_tokens_q4f16.onnx_data",
+          "sha256": "70b053926357959f73f323c179f910dd86989c43ef0f893cdecfd63aa43a1d4e",
+          "size": 93081600
+        },
+        {
+          "path": "onnx/decoder_model_merged_q4f16.onnx",
+          "url": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX/resolve/d9f71597c0b90fbb71db3997aaeb00dadf68bc61/onnx/decoder_model_merged_q4f16.onnx",
+          "sha256": "856052e531a7b089d0ceb0240d1153c842356256669eb58f84d42b567a922c23",
+          "size": 131898
+        },
+        {
+          "path": "onnx/decoder_model_merged_q4f16.onnx_data",
+          "url": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX/resolve/d9f71597c0b90fbb71db3997aaeb00dadf68bc61/onnx/decoder_model_merged_q4f16.onnx_data",
+          "sha256": "b2a193d9f3b68c9891f972aa2cc5a1f83ea81c35d8e4caed12d87db76ee060e4",
+          "size": 1569238528
+        },
+        {
+          "path": "tokenizer.json",
+          "url": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX/resolve/d9f71597c0b90fbb71db3997aaeb00dadf68bc61/tokenizer.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "size": 10350376
+        },
+        {
+          "path": "ort-wasm-simd-threaded.asyncify.wasm",
+          "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.wasm",
+          "sha256": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec",
+          "size": 28747738
+        }
+      ]
+    }
+  ],
   "permissions": {
     "runs": "read",
     "files": {

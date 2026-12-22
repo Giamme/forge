@@ -36,6 +36,7 @@ export class Studio {
     this.size = 104 // of a drawing in the gallery
     this.iconSize = 64 // of an icon of the set
     this.many = 4 // how many ideas an AI draws from words
+    this.by = 'tracer' // or model, ai: who draws a picture again
     this.sort = 'folder'
     this.canvas = null // of the editor, once the page has one
     this.code = null // its field for the code
@@ -153,6 +154,10 @@ export class Studio {
 
   // fileOf is the file that a result became, while it is there.
   fileOf = (take) => (take.kept ? this.library.entry(take.kept) : null)
+
+  // pictureOf is the picture that a result was drawn from: one of the project's, or the copy that was kept of another;
+  // null where there is none, or no more.
+  pictureOf = (take) => (take.from && this.library.pictures.find((one) => one.path === take.from)) || (take.picture ? { name: take.from, address: take.picture } : null)
 
   // folder is where something new goes: the folder that shows, that of what is marked, or the project's own.
   get folder() {

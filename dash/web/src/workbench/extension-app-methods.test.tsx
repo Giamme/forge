@@ -427,7 +427,8 @@ describe('the pieces of an extension in the app’s own panels, from its pages',
 describe('the models and jobs of an extension', () => {
   it('ask the user before the app fetches one, and tell what is here', async () => {
     const p = page(canvas(), 'j1')
-    expect((await p.call('models.list')).result).toEqual({ models: [{ id: 'svg', title: 'Unlimited-SVG', state: 'missing', have: 0, size: 2_600_000_000 }] })
+    const { extension: _, ...mine } = MODEL
+    expect((await p.call('models.list')).result).toEqual({ models: [mine] })
     const got = p.send('models.get', { model: 'svg' })
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('2.6 GB')
@@ -437,7 +438,7 @@ describe('the models and jobs of an extension', () => {
     expect((await got()).result).toEqual({ state: 'waiting' })
     h.event('extension-models', { models: [{ ...MODEL, state: 'ready', have: MODEL.size }, { ...MODEL, extension: 'user:other' }] })
     await waitFor(() =>
-      expect(p.events('models.changed').at(-1)).toEqual({ models: [{ id: 'svg', title: 'Unlimited-SVG', state: 'ready', have: MODEL.size, size: MODEL.size, url: '/ext/draw/KEY/~models/svg/' }] }),
+      expect(p.events('models.changed').at(-1)).toEqual({ models: [{ ...mine, state: 'ready', have: MODEL.size, url: '/ext/draw/KEY/~models/svg/' }] }),
     )
     expect((await p.call('models.get', { model: 'none' })).error?.data.kind).toBe('invalid')
     p.close()

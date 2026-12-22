@@ -1,7 +1,8 @@
 // compare.js: <svg-compare>, two looks at the same thing over each other, to pan and to zoom: one on each side of a line
-// that a hand moves, either of them alone, or the outlines of the second over the first.
+// that a hand moves, either of them alone, or the outlines of the second over the first; and one that is still growing
+// over the first.
 //   el.what = { name, before, after, width, height }   before and after: the address of a picture, or {text} of a drawing
-//   el.mode = wipe | before | after | lines            attributes: data-ground, data-checker
+//   el.mode = wipe | before | after | lines | grows    attributes: data-ground, data-checker
 // Another name is another thing: it is shown whole.
 import { stage } from '../~kit/stage.js'
 import { Drawing } from '../doc/drawing.js'

@@ -128,7 +128,7 @@ function Said({ text, context = [], pictures = [] }: { text: string; context?: C
   return (
     <div data-slot="said" className="flex flex-col items-end gap-1.5">
       {(context.length > 0 || pictures.length > 0) && (
-        <div className="flex max-w-[90%] flex-wrap justify-end gap-1">
+        <div className="flex max-w-[90%] flex-wrap items-end justify-end gap-1">
           {context.map((item, i) => (
             <span key={i} title={item.text} className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-rule px-2 py-0.5 text-[12px] text-ink-2">
               <Icon name={iconOf(item.icon) ?? 'target'} size={12} className="flex-none text-muted-foreground" />

@@ -2,7 +2,9 @@
 import { viewOf } from '../doc/measure.js'
 import { plain } from '../geo/number.js'
 
-export const bytes = (n) => (n < 1000 ? `${n} bytes` : n < 1_000_000 ? `${plain(n / 1000, n < 10_000 ? 1 : 0)} KB` : `${plain(n / 1_000_000, 1)} MB`)
+export const bytes = (n) => (n < 1000 ? `${n} bytes` : n < 1_000_000 ? `${plain(n / 1000, n < 10_000 ? 1 : 0)} KB` : n < 1_000_000_000 ? `${plain(n / 1_000_000, 1)} MB` : `${plain(n / 1_000_000_000, 1)} GB`)
+export const many = (n) => Math.round(n).toLocaleString('en')
+export const lasting = (seconds) => (seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`)
 export const drawings = (n) => (n === 1 ? 'one drawing' : `${n} drawings`)
 export const upper = (text) => text[0].toUpperCase() + text.slice(1)
 

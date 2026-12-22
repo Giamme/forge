@@ -16,7 +16,13 @@ export class Make {
   constructor(studio, { left, middle, right }, on) {
     this.studio = studio
     this.els = { left, middle, right }
-    this.ways = { words: new FromWords(studio, on), picture: new FromPicture(studio), icons: new FromIcons(studio, on) }
+    const give = async (request) => {
+      await this.open('words')
+      const { words } = this.ways
+      // What the request does not say is as that page has it: where it goes, and whether it is to fit there.
+      await words.give({ ...words.asked, ...request })
+    }
+    this.ways = { words: new FromWords(studio, on), picture: new FromPicture(studio, { give }), icons: new FromIcons(studio, on) }
     this.way = 'words'
   }
 

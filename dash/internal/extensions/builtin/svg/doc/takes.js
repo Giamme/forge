@@ -8,8 +8,9 @@ const DAY = 86_400_000 // ms that one which was thrown away can be had back
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 // A take is {id, when, text, title, folder (where it is to go), engine: tracer | model | ai, by, from (the picture's
-// path, or its name), about (the words it was made from), request (the id of what was asked for, asks.js), settings (of
-// the tracer), kept (the path it was put at), gone (when it was thrown away)}.
+// path, or its name), about (the words it was made from), request (the id of what was asked for, asks.js), settings (what
+// the tracer or the model was told), tokens, seconds and why (of the model: how much it wrote, how long that took, and
+// what ended it early), kept (the path it was put at), gone (when it was thrown away)}.
 export class Takes {
   constructor(bridge) {
     this.bridge = bridge

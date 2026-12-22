@@ -14,6 +14,7 @@ export function fakeBridge(files = {}) {
   const log = []
   const told = [] // what was said on the bus
   const opened = [] // what was asked to be opened
+  const listeners = new Map() // of what the app says: an event -> Set
   let clock = 1000
   const gone = (path) => Object.assign(new Error(`there is no ${path} in the folder`), { kind: 'unavailable' })
   const put = (path, content) => disk.set(path, { ...(typeof content === 'string' ? { text: content } : { data: content }), modified: ++clock })
@@ -94,11 +95,18 @@ export function fakeBridge(files = {}) {
     project: { get: async () => ({ id: 'shop', name: 'Shop', root: '/home/ada/shop' }) },
     bus: { send: async (message) => void told.push(message) },
     ui: { open: async (what) => (opened.push(what), { offered: true }) },
+    on: (event, listener) => {
+      if (!listeners.has(event)) listeners.set(event, new Set())
+      listeners.get(event).add(listener)
+      return () => listeners.get(event).delete(listener)
+    },
   }
+  // emit has the app say something to the page.
+  const emit = (event, data) => Promise.all([...(listeners.get(event) ?? [])].map((listener) => listener(data)))
   // text is a file's words, also one that was put as bytes.
   const text = (path) => {
     const file = disk.get(path)
     return file ? (file.text ?? new TextDecoder().decode(file.data)) : null
   }
-  return { bridge, put, log, trash, told, opened, text, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
+  return { bridge, put, emit, log, trash, told, opened, text, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
 }

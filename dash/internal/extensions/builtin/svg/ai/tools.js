@@ -11,10 +11,11 @@ import { CODES, sprite, svgIn } from '../doc/export.js'
 import { apart, joined, said as familySaid, traits } from '../doc/family.js'
 import { linesFor, styleOf, writtenAs } from '../doc/icon.js'
 import { folderOf, nameOf, spelling } from '../doc/library.js'
-import { boxOf, grown, viewOf } from '../doc/measure.js'
+import { boxOf, grown, isShape, viewOf } from '../doc/measure.js'
 import { called } from '../doc/names.js'
 import { find as findIn } from '../doc/style.js'
 import { layout } from '../doc/tidy.js'
+import { attr } from '../doc/xml.js'
 import { NORMAL } from '../trace/trace.js'
 import { unlike } from '../view/picture.js'
 import { forget, kindOf, pixelsOf, read as readPicture } from '../view/pixels.js'
@@ -27,10 +28,19 @@ import { checkSay, colorsSay, count, foldersSay, headOf, homeOf, lineOf, listed,
 const MOST = 60_000 // characters of one answer
 const LINES = 12 // elements told of after a change
 const JPEG = { type: 'image/jpeg', quality: 0.86 }
+const PATIENCE = 560_000 // ms that the small model may take: a call ends after 600 s
+// Why it was at its end before the drawing was.
+const EARLY = {
+  stopped: 'The user stopped it here: this is as far as it was.',
+  late: 'Its time was over here: this is as far as it was. A smaller part of the picture, or by tracer, may do.',
+  loops: 'It went round in circles here and was stopped: look at how far it came. With more freedom it may get further.',
+}
 
 const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
 const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 const pathsOf = (entries) => entries.map((entry) => entry.path)
+// titleOf is what the drawing of a picture is called: as somebody said, or as the picture.
+const titleOf = (from, said) => (said ?? from.name.replace(/\.\w+$/, '')).split('/').at(-1).replace(/\.svg$/i, '')
 const what = (drawings) => listed(drawings.map(({ name }) => name), 1)
 
 // near are the icons of the set that an unknown name may have meant: those with all its words, or with one of them.
@@ -41,8 +51,8 @@ function near(all, name) {
 }
 
 // toolsOf gives the handlers, by the tools' names. desk is where the projects' drawings lie (desk.js), tracing the tracer
-// (view/tracing.js), and picture makes a canvas a part of an answer (forge.picture).
-export function toolsOf(desk, { picture, tracing }) {
+// (view/tracing.js), room the small model (model/room.js), and picture makes a canvas a part of an answer (forge.picture).
+export function toolsOf(desk, { picture, tracing, room }) {
   // ---- what is told
 
   // problemsOf are a drawing's, among those of its folder.
@@ -102,6 +112,11 @@ export function toolsOf(desk, { picture, tracing }) {
     await library.survey(library.entries.filter((entry) => entry.folder === folder))
     return library.set(folder) ?? null
   }
+  const setFor = async (bench, folder) => {
+    const set = await setOf(bench, folder)
+    if (set) return set
+    throw new Error(`There is no set in ${homeOf(folder)} to match: it takes four drawings or more that have something in common. Leave match out, or give a style with the tool match.`)
+  }
 
   // put is what becomes of new drawings, {name, text, folder, over}: files of the project, or results that wait for the
   // person. more goes with each result.
@@ -120,6 +135,41 @@ export function toolsOf(desk, { picture, tracing }) {
     const { paths } = await bench.act(title ?? `Add ${what(files)}`, (at, by) => acts.create(at, folder, files, by, title))
     const numbered = files.filter((file, i) => !file.over && nameOf(paths[i]) !== spelling(bench.library.namesIn(folderOf(paths[i]))).write(file.name))
     return tellMany(bench, paths, [head, `Now in the project: ${listed(paths, 40)}`, numbered.length ? `${listed(numbered.map((file) => file.name))}: there was one of that name already, so the new one has a number. replace true writes over it.` : ''].filter(Boolean).join('\n'), { look })
+  }
+
+  // redrawn is what becomes of a drawing that was made from a picture: {text, head, more}. The answer shows both.
+  async function redrawn(bench, from, { name, folder: said, as = 'files', match = false, look = true }, { text: own, head, more, type }) {
+    const folder = bench.folder(said)
+    const text = match ? asOthers(own, await setFor(bench, folder)) : own
+    const title = titleOf(from, name)
+    const answer = await put(bench, folder, [{ name: title, text: ended(text) }], { as, title: `Draw ${title} as an SVG`, look: false, more: { from: from.path, ...more }, head })
+    return look ? { content: [answer, await picture(await beside(from, new Drawing(text)), type)] } : answer
+  }
+
+  // byModel has the small model draw a picture. That takes a while, in which the project's drawings are free for others.
+  async function byModel({ picture: path, freedom = 0, ...rest }, call) {
+    const until = performance.now() + PATIENCE
+    const why = await room.missing()
+    if (why) throw new Error(`${why} by tracer draws the picture at once.`)
+    const from = await desk.on(call, async (bench) => {
+      if (rest.match) await setFor(bench, bench.folder(rest.folder)) // or it would draw for nothing
+      return readPicture(bench.picture(path))
+    })
+    try {
+      const settings = { freedom: freedom / 100 }
+      const { text, tokens, seconds, why: early } = await room.draw(from, { name: titleOf(from, rest.name), from: from.path, ...settings, signal: call.signal, until })
+      if (!text) throw new Error(early === 'late' ? 'The small model did not come to it in time: it was at another picture, or is slow here. Try it again, or use by tracer.' : 'The user stopped it before anything was drawn.')
+      const drawing = new Drawing(text)
+      const layers = drawing.root.kids.filter((kid) => kid.name === 'g' && attr(kid, 'id')).map((kid) => `#${attr(kid, 'id')}`)
+      const head = [
+        `Drawn by the small model from ${from.path}, ${sizeWords(from)}: ${count([...drawing.elements.values()].filter(isShape).length, 'shape')} in ${count(colorsOf(drawing).length, 'colour')}, ${count(tokens, 'token')} in ${Math.round(seconds)} s.`,
+        layers.length ? `Its layers: ${listed(layers, 20)}.` : '',
+        EARLY[early] ?? '',
+      ].filter(Boolean).join('\n')
+      return await desk.on(call, (bench) => redrawn(bench, from, rest, { text, head, more: { engine: 'model', settings, tokens, seconds, ...(early && { why: early }) } }))
+    } finally {
+      forget(from)
+    }
   }
 
   return {
@@ -237,9 +287,7 @@ export function toolsOf(desk, { picture, tracing }) {
           const plain = name.split('/').at(-1).replace(/\.svg$/i, '')
           let text = asFile(bench, plain, svg)
           if (match) {
-            const set = await setOf(bench, own)
-            if (!set) throw new Error(`There is no set in ${homeOf(own)} to match: it takes four drawings or more that have something in common. Leave match out, or give a style with the tool match.`)
-            text = asOthers(text, set)
+            text = asOthers(text, await setFor(bench, own))
           }
           const there = library.entry(`${own ? `${own}/` : ''}${plain}.svg`) ?? library.entries.find((entry) => entry.folder === own && entry.name === spelling(library.namesIn(own)).write(plain))
           files.push({ name: plain, text, folder: own, over: replace && there ? there.path : null })
@@ -248,7 +296,9 @@ export function toolsOf(desk, { picture, tracing }) {
       })
     },
 
-    trace({ picture: path, name, kind = 'auto', colors, detail, smooth, corners, ground, gradients, paint, folder: said, as = 'files', match = false, look = true }, call) {
+    trace({ by = 'tracer', ...input }, call) {
+      if (by === 'model') return byModel(input, call)
+      const { picture: path, kind = 'auto', colors, detail, smooth, corners, ground, gradients, paint } = input
       return desk.on(call, async (bench) => {
         const from = await readPicture(bench.picture(path))
         try {
@@ -258,15 +308,9 @@ export function toolsOf(desk, { picture, tracing }) {
           const pixels = pixelsOf(from, how)
           const done = await tracing.trace(pixels, { ...NORMAL, ...told })
           const off = ['drawing', 'photo', 'pixels'].includes(done.kind) ? await unlike(done.text, pixelsOf(from, 'photo'), done.gone) : null
-          const folder = bench.folder(said)
-          const set = match ? await setOf(bench, folder) : null
-          if (match && !set) throw new Error(`There is no set in ${homeOf(folder)} to match.`)
-          const text = set ? asOthers(done.text, set) : done.text
-          const title = (name ?? from.name.replace(/\.\w+$/, '')).split('/').at(-1).replace(/\.svg$/i, '')
           const KINDS = { drawing: 'a drawing', photo: 'a photo', ink: 'ink of one colour', lines: 'lines', pixels: 'pixel art' }
           const head = `Traced from ${from.path}, ${sizeWords(from)}, as ${KINDS[done.kind]}: ${count(done.shapes, 'shape')} in ${count(done.colors.length, 'colour')}${off === null ? '' : `. ${off < 0.0005 ? 'It looks the same' : `It differs from the picture in ${(off * 100).toFixed(1)} % of its area`}`}.`
-          const answer = await put(bench, folder, [{ name: title, text: ended(text) }], { as, title: `Draw ${title} as an SVG`, look: false, more: { engine: 'tracer', from: from.path, settings: { ...NORMAL, ...told } }, head })
-          return look ? { content: [answer, await picture(await beside(from, new Drawing(text)), how === 'photo' ? JPEG : undefined)] } : answer
+          return await redrawn(bench, from, input, { text: done.text, head, more: { engine: 'tracer', settings: { ...NORMAL, ...told } }, type: how === 'photo' ? JPEG : undefined })
         } finally {
           forget(from)
         }

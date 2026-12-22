@@ -20,6 +20,7 @@ import { Layers } from './view/layers.js'
 import './view/letters.js'
 import { Make } from './view/make.js'
 import { canvasMenu, drawingsMenu, exportMenu, folderMenu, pictureMenu, takesMenu, wallMenu } from './view/menu.js'
+import { Model } from './view/model.js'
 import { Shelves } from './view/shelves.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
@@ -32,7 +33,11 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 // ---- the parts of the page
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
-studio.engines = new Engines(studio)
+studio.model = new Model(studio)
+studio.engines = new Engines(studio, $('engines'), {
+  trace: () => studio.attempt(() => making.open('picture')),
+  words: () => studio.attempt(() => making.open('words')),
+})
 const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
@@ -46,11 +51,13 @@ const rename = () => {
 const ask = () => studio.attempt(() => forge.chat.open({ chat: 'illustrator' }))
 const markAll = () => gallery.wall.all()
 const takesOf = (item) => (studio.marked.has(item.id) ? studio.takes.list.filter((take) => studio.marked.has(take.id)) : [item.take])
-// work goes on with a result: with the picture it was traced from, or with the words it was drawn from.
+// work goes on with a result: among those that the AI drew, or with the picture that it was drawn from. Where that is gone
+// the result itself is opened.
 const work = (take) =>
   studio.attempt(() => {
-    const picture = take.engine === 'tracer' && studio.library.pictures.find((one) => one.path === take.from)
-    return picture ? making.open('picture', picture, take) : making.open('words', take)
+    if (take.engine === 'ai') return making.open('words', take)
+    const picture = studio.pictureOf(take)
+    return picture ? making.open('picture', picture, take) : openTake(studio, take)
   })
 // again has a result drawn anew; it comes in among those made from words.
 const again = async (take, words) => {
@@ -71,7 +78,7 @@ const menuOf = (item) => {
 const gallery = new Gallery(studio, $('gallery'), { make, trace, work, menu: (at, item) => forge.menu(at, menuOf(item)) })
 const shelves = new Shelves(studio, $('shelves'), {
   files: (files, folder) => studio.attempt(() => bring(studio, files, folder)),
-  engine: () => {},
+  engine: (id) => studio.engines.open(id),
   menu: (at, folder) => forge.menu(at, folderMenu(studio, folder)),
 })
 const details = new Details(studio, $('right'), { trace, work, again, pack, more: (at, entries) => forge.menu(at, drawingsMenu(studio, entries, { rename, ask })) })
@@ -90,6 +97,7 @@ const making = new Make(studio, { left: $('ways'), middle: $('make'), right: $('
   take: (take) => details.take(take),
   takes: (list) => details.someTakes(list),
   away: () => studio.attempt(away),
+  tellChat: () => tellChat(),
 })
 
 // ---- the open drawing
@@ -135,7 +143,7 @@ function draw(part) {
   const at = project && !project.missing ? place : 'gallery'
   $('app').dataset.place = at
   $('app').toggleAttribute('data-alone', !studio.loaded)
-  $('app').toggleAttribute('data-bare', at === 'make' && !making.now.right())
+  $('app').toggleAttribute('data-bare', at === 'engines' || (at === 'make' && !making.now.right()))
   if (part === 'canvas' && at === 'edit') {
     canvas.draw()
     bar.draw()
@@ -150,10 +158,13 @@ function draw(part) {
     inspector.draw()
   } else if (at === 'make') making.draw()
   else {
-    gallery.draw()
+    if (at === 'engines') studio.engines.draw()
+    else {
+      gallery.draw()
+      details.draw()
+      render(theirs.line(), $('told'))
+    }
     shelves.draw()
-    details.draw()
-    render(theirs.line(), $('told'))
   }
   return tell()
 }
@@ -172,9 +183,9 @@ const said = {}
 // once hands something to the app when it is not what the app has.
 function once(what, value, send) {
   const now = JSON.stringify(value)
-  if (said[what] === now) return
+  if (said[what] === now) return undefined
   said[what] = now
-  send(value).catch(() => {}) // the panel is closing
+  return send(value).catch(() => {}) // the panel is closing
 }
 
 const exportsOf = () => exportMenu(studio, studio.doc.drawing, studio.doc.path, { pack })
@@ -192,9 +203,12 @@ function actions() {
   ]
 }
 
-// about is what the person has before them, for the Illustrator to read with their next message.
+// about is what goes to the Illustrator with the person's next message: a picture that they want drawn, or what they have
+// before them.
 function about() {
   const { doc, entries } = studio
+  const { along } = making.ways.words
+  if (along) return [along]
   if (studio.loaded && !doc && ofTakes()) return takesMarked().slice(0, 6).map((take) => ({ id: take.id, title: take.title, icon: 'sparkles', text: `Marked among the results: “${take.title}”, id ${take.id}` }))
   if (!doc) return entries.slice(0, 6).map((entry) => ({ id: entry.path.slice(-120), title: entry.name, icon: 'shapes', text: `Marked in the gallery: ${entry.path}` }))
   return [
@@ -203,13 +217,14 @@ function about() {
   ]
 }
 
+const tellChat = () => once('chat', { chat: 'illustrator', items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc } = studio
   once('title', { title: doc ? nameOf(doc.path) : null }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })) : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
-  once('chat', { chat: 'illustrator', items: about() }, async (of) => answers((await forge.chat.context(of)).running))
+  tellChat()
   keepSoon()
 }, 200)
 
@@ -342,7 +357,7 @@ document.addEventListener('drop', (event) => {
 
 // ---- what the page keeps: how it was left
 
-const KEPT = ['size', 'iconSize', 'many', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker', 'follows']
+const KEPT = ['size', 'iconSize', 'many', 'by', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker', 'follows']
 const themes = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') // the ground that goes with the app
 const keepSoon = soon(() => once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])), ground: studio.ground === themes() ? null : studio.ground } }, forge.state.set), 500)
 const handles = { left: document.querySelector('fd-handle[for="left"]'), right: document.querySelector('fd-handle[for="right"]') }
@@ -396,7 +411,8 @@ async function begin(project, context = null) {
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
-forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
+forge.on('bus.message', ({ topic, data }) => studio.attempt(() => (topic === 'done' ? theirs.take(data) : studio.model.heard(topic, data))))
+forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
 forge.on('store.changed', ({ key }) => {
   const list = studio.loaded && { takes: studio.takes, asks: studio.asks, steps: studio.steps, home: studio.library }[key]
@@ -404,4 +420,5 @@ forge.on('store.changed', ({ key }) => {
 })
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))
+await studio.attempt(() => studio.model.load())
 Object.assign(window, { studio, gallery, making }) // for the pass that drives the app in a browser

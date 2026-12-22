@@ -101,13 +101,19 @@ export function appMethods(env: FrameEnv): PageMethods {
     setFace(panelId, face)
   }
 
-  // The extension's own models, as its pages see them: where one's files load from once it is here.
+  // The extension's own models, as its pages see them: what the manifest says of each, how much of it is here, and
+  // where its files load from once it is.
   const mine = (models: readonly ModelState[] | null | undefined) =>
     (models ?? [])
       .filter((m) => m.extension === env.key)
       .map((m) => ({
         id: m.id,
         title: m.title,
+        ...(m.about ? { about: m.about } : {}),
+        license: m.license,
+        ...(m.home ? { home: m.home } : {}),
+        hosts: m.hosts ?? [],
+        files: m.files,
         state: m.state,
         have: m.have,
         size: m.size,

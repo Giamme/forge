@@ -110,6 +110,7 @@ describe('a drawing from a picture', () => {
   const pixels = { width: 40, height: 40, data }
   const picture = { name: 'two squares.png', path: 'art/two squares.png', size: 900, width: 40, height: 40, address: 'blob:x', kind: 'drawing', read: new Map([[40, pixels]]) }
   let way
+  let tracer
   beforeEach(async () => {
     studio.bridge.worker = () => {
       const one = worker()
@@ -117,18 +118,20 @@ describe('a drawing from a picture', () => {
       return one
     }
     way = new FromPicture(studio)
-    Object.assign(way, { picture, name: 'two squares', measure: vi.fn() })
-    await way.trace()
+    ;({ tracer } = way.drawers)
+    tracer.measure = vi.fn()
+    Object.assign(way, { picture, name: 'two squares' })
+    await tracer.begin()
   })
 
   it('is what the tracer makes of it, in other colours when a person gives it some', async () => {
     expect(way.text).toMatch(/fill="#dc2828"/)
-    way.swaps.set('#dc2828', '#111111')
+    tracer.swaps.set('#dc2828', '#111111')
     way.finish()
     expect(way.text).toMatch(/fill="#1{3,6}"/)
     // They stay when it is drawn again.
-    way.set('smooth', 0.8)
-    await vi.waitFor(() => expect(way.busy).toBeNull())
+    tracer.set('smooth', 0.8)
+    await vi.waitFor(() => expect(tracer.busy).toBeNull())
     expect(way.result.settings.smooth).toBe(0.8)
     expect(way.text).not.toMatch(/#dc2828/)
   })
@@ -138,8 +141,8 @@ describe('a drawing from a picture', () => {
     await way.put(false)
     expect(disk.text('art/two-squares.svg')).toBe(`${way.text.trimEnd()}\n`)
     expect(studio.marked).toEqual(new Set(['art/two-squares.svg']))
-    way.settings = { ...way.settings, detail: 0.9 }
-    await way.trace()
+    tracer.settings = { ...tracer.settings, detail: 0.9 }
+    await tracer.trace()
     await way.keep()
     expect(studio.takes.list[0]).toMatchObject({ title: 'two squares', engine: 'tracer', from: 'art/two squares.png', settings: { detail: 0.9 } })
     expect(studio.takes.list[0].picture).toBeUndefined()
