@@ -2,10 +2,11 @@
 // palette or a control: each command once, with the words, the key and when it is there.
 import { drop, flowOf, holderOf, isFree, lift, setSizing, settle, shift } from '../doc/box.js'
 import { pack, unpack } from '../doc/carry.js'
-import { addFrame, beside, copyFrame, copyOf, group, insertHtml, linkTo, moveTo, removeAll, setAttribute, ungroup } from '../doc/edit.js'
+import { addFrame, beside, copyFrame, copyOf, group, linkTo, moveTo, removeAll, setAttribute, ungroup } from '../doc/edit.js'
 import { elements, outer, takes, value, walk } from '../doc/markup.js'
 import { onElement, rulesOf, said } from '../doc/style.js'
-import { FRAME, newFrame, put, stand } from './gestures.js'
+import { edit, make } from './copies.js'
+import { addAt, FRAME, letGo, placeAt, put, stand, write } from './gestures.js'
 import { union } from './snap.js'
 import { editable, tops } from './studio.js'
 
@@ -39,7 +40,7 @@ export function duplicate(studio) {
   const items = tops(studio.items)
   const [{ frame, file, view }] = items
   const free = items.every((item) => isFree(view, item.key))
-  const held = items.map(studio.held)
+  const held = items.map(studio.hold)
   return studio.act(
     `Copy ${named(studio, items)}`,
     (draft) => {
@@ -73,7 +74,7 @@ export function boxed(studio, { row = false } = {}) {
   if (!free) return studio.act(title, (draft) => group(draft, file, keys, words.length ? `<div style="${words.join('; ')}">` : '<div>'), { pick: (made) => picks(frame, [made]) })
   const draft = studio.board.draft()
   const made = group(draft, file, keys, `<div style="${words.join('; ')}">`)
-  if (row) for (const item of items) drop(draft, studio.held(item))
+  if (row) for (const item of items) drop(draft, studio.hold(item))
   studio.board.show(draft)
   const drawn = studio.canvas.viewOf(frame.id)
   settle(draft, drawn, made, all)
@@ -117,7 +118,7 @@ export function nudge(studio, x, y) {
   const mine = tops(items)
   if (!mine.length) return undefined
   const [{ view, key }] = mine
-  if (mine.every((item) => isFree(view, item.key))) return studio.act(`Move ${named(studio, mine)}`, (draft) => mine.forEach((item) => shift(draft, studio.held(item), { x, y })), { join: `nudge ${mine.map((i) => i.key)}` })
+  if (mine.every((item) => isFree(view, item.key))) return studio.act(`Move ${named(studio, mine)}`, (draft) => mine.forEach((item) => shift(draft, studio.hold(item), { x, y })), { join: `nudge ${mine.map((i) => i.key)}` })
   const flow = flowOf(view, holderOf(view, key))
   const by = flow.along === 'x' ? x : y
   return by ? order(studio, by > 0 !== flow.back ? 1 : -1) : undefined
@@ -140,8 +141,8 @@ export function align(studio, axis, where) {
   const all = free.length > 1 ? union(free.map((item) => view.box(item.key))) : view.box((node.parent === page.root ? page.body : node.parent).key)
   return studio.act(`Align ${named(studio, items)}`, (draft) => {
     for (const item of items) {
-      if (free.includes(item)) shift(draft, studio.held(item), { [from]: to(view.box(item.key), all) })
-      else studio.dress(draft, inFlow(studio.held(item), axis, where), [item])
+      if (free.includes(item)) shift(draft, studio.hold(item), { [from]: to(view.box(item.key), all) })
+      else studio.dress(draft, inFlow(studio.hold(item), axis, where), [item])
     }
   })
 }
@@ -172,7 +173,7 @@ export function tidy(studio, axis = null) {
     for (const { box, frame, item } of things) {
       const to = Math.round(at)
       if (frame) draft.set(frame.id, { [from]: to })
-      else shift(draft, studio.held(item), { [from]: to - box[from] })
+      else shift(draft, studio.hold(item), { [from]: to - box[from] })
       at += box[size] + gap
     }
   })
@@ -182,10 +183,10 @@ export function tidy(studio, axis = null) {
 export function free(studio) {
   const items = tops(studio.items)
   const [{ frame, view }] = items
-  if (items.every((item) => isFree(view, item.key))) return studio.act(`Put ${named(studio, items)} back in the flow`, (draft) => items.forEach((item) => drop(draft, studio.held(item))))
+  if (items.every((item) => isFree(view, item.key))) return studio.act(`Put ${named(studio, items)} back in the flow`, (draft) => items.forEach((item) => drop(draft, studio.hold(item))))
   const boxes = items.map((item) => view.box(item.key))
   const draft = studio.board.draft()
-  for (const item of items) lift(draft, studio.held(item))
+  for (const item of items) lift(draft, studio.hold(item))
   return stand(studio.canvas, draft, frame, items.map((item) => item.key), boxes, `Lift ${named(studio, items)} out of the flow`)
 }
 
@@ -205,6 +206,12 @@ export function hide(studio, items = studio.items) {
   })
 }
 
+// atSize shows the page of a frame at another size too, in a frame beside it.
+export function atSize(studio, frame, { title, width, height }) {
+  const name = frame.title || frame.id
+  return studio.act(`${name} as ${title.toLowerCase()}`, (draft) => copyFrame(draft, frame.id, { same: true, width, height, title: `${name}, ${title.toLowerCase()}`.slice(0, 80) }), { pick: (id) => [{ frame: id }] })
+}
+
 // fitHeight makes a frame as high as what its page holds.
 export function fitHeight(studio, frames = studio.frames) {
   return studio.act(`Fit ${frames.length === 1 ? frames[0].title || frames[0].id : 'frames'} to what is in it`, (draft) => {
@@ -216,7 +223,7 @@ export function fitHeight(studio, frames = studio.frames) {
 export function hug(studio, side) {
   const { one, frames } = studio
   if (!one) return frames.length && /[ns]/.test(side) ? fitHeight(studio) : undefined
-  const held = studio.held(one)
+  const held = studio.hold(one)
   const axes = [/[ew]/.test(side) && 'x', /[ns]/.test(side) && 'y'].filter(Boolean)
   return studio.act(`Fit ${studio.called(one)} to what is in it`, (draft) => axes.forEach((axis) => setSizing(draft, held, axis, 'hug', null, studio.entry(held.rules))))
 }
@@ -234,50 +241,75 @@ export function contentHeight(view) {
 // ---- the clipboard
 
 const OURS = 'application/x-forge-design'
+// What was copied last, by type: a menu cannot reach the system's clipboard, and some browsers hand back from
+// it only the text.
+let kept = new Map()
+export const hasCopied = () => kept.size > 0
 
-export function copy(studio, data) {
-  const { frames, items, board } = studio
-  if (frames.length) {
-    data.setData(OURS, JSON.stringify({ board: board.name, frames: frames.map((frame) => ({ ...frame, html: board.text(frame.file) })) }))
-    data.setData('text/plain', frames.map((frame) => board.text(frame.file)).join('\n'))
-    return true
-  }
-  const mine = tops(items)
-  if (!mine.length) return false
-  const [{ view, page }] = mine
-  data.setData(OURS, JSON.stringify(pack(view, mine.map((item) => item.key))))
-  data.setData('text/plain', mine.map((item) => outer(page.text, item.node)).join('\n'))
+export function copy(studio, data = null) {
+  const said = copied(studio)
+  if (!said) return false
+  kept = said
+  if (data) for (const [type, text] of said) data.setData(type, text)
+  else studio.bridge.ui.copy({ text: said.get('text/plain') }).catch(() => {})
   return true
+}
+
+function copied({ frames, items, board }) {
+  const as = (own, text) => new Map([[OURS, JSON.stringify(own)], ['text/plain', text]])
+  if (frames.length) return as({ frames: frames.map((frame) => ({ ...frame, html: board.text(frame.file) })) }, frames.map((frame) => board.text(frame.file)).join('\n'))
+  const mine = tops(items)
+  if (!mine.length) return null
+  const [{ view, page }] = mine
+  return as(pack(view, mine.map((item) => item.key)), mine.map((item) => outer(page.text, item.node)).join('\n'))
 }
 
 const PICTURES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' }
 export const pictures = (data) => [...(data?.files ?? [])].filter((file) => PICTURES[file.type])
 export const extensionOf = (file) => PICTURES[file.type]
 
-// paste puts what the clipboard has beside what is picked, or into it.
-export async function paste(studio, data, { at = null } = {}) {
+// paste puts what was copied beside what is picked, into it, or with an event of the pointer where that is.
+export async function paste(studio, data = null, event = null) {
   const files = pictures(data)
-  if (files.length) return studio.canvas.onpictures(files, at)
-  const own = data.getData(OURS)
+  if (files.length) return studio.canvas.onpictures(files, event)
+  const text = data ? data.getData('text/plain') : (kept.get('text/plain') ?? '')
+  const own = data?.getData(OURS) || (text === kept.get('text/plain') ? kept.get(OURS) : '')
   const packed = own ? JSON.parse(own) : null
-  if (packed?.frames) {
-    return studio.act(`Paste ${packed.frames.length === 1 ? packed.frames[0].title || 'a frame' : `${packed.frames.length} frames`}`, (draft) => packed.frames.map(({ title, width, height, html, note }) => addFrame(draft, { title, width, height, html, note })), { pick: (ids) => ids.map((frame) => ({ frame })) })
-  }
-  const text = data.getData('text/plain').trim()
-  const html = packed ? packed.html : /^</.test(text) ? text : text && `<p>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n+/g, '<br />')}</p>`
+  const at = event && studio.canvas.stage.world(event)
+  if (packed?.frames) return pasteFrames(studio, packed.frames, at)
+  const html = packed ? packed.html : htmlOf(text)
   if (!html) return undefined
-  if (!packed && /^<!doctype|^<html/i.test(html)) return studio.act('Paste a page', (draft) => addFrame(draft, { title: titleOf(html), ...FRAME, width: 1280, height: 800, html }), { pick: (id) => [{ frame: id }] })
-  const place = target(studio)
-  if (!place) return newFrameOf(studio, html)
-  return studio.act('Paste', (draft) => (packed ? unpack(draft, place.file, place.parent, place.index, packed) : insertHtml(draft, place.file, place.parent, place.index, html)), { pick: (made) => picks(place.frame, made) })
+  if (!packed && /^<!doctype|^<html/i.test(html)) return pasteFrames(studio, [{ title: titleOf(html), width: 1280, height: 800, html }], at)
+  return add(studio, { title: 'what was copied', html, unpack: packed && ((...place) => unpack(...place, packed)) }, { title: 'Paste', event })
+}
+
+function pasteFrames(studio, frames, at) {
+  const from = at && union(frames.map((frame) => ({ x: 0, y: 0, ...frame })))
+  const place = ({ x = 0, y = 0 }) => (at ? { x: Math.round(at.x + x - from.x), y: Math.round(at.y + y - from.y) } : {})
+  const title = `Paste ${frames.length === 1 ? frames[0].title || 'a frame' : `${frames.length} frames`}`
+  return studio.act(title, (draft) => frames.map((frame) => addFrame(draft, { title: frame.title, width: frame.width, height: frame.height, html: frame.html, note: frame.note, ...place(frame) })), { pick: (ids) => ids.map((frame) => ({ frame })) })
 }
 
 const titleOf = (html) => /<title>([^<]*)<\/title>/i.exec(html)?.[1].trim() || 'Pasted page'
-function newFrameOf(studio, html) {
-  const seen = studio.canvas.stage.seen()
-  newFrame(studio, { x: Math.round(seen.x + seen.width / 2 - 195), y: Math.round(seen.y + seen.height / 2 - 422), ...FRAME })
-  const [{ frame }] = studio.picked
-  return studio.act('Paste', (draft) => insertHtml(draft, draft.data.frames.find((f) => f.id === frame).file, null, Infinity, html), { pick: (made) => made.map((key) => ({ frame, key })) })
+const htmlOf = (text) => {
+  const said = text.trim()
+  if (!said || said.startsWith('<')) return said
+  const words = said.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  return `<p>${words.replace(/\n+/g, '<br />')}</p>`
+}
+
+function newFrameOf(studio, thing, title) {
+  const { x, y, width, height } = studio.canvas.stage.seen()
+  const at = { x: Math.round(x + (width - FRAME.width) / 2), y: Math.round(y + (height - FRAME.height) / 2) }
+  return studio.act(
+    title,
+    (draft) => {
+      const id = addFrame(draft, { title: `Frame ${studio.board.frames.length + 1}`, ...at, ...FRAME })
+      const { file } = draft.data.frames.find((frame) => frame.id === id)
+      return write(draft, file, null, Infinity, thing).map((key) => ({ frame: id, key }))
+    },
+    { pick: (made) => made },
+  )
 }
 
 // target is where a new thing goes: into the box that is picked when it holds others, after a thing that does
@@ -293,17 +325,22 @@ export function target(studio) {
   return at(one.node.parent, elements(one.node.parent).indexOf(one.node) + 1)
 }
 
-// insert puts HTML where a new thing goes; in a page that lays nothing out, in the middle of what is seen.
-export function insert(studio, html, title) {
-  const place = target(studio)
-  if (!place) return newFrameOf(studio, html)
-  const { canvas } = studio
-  const view = canvas.viewOf(place.frame.id)
-  if (!studio.one && !elements(studio.board.page(place.file).body).length && flowOf(view, place.parent).kind === 'block') {
-    const p = { x: place.frame.x + 24, y: place.frame.y + 24 }
-    return put(canvas, { frame: place.frame, view, p }, html, p, title)
+// add puts a new thing (gestures.js) where the next one goes, or where the pointer is; on a page that lays
+// nothing out, near its top left corner.
+export function add(studio, thing, { title = `Add ${thing.title.toLowerCase()}`, event = null } = {}) {
+  const { canvas, board } = studio
+  const spot = event && placeAt(canvas, event)
+  const place = spot ?? target(studio)
+  if (place && thing.fits && !thing.fits(place.file)) throw new Error('A component cannot stand in itself')
+  if (spot) return letGo(canvas, spot, { to: canvas.stage.world(event) }, thing, title)
+  if (!place) return newFrameOf(studio, thing, title)
+  const { frame, file, parent } = place
+  const view = canvas.viewOf(frame.id)
+  if (!studio.one && flowOf(view, parent).kind === 'block' && elements(board.page(file).body).every((node) => isFree(view, node.key))) {
+    const p = { x: frame.x + 24, y: frame.y + 24 }
+    return put(canvas, { frame, p }, thing, p, title)
   }
-  return studio.act(title, (draft) => insertHtml(draft, place.file, place.parent, place.index, html), { pick: (made) => picks(place.frame, made) })
+  return addAt(studio, place, thing, title)
 }
 
 // ---- going about
@@ -352,6 +389,7 @@ const takeStyle = (studio) => {
 // ---- the commands
 
 const on = {
+  board: (s) => !!s.board?.frames.length,
   any: (s) => s.picked.length > 0,
   items: (s) => s.items.length > 0,
   one: (s) => !!s.one,
@@ -363,6 +401,9 @@ const writes = (when) => (s) => !s.readOnly && when(s)
 export const COMMANDS = [
   { id: 'undo', title: 'Undo', icon: 'undo', keys: 'Ctrl Z', when: writes((s) => !!s.board?.undoes), run: (s) => s.undo() },
   { id: 'redo', title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', also: 'Ctrl Y', when: writes((s) => !!s.board?.redoes), run: (s) => s.undo(false) },
+  { id: 'copy', title: 'Copy', icon: 'copy', keys: 'Ctrl C', native: true, when: on.any, run: (s) => copy(s) },
+  { id: 'cut', title: 'Cut', icon: 'scissors', keys: 'Ctrl X', native: true, when: writes(on.any), run: (s) => copy(s) && remove(s) },
+  { id: 'paste', title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', native: true, when: writes(hasCopied), run: (s) => paste(s) },
   { id: 'duplicate', title: 'Duplicate', icon: 'copy-plus', keys: 'Ctrl D', when: writes(on.any), run: duplicate },
   { id: 'delete', title: 'Delete', icon: 'trash', keys: 'Delete', also: 'Backspace', danger: true, when: writes(on.any), run: remove },
   { id: 'all', title: 'Pick everything beside it', keys: 'Ctrl A', when: () => true, run: selectAll },
@@ -378,6 +419,8 @@ export const COMMANDS = [
   { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', also: '[', when: writes(on.movable), run: (s) => order(s, -1) },
   { id: 'front', title: 'Bring to the front', keys: 'Ctrl Shift ]', when: writes(on.movable), run: (s) => order(s, 1, { far: true }) },
   { id: 'bottom', title: 'Send to the back', keys: 'Ctrl Shift [', when: writes(on.movable), run: (s) => order(s, -1, { far: true }) },
+  { id: 'component', title: 'Make it a component', icon: 'diamond-plus', keys: 'Ctrl Alt K', when: writes((s) => !!s.one?.node.parent && s.one.node !== s.one.page.body && value(s.one.node, 'data-component') === null), run: make },
+  { id: 'original', title: 'Edit the component', icon: 'component', when: writes((s) => !!s.one && !!value(s.one.node, 'data-component')), run: (s) => edit(s, value(s.one.node, 'data-component')) },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'Ctrl Shift H', when: writes(on.items), run: (s) => hide(s) },
   { id: 'left', title: 'Align left', icon: 'align-start-vertical', keys: 'Alt A', when: writes(on.any), run: (s) => align(s, 'x', 'start') },
   { id: 'center', title: 'Align centre', icon: 'align-center-vertical', keys: 'Alt H', when: writes(on.any), run: (s) => align(s, 'x', 'center') },
@@ -391,6 +434,16 @@ export const COMMANDS = [
   { id: 'fit-height', title: 'Fit the frame to what is in it', icon: 'move-vertical', when: writes(on.frames), run: (s) => fitHeight(s) },
   { id: 'start', title: 'Start the prototype here', icon: 'play', when: writes((s) => s.frames.length === 1), run: (s) => s.act('Start here', (draft) => draft.set(null, { start: s.frames[0].id })) },
   { id: 'rename', title: 'Rename', icon: 'pencil', keys: 'F2', when: writes((s) => s.picked.length === 1), run: (s) => (s.one ? s.canvas.onrename(s.one) : s.canvas.rename(s.frames[0].id)) },
+  { id: 'picture', title: 'Save as a picture', icon: 'image', when: (s) => s.picked.length === 1, run: (s) => s.canvas.onexport(s.one ?? s.frames[0]) },
+  { id: 'zoom-in', title: 'Zoom in', icon: 'zoom-in', keys: 'Ctrl =', also: 'Ctrl +', when: on.board, run: (s) => s.canvas.stage.zoomIn() },
+  { id: 'zoom-out', title: 'Zoom out', icon: 'zoom-out', keys: 'Ctrl -', when: on.board, run: (s) => s.canvas.stage.zoomOut() },
+  { id: 'zoom-real', title: 'Real size', icon: 'scan', keys: 'Ctrl 0', also: 'Shift 0', when: on.board, run: (s) => s.canvas.stage.zoomTo(1) },
+  { id: 'zoom-fit', title: 'The whole board', icon: 'maximize', keys: 'Shift 1', when: on.board, run: (s) => s.canvas.fit() },
+  { id: 'zoom-picked', title: 'What is picked', icon: 'focus', keys: 'Shift 2', when: on.any, run: (s) => s.canvas.fit(s.picked.map((item) => s.canvas.boxOf(item)).filter(Boolean), { most: 2 }) },
+  { id: 'links', title: 'Show where links lead', icon: 'waypoints', keys: 'Shift L', when: on.board, run: (s) => ((s.links = !s.links), s.draw()) },
+  { id: 'dark', title: 'Show it in the dark', icon: 'moon', keys: 'Shift D', when: on.board, run: (s) => ((s.scheme = s.scheme === 'dark' ? 'light' : 'dark'), s.draw()) },
+  { id: 'play', title: 'Play the prototype', icon: 'play', keys: 'Shift P', when: on.board, run: (s) => s.canvas.onplay(s.frames[0] ?? s.one?.frame ?? s.board.start) },
+  { id: 'help', title: 'The keys', icon: 'keyboard', keys: '?', when: () => true, run: (s) => s.canvas.onhelp() },
   { id: 'reference', title: 'Copy where it is, for an AI', icon: 'link', when: on.any, run: (s) => s.canvas.oncopy(s.words().map((w) => `${s.board.name}, frame ${w.frame}${w.element ? `, ${w.element}` : ''}`).join('\n')) },
 ]
 export const command = (id) => COMMANDS.find((c) => c.id === id)
@@ -419,11 +472,12 @@ export function chord(event) {
   // With Alt a Mac writes another letter: the key itself says which it was.
   const letter = event.altKey ? /^Key([A-Z])$/.exec(event.code)?.[1] : null
   const key = NAMED[event.key] ?? digit ?? (/^[[\]{}]$/.test(event.key) ? bracket : null) ?? letter ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key)
-  if (event.shiftKey) parts.push('Shift')
+  if (event.shiftKey && !/^[?+]$/.test(key)) parts.push('Shift')
   return [...parts, key].join(' ')
 }
 
-const byKeys = new Map(COMMANDS.flatMap((c) => [c.keys, c.also].filter(Boolean).map((keys) => [keys, c])))
+// The browser's own copy, cut and paste come as events of the page (main.js).
+const byKeys = new Map(COMMANDS.filter((c) => !c.native).flatMap((c) => [c.keys, c.also].filter(Boolean).map((keys) => [keys, c])))
 
 // press runs the command of a key press, and says whether there was one.
 export function press(studio, event) {

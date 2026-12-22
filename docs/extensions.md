@@ -310,7 +310,8 @@ A request that is not a GET or HEAD asks first.
 
 **Project files.** `files.list`, `files.read`, `files.write` and `files.watch` work inside the folders
 listed in `permissions.folders`, in the picked project, never in a dot folder and never through a link
-out of it. A page can show those files as `~project/<folder>/<path>`, in a sandbox of their own.
+out of it. A page can show those files as `~project/<folder>/<path>`, in a sandbox of their own, and as
+`~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them.
 
 **Secrets.** A secret (a token for a listed host, say) is typed into a box the app owns, kept in a file
 only you can read, filled into the header the manifest names on requests to its hosts, and never

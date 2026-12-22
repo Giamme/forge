@@ -1,6 +1,6 @@
 // edit.js: what a person or an AI does to the elements and frames of a board, as changes of a draft
 // (board.js). The canvas, the layers, the keys and the AI's tools all do it through here.
-import { Page, attr, classes, cut, elements, insert, inside, isText, outer, parse, place, replace, setAttr, setInner, setTag, takes, texts, unwrap, value, walk, wrap } from './markup.js'
+import { Page, attr, classes, cut, elements, find, insert, inside, isText, outer, parse, place, replace, setAttr, setInner, setTag, takes, texts, unwrap, value, walk, wrap } from './markup.js'
 import { slug, unique } from './board.js'
 
 // ---- saying what an element is
@@ -11,12 +11,26 @@ export const kindOf = (node) => WORDS[node.tag] ?? 'Box'
 
 const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
 
+// labelOf is the label of a field: the one around it, or the one that names its id; null when it has none.
+export function labelOf(page, node) {
+  for (let up = node.parent; up; up = up.parent) if (up.tag === 'label') return up
+  const id = value(node, 'id')
+  return id ? find(page.body, (n) => n.tag === 'label' && value(n, 'for') === id) : null
+}
+
+// labelled is what the label of a field says, without what the field itself holds.
+function labelled(page, node) {
+  const label = labelOf(page, node)
+  return label?.children.filter((child) => child !== node && !inside(node, child)).map((child) => (child.type === 'text' ? page.text.slice(child.start, child.end) : texts(page.text, child))).join(' ').replace(/\s+/g, ' ').trim()
+}
+
 // nameOf is what a layer is called: the name a person gave it, what it says, its class, or its tag.
 export function nameOf(page, node) {
   const own = value(node, 'data-name') ?? value(node, 'data-component')
   if (own) return own
-  if (isText(page.text, node) || /^(a|button|label|option|summary|legend|caption|h[1-6])$/.test(node.tag)) {
-    const words = texts(page.text, node)
+  const field = /^(input|select|textarea|meter|progress)$/.test(node.tag)
+  if (field || isText(page.text, node) || /^(a|button|label|option|summary|legend|caption|h[1-6])$/.test(node.tag)) {
+    const words = field ? labelled(page, node) : texts(page.text, node)
     if (words) return clip(words, 40)
   }
   const [first] = classes(node)
@@ -123,6 +137,12 @@ export function copyOf(draft, file, keys) {
     made.push(...does(draft, file, insert(page.text, node.parent, elements(node.parent).indexOf(node) + 1, withoutIds(outer(page.text, node)))))
   }
   return made
+}
+
+// outerOf is the HTML of an element as it reads by itself, without the room its file has before each line.
+export function outerOf(page, node) {
+  const room = /[ \t]*$/.exec(page.text.slice(0, node.start))[0]
+  return room ? outer(page.text, node).replaceAll(`\n${room}`, '\n') : outer(page.text, node)
 }
 
 // beside says that elements stand side by side, with nothing between them: they can be put into one.

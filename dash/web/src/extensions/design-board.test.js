@@ -61,7 +61,7 @@ beforeEach(async () => {
 
 describe('a board', () => {
   it('is a folder with a board.json', async () => {
-    expect(await boardsOf(project.bridge)).toEqual([{ name: 'shop', title: 'The shop', about: '', frames: 2 }])
+    expect(await boardsOf(project.bridge)).toEqual([{ name: 'shop', title: 'The shop', about: '', frames: 2, modified: expect.any(Number) }])
     expect(board.title).toBe('The shop')
     expect(board.start.id).toBe('home')
     expect(board.assets.map((a) => a.path)).toEqual(['assets/logo.png'])
@@ -256,7 +256,7 @@ describe('tokens', () => {
     expect(token('--accent-text')).toMatchObject({ value: 'white', dark: 'black' })
     await board.change('Add', 'person', (d) => setToken(d, 'tokens.css', '--radius', '4px'))
     expect(token('--radius')).toMatchObject({ value: '4px', kind: 'radius' })
-    expect(usesOf(board, '--accent')).toBe(1)
+    expect(usesOf(board).get('--accent')).toBe(1)
     await board.change('Rename', 'person', (d) => renameToken(d, 'tokens.css', '--accent', '--brand'))
     expect(project.text('shop/frames/home.html')).toBe(HOME.replace('--accent', '--brand'))
     expect(token('--accent-text').value).toBe('white')

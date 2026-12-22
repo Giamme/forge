@@ -1,7 +1,17 @@
 /* The board's design tokens. Every frame links this file, so a change here changes every screen.
    Name what a value is for, not what it looks like. */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
+
+  --surface: #ffffff;
+  --surface-raised: #f6f6f7;
+  --border: #e2e2e5;
+  --text: #1b1b1f;
+  --text-quiet: #5d5d66;
+  --accent: #2f5fd0;
+  --accent-text: #ffffff;
+  --danger: #c0392b;
+
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
@@ -19,15 +29,19 @@
   --space-8: 32px;
 
   --radius: 8px;
+}
 
-  --surface: #ffffff;
-  --surface-raised: #f6f6f7;
-  --border: #e2e2e5;
-  --text: #1b1b1f;
-  --text-quiet: #5d5d66;
-  --accent: #2f5fd0;
-  --accent-text: #ffffff;
-  --danger: #c0392b;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #16181c;
+    --surface-raised: #1f2228;
+    --border: #33373f;
+    --text: #eceef2;
+    --text-quiet: #a3a8b3;
+    --accent: #8fb0ff;
+    --accent-text: #0d1a38;
+    --danger: #ff8a7a;
+  }
 }
 
 * {
@@ -38,6 +52,7 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   font-size: var(--text-md);
+  line-height: 1.5;
   color: var(--text);
   background: var(--surface);
 }

@@ -1,0 +1,51 @@
+// begin.js: a new board, a copy of one, and one that goes. A page of the extension and the AI's tools do it
+// through here.
+import { at, Draft, FOLDER, slug, unique } from './board.js'
+import { addFrame } from './edit.js'
+
+const SHEET = `/* What dresses the board's components, the pages in components/. Every page that has a copy of one links
+   this file. */
+`
+
+// freeName is a folder for a board of that name that no other has.
+async function freeName(bridge, title) {
+  let entries = []
+  try {
+    entries = (await bridge.files.list({ folder: FOLDER })).entries
+  } catch (error) {
+    if (error.kind !== 'unavailable') throw error
+  }
+  return unique(slug(title) || 'board', (name) => entries.some((entry) => entry.path.toLowerCase() === name))
+}
+
+// newBoard makes a board with a first frame, an empty one unless its HTML is given, and answers its name.
+// tokens is the text of the tokens it starts with.
+export async function newBoard(bridge, { title, about = '', tokens, frame = { title: 'Home', width: 1280, height: 800 } }) {
+  const name = await freeName(bridge, title)
+  const draft = new Draft({ texts: new Map(), assets: [], pageOf: () => null })
+  const data = { forge_design_board: 1, name: title, about: about || undefined, tokens: 'tokens.css', frames: [] }
+  draft.write('board.json', `${JSON.stringify(data, null, 2)}\n`)
+  draft.write('tokens.css', tokens)
+  draft.write('components.css', SHEET)
+  if (frame) draft.set(null, { start: addFrame(draft, { x: 0, y: 0, ...frame }) })
+  // board.json is what makes the folder a board: it comes last.
+  for (const [path, text] of [...draft.texts].sort((a) => (a[0] === 'board.json' ? 1 : -1))) await bridge.files.write({ ...at(name, path), text })
+  return name
+}
+
+// copyBoard copies a board's files to one of another name; read(path) answers the bytes of a file.
+export async function copyBoard(bridge, from, title, read) {
+  const name = await freeName(bridge, title)
+  const { entries } = await bridge.files.list({ ...at(from), deep: true })
+  const paths = entries.filter((entry) => !entry.dir).map((entry) => entry.path.slice(from.length + 1))
+  for (const path of paths.filter((p) => p !== 'board.json')) await bridge.files.put({ ...at(name, path), data: await read(path) })
+  const data = JSON.parse((await bridge.files.read(at(from, 'board.json'))).text)
+  await bridge.files.write({ ...at(name, 'board.json'), text: `${JSON.stringify({ ...data, name: title }, null, 2)}\n` })
+  return name
+}
+
+// dropBoard takes a board away and answers how to put it back.
+export async function dropBoard(bridge, name) {
+  const { trash } = await bridge.files.remove(at(name))
+  return () => bridge.files.restore({ ...at(name), trash })
+}

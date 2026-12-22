@@ -2,9 +2,10 @@
 // hand, and the changes a person makes. canvas.js, layers.js, inspector.js and the rest draw it.
 import { Board, boardsOf, FOLDER, slug } from '../doc/board.js'
 import { hold } from '../doc/box.js'
+import { refreshAll } from '../doc/components.js'
 import { inOrder, nameOf, refOf } from '../doc/edit.js'
 import { inside, isText } from '../doc/markup.js'
-import { ownRule, rulesOf, setStyle } from '../doc/style.js'
+import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
 
 export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
@@ -13,6 +14,7 @@ export class Studio {
   constructor(bridge, { readOnly = false, draw = () => {} } = {}) {
     this.bridge = bridge
     this.readOnly = readOnly
+    this.project = undefined // {id, name, root}, or null when none is picked; undefined until the app said
     this.boards = null // the project's boards, once they were read
     this.parts = new Set() // what is to be drawn: 'canvas' for what lies over it, 'all' for everything
     this.paint = draw
@@ -29,11 +31,13 @@ export class Studio {
     this.over = null // what the pointer is on, on the canvas or in a list
     this.tool = 'move'
     this.state = null // 'hover' and the like, when a person styles an element in it
-    this.target = null // the rule a style goes to: {selector, path}, 'element', or null for where it belongs
+    this.target = null // the rule a style goes to: {selector, path}, or null for the element's own
+    this.held = null // what is picked as the board had it before a control began to move (ready)
     this.editing = null // the words being edited (words.js)
     this.gesture = null // what a drag shows: guides, a line, a box
     this.marks = [] // what an AI just changed: {frame, key, by}
     this.links = false // whether the links between frames are drawn
+    this.looks = new Map() // a step's id -> what was picked before it, and after
   }
 
   // draw has the page drawn again before the next picture.
@@ -72,11 +76,19 @@ export class Studio {
     return board
   }
 
+  // close goes back to the project's boards.
+  close() {
+    this.board?.show(null)
+    this.clear()
+    this.draw()
+  }
+
   // follow takes in what somebody else wrote in the board's folder.
   async follow() {
     const { board } = this
     const changed = await board?.follow()
     if (changed?.size && board === this.board) {
+      this.held = null
       this.keep()
       this.draw()
     }
@@ -108,6 +120,21 @@ export class Studio {
     return this.picked.filter((item) => !item.key).map((item) => this.board?.frame(item.frame)).filter(Boolean)
   }
 
+  // styled are the elements a style is for: those picked, or the page of the only frame that is.
+  get styled() {
+    const { items, frames } = this
+    if (items.length || frames.length !== 1) return items
+    const [frame] = frames
+    const page = this.board.page(frame.file)
+    return page ? [{ frame, key: page.body.key, node: page.body, page, file: frame.file, view: this.canvas.viewOf(frame.id) }] : []
+  }
+
+  // ready are those, each with what a change of it starts from (held): its rules, its style and its box as the
+  // board has them. It is read once for all that a control shows while it moves.
+  get ready() {
+    return (this.held ??= this.styled.map((item) => ({ ...item, held: this.hold(item) })))
+  }
+
   // one is the only element picked; null when there is none, or more.
   get one() {
     return this.picked.length === 1 ? (this.items[0] ?? null) : null
@@ -119,9 +146,10 @@ export class Studio {
   pick(list, { show = false } = {}) {
     const unique = list.filter((item, i) => item && list.findIndex((other) => sameItem(other, item)) === i)
     if (unique.length !== this.picked.length || unique.some((item, i) => !sameItem(item, this.picked[i]))) {
-      this.state = null
+      if (this.state) this.setState(null)
       this.target = null
     }
+    this.held = null
     this.picked = unique.map(({ frame, key = null }) => ({ frame, key }))
     if (show && this.picked.length) this.canvas.show(this.picked[0])
     this.draw()
@@ -141,14 +169,15 @@ export class Studio {
     this.pick([...this.picked.filter(apart), item])
   }
 
+  isThere = ({ frame, key }) => {
+    const now = this.board?.frame(frame)
+    return !!now && (!key || !!this.board.page(now.file)?.node(key))
+  }
+
   // keep lets go of what is no longer there.
   keep() {
-    const there = ({ frame, key }) => {
-      const now = this.board?.frame(frame)
-      return now && (!key || this.board.page(now.file)?.node(key))
-    }
-    if (!this.picked.every(there)) this.pick(this.picked.filter(there))
-    if (this.over && !there(this.over)) this.over = null
+    if (!this.picked.every(this.isThere)) this.pick(this.picked.filter(this.isThere))
+    if (this.over && !this.isThere(this.over)) this.over = null
   }
 
   // tellPicked writes down what is picked, for the AI's tools to work on.
@@ -186,10 +215,14 @@ export class Studio {
 
   // commit writes a draft that was made along the way, such as by a drag.
   commit(draft, title, { join = null, picks = null } = {}) {
-    const { board } = this
+    const { board, looks } = this
+    const before = this.picked
+    this.held = null
+    refreshAll(draft)
     const done = board.commit(draft, { title, by: 'You', join })
     if (picks) this.pick(picks)
     this.keep()
+    if (done) looks.set(done.step.id, { before: looks.get(done.step.id)?.before ?? before, after: this.picked })
     this.draw()
     done?.saved.then(
       () => this.draw(),
@@ -198,15 +231,17 @@ export class Studio {
     return done
   }
 
+  // show has the board look as a draft says, the copies of its components with it; null goes back.
+  show(draft) {
+    if (draft) refreshAll(draft)
+    this.board.show(draft)
+  }
+
   // preview shows a change without making it: null goes back to the board as it is.
   preview(work) {
-    const { board } = this
-    if (!work) board.show(null)
-    else {
-      const draft = board.draft()
-      work(draft)
-      board.show(draft)
-    }
+    const draft = work && this.board.draft()
+    work?.(draft)
+    this.show(draft)
     this.draw()
   }
 
@@ -228,28 +263,43 @@ export class Studio {
 
   async undo(back = true) {
     const { board } = this
+    this.held = null
     const step = await (back ? board.undo() : board.redo())
+    const look = this.looks.get(step?.id)
+    if (look && board === this.board) this.pick((back ? look.before : look.after).filter(this.isThere))
     this.keep()
     this.draw()
     return step
   }
 
+  // goTo takes steps back, or does them again, until so many are done.
+  async goTo(n) {
+    const { board } = this
+    while (board === this.board && board.steps.at !== n) if (!(await this.undo(board.steps.at > n))) return
+  }
+
   // ---- style
 
-  // rules are those of an element, and entry the one a person chose to change.
-  rules = ({ view, key }) => rulesOf(view, key)
+  // setState shows what is picked as it is under the pointer and the like: its style is then changed for that.
+  setState(state) {
+    for (const { view, key } of this.items) view.pretend(key, state)
+    this.state = state
+    this.held = null
+    this.draw()
+  }
+
+  // entry is the rule of an element that a person chose to change; null for the one it belongs to.
   entry(rules) {
     const { target, state } = this
-    if (target === 'element') return 'element'
     if (state) return rules.findLast((entry) => entry.state === state && (target ? isSame(entry, target) : entry.own)) ?? null
     return target ? (rules.find((entry) => isSame(entry, target)) ?? null) : null
   }
 
-  // dress writes style properties of the elements picked, {name: value}, null for one to take away, into a
-  // draft: where a person chose, or where each belongs.
-  dress(draft, values, items = this.items) {
+  // dress writes style properties of elements, {name: value}, null for one to take away, into a draft: where a
+  // person chose, or where each belongs.
+  dress(draft, values, items = this.ready) {
     for (const item of items) {
-      const rules = this.rules(item)
+      const { rules } = item.held ?? this.hold(item)
       const entry = this.entry(rules)
       if (this.state && !entry) {
         const said = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null))
@@ -258,23 +308,24 @@ export class Studio {
     }
   }
 
+  // adjust is a change made with a control: live shows it while the control moves, each time from what the
+  // board had before, and the last one writes it. work gets a draft and what is picked (ready).
+  adjust(title, work, { live = false, join = title } = {}) {
+    const items = this.ready
+    if (live) return this.preview((draft) => work(draft, items))
+    return this.act(title, (draft) => work(draft, items), { join: `${join} ${items.map((item) => item.key)}` })
+  }
+
+  // style changes how what is picked looks.
+  style(title, values, { live = false } = {}) {
+    if (this.styled.length) this.adjust(title, (draft, items) => this.dress(draft, values, items), { live, join: `style ${Object.keys(values)}` })
+  }
+
+  hold = ({ view, key }) => hold(view, key)
+
   // called is what a step says of an element; nameFor, a class name for one that gets it.
   called = ({ page, node }) => clip(nameOf(page, node))
   nameFor = ({ page, node }) => slug(nameOf(page, node), 24) || node.tag
-
-  // style changes how what is picked looks, as one step. live shows it without writing it.
-  style(title, values, { live = false, items = this.items } = {}) {
-    if (!items.length) return
-    // What a drag of a number shows starts from the page as it is each time.
-    if (this.board.over) {
-      this.board.show(null)
-      this.canvas.draw()
-    }
-    if (live) this.preview((draft) => this.dress(draft, values, items))
-    else this.act(title, (draft) => this.dress(draft, values, items), { join: `style ${Object.keys(values)} ${items.map((i) => i.key)}` })
-  }
-
-  held = ({ view, key }) => hold(view, key)
 }
 
 const clip = (words) => (words.length > 36 ? `${words.slice(0, 35).trimEnd()}…` : words)

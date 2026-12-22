@@ -1,5 +1,5 @@
 // gestures.js: what a drag on the canvas does: it moves, resizes, draws, links and picks. While one goes on,
-// the board shows a draft made from where it started (board.show); the drag's end writes it, as one step.
+// the board shows a draft made from where it started (studio.show); the drag's end writes it, as one step.
 import { flowOf, isFree, lift, resize as sizeTo, settle, shift } from '../doc/box.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, copyFrame, copyOf, insertHtml, linkTo, moveTo, removeAll } from '../doc/edit.js'
@@ -55,7 +55,7 @@ export function moveFrames(canvas, event, { click }) {
         else last.set(f.id, { x: f.x + to.x, y: f.y + to.y })
       }
       last.made = made
-      studio.board.show(last)
+      studio.show(last)
       studio.gesture = { lines: got.lines, gaps: got.gaps }
     },
     drop: () => {
@@ -102,7 +102,7 @@ export function resizeFrame(canvas, event, frame, side) {
       const { box, lines } = snapped(canvas, frame, side, by, by, near)
       last = studio.board.draft()
       last.set(frame.id, box)
-      studio.board.show(last)
+      studio.show(last)
       studio.gesture = { lines }
     },
     drop: () => studio.commit(last, `Resize ${frame.title || frame.id}`),
@@ -124,7 +124,7 @@ function near(canvas, { frame, view, page, node }, keys) {
 
 export function resize(canvas, event, item, side) {
   const { studio } = canvas
-  const held = studio.held(item)
+  const held = studio.hold(item)
   const { frame } = item
   const on = { ...held.box, x: held.box.x + frame.x, y: held.box.y + frame.y }
   const boxes = near(canvas, item, [item.key])
@@ -137,7 +137,7 @@ export function resize(canvas, event, item, side) {
       const { box, lines } = snapped(canvas, on, side, by, { ...by, shift: picture ? !by.shift : by.shift }, boxes)
       last = studio.board.draft()
       sizeTo(last, held, { ...box, x: box.x - frame.x, y: box.y - frame.y }, studio.entry(held.rules))
-      studio.board.show(last)
+      studio.show(last)
       studio.gesture = { lines }
     },
     drop: () => studio.commit(last, `Resize ${studio.called(item)}`),
@@ -156,7 +156,7 @@ function moveFree(canvas, event, items, click) {
   const { studio } = canvas
   const [{ frame, file, view }] = items
   const keys = items.map((item) => item.key)
-  const held = items.map(studio.held)
+  const held = items.map(studio.hold)
   const on = (box) => ({ ...box, x: box.x + frame.x, y: box.y + frame.y })
   const start = union(held.map((h) => on(h.box)))
   const boxes = near(canvas, items[0], keys)
@@ -175,13 +175,13 @@ function moveFree(canvas, event, items, click) {
       if (other && other.id !== frame.id && other.file !== file) {
         last.done = { frame: other, boxes: held.map((h) => ({ x: h.box.x + frame.x + far.x - other.x, y: h.box.y + frame.y + far.y - other.y })) }
         studio.gesture = { into: other, box: { ...start, x: start.x + far.x, y: start.y + far.y }, carries: true }
-        studio.board.show(null)
+        studio.show(null)
         return
       }
       const mine = alt ? copyOf(last, file, keys) : keys
       held.forEach((h, i) => shift(last, { ...h, key: mine[i] }, far, alt ? 'element' : studio.entry(h.rules)))
       last.made = alt ? mine : null
-      studio.board.show(last)
+      studio.show(last)
       studio.gesture = { lines: got.lines, gaps: got.gaps }
     },
     drop: () => {
@@ -230,7 +230,7 @@ function moveAlong(canvas, event, items, click) {
       if (by.free) {
         const draft = studio.board.draft()
         const mine = by.alt ? copyOf(draft, file, keys) : keys
-        items.forEach((item, i) => lift(draft, { ...studio.held(item), key: mine[i] }))
+        items.forEach((item, i) => lift(draft, { ...studio.hold(item), key: mine[i] }))
         return stand(canvas, draft, frame, mine, boxes.map((box) => ({ x: box.x + by.x, y: box.y + by.y })), `Lift ${names} out of the flow`)
       }
       if (!spot) return undefined
@@ -245,14 +245,14 @@ function moveAlong(canvas, event, items, click) {
 // stand shows a draft whose elements were taken out of the flow, puts each where it should be, and writes it.
 export function stand(canvas, draft, frame, keys, places, title) {
   const { studio } = canvas
-  studio.board.show(draft)
+  studio.show(draft)
   const view = canvas.viewOf(frame.id)
   keys.forEach((key, i) => settle(draft, view, key, places[i]))
   return studio.commit(draft, title, { picks: keys.map((key) => ({ frame: frame.id, key })) })
 }
 
 // carry takes elements to a page of another file, into its flow or, with boxes, to a place of it.
-function carry(canvas, items, { frame, parent, index, boxes }, title, copies = false) {
+export function carry(canvas, items, { frame, parent, index, boxes }, title, copies = false) {
   const { studio } = canvas
   const [{ view, file }] = items
   const keys = items.map((item) => item.key)
@@ -266,7 +266,7 @@ function carry(canvas, items, { frame, parent, index, boxes }, title, copies = f
 }
 
 // placeAt is where in a page's flow a thing goes that is let go at the pointer: {frame, file, view, parent,
-// index, into, line}. moved are the nodes that are being moved, of page.
+// index, flow, kids, into, line}. moved are the nodes that are being moved, of page.
 export function placeAt(canvas, event, { page: from = null, nodes: moved = [] } = {}) {
   const hit = canvas.at(event)
   const { frame, view, p } = hit
@@ -302,7 +302,7 @@ function placeIn(canvas, frame, view, node, local, isMoved = () => false) {
   const all = elements(node)
   const index = !kids.length ? all.length : spot.index < kids.length ? all.indexOf(kids[spot.index]) : all.indexOf(kids.at(-1)) + 1
   const on = (b) => b && { ...b, x: b.x + frame.x, y: b.y + frame.y }
-  return { frame, file: frame.file, view, page, parent: node.key, index, flow, into: on(box), line: on(spot.line), local }
+  return { frame, file: frame.file, view, page, parent: node.key, index, flow, kids: kids.length, into: on(box), line: on(spot.line), local }
 }
 
 // ---- picking by a drag
@@ -391,21 +391,28 @@ function newElement(canvas, hit, tool, box) {
   const width = box.width ?? kind.width
   const height = box.height ?? kind.height
   const size = `${width ? `width: ${width}px; ` : ''}${height && tool !== 'text' ? `height: ${height}px; ` : ''}`
-  put(canvas, hit, kind.html(size), { x: box.x, y: box.y }, `Draw a ${kind.title}`)
+  put(canvas, hit, { html: kind.html(size) }, { x: box.x, y: box.y }, `Draw a ${kind.title}`)
   if (tool === 'text' && studio.one) canvas.words(studio.one, null, { all: true })
 }
 
-// put adds HTML at a place of the board: in the flow of a container that lays out what it holds, and just
+// What is new on a page is a thing {title, html, dress, fits, unpack}: dress(draft, file) sees to what the page
+// needs for it, fits(file) says that it can stand there, and unpack writes one that is more than its HTML.
+export const write = (draft, file, parent, index, thing) => {
+  thing.dress?.(draft, file)
+  return thing.unpack ? thing.unpack(draft, file, parent, index) : insertHtml(draft, file, parent, index, thing.html)
+}
+
+// put adds a thing at a place of the board: in the flow of a container that lays out what it holds, and just
 // where it is put in any other.
-export function put(canvas, hit, html, at, title) {
+export function put(canvas, hit, thing, at, title) {
   const { studio } = canvas
   const { frame } = hit
   const spot = placeAt(canvas, { clientX: 0, clientY: 0, ...eventAt(canvas, hit.p) })
   if (!spot) return undefined
   const draft = studio.board.draft()
-  const made = insertHtml(draft, frame.file, spot.parent, spot.flow.kind === 'block' ? Infinity : spot.index, html)
+  const made = write(draft, frame.file, spot.parent, spot.flow.kind === 'block' ? Infinity : spot.index, thing)
   if (spot.flow.kind !== 'block') return studio.commit(draft, title, { picks: made.map((key) => ({ frame: frame.id, key })) })
-  studio.board.show(draft)
+  studio.show(draft)
   const drawn = canvas.viewOf(frame.id)
   for (const key of made) setStyle(draft, drawn, key, { position: 'absolute', left: '0', top: '0' }, 'element')
   return stand(canvas, draft, frame, made, made.map(() => ({ x: at.x - frame.x, y: at.y - frame.y })), title)
@@ -416,6 +423,40 @@ const eventAt = (canvas, p) => {
   const spot = canvas.stage.view(p.x, p.y)
   return { clientX: box.left + spot.x, clientY: box.top + spot.y }
 }
+
+// bring has a thing from a pane follow the pointer to a page. A line says where in the flow it goes; with Ctrl
+// or Cmd, and in a box with nothing in its flow, it stands where it is let go.
+export function bring(canvas, event, thing, click) {
+  const { studio } = canvas
+  let spot = null
+  let end = null
+  canvas.drag(event, {
+    click,
+    pans: false,
+    cursor: 'grabbing',
+    move: ({ to, free, event: now }) => {
+      const found = canvas.covers(now) ? placeAt(canvas, now) : null
+      spot = found && (thing.fits?.(found.file) ?? true) ? found : null
+      end = { to, loose: spot && (free || isBare(spot)) }
+      const words = found && !spot ? 'It cannot stand in itself' : canvas.covers(now) && !found ? 'Let it go on a frame' : thing.title
+      studio.gesture = { carries: true, into: spot?.into, line: end.loose ? null : spot?.line, tag: { at: to, words, off: !spot } }
+    },
+    drop: () => spot && letGo(canvas, spot, end, thing, `Add ${thing.title.toLowerCase()}`),
+  })
+}
+
+// isBare says that nothing lays out what a box holds: a thing stands there where it is put.
+const isBare = (spot) => spot.flow.kind === 'block' && !spot.kids
+
+// letGo puts a thing where one was let go: at a spot in the flow, or loose, at the very place.
+export function letGo(canvas, spot, { to, loose = isBare(spot) }, thing, title) {
+  if (loose) return put(canvas, { frame: spot.frame, p: to }, thing, { x: Math.round(to.x), y: Math.round(to.y) }, title)
+  return addAt(canvas.studio, spot, thing, title)
+}
+
+// addAt adds a thing at a place in the flow of a page.
+export const addAt = (studio, { frame, file, parent, index }, thing, title) =>
+  studio.act(title, (draft) => write(draft, file, parent, index, thing), { pick: (made) => made.map((key) => ({ frame: frame.id, key })) })
 
 // ---- links and notes
 

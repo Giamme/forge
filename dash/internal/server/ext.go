@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -18,6 +20,8 @@ import (
 //	GET /ext/<id>/<key>/~project/<folder>/<path>
 //	                                  a file of a folder the extension lists in permissions.folders, in
 //	                                  the project the app's page last gave its calls (X20)
+//	GET /ext/<id>/<key>/~project-dark/<folder>/<path>, and ~project-light/
+//	                                  the same, for a browser that prefers that colour scheme (scheme.go)
 //	GET /ext/<id>/<key>/~projects/<project>/<folder>/<path>
 //	                                  the same in the project a live tool's call was for, by its id
 //	GET /ext/<id>/<key>/~models/<model>/<path>
@@ -54,7 +58,16 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	}
 	var file fs.File
 	var err error
+	scheme := ""
+	for _, one := range []string{"dark", "light"} {
+		if rest, ok := strings.CutPrefix(name, "~project-"+one+"/"); ok {
+			projectHeaders(w, r, "/ext/"+id+"/"+key+"/~project-"+one+"/")
+			name, scheme = rest, one
+		}
+	}
 	switch {
+	case scheme != "":
+		file, err = s.opts.Extensions.ProjectFile(e, "", name)
 	case strings.HasPrefix(name, "~kit/fonts/"):
 		file, err = s.kitFont(strings.TrimPrefix(name, "~kit/fonts/"))
 	case strings.HasPrefix(name, "~kit/"):
@@ -97,7 +110,17 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", extensions.FileTypes[strings.ToLower(path.Ext(name))])
+	kind := strings.ToLower(path.Ext(name))
+	w.Header().Set("Content-Type", extensions.FileTypes[kind])
+	if scheme != "" && schemed[kind] && info.Size() <= mostSchemed {
+		data, err := io.ReadAll(file)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeContent(w, r, "", info.ModTime(), bytes.NewReader(inScheme(data, scheme)))
+		return
+	}
 	http.ServeContent(w, r, "", info.ModTime(), reader)
 }
 
@@ -159,7 +182,7 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	// frame, its own included, must stay there: the embedder's frame-src holds it.
 	frames := "'none'"
 	if base != "" {
-		frames = self + "~project/ " + self + "~projects/"
+		frames = self + "~project/ " + self + "~project-dark/ " + self + "~project-light/ " + self + "~projects/"
 	}
 	// WebAssembly compiles only where the policy says so. A worker starts from a blob the page makes
 	// (forge.worker in the kit): an opaque origin's page may start none from an address, its own neither.

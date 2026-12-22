@@ -105,7 +105,17 @@ export function setToken(draft, path, name, value, mode = 'base') {
   draft.edit(path, [{ start: at, end: at, text: `\n\n@media (prefers-color-scheme: dark) {\n  :root {\n    ${name}: ${value};\n  }\n}` }])
 }
 
+// dropToken takes a token away. Where the board uses it, what it was stands from then on.
 export function dropToken(draft, path, name) {
+  const { list } = tokensOf(draft.board)
+  const { value } = list.find((token) => token.name === name) ?? {}
+  const used = new RegExp(`var\\(\\s*${name}\\s*(,[^()]*)?\\)`, 'g')
+  if (value !== undefined) {
+    for (const file of draft.board.texts.keys()) {
+      const text = draft.text(file)
+      if (/\.(css|html)$/.test(file) && text !== null) draft.edit(file, [...text.matchAll(used)].map((m) => ({ start: m.index, end: m.index + m[0].length, text: value })))
+    }
+  }
   for (;;) {
     const text = draft.text(path)
     const rule = rulesOf(text).find((r) => css.declOf(r, name))
@@ -126,10 +136,61 @@ export function renameToken(draft, path, name, to) {
   }
 }
 
-// usesOf counts where the board's files use a token.
-export function usesOf(board, name) {
-  const used = new RegExp(`var\\(\\s*${name}(?![\\w-])`, 'g')
-  let n = 0
-  for (const [file, text] of board.texts) if (/\.(css|html)$/.test(file)) n += text.match(used)?.length ?? 0
-  return n
+// usesOf counts where the board's files use its tokens: name -> how often.
+export function usesOf(board) {
+  const uses = new Map()
+  for (const [file, text] of board.texts) {
+    if (!/\.(css|html)$/.test(file)) continue
+    for (const [, name] of text.matchAll(/var\(\s*(--[\w-]+)/g)) uses.set(name, (uses.get(name) ?? 0) + 1)
+  }
+  return uses
+}
+
+// ---- colours written out
+
+const WRITTEN = /(?<!url\(["']?)#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^()]*\)/gi
+
+// stylesIn are the stretches of a file that say how things look: all of a stylesheet, and of a page its
+// <style> and its style attributes.
+function stylesIn(file, text) {
+  if (file.endsWith('.css')) return [{ start: 0, end: text.length }]
+  return [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>|\sstyle=("[^"]*"|'[^']*')/gi)].map((m) => ({ start: m.index, end: m.index + m[0].length }))
+}
+
+// writtenColors finds where a board writes a colour out: [{file, start, end, text}]. What the tokens
+// themselves say is not among them.
+function writtenColors(from, path) {
+  const list = []
+  for (const file of (from.board ?? from).texts.keys()) {
+    const text = from.text(file)
+    if (!/\.(css|html)$/.test(file) || text === null) continue
+    for (const { start, end } of stylesIn(file, text)) {
+      for (const m of text.slice(start, end).matchAll(WRITTEN)) {
+        const at = start + m.index
+        const line = text.slice(Math.max(text.lastIndexOf(';', at), text.lastIndexOf('{', at), text.lastIndexOf('}', at)) + 1, at)
+        if (file === path && /^\s*(\/\*[\s\S]*\*\/\s*)?--[\w-]+\s*:/.test(line)) continue
+        // An id in a selector or an address looks like one, too.
+        if (!/:[^{}]*$/.test(line) && !/style=/.test(line)) continue
+        list.push({ file, start: at, end: at + m[0].length, text: m[0] })
+      }
+    }
+  }
+  return list
+}
+
+// rawColors are the colours the board writes out though it could name them, the most used first: {color, n,
+// token}, with the token that has that very value already.
+export function rawColors(from) {
+  const { path, list } = tokensOf(from.board ?? from)
+  const found = new Map()
+  for (const { text } of writtenColors(from, path)) found.set(text.toLowerCase(), (found.get(text.toLowerCase()) ?? 0) + 1)
+  return [...found].map(([color, n]) => ({ color, n, token: list.find((t) => t.value.toLowerCase() === color)?.name ?? null })).sort((a, b) => b.n - a.n)
+}
+
+// nameColor makes a colour that is written out a token, or uses the one there is, wherever the board has it.
+export function nameColor(draft, color, name) {
+  const { path, list } = tokensOf(draft.board)
+  const places = Map.groupBy(writtenColors(draft, path).filter((place) => place.text.toLowerCase() === color.toLowerCase()), (place) => place.file)
+  for (const [file, all] of places) draft.edit(file, all.map(({ start, end }) => ({ start, end, text: `var(${name})` })))
+  if (!list.some((token) => token.name === name)) setToken(draft, path ?? 'tokens.css', name, color)
 }

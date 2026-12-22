@@ -1,7 +1,7 @@
 // box.js: where an element stands and how large it is: what its page says of that in the words of a canvas
 // (free or in the flow; fixed, filling or hugging), and the changes of it. hold reads an element from a drawn
 // frame (view/frame.js) once: a drag changes the page many times, each time from what was held at its start.
-import { elements } from './markup.js'
+import { elements, value } from './markup.js'
 import { rulesOf, said, setStyle } from './style.js'
 
 const AXES = {
@@ -50,12 +50,17 @@ export function flowOf(view, key) {
   return { kind: 'block', along: inline ? 'x' : 'y', back: inline && rtl, wrap: inline, align }
 }
 
+// given are the sizes the tag itself says: <img width="320" height="200">.
+const SIZED = /^(svg|img|video|canvas|iframe|embed|object)$/
+const given = (node) => ({ x: (SIZED.test(node.tag) && value(node, 'width')) || null, y: (SIZED.test(node.tag) && value(node, 'height')) || null })
+
 // hold reads what the changes below need to know of an element.
 export function hold(view, key) {
   const now = view.style(key)
   const style = Object.fromEntries(HELD.map((name) => [name, now[name]]))
   const holder = holderOf(view, key)
-  return { view, key, tag: view.page.node(key).tag, rules: rulesOf(view, key), style, box: view.box(key), free: free(style), flow: holder ? flowOf(view, holder) : { kind: 'block', along: 'y' } }
+  const node = view.page.node(key)
+  return { view, key, tag: node.tag, given: given(node), rules: rulesOf(view, key), style, box: view.box(key), free: free(style), flow: holder ? flowOf(view, holder) : { kind: 'block', along: 'y' } }
 }
 
 const write = (draft, held, values, target) => setStyle(draft, held.view, held.key, values, target, held.rules)
@@ -66,8 +71,8 @@ const goesAlong = ({ free, flow }, axis) => !free && flow.kind === 'flex' && flo
 export function sizing(held, axis) {
   const { size, near, far, self } = AXES[axis]
   const { rules, style, flow } = held
-  const value = said(rules, size)?.value ?? null
-  const written = value && !/^(auto|initial|unset|inherit)$/.test(value) ? value : null
+  const now = said(rules, size)?.value ?? held.given[axis]
+  const written = now && !/^(auto|initial|unset|inherit)$/.test(now) ? now : null
   if (written && /^(fit-content|max-content|min-content)$/.test(written)) return { mode: 'hug', value: written }
   if (written && /^(100%|stretch|-webkit-fill-available)$/.test(written)) return { mode: 'fill', value: written }
   if (goesAlong(held, axis)) {
@@ -104,7 +109,7 @@ export function setSizing(draft, held, axis, mode, to = null, target = null) {
   const { size, least, most, self, sides } = AXES[axis]
   const { rules, style, flow } = held
   const main = goesAlong(held, axis)
-  const auto = unsay(rules, size, 'auto')
+  const auto = held.given[axis] ? 'auto' : unsay(rules, size, 'auto')
   if (mode === 'fixed') {
     const length = typeof to === 'string' ? to : inner(held, axis, to ?? held.box[size])
     const values = { [size]: typeof length === 'string' ? length : px(length) }

@@ -33,7 +33,19 @@ const BASE = `
   position: absolute;
   inset: 0;
   z-index: -2147483648;
+  overflow: hidden;
   background-color: Canvas;
+}
+.design-ground > div {
+  all: initial;
+  position: absolute;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+}
+/* While a thing is carried, it shows beside its frame as well. */
+:host([data-open]) .design-view {
+  overflow: visible;
+  contain: size layout style;
 }
 html { display: flow-root }
 `
@@ -46,7 +58,7 @@ const STILL = `
   pointer-events: auto !important;
 }
 [data-design~="through"] { overflow: visible !important }
-[data-design~="held"] { visibility: hidden !important }
+[data-design~="ground"] { background: none !important }
 `
 
 const made = new Map() // css -> CSSStyleSheet
@@ -135,11 +147,13 @@ export class FrameView {
     this.view.className = 'design-view'
     this.ground = document.createElement('div')
     this.ground.className = 'design-ground'
+    this.paint = this.ground.appendChild(document.createElement('div'))
+    this.kept = null // what the element said whose background is the ground's
     this.root.replaceChildren(this.view)
     this.els = new Map() // key -> element
     this.keys = new WeakMap() // element -> key
     this.said = new WeakMap() // element -> its attributes, as they were set
-    this.states = new Map() // key -> 'hover' and the like
+    this.marks = new Map() // key -> the words STILL and the rules for a state look for
     this.rem = 16
     this.page = null
   }
@@ -257,8 +271,8 @@ export class FrameView {
       list.push([a.source, to])
     }
     if (FOCUS.has(tag) || attrs.some((a) => a.name === 'tabindex')) list.push(['tabindex', '-1'])
-    const states = this.states.get(key)
-    if (states) list.push(['data-design', states])
+    const marks = this.marks.get(key)
+    if (marks) list.push(['data-design', marks])
     const said = JSON.stringify(list)
     if (this.said.get(el) === said) return
     this.said.set(el, said)
@@ -296,9 +310,12 @@ export class FrameView {
     place(el, nodes)
   }
 
-  // settle does what a window does for its page: the body's ground fills it, the body's overflow is its own,
-  // and rem counts from the page's type size.
+  // settle does what a window does for its page: the ground of html, or of the body, fills it, the body's
+  // overflow is its own, and rem counts from the page's type size.
   settle() {
+    const keys = { html: this.keys.get(this.html), body: this.keys.get(this.body) }
+    for (const key of Object.values(keys)) this.mark(key, 'ground', false)
+    this.kept = null
     const html = getComputedStyle(this.html)
     const body = getComputedStyle(this.body)
     const rem = parseFloat(html.fontSize)
@@ -307,10 +324,26 @@ export class FrameView {
       this.view.style.setProperty('--design-rem', `${rem}px`)
     }
     const plain = (style) => style.backgroundImage === 'none' && /^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor)
-    const from = plain(html) ? body : html
-    this.ground.style.background = plain(from) ? '' : from.background
+    const from = plain(html) ? 'body' : 'html'
+    const { background, backgroundColor, backgroundImage, backgroundAttachment } = from === 'html' ? html : body
+    const drawn = backgroundImage !== 'none'
+    // A picture is laid out from the corner of html, and goes on past it.
+    const room = (drawn && backgroundAttachment !== 'fixed' && this.box(keys.html)) || { x: 0, y: 0, width: this.width, height: this.height }
+    const end = room.y + room.height
+    Object.assign(this.paint.style, {
+      height: `${Math.max(this.height, end)}px`,
+      padding: `${Math.max(0, room.y)}px ${Math.max(0, this.width - room.x - room.width)}px ${Math.max(0, this.height - end)}px ${Math.max(0, room.x)}px`,
+      background,
+      backgroundAttachment: 'scroll',
+      backgroundOrigin: 'content-box',
+      backgroundClip: 'border-box',
+    })
     this.ground.style.colorScheme = /\bdark\b/.test(html.colorScheme) ? 'dark' : 'light'
-    if (html.overflow === 'visible' && body.overflow !== 'visible') this.pretend(this.keys.get(this.body), 'through')
+    this.mark(keys.body, 'through', html.overflow === 'visible' && body.overflow !== 'visible')
+    // What lets something through would be there twice, on the ground and on the element.
+    if (!drawn && /^rgb\(|^rgba\(.*, 0\)$/.test(backgroundColor)) return
+    this.kept = { key: keys[from], 'background-color': backgroundColor, 'background-image': backgroundImage }
+    this.mark(keys[from], 'ground', true)
   }
 
   // ---- where things are
@@ -340,12 +373,25 @@ export class FrameView {
     if (!r.width && !r.height && !r.x && !r.y) return null
     const outer = this.view.getBoundingClientRect()
     const scale = outer.width / this.width || 1
-    return { x: (r.x - outer.x) / scale, y: (r.y - outer.y) / scale, width: r.width / scale, height: r.height / scale }
+    // The browser lays out in 64ths of a dot of the screen: what is that near to a whole pixel is one.
+    const near = 1 / 60 / (window.devicePixelRatio || 1)
+    const clean = (n) => (Math.abs(n - Math.round(n)) < near ? Math.round(n) : n)
+    return { x: clean((r.x - outer.x) / scale), y: clean((r.y - outer.y) / scale), width: clean(r.width / scale), height: clean(r.height / scale) }
   }
 
   style(key) {
     const el = this.els.get(key)
     return el ? getComputedStyle(el) : null
+  }
+
+  // shows is what a style of an element comes to; the ground's as well, which is not painted where it is said.
+  shows(key, name) {
+    return (this.kept?.key === key && this.kept[name]) || this.style(key).getPropertyValue(name)
+  }
+
+  // find lists the keys of the elements a CSS selector finds, in the page's order.
+  find(selector) {
+    return this.html ? [...this.html.querySelectorAll(selector)].map((el) => this.keys.get(el)).filter((key) => key && this.page?.node(key)) : []
   }
 
   // under lists the keys of the elements under a point of the window, the one in front first.
@@ -361,13 +407,21 @@ export class FrameView {
 
   // pretend shows an element as it is under the pointer, or in another state; null for as it is.
   pretend(key, state) {
-    if ((this.states.get(key) ?? null) === (state ?? null)) return
-    if (state) this.states.set(key, state)
-    else this.states.delete(key)
+    for (const one of ['hover', 'focus', 'active']) this.mark(key, one, one === state)
+  }
+
+  mark(key, word, on) {
+    const words = new Set((this.marks.get(key) ?? '').split(' ').filter(Boolean))
+    if (words.has(word) === on) return
+    if (on) words.add(word)
+    else words.delete(word)
+    if (words.size) this.marks.set(key, [...words].join(' '))
+    else this.marks.delete(key)
     const el = this.els.get(key)
-    if (el && state) el.setAttribute('data-design', state)
-    else el?.removeAttribute('data-design')
-    if (el) this.said.delete(el)
+    if (!el) return
+    if (words.size) el.setAttribute('data-design', this.marks.get(key))
+    else el.removeAttribute('data-design')
+    this.said.delete(el)
   }
 
   // forget has an element drawn again as its file has it, after somebody else changed it in the page.

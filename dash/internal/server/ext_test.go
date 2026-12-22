@@ -280,8 +280,22 @@ func TestAProjectFileIsServedInASandboxOfItsOwn(t *testing.T) {
 	}
 	// The extension's page may frame its project files, and nothing else.
 	_, headers, _ = raw(t, l.f, "GET "+filer.Frame+"index.html")
-	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src "+folders+" "+origin+filer.Frame+"~projects/;") {
+	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src "+folders+" "+origin+filer.Frame+"~project-dark/ "+origin+filer.Frame+"~project-light/ "+origin+filer.Frame+"~projects/;") {
 		t.Errorf("the page's CSP: %s", csp)
+	}
+	// The same file as a browser that prefers the dark takes it, with what it links.
+	if err := os.WriteFile(filepath.Join(project, "design", "tokens.css"), []byte("@media (prefers-color-scheme: dark) { p { color: red } }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"~project-dark/design/tokens.css": "@media (min-width:0) { p { color: red } }", "~project-light/design/tokens.css": "@media (max-width:0) { p { color: red } }"} {
+		status, headers, body := raw(t, l.f, "GET "+filer.Frame+path)
+		base, _, _ := strings.Cut(path, "/")
+		if csp := headers.Get("Content-Security-Policy"); status != 200 || body != want || !strings.Contains(csp, "style-src "+origin+filer.Frame+base+"/ ") {
+			t.Errorf("%s: %d %q, %s", path, status, body, csp)
+		}
+	}
+	if status, _, _ := raw(t, l.f, "GET "+filer.Frame+"~project-dark/src/main.go"); status != 404 {
+		t.Errorf("out of its folders in the dark: %d", status)
 	}
 	// A file read for a live tool keeps its project's address, whatever project the page shows since.
 	answer, err := l.manager.Call(extensions.Call{Key: filer.Key, Project: project, Method: "files.read", Tool: true,

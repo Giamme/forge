@@ -11,7 +11,7 @@ export const FOLDER = 'design/boards'
 
 // The files of a board that are kept as text; the rest are its assets.
 const TEXT = /^(board\.json|comments\.json|.*\.(css|html))$/i
-const FRAME = /^frames\/[A-Za-z0-9_-][^?#]*\.html$/
+const FRAME = /^(frames|components)\/[A-Za-z0-9_-][^?#]*\.html$/
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const KEPT = 600_000 // characters of steps kept
 const AT_ONCE = 12 // files read at once
@@ -35,23 +35,27 @@ export function unique(name, taken) {
   return next
 }
 
-// boardsOf lists a project's boards: {name, title, about, frames}. None when the folder is not there yet.
+// boardsOf lists a project's boards, the one changed last first: {name, title, about, frames, modified}. None
+// when the folder is not there yet.
 export async function boardsOf({ files }) {
-  const { entries } = await files.list({ folder: FOLDER })
+  const [{ entries }, all] = await Promise.all([files.list({ folder: FOLDER }), files.list({ folder: FOLDER, deep: true })])
+  const last = new Map(entries.filter((entry) => entry.dir).map((entry) => [entry.path, 0])) // name -> when a file of it changed
+  for (const { path, dir, modified } of all.entries) {
+    const [name] = path.split('/')
+    if (!dir && last.has(name)) last.set(name, Math.max(last.get(name), modified))
+  }
   const found = await Promise.all(
-    entries
-      .filter((entry) => entry.dir)
-      .map(async ({ path: name }) => {
-        try {
-          const data = JSON.parse((await files.read(at(name, 'board.json'))).text)
-          return { name, title: String(data.name || name), about: String(data.about ?? ''), frames: data.frames?.length ?? 0 }
-        } catch (error) {
-          // A folder with no board.json is no board; one that does not read is shown, to be mended.
-          return error.kind === 'unavailable' ? null : { name, title: name, about: '', frames: 0, broken: error.message }
-        }
-      }),
+    [...last].map(async ([name, modified]) => {
+      try {
+        const data = JSON.parse((await files.read(at(name, 'board.json'))).text)
+        return { name, title: String(data.name || name), about: String(data.about ?? ''), frames: data.frames?.length ?? 0, modified }
+      } catch (error) {
+        // A folder with no board.json is no board; one that does not read is shown, to be mended.
+        return error.kind === 'unavailable' ? null : { name, title: name, about: '', frames: 0, modified, broken: error.message }
+      }
+    }),
   )
-  return found.filter(Boolean)
+  return found.filter(Boolean).sort((a, b) => b.modified - a.modified)
 }
 
 // Draft is a change being made: what files will say, on top of the board as it is.
@@ -118,6 +122,17 @@ export class Draft {
     this.edit('board.json', json.insert(this.text('board.json'), ['frames'], index, frame))
   }
 
+  // order puts the frames in another order: a later one lies over those before it.
+  order(ids) {
+    ids.forEach((id, i) => {
+      const from = this.data.frames.findIndex((f) => f.id === id)
+      if (from === i) return
+      const frame = this.data.frames[from]
+      this.edit('board.json', json.remove(this.text('board.json'), ['frames', from]))
+      this.edit('board.json', json.insert(this.text('board.json'), ['frames'], i, frame))
+    })
+  }
+
   dropFrame(id) {
     const { frames, start } = this.data
     const i = frames.findIndex((f) => f.id === id)
@@ -149,6 +164,14 @@ export class Board {
     const board = new Board(bridge, name)
     await board.load()
     await board.loadSteps()
+    return board
+  }
+
+  // peek opens a board for a picture of its first frame: it reads that and what dresses it, and no more.
+  static async peek(bridge, name) {
+    const board = new Board(bridge, name)
+    await board.load((path) => !path.endsWith('.html'))
+    if (board.start) await board.load((path) => path === board.start.file)
     return board
   }
 
@@ -239,7 +262,7 @@ export class Board {
   // else now.
   follow = () => this.queue(() => this.load())
 
-  async load() {
+  async load(wanted = () => true) {
     const { entries } = await this.bridge.files.list({ ...at(this.name), deep: true })
     const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
     const changed = new Set()
@@ -250,7 +273,7 @@ export class Board {
     for (const a of this.assets) if (!assets.some((b) => b.path === a.path)) changed.add(a.path)
     this.assets = assets
     const mine = files.filter((file) => TEXT.test(file.path))
-    const reads = mine.filter((file) => this.seen.get(file.path) !== stamp(file))
+    const reads = mine.filter((file) => wanted(file.path) && this.seen.get(file.path) !== stamp(file))
     for (let i = 0; i < reads.length; i += AT_ONCE) {
       await Promise.all(
         reads.slice(i, i + AT_ONCE).map(async (file) => {

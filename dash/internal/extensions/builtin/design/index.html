@@ -8,17 +8,26 @@
     <script type="module" src="./main.js"></script>
   </head>
   <body class="fd-app">
-    <div id="app" class="fd-columns">
-      <aside id="left" class="fd-pane" aria-label="The board"></aside>
-      <fd-handle for="left" size="248" min="200" max="480" label="Resize the left pane"></fd-handle>
+    <div id="app" class="fd-columns" data-home>
+      <aside class="fd-pane" aria-label="On the board">
+        <div id="head"></div>
+        <div id="layers" class="tab"></div>
+        <div id="assets" class="tab" hidden></div>
+        <div id="tokens" class="tab" hidden></div>
+        <div id="notes" class="tab" hidden></div>
+      </aside>
+      <fd-handle for="left" size="248" min="216" max="480" label="Resize the left pane"></fd-handle>
       <main id="middle">
         <div id="canvas" tabindex="0" role="group" aria-label="The canvas"></div>
+        <div id="strip"></div>
         <div id="float"></div>
-        <div id="nothing"></div>
       </main>
       <fd-handle for="right" size="272" min="232" max="480" end label="Resize the right pane"></fd-handle>
       <aside id="right" class="fd-pane" data-side="right" aria-label="What is picked"></aside>
+      <div id="nothing"></div>
     </div>
     <div id="play"></div>
+    <fd-popover id="bind" class="bindings" aria-label="The board's tokens"></fd-popover>
+    <fd-popover id="thread" class="note-thread" aria-label="A note"></fd-popover>
   </body>
 </html>

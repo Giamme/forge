@@ -4,7 +4,7 @@
 import { html, nothing, render, repeat, svg } from '../~kit/html.js'
 import { stage } from '../~kit/stage.js'
 import { linksOf, nameOf } from '../doc/edit.js'
-import { inside, isText } from '../doc/markup.js'
+import { elements, inside, isText } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { hug } from './commands.js'
 import { FrameView, within } from './frame.js'
@@ -246,8 +246,8 @@ export class Canvas {
   }
 
   // drag follows the pointer from a press: move is called once a picture with how far it went on the board,
-  // drop when it is let go, click when it never moved, cancel on Escape.
-  drag(event, { begin, move: go, drop, click, cancel, cursor = '' }) {
+  // drop when it is let go, click when it never moved, cancel on Escape. At the edge of the view it pans it.
+  drag(event, { begin, move: go, drop, click, cancel, cursor = '', pans: atEdge = true }) {
     event.preventDefault()
     const start = this.stage.world(event)
     const keys = { shift: event.shiftKey, alt: event.altKey, free: event.ctrlKey || event.metaKey }
@@ -258,7 +258,7 @@ export class Canvas {
     let frame = 0
     const step = () => {
       frame = 0
-      const pans = this.reach(last)
+      const pans = atEdge && this.reach(last)
       const to = this.stage.world(last)
       go?.({ x: to.x - start.x, y: to.y - start.y, start, to, event: last, ...keys })
       this.studio.now()
@@ -316,6 +316,12 @@ export class Canvas {
     }, { signal, capture: true })
   }
 
+  // covers says that the pointer is over the canvas, not over a pane.
+  covers({ clientX, clientY }) {
+    const { left, right, top, bottom } = this.el.getBoundingClientRect()
+    return clientX > left && clientX < right && clientY > top && clientY < bottom
+  }
+
   // reach pans the view while a drag is at its edge, and says whether it did.
   reach({ clientX, clientY }) {
     const box = this.el.getBoundingClientRect()
@@ -349,9 +355,19 @@ export class Canvas {
         ${editing ? this.outline(editing, 'words') : this.picks()}
         ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
         ${this.notes(frames)}
+        ${gesture || editing ? nothing : frames.map((frame) => this.hint(frame))}
       `,
       this.layer,
     )
+  }
+
+  // hint says over an empty frame how to begin.
+  hint(frame) {
+    const { studio } = this
+    const page = studio.board.page(frame.file)
+    const spot = this.screen(frame)
+    if (!page || elements(page.body).length || spot.width < 150 || spot.height < 120) return nothing
+    return html`<div class="hint" style=${css(spot)}><p>Nothing here yet. Draw with <kbd>R</kbd> or <kbd>T</kbd>, bring in a part from Assets, or ask the Designer.</p></div>`
   }
 
   label(frame) {
@@ -461,8 +477,8 @@ export class Canvas {
     else resizeFrame(this, event, studio.frames[0], side)
   }
 
-  // guides draws what a drag shows: {lines, gaps, box, line, into, words}.
-  guides({ lines = [], gaps = [], box, line, into, words, from }) {
+  // guides draws what a drag shows: {lines, gaps, box, line, into, words, from, tag}.
+  guides({ lines = [], gaps = [], box, line, into, words, from, tag }) {
     const bar = ({ axis, at, from: a, to: b }) => {
       const one = this.stage.view(axis === 'x' ? at : a, axis === 'x' ? a : at)
       const { zoom } = this.stage.at
@@ -476,6 +492,7 @@ export class Canvas {
       ${box ? html`<div class="rubber" data-kind=${box.kind ?? ''} style=${css(this.screen(box))}></div>` : nothing}
       ${box && words ? html`<div class="size" style="transform: translate(${this.screen(box).x + this.screen(box).width / 2}px, ${this.screen(box).y + this.screen(box).height + 7}px)"><span>${words}</span></div>` : nothing}
       ${from ? svg`<svg class="lines"><path d=${curve(this.point(from.a), this.point(from.b))} /></svg>` : nothing}
+      ${tag ? html`<div class="tag" ?data-off=${tag.off} style="transform: translate(${this.point(tag.at).x + 12}px, ${this.point(tag.at).y + 14}px)">${tag.words}</div>` : nothing}
     `
   }
 
