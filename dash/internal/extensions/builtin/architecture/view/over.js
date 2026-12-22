@@ -55,7 +55,10 @@ export function legend(studio, look) {
   if (compare) rows.push(chip(colours.newLine, 'new'), chip(colours.goneLine, 'gone'), chip(colours.amber, 'changed inside', 'dot'))
   if (look.lit && look.lit.dims && (look.lit.uses.size || look.lit.used.size) && studio.picked.length === 1) rows.push(chip(colours.uses, 'what it uses', 'line'), chip(colours.used, 'what uses it', 'line'))
   if (look.lens) for (const one of look.lens.legend) rows.push(one.colour ? chip(one.share ? `color-mix(in srgb, ${one.colour} ${one.share * 100}%, var(--fd-module))` : one.colour, one.title ?? LANGUAGES[one.language]?.title ?? one.language) : html`<li>${one.title}</li>`)
-  if (look.mode === 'health') rows.push(chip(colours.red, 'mend first', 'dot'), chip(colours.amber, 'worth a look', 'dot'))
+  if (look.mode === 'health') {
+    const found = new Set(look.marks.values())
+    for (const [level, colour, title] of [['high', colours.red, 'mend first'], ['mid', colours.amber, 'worth a look'], ['low', colours.muted, 'good to know']]) if (found.has(level)) rows.push(chip(colour, title, 'dot'))
+  }
   return rows.length ? html`<ul>${rows}</ul>` : nothing
 }
 

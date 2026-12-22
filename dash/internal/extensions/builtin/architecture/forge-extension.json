@@ -167,7 +167,7 @@
       }
     },
     "selection": {
-      "title": "Read what the user has before them",
+      "title": "See what is picked",
       "description": "What the user looks at on the map: the version or the comparison that is open, and the part, the link, the change, the finding or the step of a flow they picked. What they mean by \"this\" and \"here\".",
       "handler": "page",
       "timeout": 300
@@ -388,7 +388,7 @@
       "changes": "document"
     },
     "show": {
-      "title": "Show something on the user's map",
+      "title": "Show something on the map",
       "description": "Brings something onto the user's map: parts, the link between two, a comparison, the change of a file, a finding, or a step of a flow. Use it when you speak of something they should have before them. If the map is not open, they get a key that opens it there.",
       "handler": "page",
       "timeout": 300,
