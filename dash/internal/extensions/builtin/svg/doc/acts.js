@@ -4,7 +4,7 @@ import { check } from './check.js'
 import { colorKey, colorsOf, recolor } from './colors.js'
 import { Draft, Drawing } from './drawing.js'
 import { apart, traits } from './family.js'
-import { fileName, folderOf, free, nameOf, pathOf } from './library.js'
+import { folderOf, free, nameOf, pathOf, spelling } from './library.js'
 
 const many = (paths, word = 'drawing') => (paths.length === 1 ? nameOf(paths[0]) : `${paths.length} ${word}s`)
 const invalid = (message) => Object.assign(new Error(message), { kind: 'invalid' })
@@ -53,12 +53,14 @@ export function mended(draft, id, { name = '', set = null } = {}) {
 export const mend = (at, paths, id, by, { set = null } = {}) =>
   change(at, paths, { title: id ? 'Mend a problem' : `Mend ${many(paths)}`, by }, (draft, path) => mended(draft, id, { name: nameOf(path), set }))
 
-// create makes files of texts: [{name, text}], in a folder, each with a name nobody has. It answers their paths.
+// create makes files of texts: [{name, text}], in a folder, each with a name nobody has, written as the others there
+// are. It answers their paths.
 export async function create({ steps, library }, folder, files, by, title = null) {
   const paths = []
-  const step = await steps.run({ title: title ?? `Add ${files.length === 1 ? fileName(files[0].name) : `${files.length} drawings`}`, by }, async (work) => {
+  const as = spelling(library.namesIn(folder))
+  const step = await steps.run({ title: title ?? `Add ${files.length === 1 ? as.write(files[0].name) : `${files.length} drawings`}`, by }, async (work) => {
     for (const { name, text } of files) {
-      const path = free(folder, fileName(name), (one) => library.has(one) || paths.includes(one))
+      const path = free(folder, as.write(name), (one) => library.has(one) || paths.includes(one), as)
       await work.create(path, text)
       paths.push(path)
     }
@@ -66,9 +68,10 @@ export async function create({ steps, library }, folder, files, by, title = null
   return { step, paths }
 }
 
-// rename gives a file another name in its folder.
+// rename gives a file another name in its folder: the one that was given, where a file can have it.
 export async function rename({ steps, library }, path, name, by) {
-  const to = pathOf(folderOf(path), fileName(name))
+  const plain = name.trim().replace(/\.svg$/i, '')
+  const to = pathOf(folderOf(path), /^\w[\w.-]{0,99}$/.test(plain) ? plain : spelling(library.namesIn(folderOf(path))).write(plain))
   if (to === path) return path
   if (library.has(to) && to.toLowerCase() !== path.toLowerCase()) throw invalid(`${nameOf(to)} is there already`)
   await steps.run({ title: `Rename ${nameOf(path)}`, by }, (work) => work.move(path, to))
@@ -78,13 +81,14 @@ export async function rename({ steps, library }, path, name, by) {
 // moveTo puts files into another folder; one whose name is taken there gets a number.
 export async function moveTo({ steps, library }, paths, folder, by) {
   const out = []
+  const as = spelling(library.namesIn(folder))
   await steps.run({ title: `Move ${many(paths)}`, by }, async (work) => {
     for (const path of paths) {
       if (folderOf(path) === folder) {
         out.push(path)
         continue
       }
-      const to = free(folder, nameOf(path), (one) => library.has(one) || out.includes(one))
+      const to = free(folder, nameOf(path), (one) => library.has(one) || out.includes(one), as)
       await work.move(path, to)
       out.push(to)
     }
@@ -103,7 +107,8 @@ export async function copyAll({ steps, library }, paths, by) {
   const out = []
   await steps.run({ title: `Copy ${many(paths)}`, by }, async (work) => {
     for (const { path, text } of files) {
-      const to = free(folderOf(path), `${nameOf(path)}-copy`, (one) => library.has(one) || out.includes(one))
+      const as = spelling(library.namesIn(folderOf(path)))
+      const to = free(folderOf(path), as.after(nameOf(path), 'copy'), (one) => library.has(one) || out.includes(one), as)
       await work.create(to, text)
       out.push(to)
     }

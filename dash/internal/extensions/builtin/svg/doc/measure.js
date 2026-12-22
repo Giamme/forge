@@ -4,6 +4,7 @@ import * as matrix from '../geo/matrix.js'
 import { length } from '../geo/number.js'
 import { box, transform } from '../geo/path.js'
 import { commandsOf, SHAPES } from '../geo/shapes.js'
+import { strokeBox } from '../geo/stroke.js'
 import { stylesOf } from './style.js'
 import { attr, isElement, localName } from './xml.js'
 
@@ -162,8 +163,14 @@ export function boxIn(drawing, node, m, { ink = false, seen = new Set() } = {}) 
   if (UNSEEN.has(kind) || stylesOf(drawing).said(node, 'display')?.value === 'none') return null
   const all = node === drawing.root ? m : matrix.mul(m, ownMatrix(drawing, node))
   const around = (path) => {
-    const found = path?.length ? box(transform(path, all)) : null
-    return found && ink ? grown(found, strokeOf(drawing, node) * matrix.evenScale(all)) : found
+    if (!path?.length) return null
+    const moved = transform(path, all)
+    const found = box(moved)
+    const half = found && ink ? strokeOf(drawing, node) * matrix.evenScale(all) : 0
+    if (!half) return found
+    if (!isShape(node) || !matrix.isEven(all)) return grown(found, half)
+    const said = (name) => stylesOf(drawing).get(node, name)
+    return union([found, strokeBox(moved, half, { cap: said('stroke-linecap'), join: said('stroke-linejoin'), limit: Number(said('stroke-miterlimit')) || 4 })])
   }
   if (HOLDS.has(kind)) return union(node.kids.filter(isElement).map((kid) => boxIn(drawing, kid, all, { ink, seen })))
   if (isShape(node)) return around(pathOf(drawing, node))

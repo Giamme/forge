@@ -18,6 +18,7 @@ import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
 import { Layers } from './view/layers.js'
 import './view/letters.js'
+import { Make } from './view/make.js'
 import { canvasMenu, drawingsMenu, exportMenu, folderMenu, pictureMenu, takesMenu, wallMenu } from './view/menu.js'
 import { Shelves } from './view/shelves.js'
 import { soon } from './view/soon.js'
@@ -40,10 +41,10 @@ const rename = () => {
   return input?.select()
 }
 const ask = () => studio.attempt(() => forge.chat.open({ chat: 'illustrator' }))
-const markAll = () => studio.mark(gallery.items.map((item) => item.id))
+const markAll = () => gallery.wall.all()
 const takesOf = (item) => (studio.marked.has(item.id) ? studio.takes.list.filter((take) => studio.marked.has(take.id)) : [item.take])
 const work = () => {}
-const trace = () => {}
+const trace = (picture) => studio.attempt(() => making.open('picture', picture))
 const pack = () => {}
 
 const menuOf = (item) => {
@@ -60,6 +61,8 @@ const shelves = new Shelves(studio, $('shelves'), {
 })
 const details = new Details(studio, $('right'), { trace, work, pack, more: (at, entries) => forge.menu(at, drawingsMenu(studio, entries, { rename, ask })) })
 
+const making = new Make(studio, { left: $('ways'), middle: $('make'), right: $('right') }, { pack })
+
 // ---- the open drawing
 
 const canvas = new Canvas(studio, $('canvas'))
@@ -73,7 +76,7 @@ const inspector = new Inspector(studio, $('right'), {
   more: (at) => forge.menu(at, drawingsMenu(studio, [studio.library.entry(studio.doc.path)].filter(Boolean), { rename: () => $('right').querySelector('input.title')?.select(), ask })),
 })
 const PANES = [{ value: 'layers', title: 'Layers' }, { value: 'code', title: 'Code' }]
-const widths = () => (studio.place === 'edit' && studio.pane === 'code' ? 'code' : 'left') // which width the left pane has
+const widths = () => (studio.place === 'make' ? 'make' : studio.place === 'edit' && studio.pane === 'code' ? 'code' : 'left') // which width the left pane has
 
 function turn(pane) {
   studio.pane = pane
@@ -103,7 +106,7 @@ function draw(part) {
   const at = project && !project.missing ? place : 'gallery'
   $('app').dataset.place = at
   $('app').toggleAttribute('data-alone', !studio.loaded)
-  if (part === 'wall') return gallery.lay()
+  $('app').toggleAttribute('data-bare', at === 'make' && !making.now.right())
   if (part === 'canvas' && at === 'edit') {
     canvas.draw()
     bar.draw()
@@ -116,7 +119,8 @@ function draw(part) {
   if (at === 'edit') {
     sheet()
     inspector.draw()
-  } else {
+  } else if (at === 'make') making.draw()
+  else {
     gallery.draw()
     shelves.draw()
     details.draw()
@@ -124,12 +128,13 @@ function draw(part) {
   return tell()
 }
 
-// make begins a new drawing, one of the WAYS.
-async function make(way) {
+// make begins a new drawing, one of the WAYS; words say what is wanted, where somebody said it already.
+async function make(way, words) {
   if (way === 'empty') return studio.attempt(() => empty(studio))
   if (way === 'paste') return studio.attempt(async () => pasted(studio, await navigator.clipboard.readText()))
-  return undefined
+  return studio.attempt(() => making.open(way, words))
 }
+studio.make = make
 
 // ---- what the app shows of it: its tab, the keys in the page's header, what the chat is about
 
@@ -149,7 +154,7 @@ function actions() {
   if (!loaded) return []
   const { undo, redo } = studio.canBack
   return [
-    ...(doc ? [{ id: 'gallery', title: 'All drawings', icon: 'layout-grid' }] : []),
+    ...(studio.place === 'gallery' ? [] : [{ id: 'gallery', title: 'All drawings', icon: 'layout-grid' }]),
     { id: 'undo', title: 'Undo', icon: 'undo', disabled: !undo || studio.locked },
     { id: 'redo', title: 'Redo', icon: 'redo', disabled: !redo || studio.locked },
     ...(doc ? [{ id: 'copy-as', title: 'Copy the drawing as', icon: 'copy', label: 'Copy as', disabled: !!doc.drawing.problem, menu: exportsOf().map((one, i) => (one ? { id: `${i}`, title: one.title, icon: one.icon } : { separator: true })) }] : []),
@@ -180,6 +185,7 @@ const tell = soon(() => {
 const did = (id, item) => {
   studio.editing?.end(true)
   if (id === 'undo' || id === 'redo') return studio.attempt(() => studio.back(id === 'undo'))
+  if (id === 'gallery') return studio.go('gallery')
   if (id === 'new') return make(item ?? 'words')
   if (id.startsWith('new-')) return make(id.slice(4))
   if (id === 'copy-as') return studio.doc && exportsOf()[Number(item ?? 0)]?.run()
@@ -211,8 +217,13 @@ const IN_GALLERY = {
   Delete: away,
   Backspace: away,
   Escape: () => studio.mark([]),
-  D: () => gallery.turn(),
+  D: () => studio.turn(),
   '/': () => $('gallery').querySelector('fd-search input')?.focus(),
+}
+const IN_MAKING = {
+  'Ctrl Backspace': () => studio.go('gallery'),
+  D: () => studio.turn(),
+  'Shift C': () => studio.check(),
 }
 // What a control that has the focus does by itself.
 const THEIRS = /^(Shift )?(Tab|Enter|Escape| |Home|End|Arrow\w+)$/
@@ -223,6 +234,7 @@ document.addEventListener('keydown', (event) => {
   const keys = chord(event)
   const run = (work) => (event.preventDefault(), studio.attempt(work))
   if (studio.place === 'gallery') return IN_GALLERY[keys] || KEYS[keys] ? run(IN_GALLERY[keys] ?? KEYS[keys]) : undefined
+  if (studio.place === 'make') return IN_MAKING[keys] || KEYS[keys] ? run(IN_MAKING[keys] ?? KEYS[keys]) : making.now.press(keys) && event.preventDefault()
   if (studio.place !== 'edit') return undefined
   const here = event.target === canvas.el || event.target === document.body
   if (!here && event.key === 'Escape') return canvas.el.focus({ preventScroll: true })
@@ -243,7 +255,7 @@ const measures = (event) => {
 for (const type of ['keydown', 'keyup', 'blur']) window.addEventListener(type, measures)
 
 const clipped = (inGallery, inDrawing) => (event) => {
-  if (busy() || isTyping(event.target) || !['gallery', 'edit'].includes(studio.place)) return
+  if (busy() || isTyping(event.target) || (studio.place === 'make' && event.type !== 'paste')) return
   event.preventDefault()
   studio.attempt(() => (studio.place === 'edit' ? inDrawing : inGallery)(event.clipboardData))
 }
@@ -289,11 +301,11 @@ document.addEventListener('drop', (event) => {
 
 // ---- what the page keeps: how it was left
 
-const KEPT = ['size', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker']
+const KEPT = ['size', 'iconSize', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker']
 const themes = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') // the ground that goes with the app
 const keepSoon = soon(() => once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])), ground: studio.ground === themes() ? null : studio.ground } }, forge.state.set), 500)
 const handles = { left: document.querySelector('fd-handle[for="left"]'), right: document.querySelector('fd-handle[for="right"]') }
-const WIDTHS = { left: 228, code: 400 } // of the left pane at first
+const WIDTHS = { left: 228, make: 268, code: 400 } // of the left pane at first
 // widen gives the left pane the width it was given for what it shows: code needs more of it than names.
 let shown = null
 function widen() {
@@ -344,4 +356,4 @@ forge.on('store.changed', ({ key }) => {
 })
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))
-Object.assign(window, { studio, gallery }) // for the pass that drives the app in a browser
+Object.assign(window, { studio, gallery, making }) // for the pass that drives the app in a browser

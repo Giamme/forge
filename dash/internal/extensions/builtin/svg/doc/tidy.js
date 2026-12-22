@@ -59,6 +59,9 @@ export function unseen(drawing, node) {
 
 // ---- the steps: each a change of what the one before left
 
+// A comment that says whose a drawing is stays.
+const WHOSE = /^!|licen[cs]e|copyright|©|\(c\) ?\d|@preserve|spdx/i
+
 // leftovers takes out what editors and generators write for themselves.
 function leftovers(change) {
   const { drawing } = change
@@ -84,7 +87,7 @@ function leftovers(change) {
   }
   const text = [...drawing.elements.values()].some((node) => kindOf(node) === 'text')
   everything(drawing.top, (node) => {
-    if (node.kind === 'comment') return node.text.startsWith('!') ? true : gone(node)
+    if (node.kind === 'comment') return WHOSE.test(node.text) ? true : gone(node)
     if (node.kind === 'instruction' || node.kind === 'doctype') return gone(node)
     if (node.kind !== 'element') return true
     if (!ours.has(prefix(node.name)) || localName(node.name) === 'metadata') return gone(node)

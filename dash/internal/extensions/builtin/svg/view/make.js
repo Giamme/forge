@@ -1,0 +1,49 @@
+// make.js: where new drawings are made: from words, from a picture, from the icon set. Each way has what one says at the
+// left, what is at work in the middle, and what came of it at the right.
+import { html, live, nothing, render } from '../~kit/html.js'
+import { FromIcons } from './make-icons.js'
+import { FromPicture } from './make-picture.js'
+
+const WAYS = [
+  { value: 'words', title: 'Words' },
+  { value: 'picture', title: 'Picture' },
+  { value: 'icons', title: 'Icons' },
+]
+
+export class Make {
+  // on: {pack(drawing, path)}
+  constructor(studio, { left, middle, right }, on) {
+    this.studio = studio
+    this.els = { left, middle, right }
+    this.ways = { picture: new FromPicture(studio), icons: new FromIcons(studio, on) }
+    this.way = 'picture'
+  }
+
+  get now() {
+    return this.ways[this.way]
+  }
+
+  // open shows one of the ways; with is what it begins with.
+  async open(way, ...with_) {
+    const { studio } = this
+    this.way = way
+    studio.go('make')
+    studio.draw()
+    await this.now.begin(...with_)
+  }
+
+  draw() {
+    const { studio, now, els } = this
+    render(
+      html`<div class="fd-pane-head">
+          <button type="button" class="fd-tool" aria-label="All drawings" data-tip="All drawings" data-keys="Ctrl Backspace" @click=${() => studio.go('gallery')}><fd-icon name="arrow-left" size="16"></fd-icon></button>
+          <fd-segmented label="What to make it from" .options=${WAYS.filter(({ value }) => this.ways[value])} .value=${live(this.way)} @change=${({ detail }) => studio.attempt(() => this.open(detail.value))}></fd-segmented>
+        </div>
+        <div class="fd-scroll">${now.left()}</div>`,
+      els.left,
+    )
+    render(now.middle(), els.middle)
+    render(now.right() ?? nothing, els.right)
+    now.drawn?.()
+  }
+}

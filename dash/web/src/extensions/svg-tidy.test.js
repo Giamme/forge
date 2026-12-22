@@ -123,6 +123,12 @@ describe('tidying', () => {
     expect(did.map((one) => one.id)).toEqual(['leftovers', 'ids'])
   })
 
+  it('leaves what says whose a drawing is', () => {
+    const whose = ['<!-- @license lucide 1.94.0 - ISC -->', '<!-- Copyright 2026 Someone -->', '<!-- SPDX-License-Identifier: MIT -->', '<!-- (c) 2026 Someone -->']
+    const text = `${whose.join('\n')}\n<!-- (c) is where the curve ends -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1 1h4" stroke="red"/></svg>`
+    expect(tidy(new Drawing(text)).drawing.text.split('\n').slice(0, -1)).toEqual(whose)
+  })
+
   it('says styles as attributes, and a rule that is for one shape', () => {
     expect(tidied('<path style="fill:#f00;stroke:none" d="M0 0h4v4z"/>')).toBe('<path d="M0 0h4v4z" fill="#f00"/>')
     expect(tidied('<style>.a{fill:#123456}.b{fill:#654321}</style><path class="a" d="M0 0h4v4z"/><path class="b" d="M4 4h4v4z"/>')).toBe('<path d="M0 0h4v4z" fill="#123456"/><path d="M4 4h4v4z" fill="#654321"/>')

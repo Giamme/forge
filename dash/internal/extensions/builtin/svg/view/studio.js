@@ -34,6 +34,7 @@ export class Studio {
     this.ground = 'light' // what the drawings are shown on
     this.checker = false // whether the ground shows where they are see-through
     this.size = 104 // of a drawing in the gallery
+    this.iconSize = 64 // of an icon of the set
     this.sort = 'folder'
     this.canvas = null // of the editor, once the page has one
     this.code = null // its field for the code
@@ -73,8 +74,7 @@ export class Studio {
     return this.locked || !!this.doc?.drawing.problem
   }
 
-  // draw has the page drawn again before the next picture. A part is 'canvas' for what lies over it, 'wall' for the
-  // drawings in view, 'all' for everything.
+  // draw has the page drawn again before the next picture: all of it, or only 'canvas', what lies over that.
   draw(part = 'all') {
     this.parts.add(part)
     this.frame ||= requestAnimationFrame(() => this.now())
@@ -222,7 +222,7 @@ export class Studio {
     if (!(await doc.follow())) {
       if (doc === this.doc) {
         this.go('gallery')
-        await this.bridge.ui.toast({ title: `${nameOf(doc.path)} is not there any more`, lamp: 'amber' })
+        if (doc !== this.stepping) await this.bridge.ui.toast({ title: `${nameOf(doc.path)} is not there any more`, lamp: 'amber' })
       }
       return
     }
@@ -319,6 +319,17 @@ export class Studio {
     return this.commit(draft, name ? `Rename to ${name}` : 'Take the name away')
   }
 
+  // turn puts the drawings on the other ground, check shows where they are see-through.
+  turn() {
+    this.ground = this.ground === 'dark' ? 'light' : 'dark'
+    this.draw()
+  }
+
+  check() {
+    this.checker = !this.checker
+    this.draw()
+  }
+
   // look says which element something points at, on the canvas and in the layers.
   look(key) {
     if (this.over === key) return
@@ -364,10 +375,12 @@ export class Studio {
   async back(undo = true) {
     this.held = null
     const { doc } = this
+    this.stepping = doc // the person knows where its file went, if this takes it away
     this.code?.leave()
     const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
     this.keep()
     await this.reload()
+    this.stepping = null
     if (step && !doc) {
       const there = step.files.map((file) => (undo ? (file.from ?? file.path) : file.path)).filter((path) => this.library.entry(path))
       if (there.length) this.mark(there)

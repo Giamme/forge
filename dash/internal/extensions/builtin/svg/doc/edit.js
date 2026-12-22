@@ -586,14 +586,20 @@ export function inNumbers(change, node, m) {
   return bake(change, node, inner, { whole: true })
 }
 
+// scaleTo is by how much rescale makes a drawing larger, and from which box; null when there is nothing to scale.
+export function scaleTo(drawing, { width, height }, { margin = 0, tight = false } = {}) {
+  const from = (tight && boxOf(drawing, drawing.root, { ink: true })) || viewOf(drawing)
+  if (!(from.width > 0 || from.height > 0)) return null
+  return { from, k: Math.min((width - 2 * margin) / (from.width || 1e-9), (height - 2 * margin) / (from.height || 1e-9)) }
+}
+
 // rescale makes a whole drawing larger or smaller, strokes and all, to fit a size, in its middle. margin is left free
 // around it, and tight takes what is drawn as its size, not what the file says.
-export function rescale(draft, { width, height }, { margin = 0, tight = false } = {}) {
+export function rescale(draft, { width, height }, how) {
   const { drawing } = draft
-  const now = viewOf(drawing)
-  const from = (tight && boxOf(drawing, drawing.root, { ink: true })) || now
-  if (!(from.width > 0 || from.height > 0)) return
-  const k = Math.min((width - 2 * margin) / (from.width || 1e-9), (height - 2 * margin) / (from.height || 1e-9))
+  const scale = scaleTo(drawing, { width, height }, how)
+  if (!scale) return
+  const { from, k } = scale
   const m = [k, 0, 0, k, (width - from.width * k) / 2 - from.x * k, (height - from.height * k) / 2 - from.y * k]
   if (!matrix.isNone(m)) {
     const change = new Change(drawing)

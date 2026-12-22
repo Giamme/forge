@@ -47,7 +47,7 @@ describe('what is done to the project’s drawings', () => {
     const { paths } = await acts.create(at, 'icons', [{ name: 'Arrow', text: page('') }, { name: 'arrow', text: page('') }], 'You')
     expect(paths).toEqual(['icons/arrow-2.svg', 'icons/arrow-3.svg'])
     await at.library.load()
-    await expect(acts.rename(at, 'icons/arrow.svg', 'Bell', 'You')).rejects.toThrow('bell is there already')
+    await expect(acts.rename(at, 'icons/arrow.svg', 'Bell', 'You')).rejects.toThrow('Bell is there already')
     expect(await acts.rename(at, 'icons/arrow.svg', 'Left arrow', 'You')).toBe('icons/left-arrow.svg')
     await at.library.load()
     expect(await acts.moveTo(at, ['icons/left-arrow.svg', 'icons/bell.svg'], 'art', 'You')).toEqual(['art/left-arrow.svg', 'art/bell.svg'])

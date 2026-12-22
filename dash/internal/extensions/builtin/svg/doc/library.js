@@ -25,10 +25,32 @@ export const fileName = (words, most = 60) =>
     .slice(0, most)
     .replace(/^-+|-+$/g, '') || 'drawing'
 
-// free adds a number to a name until no file has it.
-export function free(folder, name, taken) {
+// The ways names are written: how one looks, and how a word goes on it.
+const upper = (word) => word[0].toUpperCase() + word.slice(1)
+const SPELLINGS = [
+  { is: /^[a-z\d]+(-[a-z\d]+)+$/, after: (name, word) => `${name}-${word}` },
+  { is: /^[a-z\d]+(_[a-z\d]+)+$/, after: (name, word) => `${name}_${word}` },
+  { is: /^([A-Z][a-z\d]*)+$/, first: upper, after: (name, word) => name + upper(word) },
+  { is: /^[a-z\d]+([A-Z][a-z\d]*)+$/, after: (name, word) => name + upper(word) },
+]
+
+// spelling is how names are written in a folder, by most of those there: write(words) makes one of what a person or an
+// AI says, as ArrowLeft beside ChevronDown, and after(name, word) puts a word behind one.
+export function spelling(others) {
+  const counts = SPELLINGS.map(({ is }) => others.filter((one) => is.test(one)).length)
+  const most = Math.max(...counts)
+  const { first = (word) => word, after } = SPELLINGS[most * 2 > counts.reduce((sum, n) => sum + n, 0) ? counts.indexOf(most) : 0]
+  const write = (words) => {
+    const [one, ...rest] = fileName(words).split('-')
+    return rest.reduce(after, first(one))
+  }
+  return { write, after }
+}
+
+// free is a path for a name: with a number behind it if a file has that name.
+export function free(folder, name, taken, { after } = SPELLINGS[0]) {
   for (let n = 1; ; n++) {
-    const path = pathOf(folder, n > 1 ? `${name}-${n}` : name)
+    const path = pathOf(folder, n > 1 ? after(name, `${n}`) : name)
     if (!taken(path)) return path
   }
 }
@@ -135,6 +157,15 @@ export class Library {
     return set
   }
 
+  // namesIn are the names of a folder's drawings.
+  namesIn = (folder) => this.entries.filter((entry) => entry.folder === folder).map((entry) => entry.name)
+
+  // pathFor is where a new drawing of that name goes.
+  pathFor(folder, words) {
+    const as = spelling(this.namesIn(folder))
+    return free(folder, as.write(words), this.has, as)
+  }
+
   // problems are what is wrong with a drawing by its facts, and what sets it apart from those beside it.
   problems(entry, { traits, problems }) {
     return [...problems, ...apart(traits, this.set(entry.folder)).map(told)]
@@ -148,8 +179,6 @@ export class Library {
     const [first] = this.folders
     return first && first.n >= 3 && first.path ? first.path : HOME
   }
-
-  free = (folder, name) => free(folder, fileName(name), this.has)
 }
 
 const stampOf = (entry) => `${entry.path} ${entry.size} ${entry.modified}`

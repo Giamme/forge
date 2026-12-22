@@ -1,8 +1,9 @@
-// gallery.js: the project's drawings as a wall, the results that are no files yet, and the project's pictures: found,
-// sorted, marked and opened. Only the rows in view are in the page, so that thousands scroll as a few do.
-import { html, live, nothing, render, repeat } from '../~kit/html.js'
+// gallery.js: the project's drawings on a wall, the results that are no files yet, and the project's pictures: found,
+// sorted, marked and opened.
+import { html, live, nothing, render } from '../~kit/html.js'
 import { said } from '../doc/family.js'
 import './look.js'
+import { SIZES, Wall } from './wall.js'
 
 export const FILTERS = [
   { id: 'problems', title: 'With something wrong', icon: 'warning', test: ({ problems }) => problems.some((one) => one.lamp !== 'info') },
@@ -18,8 +19,6 @@ export const SORTS = [
   { id: 'new', title: 'The newest first' },
   { id: 'large', title: 'The largest first' },
 ]
-const [GAP, EDGE, TOP, HEAD, NAME] = [8, 12, 24, 38, 24] // px; the first folder's name stands closer to the top
-export const SIZES = { least: 40, most: 240, named: 64 }
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })
 
 export class Gallery {
@@ -28,19 +27,22 @@ export class Gallery {
     this.studio = studio
     this.el = el
     this.on = on
-    this.rows = []
-    el.addEventListener('scroll', () => this.studio.draw('wall'), true)
-    new ResizeObserver(() => this.studio.draw('wall')).observe(el)
-  }
-
-  get wall() {
-    return this.el.querySelector('.wall')
+    this.wall = new Wall(el, studio, {
+      items: () => this.items,
+      size: () => studio.size,
+      look: (item) => this.look(item),
+      open: (item) => this.open(item),
+      menu: on.menu,
+      groupOf: ({ entry }) => (studio.sort === 'folder' && studio.shelf.kind === 'all' ? entry.folder : null),
+      head: (folder, n) => this.head(folder, n),
+      empty: () => this.empty(),
+    })
   }
 
   draw() {
     const { studio } = this
     render(studio.place === 'gallery' ? this.page() : nothing, this.el)
-    if (studio.place === 'gallery' && studio.loaded) this.lay()
+    if (studio.place === 'gallery' && studio.loaded) this.wall.lay()
   }
 
   // ---- what there is to see
@@ -69,52 +71,6 @@ export class Gallery {
     return list.sort(order).map((entry) => ({ id: entry.path, name: entry.name, kind: 'drawing', entry }))
   }
 
-  // lay puts the items into rows as wide as the wall, and draws those in view.
-  lay() {
-    const { studio, wall } = this
-    if (!wall) return
-    const width = wall.clientWidth - 2 * EDGE
-    if (width <= 0) return
-    const { size } = studio
-    this.named = size >= SIZES.named
-    const per = Math.max(1, Math.floor((width + GAP) / (size + GAP)))
-    const tall = Math.round((width - GAP * (per - 1)) / per) + (this.named ? NAME : 0)
-    const items = (this.shown = this.items)
-    const rows = []
-    let y = EDGE
-    const put = (row, height) => {
-      rows.push({ ...row, y, height })
-      y += height + GAP
-    }
-    const heads = studio.sort === 'folder' && studio.shelf.kind === 'all'
-    let folder = null
-    for (let i = 0; i < items.length; ) {
-      if (heads && items[i].entry.folder !== folder) {
-        folder = items[i].entry.folder
-        put({ id: `/${folder}`, folder, n: items.filter((one) => one.entry.folder === folder).length }, rows.length ? HEAD : TOP)
-      }
-      const row = []
-      while (i < items.length && row.length < per && (!heads || items[i].entry.folder === folder)) row.push(items[i++])
-      put({ id: row[0].id, row }, tall)
-    }
-    Object.assign(this, { rows, per, tall, long: y + EDGE - GAP })
-    if (studio.reveal) {
-      const at = rows.find((row) => row.row?.some((item) => item.id === studio.reveal))
-      if (at) this.bring(at)
-      studio.reveal = null
-    }
-    const [top, bottom] = [wall.scrollTop - 300, wall.scrollTop + wall.clientHeight + 300]
-    render(this.inView(rows.filter((row) => row.y < bottom && row.y + row.height > top)), wall.firstElementChild)
-    wall.firstElementChild.style.height = `${this.long}px`
-  }
-
-  bring({ y, height }) {
-    const { wall } = this
-    wall.firstElementChild.style.height = `${this.long}px`
-    if (y < wall.scrollTop + EDGE) wall.scrollTop = y - EDGE
-    else if (y + height > wall.scrollTop + wall.clientHeight - EDGE) wall.scrollTop = y + height - wall.clientHeight + EDGE
-  }
-
   // ---- drawing it
 
   page() {
@@ -127,9 +83,7 @@ export class Gallery {
     const n = shelf.kind === 'takes' ? studio.takes.list.length : shelf.kind === 'pictures' ? library.pictures.length : shelf.kind === 'folder' ? library.entries.filter((one) => one.folder === shelf.path).length : library.entries.length
     if (!n) return this.none()
     return html`${this.bar(n)}
-      <div class="wall" tabindex="0" role="listbox" aria-multiselectable="true" aria-label=${this.title} aria-activedescendant=${studio.lead && studio.marked.has(studio.lead) ? idOf(studio.lead) : nothing} data-ground=${studio.ground} data-checker=${studio.checker || nothing} @keydown=${(event) => this.press(event)} @pointerdown=${(event) => this.free(event)} @contextmenu=${(event) => this.menu(event)}>
-        <div class="rows"></div>
-      </div>
+      ${this.wall.view({ label: this.title, ground: studio.ground, checker: studio.checker })}
       ${library.truncated && shelf.kind === 'all' ? html`<p class="foot">The project has more drawings than can be listed: these are the first ${library.entries.length}.</p>` : nothing}`
   }
 
@@ -146,40 +100,29 @@ export class Gallery {
     const only = FILTERS.find((one) => one.id === filter)
     return html`<header class="bar">
       <div class="what"><h1 title=${this.title}>${shelf.kind === 'folder' ? this.title.split('/').at(-1) : this.title}</h1><small>${n}${set ? html`<span> · ${set}</span>` : nothing}</small></div>
-      <fd-search placeholder=${shelf.kind === 'takes' ? 'Find a result' : shelf.kind === 'pictures' ? 'Find a picture' : 'Find a drawing'} .value=${live(find)} @input=${({ detail }) => this.look(detail.value)}></fd-search>
+      <fd-search placeholder=${shelf.kind === 'takes' ? 'Find a result' : shelf.kind === 'pictures' ? 'Find a picture' : 'Find a drawing'} .value=${live(find)} @input=${({ detail }) => this.seek(detail.value)}></fd-search>
       ${files
         ? html`<button type="button" class="fd-tool" aria-pressed=${!!only} aria-label=${only ? `Only those ${only.title.toLowerCase()}` : 'Show only some'} data-tip=${only ? `Only: ${only.title.toLowerCase()}` : 'Show only some'} aria-haspopup="menu" @click=${(event) => this.filters(event.currentTarget)}><fd-icon name="funnel" size="16"></fd-icon></button>
             <button type="button" class="fd-tool" aria-label="Their order" data-tip="Their order" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, SORTS.map((one) => ({ title: one.title, checked: one.id === sort, run: () => ((studio.sort = one.id), studio.draw()) })))}><fd-icon name="arrow-up-down" size="16"></fd-icon></button>`
         : nothing}
       ${shelf.kind === 'pictures'
         ? nothing
-        : html`<button type="button" class="fd-tool" aria-pressed=${ground === 'dark'} aria-label="On a dark ground" data-tip=${ground === 'dark' ? 'On light' : 'On dark'} data-keys="D" @click=${() => this.turn()}><fd-icon name=${ground === 'dark' ? 'moon' : 'sun'} size="16"></fd-icon></button>`}
+        : html`<button type="button" class="fd-tool" aria-pressed=${ground === 'dark'} aria-label="On a dark ground" data-tip=${ground === 'dark' ? 'On light' : 'On dark'} data-keys="D" @click=${() => studio.turn()}><fd-icon name=${ground === 'dark' ? 'moon' : 'sun'} size="16"></fd-icon></button>`}
       <fd-slider class="size" label="How large they show" min=${SIZES.least} max=${SIZES.most} step="4" .value=${live(size)} @input=${({ detail }) => detail && this.scale(detail.value)}></fd-slider>
     </header>`
   }
 
-  turn() {
-    this.studio.ground = this.studio.ground === 'dark' ? 'light' : 'dark'
-    this.studio.draw()
-  }
-
-  // scale sizes the wall, and what was in its middle stays there.
+  // scale sizes the tiles, and what was in the wall's middle stays there.
   scale(size) {
     const { studio, wall } = this
-    const middle = wall && wall.scrollTop + wall.clientHeight / 2
-    const at = this.rows.find((row) => row.row && row.y + row.height > middle)?.row[0].id
-    studio.size = Math.min(SIZES.most, Math.max(SIZES.least, size))
-    studio.now()
-    this.lay()
-    const row = at && this.rows.find((one) => one.row?.some((item) => item.id === at))
-    if (row) wall.scrollTop = row.y + row.height / 2 - wall.clientHeight / 2
+    wall.hold(() => (studio.size = Math.min(SIZES.most, Math.max(SIZES.least, size))))
     studio.draw()
   }
 
-  look(words) {
+  seek(words) {
     this.studio.find = words
     this.studio.draw()
-    if (this.wall) this.wall.scrollTop = 0
+    this.wall.top()
   }
 
   filters(at) {
@@ -187,60 +130,37 @@ export class Gallery {
     studio.bridge.menu(at, [...FILTERS.map((one) => ({ title: one.title, icon: one.icon, checked: studio.filter === one.id, run: () => ((studio.filter = studio.filter === one.id ? null : one.id), studio.draw()) })), null, { title: 'Show all', disabled: !studio.filter, run: () => ((studio.filter = null), studio.draw()) }])
   }
 
-  inView(rows) {
-    if (!this.shown.length) {
-      const { studio } = this
-      const { find, filter, shelf } = studio
-      const looking = filter && studio.looking
-      return html`<fd-empty heading=${find ? `Nothing here is called “${find}”` : looking ? 'Looking them over' : 'None of them'} description=${find && shelf.kind === 'folder' ? 'It may be in another folder.' : ''}></fd-empty>
-        <div class="ways">
-          ${find && shelf.kind !== 'all' && shelf.kind !== 'takes' && shelf.kind !== 'pictures' ? html`<button type="button" class="fd-key" @click=${() => ((studio.shelf = { kind: 'all' }), studio.draw())}>Look in all folders</button>` : nothing}
-          ${find && !studio.readOnly && shelf.kind !== 'pictures' ? html`<button type="button" class="fd-key" @click=${() => this.on.make('icons', find)}><fd-icon name="shapes" size="14"></fd-icon>Look among 1,900 icons</button><button type="button" class="fd-key" @click=${() => this.on.make('words', find)}><fd-icon name="sparkles" size="14"></fd-icon>Have it drawn</button>` : nothing}
-          ${filter ? html`<button type="button" class="fd-key" @click=${() => ((studio.filter = null), studio.draw())}>Show all</button>` : nothing}
-        </div>`
-    }
-    return repeat(rows, (row) => row.id, (row) => (row.row ? this.row(row) : this.head(row)))
+  // empty is what stands on the wall when nothing was found.
+  empty() {
+    const { studio } = this
+    const { find, filter, shelf } = studio
+    const looking = filter && studio.looking
+    return html`<fd-empty heading=${find ? `Nothing here is called “${find}”` : looking ? 'Looking them over' : 'None of them'} description=${find && shelf.kind === 'folder' ? 'It may be in another folder.' : ''}></fd-empty>
+      <div class="ways">
+        ${find && shelf.kind === 'folder' ? html`<button type="button" class="fd-key" @click=${() => ((studio.shelf = { kind: 'all' }), studio.draw())}>Look in all folders</button>` : nothing}
+        ${find && !studio.readOnly && shelf.kind !== 'pictures' ? html`<button type="button" class="fd-key" @click=${() => this.on.make('icons', find)}><fd-icon name="shapes" size="14"></fd-icon>Look in the icon set</button><button type="button" class="fd-key" @click=${() => this.on.make('words', find)}><fd-icon name="sparkles" size="14"></fd-icon>Have it drawn</button>` : nothing}
+        ${filter ? html`<button type="button" class="fd-key" @click=${() => ((studio.filter = null), studio.draw())}>Show all</button>` : nothing}
+      </div>`
   }
 
-  head({ folder, n, y, height }) {
+  head(folder, n) {
     const { studio } = this
     const set = studio.library.set(folder)
-    return html`<div class="head" role="presentation" style=${`top: ${y}px; height: ${height}px`}>
-      <button type="button" tabindex="-1" @click=${() => ((studio.shelf = { kind: 'folder', path: folder }), studio.draw())}><b>${folder || 'The project’s own folder'}</b><small>${n}${set ? ` · ${said(set)}` : ''}</small></button>
-    </div>`
+    return html`<button type="button" tabindex="-1" @click=${() => ((studio.shelf = { kind: 'folder', path: folder }), studio.draw())}><b>${folder || 'The project’s own folder'}</b><small>${n}${set ? ` · ${said(set)}` : ''}</small></button>`
   }
 
-  row({ row, y, height }) {
-    return html`<div class="row" role="presentation" style=${`top: ${y}px; height: ${height}px; grid-template-columns: repeat(${this.per}, minmax(0, 1fr))`}>${repeat(row, (item) => item.id, (item) => this.tile(item))}</div>`
-  }
-
-  tile(item) {
-    const { studio } = this
-    const { library, marked, ground } = studio
+  look(item) {
+    const { library, ground } = this.studio
     const facts = item.kind === 'drawing' ? library.known(item.entry) : null
-    const lamp = facts?.problems.some((one) => one.lamp === 'fail') ? 'red' : facts?.problems.some((one) => one.lamp === 'warn') ? 'amber' : null
-    const wrong = lamp && facts.problems.filter((one) => one.lamp !== 'info')
-    return html`<div
-      class="tile"
-      id=${idOf(item.id)}
-      role="option"
-      aria-selected=${marked.has(item.id)}
-      aria-label=${`${item.name}${wrong ? `, ${wrong.length === 1 ? 'one problem' : `${wrong.length} problems`}` : ''}`}
-      data-lead=${studio.lead === item.id || nothing}
-      data-tip=${this.named ? nothing : item.name}
-      draggable=${item.kind === 'drawing'}
-      @pointerdown=${(event) => this.down(event, item)}
-      @click=${(event) => this.click(event, item)}
-      @dblclick=${() => this.open(item)}
-      @dragstart=${(event) => this.carry(event, item)}
-    >
-      <span class="ground">
-        ${item.kind === 'picture' ? html`<img src=${`${item.entry.href}?v=${item.entry.modified}`} alt="" loading="lazy" draggable="false" />` : html`<svg-look .what=${item.kind === 'take' ? { text: item.take.text, scheme: ground } : { library, entry: item.entry, scheme: ground }}></svg-look>`}
-        ${lamp ? html`<fd-lamp state=${lamp} data-tip=${wrong[0].say}></fd-lamp>` : nothing}
-        ${item.kind === 'take' ? html`<fd-icon class="by" name=${BY[item.take.engine]?.icon ?? 'sparkles'} size="12"></fd-icon>` : nothing}
-      </span>
-      ${this.named ? html`<span class="name">${item.kind === 'take' && item.take.kept ? html`<fd-icon name="check" size="11"></fd-icon>` : nothing}${item.name}</span>` : nothing}
-    </div>`
+    const wrong = facts?.problems.filter((one) => one.lamp !== 'info') ?? []
+    return {
+      ground: html`${item.kind === 'picture' ? html`<img src=${`${item.entry.href}?v=${item.entry.modified}`} alt="" loading="lazy" draggable="false" />` : html`<svg-look .what=${item.kind === 'take' ? { text: item.take.text, scheme: ground } : { library, entry: item.entry, scheme: ground }}></svg-look>`}
+        ${wrong.length ? html`<fd-lamp state=${wrong.some((one) => one.lamp === 'fail') ? 'red' : 'amber'} data-tip=${wrong[0].say}></fd-lamp>` : nothing}
+        ${item.kind === 'take' ? html`<fd-icon class="by" name=${BY[item.take.engine]?.icon ?? 'sparkles'} size="12"></fd-icon>` : nothing}`,
+      name: html`${item.kind === 'take' && item.take.kept ? html`<fd-icon name="check" size="11"></fd-icon>` : nothing}${item.name}`,
+      label: `${item.name}${wrong.length ? `, ${wrong.length === 1 ? 'one problem' : `${wrong.length} problems`}` : ''}`,
+      carry: item.kind === 'drawing' ? (data) => this.carry(data, item) : null,
+    }
   }
 
   // none is what there is to say where nothing is.
@@ -272,85 +192,10 @@ export class Gallery {
     else this.studio.attempt(() => this.studio.open(item.entry.path))
   }
 
-  // down marks at once, but leaves many marked for a drag of them all; click then marks the one.
-  down(event, item) {
-    if (event.button !== 0 && event.button !== 2) return
-    const { studio } = this
-    this.wall.focus({ preventScroll: true })
-    if (event.button === 2) return
-    if (event.shiftKey) this.range(item.id)
-    else if (event.ctrlKey || event.metaKey) {
-      const next = new Set(studio.marked)
-      if (!next.delete(item.id)) next.add(item.id)
-      studio.mark(next, item.id)
-    } else if (!studio.marked.has(item.id)) studio.mark([item.id])
-  }
-
-  click(event, item) {
-    if (event.shiftKey || event.ctrlKey || event.metaKey) return
-    if (this.studio.marked.size > 1) this.studio.mark([item.id])
-  }
-
-  // free lets go of what is marked, by a press where no drawing is.
-  free(event) {
-    if (event.button === 0 && !event.target.closest('.tile, .head > button') && event.offsetX < this.wall.clientWidth) this.studio.mark([])
-  }
-
-  range(id, from = this.anchor ?? this.studio.lead) {
-    const ids = this.shown.map((item) => item.id)
-    const [a, b] = [ids.indexOf(from), ids.indexOf(id)]
-    if (a < 0) return this.studio.mark([id])
-    this.anchor = from
-    this.studio.mark(ids.slice(Math.min(a, b), Math.max(a, b) + 1), id)
-    this.anchor = from
-    return undefined
-  }
-
-  carry(event, item) {
-    const paths = this.studio.marked.has(item.id) ? this.studio.entries.map((entry) => entry.path) : [item.id]
-    event.dataTransfer.setData(CARRIED, JSON.stringify(paths))
-    event.dataTransfer.effectAllowed = 'copyMove'
-    const look = event.currentTarget.querySelector('.ground')
-    if (look) event.dataTransfer.setDragImage(look, look.clientWidth / 2, look.clientHeight / 2)
-  }
-
-  menu(event) {
-    event.preventDefault()
-    const el = event.target.closest?.('.tile')
-    const item = el ? this.shown.find((one) => idOf(one.id) === el.id) : this.shown.find((one) => one.id === this.studio.lead)
-    if (el && item && !this.studio.marked.has(item.id)) this.studio.mark([item.id])
-    // From the keyboard it opens beside what is marked.
-    const at = event.button === 2 || event.clientX ? event : (document.getElementById(idOf(this.studio.lead ?? '')) ?? this.wall)
-    this.on.menu(at, el || !event.clientX ? item : null)
-  }
-
-  press(event) {
-    const { studio, shown } = this
-    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -this.per, ArrowDown: this.per }[event.key]
-    const now = shown.findIndex((item) => item.id === studio.lead)
-    if (event.key === 'Enter' && now >= 0) this.open(shown[now])
-    else if (by !== undefined || event.key === 'Home' || event.key === 'End') {
-      if (event.ctrlKey || event.metaKey || event.altKey || !shown.length) return
-      const to = event.key === 'Home' ? 0 : event.key === 'End' ? shown.length - 1 : now < 0 ? 0 : Math.abs(by) > 1 ? this.next(now, by) : Math.min(shown.length - 1, Math.max(0, now + by))
-      if (event.shiftKey && now >= 0) this.range(shown[to].id, this.anchor ?? shown[now].id)
-      else {
-        this.anchor = null
-        studio.mark([shown[to].id])
-      }
-      studio.reveal = shown[to].id
-    } else return
-    event.preventDefault()
-    event.stopPropagation()
-  }
-
-  // next is the drawing over or under one: folders begin a row of their own.
-  next(now, by) {
-    const rows = this.rows.filter((row) => row.row)
-    const { id } = this.shown[now]
-    const r = rows.findIndex((row) => row.row.some((item) => item.id === id))
-    const c = rows[r].row.findIndex((item) => item.id === id)
-    const to = rows[Math.min(rows.length - 1, Math.max(0, r + Math.sign(by)))].row
-    return this.shown.indexOf(to[Math.min(to.length - 1, c)])
+  carry(data, item) {
+    const { marked, entries } = this.studio
+    data.setData(CARRIED, JSON.stringify(marked.has(item.id) ? entries.map((entry) => entry.path) : [item.id]))
+    data.effectAllowed = 'copyMove'
   }
 }
 
@@ -369,5 +214,3 @@ export const WAYS = {
   empty: { title: 'An empty one', icon: 'square-pen' },
   paste: { title: 'From the clipboard', icon: 'clipboard-paste' },
 }
-
-const idOf = (id) => `tile-${id.replace(/[^\w-]/g, (c) => `_${c.codePointAt(0).toString(36)}`)}`

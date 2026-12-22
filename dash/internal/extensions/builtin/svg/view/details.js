@@ -9,6 +9,7 @@ import { isShape, viewOf } from '../doc/measure.js'
 import { colorList } from './colors.js'
 import { add, drop, keep, tidyAll } from './files.js'
 import { BY, WAYS } from './gallery.js'
+import { both, inSizes, some } from './looks.js'
 import { exportMenu } from './menu.js'
 import { YOU } from './studio.js'
 import { tidied } from './tidied.js'
@@ -59,28 +60,14 @@ export class Details {
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" aria-haspopup="menu" @click=${(event) => this.on.more(event.currentTarget, [entry])}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
-        ${this.looks((scheme) => ({ library, entry, scheme }))}
-        ${drawing?.root && !drawing.problem ? this.reals(drawing) : nothing}
+        ${both((scheme) => ({ library, entry, scheme }))}
+        ${drawing?.root && !drawing.problem ? inSizes(drawing, studio.ground) : nothing}
         <div class="keys">
           <button type="button" class="fd-key" data-variant="primary" @click=${() => studio.attempt(() => studio.open(entry.path))}><fd-icon name="square-pen" size="14"></fd-icon>${readOnly ? 'Open' : 'Edit'}</button>
           <button type="button" class="fd-key" aria-haspopup="menu" ?disabled=${!drawing?.root || !!drawing.problem} @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, entry.path, this.on))}><fd-icon name="copy" size="14"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button>
         </div>
         ${drawing ? html`${this.facts(entry, drawing)}${this.colors([entry])}${facts ? this.problems(entry, library.problems(entry, facts)) : nothing}${this.tidy(entry, drawing)}` : nothing}
       </div>`
-  }
-
-  // looks are a drawing on both grounds at once.
-  looks = (what) => html`<div class="pair">${['light', 'dark'].map((scheme) => html`<div class="ground" data-ground=${scheme}><svg-look .what=${what(scheme)}></svg-look></div>`)}</div>`
-
-  // reals are an icon in the sizes that icons are used in, or what is larger a little smaller than it is.
-  reals(drawing) {
-    const { ground } = this.studio
-    const { size } = viewOf(drawing)
-    const long = Math.max(size.width, size.height)
-    const sizes = long <= 128 ? [16, 20, 24, 32, 48] : [32, 64, 96]
-    return html`<div class="reals ground" data-ground=${ground}>
-      ${sizes.map((to) => html`<figure><svg-look style=${`width: ${to}px; height: ${to}px`} .what=${{ text: drawing.text, scheme: ground }}></svg-look><figcaption>${to}</figcaption></figure>`)}
-    </div>`
   }
 
   facts(entry, drawing) {
@@ -168,7 +155,7 @@ export class Details {
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" aria-haspopup="menu" @click=${(event) => this.on.more(event.currentTarget, entries)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
-        <div class="stack ground" data-ground=${studio.ground}>${entries.slice(0, 12).map((entry) => html`<svg-look .what=${{ library, entry, scheme: studio.ground }}></svg-look>`)}${entries.length > 12 ? html`<small>and ${entries.length - 12} more</small>` : nothing}</div>
+        ${some(entries, studio.ground, (entry) => ({ library, entry, scheme: studio.ground }))}
         <div class="keys">
           <button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => tidyAll(studio, entries))}><fd-icon name="wand-sparkles" size="14"></fd-icon>Tidy them</button>
           <button type="button" class="fd-key" aria-haspopup="menu" @click=${(event) => this.together(event.currentTarget, entries)}><fd-icon name="layers" size="14"></fd-icon>As one file<fd-icon name="chevron-down" size="12"></fd-icon></button>
@@ -265,7 +252,7 @@ export class Details {
         <button type="button" class="fd-tool" aria-label="Throw it away" data-tip="Throw it away" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => drop(studio, [take]))}><fd-icon name="trash" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
-        ${this.looks((scheme) => ({ text: take.text, scheme }))}
+        ${both((scheme) => ({ text: take.text, scheme }))}
         <div class="keys">
           ${take.kept
             ? html`<button type="button" class="fd-key" @click=${() => studio.show([take.kept])}><fd-icon name="check" size="14"></fd-icon>In the project</button>`
@@ -284,7 +271,7 @@ export class Details {
     const { studio } = this
     const open = list.filter((take) => !take.kept)
     return html`<div class="fd-pane-head"><h2>${list.length} results</h2></div>
-      <div class="fd-scroll"><div class="stack ground" data-ground=${studio.ground}>${list.slice(0, 12).map((take) => html`<svg-look .what=${{ text: take.text, scheme: studio.ground }}></svg-look>`)}</div>
+      <div class="fd-scroll">${some(list, studio.ground, (take) => ({ text: take.text, scheme: studio.ground }))}
         <div class="keys">
           ${open.length ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => keep(studio, open))}><fd-icon name="folder-input" size="14"></fd-icon>Put ${open.length} into the project</button>` : nothing}
           <button type="button" class="fd-key" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => drop(studio, list))}><fd-icon name="trash" size="14"></fd-icon>Throw away</button>

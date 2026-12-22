@@ -4,6 +4,7 @@ import { apply, invert, mul, parts, read as readMatrix, rotate, scale, translate
 import { digitsFor, length, number } from '../../../internal/extensions/builtin/svg/geo/number.js'
 import { areas, backwards, box, curves, flat, join, measure, near, partsOf, read, runs, shift, transform, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
 import { commandsOf, ring } from '../../../internal/extensions/builtin/svg/geo/shapes.js'
+import { strokeBox } from '../../../internal/extensions/builtin/svg/geo/stroke.js'
 import { together } from '../../../internal/extensions/builtin/svg/geo/together.js'
 
 const area = (commands) => areas(commands, 0.001).reduce((a, b) => a + b, 0)
@@ -204,5 +205,40 @@ describe('an arc under a hand', () => {
     const next = by(two, (p, i) => (i === 1 ? shifted(p, 0, -1) : null))
     expect(next).toMatch(/^M2 12c/)
     expect(next).toMatch(/h4a4 4 0 018 0$/)
+  })
+})
+
+describe('what a stroke covers', () => {
+  const room = (d, half, how) => {
+    const { x, y, width, height } = strokeBox(read(d), half, how)
+    return [x, y, x + width, y + height].map((v) => Math.round(v * 100) / 100)
+  }
+
+  it('ends where its ends say', () => {
+    expect(room('M4 12h16', 1)).toEqual([4, 11, 20, 13])
+    expect(room('M4 12h16', 1, { cap: 'round' })).toEqual([3, 11, 21, 13])
+    expect(room('M4 12h16', 1, { cap: 'square' })).toEqual([3, 11, 21, 13])
+    // Level with the page only its sides are.
+    const s = Math.SQRT1_2
+    expect(room('M4 4l8 8', 1)).toEqual([4 - s, 4 - s, 12 + s, 12 + s].map((v) => Math.round(v * 100) / 100))
+  })
+
+  it('reaches as far as its corners do', () => {
+    expect(room('M4 4h16v16', 1)).toEqual([4, 3, 21, 20])
+    // A sharp tip stands far out, unless it is too sharp, or round.
+    const tip = 'M4 20L12 4l8 16'
+    expect(room(tip, 1)[1]).toBeCloseTo(4 - Math.sqrt(5), 1)
+    expect(room(tip, 1, { limit: 2 })[1]).toBeGreaterThan(3)
+    expect(room(tip, 1, { join: 'round' })[1]).toBe(3)
+    expect(room('M4 4h16v16h-16z', 1)).toEqual([3, 3, 21, 21])
+  })
+
+  it('follows a curve, and says nothing of what is not there', () => {
+    expect(room('M4 12a8 8 0 0116 0', 1)).toEqual([3, 3, 21, 12])
+    expect(room('M12 12h.0', 1, { cap: 'round' })).toEqual([11, 11, 13, 13])
+    expect(strokeBox(read('M12 12h0'), 1)).toBeNull()
+    expect(strokeBox(read('M12 12'), 1, { cap: 'round' })).toBeNull()
+    // What goes on after a part is closed begins where that did.
+    expect(room('M4 4h4v4zh-4', 1)).toEqual([0, 3, 9, 8 + Math.round((1 + Math.SQRT2) * 100) / 100])
   })
 })

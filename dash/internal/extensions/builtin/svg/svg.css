@@ -33,24 +33,30 @@
 }
 #app:not([data-place="edit"]) > main > :is(#canvas, #strip, #float),
 #app:not([data-place="edit"]) #sheet,
-#app[data-place="edit"] #shelves,
+#app:not([data-place="make"]) #ways,
+#app:is([data-place="edit"], [data-place="make"]) #shelves,
 #sheet[data-pane="code"] > #layers,
 #sheet:not([data-pane="code"]) > #code {
   display: none;
 }
 .part,
-.part > div {
+#sheet > div {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
-.part > #tabs {
+#sheet > #tabs {
   flex: none;
 }
 /* With no drawings to show there is only the middle. */
 #app[data-alone] > :not(main),
 #app[data-alone] > main > fd-pane-key {
+  display: none;
+}
+
+/* Nothing has come of anything yet. */
+#app[data-bare] > :is(#right, fd-handle[for="right"], main > fd-pane-key[for="right"]) {
   display: none;
 }
 
@@ -129,7 +135,8 @@ svg-look > img,
   min-width: 92px;
 }
 .bar h1 {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 100%;
   margin: 0;
   overflow: hidden;
   color: var(--fd-ink-strong);
@@ -138,7 +145,7 @@ svg-look > img,
   white-space: nowrap;
 }
 .bar small {
-  flex: 0 100 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--fd-muted);
@@ -258,6 +265,17 @@ svg-look > img,
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.wall[data-lines="2"] .name {
+  display: -webkit-box;
+  height: 28px;
+  margin: 5px 0 3px;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .tile > .name > fd-icon {
   margin-right: 3px;
@@ -494,6 +512,9 @@ input.title:focus {
   display: flex;
   gap: 6px;
   padding: var(--fd-space-3);
+}
+.keys + .fine {
+  padding: 0 var(--fd-space-3) var(--fd-space-3);
 }
 .keys > .fd-key {
   flex: 1;
@@ -841,8 +862,7 @@ h3 > .more {
 }
 
 /* ---- the tools, and what is said over the canvas */
-#float,
-#strip {
+:is(#float, #strip, .low, .high) {
   position: absolute;
   left: calc(50% + (var(--over-left) - var(--over-right)) / 2);
   z-index: 3;
@@ -850,14 +870,20 @@ h3 > .more {
   max-width: calc(100% - 24px - var(--over-left) - var(--over-right));
   transform: translateX(-50%);
 }
-#float {
+.place > :is(.low, .high) {
+  left: 50%;
+  max-width: calc(100% - 24px);
+}
+:is(#float, .low) {
   bottom: 14px;
 }
-#strip {
+:is(#strip, .high) {
   top: 12px;
+}
+#strip {
   max-width: calc(100% - 112px - var(--over-left) - var(--over-right));
 }
-#float > .fd-float {
+:is(#float, .low) > .fd-float {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -865,13 +891,13 @@ h3 > .more {
   justify-content: center;
   padding: 4px;
 }
-#float .split {
+:is(#float, .low) .split {
   width: 1px;
   height: 18px;
   margin: 0 4px;
   background: var(--fd-rule);
 }
-#float .zoom {
+:is(#float, .low) .zoom {
   min-width: 58px;
   font: 12px / 1 var(--fd-font-mono);
 }
@@ -904,11 +930,11 @@ kbd {
 }
 
 /* ---- the left pane of an open drawing: its layers, or its code */
-#tabs > .fd-pane-head {
+:is(#tabs, #ways) > .fd-pane-head {
   gap: 6px;
   padding-right: 44px;
 }
-#tabs fd-segmented {
+:is(#tabs, #ways) > .fd-pane-head > fd-segmented {
   flex: 1;
   max-width: 190px;
 }
@@ -1173,6 +1199,239 @@ textarea.source:focus {
   border-radius: var(--fd-radius-small) var(--fd-radius-small) 0 0;
 }
 
+/* ---- making a drawing: what it is made from, and what of it shows */
+svg-compare {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ground-2);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  --pick: #1c6fd4;
+}
+svg-compare[data-ground="dark"] {
+  --pick: #62adff;
+}
+svg-compare[data-panning] {
+  cursor: grabbing;
+}
+svg-compare > .paper > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+svg-compare[data-large] > .paper > img:first-child {
+  image-rendering: pixelated;
+}
+svg-compare[data-mode="before"] > .paper > img:not(:nth-child(1)),
+svg-compare[data-mode="after"] > .paper > img:not(:nth-child(2)),
+svg-compare[data-mode="wipe"] > .paper > img:nth-child(3),
+svg-compare[data-mode="lines"] > .paper > img:nth-child(2),
+svg-compare:not([data-mode="wipe"]) > .wipe,
+svg-compare > .paper > img[hidden] {
+  display: none;
+}
+svg-compare[data-mode="lines"] > .paper > img:nth-child(1) {
+  opacity: 0.3;
+}
+.wipe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 25px;
+  margin-left: -12px;
+  outline: 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.wipe::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 12px;
+  width: 1px;
+  background: var(--pick);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ground) 55%, transparent);
+  content: "";
+}
+.wipe > .grip {
+  position: absolute;
+  top: calc(50% - 18px);
+  left: 8px;
+  width: 9px;
+  height: 36px;
+  border-radius: 5px;
+  background: var(--pick);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.wipe:hover > .grip {
+  left: 7px;
+  width: 11px;
+}
+.wipe:focus-visible > .grip {
+  box-shadow:
+    0 0 0 2px var(--ground),
+    0 0 0 4px var(--pick);
+}
+.strip[data-late] {
+  animation: late 0.15s 0.3s both;
+}
+.strip > fd-progress {
+  width: 72px;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+.low fd-segmented {
+  min-width: 272px;
+}
+.from {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 2px var(--fd-space-3) 12px;
+}
+.from > .ground {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--fd-rule);
+}
+.from > div {
+  flex: 1;
+  min-width: 0;
+}
+.from :is(b, small) {
+  display: block;
+  overflow: hidden;
+  font: 13px / 1.4 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.from b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.from small {
+  color: var(--fd-muted);
+  font-size: 11px;
+}
+.rows-of {
+  display: grid;
+  gap: 9px;
+}
+.rows-of > .fd-caption {
+  margin-top: -4px;
+}
+.dial {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 24px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+
+/* which picture */
+.picking {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: var(--fd-rule-2) transparent;
+  scrollbar-width: thin;
+}
+.picking > div {
+  box-sizing: border-box;
+  max-width: 760px;
+  min-height: 100%;
+  margin: auto;
+  padding: 56px 24px 32px;
+}
+.zone {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 36px 24px 32px;
+  border: 1.5px dashed var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module);
+  color: var(--fd-ink-2);
+  font: 13px / 1.5 var(--fd-font-sans);
+  text-align: center;
+  justify-items: center;
+  cursor: pointer;
+}
+.zone:hover {
+  background: var(--fd-module-2);
+}
+.zone > :is(h1, p) {
+  margin: 0;
+}
+.zone > h1 {
+  color: var(--fd-ink-strong);
+  font: 600 16px / 1.4 var(--fd-font-sans);
+}
+.zone > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.zone > .fd-key {
+  margin-top: 6px;
+}
+.zone > input:focus-visible + .fd-key {
+  outline: 2px solid var(--fd-route);
+  outline-offset: 2px;
+}
+.picking h2 {
+  margin: 26px 0 10px;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+}
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+.thumbs > button {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: transparent;
+  color: var(--fd-ink-2);
+  font: 12px / 24px var(--fd-font-sans);
+  cursor: pointer;
+}
+.thumbs > button > .ground {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--fd-rule);
+}
+.thumbs > button:hover > .ground {
+  box-shadow: 0 0 0 1px var(--fd-rule-2);
+}
+.thumbs > button:focus-visible > .ground {
+  box-shadow: 0 0 0 2px var(--fd-route);
+}
+.thumbs small {
+  display: block;
+  overflow: hidden;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---- dialogs */
 dialog.help {
   padding: 0;
@@ -1233,4 +1492,26 @@ dialog::backdrop {
   margin: 0;
   color: var(--fd-ink-2);
   font: 12px / 1.45 var(--fd-font-sans);
+}
+
+/* ---- icons of the set */
+.also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+}
+.tile .there {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  color: var(--fd-lamp-green);
+}
+#make .wall .head > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+  color: var(--fd-ink-2);
+  font: 12px / 1.3 var(--fd-font-sans);
 }

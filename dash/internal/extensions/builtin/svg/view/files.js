@@ -13,10 +13,11 @@ export const isPicture = (file) => /^image\/(png|jpeg|webp|gif|avif|bmp|x-icon|v
 const pathsOf = (entries) => entries.map((entry) => entry.path)
 const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 
-// add makes files of texts in a folder and shows them there.
-export async function add(studio, files, { folder = studio.folder, title = null, open = false } = {}) {
+// add makes files of texts in a folder, and shows them there unless the person goes on where they are.
+export async function add(studio, files, { folder = studio.folder, title = null, open = false, stay = false } = {}) {
   const { paths } = await studio.act((at) => studio.acts.create(at, folder, files.map(({ name, text }) => ({ name, text: ended(text) })), YOU, title))
   if (open) await studio.open(paths[0])
+  else if (stay) studio.say(paths.length === 1 ? `${nameOf(paths[0])} added` : `${upper(drawings(paths.length))} added`, `In ${folder || 'the project’s own folder'}.`)
   else studio.show(paths)
   return paths
 }

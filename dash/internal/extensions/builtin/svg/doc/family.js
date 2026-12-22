@@ -3,7 +3,7 @@
 import { evenScale } from '../geo/matrix.js'
 import { number, plain } from '../geo/number.js'
 import { colorsOf, recolor } from './colors.js'
-import { rescale } from './edit.js'
+import { rescale, scaleTo } from './edit.js'
 import { insideOf, isShape, kindOf, strokeOf, viewOf } from './measure.js'
 import { dress, sheetText, stylesOf } from './style.js'
 import { isElement } from './xml.js'
@@ -43,6 +43,15 @@ export function traits(drawing) {
   }
 }
 
+// setLines makes the lines so wide, the others by as much; own is the width that most of them have now.
+const setLines = (wide, own) => (draft) =>
+  draft.do((change, drawing) => {
+    const lines = lined(drawing)
+    const now = (node) => 2 * strokeOf(drawing, node) * scaleOf(drawing, node)
+    const by = wide / now(lines.find((node) => plain(now(node)) === own))
+    for (const node of lines) dress(change, node, 'stroke-width', number(2 * strokeOf(drawing, node) * by, 3))
+  })
+
 const setStrokes = (name, value) => (draft) =>
   draft.do((change, drawing) => {
     for (const node of lined(drawing)) if ((stylesOf(drawing).get(node, name) ?? '') !== value) dress(change, node, name, value)
@@ -61,11 +70,7 @@ const TRAITS = {
   lines: {
     say: (all, own) => (own === 'none' || all === 'none' ? (all === 'none' ? 'The others here are drawn with no lines, and it has some.' : 'The others here are drawn with lines, and it is not.') : `The others here have lines ${all} wide, and it has ${own}.`),
     title: (all, own) => all !== 'none' && own !== 'none' && `Make its lines ${all}`,
-    run: (all, own) => (draft) =>
-      draft.do((change, drawing) => {
-        const by = Number(all) / Number(own)
-        for (const node of lined(drawing)) dress(change, node, 'stroke-width', number(2 * strokeOf(drawing, node) * by, 3))
-      }),
+    run: (all, own) => setLines(Number(all), own),
   },
   ends: {
     say: (all, own) => `The lines of the others here end ${all}, and its lines ${own}.`,
@@ -108,6 +113,34 @@ export function apart(own, set) {
     const words = title(WORDS[value] ?? value, own[name])
     return [{ id: `set-${name}`, lamp: 'info', say: say(WORDS[value] ?? value, WORDS[own[name]] ?? own[name]), nodes: [], ...(words && { fix: { title: words, run: run(value, own[name]) } }) }]
   })
+}
+
+// joined makes a drawing one of a family. An icon keeps the room around it that icons have, and what is drawn fits into
+// that with lines as wide as the others'.
+export function joined(draft, set) {
+  const { size, lines } = set.shared
+  const mend = (name) => apart(traits(draft.drawing), set).find((one) => one.id === `set-${name}`)?.fix?.run(draft)
+  mend('ends')
+  mend('corners')
+  if (!size) mend('lines')
+  else {
+    const [width, height] = size.value.split(' × ').map(Number)
+    const how = { tight: true, margin: Math.max(width, height) <= 64 ? Math.max(width, height) / 12 : 0 }
+    const own = traits(draft.drawing).lines
+    const wide = lines && lines.value !== 'none' && own !== 'none' ? Number(lines.value) : 0
+    if (wide) {
+      // How wide lines are now says how large the rest may be, and that how wide they have to be now.
+      const first = draft.drawing
+      for (let i = 0, k = scaleTo(first, { width, height }, how)?.k; k && i < 5; i++) {
+        draft.drawing = first
+        setLines(wide / k, own)(draft)
+        ;({ k } = scaleTo(draft.drawing, { width, height }, how))
+      }
+    }
+    rescale(draft, { width, height }, how)
+    if (wide) setLines(wide, traits(draft.drawing).lines)(draft)
+  }
+  mend('paint')
 }
 
 // said is a family in a line, for its folder's name: 24 × 24, lines 2, round.
