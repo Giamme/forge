@@ -344,6 +344,18 @@ export function panelsOf(r: Pick<Resolved, 'page' | 'tabs'>): string[] {
 
 const HOME_PANELS = ['home']
 
+// defaultOf names what a page shows until the user changes it: its own tabs, its detail pane and its
+// drawer; on an extension's page, the extension's main panels, once it is here. A kept arrangement says
+// which one it was made from (store.ts). Null: the page has none (a workspace, a view of terminals).
+export function defaultOf({ page, params }: Pick<Resolved, 'page' | 'params'>): string | null {
+  const main = page.build
+    ? HOME_PANELS
+    : page.id === 'extensions/panel'
+      ? registry.panels().flatMap((p) => (isExtensionPanel(p) && p.extension === params.extension && regionOf(p.role) === 'main' ? [p.id] : []))
+      : page.tabs.map((t) => t.panel)
+  return main.length ? [main, page.detail ?? [], page.drawer ?? []].map((panels) => panels.join(' ')).join(' | ') : null
+}
+
 // pageOfPanel is the page a panel belongs to when it is not on the page shown: the first page with it
 // as a tab, else in its detail pane, else in its drawer. Panels no page shows have none: they open on
 // the page shown, in their role's region.

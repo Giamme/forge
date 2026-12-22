@@ -21,6 +21,8 @@ afterEach(() => {
   FakeWebSocket.all = []
 })
 
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
 function info(id: string, more: Partial<TerminalInfo> = {}): TerminalInfo {
   return {
     id,
@@ -136,6 +138,23 @@ describe('views', () => {
     m.store.deleteTerminalView('auth-run')
     m.store.deleteTerminalView('scratch')
     expect(m.store.terminalViews().map((v) => v.id)).toEqual(['scratch'])
+  })
+
+  it('leaves nothing of a deleted view to a new one of the same name', async () => {
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    m.store.addTerminalView('Auth run')
+    await settled()
+    m.store.openTile(info('t1'))
+    await settled()
+    expect(m.store.undoLabel()).toBe('Added shell t1')
+    m.store.setLocked(true)
+    m.store.deleteTerminalView('auth-run')
+    expect(m.store.lockedKeys()).toEqual([])
+    expect(m.store.addTerminalView('Auth run')).toBe('auth-run')
+    expect(m.store.locked()).toBe(false)
+    expect(m.api.panels).toHaveLength(0)
+    expect(m.store.canUndo()).toBe(false)
   })
 })
 

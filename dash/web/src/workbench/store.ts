@@ -27,6 +27,7 @@ import {
   buildPage,
   canonical,
   clearAll,
+  defaultOf,
   ensureRegion,
   hasTabsGroup,
   pageAddress,
@@ -49,7 +50,7 @@ import {
 } from './pages'
 import { build as buildTemplate, ensureDock, LAYOUT_BY_ID } from './layouts'
 import { planV1 } from './migrate-v1'
-import { extensionOf, instanceId, isExtensionPanel, registry } from './registry'
+import { extensionOf, instanceId, instanceOf, isExtensionPanel, registry } from './registry'
 import {
   cleanName,
   exportText,
@@ -117,9 +118,13 @@ export interface InstanceOptions {
   beside?: string // the panel it opens beside
   direction?: 'right' | 'below' | 'left' | 'above' | 'within'
 }
-// An arrangement carries the version of the panel names it was made with, and its tabs group.
+const TILES_PLACED = 20 // the closed tiles whose places a page keeps: the last ones
+
+// An arrangement carries the version of the panel names it was made with, its tabs group, and the
+// default of its page that it was made from.
 const VERSION_KEY = 'forge_panels'
 const TABS_KEY = 'forge_tabs'
+const DEFAULT_KEY = 'forge_default'
 // A panel the app put on a page as the tab of an extension says so in its parameters: once the extension
 // is gone, its manifest is no longer there to say what the panel was.
 const PAGE_TAB = 'page_tab'
@@ -190,6 +195,7 @@ export class WorkbenchStore {
   resolved: Resolved | null = null
   key = '' // the arrangement on now
   tabsGroup: string | null = null // the group whose tabs the page header draws
+  private madeFrom: string | undefined // the default of the page that the arrangement on now was made from
 
   private readonly prefs: PrefsStore
   private version = 0
@@ -466,7 +472,8 @@ export class WorkbenchStore {
 
   // registryChanged follows the extensions: on a project or run page their scoped tabs come and go with
   // them, and a tab the address named before their list came is shown once it has; so is a workspace of
-  // theirs. One whose extension went leaves the page, and keeps its arrangement for when it is back.
+  // theirs. One whose extension went leaves the page, and keeps its arrangement for when it is back. An
+  // extension's own page has the panels the extension has now, unless the user changed the page.
   private registryChanged() {
     this.nameExtensions()
     const r = this.resolved
@@ -487,6 +494,16 @@ export class WorkbenchStore {
         if (this.waiting && registry.layout(workspace)) {
           this.key = ''
           return this.show(this.address())
+        }
+      } else if (r.page.id === 'extensions/panel') {
+        const again = resolve(this.history.current())
+        if (again?.key === r.key) {
+          this.resolved = again
+          if (this.isBehind(again, this.key, this.madeFrom)) {
+            this.saveNow()
+            this.key = ''
+            return this.show(this.address())
+          }
         }
       }
     }
@@ -822,8 +839,10 @@ export class WorkbenchStore {
     const workspace = r.page.id === 'workspaces' ? r.params.workspace : undefined
     try {
       const sources: [unknown, number][] = []
-      const shape = this.prefs.get(working(key))
-      if (shape && typeof shape === 'object') sources.push([shape, versionOf(shape)])
+      const kept = this.prefs.get(working(key))
+      const shape = kept && typeof kept === 'object' ? (kept as Record<string, unknown>) : null
+      const behind = !!shape && this.isBehind(r, key, shape[DEFAULT_KEY])
+      if (shape && !behind) sources.push([shape, versionOf(shape)])
       const own = workspace ? this.saved.get(workspace) : undefined
       if (own) sources.push([own.arrangement, own.panels])
       const extension = workspace ? registry.layout(workspace) : undefined
@@ -831,19 +850,19 @@ export class WorkbenchStore {
       this.waiting = !!workspace && isExtensionWorkspace(workspace) && !sources.length
       let restored = false
       for (const [json, version] of sources) {
-        const tabs = (json as Record<string, unknown>)[TABS_KEY]
+        const { [TABS_KEY]: tabs, [DEFAULT_KEY]: from } = json as Record<string, unknown>
         const migrated = migrate(json, version, undefined, undefined, true)
         if (!migrated) continue
         try {
           clearAll(api)
           const arrangement = migrated.arrangement as unknown as Record<string, unknown>
-          delete arrangement[VERSION_KEY]
-          delete arrangement[TABS_KEY]
+          for (const carried of [VERSION_KEY, TABS_KEY, DEFAULT_KEY]) delete arrangement[carried]
           api.fromJSON(migrated.arrangement)
           topHeaders(api)
           dropEmptyGroups(api)
           skipped = migrated.skipped
           this.tabsGroup = this.tabsGroupOf(r, tabs)
+          this.madeFrom = typeof from === 'string' ? from : undefined
           restored = true
           break
         } catch (error) {
@@ -858,7 +877,11 @@ export class WorkbenchStore {
         topHeaders(api)
         this.tabsGroup = null
         this.fill = own.id
-      } else if (!restored) this.tabsGroup = buildPage(api, r) // a workspace has no roles: empty
+      } else if (!restored) {
+        this.tabsGroup = buildPage(api, r) // a workspace has no roles: empty
+        this.madeFrom = defaultOf(r) ?? undefined
+        if (behind) this.keepRegions(shape as unknown as SerializedDockview)
+      }
     } finally {
       this.loading = false
     }
@@ -869,6 +892,26 @@ export class WorkbenchStore {
     this.syncScopedTabs(r)
     if (this.fill) this.keepFilled(this.fill)
     if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'amber' } })
+  }
+
+  // isBehind: the page is as it came, and an update of the app or of its extension gave it another default
+  // than the one its arrangement was made from.
+  private isBehind(r: Resolved, key: string, from: unknown): boolean {
+    const now = defaultOf(r)
+    return now !== null && now !== from && !this.isChanged(key)
+  }
+
+  // keepRegions leaves a page laid out anew with the regions the user had shown and hidden, and the tabs
+  // in front in them: neither makes the page Customized.
+  private keepRegions(shape: SerializedDockview) {
+    const api = this.api!
+    for (const side of Object.values(REGION_SIDE)) {
+      const was = shape.edgeGroups?.[side]
+      if (!was || !api.getEdgeGroup(side)) continue
+      api.setEdgeGroupVisible(side, was.visible !== false)
+      const front = api.getPanel((was.group as { activeView?: string } | undefined)?.activeView ?? '')
+      if (front?.group.id === api.getEdgeGroup(side)!.id) front.group.model.openPanel(front, { skipSetGroupActive: true })
+    }
   }
 
   // tabsGroupOf is the tabs group of the arrangement on now: the one it says, else the grid group holding
@@ -1117,13 +1160,13 @@ export class WorkbenchStore {
     this.saveTimer = setTimeout(() => this.saveNow(), 400)
   }
 
-  // saveNow keeps the page's arrangement, with the version of the panel names and its tabs group.
+  // saveNow keeps the page's arrangement, with what it carries (VERSION_KEY and the others).
   saveNow() {
     clearTimeout(this.saveTimer)
     this.saveTimer = undefined
     if (!this.api || this.loading || !this.key || this.waiting) return
     const json = this.arrangement()
-    if (json) void this.prefs.set(working(this.key), { ...json, [VERSION_KEY]: PANELS_VERSION, [TABS_KEY]: this.tabsGroup ?? undefined })
+    if (json) void this.prefs.set(working(this.key), { ...json, [VERSION_KEY]: PANELS_VERSION, [TABS_KEY]: this.tabsGroup ?? undefined, [DEFAULT_KEY]: this.madeFrom })
   }
 
   // ---- workspaces
@@ -1232,14 +1275,18 @@ export class WorkbenchStore {
   }
 
   // deleteWorkspace deletes one of the user's workspaces, with Undo in its notice: Undo brings it back
-  // as it was, its arrangement as left and its places too.
+  // as it was, with all that forget drops.
   async deleteWorkspace(id: string): Promise<void> {
     const own = this.saved.get(id)
     if (!own) return
     const key = `workspace:${id}`
-    const left = id === this.workspaceShown() ? this.arrangement() : this.prefs.get(working(key))
+    if (id === this.workspaceShown()) this.saveNow()
+    const left = this.prefs.get(working(key))
     const places = this.allPlaces()[key]
     const changed = this.isChanged(key)
+    const locked = this.locked(key)
+    const picks = this.workspacePicks()[id]
+    const steps = this.steps.filter((step) => step.key === key)
     await this.saved.remove(id)
     this.forget(key)
     toast.add({
@@ -1249,9 +1296,12 @@ export class WorkbenchStore {
         children: 'Undo',
         onClick: () => {
           const back = () => {
-            if (left && typeof left === 'object') void this.prefs.set(working(key), left)
+            if (left) void this.prefs.set(working(key), left)
             if (places) void this.prefs.set(PLACES, { ...this.allPlaces(), [key]: places })
             if (changed && !this.isChanged(key)) void this.prefs.set(CHANGED, [...this.changedPages(), key])
+            if (locked) void this.prefs.set(LOCKED, { ...this.lockedPages(), [key]: true })
+            if (picks) this.keepPicks(id, picks)
+            this.steps = [...steps, ...this.steps].slice(-UNDO_DEPTH)
             this.go(`#/workspaces/${id}`)
           }
           this.saved.put(own.id, own.name, own.arrangement as SerializedDockview, own.panels).then(back, (error: unknown) => {
@@ -1308,10 +1358,15 @@ export class WorkbenchStore {
     })()
   }
 
+  // forget drops all that is kept of a page that is gone, a workspace or a view of terminals: another view
+  // may take its name.
   private forget(key: string) {
     void this.prefs.set(working(key), undefined)
     this.forgetPlaces(key)
     this.clearChanged(key)
+    this.unlock(key)
+    if (key.startsWith('workspace:')) this.keepPicks(key.slice('workspace:'.length), {})
+    this.steps = this.steps.filter((step) => step.key !== key)
   }
 
   private savedChanged() {
@@ -1748,9 +1803,7 @@ export class WorkbenchStore {
       this.key = '' // nothing kept for the view that goes
       this.go(pageAddress(PAGE_BY_ID.terminals, { view: rest[Math.min(at, rest.length - 1)].id }), { replace: true })
     }
-    void this.prefs.set(working(key), undefined)
-    this.clearChanged(key)
-    this.forgetPlaces(key)
+    this.forget(key)
   }
 
   // ---- following a run (Z22)
@@ -2140,10 +2193,14 @@ export class WorkbenchStore {
     return place && typeof place === 'object' && typeof (place as { at?: unknown }).at === 'string' ? place : undefined
   }
 
-  // keepPlaces keeps where panels of this page were.
+  // keepPlaces keeps where panels of this page were, newest last. Of tiles, which come and go with their
+  // terminals and tasks, it keeps the last few.
   private keepPlaces(places: Record<string, Place>) {
     const all = this.allPlaces()
-    void this.prefs.set(PLACES, { ...all, [this.key]: { ...(all[this.key] ?? {}), ...places } })
+    const mine = Object.entries(all[this.key] ?? {}).filter(([id]) => !(id in places))
+    const now = [...mine, ...Object.entries(places)]
+    const old = new Set(now.flatMap(([id]) => (instanceOf(id) ? [id] : [])).slice(0, -TILES_PLACED))
+    void this.prefs.set(PLACES, { ...all, [this.key]: Object.fromEntries(now.filter(([id]) => !old.has(id))) })
   }
 
   private forgetPlaces(key: string) {

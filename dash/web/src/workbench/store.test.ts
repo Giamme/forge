@@ -398,6 +398,88 @@ describe('the placement contract', () => {
   })
 })
 
+// What a page shows by default changes with an update of the app, or of the extension whose page it is.
+describe('a page an update gives new panels', () => {
+  const tabs = (m: Mounted) => m.store.tabPanels().map((p) => p.id)
+  const front = (m: Mounted, side: 'right' | 'bottom') => m.api.getGroup(m.api.getEdgeGroup(side)!.id)?.activePanel?.id
+
+  // The Run page as an app that had no Controls tab and no Change log kept it, once a user had hidden its
+  // drawer and gone to another tab of its detail pane.
+  async function earlier() {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.toggleRegion('drawer')
+    m.api.getPanel('task-controls')!.api.setActive()
+    m.store.saveNow()
+    expect(m.store.isChanged()).toBe(false)
+    const text = JSON.stringify(m.saved.get('page.runs.run'))
+    m.unmount()
+    mounted = undefined
+    const taken = ['run-controls', 'change-log']
+    const kept = JSON.parse(text, (key, value) => (key === 'views' ? (value as string[]).filter((id) => !taken.includes(id)) : value)) as { panels: Record<string, object>; forge_default?: string }
+    for (const id of taken) delete kept.panels[id]
+    return { ...kept, forge_default: taken.reduce((was, id) => was?.replace(` ${id}`, ''), kept.forge_default) }
+  }
+
+  it('has them when the user left it as it came, with the regions they had shown and hidden', async () => {
+    const m = mount({ 'page.runs.run': await earlier() })
+    m.store.go('#/runs/k1/changes')
+    expect(tabs(m)).toContain('run-controls')
+    expect(m.api.getPanel('change-log')?.api.location.type).toBe('edge')
+    expect(m.store.frontTab()?.id).toBe('changes')
+    expect(m.store.regionShown('drawer')).toBe(false)
+    expect(front(m, 'right')).toBe('task-controls')
+    expect(m.store.isChanged()).toBe(false)
+    expect(m.store.canUndo()).toBe(false)
+  })
+
+  it('has them when an earlier build, which did not say what it was made from, kept it', async () => {
+    const { forge_default: _, ...kept } = await earlier()
+    const m = mount({ 'page.runs.run': kept })
+    m.store.go('#/runs/k1/tasks')
+    expect(tabs(m)).toContain('run-controls')
+    expect(m.store.regionShown('drawer')).toBe(false)
+  })
+
+  it('stays as it is when the user changed it, until it is reset', async () => {
+    const m = mount({ 'page.runs.run': await earlier(), 'pages.changed': ['runs/run'] })
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    expect(tabs(m)).not.toContain('run-controls')
+    expect(m.store.hasPanel('change-log')).toBe(false)
+    m.store.resetPage()
+    expect(tabs(m)).toContain('run-controls')
+    m.store.go('#/home')
+    m.store.go('#/runs/k1/tasks')
+    expect(tabs(m)).toContain('run-controls')
+  })
+
+  it('follows the panels of the extension whose page it is, which may come after it', async () => {
+    const panel = (id: string, role: 'main' | 'detail' = 'main') => ({ panel: id, title: id, role, icon: 'branch' as const, closable: true, needsRun: false, summary: '' })
+    const m = mount()
+    m.store.go('#/extensions/github/issues')
+    expect(tabs(m)).toEqual(['ext.github.issues'])
+    registry.setExtension('github', [panel('prs'), panel('issues'), panel('detail', 'detail')])
+    expect(tabs(m)).toEqual(['ext.github.prs', 'ext.github.issues'])
+    expect(m.store.frontTab()?.id).toBe('issues')
+    registry.setExtension('github', [panel('prs'), panel('issues'), panel('checks'), panel('detail', 'detail')])
+    expect(tabs(m)).toEqual(['ext.github.prs', 'ext.github.issues', 'ext.github.checks'])
+    // Off, it leaves the page as it is, for when it is on again.
+    registry.setExtension('github', [])
+    expect(tabs(m)).toHaveLength(3)
+    registry.setExtension('github', [panel('prs'), panel('issues'), panel('checks')])
+    expect(m.store.isChanged()).toBe(false)
+    expect(m.store.canUndo()).toBe(false)
+    // The page the user has changed is theirs.
+    await settled()
+    m.api.getPanel('ext.github.checks')!.api.close()
+    await settled()
+    registry.setExtension('github', [panel('prs'), panel('issues'), panel('checks'), panel('milestones')])
+    expect(tabs(m)).toEqual(['ext.github.prs', 'ext.github.issues'])
+  })
+})
+
 describe('arrangements (Z3)', () => {
   it('keeps one arrangement per page, not per run', async () => {
     const m = mount()

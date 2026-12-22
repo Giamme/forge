@@ -181,16 +181,23 @@ describe('workspaces (Z24)', () => {
     await settled()
     m.api.getPanel('inspector')!.api.close()
     await settled()
+    m.store.showRunHere('k1')
+    m.store.setLocked(true)
     await m.store.deleteWorkspace(id)
     expect(m.layouts.has(id)).toBe(false)
     expect(hash()).toBe('#/workspaces')
+    // Nothing is left of it in the settings: Settings lists the locked pages.
+    expect(m.store.lockedKeys()).toEqual([])
+    expect([...m.saved].filter(([, value]) => JSON.stringify(value).includes(id))).toEqual([])
     const notice = add.mock.calls.map(([n]) => n).find((n) => n.title === 'Deleted Desk')!
     ;(notice.actionProps as { onClick: () => void }).onClick()
     await settled()
     expect(m.layouts.get(id)?.name).toBe('Desk')
-    expect(hash()).toBe(`#/workspaces/${id}`)
+    expect(hash()).toBe(`#/workspaces/${id}?run=k1`)
     expect(m.store.hasPanel('tasks')).toBe(true)
     expect(m.store.hasPanel('inspector')).toBe(false)
+    expect(m.store.locked()).toBe(true)
+    expect(m.store.undoLabel()).toBe('Closed Inspector')
   })
 
   describe('draws the tab strip of every group, since the page header shows no tabs there', () => {

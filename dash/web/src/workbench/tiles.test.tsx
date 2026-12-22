@@ -129,6 +129,22 @@ describe('tiles on the Terminals page', () => {
     expect(t2.height).toBeLessThan(800) // below the first, as it was
   })
 
+  it('remembers where the last closed tiles were, and no more', () => {
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    m.store.addFromHeader('chats')
+    m.api.getPanel('chats')!.api.close()
+    for (let i = 1; i <= 30; i++) {
+      m.store.openTile(info(`t${i}`))
+      m.api.getPanel(tileId(`t${i}`))!.api.close()
+    }
+    m.store.openTile(info('t11')) // closed again, it is the last
+    m.api.getPanel(tileId('t11'))!.api.close()
+    const places = Object.keys((m.saved.get('layouts.places') as Record<string, object>)['terminals/scratch'])
+    const last = [...Array.from({ length: 19 }, (_, i) => i + 12), 11]
+    expect(places).toEqual(['chats', ...last.map((i) => tileId(`t${i}`))])
+  })
+
   it('keeps a view: another page and back brings its tiles', () => {
     mounted = mountWorkbench({}, [], '#/terminals')
     const m = mounted

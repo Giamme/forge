@@ -289,9 +289,9 @@ describe('a panel the app no longer has (Z26)', () => {
     const kept = JSON.parse(JSON.stringify(m.api.toJSON())) as { panels: Record<string, { id: string; title?: string }>; grid: unknown }
     m.unmount()
     mounted = undefined
-    // An update took the Marketplace out: the kept page still names it.
+    // An update took the Marketplace out: the page the user had arranged still names it.
     const text = JSON.stringify(kept).replaceAll('"skill-market"', '"skill-shop"').replaceAll('"Skill marketplace"', '"Skill shop"')
-    m = mount({ [working('library/skills')]: { ...JSON.parse(text), forge_panels: 1 } })
+    m = mount({ [working('library/skills')]: { ...JSON.parse(text), forge_panels: 1 }, 'pages.changed': ['library/skills'] })
     m.store.go('#/library/skills')
     const gone = m.api.getPanel('gone:skill-shop')
     expect(gone?.title).toBe('Skill shop')

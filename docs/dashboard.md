@@ -196,8 +196,9 @@ where it was. Each change of an arrangement (a move, a split, a close, a float, 
 Reset) says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu
 undoes the last 20, newest first; going somewhere is no change, and an **Undo** pressed on another page
 goes back to the page it is about. **Lock this page** (in the page's menu) stops a drag, a resize, a
-float or a close on that page. A panel an update took out leaves its place with its name and **Remove
-it**, rather than moving its neighbours.
+float or a close on that page. An update that gives a page new panels shows them on a page you left as
+it came, and leaves one you arranged alone (**Reset** has them); there, a panel an update took out
+leaves its place with its name and **Remove it**, rather than moving its neighbours.
 
 A **workspace** is a page of your own: any panels, anywhere, kept under a name at its own address
 (`#/workspaces/<id>`), and going somewhere else never changes it. **Save as a workspace** in a page's
