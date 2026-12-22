@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { design, designAgain } from './design.mjs'
+import { pressOn } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -246,7 +247,7 @@ try {
   // Back in the centre from the panel's menu, still without a reload.
   const menu = async (item) => {
     await page.getByRole('button', { name: 'More actions for Probe' }).click()
-    await page.getByRole('menuitem', { name: item }).click()
+    await pressOn(page, page.getByRole('menuitem', { name: item }))
   }
   await menu('Dock in the centre')
   await page.waitForFunction(() => !document.querySelector('.dv-render-overlay-float iframe'), null, { timeout: 10_000 }).catch(() => fail('the panel did not dock again'))
@@ -1182,7 +1183,7 @@ try {
   if (shots) await page.screenshot({ path: join(shots, 'starter-float.png') })
   const starterWindow = context.waitForEvent('page', { timeout: 15_000 }).catch(() => null)
   await page.getByRole('button', { name: 'More actions for Starter runs' }).click()
-  await page.getByRole('menuitem', { name: 'Open in its own window' }).click()
+  await pressOn(page, page.getByRole('menuitem', { name: 'Open in its own window' }))
   const window3 = await starterWindow
   const outFrame = await (await window3?.waitForSelector('iframe[title="Starter runs, Starter"]', { timeout: 15_000 }).catch(() => null))?.contentFrame()
   const outReady = await outFrame?.waitForFunction(() => window.starterReady, null, { timeout: 30_000 }).then(() => true, () => false)
@@ -1343,7 +1344,7 @@ try {
   }
   const moveStarter = async (to) => {
     await page.getByRole('button', { name: 'More actions for Starter runs' }).first().click()
-    await page.getByRole('menuitem', { name: to }).click()
+    await pressOn(page, page.getByRole('menuitem', { name: to }))
     await page.waitForTimeout(300)
   }
   await starterAgain()
