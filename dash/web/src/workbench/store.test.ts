@@ -494,6 +494,17 @@ describe('workspaces', () => {
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That workspace is gone' }))
   })
 
+  it('takes no panel with none open: that page is kept nowhere the user would find it', async () => {
+    const m = mount({}, [], '#/workspaces')
+    m.store.addFromHeader('skills')
+    expect(m.store.hasPanel('skills')).toBe(false)
+    expect(m.store.canAddPanel()).toBe(false)
+    await m.store.newWorkspace('Desk', { blank: true })
+    m.store.addFromHeader('skills')
+    expect(m.store.hasPanel('skills')).toBe(true)
+    expect(m.store.canAddPanel()).toBe(true)
+  })
+
   it('imports one, leaving out a panel the app does not have, and opens it', async () => {
     const m = mount()
     m.store.go('#/library/skills')

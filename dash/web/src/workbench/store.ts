@@ -207,7 +207,7 @@ export class WorkbenchStore {
   private extensionNames = new Map<string, string>() // the extensions' workspaces seen, by id
   // One Undo history for arrangement changes, newest last, UNDO_DEPTH deep; the change under way.
   private steps: Step[] = []
-  private pending: (Omit<Step, 'label' | 'kind'> & { places: Map<string, Place> }) | null = null
+  private pending: (Omit<Step, 'label' | 'kind'> & { places: Map<string, Place>; told?: true }) | null = null
   private stepQueued = false
   private restoring = false
   private moving = false // the move from today's shell is under way (or done)
@@ -959,8 +959,8 @@ export class WorkbenchStore {
     })
   }
 
-  // commitStep keeps the change just made as a step, once the dock is done with it; a move says so with
-  // Undo in its notice (a close has its own notice).
+  // commitStep keeps the change just made as a step, once the dock is done with it; a move and Add panel
+  // (told) say so with Undo in a notice (a close has its own notice).
   private commitStep() {
     const p = this.pending
     this.pending = null
@@ -968,7 +968,7 @@ export class WorkbenchStore {
     const change = describeChange(p.places, this.places(), (id) => this.api?.getPanel(id)?.title ?? registry.get(id)?.title ?? id)
     if (!change) return
     const step = this.pushStep({ key: p.key, label: change.label, kind: change.kind, arrangement: p.arrangement, tabs: p.tabs, wasChanged: p.wasChanged })
-    if (change.kind === 'move') toast.add({ title: change.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
+    if (change.kind === 'move' || p.told) toast.add({ title: change.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
     this.changed()
   }
 
@@ -1191,11 +1191,14 @@ export class WorkbenchStore {
       actionProps: {
         children: 'Undo',
         onClick: () => {
-          void this.saved.put(own.id, own.name, own.arrangement as SerializedDockview, own.panels).then(() => {
+          const back = () => {
             if (left && typeof left === 'object') void this.prefs.set(working(key), left)
             if (places) void this.prefs.set(PLACES, { ...this.allPlaces(), [key]: places })
             if (changed && !this.isChanged(key)) void this.prefs.set(CHANGED, [...this.changedPages(), key])
             this.go(`#/workspaces/${id}`)
+          }
+          this.saved.put(own.id, own.name, own.arrangement as SerializedDockview, own.panels).then(back, (error: unknown) => {
+            toast.add({ title: `${own.name} did not come back`, description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
           })
         },
       },
@@ -1868,8 +1871,15 @@ export class WorkbenchStore {
     this.add(api, id, { referencePanel: active.id, direction: 'right' })
   }
 
-  // addable are the panels Add panel offers on this page: those it does not show, that fit it (a run's
-  // panels where a run is named, a project's where a project is).
+  // canAddPanel: the page holds panels of the user's. A locked one does not change, and Workspaces with
+  // none open is no page to keep one on.
+  canAddPanel(): boolean {
+    const r = this.resolved
+    return !!r && !this.locked() && !(r.page.id === 'workspaces' && !r.params.workspace)
+  }
+
+  // addable are the panels Add panel offers on this page: those it does not show, a run's only where a
+  // run is named (a project's follow the picked project on any page).
   addable(): { id: string; title: string; role: string }[] {
     const api = this.api
     const r = this.resolved
@@ -1882,11 +1892,12 @@ export class WorkbenchStore {
       .map((def) => ({ id: def.id, title: def.title, role: def.role }))
   }
 
-  // addFromHeader adds a panel to this page by its role: Add panel.
+  // addFromHeader adds a panel to this page by its role: Add panel. A notice says so, with Undo.
   addFromHeader(id: string) {
-    if (this.locked()) return
+    if (!this.canAddPanel()) return
     if (this.api?.getPanel(id)) return this.reveal(id)
     this.addHere(id)
+    if (this.pending) this.pending.told = true
   }
 
   // ---- the old helpers panels call: all go through addresses, which pick what they name. Picking first

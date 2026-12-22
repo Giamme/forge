@@ -63,6 +63,24 @@ describe('Undo (Z26)', () => {
     expect(m.store.canUndo()).toBe(false)
   })
 
+  it('says what Add panel did, with Undo beside it, and nothing of a panel the app opens', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.openPanel('chats')
+    await settled()
+    expect(m.store.undoLabel()).toBe('Added Chats')
+    expect(add).not.toHaveBeenCalled()
+    m.store.addFromHeader('worktrees')
+    await settled()
+    const notice = add.mock.lastCall![0] as { title: string; actionProps: { onClick: () => void } }
+    expect(notice.title).toBe('Added Worktrees')
+    notice.actionProps.onClick()
+    expect(m.store.hasPanel('worktrees')).toBe(false)
+    expect(m.store.hasPanel('chats')).toBe(true)
+  })
+
   it(`keeps ${UNDO_DEPTH} steps`, async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')

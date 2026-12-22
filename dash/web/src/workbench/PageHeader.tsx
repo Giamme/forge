@@ -231,7 +231,7 @@ function AddPanel({ store }: { store: WorkbenchStore }) {
   return (
     <DropdownMenu>
       <Tip label="Add a panel to this page">
-        <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={store.locked()} />}>
+        <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={!store.canAddPanel()} />}>
           <Icon name="plus" size={13} />
           Add panel
         </DropdownMenuTrigger>
