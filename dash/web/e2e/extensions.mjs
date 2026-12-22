@@ -1190,7 +1190,7 @@ try {
   } else step('with its switch on in the Extensions panel, the next finished run opened its pull request without asking, logged with its event')
   // Its Activity tells it once: what the trigger did, with the command it ran.
   await page.locator('[data-tab=extension-activity]').click()
-  const didRow = page.locator('[data-slot=extension-activity] li').filter({ hasText: 'pr create --head feat/search' })
+  const didRow = page.locator('[data-slot=extension-activity] li').filter({ hasText: 'pr create --head fix/empty-search' })
   await didRow.first().waitFor({ timeout: 10_000 }).catch(() => {})
   const activity = await didRow.allTextContents()
   if (activity.length !== 1 || !activity[0].includes('after run.ended')) fail(`Activity tells what the trigger did: ${JSON.stringify(activity)}`)
