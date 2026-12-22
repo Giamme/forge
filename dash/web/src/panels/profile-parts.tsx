@@ -136,7 +136,7 @@ function Spec({ spec, scan, about }: { spec: string; scan: ModelScan | null | un
     </>
   )
   const title = usable ? undefined : `${spec} does not run on this machine: none of its harnesses is on PATH`
-  const look = cn('min-h-6 truncate text-left font-mono text-[12px] leading-6', usable ? 'text-ink' : 'text-warn-ink')
+  const look = cn('min-h-7 truncate text-left font-mono text-[12px] leading-7', usable ? 'text-ink' : 'text-warn-ink')
   if (!about)
     return (
       <span className={look} title={title}>
