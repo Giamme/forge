@@ -96,7 +96,7 @@ export async function remove(studio, entries) {
 // tidyAll writes the drawings again without what is in them for nothing, as long as they look the same.
 export async function tidyAll(studio, entries) {
   const before = entries.reduce((sum, entry) => sum + entry.size, 0)
-  const { changed } = await studio.act((at) => studio.acts.change(at, pathsOf(entries), { title: `Tidy ${entries.length === 1 ? entries[0].name : `${entries.length} drawings`}`, by: YOU }, async (draft) => (await tidied(studio.aside, draft.drawing)).drawing))
+  const { changed } = await studio.act((at) => studio.acts.change(at, pathsOf(entries), { title: (changed) => `Tidy ${changed.length === 1 ? nameOf(changed[0]) : drawings(changed.length)}`, by: YOU }, async (draft) => (await tidied(studio.aside, draft.drawing)).drawing))
   const after = entries.reduce((sum, { path }) => sum + (studio.library.entry(path)?.size ?? 0), 0)
   if (!changed.length) studio.say('Tidy already')
   else if (entries.length > 1) studio.say(`${upper(drawings(changed.length))} tidied`, `${bytes(before)} are now ${bytes(after)}, and they look the same.`)

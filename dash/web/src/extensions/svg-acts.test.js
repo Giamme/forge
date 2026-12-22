@@ -42,6 +42,21 @@ describe('what is done to the project’s drawings', () => {
     expect(mended.match(/id="a"/g)).toHaveLength(1)
   })
 
+  it('mends several things in the order in which none undoes another, whatever order they are named in', async () => {
+    const icon = (size, body, wide = 2) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" fill="none" stroke="currentColor" stroke-width="${wide}">${body}</svg>`
+    const set = { many: 5, shared: { size: { value: '24 × 24', n: 4 }, lines: { value: '2', n: 4 } } }
+    const mended = (text, ids) => {
+      const draft = new Draft(new Drawing(text))
+      acts.mended(draft, ids, { name: 'one.svg', set })
+      return draft.drawing.text
+    }
+    // Its lines are the others’, and stay so when it takes their size; others become so once it has it.
+    expect(mended(icon(20, '<path d="M5 10h10"/>'), 'set-size')).toBe(icon(24, '<path d="M6 12h12"/>'))
+    expect(mended(icon(48, '<path d="M8 24h32"/>', 3), ['set-lines', 'set-size'])).toBe(icon(24, '<path d="M4 12h16"/>'))
+    // What hangs over the edge is moved before anything else asks for its size.
+    expect(mended(icon(24, '<path d="M4 23.5h16v-20h-16z"/>'), ['set-size', 'set-lines', 'cut'])).toBe(icon(24, '<path d="M4 22h16v-20h-16z"/>'))
+  })
+
   it('writes files anew where they are, beside new ones, each in its own folder, and all of it goes back at once', async () => {
     const was = page('<path d="M0 0h4"/>')
     const { at, text, has } = await desk({ 'icons/bell.svg': was })

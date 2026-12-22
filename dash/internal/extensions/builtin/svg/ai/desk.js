@@ -199,7 +199,7 @@ class Bench {
     const done = await work({ steps: this.steps, library: this.library }, this.by)
     await this.library.load()
     const paths = done.changed ?? done.paths ?? []
-    if (paths.length || !done.changed) this.tell(title, { marks: paths.slice(0, 200).map((path) => ({ path, refs: [] })), ...more })
+    if (paths.length || !done.changed) this.tell(typeof title === 'function' ? title(paths) : title, { marks: paths.slice(0, 200).map((path) => ({ path, refs: [] })), ...more })
     return done
   }
 

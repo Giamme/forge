@@ -46,6 +46,8 @@ const pathsOf = (entries) => entries.map((entry) => entry.path)
 // titleOf is what the drawing of a picture is called: as somebody said, or as the picture.
 const titleOf = (from, said) => (said ?? from.name.replace(/\.\w+$/, '')).split('/').at(-1).replace(/\.svg$/i, '')
 const what = (drawings) => listed(drawings.map(({ name }) => name), 1)
+// did is what a step is called that does the same to many drawings: it names those that it changed.
+const did = (word, drawings) => (paths) => `${word} ${what(drawings.filter(({ path }) => paths.includes(path)))}`
 // colorIn is the colour that a field of a tool says.
 function colorIn(name, said) {
   const key = colorKey(said)
@@ -319,7 +321,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
           const done = await tracing.trace(pixels, { ...NORMAL, ...told })
           const off = ['drawing', 'photo', 'pixels'].includes(done.kind) ? await unlike(done.text, pixelsOf(from, 'photo'), done.gone) : null
           const KINDS = { drawing: 'a drawing', photo: 'a photo', ink: 'ink of one colour', lines: 'lines', pixels: 'pixel art' }
-          const head = `Traced from ${from.path}, ${sizeWords(from)}, as ${KINDS[done.kind]}: ${count(done.shapes, 'shape')} in ${count(done.colors.length, 'colour')}${off === null ? '' : `. ${off < 0.0005 ? 'It looks the same' : `It differs from the picture in ${(off * 100).toFixed(1)} % of its area`}`}.`
+          const head = `Traced from ${from.path}, ${sizeWords(from)}, as ${KINDS[done.kind]}: ${count(done.shapes, 'shape')} in ${count(colorsOf(new Drawing(done.text)).length, 'colour')}${off === null ? '' : `. ${off < 0.0005 ? 'It looks the same' : `It differs from the picture in ${(off * 100).toFixed(1)} % of its area`}`}.`
           return await redrawn(bench, from, input, { text: done.text, head, more: { engine: 'tracer', settings: { ...NORMAL, ...told } }, type: how === 'photo' ? JPEG : undefined })
         } finally {
           forget(from)
@@ -402,7 +404,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const entries = bench.entries({ drawings, folder })
         for (const { from } of colors) if (from !== 'all' && !colorKey(from)) throw new Error(`${from} is no colour.`)
         const own = (color) => colors.find(({ from }) => from === 'all' || colorKey(from) === color.key)
-        const { changed } = await bench.act(`Colour ${what(entries)}`, (at, by) => acts.change(at, pathsOf(entries), { title: `Colour ${what(entries)}`, by }, (draft) => draft.do((step, drawing) => colorsOf(drawing).forEach((color) => own(color) && recolor(step, color, own(color).to)))))
+        const { changed } = await bench.act(did('Colour', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Colour', entries), by }, (draft) => draft.do((step, drawing) => colorsOf(drawing).forEach((color) => own(color) && recolor(step, color, own(color).to)))))
         if (!changed.length) {
           const there = [...new Set((await Promise.all(entries.slice(0, 40).map((entry) => bench.library.drawing(entry)))).flatMap((drawing) => colorsOf(drawing).map((color) => color.value)))]
           return `Nothing changed: no such colour is in ${entries.length === 1 ? 'it' : 'them'}. ${there.length ? `There ${there.length === 1 ? 'is' : 'are'} ${listed(there, 20)}.` : ''}`
@@ -415,8 +417,8 @@ export function toolsOf(desk, { picture, tracing, room }) {
       return desk.on(call, async (bench) => {
         const entries = bench.entries({ drawings, folder })
         if (how !== 'crop' && width === undefined && height === undefined) throw new Error('Say the width, the height, or both.')
-        const { changed } = await bench.act(`Size ${what(entries)}`, (at, by) =>
-          acts.change(at, pathsOf(entries), { title: `Size ${what(entries)}`, by }, (draft) => {
+        const { changed } = await bench.act(did('Size', entries), (at, by) =>
+          acts.change(at, pathsOf(entries), { title: did('Size', entries), by }, (draft) => {
             const { drawing } = draft
             const view = viewOf(drawing)
             if (how === 'crop') {
@@ -440,7 +442,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const shared = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined).map(([name, value]) => [name, { value, n: 1 }]))
         const set = like === undefined && Object.keys(shared).length ? null : await likeOf(bench, like ?? entries[0].folder)
         const wanted = { many: 1, shared: { ...set?.shared, ...shared } }
-        const { changed } = await bench.act(`Match ${what(entries)}`, (at, by) => acts.change(at, pathsOf(entries), { title: `Match ${what(entries)}`, by }, (draft) => void (apart(traits(draft.drawing), wanted).length && joined(draft, wanted))))
+        const { changed } = await bench.act(did('Match', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Match', entries), by }, (draft) => void (apart(traits(draft.drawing), wanted).length && joined(draft, wanted))))
         const say = `To be like: ${familySaid(wanted)}.`
         return changed.length ? tellMany(bench, changed, `${count(changed.length, 'drawing')} matched. ${say}${missing(pathsOf(entries), changed)}`, { look }) : `Nothing changed: ${entries.length === 1 ? 'it is' : 'they are'} so already. ${say}`
       })
@@ -453,10 +455,8 @@ export function toolsOf(desk, { picture, tracing, room }) {
         for (const entry of entries) before.push({ path: entry.path, problems: await problemsOf(bench, entry) })
         const wrong = before.filter((each) => each.problems.length)
         if (!wrong.length) return 'Nothing to mend: the check finds nothing.'
-        const { changed } = await bench.act(`Mend ${what(entries)}`, (at, by) =>
-          acts.change(at, pathsOf(entries), { title: `Mend ${what(entries)}`, by }, (draft, path) => {
-            for (const id of ids?.length ? ids : [null]) acts.mended(draft, id, { name: nameOf(path), set: bench.library.set(folderOf(path)) })
-          }),
+        const { changed } = await bench.act(did('Mend', entries), (at, by) =>
+          acts.change(at, pathsOf(entries), { title: did('Mend', entries), by }, (draft, path) => acts.mended(draft, ids?.length ? ids : null, { name: nameOf(path), set: bench.library.set(folderOf(path)) })),
         )
         if (!changed.length) return cut([ids?.length ? `Nothing changed: the check finds none of ${listed(ids)} there that has a fix. It says:` : 'Nothing was mended: what the check finds has no fix, or could only be better and is mended by its id. It says:', ...checkSay(wrong)].join('\n'), 'Say fewer drawings.')
         return tellMany(bench, changed, `${count(changed.length, 'drawing')} mended.`, { look })
@@ -467,7 +467,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
       return desk.on(call, async (bench) => {
         const entries = bench.entries({ drawings, folder })
         const before = new Map(entries.map((entry) => [entry.path, entry.size]))
-        const { changed } = await bench.act(`Tidy ${what(entries)}`, (at, by) => acts.change(at, pathsOf(entries), { title: `Tidy ${what(entries)}`, by }, async (draft) => (await tidied(bench.library.aside, draft.drawing)).drawing))
+        const { changed } = await bench.act(did('Tidy', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Tidy', entries), by }, async (draft) => (await tidied(bench.library.aside, draft.drawing)).drawing))
         if (!changed.length) return 'Tidy already.'
         const sum = (of) => changed.reduce((all, path) => all + of(path), 0)
         return `${count(changed.length, 'drawing')} tidied, and ${changed.length === 1 ? 'it looks' : 'they look'} the same: ${bytes(sum((path) => before.get(path)))} are now ${bytes(sum((path) => bench.library.entry(path)?.size ?? 0))}.`

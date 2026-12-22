@@ -140,10 +140,14 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   else step(`Architecture reads a project of ${drawn.files} files through git and draws it; what its README says shows, and nothing of it runs`)
   await picture('architecture-map')
 
-  // rest waits until the map stands still; spot is where a part is in the window, on its name. The interface's size is
-  // 100 % here.
-  const rest = () => frame.waitForFunction(() => !window.map.flying && !window.map.morph && !window.studio.work, null, { timeout: 10_000, polling: 30 })
+  // rest waits until the map stands still: one that gets the room of a pane that closed flies there from the next frame
+  // on. spot is where a part is in the window once it does, on its name. The interface's size is 100 % here.
+  const rest = async () => {
+    await frame.evaluate(() => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))))
+    await frame.waitForFunction(() => !window.map.flying && !window.map.morph && !window.studio.work, null, { timeout: 10_000, polling: 30 })
+  }
   const spot = async (part) => {
+    await rest()
     const { x, y } = await element.boundingBox()
     const [left, top] = await frame.evaluate((one) => {
       const map = document.getElementById('map').getBoundingClientRect()

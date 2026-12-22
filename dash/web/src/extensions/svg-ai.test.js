@@ -193,7 +193,7 @@ describe('an AI looks after many', () => {
   const ODD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.5"><path d="M4 12h16"/></svg>'
 
   it('checks them, mends them, and makes them one set', async () => {
-    const { call, text } = studio({ ...SET, 'src/icons/odd.svg': ODD, 'src/icons/loose.svg': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4"/></svg>' })
+    const { call, text, done } = studio({ ...SET, 'src/icons/odd.svg': ODD, 'src/icons/loose.svg': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4"/></svg>' })
     expect(await call('check', { drawings: ['check', 'x'] })).toBe('All 2 are fine: it finds nothing.')
     expect(await call('mend', { drawings: ['check'] })).toBe('Nothing to mend: the check finds nothing.')
     const told = await call('check', { folder: 'src/icons' })
@@ -201,6 +201,8 @@ describe('an AI looks after many', () => {
     expect(told).toMatch(/- broken: .*\n {2}src\/icons\/loose\.svg/)
     expect(await call('mend', { folder: 'src/icons' })).toContain('1 drawing mended.')
     expect(text('src/icons/loose.svg')).toContain('xmlns="http://www.w3.org/2000/svg"')
+    // The step is about what it changed, not about all that it looked at.
+    expect(done().at(-1)).toMatchObject({ title: 'Mend loose', marks: [{ path: 'src/icons/loose.svg' }] })
     expect(text('src/icons/odd.svg')).toBe(ODD)
     expect(await call('mend', { drawings: ['odd'], what: ['names'] })).toMatch(/^Nothing changed: the check finds none of names there that has a fix\. It says:\n- could be better/)
     expect(await call('match', { folder: 'src/icons' })).toMatch(/^1 drawing matched\. To be like: 24 × 24, lines 2, round ends, round corners, text colour\. /)

@@ -28,7 +28,7 @@ const of = (body, how) => new Source(new Drawing(page(body, how)))
 const LINES = { more: ' fill="none" stroke="currentColor" stroke-width="2"' }
 const BELL = '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/>'
 const GLYPH = '<path d="M8 6h8v12H8z" fill="#fff"/>'
-const LETTERS = [34, 44, 54, 64].map((x) => `<path d="M${x} 6h6v12h-6z"/>`).join('')
+const LETTERS = [[34, 6], [44, 7], [55, 4], [63, 7]].map(([x, wide]) => `<path d="M${x} 6h${wide}v12h-${wide}z"/>`).join('')
 const drawn = (source, name, said) => source.look(name, source.plan(said)).drawing.text
 const share = (source, name, said) => Math.round(source.look(name, source.plan(said)).share * 1000) / 1000
 
@@ -78,6 +78,21 @@ describe('what of a drawing its icon is made of', () => {
     expect(new Source(logo, 'all').box.width).toBe(68)
     expect(new Source(logo, 'name').whole.text).toBe(page(LETTERS, { view: '0 0 72 24' }))
     expect(partsOf(new Drawing(page(LETTERS, { view: '0 0 72 24' })))).toBeNull()
+    // A name in two lines is one, and so is one with a dot over a letter, and with a gap as wide as the one to the mark.
+    const letters = (list) => list.map(([x, y, wide, high]) => `<path d="M${x} ${y}h${wide}v${high}h-${wide}z"/>`).join('')
+    const beside = (list) => partsOf(new Drawing(page(`<path d="M2 2h20v20H2z" fill="#c33"/>${letters(list)}`, { view: '0 0 96 24' })))
+    const names = {
+      'two lines': [[32, 3, 6, 8], [40, 3, 4, 8], [46, 3, 7, 8], [55, 3, 5, 8], [62, 3, 6, 8], [32, 13, 7, 8], [41, 13, 5, 8], [48, 13, 6, 8]],
+      'a dot': [[32, 8, 6, 12], [40, 8, 2, 12], [40, 4, 2, 2], [44, 8, 7, 12], [53, 8, 5, 12]],
+      'two words': [[32, 6, 7, 12], [41, 6, 7, 12], [50, 6, 6, 12], [66, 6, 7, 12], [75, 6, 6, 12], [83, 6, 8, 12]],
+    }
+    for (const [name, list] of Object.entries(names)) expect(beside(list)?.words, name).toHaveLength(list.length)
+    // A cup with its handle under a leaf, and three drops under a cloud, are no names.
+    const cup = '<path d="M10 1c4 0 4 6 0 7c-2-2-2-5 0-7z" fill="#84cc16"/><path d="M3 11h11v7a4 4 0 01-4 4H7a4 4 0 01-4-4z" fill="#0f766e"/><path d="M15 12h3a3 3 0 010 6h-3v-2h3a1 1 0 000-2h-3z" fill="#0f766e"/>'
+    const cloud = '<path d="M7 12a5 5 0 011-9 6 6 0 0111 3 3 3 0 01-1 6z" fill="#64748b"/>'
+    const drops = [5, 11, 17].map((x) => `<path d="M${x} 15h2v5h-2z" fill="#3b82f6"/>`).join('')
+    expect(partsOf(new Drawing(page(cup)))).toBeNull()
+    expect(partsOf(new Drawing(page(cloud + drops)))).toBeNull()
     // A sun over hills is one picture, though there is sky between them.
     expect(of('<rect width="24" height="24" fill="#dbeafe"/><circle cx="18" cy="6" r="3" fill="#fbbf24"/><circle cx="8" cy="26" r="12" fill="#166534"/><circle cx="20" cy="27" r="10" fill="#15803d"/>').parts).toBeUndefined()
   })

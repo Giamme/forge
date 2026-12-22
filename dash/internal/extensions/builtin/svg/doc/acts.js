@@ -1,6 +1,6 @@
 // acts.js: what a person or an AI does to the project's drawings as files: each act is one step, over as many files as it
 // takes, and is taken back as one.
-import { check } from './check.js'
+import { check, inTurn } from './check.js'
 import { colorKey, colorsOf, recolor } from './colors.js'
 import { Draft, Drawing } from './drawing.js'
 import { apart, traits } from './family.js'
@@ -10,10 +10,10 @@ const many = (paths, word = 'drawing') => (paths.length === 1 ? nameOf(paths[0])
 const invalid = (message) => Object.assign(new Error(message), { kind: 'invalid' })
 
 // change makes the same change to many drawings: fn gets a draft of each, and its path. Files that do not read stay as
-// they are. It answers {step, changed: [paths]}.
+// they are. title is words, or answers them for the paths that were changed. It answers {step, changed: [paths]}.
 export async function change({ steps }, paths, { title, by }, fn) {
   const changed = []
-  const step = await steps.run({ title, by }, async (work) => {
+  const step = await steps.run({ title: typeof title === 'function' ? () => title(changed) : title, by }, async (work) => {
     for (const path of paths) {
       const text = await work.read(path)
       const drawing = text === null ? null : new Drawing(text)
@@ -31,27 +31,28 @@ export async function change({ steps }, paths, { title, by }, fn) {
 
 // recolorAll puts one colour in another's place in many drawings. color is a key of colorsOf.
 export const recolorAll = (at, paths, color, to, by) =>
-  change(at, paths, { title: `Colour ${many(paths)}`, by }, (draft) =>
+  change(at, paths, { title: (changed) => `Colour ${many(changed)}`, by }, (draft) =>
     draft.do((change, drawing) => {
       const own = colorsOf(drawing).find((one) => one.key === color)
       if (own && colorKey(to) !== color) recolor(change, own, to)
     }),
   )
 
-// mended does on a draft what a check offers to do about a problem: its id, or every one that has a fix. set is the
-// family it should be like.
-export function mended(draft, id, { name = '', set = null } = {}) {
-  const find = () => [...check(draft.drawing, { name }), ...(set ? apart(traits(draft.drawing), set) : [])]
+// mended does on a draft what a check offers to do about some problems, by their ids, or about every one that is wrong.
+// set is the family it should be like.
+export function mended(draft, ids, { name = '', set = null } = {}) {
+  const wanted = ({ id, lamp }) => (ids ? [ids].flat().includes(id) : lamp !== 'info')
+  const find = () => inTurn([...check(draft.drawing, { name }), ...(set ? apart(traits(draft.drawing), set) : [])])
   // One fix can change what the next finds: each is looked for again.
   const done = new Set()
-  for (let next; (next = find().find((one) => one.fix && !done.has(one.id) && (id ? one.id === id : one.lamp !== 'info'))); ) {
+  for (let next; (next = find().find((one) => one.fix && !done.has(one.id) && wanted(one))); ) {
     done.add(next.id)
     next.fix.run(draft)
   }
 }
 
 export const mend = (at, paths, id, by, { set = null } = {}) =>
-  change(at, paths, { title: id ? 'Mend a problem' : `Mend ${many(paths)}`, by }, (draft, path) => mended(draft, id, { name: nameOf(path), set }))
+  change(at, paths, { title: id ? 'Mend a problem' : (changed) => `Mend ${many(changed)}`, by }, (draft, path) => mended(draft, id, { name: nameOf(path), set }))
 
 // create makes files of texts: [{name, text, folder, over}], in a folder unless one has its own, each with a name nobody
 // has, written as the others there are. over is the path of a file that one takes the place of. It answers their paths.

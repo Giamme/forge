@@ -6,13 +6,13 @@ permissions:
   contents: read
 jobs:
   probe:
-    name: Windows probe ${{ matrix.n }}
-    runs-on: windows-latest
+    name: macOS probe ${{ matrix.n }}
+    runs-on: macos-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1, 2, 3]
     defaults:
       run:
         shell: bash
@@ -38,25 +38,12 @@ jobs:
         run: npm run build
       - name: Build the binary
         working-directory: dash
-        run: go build -trimpath -o bin/forge-dash.exe .
-      - name: forge's commands alone, one after another, then together
-        run: |
-          one() { local s=$(date +%s%N); ./forge "$@" > "$RUNNER_TEMP/out.$BASHPID" 2> "$RUNNER_TEMP/err.$BASHPID"; local code=$?; local e=$(date +%s%N); echo "$*: exit $code, $(( (e-s)/1000000 )) ms, $(wc -c < "$RUNNER_TEMP/out.$BASHPID") bytes; $(tail -c 300 "$RUNNER_TEMP/err.$BASHPID")"; }
-          if [ "${{ matrix.n }}" = 1 ]; then
-            for i in 1 2; do for c in "setup show --json" "models --json" "config profile list --json" "config profile show balanced --json"; do one $c; done; done
-            echo "together, eight times setup show"
-            for i in 1 2 3 4 5 6 7 8; do one setup show --json & done; wait
-          fi
-      - name: The pass, with times
+        run: go build -trimpath -o bin/forge-dash .
+      - name: SVG Studio's part, again and again, telling what it did
+        if: matrix.n < 3
         working-directory: dash/web
-        env:
-          FORGE_DASH_E2E_THEMES: dark
-        run: |
-          (typeperf -si 3 '\Processor(_Total)\% Processor Time' > "$RUNNER_TEMP/cpu.txt" 2>&1 &)
-          node e2e/zz-timed.mjs || true
-          cut -d, -f1,2 "$RUNNER_TEMP/cpu.txt" | tr -d '"' | awk -F, 'NR>2{printf "%s=%d ", substr($1,12,8), $2} END{print ""}'
-      - name: Again, warm
+        run: for i in 1 2 3; do AGAIN=1 node e2e/zz-svg.mjs 2>&1 | cut -c1-3000 || true; done
+      - name: The whole pass of the extensions, twice
+        if: matrix.n == 3
         working-directory: dash/web
-        env:
-          FORGE_DASH_E2E_THEMES: dark
-        run: node e2e/zz-timed.mjs || true
+        run: for i in 1 2; do node e2e/extensions.mjs 2>&1 | cut -c1-3000 || true; done
