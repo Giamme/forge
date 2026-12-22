@@ -280,7 +280,7 @@ const IN_GALLERY = {
 }
 const IN_MAKING = {
   'Ctrl Backspace': () => studio.go('gallery'),
-  D: () => studio.turn(),
+  D: () => (making.now.compared ?? studio).turn(),
   'Shift C': () => studio.check(),
 }
 // What a control that has the focus does by itself.

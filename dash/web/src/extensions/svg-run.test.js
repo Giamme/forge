@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { changesOf, textsOf } from '../../../internal/extensions/builtin/svg/doc/run.js'
 import { render } from '../../../internal/extensions/kit/html.js'
 import { Changed } from '../../../internal/extensions/builtin/svg/view/changed.js'
+import { marksOf } from '../../../internal/extensions/builtin/svg/view/marks.js'
 import { fakeBridge } from './fake-bridge.js'
 import { gitProject } from './git-project.js'
 import { studioOn } from './svg-studio.js'
@@ -204,6 +205,20 @@ describe('the page that shows them', () => {
     const [fresh, mended] = [...logo.querySelectorAll('.problems')].map((list) => list.textContent.trim())
     expect(fresh).toContain('On a light ground it can hardly be seen')
     expect(mended).toContain('On a dark ground it can hardly be seen')
+  })
+
+  it('shows one on the ground it can be seen on, and what is other on it there too', async () => {
+    await start(BEFORE)
+    await page.begin({ run: 'k1', file: 'assets/Logo.SVG' })
+    expect(studio.ground).toBe('light')
+    page.middle()
+    expect(page.compared.ground).toBe('dark')
+    page.compared.mode = 'marks'
+    page.middle()
+    expect(marksOf.mock.lastCall[2]).toBe('dark')
+    page.path = 'src/icons/bell.svg'
+    page.middle()
+    expect(page.compared.ground).toBe('light')
   })
 
   it('keeps a copy among the results, to work on before the run is merged', async () => {

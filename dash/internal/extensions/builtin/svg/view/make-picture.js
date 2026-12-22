@@ -2,6 +2,7 @@
 // person's AI. The picture and the drawing lie over each other, and what is made of it goes to one of the project's folders.
 import { html, live, nothing, repeat, typing } from '../~kit/html.js'
 import { colorsOf, recolor } from '../doc/colors.js'
+import { lostOn } from '../doc/check.js'
 import { Draft, Drawing } from '../doc/drawing.js'
 import { isShape, viewOf } from '../doc/measure.js'
 import { ByAi } from './by-ai.js'
@@ -46,6 +47,7 @@ export class FromPicture {
     this.name = ''
     this.seen = null // what was made of it, with the colours a person gave it, over the picture
     this.text = null // the same as it goes into the project
+    Object.assign(this.compared, { lost: null, stays: false })
     for (const drawer of Object.values(this.drawers)) drawer.clear()
   }
 
@@ -83,6 +85,7 @@ export class FromPicture {
         if (color) draft.do((change) => recolor(change, color, to))
       }
       this.seen = draft.drawing.text
+      this.compared.lost = lostOn(draft.drawing)
       where.apart = result.kind === 'photo'
       this.text = where.fit(this.seen)
     }

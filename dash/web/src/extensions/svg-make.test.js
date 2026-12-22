@@ -136,6 +136,31 @@ describe('a drawing from a picture', () => {
     expect(way.text).not.toMatch(/#dc2828/)
   })
 
+  it('lies on the ground it can be seen on, until one turns it', () => {
+    const { compared } = way
+    const grounds = () => [compared.ground, studio.ground]
+    studio.ground = 'dark'
+    expect(grounds()).toEqual(['dark', 'dark'])
+    // Ink that is as dark as the ground of all drawings.
+    for (const color of ['#dc2828', '#1e5adc']) tracer.swaps.set(color, '#14141e')
+    way.finish()
+    expect(grounds()).toEqual(['light', 'dark'])
+    compared.turn()
+    expect(grounds()).toEqual(['dark', 'dark'])
+    // It stays there while one tries what else the tracer can make of it.
+    way.finish()
+    expect(grounds()).toEqual(['dark', 'dark'])
+    compared.turn()
+    expect(grounds()).toEqual(['light', 'dark'])
+    // Where it is seen, the ground is that of all drawings, and each turn is one that shows.
+    studio.ground = 'light'
+    expect(grounds()).toEqual(['light', 'light'])
+    compared.turn()
+    expect(grounds()).toEqual(['dark', 'dark'])
+    compared.turn()
+    expect(grounds()).toEqual(['light', 'dark'])
+  })
+
   it('goes into the project as a file, or waits among the results with what made it', async () => {
     way.where.to = 'art'
     await way.put(false)
