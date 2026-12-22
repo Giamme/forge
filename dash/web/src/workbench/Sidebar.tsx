@@ -33,7 +33,7 @@ import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
 import { isExtensionPanel, useApps, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
 import { NewTerminalKey } from './tile-chrome'
-import { NewWorkspaceKey } from './WorkspaceHeader'
+import { NewWorkspaceKey } from './NewWorkspace'
 import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, type Tile } from './tiles'
 import type { WorkbenchStore } from './store'
 
@@ -756,13 +756,15 @@ function WorkspacesList({ store, filter }: { store: WorkbenchStore; filter: stri
   const all = store.workspaces().filter((w) => matches(filter, w.name, w.extension))
   const mine = all.filter((w) => w.user)
   const theirs = all.filter((w) => !w.user)
+  const pinned = new Set(store.barViews().map((view) => view.address.replace(/\?.*$/, '')))
   return (
     <>
+      <SideRow href="#/workspaces" label="All workspaces" icon="list" current={r?.page.id === 'workspaces' && !current} meta={String(store.workspaces().length)} />
       <SideGroup id="workspaces.mine" title="Yours" count={mine.length}>
         {mine.map((w) => (
-          <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" current={w.id === current} />
+          <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" meta={pinned.has(`#/workspaces/${w.id}`) ? 'on the bar' : undefined} current={w.id === current} />
         ))}
-        {!mine.length && <Say>A workspace is a page of your own: any panels, anywhere, kept under a name. Going somewhere else never changes it. Make one with New workspace above, or with Save as a workspace in any page's menu.</Say>}
+        {!mine.length && <Say>{filter ? 'None of yours is named so.' : "None yet. New workspace above makes one, and Save as a workspace in any page's menu keeps that page as one."}</Say>}
       </SideGroup>
       {theirs.length > 0 && (
         <SideGroup id="workspaces.extensions" title="From extensions" count={theirs.length}>

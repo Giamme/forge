@@ -78,7 +78,7 @@ describe('a workspace of an extension, opened with the app', () => {
     registry.setLayouts([], false)
     expect(hash()).toBe('#/workspaces/x-github-1')
     registry.setLayouts([])
-    expect(hash()).toBe('#/workspaces/u-aaaaaaaaaa')
+    expect(hash()).toBe('#/workspaces')
     expect(said).toHaveBeenCalledTimes(1)
     expect(said.mock.calls[0][0]).toMatchObject({ title: 'That workspace is gone' })
     expect(m.saved.has(working('workspace:x-github-1'))).toBe(false)
@@ -111,7 +111,7 @@ describe('a workspace of an extension, opened with the app', () => {
 })
 
 describe('an extension that goes while its workspace shows', () => {
-  it('takes the page to the nearest one, says so, and keeps the arrangement for when it is back', async () => {
+  it('takes the page to all workspaces, says so, and keeps the arrangement for when it is back', async () => {
     registry.setLayouts([triage])
     const { m, said } = mount()
     m.api.getPanel('diff')!.api.close()
@@ -119,7 +119,7 @@ describe('an extension that goes while its workspace shows', () => {
     said.mockClear()
     registry.setLayouts([])
     await settled()
-    expect(hash()).toBe('#/workspaces/u-aaaaaaaaaa')
+    expect(hash()).toBe('#/workspaces')
     expect(said.mock.calls.map(([{ title }]) => title)).toEqual(['Triage is gone with its extension'])
     registry.setLayouts([triage])
     m.store.go('#/workspaces/x-github-1')
@@ -129,7 +129,7 @@ describe('an extension that goes while its workspace shows', () => {
     registry.setLayouts([])
     said.mockClear()
     m.store.goArea('workspaces')
-    expect(hash()).toBe('#/workspaces/u-aaaaaaaaaa')
+    expect(hash()).toBe('#/workspaces')
     expect(said).not.toHaveBeenCalled()
   })
 

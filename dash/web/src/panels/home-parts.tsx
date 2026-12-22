@@ -29,7 +29,7 @@ export function More({ href, children }: { href: string; children: ReactNode }) 
 
 // AddressLink is a link to an address of the app: a plain click goes there, a modified one is the
 // browser's (a new tab).
-export function AddressLink({ href, onOpen, className, children, ...props }: { href: string; onOpen?: () => void; className?: string; children: ReactNode; title?: string }) {
+export function AddressLink({ href, onOpen, className, children, ...props }: { href: string; onOpen?: () => void; className?: string; children: ReactNode; title?: string; 'data-opens'?: boolean }) {
   const store = useCommands()
   const click = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

@@ -25,6 +25,8 @@ export interface RunRowProps {
   onClick?: (key: string) => void // a click; onPick when left out
 }
 
+const STRIP_ROOM = 104 // px: eight tasks at their full width; more get narrower, so the row stays one line
+
 // RunRow is one run in a list: its lamp and title, then its strip, repository, tag and age, with what the
 // extensions say of it. Their keys stand beside the option, which holds no control.
 export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onOpen, onClick }: RunRowProps) {
@@ -59,7 +61,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
           )}
         </span>
         <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
-          <Strip tasks={stripOf(run)} wrap />
+          <Strip tasks={stripOf(run)} room={STRIP_ROOM} />
           <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
           <PieceMarks placed={placed} plain />
           {tag && <span className={cn('label-small whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}

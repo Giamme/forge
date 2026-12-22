@@ -25,6 +25,7 @@ import { available, shortcut } from './keys'
 import { registry } from './registry'
 import { TileKeys, TileLamp, TileMenuItem, TilesEmpty } from './tile-chrome'
 import { isTile } from './tiles'
+import { WorkspacesHome } from './WorkspacesHome'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
   const face = usePanelFace(api.id)
@@ -177,7 +178,7 @@ export function Watermark({ group }: IWatermarkPanelProps) {
   const store = useWorkbench()
   const dock = group?.api.location.type === 'edge'
   if (!dock && store.resolved?.page.tiles) return <TilesEmpty />
-  // Workspaces (Z29): the area with none picked, and a workspace with nothing in it yet.
+  // Workspaces (Z29): the page of all of them, and one with nothing in it yet.
   if (!dock && store.resolved?.page.id === 'workspaces') {
     if (store.workspaceComing()) {
       return (
@@ -188,16 +189,12 @@ export function Watermark({ group }: IWatermarkPanelProps) {
         </Empty>
       )
     }
-    const picked = !!store.resolved.params.workspace
+    if (!store.resolved.params.workspace) return <WorkspacesHome />
     return (
       <Empty className="h-full" data-area="workspaces">
         <EmptyIcon name="layout" />
-        <EmptyTitle>{picked ? 'This workspace is empty' : 'No workspace open'}</EmptyTitle>
-        <EmptyDescription>
-          {picked
-            ? 'Add panel in the page header puts any panel here. What you arrange is kept under its name.'
-            : "A workspace is a page of your own: any panels, anywhere, kept under a name. Pick one in the sidebar, make one with its New workspace key, or keep any page as one with Save as a workspace in the page's menu."}
-        </EmptyDescription>
+        <EmptyTitle>This workspace is empty</EmptyTitle>
+        <EmptyDescription>Add panel in the page header puts any panel here. What you arrange is kept under its name.</EmptyDescription>
       </Empty>
     )
   }

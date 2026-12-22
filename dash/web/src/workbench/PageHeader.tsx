@@ -55,7 +55,7 @@ import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
 import { NewRunSteps } from './NewRunSteps'
 import { PieceKeys } from './Pieces'
 import { TerminalViewTabs } from './TerminalViews'
-import { WorkspaceRow } from './WorkspaceHeader'
+import { NameDialog, WorkspaceItems, WorkspaceShows, type Naming } from './WorkspaceHeader'
 import { ProjectStrip } from './ProjectStrip'
 import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
@@ -74,6 +74,8 @@ export function PageHeader() {
   const r = store.resolved
   const name = useItemName(store)
   const [saving, setSaving] = useState(false)
+  const [naming, setNaming] = useState<Naming>(null)
+  const workspace = store.workspaceShown()
   const changed = store.isChanged()
   const locked = store.locked()
   const here = format(store.address())
@@ -132,6 +134,7 @@ export function PageHeader() {
           })}
           {front && <PanelMarks panel={front} />}
         </nav>
+        {workspace && <WorkspaceShows store={store} />}
         {app && <AtWork extension={app.key} />}
         {front && <HeaderKeys panel={front} />}
         {changed && (
@@ -168,6 +171,15 @@ export function PageHeader() {
           </Tip>
           <DropdownMenuContent align="end" className="w-72">
             {app && <AppItems store={store} app={app} />}
+            {workspace && (
+              <>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{name}</DropdownMenuLabel>
+                  <WorkspaceItems store={store} id={workspace} page onName={setNaming} />
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuGroup>
               <DropdownMenuLabel>This page</DropdownMenuLabel>
               <DropdownMenuItem disabled={!store.canUndo()} onClick={() => store.undo()}>
@@ -181,10 +193,12 @@ export function PageHeader() {
               <DropdownMenuCheckboxItem checked={locked} onCheckedChange={(on) => store.setLocked(on)}>
                 Lock this page
               </DropdownMenuCheckboxItem>
-              <DropdownMenuItem disabled={store.saved.readOnly} onClick={() => setSaving(true)}>
-                <Icon name="save" size={14} />
-                Save as a workspace…
-              </DropdownMenuItem>
+              {r?.page.id !== 'workspaces' && (
+                <DropdownMenuItem disabled={store.saved.readOnly} onClick={() => setSaving(true)}>
+                  <Icon name="save" size={14} />
+                  Save as a workspace…
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem disabled={!store.canAddBarView()} onClick={() => store.setBarDialog({ mode: 'add', fromPage: true })}>
                 <Icon name="pin" size={14} />
                 Pin to the bar…
@@ -216,23 +230,23 @@ export function PageHeader() {
         <NewRunSteps store={store} added={<AddedTabs store={store} />} />
       ) : r?.page.tiles ? (
         <TerminalViewTabs store={store} />
-      ) : r?.page.id === 'workspaces' ? (
-        <WorkspaceRow store={store} />
-      ) : (
+      ) : r?.page.id === 'workspaces' ? null : (
         <PageTabs store={store} />
       )}
       {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
       {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}
       <SaveDialog open={saving} store={store} onClose={() => setSaving(false)} />
+      <NameDialog store={store} naming={naming} onDone={() => setNaming(null)} />
     </div>
   )
 }
 
 // Regions are the keys that show and hide the page's regions. An app's page has those it uses: the ones its
-// manifest fills, and any the user put a panel in.
+// manifest fills, and any the user put a panel in. The page of all workspaces has none: it holds no panels.
 function Regions({ store, app }: { store: WorkbenchStore; app?: ExtensionApp }) {
-  const detail = !app || app.detail.length > 0 || store.regionUsed('detail')
-  const drawer = !app || app.drawer.length > 0 || store.regionUsed('drawer')
+  const holds = store.holdsPanels()
+  const detail = holds && (!app || app.detail.length > 0 || store.regionUsed('detail'))
+  const drawer = holds && (!app || app.drawer.length > 0 || store.regionUsed('drawer'))
   if (!store.hasSidebar() && !detail && !drawer) return null
   return (
     <div role="group" aria-label="Regions of this page" className="inline-flex flex-none gap-0.5 rounded-key border border-rule-2 bg-module-2 p-0.5">

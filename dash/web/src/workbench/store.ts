@@ -51,7 +51,7 @@ import {
   type Region,
   type Resolved,
 } from './pages'
-import { build as buildTemplate, ensureDock, LAYOUT_BY_ID } from './layouts'
+import { build as buildTemplate, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
 import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, registry, type ExtensionApp } from './registry'
 import {
@@ -70,7 +70,7 @@ import { FLOATING, homesOf, withPopoutsHome } from './popouts'
 import { Selection } from './selection'
 import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
-import { BLANK, templateMark, templateOf } from './templates'
+import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, keepFocus, takesFocus } from './panel-focus'
 import {
@@ -706,10 +706,6 @@ export class WorkbenchStore {
       const project = this.projectToShow()
       if (project) return pageAddress(r.page, { project }, r.tab?.id ?? null)
     }
-    if (r.page.id === 'workspaces' && !r.params.workspace) {
-      const first = this.workspaces()[0]
-      if (first) return pageAddress(r.page, { workspace: first.id }, null, this.workspacePicks()[first.id] ?? {})
-    }
     // A workspace shows its own run and project: the ones it showed last, when the address names none.
     if (r.page.id === 'workspaces' && r.params.workspace && !a.query.run && !a.query.project) {
       const picks = this.workspacePicks()[r.params.workspace]
@@ -914,7 +910,7 @@ export class WorkbenchStore {
       return
     }
     const api = this.api
-    if (!api) return
+    if (!api || !this.holdsPanels()) return
     const side = REGION_SIDE[region]
     if (!api.getEdgeGroup(side)) {
       ensureRegion(api, region)
@@ -1000,7 +996,8 @@ export class WorkbenchStore {
       if (template && own) {
         // A workspace made from a template: laid out now, and kept so.
         clearAll(api)
-        if (template !== BLANK) buildTemplate(api, LAYOUT_BY_ID[template])
+        const layout = TEMPLATE_BY_ID[template]
+        if (layout) buildTemplate(api, layout)
         topHeaders(api)
         this.tabsGroup = null
         this.fill = own.id
@@ -1375,28 +1372,52 @@ export class WorkbenchStore {
     this.changed()
   }
 
-  // newWorkspace makes a workspace of the user's and goes to it: blank, laid out from a template (one of
-  // today's layouts), or a copy of a workspace, the user's or an extension's, as it is now.
-  async newWorkspace(name: string, from: { template: string } | { copy: string } | { blank: true }): Promise<string> {
+  // newWorkspace makes a workspace of the user's and goes to it: blank, laid out from a template (templates.ts;
+  // run: the one it shows at first), or a copy of a workspace, the user's or an extension's, as it is now.
+  async newWorkspace(name: string, from: { template: string; run?: string } | { copy: string } | { blank: true }): Promise<string> {
     const id = newLayoutId()
     let arrangement: Record<string, unknown> = templateMark(BLANK)
     let panels = PANELS_VERSION
     let places: unknown
     if ('template' in from) arrangement = templateMark(from.template)
     else if ('copy' in from) {
-      const own = this.saved.get(from.copy)
-      const extension = registry.layout(from.copy)
-      const left = this.prefs.get(working(`workspace:${from.copy}`))
-      const shape = from.copy === this.workspaceShown() ? this.arrangement() : left && typeof left === 'object' ? left : (own?.arrangement ?? extension?.arrangement)
-      if (!shape) throw new Error('That workspace is gone.')
-      arrangement = withPopoutsHome(structuredClone(shape) as SerializedDockview) as unknown as Record<string, unknown>
-      panels = shape === own?.arrangement ? own.panels : shape === extension?.arrangement ? extension.panels : shape === left ? versionOf(left) : PANELS_VERSION
+      const kept = this.workspaceKept(from.copy)
+      if (!kept) throw new Error('That workspace is gone.')
+      arrangement = withPopoutsHome(structuredClone(kept.shape) as SerializedDockview) as unknown as Record<string, unknown>
+      panels = kept.panels
       places = this.allPlaces()[`workspace:${from.copy}`]
     }
     await this.saved.put(id, uniqueName(cleanName(name), this.names()), arrangement as unknown as SerializedDockview, panels)
     if (places) void this.prefs.set(PLACES, { ...this.allPlaces(), [`workspace:${id}`]: structuredClone(places) })
-    this.go(`#/workspaces/${id}`)
+    this.go(withQuery({ path: ['workspaces', id], query: {} }, { run: 'template' in from ? (from.run ?? null) : null }))
     return id
+  }
+
+  // workspaceKept is a workspace as it is now, whether or not it is on the page: as it was left, else as it is
+  // saved or as its extension has it, with the version of the panel names it was made with. One made from a
+  // template and never shown is still that template's mark.
+  workspaceKept(id: string): { shape: unknown; panels: number } | null {
+    if (id === this.workspaceShown()) {
+      const shape = this.arrangement()
+      if (shape) return { shape, panels: PANELS_VERSION }
+    }
+    const left = this.prefs.get(working(`workspace:${id}`))
+    if (left && typeof left === 'object') return { shape: left, panels: versionOf(left) }
+    const kept = this.saved.get(id) ?? registry.layout(id)
+    return kept ? { shape: kept.arrangement, panels: kept.panels } : null
+  }
+
+  // holdsRunPanel: a panel on the page is about a run, in front of its group or behind.
+  holdsRunPanel(): boolean {
+    return (this.api?.panels ?? []).some(({ id }) => {
+      const def = registry.get(id)
+      return !!def && (def.needsRun || def.scope === 'run')
+    })
+  }
+
+  // workspaceShows is the run a workspace showed last.
+  workspaceShows(id: string): string | undefined {
+    return this.workspacePicks()[id]?.run
   }
 
   // freeName is name, or name 2, name 3... when a workspace of the user's has it.
@@ -1529,6 +1550,17 @@ export class WorkbenchStore {
     const r = this.resolved
     const name = r?.page.id === 'workspaces' && r.params.workspace ? this.workspaceName(r.params.workspace) : (r?.page.title ?? 'Workspace')
     return { name, text: exportText(name, arrangement) }
+  }
+
+  // exportWorkspace is a workspace as a file, on the page or not. null: it holds no panel to export yet.
+  exportWorkspace(id: string): { name: string; text: string } | null {
+    const kept = this.workspaceKept(id)
+    const shape = kept && migrate(kept.shape, kept.panels)
+    if (!shape) return null
+    const arrangement = shape.arrangement as unknown as Record<string, unknown>
+    for (const carried of [VERSION_KEY, TABS_KEY, DEFAULT_KEY]) delete arrangement[carried]
+    const name = this.workspaceName(id)
+    return { name, text: exportText(name, withPopoutsHome(shape.arrangement)) }
   }
 
   async importWorkspace(text: string): Promise<{ name: string; skipped: string[] }> {
@@ -2168,11 +2200,15 @@ export class WorkbenchStore {
     this.add(api, id, { referencePanel: active.id, direction: 'right' })
   }
 
-  // canAddPanel: the page holds panels of the user's. A locked one does not change, and Workspaces with
-  // none open is no page to keep one on.
-  canAddPanel(): boolean {
+  // holdsPanels: the page is one to keep panels on. The page of all workspaces is not: it lists them.
+  holdsPanels(): boolean {
     const r = this.resolved
-    return !!r && !this.locked() && !(r.page.id === 'workspaces' && !r.params.workspace)
+    return !!r && !(r.page.id === 'workspaces' && !r.params.workspace)
+  }
+
+  // canAddPanel: the page holds panels of the user's, and is not locked.
+  canAddPanel(): boolean {
+    return this.holdsPanels() && !this.locked()
   }
 
   // addable are the panels Add panel offers on this page: those it does not show, a run's only where a

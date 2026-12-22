@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event'
 import type { IWatermarkPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
-import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
+import type { RunSummary } from '@/lib/forge'
+import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
+import { runSummary, whole } from '@/test/runs'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { Watermark } from './chrome'
 import { WorkbenchProvider } from './context'
@@ -22,8 +24,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderShell(values: Record<string, unknown> = {}, hash = '') {
-  stubFetch({ '/app/prefs': values, '/api/projects': { projects: [] }, '/api/runs': { runs: [] } })
+function renderShell(values: Record<string, unknown> = {}, hash = '', runs: RunSummary[] = []) {
+  stubFetch({ '/app/prefs': values, '/api/projects': { projects: [] } })
   mounted = mountWorkbench(values, [], hash)
   const m = mounted
   render(
@@ -35,6 +37,11 @@ function renderShell(values: Record<string, unknown> = {}, hash = '') {
       </WorkbenchProvider>
     </Providers>,
   )
+  const ws = FakeWebSocket.last()
+  act(() => {
+    ws.open()
+    ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs }, 1) })
+  })
   return m
 }
 
@@ -54,25 +61,53 @@ describe('New workspace', () => {
     expect(await screen.findByRole('link', { name: 'Night watch' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it("lists today's layouts as templates", async () => {
+  it('makes a ready one at once, under its name, and offers the page with a picture of each', async () => {
     const user = userEvent.setup()
-    renderShell({}, '#/workspaces')
-    await user.click(screen.getByRole('button', { name: 'New workspace' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'From a template' }))
-    await screen.findByRole('menuitem', { name: 'Review' })
-    const names = screen.getAllByRole('menuitem').map((item) => item.textContent)
-    expect(names).toEqual(expect.arrayContaining(['Home', 'Run', 'Review', 'Terminals', 'Harnesses']))
+    const m = renderShell({}, '#/workspaces')
+    // By the keyboard: a pointer's way from the menu into the one beside it needs a page with sizes.
+    const pick = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'New workspace' }))
+      const from = await screen.findByRole('menuitem', { name: 'From a template' })
+      act(() => from.focus())
+      await user.keyboard('{ArrowRight}')
+      const item = await screen.findByRole('menuitem', { name })
+      act(() => item.focus())
+      await user.keyboard('{Enter}')
+    }
+    await pick('Review desk')
+    await waitFor(() => expect(m.store.workspaceShown()).toBeTruthy())
+    expect(m.store.workspaceName(m.store.workspaceShown()!)).toBe('Review desk')
+    expect(m.store.hasPanel('diff')).toBe(true)
+    await pick('Review desk')
+    await waitFor(() => expect([...m.layouts.values()].map((l) => l.name)).toEqual(['Review desk', 'Review desk 2']))
+    await pick('See them all as pictures')
+    await waitFor(() => expect(window.location.hash).toBe('#/workspaces?get=new'))
   })
 })
 
-describe("a workspace's row", () => {
-  it('has Shows and its menu: Rename, Duplicate, Keep as it is now (once changed), Export, Delete', async () => {
+describe('the Workspaces sidebar', () => {
+  it('has the page of all of them first, then each', async () => {
+    const m = renderShell({}, '#/workspaces')
+    const sidebar = within(screen.getByRole('complementary', { name: 'Workspaces sidebar' }))
+    expect(sidebar.getByRole('link', { name: 'All workspaces 0' })).toHaveAttribute('aria-current', 'page')
+    expect(sidebar.getByText(/^None yet\./)).toBeInTheDocument()
+    await act(() => m.store.newWorkspace('Desk', { blank: true }))
+    expect(sidebar.getByRole('link', { name: 'All workspaces 1' })).not.toHaveAttribute('aria-current')
+    expect(sidebar.getByRole('link', { name: 'Desk' })).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe("a workspace's own entries of the page's menu", () => {
+  const entries = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'More for this page' }))
+    return within(await screen.findByRole('group', { name: 'Desk' }))
+  }
+
+  it('are Rename, Duplicate, Keep as it is now (once changed), Export and Delete', async () => {
     const user = userEvent.setup()
     const m = renderShell()
     await act(() => m.store.newWorkspace('Desk', { template: 'run' }))
-    expect(screen.getByRole('button', { name: /^Shows/ })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'More for the workspace Desk' }))
-    const items = (await screen.findAllByRole('menuitem')).map((item) => [item.textContent, item.getAttribute('aria-disabled') === 'true'])
+    const items = (await entries(user)).getAllByRole('menuitem').map((item) => [item.textContent, item.getAttribute('aria-disabled') === 'true'])
     expect(items).toEqual([
       ['Rename…', false],
       ['Duplicate…', false],
@@ -80,6 +115,21 @@ describe("a workspace's row", () => {
       ['Export…', false],
       ['Delete', false],
     ])
+    // Duplicate is the way to another one: a workspace is not saved as a workspace.
+    expect(screen.queryByRole('menuitem', { name: 'Save as a workspace…' })).toBeNull()
+  })
+
+  it('renames it, from a dialog that outlives the menu', async () => {
+    const user = userEvent.setup()
+    const m = renderShell()
+    const id = await act(() => m.store.newWorkspace('Desk', { template: 'run' }))
+    await user.click((await entries(user)).getByRole('menuitem', { name: 'Rename…' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Rename' })
+    const field = within(dialog).getByRole('textbox', { name: 'Name' })
+    await user.clear(field)
+    await user.type(field, 'Night desk')
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }))
+    await waitFor(() => expect(m.store.workspaceName(id)).toBe('Night desk'))
   })
 
   it('says so when the app cannot keep the workspace, delete it, or bring it back', async () => {
@@ -89,8 +139,7 @@ describe("a workspace's row", () => {
     const m = renderShell()
     const id = await act(() => m.store.newWorkspace('Desk', { template: 'run' }))
     const pick = async (name: string) => {
-      await user.click(screen.getByRole('button', { name: 'More for the workspace Desk' }))
-      await user.click(await screen.findByRole('menuitem', { name }))
+      await user.click((await entries(user)).getByRole('menuitem', { name }))
     }
     await act(async () => m.api.getPanel('inspector')!.api.close())
     const full = new Error('the disk is full')
@@ -108,6 +157,25 @@ describe("a workspace's row", () => {
     const undo = add.mock.lastCall![0].actionProps as { onClick: () => void }
     act(() => undo.onClick())
     await said('Desk did not come back')
+  })
+})
+
+describe('the run a workspace shows', () => {
+  const run = (key: string, goal: string, over: object = {}) => runSummary({ key, goal, ...over })
+
+  it('is picked in the header, while a panel of its shows one', async () => {
+    const user = userEvent.setup()
+    const m = renderShell({}, '', [run('k1', 'Export invoices', { counts: { MERGED: 2 } }), run('k2', 'Rotate the keys')])
+    await act(() => m.store.newWorkspace('Desk', { blank: true }))
+    expect(screen.queryByRole('button', { name: /^Shows/ })).toBeNull()
+    await act(async () => m.store.addFromHeader('tasks'))
+    await user.click(await screen.findByRole('button', { name: 'Shows No run picked' }))
+    const menu = within(await screen.findByRole('menu'))
+    // The one at work first, each with its repository.
+    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Rotate the keyspayments-api', 'Export invoicespayments-api'])
+    await user.click(menu.getByRole('menuitem', { name: /Export invoices/ }))
+    expect(window.location.hash).toMatch(/\?run=k1$/)
+    expect(await screen.findByRole('button', { name: 'Shows Export invoices' })).toBeInTheDocument()
   })
 })
 
