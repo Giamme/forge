@@ -1,6 +1,7 @@
 // A real dockview in jsdom, sized by hand (jsdom has no layout), with the workbench store attached:
 // what the component tests of the workbench drive.
 import { createDockview, type DockviewApi } from 'dockview-react'
+import { vi } from 'vitest'
 import { PrefsStore } from '@/lib/prefs'
 import { History } from '@/workbench/history'
 import { LayoutsStore, type SavedLayout } from '@/workbench/saved-layouts'
@@ -66,6 +67,28 @@ export function mountWorkbench(values: Record<string, unknown> = {}, layouts: Sa
       element.remove()
     },
   }
+}
+
+// fakeWindows lets the dock open panels in windows of their own, which jsdom has none of: each is a
+// frame's, and closes as a window does. It answers the ones opened.
+export function fakeWindows(): Window[] {
+  const opened: Window[] = []
+  vi.spyOn(window, 'open').mockImplementation(() => {
+    const frame = document.body.appendChild(document.createElement('iframe'))
+    const own = frame.contentWindow!
+    let closed = false
+    Object.defineProperty(own, 'closed', { get: () => closed })
+    own.close = () => {
+      if (closed) return
+      closed = true
+      own.dispatchEvent(new Event('beforeunload'))
+      frame.remove()
+    }
+    setTimeout(() => own.dispatchEvent(new Event('load')), 0)
+    opened.push(own)
+    return own
+  })
+  return opened
 }
 
 // where says where a panel is: "grid", "floating", "popout", or the dock's side.

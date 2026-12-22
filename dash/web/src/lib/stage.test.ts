@@ -9,6 +9,7 @@ const run = (over: Partial<Parameters<typeof stageOf>[0]> = {}): Parameters<type
   verification_status: null,
   approval: undefined,
   final_review: null,
+  final_review_outdated: null,
   ...over,
 })
 
@@ -41,5 +42,12 @@ describe('stageOf', () => {
     expect(stageOf(run({ ...done, verification_status: 'FAIL' }))).toEqual({ stage: 'review', note: 'verification failed', alert: true })
     expect(stageOf(run({ ...done, final_review: 'FAIL' }))).toEqual({ stage: 'review', note: 'fail', alert: true })
     expect(stageOf(run({ ...done, verification_status: 'PASS', final_review: 'PASS' }))).toEqual({ stage: 'shipped', alert: false })
+  })
+
+  it('is Review again when work merged after the final review', () => {
+    const done = { task_count: 2, counts: { MERGED: 2 }, verification_status: 'PASS' }
+    expect(stageOf(run({ ...done, final_review: 'PASS', final_review_outdated: true }))).toEqual({ stage: 'review', note: 'review outdated', alert: false })
+    expect(stageOf(run({ ...done, final_review: 'FAIL', final_review_outdated: true }))).toEqual({ stage: 'review', note: 'review outdated', alert: false })
+    expect(stageOf(run({ ...done, final_review: 'PASS', final_review_outdated: false }))).toEqual({ stage: 'shipped', alert: false })
   })
 })

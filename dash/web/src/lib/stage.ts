@@ -6,8 +6,8 @@
 //   Approval   the plan waits for the user's approval
 //   Work       tasks are not all done; the note says how many are ("5/8")
 //   Review     every task is done: verification or the final review is still to come, or asks for
-//              changes
-//   Shipped    every task is done and the final review passed
+//              changes, or was made before the last merges
+//   Shipped    every task is done and the final review of it all passed
 //
 // forge's run list says nothing of a push or a pull request: those are the Finish line's, so Shipped
 // is the end of what forge itself does.
@@ -37,7 +37,7 @@ const STOPPED = ['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'BLOCKED', 'NEEDS_INPUT
 
 const sum = (counts: Record<string, number>, words: string[]) => words.reduce((total, word) => total + (counts[word] ?? 0), 0)
 
-export function stageOf(run: Pick<RunSummary, 'goal' | 'counts' | 'task_count' | 'verification_status' | 'approval' | 'final_review'>): StageOf {
+export function stageOf(run: Pick<RunSummary, 'goal' | 'counts' | 'task_count' | 'verification_status' | 'approval' | 'final_review' | 'final_review_outdated'>): StageOf {
   const total = Math.max(run.task_count, Object.values(run.counts).reduce((a, b) => a + b, 0))
   if (total === 0) return run.goal?.trim() ? { stage: 'plan', note: 'planning', alert: false } : { stage: 'goal', alert: false }
   if (run.approval === 'waiting') return { stage: 'approval', note: 'waits for you', alert: false }
@@ -45,6 +45,8 @@ export function stageOf(run: Pick<RunSummary, 'goal' | 'counts' | 'task_count' |
   if (done < total) return { stage: 'work', note: `${done}/${total}`, alert: sum(run.counts, STOPPED) > 0 }
   if (run.verification_status === 'RUNNING') return { stage: 'review', note: 'verifying', alert: false }
   if (run.verification_status === 'FAIL') return { stage: 'review', note: 'verification failed', alert: true }
+  // Work merged after the review: whatever it said, the run is to be reviewed again.
+  if (run.final_review && run.final_review_outdated) return { stage: 'review', note: 'review outdated', alert: false }
   if (run.final_review === 'PASS') return { stage: 'shipped', alert: false }
   if (run.final_review) return { stage: 'review', note: run.final_review.toLowerCase(), alert: true }
   return { stage: 'review', note: 'to review', alert: false }

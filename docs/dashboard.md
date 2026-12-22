@@ -179,8 +179,8 @@ with Ctrl B (Home has none).
 
 Every page has an **address**, shown in the status bar (a click copies it) and in the browser's
 location: `#/runs/<run>/changes?task=<task>` is one run's Changes tab with a task picked. Back and
-Forward (the page header's arrows, Alt ← →, the mouse's side buttons) go through the addresses you
-saw. An address that shows nothing goes to the nearest page above it, and says so.
+Forward (the page header's arrows, Alt ← → or Cmd [ ] on a Mac, the mouse's side buttons) go through
+the addresses you saw. An address that shows nothing goes to the nearest page above it, and says so.
 
 The **page header** says where you are (the area, the page, the item, the tab), and holds the page's
 tabs, **Add panel**, the switches of the detail pane and the drawer, and the page's menu. A page has
@@ -188,15 +188,18 @@ three regions: the main area (its tabs, and any panel you split beside them), th
 the right (what follows the selection: the inspector, a harness, a skill) and the **drawer** below
 (terminals, the session, the planner). Each panel declares a role, and the role decides its region.
 
-Going somewhere never rearranges a page. Each page keeps one arrangement (every run's page shares
-one; **One arrangement per project** keeps one per repository): drag a tab, from the page header or a
-group, to split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset
-can be undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back
-where it was. Each change of an arrangement (a move, a split, a close, a float, **Add panel**, a
-Reset) says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu
-undoes the last 20, newest first; going somewhere is no change. **Lock this page** (in the page's menu)
-stops a drag, a resize, a float or a close on that page. A panel an update took out leaves its place
-with its name and **Remove it**, rather than moving its neighbours.
+Going somewhere never rearranges a page, and what you were writing on it and where you had scrolled
+are there when you come back. Each page keeps one arrangement (every run's page shares one; **One
+arrangement per project** keeps one per repository): drag a tab, from the page header or a group, to
+split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset can be
+undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back where
+it was. Each change of an arrangement (a move, a split, a close, a float, **Add panel**, a Reset)
+says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu undoes
+the last 20, newest first; going somewhere is no change, and an **Undo** pressed on another page goes
+back to the page it is about. **Lock this page** (in the page's menu) stops a drag, a resize, a float
+or a close on that page. An update that gives a page new panels shows them on a page you left as it
+came, and leaves one you arranged alone (**Reset** has them); there, a panel an update took out
+leaves its place with its name and **Remove it**, rather than moving its neighbours.
 
 A **workspace** is a page of your own: any panels, anywhere, kept under a name at its own address
 (`#/workspaces/<id>`), and going somewhere else never changes it. **Save as a workspace** in a page's
@@ -349,9 +352,9 @@ keeps its own tiles at its own address (`#/terminals/<view>`). **Tiles** lays a 
 once, in their order: one tile, two columns, two rows, two by two, one large with two stacked, or three
 columns, each with Undo. **Follow a run** (or **Follow in Terminals** on a run's page) makes a view
 whose tiles are the run's tasks at work, each showing its session with the line to steer it; a task
-that stops dims, and **Hide ended** hides it. The sidebar lists the tiles in the view, the other
-sessions with the view that holds each, and those that ended today; drag a session onto the view to
-tile it there.
+that stops dims, and **Hide ended** hides it until you turn that off or the task is at work again. The
+sidebar lists the tiles in the view, the other sessions with the view that holds each, and those that
+ended today; drag a session onto the view to tile it there.
 
 On other pages the drawer keeps a small Terminals panel: one terminal with a tab for each, and **Open
 in Terminals** to move it to a view.

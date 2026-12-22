@@ -13,12 +13,15 @@ export interface TerminalViewDef {
   follows?: string // a run's key: its tasks at work join the view as tiles (Z22)
   seen?: string[] // the run's tasks that joined the view once: a tile closed by the user stays closed
   hideEnded?: boolean // the tiles of tasks no longer at work are hidden
+  hidden?: string[] // the tasks whose tiles that took out: they come back without it, or once at work again
 }
 
 export const DEFAULT_VIEWS: readonly TerminalViewDef[] = [{ id: TERMINALS_VIEW, name: 'Scratch' }]
 
 const VIEW_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 export const MAX_VIEW_NAME = 40
+
+const areTasks = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((task) => typeof task === 'string'))
 
 function isView(value: unknown): value is TerminalViewDef {
   if (!value || typeof value !== 'object') return false
@@ -29,8 +32,9 @@ function isView(value: unknown): value is TerminalViewDef {
     typeof v.name === 'string' &&
     !!v.name.trim() &&
     (v.follows === undefined || typeof v.follows === 'string') &&
-    (v.seen === undefined || (Array.isArray(v.seen) && v.seen.every((task) => typeof task === 'string'))) &&
-    (v.hideEnded === undefined || typeof v.hideEnded === 'boolean')
+    areTasks(v.seen) &&
+    (v.hideEnded === undefined || typeof v.hideEnded === 'boolean') &&
+    areTasks(v.hidden)
   )
 }
 

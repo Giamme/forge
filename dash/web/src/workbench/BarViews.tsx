@@ -12,11 +12,12 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { usePref } from '@/lib/prefs'
 import { useProjects } from '@/lib/projects'
 import { cn } from '@/lib/utils'
 import { format } from './address'
 import { BAR_TILE } from './bar-tile'
-import { isShowing, MAX_VIEW_NAME, RUN_FILTERS, runFilterAddress, VIEW_ICONS, viewNameProblem, type BarView } from './bar-views'
+import { BAR_VIEWS_KEY, barViewsOf, isShowing, MAX_VIEW_NAME, RUN_FILTERS, runFilterAddress, VIEW_ICONS, viewNameProblem, type BarView } from './bar-views'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import type { WorkbenchStore } from './store'
@@ -25,7 +26,9 @@ const VIEW_DRAG = 'application/x-forge-bar-view'
 
 export function BarViewTiles({ labels }: { labels: boolean }) {
   const store = useWorkbench()
-  const views = store.barViews()
+  // The views as the setting has them now (another window may change them).
+  const [kept] = usePref<unknown>(BAR_VIEWS_KEY, null)
+  const views = barViewsOf(kept)
   const shown = store.address()
   const [menu, setMenu] = useState<string | null>(null)
   const [over, setOver] = useState<number | null>(null)

@@ -643,6 +643,38 @@ try {
     await page.waitForFunction(() => !document.querySelector('.dv-resize-container'), null, { timeout: 5000 }).catch(() => fail('Reset left the floating panel'))
   }
 
+  // --- A panel scrolled: another tab, another run and another page later, it is where the user left it. ---
+  step('a diff scrolled, then another tab, another run and Home: back at its place; a log is at its end')
+  await go(`#/runs/${picked.key}/changes`)
+  const diffBox = '[data-slot=diff] [role=region]'
+  await page.waitForSelector(diffBox, { timeout: 10_000 }).catch(() => fail('the diff did not show'))
+  const scrolled = await page.evaluate((s) => {
+    const el = document.querySelector(s)
+    if (el) el.scrollTop = 180
+    return el?.scrollTop ?? 0
+  }, diffBox)
+  if (scrolled < 100) fail(`the diff scrolls no further than ${scrolled}`)
+  const otherRun = runs.find((r) => r.key !== picked.key)
+  for (const away of [`#/runs/${picked.key}/tasks`, ...(otherRun ? [`#/runs/${otherRun.key}/changes`] : []), '#/home']) {
+    await page.waitForTimeout(150)
+    await go(away)
+    await go(`#/runs/${picked.key}/changes`)
+    const back = await page
+      .waitForFunction(([s, top]) => Math.abs((document.querySelector(s)?.scrollTop ?? 0) - top) <= 1, [diffBox, scrolled], { timeout: 5000 })
+      .then(() => true, () => false)
+    if (!back) fail(`back from ${away}, the diff is at ${await page.evaluate((s) => document.querySelector(s)?.scrollTop, diffBox)}, not at ${scrolled}`)
+  }
+  await go(`#/runs/${picked.key}/tasks${task ? `?task=${task}` : ''}`)
+  for (const name of ['Terminals', 'Session']) {
+    await page.locator('.dv-tab', { hasText: name }).first().click()
+    await page.waitForTimeout(400)
+  }
+  const fromEnd = await page.evaluate(() => {
+    const el = document.querySelector('[data-slot=session] [role=log]')
+    return el ? el.scrollHeight - el.scrollTop - el.clientHeight : null
+  })
+  if (fromEnd === null || fromEnd > 24) fail(`behind another tab and back, the session's log is ${fromEnd} px from its end`)
+
   // --- Every panel of every page, in both themes; then the panels no page holds. ---
   await put('selection', { run: picked.key, task: task ?? null })
   const projects = await page.evaluate(async () => (await (await fetch('/api/projects')).json()).projects ?? [])

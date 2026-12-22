@@ -1,6 +1,6 @@
 // The shell around a real workbench (Z4 to Z7): the area bar, the sidebar, the page header and the status
 // bar; the names and tooltips of their controls.
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppStatus } from '@/lib/api'
@@ -10,6 +10,7 @@ import { AppMenu } from './AppMenu'
 import { AreaBar } from './AreaBar'
 import { BAR_TILE } from './bar-tile'
 import { WorkbenchProvider } from './context'
+import { KeyboardMap } from './KeysSheet'
 import { PageHeader } from './PageHeader'
 import { Sidebar } from './Sidebar'
 import { StatusBar } from './StatusBar'
@@ -19,6 +20,7 @@ afterEach(() => {
   mounted?.unmount()
   mounted = undefined
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 function renderShell(values: Record<string, unknown> = {}, status?: AppStatus, hash = '') {
@@ -115,6 +117,33 @@ describe('the sidebar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show the sidebar' }))
     expect(screen.getByRole('complementary', { name: 'Settings sidebar' })).toBeInTheDocument()
   })
+
+  it('is as wide as its edge is dragged, at any interface size, and keeps the width once it is let go', () => {
+    const m = renderShell({ 'sidebar.widths': { runs: 220 } }, undefined, '#/settings')
+    const set = vi.spyOn(m.prefs, 'set')
+    const widths = () => set.mock.calls.filter(([key]) => key === 'sidebar.widths').map(([, value]) => value)
+    const side = screen.getByRole('complementary', { name: 'Settings sidebar' })
+    const edge = screen.getByRole('separator', { name: 'Sidebar width' })
+    edge.setPointerCapture = () => {}
+    expect(side).toHaveStyle({ width: '264px' })
+    fireEvent.pointerDown(edge, { clientX: 300 })
+    for (const clientX of [318, 336, 345]) fireEvent.pointerMove(edge, { clientX })
+    // The desk is drawn at 90%: 45 px of the pointer are 50 of its own.
+    expect(side).toHaveStyle({ width: '314px' })
+    expect(widths()).toEqual([])
+    fireEvent.pointerUp(edge, { clientX: 345 })
+    expect(widths()).toEqual([{ runs: 220, settings: 314 }])
+    expect(side).toHaveStyle({ width: '314px' })
+    // As far as it goes, by its keys, and a click that drags nothing.
+    fireEvent.pointerDown(edge, { clientX: 345 })
+    fireEvent.pointerMove(edge, { clientX: 900 })
+    fireEvent.pointerCancel(edge)
+    expect(side).toHaveStyle({ width: '420px' })
+    fireEvent.keyDown(edge, { key: 'ArrowLeft' })
+    fireEvent.pointerDown(edge, { clientX: 400 })
+    fireEvent.pointerUp(edge, { clientX: 400 })
+    expect(widths()).toEqual([{ runs: 220, settings: 314 }, { runs: 220, settings: 420 }, { runs: 220, settings: 404 }])
+  })
 })
 
 describe('the page header', () => {
@@ -194,6 +223,29 @@ describe('the page header', () => {
     const was = detail.getAttribute('aria-pressed')
     await userEvent.click(detail)
     expect(detail).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
+  })
+})
+
+describe('Back and Forward', () => {
+  // The browser's own keys, which are others on a Mac.
+  const keysOf = async (platform: string) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    const m = renderShell()
+    act(() => m.store.go('#/library/skills'))
+    await userEvent.hover(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(document.querySelector('[data-slot=tooltip-content]')).toHaveTextContent(/^Back/))
+    const tip = document.querySelector('[data-slot=tooltip-content]')!.textContent
+    const map = render(<KeyboardMap />)
+    const row = (what: string) => within(map.container).getByText(what).closest('div')!.textContent
+    return [tip, row('Back'), row('Forward')]
+  }
+
+  it('show Alt and an arrow', async () => {
+    expect(await keysOf('Linux x86_64')).toEqual(['BackAlt ←', 'BackAlt ←', 'ForwardAlt →'])
+  })
+
+  it('show Cmd and a bracket on a Mac', async () => {
+    expect(await keysOf('MacIntel')).toEqual(['Back⌘[', 'Back⌘[', 'Forward⌘]'])
   })
 })
 

@@ -2,10 +2,11 @@
 // out the layout once dockview is ready.
 import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent } from 'react'
 import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
-import { DEFAULT_UI_SCALE, zoomOf } from '@/theme/theme'
+import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
 import { detailOver, useDetailOver } from './detail-over'
+import { InItsWindow } from './InItsWindow'
 import { useNarrow } from './narrow'
 import { PanelFrame } from './PanelFrame'
 import { ExtensionPanel } from './ExtensionPanel'
@@ -20,7 +21,9 @@ const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> =
   ...Object.fromEntries(
     PANELS.map((def) => {
       const Lazy = def.load ? lazy(def.load) : null
-      const Body = ({ api, params }: IDockviewPanelProps) => (Lazy ? <PanelFrame def={def} Body={Lazy} api={api} params={params} /> : <Placeholder def={def} />)
+      const Body = ({ api, params }: IDockviewPanelProps) => (
+        <InItsWindow api={api}>{Lazy ? <PanelFrame def={def} Body={Lazy} api={api} params={params} /> : <Placeholder def={def} />}</InItsWindow>
+      )
       Body.displayName = `Panel(${def.id})`
       return [def.id, Body]
     }),
@@ -59,7 +62,7 @@ function useEdgesFollowThePointer() {
   useEffect(() => {
     let drag: { x: number; y: number; zoom: number } | null = null
     const down = (event: PointerEvent) => {
-      const zoom = Number.parseFloat(document.documentElement.style.getPropertyValue('--fd-zoom')) || zoomOf(DEFAULT_UI_SCALE)
+      const zoom = zoomNow()
       const sash = event.target instanceof Element && event.target.closest('.dv-sash')
       drag = sash && zoom !== 1 ? { x: event.clientX, y: event.clientY, zoom } : null
     }

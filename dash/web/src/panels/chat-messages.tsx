@@ -1,7 +1,7 @@
 // The talk of a chat, for Start a run's Chat panel and an extension's: what each side said, what a message
 // is about and its pictures, what the model did on the way to each answer (folded to a line once it is
 // there), the answer on its way, and a drafted goal as a card to plan at once or to edit in Plan settings.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
@@ -12,6 +12,7 @@ import { useAsk } from '@/lib/ask'
 import { lastGoal, pictureUrl, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
+import { useFollowEnd } from '@/lib/follow-end'
 import { useAppStatus } from '@/lib/live'
 import { planRequest, useDraft } from '@/lib/plans'
 import { duration, useNow } from '@/lib/time'
@@ -31,18 +32,8 @@ export function Problem({ text }: { text: string | null }) {
 // (an extension's chat beside its page) it is set closer.
 export function Messages({ chat, sending = null }: { chat: Pick<Chat, 'key' | 'repo' | 'messages' | 'turn'>; sending?: Sending | null }) {
   const box = useRef<HTMLDivElement>(null)
-  const [follow, setFollow] = useState(true)
-  const steps = chat.turn?.steps?.length ?? 0
-  const writing = chat.turn?.text?.length ?? 0
   const working = !!chat.turn
-  useLayoutEffect(() => {
-    const element = box.current
-    if (follow && element) element.scrollTop = element.scrollHeight
-  }, [chat.messages.length, steps, writing, working, sending, follow])
-  const scrolled = () => {
-    const element = box.current
-    if (element) setFollow(element.scrollHeight - element.scrollTop - element.clientHeight < 32)
-  }
+  const { log } = useFollowEnd(box, `chat:${chat.key}`, `${chat.messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length}`)
   const goal = lastGoal(chat)
   return (
     <div
@@ -50,7 +41,8 @@ export function Messages({ chat, sending = null }: { chat: Pick<Chat, 'key' | 'r
       role="log"
       aria-label="The chat"
       tabIndex={0}
-      onScroll={scrolled}
+      data-scroll-key={chat.key}
+      {...log}
       className="@container min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @lg:gap-5 @lg:px-5 @lg:py-5">

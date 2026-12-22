@@ -434,7 +434,7 @@ class ServerTests(SkillHome):
         args = self.prepare(self.with_servers(), 'codex')['args']
         self.assertEqual([a for a in args if a.startswith('mcp_servers')], [
             'mcp_servers.forge.command="/opt/forge dash"',
-            f'mcp_servers.forge.args=["mcp", "--project", "{self.repo}"]',
+            f'mcp_servers.forge.args=["mcp", "--project", {json.dumps(str(self.repo))}]',
             'mcp_servers.forge.env={XDG_STATE_HOME="/state"}',
             'mcp_servers.forge.default_tools_approval_mode="approve"',
             f'mcp_servers.forge.tool_timeout_sec={ss.SERVER_WAIT}'])

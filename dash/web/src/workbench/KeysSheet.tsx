@@ -3,7 +3,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { useWorkbench } from './context'
-import { available, describe, IN_PALETTE, KEY_GROUPS, KEYMAP, sameCommand, words, type Command } from './keys'
+import { available, describe, historyKeys, IN_PALETTE, KEY_GROUPS, KEYMAP, sameCommand, words, type Command } from './keys'
 import { BAR_AREAS } from './pages'
 
 export function KeysSheet() {
@@ -49,7 +49,8 @@ function rowsOf(kinds: Command['kind'][]): Row[] {
       rows.push({ what: words(command), keys: chordsOf(command) })
     }
   }
-  if (kinds.includes('area')) rows.push({ what: 'Back', keys: 'Alt ←' }, { what: 'Forward', keys: 'Alt →' })
+  const { back, forward } = historyKeys()
+  if (kinds.includes('area')) rows.push({ what: 'Back', keys: back }, { what: 'Forward', keys: forward })
   return rows
 }
 

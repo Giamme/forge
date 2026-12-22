@@ -8,6 +8,7 @@ import { at, parse } from './address'
 import { resolve } from './pages'
 
 export const BAR_VIEWS_KEY = 'bar.views'
+export const BAR_LABELS_KEY = 'bar.labels' // names under the bar's icons
 export const MAX_VIEW_NAME = 40
 export const MAX_BAR_VIEWS = 12
 

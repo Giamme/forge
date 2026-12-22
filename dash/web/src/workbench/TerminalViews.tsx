@@ -251,12 +251,11 @@ function FollowSync({ store, view }: { store: WorkbenchStore; view: TerminalView
     if (live.value) store.syncFollow(view.id, run, tasks)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the tasks' states, not the list's identity
   }, [store, view.id, run, shape, view.hideEnded, !!live.value])
-  const ended = tasks.filter((t) => !t.atWork).map((t) => t.id)
   return (
     <span className="flex flex-none items-center gap-1.5 py-1">
       <span className="mono-meta text-muted-foreground">{live.value ? `${tasks.filter((t) => t.atWork).length} at work` : live.error ? 'run not found' : 'reading the run'}</span>
       <Tip label={view.hideEnded ? 'Show the tasks no longer at work' : 'Hide the tasks no longer at work'}>
-        <Button variant="ghost" size="sm" aria-pressed={!!view.hideEnded} onClick={() => store.setHideEnded(view.id, !view.hideEnded, ended)}>
+        <Button variant="ghost" size="sm" aria-pressed={!!view.hideEnded} onClick={() => store.setHideEnded(view.id, !view.hideEnded)}>
           Hide ended
         </Button>
       </Tip>

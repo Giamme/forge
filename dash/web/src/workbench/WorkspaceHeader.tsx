@@ -99,6 +99,11 @@ export function NewWorkspaceKey({ store }: { store: WorkbenchStore }) {
   )
 }
 
+// failed says in a notice what the app could not keep or delete, and why.
+const failed = (title: string) => (error: unknown) => {
+  toast.add({ title, description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
+}
+
 // WorkspaceRow is the row under the page header on a workspace: the run it shows, and its menu.
 export function WorkspaceRow({ store }: { store: WorkbenchStore }) {
   const id = store.workspaceShown()
@@ -131,7 +136,10 @@ export function WorkspaceRow({ store }: { store: WorkbenchStore }) {
           {own && (
             <DropdownMenuItem
               disabled={readOnly || !changed}
-              onClick={() => void store.saveWorkspace().then(() => toast.add({ title: `${name} keeps this arrangement`, description: 'Reset now brings this one back.', data: { lamp: 'green' } }))}
+              onClick={() => {
+                const kept = () => toast.add({ title: `${name} keeps this arrangement`, description: 'Reset now brings this one back.', data: { lamp: 'green' } })
+                store.saveWorkspace().then(kept, failed(`${name} was not saved`))
+              }}
             >
               Keep as it is now
             </DropdownMenuItem>
@@ -147,7 +155,7 @@ export function WorkspaceRow({ store }: { store: WorkbenchStore }) {
           {own && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" disabled={readOnly} onClick={() => void store.deleteWorkspace(id)}>
+              <DropdownMenuItem variant="destructive" disabled={readOnly} onClick={() => void store.deleteWorkspace(id).catch(failed(`${name} was not deleted`))}>
                 Delete
               </DropdownMenuItem>
             </>
