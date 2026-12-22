@@ -214,7 +214,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
     await find.fill(name)
     await tile(name).waitFor()
     await drawn(frame)
-    await tile(name).dblclick()
+    await pressOn(page, tile(name), 2)
     await frame.waitForFunction((name) => window.studio.place === 'edit' && window.studio.doc?.path.endsWith(`/${name}.svg`), name, { polling: 50 })
     await drawn(frame)
   }
