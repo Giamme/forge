@@ -38,7 +38,10 @@ export interface PaletteSection {
 // SHOWN is how many results a group shows: fewer before anything is typed.
 export const SHOWN = { idle: 5, typed: 8 }
 
-function haystack(item: PaletteItem): string {
+// Found is what a search reads of a result.
+type Found = Pick<PaletteItem, 'title' | 'meta' | 'words' | 'address' | 'byName'>
+
+function haystack(item: Found): string {
   return `${item.title} ${item.meta ?? ''} ${item.words ?? ''}`.toLowerCase()
 }
 
@@ -65,7 +68,7 @@ export function addressIn(query: string): string | null {
 }
 
 // rank is how well item matches query (lower is better), or null when it does not.
-export function rank(item: PaletteItem, query: string): number | null {
+export function rank(item: Found, query: string): number | null {
   const q = query.trim().toLowerCase()
   if (!q) return 3
   // An address typed or pasted finds the results at it, the shortest first.

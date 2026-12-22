@@ -54,6 +54,7 @@ import {
 } from './pages'
 import { build as buildTemplate, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
+import type { PanelDef } from './panels'
 import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, registry, type ExtensionApp } from './registry'
 import {
   cleanName,
@@ -2230,7 +2231,7 @@ export class WorkbenchStore {
 
   // addable are the panels Add panel offers on this page: those it does not show, a run's only where a
   // run is named (a project's follow the picked project on any page).
-  addable(): { id: string; title: string; role: string }[] {
+  addable(): PanelDef[] {
     const api = this.api
     const r = this.resolved
     if (!api || !r) return []
@@ -2239,7 +2240,6 @@ export class WorkbenchStore {
       .filter((def) => !api.getPanel(def.id))
       .filter((def) => regionOf(def.role) !== 'sidebar')
       .filter((def) => !def.needsRun || r.page.needs === 'run' || r.page.id === 'workspaces')
-      .map((def) => ({ id: def.id, title: def.title, role: def.role }))
   }
 
   // addFromHeader adds a panel to this page by its role: Add panel. A notice says so, with Undo.

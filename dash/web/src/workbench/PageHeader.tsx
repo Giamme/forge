@@ -7,7 +7,7 @@
 // The page of an extension that is an app of its own has the app's name and icon first, then what its panel
 // says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
 // the page's menu there. One tab alone is no row of tabs.
-import { Fragment, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import {
@@ -29,9 +29,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { FieldError } from '@/components/ui/field'
@@ -49,6 +46,7 @@ import { planTitle, usePlanNamed } from '@/lib/plans'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
+import { AddPanel, AddPanelFrom } from './AddPanel'
 import { format } from './address'
 import { PanelActions } from './chrome'
 import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
@@ -75,6 +73,8 @@ export function PageHeader() {
   const name = useItemName(store)
   const [saving, setSaving] = useState(false)
   const [naming, setNaming] = useState<Naming>(null)
+  const [adding, setAdding] = useState(false)
+  const more = useRef<HTMLSpanElement>(null)
   const workspace = store.workspaceShown()
   const changed = store.customized()
   const locked = store.locked()
@@ -169,13 +169,15 @@ export function PageHeader() {
         {!app && <AddPanel store={store} />}
         <Regions store={store} app={app} />
         <DropdownMenu>
-          <Tip label="More for this page">
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for this page" />}>
-              <Icon name="more" size={16} />
-            </DropdownMenuTrigger>
-          </Tip>
+          <span ref={more} className="flex flex-none">
+            <Tip label="More for this page">
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for this page" />}>
+                <Icon name="more" size={16} />
+              </DropdownMenuTrigger>
+            </Tip>
+          </span>
           <DropdownMenuContent align="end" className="w-72">
-            {app && <AppItems store={store} app={app} />}
+            {app && <AppItems store={store} app={app} onAdd={() => setAdding(true)} />}
             {workspace && (
               <>
                 <DropdownMenuGroup>
@@ -229,6 +231,7 @@ export function PageHeader() {
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        {app && <AddPanelFrom store={store} open={adding} anchor={more} onClose={() => setAdding(false)} />}
         <WindowControls />
       </div>
       {r?.page.id === 'new' ? (
@@ -264,7 +267,7 @@ function Regions({ store, app }: { store: WorkbenchStore; app?: ExtensionApp }) 
 
 // AppItems are an app's own entries of its page's menu: a window of its own for its panel, the panels that
 // can stand beside it, and the extension behind it.
-function AppItems({ store, app }: { store: WorkbenchStore; app: ExtensionApp }) {
+function AppItems({ store, app, onAdd }: { store: WorkbenchStore; app: ExtensionApp; onAdd: () => void }) {
   const panel = store.frontPanel()
   const onBar = store.barApps().some((a) => a.extension === app.extension)
   return (
@@ -278,15 +281,10 @@ function AppItems({ store, app }: { store: WorkbenchStore; app: ExtensionApp }) 
             <DropdownMenuShortcut>{shortcut({ kind: 'popout' })}</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger disabled={store.locked()}>
-            <Icon name="plus" size={14} />
-            Add a panel beside it
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-h-[70vh] w-64 overflow-y-auto">
-            <AddableItems store={store} />
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        <DropdownMenuItem disabled={store.locked()} onClick={onAdd}>
+          <Icon name="plus" size={14} />
+          Add a panel beside it…
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => store.go(`#/extensions/manage/${app.extension}`)}>
           <Icon name="gear" size={14} />
           Settings and permissions
@@ -309,49 +307,6 @@ function RegionToggle({ store, region, icon, label }: { store: WorkbenchStore; r
       </Toggle>
     </Tip>
   )
-}
-
-// AddPanel lists the panels that fit this page and are not on it, by role; the chosen one lands in its
-// role's region.
-function AddPanel({ store }: { store: WorkbenchStore }) {
-  return (
-    <DropdownMenu>
-      <Tip label="Add a panel to this page">
-        <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={!store.canAddPanel()} />}>
-          <Icon name="plus" size={13} />
-          Add panel
-        </DropdownMenuTrigger>
-      </Tip>
-      <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto">
-        <AddableItems store={store} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-const ADD_GROUPS: { title: string; roles: string[] }[] = [
-  { title: 'In the main area', roles: ['main'] },
-  { title: 'In the detail pane', roles: ['detail', 'tool'] },
-  { title: 'In the drawer', roles: ['stream'] },
-]
-
-function AddableItems({ store }: { store: WorkbenchStore }) {
-  const addable = store.addable()
-  if (!addable.length) return <DropdownMenuItem disabled>Every panel is on this page</DropdownMenuItem>
-  const groups = ADD_GROUPS.map((group) => ({ ...group, items: addable.filter((p) => group.roles.includes(p.role)) })).filter((group) => group.items.length)
-  return groups.map((group, index) => (
-    <Fragment key={group.title}>
-      {index > 0 && <DropdownMenuSeparator />}
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>{group.title}</DropdownMenuLabel>
-        {group.items.map((p) => (
-          <DropdownMenuItem key={p.id} onClick={() => store.addFromHeader(p.id)}>
-            {p.title}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuGroup>
-    </Fragment>
-  ))
 }
 
 // PageTabs are the tabs group's panels as the page's tabs. Those that do not fit are in More.
