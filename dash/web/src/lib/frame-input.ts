@@ -8,9 +8,15 @@
 // back to the page a moment later, and the frame's click then read as no click at all. So the page
 // remembers the frame the focus went to last, and trusts it until the page has a click or key of its
 // own, or another frame has the focus.
+//
+// A press on the page can be the frame's all the same: the user picked an entry of the frame's menu, its
+// key in the page's header or its command in the palette, all of which the page draws for it (inputFor).
+
+const PICKED_FOR = 5000 // ms that a pick counts, as long as a press activates a page
 
 let counter = 0
 let frameInput: { frame: HTMLIFrameElement; at: number } | null = null
+let picked: { frame: HTMLIFrameElement; at: number; until: number } | null = null
 let pageInput = 0
 const watched = new WeakSet<Window>()
 
@@ -34,8 +40,14 @@ export function watchInput(win: Window = window) {
   win.addEventListener('keydown', page, true)
 }
 
+// inputFor says that the user just picked something of a frame's on the page.
+export function inputFor(frame: HTMLIFrameElement | null | undefined) {
+  if (frame) picked = { frame, at: ++counter, until: performance.now() + PICKED_FOR }
+}
+
 // lastInputIn says whether the user's last click or key went to frame.
 export function lastInputIn(frame: HTMLIFrameElement): boolean {
+  if (picked?.frame === frame && picked.at > pageInput && performance.now() < picked.until) return true
   const active = frame.ownerDocument.activeElement
   if (active === frame) return true
   if (active instanceof HTMLIFrameElement) return false // another frame has the focus

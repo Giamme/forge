@@ -12,6 +12,7 @@ import { iconOf } from '@/lib/extension-icons'
 import { askMenu, menuItems } from '@/lib/extension-menu'
 import { changeModel, listModels, MODELS_TOPIC, type ModelState } from '@/lib/extension-models'
 import { askConfirm, askLine, askModel } from '@/lib/extension-prompts'
+import { inputFor } from '@/lib/frame-input'
 import { endJob, progressJob, startJob } from '@/lib/jobs'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
 import { saveBytes, saveText } from '@/lib/save'
@@ -87,8 +88,14 @@ export function appMethods(env: FrameEnv): PageMethods {
       ...faceOf(panelId),
       ...part,
       extension: name(),
-      press: (id, item) => call.emit('panel.action', item === undefined ? { id } : { id, item }),
-      run: (id) => call.emit('command.run', { id }),
+      press: (id, item) => {
+        inputFor(env.frame())
+        call.emit('panel.action', item === undefined ? { id } : { id, item })
+      },
+      run: (id) => {
+        inputFor(env.frame())
+        call.emit('command.run', { id })
+      },
       focus: () => env.frame()?.contentWindow?.focus(),
     }
     setFace(panelId, face)
@@ -152,7 +159,9 @@ export function appMethods(env: FrameEnv): PageMethods {
       const items = menuItems(params.items, frameUrl())
       if (!items.length) throw new BridgeError('invalid', 'a menu has an entry at least')
       const within = (value: number, most: number) => Math.min(Math.max(0, value), most)
-      return { picked: await askMenu({ frame, x: within(x, frame.clientWidth), y: within(y, frame.clientHeight), items }, call.signal) }
+      const picked = await askMenu({ frame, x: within(x, frame.clientWidth), y: within(y, frame.clientHeight), items }, call.signal)
+      if (picked !== null) inputFor(frame)
+      return { picked }
     },
 
     'ui.confirm': async (params, call) => {

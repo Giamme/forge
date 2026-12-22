@@ -260,6 +260,33 @@ describe('the app’s menus and dialogs, for a frame', () => {
   })
 })
 
+describe('what a frame does once the user picked something of its own on the page', () => {
+  it('is what they pressed for: it may copy, from its menu, its header key and its command', async () => {
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    const user = userEvent.setup()
+    const p = page(canvas(), 'g1')
+    const copied = async () => (await p.call('ui.copy', { text: 'x' })).error?.data.kind
+    await user.keyboard('x') // a key on the page is none of the frame's
+    expect(await copied()).toBe('permission')
+    const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'copy', title: 'Copy' }] })
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy' }))
+    await answer()
+    expect(await copied()).toBeUndefined()
+    await p.call('panel.actions', { actions: [{ id: 'copy', title: 'Copy it', icon: 'copy' }] })
+    await p.call('commands.set', { commands: [{ id: 'copy', title: 'Copy it' }] })
+    for (const pick of [() => faceOf('ext.draw.canvas')!.press('copy'), () => faceOf('ext.draw.canvas')!.run('copy')]) {
+      await user.keyboard('x')
+      expect(await copied()).toBe('permission')
+      await act(async () => pick())
+      expect(await copied()).toBeUndefined()
+    }
+    p.close()
+  })
+})
+
 describe('what a frame says of its panel', () => {
   it('names its tab, its keys and its commands until it closes, and hears them pressed', async () => {
     const p = page(canvas(), 'f1')
