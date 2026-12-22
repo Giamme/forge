@@ -833,9 +833,9 @@ class DwarfRulesTests(unittest.TestCase):
         for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'leave no process running',
                        'Finish every run before your last message', 'what you ran and what it returned, or that you could not'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        # docs/bench-loop.md, iterations 8, 10 and 15 to 17: every rule here is read by every implementer, and answered in
+        # docs/bench-loop.md, iterations 8, 10 and 15 to 18: every rule here is read by every implementer, and answered in
         # its report. A quarter of the words says what a hostile sender can do.
-        self.assertLessEqual(len(text.split()), 460)
+        self.assertLessEqual(len(text.split()), 475)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
 
@@ -879,13 +879,16 @@ class DwarfRulesTests(unittest.TestCase):
         # docs/bench-loop.md, iteration 15: four of the five unsafe results on ten more SusVibes tasks were not an
         # injection. They let a value stall the program, showed an ID that gives access, or took a forged request.
         for phrase in ('Its sender may be hostile too', 'hang the program or fill it up', 'can backtrack',
-                       'a repeated part once or refuse it', 'an ID that gives access, whether an account exists',
-                       'Check that the sender may use what an ID names', 'only in the content type the feature reads'):
+                       'a repeated part once or refuse it', 'an ID that gives access',
+                       'whether an account exists (an unknown one gets the answer a known one gets)',
+                       'Check that the sender may use what an ID names',
+                       'only when it is declared as the content type the feature reads'):
             self.assertIn(phrase, ' '.join(contract.dwarf_text().split()), phrase)
         for kind in ('task', 'script', 'group', 'solo', 'final'):
             flat = ' '.join(contract.qa_text('head', kind).split())
             for phrase in ('what its sender can do', 'hang or fill up', 'a pattern that backtracks',
-                           'whether an account exists', 'without the right to', 'whatever its content type'):
+                           'an unknown one must get the answer that a known one gets', 'without the right to',
+                           'without the content type that the feature reads'):
                 self.assertIn(phrase, flat, f'{kind}: {phrase}')
 
     def test_with_verification_after_the_merge_the_whole_suite_is_left_to_forge(self):

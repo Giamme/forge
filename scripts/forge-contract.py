@@ -180,8 +180,9 @@ _HOSTILE_CHECK = [
     'Then ask what its sender can do, each a finding at P1 or worse too: make the program hang or fill up',
     '(a pattern that backtracks, a part repeated a thousand times, a size without a bound); learn what',
     'they may not know from an answer, an error or a log (a key, a token or an ID that gives access,',
-    "whether an account exists, another user's data); use what an ID names without the right to; have",
-    "another website send the request through a user's browser (a body taken whatever its content type).",
+    "another user's data, or whether an account exists: an unknown one must get the answer that a known",
+    'one gets); use what an ID names without the right to; have another website send the request through',
+    "a user's browser (a body taken without the content type that the feature reads).",
 ]
 
 _HEAD = {
@@ -542,9 +543,10 @@ _HOSTILE_INPUT = (
     '- Its sender may be hostile too. No value may hang the program or fill it up: bound each size, count',
     '  and depth it sets, take a repeated part once or refuse it, and build no pattern from it that can',
     '  backtrack. No answer, error or log may tell more than its reader may know: a key, a token or an ID',
-    "  that gives access, whether an account exists, another user's data. Check that the sender may use",
-    "  what an ID names. Another website can send a request through a user's browser: take a body only in",
-    '  the content type the feature reads.',
+    "  that gives access, another user's data, or whether an account exists (an unknown one gets the",
+    '  answer a known one gets). Check that the sender may use what an ID names. Another website can send',
+    "  a request through a user's browser: take a body only when it is declared as the content type the",
+    '  feature reads.',
 )
 
 # What a planner has to know of them, or it writes a design into a task that they forbid: an implementer follows its
