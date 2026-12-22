@@ -3,6 +3,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { saidTitle } from '@/lib/terminal-names'
 import type { TerminalInfo, TerminalList } from '@/lib/terminals'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
@@ -241,9 +242,13 @@ describe('the session sidebar', () => {
     })
     const side = screen.getByRole('complementary', { name: 'Terminals sidebar' })
     const group = (name: string) => within(within(side).getByRole('region', { name })).getAllByRole('link').map((a) => a.textContent?.trim())
-    expect(group('In this view')).toEqual(['zsh tile 1'])
-    expect(group('Other sessions')).toEqual(['claude claude', 'deploy in Deploys'])
-    expect(group('Ended today')).toEqual(['old exit 0'])
+    expect(group('In this view')).toEqual(['zsh api tile 1'])
+    expect(group('Other sessions')).toEqual(['claude api', 'deploy api in Deploys'])
+    expect(group('Ended today')).toEqual(['old api exit 0'])
+    // What a program says it is doing takes the folder's place, and is found by its words.
+    act(() => saidTitle('t2', '✳ Fix the login tests'))
+    expect(group('Other sessions')[0]).toBe('claude Fix the login tests')
+    act(() => saidTitle('t2', ''))
 
     // A session no view holds: a tile here. One another view holds: that view.
     await userEvent.click(within(side).getByRole('link', { name: /claude/ }))

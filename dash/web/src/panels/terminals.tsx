@@ -25,6 +25,7 @@ import { useAppStatus, useRuns, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { DEFAULT_UI_SCALE, isUIScale, UI_SCALE_KEY, zoomOf } from '@/theme/theme'
 import { useNarrow } from '@/lib/size'
+import { namesOf, useSaidTitles } from '@/lib/terminal-names'
 import {
   closeTerminal,
   DEFAULT_FONT_SIZE,
@@ -64,6 +65,7 @@ function isBool(value: unknown): value is boolean {
 export default function TerminalsPanel(_props: PanelProps) {
   const commands = useCommands()
   const list = useTopic<TerminalList>('terminals')
+  const titles = useSaidTitles()
   const status = useAppStatus()
   const runs = useRuns()
   const readOnly = list?.read_only ?? status?.read_only ?? false
@@ -199,6 +201,7 @@ export default function TerminalsPanel(_props: PanelProps) {
             const lamp = lampOf(session)
             const selected = session.id === current
             const shown = panes.includes(session.id)
+            const { name, about } = namesOf(session, titles.get(session.id))
             return (
               <li
                 key={session.id}
@@ -212,12 +215,13 @@ export default function TerminalsPanel(_props: PanelProps) {
                 <button
                   type="button"
                   aria-current={selected ? 'true' : undefined}
-                  title={`${session.title} · ${session.dir}`}
+                  title={`${name}\n${about}\n${session.dir}`}
                   className="flex h-full cursor-pointer items-center gap-1.5 rounded-small pr-1 pl-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
                   onClick={() => show(session.id)}
                 >
                   <Lamp state={lamp.state} label={lamp.word} />
-                  <span className="max-w-40 truncate">{session.title}</span>
+                  <span className="max-w-40 truncate">{name}</span>{' '}
+                  <span className="max-w-48 truncate text-[12px] text-muted-foreground">{about}</span>
                   {!session.running && <span className="mono-meta text-muted-foreground">exit {session.exit_code ?? '?'}</span>}
                 </button>
                 <button

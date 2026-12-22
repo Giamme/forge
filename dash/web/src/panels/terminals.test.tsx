@@ -318,9 +318,9 @@ describe('Terminals: the launcher and the session list', () => {
     expect(groups.map((group) => group.firstElementChild?.textContent)).toEqual(['At work', 'Opened by you', 'Ended'])
     expect(within(groups[1]).getAllByRole('button').map((button) => button.textContent)).toEqual([
       expect.stringMatching(/^claudeopusforge · /),
-      expect.stringMatching(/^shell t2me · /),
+      expect.stringMatching(/^shell t2~ · /),
     ])
-    expect(within(groups[2]).getByRole('button')).toHaveTextContent('testsme · exit 1')
+    expect(within(groups[2]).getByRole('button')).toHaveTextContent('tests~ · exit 1')
     expect(panes()).toEqual(['tests']) // the newest at first
     await userEvent.click(within(groups[1]).getByRole('button', { name: /claude/ }))
     expect(panes()).toEqual(['claude · forge · opus'])

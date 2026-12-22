@@ -9,16 +9,13 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
 import { SHELL, useLaunchHarness, useLaunchModels, type Launch } from '@/lib/launch'
+import { folderOf, modelOf, namesOf, useSaidTitles } from '@/lib/terminal-names'
 import type { TerminalInfo } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { LaunchFolder } from './launch-folder'
 import { useLaunchFolder } from './terminal-parts'
-
-function base(path: string): string {
-  return path.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || path
-}
 
 // Launcher is the form behind the chevron beside "+": what to open (a harness or a plain shell), in
 // which folder, with which model. "+" itself opens a plain shell at once. For one harness (only) it asks
@@ -137,6 +134,7 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
   const usage = useHarnessUsage(box)
   const commands = useCommands()
   const now = useNow(30_000)
+  const titles = useSaidTitles()
   const agents = (usage.uses ?? []).filter((use) => use.kind === 'agent')
   const open = sessions.filter((session) => session.running)
   const ended = sessions.filter((session) => !session.running)
@@ -174,8 +172,8 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
                 key={session.id}
                 lamp={<Lamp state="off" label="open" />}
                 title={session.harness ?? session.title}
-                meta={`${base(session.dir)} · ${age(session)}`}
-                model={session.harness ? session.title.split(' · ')[2] : undefined}
+                meta={`${namesOf(session, titles.get(session.id)).about} · ${age(session)}`}
+                model={modelOf(session)}
                 current={session.id === current}
                 hint={`${session.title}\n${session.dir}`}
                 onClick={() => onShow(session.id)}
@@ -190,7 +188,7 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
                 key={session.id}
                 lamp={<Lamp state={session.exit_code === 0 ? 'green' : 'red'} label={`ended with exit ${session.exit_code ?? '?'}`} />}
                 title={session.harness ?? session.title}
-                meta={`${base(session.dir)} · exit ${session.exit_code ?? '?'}`}
+                meta={`${folderOf(session.dir)} · exit ${session.exit_code ?? '?'}`}
                 current={session.id === current}
                 hint={`${session.title}\n${session.dir}`}
                 onClick={() => onShow(session.id)}

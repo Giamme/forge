@@ -1,5 +1,6 @@
-// A terminal tile's chrome in its group's header (Z20): the lamp on its tab; beside the panel's own
-// keys, the harness or folder it runs in, Split right and Split down; End the terminal in its menu.
+// A terminal tile's chrome in its group's header (Z20): on its tab the lamp, what runs in it and what that
+// says it is doing, else its folder; beside the panel's own keys, Split right and Split down; End the
+// terminal in its menu.
 import { useState } from 'react'
 import type { IDockviewPanel } from 'dockview-react'
 import { Lamp } from '@/components/forge/lamp'
@@ -9,29 +10,45 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStatus, useTopic } from '@/lib/live'
+import { namesOf, useSaidTitles } from '@/lib/terminal-names'
 import { sessionOf, terminalLamp, type TerminalList } from '@/lib/terminals'
 import { useWorkbench } from './context'
 import { Launcher } from '@/panels/terminal-launcher'
 import { didNotStart, launchFrom } from './terminal-for'
-import { askToEnd, metaOf, terminalOf } from './tiles'
+import { askToEnd, terminalOf } from './tiles'
 
-// TileLamp is the lamp on a tile's tab: running, ended well or not.
-export function TileLamp({ panel }: { panel: string }) {
+// TileTitle is a tile's tab: its lamp (running, ended well or not), its name, and in quieter ink what its
+// program says it is doing, else the folder it runs in. className is the name's.
+export function TileTitle({ panel, title, className }: { panel: string; title: string; className?: string }) {
   const list = useTopic<TerminalList>('terminals')
+  const titles = useSaidTitles()
   const id = terminalOf(panel)
   const session = id ? sessionOf(list, id) : undefined
-  if (!session) return <Lamp state="off" label="gone" />
-  const lamp = terminalLamp(session)
-  return <Lamp state={lamp.state} label={lamp.word} />
+  const lamp = session ? terminalLamp(session) : ({ state: 'off', word: 'gone' } as const)
+  const names = session && namesOf(session, titles.get(session.id))
+  return (
+    <>
+      <Lamp state={lamp.state} label={lamp.word} />
+      <span className={className}>{names?.name ?? title}</span>{' '}
+      {session && names && (
+        <span data-slot="tile-about" title={`${names.about}\n${session.dir}`} className="ml-1 max-w-64 min-w-0 truncate text-[12px] text-muted-foreground">
+          {names.about}
+        </span>
+      )}
+    </>
+  )
 }
 
-// TileKeys are a tile's own keys in its header: what it runs in, and a new shell beside it.
+// TileKeys are a tile's own keys in its header, a new shell beside it, after the folder it runs in when its
+// tab says something else.
 export function TileKeys({ panel }: { panel: IDockviewPanel }) {
   const store = useWorkbench()
   const list = useTopic<TerminalList>('terminals')
+  const titles = useSaidTitles()
   const status = useAppStatus()
   const id = terminalOf(panel.id)
   const session = id ? sessionOf(list, id) : undefined
+  const names = session && namesOf(session, titles.get(session.id))
   const readOnly = list?.read_only ?? status?.read_only ?? false
   const locked = store.locked()
   const split = (prefer: 'right' | 'below') => void store.startTile(session?.dir ? { dir: session.dir } : {}, { beside: panel.id, prefer }).catch(didNotStart)
@@ -40,9 +57,9 @@ export function TileKeys({ panel }: { panel: IDockviewPanel }) {
   const why = readOnly ? 'Read-only: no terminal opens' : locked ? 'This page is locked' : null
   return (
     <>
-      {session && (
+      {session && names && names.about !== names.folder && (
         <span data-slot="tile-meta" title={session.dir} className="max-w-48 min-w-0 truncate mono-meta text-muted-foreground">
-          {metaOf(session)}
+          {names.folder}
         </span>
       )}
       <Tip label={why ?? 'Split right: a new shell beside this one'}>

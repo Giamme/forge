@@ -24,9 +24,11 @@ import { InItsWindow } from './InItsWindow'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
 import { TerminalsHome } from './TerminalsHome'
-import { TileKeys, TileLamp, TileMenuItem } from './tile-chrome'
+import { TileKeys, TileMenuItem, TileTitle } from './tile-chrome'
 import { isTile } from './tiles'
 import { WorkspacesHome } from './WorkspacesHome'
+
+const TITLE = 'relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
   const face = usePanelFace(api.id)
@@ -40,10 +42,7 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number 
       >
         <Icon name="grip" size={10} />
       </span>
-      {isTile(api.id) && <TileLamp panel={api.id} />}
-      <span className="relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong">
-        {title}
-      </span>
+      {isTile(api.id) ? <TileTitle panel={api.id} title={title} className={TITLE} /> : <span className={TITLE}>{title}</span>}
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
       <PanelMarks panel={api.id} />
     </span>

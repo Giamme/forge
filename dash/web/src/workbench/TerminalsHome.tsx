@@ -16,6 +16,7 @@ import { usePref } from '@/lib/prefs'
 import { endingOf } from '@/lib/results'
 import { runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { namesOf, useSaidTitles } from '@/lib/terminal-names'
 import { SHELL_KEY, terminalLamp, type TerminalList } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { atWork } from '@/lib/transcript'
@@ -186,7 +187,7 @@ function Rows({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Row({ lamp, title, verb, onClick, children }: { lamp: ReactNode; title: string; verb: string; onClick(): void; children: ReactNode }) {
+function Row({ lamp, title, about, verb, onClick, children }: { lamp: ReactNode; title: string; about?: string; verb: string; onClick(): void; children: ReactNode }) {
   return (
     <li className="border-t border-rule first:border-t-0">
       <button
@@ -196,7 +197,8 @@ function Row({ lamp, title, verb, onClick, children }: { lamp: ReactNode; title:
         className="flex min-h-11 w-full cursor-pointer items-center gap-4 border-0 bg-transparent px-3 py-1.5 text-left text-ink outline-none hover:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          {lamp} <span className="min-w-0 truncate text-item text-ink-strong">{title}</span>
+          {lamp} <span className="min-w-0 truncate text-item text-ink-strong">{title}</span>{' '}
+          {about && <span className="min-w-0 flex-[0_100_auto] truncate text-body text-ink-2">{about}</span>}
         </span>{' '}
         {children}{' '}
         <span className="flex flex-none items-center gap-1 label-key text-ink-2">
@@ -214,6 +216,7 @@ const FACT = 'hidden flex-none truncate mono-meta text-muted-foreground @[640px]
 function StillRunning({ store }: { store: WorkbenchStore }) {
   const list = useTopic<TerminalList>('terminals')
   const now = useNow(30_000)
+  const titles = useSaidTitles()
   const running = (list?.sessions ?? []).filter((session) => session.running)
   if (!running.length) return null
   return (
@@ -223,16 +226,18 @@ function StillRunning({ store }: { store: WorkbenchStore }) {
           const view = store.viewHolding(session.id)
           const started = Date.parse(session.started)
           const lamp = terminalLamp(session)
+          const { name, about, folder } = namesOf(session, titles.get(session.id))
           return (
             <Row
               key={session.id}
               lamp={<Lamp state={lamp.state} label={lamp.word} />}
-              title={session.title}
+              title={name}
+              about={about === folder ? undefined : about}
               verb={view ? `Go to ${view.name}` : 'Show here'}
               onClick={() => store.showSession(session)}
             >
               <span title={session.dir} className={`${FACT} w-44`}>
-                {baseOf(session.dir)}
+                {folder}
               </span>{' '}
               <span className={`${FACT} w-14 text-right`}>{Number.isFinite(started) ? span((now - started) / 1000) : ''}</span>
             </Row>

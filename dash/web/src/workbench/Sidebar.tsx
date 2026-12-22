@@ -21,7 +21,10 @@ import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { SECTIONS, SETTING_WORDS, settingMatch } from '@/lib/settings'
 import { RUN_STATES, runState, taskLook } from '@/lib/status'
+import { nowText } from '@/lib/tasknow'
+import { namesOf, useSaidTitles } from '@/lib/terminal-names'
 import { sessionOf, terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
+import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { zoomNow } from '@/theme/theme'
 import { format } from './address'
@@ -239,6 +242,7 @@ function Resizer({ width, onDrag, onWidth }: { width: number; onDrag: (w: number
 interface RowProps {
   href: string
   label: string
+  about?: string // a second line, in quieter ink
   current?: boolean
   lamp?: LampState
   lampLabel?: string
@@ -253,7 +257,7 @@ interface RowProps {
 }
 
 // SideRow is one item: a link that goes to its address.
-export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, metaLabel, alert, indent, onOpen, onDragStart, onDragEnd }: RowProps) {
+export function SideRow({ href, label, about, current, lamp, lampLabel, icon, meta, metaLabel, alert, indent, onOpen, onDragStart, onDragEnd }: RowProps) {
   const store = useWorkbench()
   return (
     <a
@@ -264,7 +268,7 @@ export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, met
       onDragEnd={onDragEnd}
       aria-current={current ? 'page' : undefined}
       data-current={current || undefined}
-      title={[label, metaLabel].filter(Boolean).join('\n')}
+      title={[label, about, metaLabel].filter(Boolean).join('\n')}
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
@@ -275,11 +279,18 @@ export function SideRow({ href, label, current, lamp, lampLabel, icon, meta, met
         'flex min-h-[30px] items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
         'data-current:bg-module-2 data-current:text-ink-strong data-current:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
         indent && 'pl-[30px]',
+        about && 'py-1',
       )}
     >
       {/* The spaces are for a screen reader: a row's name is its lamp, its label and its number in words. */}
       {lamp ? <Lamp state={lamp} label={lampLabel} decorative={!lampLabel} /> : icon ? <Icon name={icon} size={15} className="flex-none" /> : null}{' '}
-      <span className="min-w-0 flex-1 truncate">{label}</span>{' '}
+      {about ? (
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate">{label}</span> <span className="truncate text-[12px] leading-4 text-muted-foreground">{about}</span>
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+      )}{' '}
       {meta && (
         <span className={cn('flex-none font-mono text-[11px]', alert ? 'text-alert-ink' : 'text-muted-foreground')}>
           <span aria-hidden={metaLabel ? true : undefined}>{meta}</span>
@@ -502,16 +513,12 @@ function endedToday(t: TerminalInfo, now = new Date()): boolean {
   return at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate()
 }
 
-// shellOf is what a terminal runs, in a word: its harness, else its program's name.
-function shellOf(t: TerminalInfo): string {
-  return t.harness ?? t.command[0]?.split(/[/\\]/).pop() ?? 'shell'
-}
-
-// TaskRow is the tile of a task of the run the view follows: its lamp is the task's.
+// TaskRow is the tile of a task of the run the view follows, with its lamp and what it does now.
 function TaskRow({ run, task, ...row }: { run: string; task: string } & RowProps) {
   const found = useRun(run).value?.tasks.find((t) => t.id === task)
   const look = found && taskLook(found)
-  return <SideRow {...row} lamp={look?.lamp ?? 'off'} lampLabel={look?.word} />
+  const now = useNow(60_000)
+  return <SideRow {...row} about={found?.now ? nowText(found, now / 1000).text : undefined} lamp={look?.lamp ?? 'off'} lampLabel={look?.word} />
 }
 
 // TerminalsList (Z21): the tiles of this view, in their order: terminals, and the tasks of a run it
@@ -519,10 +526,11 @@ function TaskRow({ run, task, ...row }: { run: string; task: string } & RowProps
 // view that holds it, or tiles the terminal here; a session dragged onto the view tiles it where it lands.
 function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useTopic<TerminalList>('terminals')
+  const titles = useSaidTitles()
   const href = format(store.address())
   const here = store.tilesHere()
   const focused = store.activePanel()?.id
-  const fits = (t: TerminalInfo) => matches(filter, t.title, t.dir, t.harness)
+  const fits = (t: TerminalInfo) => matches(filter, t.title, t.dir, t.harness, titles.get(t.id))
   // A tile whose terminal is gone (ended elsewhere, or the app restarted) is still in the view.
   const inView = here
     .map((tile, index) => ({ tile, meta: `tile ${index + 1}`, session: tile.terminal ? sessionOf(list, tile.terminal) : undefined }))
@@ -538,11 +546,13 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
   }
   const row = (t: TerminalInfo, meta: string | undefined, tile?: Tile) => {
     const lamp = terminalLamp(t)
+    const { name, about } = namesOf(t, titles.get(t.id))
     return (
       <SideRow
         key={t.id}
         href={href}
-        label={t.title}
+        label={name}
+        about={about}
         lamp={lamp.state}
         lampLabel={lamp.word}
         meta={meta}
@@ -575,7 +585,7 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
         <SideGroup id="terminals.other" title="Other sessions" count={other.length}>
           {other.map((t) => {
             const view = store.viewHolding(t.id)
-            return row(t, view ? `in ${view.name}` : shellOf(t))
+            return row(t, view ? `in ${view.name}` : undefined)
           })}
         </SideGroup>
       )}
