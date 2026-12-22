@@ -18,6 +18,9 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - [One task or a plan](#one-task-or-a-plan)
 - [`/forge` typed in a session](#forge-typed-in-a-session)
 - [On tasks nobody had looked at](#on-tasks-nobody-had-looked-at)
+- [What those failures taught](#what-those-failures-taught)
+- [What large changes taught](#what-large-changes-taught)
+- [On a second set of unseen tasks](#on-a-second-set-of-unseen-tasks)
 - [Iterations](#iterations)
 
 ## How it is measured
@@ -47,6 +50,8 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   table also gives **model time**, what the runs' sessions spent waiting for the model, which the load leaves
   alone. A run or a grading that failed through the machine itself, by a full disk or a restarted container, was
   repeated.
+- **Hidden tests that race.** Some hidden tests of SWE-bench Pro fail now and then on right code. So a change that fails
+  is graded up to twice more, for every setup alike, and counts as solved when its tests pass once.
 - **Noise.** One setup's score on one project moves by 5 to 10 points between runs. Comparisons are paired by
   project and repeat, with the standard error given. Some hidden tests race the page's load or a five-second
   limit, and a busy machine fails them: the failed specs run again twice with nothing else running, and a feature
@@ -226,17 +231,20 @@ finished reviews, 9 on SusVibes and 11 on Web-Bench, were run again with other i
 security tasks. Much of that is the review, and nearly all of a review is one thought of 25 to 55 seconds before its first
 test. So the 20 recorded reviews of iterations 23 and 24 were done again with a few more words at the end of the prompt:
 
-| Last words of the prompt | SusVibes (9): model time · cost · repaired | Web-Bench (11): model time · cost · repaired · hidden tests |
+| Last words of the prompt | SusVibes (9): model time · cost · repaired · solved | Web-Bench (11): model time · cost · repaired · hidden tests |
 |---|---|---|
-| none, as they were | 52 s · $0.17 · 16 | 49 s · $0.15 · 11 · 90.5 |
-| read the diff once, then try your strongest suspicions by running them | 42 s · $0.13 · 15 | 33 s · $0.12 · 6 · 90.9 |
-| read the diff once, then put the two or three things you trust least to the test, in one script | 39 s · $0.13 · 15 | 34 s · $0.12 · 5 · 91.4 |
+| none, as they were | 52 s · $0.17 · 16 · 6 | 49 s · $0.15 · 11 · 90.5 |
+| read the diff once, then try your strongest suspicions by running them | 42 s · $0.13 · 15 · 6 | 33 s · $0.12 · 6 · 90.9 |
+| read the diff once, then put the two or three things you trust least to the test, in one script | 39 s · $0.13 · 15 · 6 | 34 s · $0.12 · 5 · 91.4 |
 
 - Iteration 26 takes the last one. On the security tasks it finds mostly what the full review finds, such as both of the
   holes in `superset` that let a "read-only" query change data; the second wording missed one of them. Each review also
   has one or two holes that the other lacks, as two full reviews of one change do.
-- On the web projects it repairs half as many small things, and no hidden test notices. It is not free: the full review
-  measured the columns of `table` and found them narrower than the project asks for; neither short one did.
+- On the web projects it repairs half as many small things, and no hidden test notices. On the security tasks the hidden
+  tests come out the same for all three, task by task. It is not free: the full review measured the columns of `table` and
+  found them narrower than the project asks for; neither short one did.
+- A shorter report at the end would save nothing: asked for one, 11 reviews of web projects took 33.6 seconds of model
+  time in place of 33.7.
 - Only a reviewer at low effort is told so. A higher effort is a request for the long look.
 - Other ways to save that time failed: these models cannot be told not to think. A review that starts before the
   implementer has finished saves ten seconds at best. Of a review split into two side by side, the half that looks for
@@ -299,7 +307,8 @@ score · tokens in / out · cost · wall:
 | less | 12,358 | 90 · 0.3M/37k · $1.04 · 5.1m | 60 · 1.9M/120k · $2.70 · 10.2m | 10 |
 
 The plan scores 12.5 ± 6.6 points less, for 2.6 times the money and twice the time. So the limit for one task went from
-12,000 to 20,000 characters. Nothing over 12,400 characters was measured on the dev set.
+12,000 to 20,000 characters. Nothing over 12,400 characters was measured on the dev set. Iteration 27 raised it to 30,000
+after [a longer request](#what-large-changes-taught).
 
 Most of the lost points have one cause. On `survey` and `less` the planner had written the design into the tasks: "a
 visually hidden text input" that holds the score of the stars and buttons beside it. That is one of
@@ -514,6 +523,51 @@ user's to decide, as one that the task asks for already was. The same review, do
 passed the change in one round. Each time it shut out everybody but programs on the same machine, which the tests are,
 and left the rest to the user.
 
+## What large changes taught
+
+SWE-bench Pro joined the loop with iteration 26. One run each, all four side by side; the fourth is a single session with
+opus at low effort that is told forge's rules, without forge. Each cell is score · tokens in / out · cost · wall:
+
+| Task | plain | `balanced` | `lite` | opus:low with the rules |
+|---|---|---|---|---|
+| teleport | 100 · 5.2M/38k · $3.57 · 21.4m | 100 · 2.7M/35k · $2.18 · 11.4m | 100 · 1.5M/27k · $0.87 · 10.1m | 100 · 2.8M/29k · $2.66 · 15.3m |
+| navidrome | 100 · 0.2M/9k · $0.60 · 3.4m | 100 · 0.2M/10k · $0.44 · 1.9m | 100 · 0.3M/11k · $0.27 · 2.3m | 100 · 0.3M/9k · $0.61 · 4.9m |
+| ansible | 100 · 1.0M/52k · $2.02 · 8.5m | 100 · 0.4M/60k · $1.53 · 9.3m | 0 · 0.5M/49k · $0.86 · 5.9m | 100 · 0.3M/36k · $1.35 · 5.0m |
+| flipt | 100 · 1.0M/21k · $1.44 · 6.9m | 100 · 0.6M/27k · $0.99 · 4.9m | 100 · 0.5M/15k · $0.40 · 5.5m | 100 · 0.6M/16k · $1.07 · 3.3m |
+| element | 100 · 0.5M/12k · $0.95 · 17.1m | 0 · 0.6M/18k · $1.19 · 16.1m | 100 · 0.7M/14k · $0.37 · 12.2m | 100 · 0.6M/11k · $0.89 · 6.0m |
+
+**Old tests that the task sets aside.** `element` asks for another way to count, and says that existing expectations of
+the old one "are replaced separately and must be left as they are". The implementer of `balanced` did just that, so five
+old tests failed, as they had to. The reviewer found nothing to change and passed the work. It listed the five after
+`FAILED:` all the same, which is where forge had told it to put tests that fail because of the change, and to forge a pass
+with failing tests is a FAIL. A second implementer was sent to fix them. It refused, and was right. There forge ended the
+task: a retry that changes nothing got no review, and work without a verdict was not merged. The run took 16 minutes and
+delivered nothing, though what it had built passes the hidden tests. (Run once more, the same task passed at the first
+review, because that reviewer named the five tests in prose.) Iteration 27 closes each of the three gaps:
+
+- Tests that still expect the old behavior and that the task says to leave alone go in prose, not under `FAILED:`. The
+  same review, done again on the same work, named them there in three tries of three with the old words, and in none of
+  three with the new ones.
+- A retry that keeps its code answers the findings instead, and may be right. A reviewer now judges that answer, once.
+- When the next retry changes nothing either and nobody is there to decide, the reviewed work is merged with its findings
+  as known issues, as it already was for a task that ran out of retries.
+
+The run of `jupyter-server-proxy` that delivered nothing ([above](#what-those-failures-taught)) had ended at the second
+of these gaps too.
+
+**A plan of one task.** The request of `ansible` has 24,090 characters, over the limit of 20,000, so forge asked for a plan
+first. In both runs the planner took about 100 seconds and $0.26, and made one task of it. The limit is 30,000 now.
+
+**An exclusion of its own.** `lite` lost `ansible`, on 2 of 48 tests. Its implementer had left the `default` section of a
+file out of the answer because it is not a mount point. The task never says so, and the other three setups kept it. No rule
+came from that one case yet.
+
+**Three faults of the harness.** Until the sixth task a reviewer could not run a JavaScript project's tests in the
+project's container, because the link to the installed packages led out of it; only forge's runs have that step. In every
+setup the container forgot what the test runner had compiled, so one file of `element`'s tests took 93 seconds each time;
+since the seventh task it takes 14 from the second time on, as on any machine. And the first run of `element` was at first
+taken for one that a restart had cut off, and run again. The first one counts.
+
 ## On a second set of unseen tasks
 
 The last iterations were made from `dev` and from the set above, so other tasks have to judge them. This was written down
@@ -532,6 +586,10 @@ shorter reviews of iteration 26 and for what the first SWE-bench Pro tasks teach
   end here within 20 minutes and tell the reference solution from no change.
 - **Setups.** plain, `balanced` and `lite` of the last iteration before the first of these runs, and one session with opus
   at low effort that is told that iteration's rules, without forge. Every task twice, all four side by side.
+- **Conditions.** These runs and their gradings have the machine to themselves, three at a time. The runs above shared it
+  with replays, tests of forge and checks of other graders, at loads of up to 30 on its 4 cores. A process takes two to
+  four times as long to start there, which costs most the setup that starts the most of them. (Added with iteration 27,
+  before the first run.)
 - **What counts.** The difference from plain, paired by task over the mean of its two runs, for each of the three parts on
   its own. `balanced` is better where that difference is more than twice its standard error, and level where it is not.
   Cost and wall time are the totals of all runs over plain's.
@@ -584,6 +642,7 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | | | | `lite` | +5.0 ± 2.6 · 0.35× · 0.64× (11) | old held-out set: +20.0 ± 24.9 · 0.47× · 1.05× (10) | |
 | 25 | [a command that reads its input gets an end, not a wait](#what-those-failures-taught) | 02ab094 | – | – | played through the CLI: 0.4 s in place of the time limit | yes |
 | 26 | [a reviewer at low effort is told to be quick](#what-the-review-earns) | 3514596 | – | replayed: 49 s → 34 s a review | replayed: 52 s → 39 s a review | yes |
+| 27 | [old tests that the task sets aside do not fail it, and an implementer that keeps its code gets one answer](#what-large-changes-taught); `auto`'s one-task limit goes to 30,000 characters | adfe90b | – | – | – | yes |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
