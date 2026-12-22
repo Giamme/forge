@@ -76,7 +76,7 @@ async function drawBranch(gh) {
     branchPart.hidden = true
     return
   }
-  let found = []
+  let found
   try {
     found = await read('branch-runs', { branch: picked.branch })
   } catch (error) {
