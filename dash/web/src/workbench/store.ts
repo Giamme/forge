@@ -70,7 +70,22 @@ import { BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } fro
 import { BLANK, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { focusPanel, keepFocus, takesFocus } from './panel-focus'
-import { draggedSession, endSessionDrag, isSessionDrag, launchOf, splitOf, TASK_KIND, taskOf, taskTileId, TILE_KIND, tileId, tileOf, type TerminalLaunch, type Tile } from './tiles'
+import {
+  draggedSession,
+  endSessionDrag,
+  isSessionDrag,
+  launchOf,
+  splitOf,
+  startTerminal,
+  TASK_KIND,
+  taskOf,
+  taskTileId,
+  TILE_KIND,
+  tileId,
+  tileOf,
+  type TerminalLaunch,
+  type Tile,
+} from './tiles'
 import {
   copyName,
   freeName,
@@ -117,6 +132,14 @@ export interface InstanceOptions {
   params?: Record<string, unknown>
   beside?: string // the panel it opens beside
   direction?: 'right' | 'below' | 'left' | 'above' | 'within'
+}
+
+// StartOptions are the size a new terminal starts at, and where its tile goes (startTile).
+export interface StartOptions {
+  size?: { cols: number; rows: number }
+  beside?: string
+  prefer?: 'right' | 'below'
+  replace?: string // the tile whose place it takes
 }
 const TILES_PLACED = 20 // the closed tiles whose places a page keeps: the last ones
 
@@ -230,6 +253,8 @@ export class WorkbenchStore {
   private stepQueued = false
   private restoring = false
   private moving = false // the move from today's shell is under way (or done)
+  // The tiles of the terminals that started while another page showed, by the page they were asked on.
+  private late = new Map<string, (() => void)[]>()
   // The pages a narrow window shows, whose detail pane it lays over them: whether a wide one shows it.
   private paneShown = new Map<string, boolean>()
   paletteOpen = false
@@ -478,6 +503,7 @@ export class WorkbenchStore {
     this.resolved = r
     if (r.tab && (other || !this.staying)) this.reveal(r.tab.panel, true)
     this.remember(a, r)
+    if (other) this.openLate()
   }
 
   // stay makes the address name what the user picked on the page, which stays as it is: the panel in use
@@ -1414,6 +1440,7 @@ export class WorkbenchStore {
     this.unlock(key)
     if (key.startsWith('workspace:')) this.keepPicks(key.slice('workspace:'.length), {})
     this.steps = this.steps.filter((step) => step.key !== key)
+    this.late.delete(key)
   }
 
   private savedChanged() {
@@ -1659,7 +1686,6 @@ export class WorkbenchStore {
   ): string {
     const terminal = typeof info === 'string' ? info : info.id
     const id = tileId(terminal)
-    if (typeof info !== 'string') noteOpened(info)
     const api = this.api
     if (!api) return id
     if (api.getPanel(id)) {
@@ -1681,8 +1707,36 @@ export class WorkbenchStore {
 
   // openInTerminals moves a terminal to the Terminals page (Z23): a tile of the view shown last there.
   openInTerminals(info: TerminalInfo) {
+    noteOpened(info)
     if (!this.resolved?.page.tiles) this.goArea('terminals')
     this.openTile(info)
+  }
+
+  // startTile starts a terminal and shows it as a tile of this page: as openTile does, or in a tile's
+  // place (Start again). When the user went elsewhere while it started, it waits for this page.
+  async startTile(launch: TerminalLaunch, { size, replace, ...place }: StartOptions = {}) {
+    const page = this.key
+    const info = await startTerminal(launch, size)
+    const open = () => void (replace ? this.replaceTile(replace, info, launch) : this.openTile(info, { ...place, launch }))
+    if (this.key === page) {
+      noteOpened(info)
+      open()
+    } else {
+      this.late.set(page, [...(this.late.get(page) ?? []), open])
+    }
+  }
+
+  // openLate opens the tiles that waited for the page shown now: once it has settled, since they are the
+  // user's doing.
+  private openLate() {
+    const page = this.key
+    if (!this.late.has(page)) return
+    queueMicrotask(() => {
+      if (this.key !== page) return
+      const waited = this.late.get(page)
+      this.late.delete(page)
+      waited?.forEach((open) => open())
+    })
   }
 
   // focusedTile is the panel in focus in the main area, else the one in front of its first group.
@@ -1693,7 +1747,7 @@ export class WorkbenchStore {
     return this.gridGroups()[0]?.activePanel ?? undefined
   }
 
-  // replaceTile puts a new terminal in a tile's place (Start again), and takes the old tile out.
+  // replaceTile puts a new terminal in a tile's place, and takes the old tile out.
   replaceTile(panel: string, info: TerminalInfo, launch?: TerminalLaunch): string {
     return this.quietly(() => this.replaceTileNow(panel, info, launch))
   }
@@ -1702,7 +1756,6 @@ export class WorkbenchStore {
     const api = this.api
     const old = api?.getPanel(panel)
     if (!api || !old) return this.openTile(info, { launch })
-    noteOpened(info)
     const index = old.group.panels.indexOf(old)
     const id = this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launch ?? launchOf(info) }, beside: panel, direction: 'within' })
     const added = api.getPanel(id)
@@ -1780,7 +1833,6 @@ export class WorkbenchStore {
       if (!(group && group.id === shown.group.id && position === 'center')) shown.api.moveTo({ group, position })
     } else if (group?.activePanel) {
       const direction = position === 'center' ? 'within' : position === 'top' ? 'above' : position === 'bottom' ? 'below' : position
-      noteOpened(info)
       this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launchOf(info) }, beside: group.activePanel.id, direction })
     } else {
       this.openTile(info, { focus: false })

@@ -8,7 +8,7 @@ import { showTerminal, wantedTerminal, type TerminalInfo, type TerminalList } fr
 import TerminalTile from '@/panels/terminal-tile'
 import type { TerminalViewProps } from '@/panels/terminal-view'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
-import { mountWorkbench, type Mounted } from '@/test/workbench'
+import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { PanelActions, Tab, Watermark } from './chrome'
 import { WorkbenchProvider } from './context'
 import { PANEL_BY_ID } from './panels'
@@ -335,5 +335,67 @@ describe('an empty view', () => {
     expect(screen.getByRole('button', { name: 'Open a harness or a shell in a folder' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'New terminal' }))
     await waitFor(() => expect(m.api.getPanel(tileId('t1'))).toBeDefined())
+  })
+})
+
+describe('a terminal that starts after the user went elsewhere', () => {
+  // starting holds back the answer of a start, as an agent that takes a while to start does.
+  function starting(answer: TerminalInfo) {
+    let start = () => {}
+    const route = () => new Promise<TerminalInfo>((resolve) => (start = () => resolve(answer)))
+    return { route, start: () => start() }
+  }
+  const tiles = (m: Mounted) => m.store.tilesHere().map((tile) => tile.panel)
+
+  it('waits for the view it was asked on, and opens there as the user’s own change', async () => {
+    const slow = starting(info('t1', { title: 'zsh' }))
+    const prefs = { 'terminals.views': [{ id: 'main', name: 'Main' }, { id: 'logs', name: 'Logs' }] }
+    stubFetch({ '/app/prefs': prefs, 'POST /app/terminals': slow.route })
+    mounted = mountWorkbench(prefs, [], '#/terminals/main')
+    const m = mounted
+    render(
+      <Providers socket={fakeSocket()} prefs={m.prefs}>
+        <WorkbenchProvider store={m.store}>
+          <Watermark containerApi={m.api} />
+        </WorkbenchProvider>
+      </Providers>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'New terminal' }))
+    act(() => m.store.go('#/runs/all'))
+    const panels = m.api.panels.map((p) => p.id)
+    slow.start()
+    await act(settled)
+    expect(m.api.panels.map((p) => p.id)).toEqual(panels)
+    act(() => m.store.go('#/terminals/logs'))
+    await act(settled)
+    expect(tiles(m)).toEqual([])
+
+    act(() => m.store.go('#/terminals/main'))
+    await act(settled)
+    expect(tiles(m)).toEqual([tileId('t1')])
+    expect(m.api.getPanel(tileId('t1'))?.title).toBe('zsh')
+    expect(m.store.undoLabel()).toBe('Added zsh')
+    // Once: closed, it does not come back with the view.
+    m.api.getPanel(tileId('t1'))!.api.close()
+    act(() => m.store.go('#/runs/all'))
+    act(() => m.store.go('#/terminals/main'))
+    await act(settled)
+    expect(tiles(m)).toEqual([])
+  })
+
+  it('takes the place of the tile it was started again from', async () => {
+    const slow = starting(info('t3', { title: 'zsh' }))
+    const { m, send } = await renderTile([info('t1', { title: 'zsh' }), info('t2')], { 'POST /app/terminals': slow.route })
+    send(list([info('t1', { title: 'zsh', running: false, exit_code: 1 }), info('t2')]))
+    const before = where(m.api, tileId('t1'))
+    act(() => views.props.get('t1')!.onRestart())
+    act(() => m.store.go('#/library/skills'))
+    slow.start()
+    await act(settled)
+    expect(m.api.getPanel(tileId('t3'))).toBeUndefined()
+    act(() => m.store.go('#/terminals'))
+    await act(settled)
+    expect(tiles(m).sort()).toEqual([tileId('t2'), tileId('t3')])
+    expect(where(m.api, tileId('t3'))).toEqual(before)
   })
 })
