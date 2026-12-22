@@ -11,7 +11,32 @@ export const until = async (look, tries = 60) => {
   return null
 }
 
-// pressOn presses something once the pointer is on it: its own page says so.
+// steadyHands goes on when a press or a key is never answered: 5 seconds after it was sent.
+//
+// Chrome answers the one who drives it once the page that the press went to has taken it in. When that is an
+// extension's page, and it goes away before that (the press closes it, and the computer is slow), no answer ever
+// comes, though the press did all it should: the pass stood still until CI's time was over. What a press does is for
+// the next step to see.
+export function steadyHands({ mouse, keyboard }, most = 5000) {
+  const answered = (sent) => {
+    let timer
+    const late = new Promise((done) => (timer = setTimeout(done, most, false)))
+    return Promise.race([sent.then(() => true), late]).finally(() => clearTimeout(timer))
+  }
+  for (const name of ['down', 'up']) {
+    const send = mouse[name].bind(mouse)
+    mouse[name] = async (...how) => void (await answered(send(...how)))
+  }
+  const press = keyboard.press.bind(keyboard)
+  keyboard.press = async (keys, ...how) => {
+    if (await answered(press(keys, ...how))) return
+    // The way down was not answered, so the keys were never let go: the next one would come with them held.
+    for (const key of keys.split('+').reverse()) await answered(keyboard.up(key))
+  }
+}
+
+// pressOn presses something once the pointer is on it: its own page says so. It is also the way to press what closes
+// the page it stands in (steadyHands).
 //
 // An extension's page is a page of its own to the browser, which goes by what is on the screen to find whose a
 // press is. What has only just been drawn, or moved, is not there yet: a press on a menu 40 ms after it opened

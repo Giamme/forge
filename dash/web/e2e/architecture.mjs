@@ -459,7 +459,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   // From the rule in the list of the project's own a press leads to the finding, too.
   await frame.evaluate(() => window.studio.letGo() ?? window.studio.draw())
   await right.getByRole('button', { name: 'but 1 line does' }).click({ timeout: 10_000 })
-  await health.getByRole('button', { name: 'Mend it with a run' }).click({ timeout: 10_000 })
+  await pressOn(page, health.getByRole('button', { name: 'Mend it with a run' })) // the app goes to New run
   const newRun = page.getByRole('group', { name: 'Start a run' })
   const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })
   const wanted = (await until(async () => {
@@ -476,7 +476,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await newRun.locator('[data-piece="architecture/attach"]').click()
   const picks = page.frameLocator('iframe[data-piece="architecture/attach"]')
   await picks.getByRole('searchbox').fill('order desk')
-  await picks.getByRole('button', { name: /Order desk/ }).first().click()
+  await pressOn(page, picks.getByRole('button', { name: /Order desk/ }).first()) // which closes the list
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('Order desk'))
   await picture('architecture-attached')
   if (!attached) fail('a part picked over the message is not on it')

@@ -22,7 +22,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { architecture, architectureAgain } from './architecture.mjs'
 import { design, designAgain } from './design.mjs'
-import { pressOn } from './hands.mjs'
+import { pressOn, steadyHands } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -31,7 +31,15 @@ const root = resolve(here, '../../..')
 const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
 const started = Date.now()
 const failures = []
-const step = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s] ${text}`)
+// Once the browser runs, three minutes without a step mean that something is waited for that never comes. The browser
+// is closed then, which ends the wait: the pass says at which line, and CI's time is not used up.
+let quiet
+let standsStill = null
+const step = (text) => {
+  console.log(`[${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s] ${text}`)
+  clearTimeout(quiet)
+  if (standsStill) quiet = setTimeout(standsStill, 180_000).unref()
+}
 // The page at a failure, as a picture: kept in FORGE_DASH_E2E_FAILURES (CI keeps that folder).
 let failurePage = null
 const pictures = []
@@ -162,6 +170,11 @@ const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
   proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost' },
 })
+standsStill = async () => {
+  fail('no step for three minutes: the pass stands still')
+  await Promise.all(pictures)
+  await browser.close()
+}
 try {
   // Nothing is on before its card is accepted: its address answers nothing.
   let listed = await app('GET', '/app/extensions')
@@ -176,6 +189,7 @@ try {
   const page = await context.newPage()
   failurePage = page
   page.setDefaultTimeout(30_000)
+  steadyHands(page)
   const errors = []
   page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error}`))
   const popups = []
