@@ -264,6 +264,75 @@ func TestAFileIsMovedRemovedAndPutBack(t *testing.T) {
 	}
 }
 
+func TestAFolderIsMovedRemovedAndPutBackAsAWhole(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	root := filepath.Join(l.project, "design")
+	put(t, filepath.Join(root, "shop", "board.json"), "{}")
+	put(t, filepath.Join(root, "shop", "frames", "home.html"), "<p>home</p>")
+	put(t, filepath.Join(root, "shop", ".DS_Store"), "x")
+	put(t, filepath.Join(root, "other", "board.json"), "{}")
+	put(t, filepath.Join(root, "code", "frames", "main.go"), "package main")
+	put(t, filepath.Join(root, "repo", ".git", "config.json"), "{}")
+	call := func(method, format string, args ...any) (map[string]any, *CallError) {
+		t.Helper()
+		answer, err := l.m.Call(Call{Key: e.Key, Project: l.project, Method: method, Params: json.RawMessage(fmt.Sprintf(format, args...))})
+		if err != nil {
+			return nil, err
+		}
+		return answer.Result.(map[string]any), nil
+	}
+	// One that holds what the extension could not remove file by file stays, and says why.
+	for name, why := range map[string]string{"code": "code/frames/main.go", "repo": "repo/.git"} {
+		for _, method := range []string{"files.remove", "files.move"} {
+			if _, err := call(method, `{"folder": "design", "path": %q, "to": "away"}`, name); err == nil || err.Kind != KindPermission || !strings.Contains(err.Message, why) {
+				t.Fatalf("%s %s: %v", method, name, err)
+			}
+		}
+	}
+	for _, name := range []string{".", "", "../design", "shop/.."} {
+		if _, err := call("files.remove", `{"folder": "design", "path": %q}`, name); err == nil {
+			t.Fatalf("removed %q", name)
+		}
+	}
+	if _, err := call("files.move", `{"folder": "design", "path": "shop", "to": "other"}`); err == nil || err.Kind != KindInvalid {
+		t.Fatalf("a folder over another: %v", err)
+	}
+	if _, err := call("files.move", `{"folder": "design", "path": "shop", "to": "shop/inside"}`); err == nil || err.Kind != KindInvalid {
+		t.Fatalf("a folder into itself: %v", err)
+	}
+	if _, err := call("files.move", `{"folder": "design", "path": "shop", "to": "store"}`); err != nil {
+		t.Fatal(err)
+	}
+	gone, err := call("files.remove", `{"folder": "design", "path": "store"}`)
+	if err != nil || gone["size"] != int64(14) {
+		t.Fatalf("the folder's removal: %v %v", gone, err)
+	}
+	if _, serr := os.Stat(filepath.Join(root, "store")); !errors.Is(serr, fs.ErrNotExist) {
+		t.Fatalf("the folder stayed: %v", serr)
+	}
+	if _, err := call("files.restore", `{"folder": "design", "path": "../store", "trash": %q}`, gone["trash"]); err == nil {
+		t.Fatal("put back outside the folder")
+	}
+	if _, err := call("files.restore", `{"folder": "design", "path": "store", "trash": %q}`, gone["trash"]); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "store", "frames", "home.html")); string(data) != "<p>home</p>" {
+		t.Fatalf("put back: %q", data)
+	}
+	// Where the trash is on another disk, the folder is copied.
+	from, to := filepath.Join(root, "store"), filepath.Join(t.TempDir(), "there")
+	if err := copyOver(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(to, "frames", "home.html")); string(data) != "<p>home</p>" {
+		t.Fatalf("copied: %q", data)
+	}
+	if _, serr := os.Stat(from); !errors.Is(serr, fs.ErrNotExist) {
+		t.Fatalf("the copied folder stayed: %v", serr)
+	}
+}
+
 func TestAFilesBytesAreWrittenAsTheyAre(t *testing.T) {
 	l := newLab(t, nil)
 	e := l.on("filing", filing, "index.html")

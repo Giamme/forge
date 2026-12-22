@@ -7,7 +7,7 @@ package extensions
 // most (512 MB with the capability large-files) and a listing 2,000 entries. A write makes no dot file
 // or folder (.git hooks, .github workflows, .env), writes only the file types the app serves, and is
 // refused in read-only mode. What is removed goes to the extension's own trash, from where it can be
-// put back. A frame shows a folder's files at ~project/<folder>/<path>, under its extension's own
+// put back; a folder goes as a whole when it holds nothing but such files. A frame shows a folder's files at ~project/<folder>/<path>, under its extension's own
 // address and headers.
 
 import (
@@ -347,21 +347,80 @@ func writable(root, method, name string) (target, dir string, cerr *CallError) {
 	}
 	target = filepath.Join(root, filepath.FromSlash(name))
 	dir = filepath.Dir(target)
-	// The nearest folder that is there decides: it must be inside before anything is made below it.
-	for up := dir; up != root; up = filepath.Dir(up) {
-		if _, err := os.Lstat(up); err != nil {
-			continue
-		}
-		if _, err := Inside(root, mustRel(root, up)); err != nil {
-			return "", "", callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
-		}
-		break
+	if cerr := staysIn(root, dir, name); cerr != nil {
+		return "", "", cerr
 	}
 	// A link where the file goes is not followed: it is refused, whatever it points at.
 	if info, err := os.Lstat(target); err == nil && !info.Mode().IsRegular() {
 		return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
 	}
 	return target, dir, nil
+}
+
+// staysIn says that dir is inside root, whatever of it is there yet: the nearest folder that is there decides,
+// before anything is made below it.
+func staysIn(root, dir, name string) *CallError {
+	for up := dir; up != root; up = filepath.Dir(up) {
+		if _, err := os.Lstat(up); err != nil {
+			continue
+		}
+		if _, err := Inside(root, mustRel(root, up)); err != nil {
+			return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
+		}
+		break
+	}
+	return nil
+}
+
+// litter is what a file manager leaves in the folders it shows.
+var litter = map[string]bool{".DS_Store": true, "Thumbs.db": true, "desktop.ini": true}
+
+// wholeFolder answers the folder at a path of root that files.move and files.remove take as a whole: a real
+// one, with nothing in it that the extension could not have removed file by file. It answers "" where there
+// is no folder, and leaves the path to writable.
+func wholeFolder(root, method, name string) (string, *CallError) {
+	if !localPath(name) || DotPart(name) {
+		return "", nil
+	}
+	target := filepath.Join(root, filepath.FromSlash(name))
+	if info, err := os.Lstat(target); err != nil || !info.IsDir() || target == root {
+		return "", nil
+	}
+	if cerr := staysIn(root, target, name); cerr != nil {
+		return "", cerr
+	}
+	seen := 0
+	err := filepath.WalkDir(target, func(at string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if seen++; seen > ListMax {
+			return fmt.Errorf("it holds more than %d files", ListMax)
+		}
+		_, served := FileTypes[strings.ToLower(filepath.Ext(at))]
+		if litter[entry.Name()] || !DotPart(entry.Name()) && (entry.IsDir() || entry.Type().IsRegular() && served) {
+			return nil
+		}
+		return fmt.Errorf("it holds %s, which an extension does not touch", clipText(filepath.ToSlash(mustRel(root, at)), 200))
+	})
+	if err != nil {
+		return "", callError(KindPermission, "%s does not take the folder %s: %v", method, clipText(name, 200), err)
+	}
+	return target, nil
+}
+
+// weigh is the size of a file, or of all that a folder holds.
+func weigh(at string) int64 {
+	var all int64
+	_ = filepath.WalkDir(at, func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			if info, err := entry.Info(); err == nil {
+				all += info.Size()
+			}
+		}
+		return nil
+	})
+	return all
 }
 
 // place writes a file, making its folders: in a file beside it first, then renamed into place, so a
@@ -434,13 +493,22 @@ func (m *Manager) PutFile(key, project, folder, name string, body io.Reader, rea
 	return out, cerr
 }
 
-// moveProjectFile gives a file another path in its folder. It does not write over a file that is there.
+// moveProjectFile gives a file, or a folder, another path in its folder. It does not write over one that is
+// there.
 func moveProjectFile(root string, p fileParams) (any, *CallError) {
-	from, _, cerr := writable(root, "files.move", p.Path)
+	from, cerr := wholeFolder(root, "files.move", p.Path)
 	if cerr != nil {
 		return nil, cerr
 	}
-	to, dir, cerr := writable(root, "files.move", p.To)
+	var to, dir string
+	if from != "" {
+		to, dir, cerr = folderPath(root, "files.move", p.To)
+		if cerr == nil && strings.HasPrefix(to+string(filepath.Separator), from+string(filepath.Separator)) && to != from {
+			cerr = callError(KindInvalid, "a folder cannot be moved into itself")
+		}
+	} else if from, _, cerr = writable(root, "files.move", p.Path); cerr == nil {
+		to, dir, cerr = writable(root, "files.move", p.To)
+	}
 	if cerr != nil {
 		return nil, cerr
 	}
@@ -461,6 +529,18 @@ func moveProjectFile(root string, p fileParams) (any, *CallError) {
 	}
 	pruneEmpty(root, filepath.Dir(from))
 	return written(to, p.To), nil
+}
+
+// folderPath checks a path where a folder is to go: like writable, without a type.
+func folderPath(root, method, name string) (target, dir string, cerr *CallError) {
+	if !localPath(name) || path.Clean(name) == "." {
+		return "", "", callError(KindInvalid, "%s takes a path relative to the folder, with '/' between parts and no '..'", method)
+	}
+	if DotPart(name) {
+		return "", "", callError(KindPermission, "%s makes no dot file or folder (%s)", method, clipText(name, 200))
+	}
+	target = filepath.Join(root, filepath.FromSlash(name))
+	return target, filepath.Dir(target), staysIn(root, filepath.Dir(target), name)
 }
 
 // pruneEmpty removes dir and the folders above it that are empty now, up to root.
@@ -484,14 +564,17 @@ const (
 var trashName = regexp.MustCompile(`^[0-9]{13}-[0-9a-f]{8}$`)
 
 func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any, *CallError) {
-	from, _, cerr := writable(root, "files.remove", p.Path)
+	from, cerr := wholeFolder(root, "files.remove", p.Path)
+	if from == "" && cerr == nil {
+		from, _, cerr = writable(root, "files.remove", p.Path)
+	}
 	if cerr != nil {
 		return nil, cerr
 	}
-	info, err := os.Lstat(from)
-	if err != nil {
+	if _, err := os.Lstat(from); err != nil {
 		return nil, outsideOrMissing(err, p.Path)
 	}
+	size := weigh(from)
 	name := fmt.Sprintf("%013d-%s", m.opts.Now().UnixMilli(), hex8())
 	into := filepath.Join(m.dataDir(e), trashFolder, name)
 	if err := os.MkdirAll(into, 0o700); err != nil {
@@ -503,7 +586,7 @@ func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any
 	}
 	pruneEmpty(root, filepath.Dir(from))
 	m.emptyTrash(filepath.Dir(into), name)
-	return map[string]any{"path": path.Clean(p.Path), "size": info.Size(), "trash": name}, nil
+	return map[string]any{"path": path.Clean(p.Path), "size": size, "trash": name}, nil
 }
 
 // restoreProjectFile puts what files.remove took back at path (where it was, unless the frame says
@@ -512,12 +595,17 @@ func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (an
 	if !trashName.MatchString(p.Trash) {
 		return nil, callError(KindInvalid, "files.restore takes {folder, path, trash}: trash is what files.remove answered")
 	}
-	to, dir, cerr := writable(root, "files.restore", p.Path)
+	from := filepath.Join(m.dataDir(e), trashFolder, p.Trash)
+	info, err := os.Lstat(filepath.Join(from, "file"))
+	check := writable
+	if err == nil && info.IsDir() {
+		check = folderPath
+	}
+	to, dir, cerr := check(root, "files.restore", p.Path)
 	if cerr != nil {
 		return nil, cerr
 	}
-	from := filepath.Join(m.dataDir(e), trashFolder, p.Trash)
-	if _, err := os.Lstat(filepath.Join(from, "file")); err != nil {
+	if err != nil {
 		return nil, callError(KindUnavailable, "it is no longer in the trash")
 	}
 	if _, err := os.Lstat(to); err == nil {
@@ -533,10 +621,23 @@ func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (an
 	return written(to, p.Path), nil
 }
 
-// moveAcross renames a file, or copies it where the two folders are not on one disk.
+// moveAcross renames a file or a folder, or copies it where the two places are not on one disk.
 func moveAcross(from, to string) error {
 	if os.Rename(from, to) == nil {
 		return nil
+	}
+	return copyOver(from, to)
+}
+
+func copyOver(from, to string) error {
+	if info, err := os.Lstat(from); err != nil {
+		return err
+	} else if info.IsDir() {
+		if err := os.CopyFS(to, os.DirFS(from)); err != nil {
+			os.RemoveAll(to)
+			return err
+		}
+		return os.RemoveAll(from)
 	}
 	in, err := os.Open(from)
 	if err != nil {
@@ -573,10 +674,8 @@ func (m *Manager) emptyTrash(dir, newest string) {
 			continue
 		}
 		names = append(names, entry.Name())
-		if info, err := os.Stat(filepath.Join(dir, entry.Name(), "file")); err == nil {
-			sizes[entry.Name()] = info.Size()
-			all += info.Size()
-		}
+		sizes[entry.Name()] = weigh(filepath.Join(dir, entry.Name(), "file"))
+		all += sizes[entry.Name()]
 	}
 	slices.Sort(names) // the oldest first
 	for i, name := range names {
