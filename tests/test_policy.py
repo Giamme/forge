@@ -200,7 +200,7 @@ class PolicyTests(unittest.TestCase):
         dwarf = (p / 'tasks/a/dwarf.input').read_text()
         self.assertIn('Implementer rules', dwarf)
         self.assertIn('git commit', dwarf)
-        self.assertIn('background processes', dwarf)
+        self.assertIn('leave no process running', dwarf)
 
     def test_solo_uses_the_same_contract(self):
         run = self.root / 'solo'; run.mkdir()
