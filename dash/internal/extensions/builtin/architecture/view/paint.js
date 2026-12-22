@@ -37,7 +37,7 @@ export class Painter {
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, zoom: at.zoom, top: [], turn: this.turn + 1, clock: performance.now(), fading: false })
+    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, zoom: at.zoom, top: [], cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
     if (!scene.atlas.root.parts.length) return
     this.inside('', at.x, at.y, at.zoom, 1, null, '')
     for (const late of this.top) late()
@@ -94,7 +94,7 @@ export class Painter {
         if (was) box = { ...box, x: was.x + (box.x - was.x) * t, y: was.y + (box.y - was.y) * t, width: was.width + (box.width - was.width) * t, height: was.height + (box.height - was.height) * t }
         else shown *= t
       }
-      this.card(child, box, { x: x + box.x * unit, y: y + box.y * unit, width: box.width * unit, height: box.height * unit }, unit, shown, state)
+      this.card(child, box, { x: x + box.x * unit, y: y + box.y * unit, width: box.width * unit, height: box.height * unit }, unit, shown, state, map.least * unit)
     }
   }
 
@@ -124,7 +124,7 @@ export class Painter {
         // In the middle of what is in sight of the band.
         const at = (high + low) / 2 - 10
         ctx.fillStyle = colours.desk
-        ctx.globalAlpha = 0.82
+        ctx.globalAlpha = 0.92
         ctx.beginPath()
         ctx.roundRect(free.left + 10, at, width + 16, 20, 5)
         ctx.fill()
@@ -271,11 +271,11 @@ export class Painter {
       const fault = !news && way !== null && this.isAtFault(street, look.bad)
       if (!way && !news && (way === null || look.only)) continue
       const box = map.boxes.get(street.part)
-      const door = this.scene.door(id, this.doorRoad(id, street), street.way)
-      const out = street.way === 'out'
-      const from = [x + (box.x + box.width / 2) * unit, y + (out ? box.y + box.height : box.y) * unit]
+      const door = this.scene.door(id, street.road, street.way)
+      // One to the foot of the folder starts at the foot of its part, one to the head at the head.
+      const from = [x + (box.x + box.width / 2) * unit, y + (door.low ? box.y + box.height : box.y) * unit]
       const to = [frame.x + door.x * frame.width, frame.y + door.y * frame.height]
-      const key = `${street.part}${street.way}${Math.round(to[0] / 4)}`
+      const key = `${street.part}${street.way}${door.low}${Math.round(to[0] / 4)}`
       if (!way && !news && !fault && drawn.has(key)) continue
       drawn.add(key)
       ctx.save()
@@ -285,23 +285,18 @@ export class Painter {
       if (news === 'gone') ctx.setLineDash([5, 4])
       ctx.beginPath()
       ctx.moveTo(...from)
-      const bend = Math.max(12, Math.abs(to[1] - from[1]) * 0.5)
-      const down = out ? 1 : -1
-      const over = door.y > 0.02 && door.y < 0.98
-      ctx.bezierCurveTo(from[0], from[1] + bend * down, to[0], over ? to[1] : to[1] - bend * down, to[0], to[1])
+      const bend = Math.max(12, Math.abs(to[1] - from[1]) * 0.5) * (door.low ? 1 : -1)
+      const beside = door.y > 0.02 && door.y < 0.98
+      ctx.bezierCurveTo(from[0], from[1] + bend, to[0], beside ? to[1] : to[1] - bend, to[0], to[1])
       ctx.stroke()
       ctx.restore()
     }
   }
-  // doorRoad is the road or street a street goes on as, in the folder over this one.
-  doorRoad(id, street) {
-    const over = this.atlas.get(id).over
-    return over !== null && this.scene.inside(over).own.has(street.road) ? street.road : ''
-  }
 
   // ---- cards
 
-  card(id, box, at, unit, alpha, state) {
+  // least is how wide the narrowest folder beside it is.
+  card(id, box, at, unit, alpha, state, least) {
     if (alpha < 0.03 || at.width < 2.5 || !this.seen(at.x, at.y, at.width, at.height, 6)) return
     const { ctx, colours, look, atlas } = this
     const part = atlas.get(id)
@@ -328,7 +323,8 @@ export class Painter {
     ctx.beginPath()
     if (part.kind === 'system') ctx.roundRect(at.x, at.y, at.width, at.height, Math.min(at.height / 2, 14))
     else ctx.roundRect(at.x, at.y, at.width, at.height, round)
-    ctx.fillStyle = part.outside && !folder ? mix(base, colours.desk, 0.5) : open ? mix(ground, base, open) : base
+    const under = part.outside && !folder ? mix(base, colours.desk, 0.5) : open ? mix(ground, base, open) : base
+    ctx.fillStyle = under
     ctx.fill()
     ctx.lineWidth = 1
     ctx.strokeStyle = was === 'new' ? colours.newLine : was === 'gone' ? colours.goneLine : tint ? mix(tint, colours.rule2, Math.min(0.7, share * 2)) : colours.rule2
@@ -343,7 +339,7 @@ export class Painter {
     }
     ctx.save()
     ctx.globalAlpha = strength
-    if (folder) this.folderName(id, part, at, open)
+    if (folder) this.folderName(id, part, at, open, { under, least })
     else if (part.kind === 'file') this.fileName(id, part, at, was)
     else this.systemName(part, at)
     this.mark(id, part, at, was, open)
@@ -362,16 +358,28 @@ export class Painter {
   }
 
   // write puts a name into the room there is: a little smaller where it does not fit, then its shorter form, and cut
-  // where that is not enough.
+  // where that is not enough. cuts counts those that do not stand there in full.
   write(words, x, y, room, size, { weight, short = words }) {
     const { ctx, colours } = this
     ctx.font = font(colours, size, { weight })
     const wide = widthOf(ctx, words)
     if (wide > room && size > LEAST) ctx.font = font(colours, Math.max(LEAST, Math.floor((size * room * 2) / wide) / 2), { weight })
-    ctx.fillText(cut(ctx, widthOf(ctx, words) > room ? short : words, room), x, y)
+    const said = cut(ctx, widthOf(ctx, words) > room ? short : words, room)
+    if (said !== words) this.cuts++
+    ctx.fillText(said, x, y)
   }
 
-  folderName(id, part, at, open) {
+  // over writes words on a ground of their own, so that a road that passes there goes behind them.
+  over(words, x, y, size, under) {
+    const { ctx } = this
+    const [wide, ink] = [widthOf(ctx, words), ctx.fillStyle]
+    ctx.fillStyle = under
+    ctx.fillRect(ctx.textAlign === 'right' ? x - wide - 4 : x - 4, y - size, wide + 8, size * 1.4)
+    ctx.fillStyle = ink
+    ctx.fillText(words, x, y)
+  }
+
+  folderName(id, part, at, open, { under, least }) {
     const { ctx, colours, atlas } = this
     // On a flat card the name stands in the middle.
     const flat = at.height < at.width * 0.5
@@ -385,7 +393,8 @@ export class Painter {
       ctx.globalAlpha *= 1 - open
       const pad = Math.min(14, at.width * 0.08)
       const size = Math.min(14, Math.max(10, at.width * 0.088))
-      const pic = at.width > 100 ? size + 3 : 0
+      // All cards of one place have their picture, or none has; only a large one always does.
+      const pic = at.width > 150 || least > 88 ? size + 3 : 0
       const top = flat ? (at.height - (pic || size)) / 2 : pad
       if (pic) glyph(ctx, pictureOf(atlas, id), at.x + pad, at.y + top, pic, colours.muted)
       ctx.fillStyle = colours.strong
@@ -425,19 +434,18 @@ export class Painter {
       ctx.font = font(colours, size, { weight: 600 })
       ctx.fillStyle = colours.strong
       const left = x + size + 8
-      const words = cut(ctx, title, at.width - (left - at.x) - 12 - right)
-      ctx.fillText(words, left, y)
+      this.over(cut(ctx, title, at.width - (left - at.x) - 12 - right), left, y, size, under)
       if (right) {
         ctx.font = font(colours, 11)
         ctx.fillStyle = colours.muted
         ctx.textAlign = 'right'
-        ctx.fillText(facts, at.x + at.width - 13, y)
+        this.over(facts, at.x + at.width - 13, y, 11, under)
         ctx.textAlign = 'left'
       }
       if (text && free > 52) {
         ctx.font = font(colours, 12.5)
         ctx.fillStyle = colours.ink2
-        ctx.fillText(cut(ctx, text, Math.min(760, at.width - 26)), x, y + 21)
+        this.over(cut(ctx, text, Math.min(760, at.width - 26)), x, y + 21, 12.5, under)
       }
       ctx.restore()
     }

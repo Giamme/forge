@@ -120,8 +120,13 @@ kbd {
 #map[data-panning] {
   cursor: grabbing;
 }
-#map:focus-visible {
+/* The ring lies over what is drawn, which would cover one of the map itself. */
+#map:focus-visible::after {
+  position: absolute;
+  inset: 0;
   box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  content: "";
+  pointer-events: none;
 }
 #map > canvas {
   display: block;
@@ -167,7 +172,7 @@ kbd {
   margin: 0;
   padding: 0;
   border-radius: var(--fd-radius-small);
-  background: color-mix(in srgb, var(--fd-desk) 82%, transparent);
+  background: color-mix(in srgb, var(--fd-desk) 92%, transparent);
   list-style: none;
 }
 #way li {
@@ -224,7 +229,7 @@ kbd {
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-panel);
   background: var(--fd-module-2);
-  box-shadow: var(--fd-shadow-float);
+  box-shadow: var(--fd-shadow-toast);
   color: var(--fd-ink-2);
   font: 12px / 1.4 var(--fd-font-sans);
 }
@@ -288,7 +293,7 @@ kbd {
   margin: 0;
   padding: 6px 9px;
   border-radius: var(--fd-radius-small);
-  background: color-mix(in srgb, var(--fd-desk) 82%, transparent);
+  background: color-mix(in srgb, var(--fd-desk) 92%, transparent);
   color: var(--fd-ink-2);
   font: 11.5px / 1.4 var(--fd-font-sans);
   list-style: none;
@@ -326,7 +331,7 @@ kbd {
   height: 98px;
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-small);
-  background: color-mix(in srgb, var(--fd-module) 92%, transparent);
+  background: var(--fd-module);
   cursor: pointer;
   touch-action: none;
 }
@@ -345,7 +350,7 @@ kbd {
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-small);
   background: var(--fd-module-2);
-  box-shadow: var(--fd-shadow-float);
+  box-shadow: var(--fd-shadow-toast);
   color: var(--fd-ink-2);
   font: 12px / 1.45 var(--fd-font-sans);
   pointer-events: none;

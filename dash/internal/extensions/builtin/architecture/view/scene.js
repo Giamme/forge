@@ -16,7 +16,7 @@ const INSIDE = (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom))
 
 export class Scene {
   // layers: stand the parts in their layers, one under the other. shape: how much wider than high the view is that
-  // shows the whole. card: the size of every card, where none is to look larger than another.
+  // shows the whole. card: what gives a part's card its size, where how large the part is does not count.
   constructor(atlas, { layers = false, shape = 1.2, card = null } = {}) {
     this.layers = layers && !!atlas.book?.layers.length
     this.shape = shape
@@ -25,12 +25,13 @@ export class Scene {
     this.atlas = this.layers ? layered(atlas) : atlas
     this.insides = new Map()
     this.places = new Map()
+    this.doors = new Map()
   }
 
   // size is a card's own, by how much of its folder it is: a large part looks large.
   size(id, share) {
     const { kind } = this.atlas.get(id)
-    if (this.card) return this.card
+    if (this.card) return this.card(id)
     if (kind === 'file') return FILE
     if (kind === 'system' || kind === 'package') return SYSTEM
     const width = Math.round(196 + 344 * Math.sqrt(share))
@@ -57,6 +58,8 @@ export class Scene {
     // Who stands over whom is for the code to say: types, addresses and what people wrote down only help.
     const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'said' ? 0.2 : 1) }))
     const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE, air: this.card ? AIR : 1 }), own: new Map(roads.map((road) => [road.id, road])) }
+    // The narrowest of its folders: what a card shows beside its name is the same for all that stand together.
+    map.least = Math.min(...items.filter((item) => atlas.get(item.id).kind === 'folder').map((item) => item.width))
     if (banded) map.bands = new Map(items.map((item) => [item.id, item.band]))
     this.insides.set(id, map)
     return map
@@ -142,15 +145,28 @@ export class Scene {
     return this.layers && tops.every((id) => this.atlas.get(id).over === '') ? this.beside(middle, tops, { x, y, width, height }, clear, pad) : middle
   }
 
-  // door is where a road leaves a card or comes to it, as a share of the card: {x, y}. Streets inside lead there.
+  // door is where a road leaves a card or comes to it, as a share of the card: {x, y, low}. Streets inside lead there:
+  // low says that they do so at the foot of the card, as those to a road that leads back up. A road that joins two
+  // folders further out has its door on the side where the street of the folder over this one comes to it.
   door(id, road, way) {
+    const key = `${id}\n${road}\n${way}`
+    const known = this.doors.get(key)
+    if (known) return known
     const { over } = this.atlas.get(id)
     const map = this.inside(over)
-    const box = map.boxes.get(id)
     const line = map.roads.get(road)
-    if (!line) return { x: 0.5, y: way === 'out' ? 1 : 0 }
-    const [x, y] = way === 'out' ? line.points[0] : line.points[line.points.length - 1]
-    return { x: (x - box.x) / box.width, y: (y - box.y) / box.height }
+    let door
+    if (line) {
+      const box = map.boxes.get(id)
+      const [x, y] = way === 'out' ? line.points[0] : line.points[line.points.length - 1]
+      door = { x: (x - box.x) / box.width, y: (y - box.y) / box.height }
+      door.low = door.y > 0.98 || (door.y > 0.02 && way === 'out')
+    } else {
+      const low = over ? this.door(over, road, way).low : way === 'out'
+      door = { x: 0.5, y: low ? 1 : 0, low }
+    }
+    this.doors.set(key, door)
+    return door
   }
 
   // flat is each road of a folder as short straight pieces, to find the one under a pointer.

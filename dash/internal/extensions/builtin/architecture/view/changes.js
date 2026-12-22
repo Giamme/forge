@@ -8,7 +8,7 @@ import { baseOf } from '../read/resolve.js'
 import { toExplain } from './goal.js'
 import { iconOfChange } from './icons.js'
 import { pullOf, toNewPull, toPull } from './meet.js'
-import { ago, evidence, mendKey, partKey, plural, sentence, sizes, talkKey } from './words.js'
+import { ago, evidence, mendKey, partKey, plural, sentence, sizes, talkKey, within } from './words.js'
 
 const MOST = { runs: 12, branches: 10, commits: 14, steps: 30 }
 
@@ -191,7 +191,7 @@ export class Changes {
           <button type="button" class="fd-tool" aria-label="More about this comparison" aria-haspopup="menu" @click=${(event) => this.more(event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button></p>
         <h2>${compare.headline}</h2>
         <p class="fd-caption">${plural(atlas.root.changed, 'file')} changed ${sizes(atlas.root)}</p>
-        ${note ? html`<div class="note"><fd-markdown .text=${note.text}></fd-markdown><small>Written by ${note.by || 'the Architect'}</small></div>` : nothing}
+        ${note ? html`<div class="note"><fd-markdown .text=${note.text}></fd-markdown><small>Written by ${within(note.by)}</small></div>` : nothing}
         <div class="keys">
           ${talkKey(studio, note ? 'Explain it again' : 'Explain it', toExplain(compare), { variant: '' })}
           <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => this.copy()}><fd-icon name="copy" size="14"></fd-icon>Copy as text</button>

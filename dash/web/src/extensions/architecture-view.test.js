@@ -24,7 +24,7 @@ import { Scene } from '../../../internal/extensions/builtin/architecture/view/sc
 import { lensOf, marksOf, spotFor, wrongOf } from '../../../internal/extensions/builtin/architecture/view/spot.js'
 import { Theirs } from '../../../internal/extensions/builtin/architecture/view/theirs.js'
 import { wishOf } from '../../../internal/extensions/builtin/architecture/view/wish.js'
-import { address, ago, evidence } from '../../../internal/extensions/builtin/architecture/view/words.js'
+import { address, ago, evidence, within } from '../../../internal/extensions/builtin/architecture/view/words.js'
 import { readProject } from './read-project.js'
 
 const FILES = {
@@ -108,6 +108,24 @@ describe('the sheet', () => {
       const at = scene.at(id)
       expect(inside(clear, { x: x + at.x * zoom, y: y + at.y * zoom, width: at.width * zoom, height: at.height * zoom })).toBe(true)
     }
+  })
+  it('leads what is in a folder to the side where its road is, however deep it lies', () => {
+    // store asks web back, which closes a circle: one of its roads leads up, out at the head of a folder and in at the
+    // foot of the other.
+    const scene = new Scene(atlasOf({ ...FILES, 'store/read.js': "import '../web/parts/card.js'" }, {}))
+    const { roads } = scene.inside('')
+    expect([...roads.values()].map(({ up }) => up).sort()).toEqual([false, false, true])
+    let seen = 0
+    for (const id of ['web', 'web/pages', 'web/parts', 'core', 'store']) {
+      for (const { road, way } of scene.atlas.inside(id).streets) {
+        const line = roads.get(road)
+        if (!line || line.side) continue // the two ends meet within web, or beside each other
+        const { y, low } = scene.door(id, road, way)
+        expect([id, way, low, y]).toEqual([id, way, line.up ? way === 'in' : way === 'out', low ? 1 : 0])
+        seen++
+      }
+    }
+    expect(seen).toBe(6)
   })
   it('stands by its layers when it is asked to and there are some', () => {
     const scene = new Scene(atlasOf(), { layers: true })
@@ -240,6 +258,7 @@ describe('words', () => {
   it('say when something was, and what is called', () => {
     const now = 1_800_000_000_000
     expect([10, 600, 7200, 90_000, 400_000].map((s) => ago(now / 1000 - s, now))).toEqual(['just now', '10 min ago', '2 h ago', 'yesterday', '5 days ago'])
+    expect(['', 'Architect', 'An AI in a terminal', 'Claude Code'].map(within)).toEqual(['the Architect', 'the Architect', 'an AI in a terminal', 'Claude Code'])
     expect(address('GET /orders/${order.id}?full=1')).toBe('GET /orders/…')
     expect(address('ANY /cart')).toBe('/cart')
   })

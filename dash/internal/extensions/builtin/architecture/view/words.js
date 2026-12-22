@@ -14,6 +14,9 @@ export const sizes = ({ more, less }) => html`${more ? html`<span data-was="new"
 // address is one a program calls, without the code that is in it.
 export const address = (text) => text.replace(/^ANY /, '').replace(/\$\{[^{}]*\}/g, '…').replace(/(.)\?.*$/, '$1')
 
+// within names who wrote something, as one says it within a sentence.
+export const within = (by) => (!by || by === 'Architect' ? 'the Architect' : by.replace(/^An? /, (one) => one.toLowerCase()))
+
 // ago says when something was, from a time in seconds.
 export function ago(time, now = Date.now()) {
   const minutes = Math.round((now / 1000 - time) / 60)

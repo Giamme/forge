@@ -2,13 +2,17 @@
 // roads as on the page, drawn once, without it being open.
 import { changesOf } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
+import { labelOf } from '../map/names.js'
 import { sketch } from '../map/sketch.js'
 import { readColours } from './colours.js'
+import { font, widthOf } from './glyphs.js'
 import { Painter } from './paint.js'
 import { Scene } from './scene.js'
 import { againstOf, lensOf, marksOf, spotFor, wrongOf } from './spot.js'
 
-const CARD = { width: 138, height: 42 } // of a sketch
+// A sketch's cards are as wide as their names, in letters of one of these sizes.
+const CARD = { width: 138, most: 300, height: 42 }
+const LETTERS = [16, 20, 24]
 
 // around is what to have in the picture so that some parts are seen where they stand: a file in its folder, and parts
 // that lie far from each other by the folders they are in, where the ways to them begin to differ.
@@ -29,28 +33,42 @@ export function around(atlas, ids) {
 //   flow, step   a flow, all of it or at one step, counted from 0
 //   layers, lens, health, history   how the map is looked at
 export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, flow = null, step = null, colours = readColours(), ground = '', ...lit }) {
-  const scene = new Scene(only ? sketch(atlas, only) : atlas, { layers, shape: size.width / size.height, ...(only && { card: CARD }) })
-  const shown = scene.atlas
-  const spot = only ? null : spotFor(atlas, shown, { ...lit, flow, step: flow?.steps[step] })
+  const shown = only ? sketch(atlas, only) : atlas
   const painter = new Painter(canvas)
-  painter.draw({
-    scene,
-    at: scene.view(of, { x: 0, y: 0, ...size }),
-    size,
-    scale,
-    colours,
-    look: {
-      calm: true,
-      mode: changes ? 'changes' : health ? 'health' : '',
-      show: changes,
-      lit: spot,
-      wrong: changes ? wrongOf(changesOf(atlas)) : null,
-      picked: only ? [] : (lit.parts ?? []).flatMap((id) => shown.standing(id)),
-      lens: changes ? null : lensOf(atlas, lens, { colours, history }),
-      ...(health ? marksOf(shown, findingsOf(atlas, history)) : scene.layers && !changes && { bad: againstOf(atlas) }),
-      flow: flow && { flow, step },
-    },
-  })
+  const cards = (letters) => (id) => {
+    painter.ctx.font = font(colours, letters, { weight: 600 })
+    return { width: Math.round(Math.min(CARD.most, Math.max(CARD.width, widthOf(painter.ctx, labelOf(shown, id)) / 0.84))), height: CARD.height }
+  }
+  const draw = (letters) => {
+    const scene = new Scene(shown, { layers, shape: size.width / size.height, card: letters && cards(letters) })
+    painter.draw({
+      scene,
+      at: scene.view(of, { x: 0, y: 0, ...size }),
+      size,
+      scale,
+      colours,
+      look: {
+        calm: true,
+        mode: changes ? 'changes' : health ? 'health' : '',
+        show: changes,
+        lit: only ? null : spotFor(atlas, scene.atlas, { ...lit, flow, step: flow?.steps[step] }),
+        wrong: changes ? wrongOf(changesOf(atlas)) : null,
+        picked: only ? [] : (lit.parts ?? []).flatMap((id) => scene.atlas.standing(id)),
+        lens: changes ? null : lensOf(atlas, lens, { colours, history }),
+        ...(health ? marksOf(scene.atlas, findingsOf(atlas, history)) : scene.layers && !changes && { bad: againstOf(atlas) }),
+        flow: flow && { flow, step },
+      },
+    })
+    return painter.cuts
+  }
+  if (!only) draw(0)
+  else {
+    // The narrowest on which the most names stand in full.
+    const cuts = []
+    while (cuts.length < LETTERS.length && cuts.at(-1) !== 0) cuts.push(draw(LETTERS[cuts.length]))
+    const best = cuts.indexOf(Math.min(...cuts))
+    if (best < cuts.length - 1) draw(LETTERS[best])
+  }
   if (ground) {
     const { ctx } = painter
     ctx.globalCompositeOperation = 'destination-over'
