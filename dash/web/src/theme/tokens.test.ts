@@ -21,10 +21,11 @@ function walk(dir: string): string[] {
 }
 
 // The page's own sources: code, styles and the static files next to them. tokens.css is generated from
-// tokens.json, which is where colours live.
+// tokens.json, which is where colours live. src/extensions tests the built-in extensions, such as Design, whose
+// boards have colours of their own.
 const SOURCES = [...walk('src'), ...walk('public'), 'index.html']
   .filter((path) => /\.(tsx?|css|html|js)$/.test(path))
-  .filter((path) => !path.endsWith('tokens.css'))
+  .filter((path) => !path.endsWith('tokens.css') && !path.startsWith('src/extensions'))
   .map((path) => ({ path: relative(WEB, join(WEB, path)), text: readFileSync(join(WEB, path), 'utf8') }))
 
 // Comments may name issues (#309) and colours; only code counts.

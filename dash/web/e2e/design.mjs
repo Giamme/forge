@@ -493,7 +493,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   // run whose goal names it.
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
   const project = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
-  await goTo(`#/projects/${encodeURIComponent(project?.id)}`)
+  await goTo(`#/projects/${encodeURIComponent(project?.id)}/runs`)
   const boards = page.getByRole('region', { name: 'Design boards' })
   await boards.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {})
   const there = await until(() => boards.frameLocator('iframe').locator('.fd-caption').allTextContents().then((said) => said.join(), () => ''))

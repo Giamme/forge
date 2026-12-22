@@ -709,7 +709,7 @@ function Lines({ lines, empty }: { lines: CardLine[]; empty?: string }) {
             <span className={cn(line.change === 'gone' && 'line-through')}>{line.text}</span>
             {line.tone && line.tone !== 'reads' && <Badge variant="warn">{TONES[line.tone]}</Badge>}
           </span>
-          {line.code && <code className="block overflow-x-auto rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta whitespace-pre text-ink-2">{line.code}</code>}
+          {line.code && <code className="block rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta wrap-anywhere whitespace-pre-wrap text-ink-2">{line.code}</code>}
         </li>
       ))}
     </ul>
