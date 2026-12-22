@@ -75,7 +75,7 @@ export default function WorktreesPanel() {
   if (!view || !live.value) {
     if (failure) return <Say alert>Could not load forge-ui's worktree rules: {failure}</Say>
     if (live.error) return <Say alert>Could not read the worktrees: {live.error}</Say>
-    return <Say busy>Reading the worktrees…</Say>
+    return <Say busy>Reading the worktrees.</Say>
   }
 
   const answer = live.value

@@ -22,7 +22,9 @@ export function AtWork({ runs, plans, loading, now }: { runs: RunSummary[]; plan
   return (
     <Section title="At work" count={loading ? undefined : runs.length + plans.length} action={<More href="#/runs/all">All runs</More>}>
       {none ? (
-        <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground">{loading ? "Reading forge's runs." : 'No run is at work.'}</p>
+        <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground" aria-busy={loading || undefined}>
+          {loading ? "Reading forge's runs." : 'No run is at work.'}
+        </p>
       ) : (
         <ul className="m-0 flex list-none flex-col p-1.5">
           {plans.map((plan) => (

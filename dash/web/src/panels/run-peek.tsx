@@ -6,7 +6,7 @@ import { KeyValue } from '@/components/key-value'
 import { Button } from '@/components/ui/button'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, type Task } from '@/lib/forge'
-import { useRun } from '@/lib/live'
+import { useRun, useSteady } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
 import { totalsOf } from '@/lib/runtotals'
 import { RUN_STATES, runState, stripOf, taskLook } from '@/lib/status'
@@ -18,7 +18,7 @@ import { PieceSections } from '@/workbench/PieceSections'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 
 export function RunPeek({ run }: { run: string | null }) {
-  const live = useRun(run)
+  const live = useRun(useSteady(run, run))
   const commands = useCommands()
   const now = useNow(1000)
   const detail = live.value

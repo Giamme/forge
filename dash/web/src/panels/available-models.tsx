@@ -45,7 +45,11 @@ export function AvailableModels({ models, compact, picked, onPick }: { models: M
   }, [catalog, filter])
 
   if (!scan) {
-    return <p className="m-0 px-3.5 py-3 text-body text-muted-foreground">{error ? `forge could not list the models: ${error}` : 'Reading the models.'}</p>
+    return (
+      <p className="m-0 px-3.5 py-3 text-body text-muted-foreground" aria-busy={!error || undefined}>
+        {error ? `forge could not list the models: ${error}` : 'Reading the models.'}
+      </p>
+    )
   }
   if (!scan.catalog) {
     return <p className="m-0 px-3.5 py-3 text-body text-muted-foreground">This forge cannot list the models its harnesses offer: update it (forge update).</p>

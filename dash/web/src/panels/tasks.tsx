@@ -23,7 +23,7 @@ import { look, taskLook } from '@/lib/status'
 import { nowRank, nowText, TASK_GROUPS, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useCommands, useSelection } from '@/workbench/context'
+import { useCommands, usePickToDraw } from '@/workbench/context'
 import { PieceMarks, RowKeys } from '@/workbench/Pieces'
 import { taskEntries } from '@/workbench/row-entries'
 import { useRowSlot } from '@/workbench/use-pieces'
@@ -277,7 +277,7 @@ function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onC
 const Count = ({ n }: { n: number }) => <span className="font-mono text-[11px] text-muted-foreground">{n}</span>
 
 export default function TasksPanel() {
-  const [picked, selection] = useSelection()
+  const [picked, selection] = usePickToDraw()
   const live = useRun(picked.run)
   const commands = useCommands()
   const run: RunDetail | undefined = live.value

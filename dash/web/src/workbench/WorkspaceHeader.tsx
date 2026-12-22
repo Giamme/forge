@@ -135,7 +135,7 @@ export function WorkspaceShows({ store }: { store: WorkbenchStore }) {
         <DropdownMenuContent align="end" className="w-96">
           <DropdownMenuGroup>
             <DropdownMenuLabel>The run this workspace's panels show</DropdownMenuLabel>
-            {list.length === 0 && <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs…' : 'forge lists no run.'}</DropdownMenuItem>}
+            {list.length === 0 && <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs.' : 'forge lists no run.'}</DropdownMenuItem>}
             {list.map((run) => (
               <DropdownMenuItem key={run.key} onClick={() => store.showRunHere(run.key)}>
                 <Lamp state={RUN_STATES[runState(run)].lamp} label={RUN_STATES[runState(run)].word} />

@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { useSteady } from '@/lib/live'
 import type { ConvoPick, DiffPick, Picked, Selection } from './selection'
 import type { WorkbenchStore } from './store'
 
@@ -31,6 +32,13 @@ export function useCommands(): WorkbenchStore {
 export function useSelection(): [Picked, Selection] {
   const selection = useStore().selection
   return [useSyncExternalStore(selection.subscribe, selection.get), selection]
+}
+
+// usePickToDraw is useSelection for a panel that draws the picked run: when another run is picked, the pick before
+// it stays until that run was read (useSteady), so the page's panels change together, once.
+export function usePickToDraw(): [Picked, Selection] {
+  const [picked, selection] = useSelection()
+  return [useSteady(picked, picked.run), selection]
 }
 
 // usePickedPlan is the plan New run shows (null: a new goal), and the selection to change it with.

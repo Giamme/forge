@@ -311,8 +311,12 @@ export function SideGroup({ id, title, children, count }: { id: string; title: s
   )
 }
 
-function Say({ children }: { children: ReactNode }) {
-  return <p className="m-0 px-2 py-3 text-[12px] leading-5 text-muted-foreground">{children}</p>
+function Say({ children, busy }: { children: ReactNode; busy?: boolean }) {
+  return (
+    <p className="m-0 px-2 py-3 text-[12px] leading-5 text-muted-foreground" aria-busy={busy || undefined}>
+      {children}
+    </p>
+  )
 }
 
 const matches = (filter: string, ...words: (string | null | undefined)[]) => !filter || words.some((w) => w?.toLowerCase().includes(filter))
@@ -373,7 +377,7 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
         }}
       />
       {!all ? (
-        <Say>{runs.loading ? "Reading forge's runs." : 'No runs to list.'}</Say>
+        <Say busy={runs.loading}>{runs.loading ? "Reading forge's runs." : 'No runs to list.'}</Say>
       ) : !all.length && !making.length ? (
         <AreaEmpty area="runs" compact />
       ) : (
@@ -467,7 +471,7 @@ function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string
   const current = r?.page.id === 'projects/project' ? r.params.project : undefined
   const tab = r?.page.id === 'projects/project' ? (r.tab?.id ?? null) : null
   const page = PAGE_BY_ID['projects/project']
-  if (!projects) return <Say>{list.loading ? 'Reading the projects.' : 'No projects to list.'}</Say>
+  if (!projects) return <Say busy={list.loading}>{list.loading ? 'Reading the projects.' : 'No projects to list.'}</Say>
   if (!projects.length) return <AreaEmpty area="projects" compact />
   const sorted = [...projects].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0)).filter((p) => matches(filter, p.name, p.root))
   return (
@@ -548,7 +552,7 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
       />
     )
   }
-  if (!list) return <Say>Loading the terminals…</Say>
+  if (!list) return <Say busy>Reading the terminals.</Say>
   return (
     <>
       <SideGroup id="terminals.view" title="In this view" count={inView.length}>

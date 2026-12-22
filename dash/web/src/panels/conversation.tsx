@@ -44,7 +44,7 @@ import { look, taskLook } from '@/lib/status'
 import { duration, useNow } from '@/lib/time'
 import { currentStep, sessionSteps, stepOption, taskToRead } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
-import { useCommands, useConvoPick, useSelection } from '@/workbench/context'
+import { useCommands, useConvoPick, usePickToDraw, useSelection } from '@/workbench/context'
 import type { ConvoPick, Picked } from '@/workbench/selection'
 import { Bar, Choices, Model, Say } from './library-parts'
 import { PickTask } from '@/workbench/PickInPlace'
@@ -86,7 +86,7 @@ function targetOf(run: RunDetail, picked: Picked, pick: ConvoPick | null): Targe
 const ROLE_WORD: Record<string, string> = { dwarf: 'dwarf', qa: 'reviewer', script: 'script' }
 
 export default function ConversationPanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const [pick, selection] = useConvoPick()
   const live = useRun(picked.run)
   const run = live.value
@@ -422,7 +422,7 @@ function Conversation({
           </ol>
         )}
         {model && filtered && count === 0 && <Say>No event matches{query.trim() ? ` "${query.trim()}"` : ''}.</Say>}
-        {empty && <Say busy={!transcript}>{empty}</Say>}
+        {empty && <Say busy={!transcript && !live.error}>{empty}</Say>}
       </div>
     </div>
   )

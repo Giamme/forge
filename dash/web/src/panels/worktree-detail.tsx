@@ -26,7 +26,7 @@ export function WorktreePeek({ project }: { project: ProjectRow }) {
   if (!view || !live.value) {
     return (
       <Say busy={!failure && !live.error} alert={!!failure || !!live.error}>
-        {failure ? `Could not load forge-ui's worktree rules: ${failure}` : live.error ? `Could not read the worktrees: ${live.error}` : 'Reading the worktrees…'}
+        {failure ? `Could not load forge-ui's worktree rules: ${failure}` : live.error ? `Could not read the worktrees: ${live.error}` : 'Reading the worktrees.'}
       </Say>
     )
   }

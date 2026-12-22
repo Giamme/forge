@@ -13,7 +13,7 @@ import type { RunDetail } from '@/lib/forge'
 import { useForgeData, useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
-import { useCommands, useSelection } from '@/workbench/context'
+import { useCommands, usePickToDraw, useSelection } from '@/workbench/context'
 import { Bar, Foot, Say } from './library-parts'
 
 const SORTS: { value: FileSort; label: string }[] = [
@@ -28,7 +28,7 @@ const TONE: Record<string, string> = { P0: 'text-sev-p0', P1: 'text-sev-p1', P2:
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
 
 export default function FilesPanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const live = useRun(picked.run)
   const run = live.value
   if (!run) return <Say busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Say>

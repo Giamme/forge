@@ -38,7 +38,7 @@ import { repoOf, type FinalReviewSummary, type RunDetail } from '@/lib/forge'
 import { useRead, useRun } from '@/lib/live'
 import { clock, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useDiffPick, useSelection } from '@/workbench/context'
+import { useDiffPick, usePickToDraw, useSelection } from '@/workbench/context'
 import { OpenWith } from '@/workbench/OpenWith'
 import { PieceKeys } from '@/workbench/Pieces'
 import type { DiffPick } from '@/workbench/selection'
@@ -51,7 +51,7 @@ const SEVERITY_INDEX = { P0: 0, P1: 1, P2: 2, P3: 3 } as const
 const TONE = { P0: 'text-sev-p0', P1: 'text-sev-p1', P2: 'text-sev-p2', P3: 'text-sev-p3' } as const
 
 export default function DiffPanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const [pick] = useDiffPick()
   const live = useRun(picked.run)
   const run = live.value

@@ -181,7 +181,7 @@ function Named({ fps, byFp }: { fps: string[]; byFp: ByFp }) {
 
 function NamedFinding({ fp, finding, busy }: { fp: string; finding: Finding | undefined; busy: boolean }) {
   const store = useCommands()
-  if (!finding) return <li className="mono-meta text-muted-foreground">{busy ? 'Reading the finding…' : `Finding ${fp}, which is gone`}</li>
+  if (!finding) return <li className="mono-meta text-muted-foreground">{busy ? 'Reading the finding.' : `Finding ${fp}, which is gone`}</li>
   const p = severityOf(finding)
   return (
     <li>

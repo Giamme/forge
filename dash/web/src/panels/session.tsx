@@ -35,7 +35,7 @@ import {
   STEER_QUEUE,
 } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
-import { useSelection } from '@/workbench/context'
+import { usePickToDraw } from '@/workbench/context'
 import { PickTask } from '@/workbench/PickInPlace'
 
 const POLL = 2500 // ms from one answer to the next read of a log being written
@@ -50,7 +50,7 @@ function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
 }
 
 export default function SessionPanel() {
-  const [picked, selection] = useSelection()
+  const [picked, selection] = usePickToDraw()
   const live = useRun(picked.run)
   const run = live.value
   if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
@@ -194,7 +194,11 @@ function SessionLog({ run, task, step }: { run: RunDetail; task: Task; step: Exe
         {lines.map((line) => (
           <LogRow key={line.key} line={line} />
         ))}
-        {empty && <p className="m-0 text-glass-dim">{empty}</p>}
+        {empty && (
+          <p className="m-0 text-glass-dim" aria-busy={(!transcript && !live.error) || undefined}>
+            {empty}
+          </p>
+        )}
         {running && transcript && <span aria-hidden="true" className="mt-0.5 inline-block h-[14px] w-[7px] bg-glass-ink align-middle" />}
       </div>
       {running && !follow && (

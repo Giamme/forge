@@ -28,7 +28,7 @@ import { useAppStatus, useRun } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
 import { clock, span, useNow } from '@/lib/time'
-import { useCommands, useSelection } from '@/workbench/context'
+import { useCommands, usePickToDraw } from '@/workbench/context'
 import { Note } from './controls-parts'
 
 type Part = 'retro' | 'handoff' | 'details'
@@ -36,7 +36,7 @@ type Part = 'retro' | 'handoff' | 'details'
 const partOf = (run: RunDetail): Part => (run.retro ? 'retro' : run.handoff?.notes.length ? 'handoff' : 'details')
 
 export default function FinishLinePanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const commands = useCommands()
   const live = useRun(picked.run)
   // null until the user opens or closes one

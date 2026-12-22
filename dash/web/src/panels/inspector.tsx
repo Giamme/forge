@@ -38,7 +38,7 @@ import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { useCommands, useOpenConversation, useSelection } from '@/workbench/context'
+import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
@@ -55,7 +55,7 @@ interface Pressed {
 }
 
 export default function InspectorPanel() {
-  const [picked, selection] = useSelection()
+  const [picked, selection] = usePickToDraw()
   const commands = useCommands()
   const live = useRun(picked.run)
   const [last, setLast] = usePref<Tab>('inspector.tab', 'task', isTab)

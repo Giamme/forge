@@ -103,7 +103,9 @@ function Results({ runs, now }: { runs: RunSummary[] | undefined; now: number })
   return (
     <Section title="Recent results" action={<More href="#/runs/all">All runs</More>}>
       {!runs?.length ? (
-        <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground">{runs ? 'No run has ended yet.' : "Reading forge's runs."}</p>
+        <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground" aria-busy={!runs || undefined}>
+          {runs ? 'No run has ended yet.' : "Reading forge's runs."}
+        </p>
       ) : (
         <ul className="m-0 grid list-none grid-cols-1 p-1.5 @[760px]/section:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] @[760px]/section:gap-x-5">
           {runs.slice(0, RECENT).map((run) => (

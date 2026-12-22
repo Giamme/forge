@@ -55,7 +55,7 @@ import { taskGroup, TASK_GROUPS } from '@/lib/tasknow'
 import { useNow } from '@/lib/time'
 import { webglMissing, type Stage, type StageLayers, type StageMode, type StageOverlay } from '@/stage/load'
 import { StageView } from '@/stage/StageView'
-import { useSelection } from '@/workbench/context'
+import { usePickToDraw } from '@/workbench/context'
 import { RunPlan } from './run-plan'
 import { RunTimeline } from './run-timeline'
 import { SessionKey } from './session-key'
@@ -77,7 +77,7 @@ function sentence(reason: string) {
 }
 
 export default function RunMapPanel() {
-  const [picked, selection] = useSelection()
+  const [picked, selection] = usePickToDraw()
   const live = useRun(picked.run)
   const run = live.value
   const [drawing, setDrawing] = usePref<Drawing>('runmap.drawing', '3d', isDrawing)

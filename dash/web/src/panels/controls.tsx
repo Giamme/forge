@@ -11,12 +11,12 @@ import type { CommandRequest } from '@/lib/commands'
 import { blocking, countOf, finished, LEVELS, list, minutesOf, parallelOf, runLevel, secondsOf, TIER_NAME, TIERS, useAgentList, useControls, type Level } from '@/lib/controls'
 import type { Controls, RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
-import { useSelection } from '@/workbench/context'
+import { usePickToDraw } from '@/workbench/context'
 import { Bank, ControlsGate, LiveLine, Section, SetField, Specs, Why } from './controls-parts'
 import { TierEditor } from './tier-editor'
 
 export default function ControlsPanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const data = useControls(picked.run)
   return (
     <div data-slot="controls" className="flex h-full min-h-0 flex-col overflow-auto">

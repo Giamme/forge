@@ -27,7 +27,7 @@ import {
   type VerifyModel,
   type VerifyView,
 } from '@/lib/verification'
-import { useSelection } from '@/workbench/context'
+import { usePickToDraw } from '@/workbench/context'
 import { EnvironmentBanner } from './environment-banner'
 import { Say } from './library-parts'
 
@@ -43,7 +43,7 @@ const LANE: Record<string, { lamp: LampState; word: string }> = {
 }
 
 export default function VerificationPanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const live = useRun(picked.run)
   const verify = useVerifyView()
   const run = live.value
