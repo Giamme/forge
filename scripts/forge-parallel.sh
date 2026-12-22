@@ -2737,12 +2737,23 @@ do_task_body() (
   forge_review_snapshot "$wt" "$base" "$reviewed" "$review" || { echo ERROR > "$tdir/status"; return 1; }
   forge_review_deps "$wt" "$review" "$tdir/review.deps"
   forge_review_submodules "$wt" "$review" "$tdir/review.deps"
+  # A finding sweep's fix task gets the narrow review: one FIXED / NOT FIXED line per finding.
+  local qa_kind=task
+  [ ! -f "$tdir/sweep.json" ] || qa_kind=sweep
+  [ "$is_script" != 1 ] || qa_kind=script
+  # Opt-in (plan --review-fixes): this reviewer may repair what it confirms, in its snapshot.
+  local fixes_flag=()
+  if [ -f "$PLAN/review_fixes" ] && [ "$qa_kind" = task ]; then fixes_flag=(--fixes); fi
   source_fp="$(forge_fingerprint "$wt")" || return 1
-  # The review copy is a commit: an untracked file the reviewer leaves there (a test run's
-  # bytecode) changes nothing that merges, so only tracked content counts (#95).
-  review_fp="$(forge_fingerprint "$review" --tracked)" || return 1
   echo "$source_fp" > "$tdir/source.fingerprint"
-  echo "$review_fp" > "$tdir/review.fingerprint"
+  # The review copy is a commit: an untracked file the reviewer leaves there (a test run's
+  # bytecode) changes nothing that merges, so only tracked content counts (#95). A copy that may
+  # hold repairs is judged by its tree (task_take_fixes): nothing compares a fingerprint of it.
+  rm -f "$tdir/review.fingerprint"
+  if [ "${#fixes_flag[@]}" = 0 ]; then
+    review_fp="$(forge_fingerprint "$review" --tracked)" || return 1
+    echo "$review_fp" > "$tdir/review.fingerprint"
+  fi
 
   forge_metric_phase preparation
   local rs_on=0
@@ -2792,14 +2803,7 @@ do_task_body() (
       [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
     done < "$tdir/qa-screens/images.list"
   fi
-  # A finding sweep's fix task gets the narrow review: one FIXED / NOT FIXED line per finding.
-  local qa_kind=task
-  [ ! -f "$tdir/sweep.json" ] || qa_kind=sweep
-  [ "$is_script" != 1 ] || qa_kind=script
-  # Opt-in (plan --review-fixes): this reviewer may repair what it confirms, in its snapshot.
-  local fixes_flag=()
   rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff" "$tdir/ran.txt"
-  if [ -f "$PLAN/review_fixes" ] && [ "$qa_kind" = task ]; then fixes_flag=(--fixes); fi
   # QA uses the dispatch-time ownership and baseline, never later merge state.
   /bin/bash "$MEMORY" inject "$REPO" qa --task "$tdir/prompt.md" \
       --run-dir "$tdir" > "$tdir/qa.memory"

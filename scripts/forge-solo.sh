@@ -412,23 +412,28 @@ FORGE_REVIEW_SNAPSHOT="$REVIEW"          # forge_metric_begin's EXIT trap remove
 forge_review_snapshot "$REPO" "$START" "$END" "$REVIEW" || die "cannot create review snapshot" 3
 forge_review_deps "$REPO" "$REVIEW" "$RUN/review.deps"
 forge_review_submodules "$REPO" "$REVIEW" "$RUN/review.deps"
+# Whether the reviewer repairs what it confirms: this invocation's --review-fixes, kept in the run dir. codex's own
+# reviewer cannot.
+case "$REVIEW_FIXES" in on) : > "$RUN/review_fixes" ;; off) rm -f "$RUN/review_fixes" ;; esac
+FIXES=()
+[ ! -f "$RUN/review_fixes" ] || [ -n "$NATIVE" ] || FIXES=(--fixes)
 SOURCE_FP="$(forge_fingerprint "$REPO")" || exit 3
 [ "$(forge_tree "$REPO")" = "$END" ] || { echo INVALIDATED > "$RUN/verdict"; die "source changed while preparing QA" 5; }
-# The review snapshot is a commit; the reviewer's untracked leftovers there do not count (#95).
-# The source keeps them: in a solo run the implementer's new files are untracked.
-REVIEW_FP="$(forge_fingerprint "$REVIEW" --tracked)" || exit 3
 printf '%s\n' "$SOURCE_FP" > "$RUN/source.fingerprint"
-printf '%s\n' "$REVIEW_FP" > "$RUN/review.fingerprint"
+# The review snapshot is a commit; the reviewer's untracked leftovers there do not count (#95).
+# The source keeps them: in a solo run the implementer's new files are untracked. A copy that may
+# hold repairs is judged by its tree (forge_take_fixes): nothing compares a fingerprint of it.
+rm -f "$RUN/review.fingerprint"
+if [ "${#FIXES[@]}" = 0 ]; then
+  REVIEW_FP="$(forge_fingerprint "$REVIEW" --tracked)" || exit 3
+  printf '%s\n' "$REVIEW_FP" > "$RUN/review.fingerprint"
+fi
 forge_metric_phase preparation
 # --- qa -----------------------------------------------------------------------
 # The blocking threshold: this invocation's flag (kept in the run dir), else the file, else P2.
 [ -z "$QA_THR" ] || printf '%s\n' "$QA_THR" > "$RUN/qa_threshold"
 THR="$(head -1 "$RUN/qa_threshold" 2>/dev/null | tr -d ' \r' | tr 'a-z' 'A-Z')"
 case "$THR" in P0|P1|P2|P3) ;; NONE) THR=P3 ;; *) THR="$FORGE_QA_THRESHOLD_DEFAULT" ;; esac
-# Whether the reviewer repairs what it confirms (--review-fixes), kept the same way. codex's own reviewer cannot.
-case "$REVIEW_FIXES" in on) : > "$RUN/review_fixes" ;; off) rm -f "$RUN/review_fixes" ;; esac
-FIXES=()
-[ ! -f "$RUN/review_fixes" ] || [ -n "$NATIVE" ] || FIXES=(--fixes)
 rm -f "$RUN/qa.gate" "$RUN/known_issues.md" "$RUN/review.fixes" "$RUN/review.fixes.diff"
 rm -f "$RUN/failfirst.json" "$RUN/failfirst.txt"
 if [ "$FAIL_FIRST" = 1 ]; then

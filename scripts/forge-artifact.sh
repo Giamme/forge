@@ -60,11 +60,16 @@ forge_tree() (
   local idx tree actual_index f add=-A
   [ "${2:-}" = --tracked ] && add=-u
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-index.XXXXXX")" || exit 1
-  rm -f "$idx"
-  trap 'rm -f "$idx"' EXIT
+  trap 'rm -f "$idx" "$idx.lock"' EXIT
   actual_index="$(git rev-parse --git-path index)" || exit 1
   export GIT_INDEX_FILE="$idx"
-  git read-tree HEAD && git add "$add" -- . ':(exclude).forge' || exit 1
+  # HEAD goes on top of a copy of the checkout's own index, whose sizes and times tell git which files changed since:
+  # with nothing to go by it reads the whole repository again, a second or more for some thousand files, and a review
+  # takes six fingerprints. `cp -p` keeps the time by which git knows a file written in the same second as the index.
+  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read.
+  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD &&
+      git ls-files -v | awk '!/^H / { exit 1 }'; } 2>/dev/null || { rm -f "$idx" && git read-tree HEAD; } || exit 1
+  git add "$add" -- . ':(exclude).forge' || exit 1
   # Force-added ignored files are tracked in the real index, but not in HEAD yet.
   GIT_INDEX_FILE="$actual_index" git diff --cached --name-only --diff-filter=A -z HEAD |
     while IFS= read -r -d '' f; do
@@ -91,6 +96,31 @@ forge_export_tree() ( # source repository, tree, destination; no archive attribu
   git -C "$1" read-tree "$2" && git -C "$1" checkout-index --all --force --prefix="$3/"
 )
 
+# _forge_copy_objects <source repository> <new repository> <tree>...: every object those trees hold. A loose one is
+# copied as the file it is: a pack compresses each anew, eight seconds for a repository of 6,000 files that nobody has
+# packed. The packed ones go over as one pack, with the deltas they have (--window=0: no search for better ones).
+_forge_copy_objects() (
+  set -o pipefail
+  local src="$1" dest="$2" store list tree
+  shift 2
+  store="$(cd "$src" && cd "$(git rev-parse --git-path objects)" && pwd)" || exit 1
+  list="$(mktemp -d "${TMPDIR:-/tmp}/forge-objects.XXXXXX")" || exit 1
+  trap 'rm -rf "$list"' EXIT
+  for tree in "$@"; do
+    printf '%s\n' "$tree" && git -C "$src" ls-tree -r -t --full-tree "$tree" || exit 1   # the source may be one folder
+  done > "$list/wanted"
+  (cd "$store" && find . -type f -path './[0-9a-f][0-9a-f]/*') > "$list/have" || exit 1
+  : > "$list/loose"; : > "$list/packed"
+  (cd "$list" && awk '
+    /^\.\// { have[substr($0, 3, 2) substr($0, 6)] = 1; next }
+    $2 != "commit" { oid = NF > 1 ? $3 : $1
+      if (!seen[oid]++) { if (oid in have) print substr(oid, 1, 2) "/" substr(oid, 3) > "loose"; else print oid > "packed" } }
+  ' have wanted) || exit 1
+  [ ! -s "$list/loose" ] || tar -C "$store" -cf - -T "$list/loose" | tar -C "$dest/.git/objects" -xf - || exit 1
+  [ ! -s "$list/packed" ] || git -C "$src" pack-objects --stdout --window=0 -q < "$list/packed" |
+    git -C "$dest" index-pack --stdin >/dev/null
+)
+
 forge_review_snapshot() ( # source, baseline tree, final tree, destination
   local src="$1" base="$2" tree="$3" dest="$4"
   [ ! -e "$dest" ] || exit 1
@@ -98,7 +128,8 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
   git -C "$dest" init -q || exit 1
   base="$(git -C "$src" rev-parse "$base^{tree}")" || exit 1
   tree="$(git -C "$src" rev-parse "$tree^{tree}")" || exit 1
-  printf '%s\n%s\n' "$base" "$tree" |
+  _forge_copy_objects "$src" "$dest" "$base" "$tree" 2>/dev/null ||
+    printf '%s\n%s\n' "$base" "$tree" |
     git -C "$src" pack-objects --revs --stdout |
     git -C "$dest" index-pack --stdin >/dev/null || exit 1
   local baseline final
