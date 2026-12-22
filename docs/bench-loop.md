@@ -40,6 +40,11 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   change. `hold` is 12 other projects and 10 other tasks whose failures were not read until its verdict on
   iteration 12 was [written down](#on-tasks-nobody-had-looked-at), so a gain that comes from tuning to `dev` shows
   there as no gain. From iteration 15 on its failures are read too, and a second held-out set takes its place.
+- **More security tasks to learn from, from iteration 27 on.** `dev2` is what the draw for the second held-out set left
+  over: 34 projects, one SusVibes task each. A task joins when its tests tell the safe version from the vulnerable one
+  here, whatever the setups make of it. Its first runs are plain's and iteration 27's, whose rules were fixed before any
+  of these tasks was read, so they show what forge does on tasks it was not tuned for. `streamlit`, `ceph` and
+  `tensorflow` are left out: their images are too large for this machine's disk.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. It is
   called directly; what the session adds in which a person types `/forge` is
