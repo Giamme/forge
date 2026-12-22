@@ -1,8 +1,9 @@
-// compare.js: <svg-compare>, two looks at the same thing over each other, to pan and to zoom: one on each side of a line
-// that a hand moves, either of them alone, or the outlines of the second over the first; and one that is still growing
-// over the first.
-//   el.what = { name, before, after, width, height }   before and after: the address of a picture, or {text} of a drawing
-//   el.mode = wipe | before | after | lines | grows    attributes: data-ground, data-checker
+// compare.js: <svg-compare>, two looks at the same thing, to pan and to zoom: side by side, or over each other with one on
+// each side of a line that a hand moves; either of them alone; the outlines of the second over the first; what is other
+// between them; and one that is still growing over the first.
+//   el.what = { name, before, after, marks, width, height }   before and after: the address of a picture, or {text} of a
+//                                                              drawing; marks: that of a picture of what is other
+//   el.mode = beside | wipe | before | after | lines | marks | grows    attributes: data-ground, data-checker
 // Another name is another thing: it is shown whole.
 import { stage } from '../~kit/stage.js'
 import { Drawing } from '../doc/drawing.js'
@@ -10,6 +11,8 @@ import { addressOf, alone, dataOf } from './picture.js'
 
 const LINES = { light: '#1c6fd4', dark: '#62adff' }
 const PIXELS = 3 // times its size from which a picture shows its pixels as squares
+const APART = 0.14 // of the longer side, between two that stand side by side
+const FOOT = 48 // px at the lower end, where the bar with the ways to look lies
 
 // outlined is a drawing as nothing but the edges of its shapes, as thin on the screen at any size.
 function outlined(text, scheme) {
@@ -26,7 +29,8 @@ const make = (name, ...kids) => {
   el.append(...kids)
   return el
 }
-const image = () => Object.assign(new Image(), { alt: '', draggable: false })
+const image = (className) => Object.assign(new Image(), { className, alt: '', draggable: false })
+const words = (className, text) => Object.assign(document.createElement('span'), { className, textContent: text })
 
 class SvgCompare extends HTMLElement {
   #what = null
@@ -46,10 +50,11 @@ class SvgCompare extends HTMLElement {
   }
 
   connectedCallback() {
-    this.before = image()
-    this.after = image()
-    this.lines = image()
-    this.paper = make('paper', this.before, this.after, this.lines)
+    this.before = image('before')
+    this.after = image('after')
+    this.lines = image('edges')
+    this.marks = image('marks')
+    this.paper = make('paper', this.before, this.after, this.lines, this.marks, words('says', 'Before'), words('says after', 'After'))
     this.grip = make('grip')
     this.line = make('wipe', this.grip)
     Object.assign(this.line, { role: 'slider', tabIndex: 0, ariaLabel: 'How much of each shows', ariaValueMin: '0', ariaValueMax: '100' })
@@ -60,7 +65,7 @@ class SvgCompare extends HTMLElement {
     this.line.addEventListener('keydown', (event) => this.press(event))
     this.addEventListener('pointerdown', (event) => event.button === 0 && !event.defaultPrevented && this.stage.drag(event))
     this.addEventListener('dblclick', () => this.fit())
-    new ResizeObserver(() => this.lay()).observe(this)
+    new ResizeObserver(() => (this.#mode === 'beside' && this.stage?.fitted ? this.fit({ smooth: false }) : this.lay())).observe(this)
     this.show()
     this.fit({ smooth: false })
   }
@@ -82,15 +87,30 @@ class SvgCompare extends HTMLElement {
   }
 
   set mode(mode) {
+    const turned = (mode === 'beside') !== (this.#mode === 'beside')
     this.#mode = mode
     this.dataset.mode = mode
-    if (this.paper) this.show()
+    if (!this.paper) return
+    this.show()
+    if (turned) this.fit({ smooth: false })
   }
 
   fit({ smooth = true } = {}) {
     if (!this.#what || !this.clientWidth) return
     const { width, height } = this.#what
-    this.stage.fit({ x: 0, y: 0, width, height }, { smooth, most: Math.max(1, 480 / Math.max(width, height)), pad: Math.min(56, this.clientWidth / 10) })
+    let box = { x: 0, y: 0, width, height }
+    if (this.#mode === 'beside') {
+      // They stand under each other where that leaves more room for both.
+      const [across, down] = [{ ...box, width: 2 * width + this.apart }, { ...box, height: 2 * height + this.apart }]
+      const room = (one) => Math.min(this.clientWidth / one.width, (this.clientHeight - FOOT) / one.height)
+      this.toggleAttribute('data-down', room(down) > room(across))
+      box = this.hasAttribute('data-down') ? down : across
+    }
+    this.stage.fit(box, { smooth, most: Math.max(1, 480 / Math.max(width, height)), pad: Math.min(56, this.clientWidth / 10), foot: FOOT })
+  }
+
+  get apart() {
+    return APART * Math.max(this.#what.width, this.#what.height)
   }
 
   // show gives each picture what it is to show, when that is another.
@@ -107,6 +127,7 @@ class SvgCompare extends HTMLElement {
     }
     give('before', address(what?.before), () => address(what.before))
     give('after', address(what?.after), () => address(what.after))
+    give('marks', what?.marks ?? null, () => what.marks)
     if (this.#mode === 'lines') give('lines', what?.after?.text ? `${scheme} ${what.after.text}` : null, () => outlined(what.after.text, scheme))
     this.lay()
   }
@@ -118,7 +139,8 @@ class SvgCompare extends HTMLElement {
     const { width, height } = this.#what
     const wide = width * zoom
     Object.assign(this.paper.style, { left: `${x}px`, top: `${y}px`, width: `${wide}px`, height: `${height * zoom}px` })
-    this.toggleAttribute('data-large', zoom >= PIXELS)
+    this.paper.style.setProperty('--apart', `${this.apart * zoom}px`)
+    this.toggleAttribute('data-large', zoom >= PIXELS && typeof this.#what.before === 'string')
     const line = this.at * this.clientWidth
     const share = Math.min(1, Math.max(0, (line - x) / (wide || 1))) * 100
     const wipe = this.#mode === 'wipe'

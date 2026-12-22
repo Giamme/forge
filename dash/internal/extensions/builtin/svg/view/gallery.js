@@ -202,6 +202,7 @@ export const BY = {
   model: { title: 'the small model', icon: 'cpu' },
   ai: { title: 'your AI', icon: 'sparkles' },
   hand: { title: 'you', icon: 'pencil' },
+  run: { title: 'a run', icon: 'route' },
 }
 // The ways to a new drawing.
 export const WAYS = {

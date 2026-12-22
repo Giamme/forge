@@ -1,13 +1,4 @@
-/* The gallery, the canvas and what lies over it; the panes are the kit's. The colour of a person's hand on the canvas
-   is one of the theme's chart colours, which shows on a light ground and on a dark one. */
-:root {
-  --pick: var(--fd-chart-1);
-  /* The same as words, and under words: it can be read on the desk, and the desk's colour on it. */
-  --pick-ink: color-mix(in srgb, var(--pick) 60%, var(--fd-ink-strong));
-  --measure: var(--fd-chart-5);
-  --theirs: var(--fd-chart-2);
-}
-
+/* The gallery, the canvas and what lies over it; the panes are the kit's, and a wall of drawings is wall.css. */
 #middle {
   overflow: hidden;
   background: var(--fd-desk);
@@ -61,19 +52,6 @@
   display: none;
 }
 
-/* ---- a ground: what a drawing is shown on. It is as light or as dark as it says, whatever the app is. */
-[data-ground] {
-  --ground: #ffffff;
-  --ground-2: #f1f2f4;
-  --ground-ink: #5c626d;
-  --ground-line: #e1e3e8;
-}
-[data-ground="dark"] {
-  --ground: #17191e;
-  --ground-2: #22252b;
-  --ground-ink: #a3a9b5;
-  --ground-line: #2e323a;
-}
 /* What a hand does shows on the ground, which need not be the theme's. */
 #canvas {
   --pick: #1c6fd4;
@@ -84,37 +62,6 @@
   --pick: #62adff;
   --measure: #ff7db0;
   --theirs: #ff9a5c;
-}
-.ground {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-  place-items: center;
-  border-radius: var(--fd-radius-small);
-  background: var(--ground);
-  color: var(--ground-ink);
-}
-[data-checker] .ground,
-.ground[data-checker] {
-  background: repeating-conic-gradient(var(--ground-2) 0% 25%, var(--ground) 0% 50%) 50% / 12px 12px;
-}
-svg-look {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  place-items: center;
-  color: var(--ground-ink);
-}
-svg-look > img,
-.ground > img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
 }
 
 /* ---- the bar over the gallery */
@@ -165,168 +112,6 @@ svg-look > img,
   flex: 0 1 84px;
   min-width: 44px;
   margin: 0 6px 0 8px;
-}
-
-/* ---- the wall */
-.wall {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  outline: 0;
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-}
-.wall > .rows {
-  position: relative;
-}
-.wall .row,
-.wall .head {
-  position: absolute;
-  right: 12px;
-  left: 12px;
-}
-.wall .row {
-  display: grid;
-  gap: 8px;
-}
-.wall .head {
-  display: flex;
-  align-items: flex-end;
-}
-.wall .head > button {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  max-width: 100%;
-  margin-left: -6px;
-  padding: 5px 6px;
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--fd-radius-small);
-  background: transparent;
-  color: var(--fd-ink-2);
-  font: 12px / 1.3 var(--fd-font-sans);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.wall .head > button:hover {
-  background: var(--fd-key);
-}
-.wall .head b {
-  overflow: hidden;
-  color: var(--fd-ink-strong);
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-.wall .head small {
-  flex: none;
-  color: var(--fd-muted);
-  font: inherit;
-}
-.wall .head .more {
-  display: inline-flex;
-  flex: none;
-  gap: 4px;
-  align-items: center;
-  align-self: center;
-  margin: -6px -5px;
-}
-.tile {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  cursor: default;
-  user-select: none;
-}
-.tile > .ground {
-  flex: 1;
-  box-shadow: 0 0 0 1px var(--fd-rule);
-}
-.tile svg-look,
-.tile .ground > img {
-  width: 58%;
-  height: 58%;
-}
-.tile .ground > img {
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-}
-.tile:hover > .ground {
-  box-shadow: 0 0 0 1px var(--fd-rule-2);
-}
-.tile[data-theirs] > .ground {
-  box-shadow: 0 0 0 2px var(--theirs);
-}
-.tile[aria-selected="true"] > .ground {
-  box-shadow: 0 0 0 2px var(--pick);
-}
-.wall:focus-visible .tile[data-lead][aria-selected="true"] > .ground {
-  outline: 2px solid color-mix(in srgb, var(--pick) 40%, transparent);
-  outline-offset: 2px;
-}
-.tile > .name {
-  flex: none;
-  height: 24px;
-  padding: 0 2px;
-  overflow: hidden;
-  color: var(--fd-ink-2);
-  font: 12px / 24px var(--fd-font-sans);
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wall[data-lines="2"] .name {
-  display: -webkit-box;
-  height: 28px;
-  margin: 5px 0 3px;
-  font-size: 11px;
-  line-height: 14px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.tile > .name > fd-icon {
-  margin-right: 3px;
-  color: var(--fd-lamp-green);
-  vertical-align: -1px;
-}
-.tile[aria-selected="true"] > .name {
-  color: var(--fd-ink-strong);
-  font-weight: 600;
-}
-.tile fd-lamp {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-}
-.tile .by {
-  position: absolute;
-  bottom: 5px;
-  left: 5px;
-  opacity: 0.75;
-}
-.tile[data-theirs] .by {
-  color: var(--theirs);
-  opacity: 1;
-}
-.wall fd-empty {
-  padding-top: 18vh;
-}
-.wall .ways {
-  margin-top: 14px;
-}
-.foot {
-  flex: none;
-  margin: 0;
-  padding: 8px 12px;
-  border-top: 1px solid var(--fd-rule);
-  color: var(--fd-muted);
-  font-size: 12px;
 }
 
 /* ---- what there is to do where nothing is yet */
@@ -1246,19 +1031,45 @@ svg-compare > .paper > img {
   height: 100%;
   object-fit: contain;
 }
-svg-compare[data-large] > .paper > img:first-child {
+svg-compare[data-large] > .paper > .before {
   image-rendering: pixelated;
 }
-svg-compare[data-mode="before"] > .paper > img:not(:nth-child(1)),
-svg-compare[data-mode="after"] > .paper > img:not(:nth-child(2)),
-svg-compare:is([data-mode="wipe"], [data-mode="grows"]) > .paper > img:nth-child(3),
-svg-compare[data-mode="lines"] > .paper > img:nth-child(2),
+svg-compare[data-mode="before"] > .paper > img:not(.before),
+svg-compare[data-mode="after"] > .paper > img:not(.after),
+svg-compare:is([data-mode="beside"], [data-mode="wipe"], [data-mode="grows"]) > .paper > :is(.edges, .marks),
+svg-compare[data-mode="lines"] > .paper > img:is(.after, .marks),
+svg-compare[data-mode="marks"] > .paper > img:is(.before, .edges),
 svg-compare:not([data-mode="wipe"]) > .wipe,
+svg-compare:not([data-mode="beside"]) > .paper > .says,
 svg-compare > .paper > img[hidden] {
   display: none;
 }
-svg-compare:is([data-mode="lines"], [data-mode="grows"]) > .paper > img:nth-child(1) {
+svg-compare:is([data-mode="lines"], [data-mode="grows"]) > .paper > .before,
+svg-compare[data-mode="marks"] > .paper > .after {
   opacity: 0.3;
+}
+/* Side by side the second stands on a paper of its own. */
+svg-compare[data-mode="beside"] > .paper > img.after {
+  background: var(--ground);
+}
+svg-compare[data-mode="beside"][data-checker] > .paper > img.after {
+  background: repeating-conic-gradient(var(--ground-2) 0% 25%, var(--ground) 0% 50%) 0 0 / 16px 16px;
+}
+svg-compare[data-mode="beside"] > .paper > .after {
+  left: calc(100% + var(--apart));
+}
+svg-compare[data-mode="beside"][data-down] > .paper > .after {
+  top: calc(100% + var(--apart));
+  left: 0;
+}
+svg-compare .says {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--ground-ink);
+  font: 12px / 16px var(--fd-font-sans);
+  white-space: nowrap;
+  transform: translateY(-22px);
 }
 .wipe {
   position: absolute;
@@ -1310,8 +1121,15 @@ svg-compare:is([data-mode="lines"], [data-mode="grows"]) > .paper > img:nth-chil
     opacity: 0;
   }
 }
+.low .fine {
+  padding: 0 8px;
+}
 .low fd-segmented {
+  flex: none;
   min-width: 272px;
+}
+.low fd-segmented > button {
+  flex: 1 1 auto;
 }
 .from {
   display: flex;
@@ -1457,6 +1275,54 @@ svg-compare:is([data-mode="lines"], [data-mode="grows"]) > .paper > img:nth-chil
   font: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---- what a run changed */
+.goal {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.changes .entry {
+  padding: 4px 8px 4px 5px;
+}
+.changes .entry > .ground {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  box-shadow: 0 0 0 1px var(--fd-rule);
+}
+.changes svg-look {
+  width: 72%;
+  height: 72%;
+}
+.was {
+  width: 100%;
+  margin-top: 9px;
+  border-collapse: collapse;
+  color: var(--fd-ink);
+  font: 12px / 1.45 var(--fd-font-sans);
+}
+.was :is(th, td) {
+  padding: 2px 10px 3px 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: middle;
+}
+.was th,
+.was [data-same] td {
+  color: var(--fd-muted);
+}
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.dots > small {
+  color: var(--fd-muted);
+  font-size: 11px;
 }
 
 /* ---- dialogs */

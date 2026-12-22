@@ -1,6 +1,6 @@
 // The SVG studio's checks: what is wrong with a drawing, said in words, and gone after its fix.
 import { describe, expect, it } from 'vitest'
-import { check, setTitle, titleOf } from '../../../internal/extensions/builtin/svg/doc/check.js'
+import { check, lostOn, setTitle, titleOf } from '../../../internal/extensions/builtin/svg/doc/check.js'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
 
 const of = (inside, more = ' viewBox="0 0 24 24"') => new Drawing(`<svg xmlns="http://www.w3.org/2000/svg"${more}>${inside}</svg>`)
@@ -114,6 +114,15 @@ describe('what could be better', () => {
     expect(fixed(of('<path d="M2 2h20v20H2z"/>'), 'ground')).toContain('fill="currentColor"')
     const mute = of(FULL, ' viewBox="0 0 24 24" role="img"')
     expect(fixed(mute, 'title', 'arrow-left.svg')).toContain('<title>arrow left</title>')
+  })
+
+  it('is said to be lost on the ground that is as light or as dark as all of it', () => {
+    expect(lostOn(of('<path fill="#111827" d="M2 2h20v20H2z"/>'))).toBe('dark')
+    expect(lostOn(of('<path fill="none" stroke="#fdfdfd" d="M2 2h20"/>'))).toBe('light')
+    expect(lostOn(of(FULL))).toBeNull()
+    expect(lostOn(of('<path fill="#111827" d="M2 2h20v20H2z"/><path fill="#fff" d="M6 6h12v12H6z"/>'))).toBeNull()
+    expect(lostOn(of('<path fill="currentColor" d="M2 2h20v20H2z"/>'))).toBeNull()
+    expect(lostOn(of('<style>@media (prefers-color-scheme: dark) { path { fill: #fff } }</style><path d="M2 2h20v20H2z"/>'))).toBeNull()
   })
 
   it('takes a title in and out', () => {

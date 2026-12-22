@@ -8,7 +8,7 @@ import { ByAi } from './by-ai.js'
 import { ByModel } from './by-model.js'
 import { ByTracer } from './by-tracer.js'
 import { colorList } from './colors.js'
-import './compare.js'
+import { Compared } from './compared.js'
 import { add, isPicture } from './files.js'
 import { both } from './looks.js'
 import { addressOfCopy, forget, read } from './pixels.js'
@@ -22,10 +22,10 @@ const DRAWERS = [
   { value: 'ai', title: 'Your AI' },
 ]
 const MODES = [
-  { value: 'before', title: 'Picture', keys: '1' },
-  { value: 'wipe', title: 'Both', keys: '2' },
-  { value: 'after', title: 'Drawing', keys: '3' },
-  { value: 'lines', title: 'Outlines', keys: '4' },
+  { value: 'before', title: 'Picture' },
+  { value: 'wipe', title: 'Both' },
+  { value: 'after', title: 'Drawing' },
+  { value: 'lines', title: 'Outlines' },
 ]
 const stem = (name) => name.replace(/\.\w+$/, '')
 
@@ -34,8 +34,7 @@ export class FromPicture {
   constructor(studio, on = {}) {
     this.studio = studio
     this.where = new Where(studio)
-    this.mode = 'wipe'
-    this.zoom = 1
+    this.compared = new Compared(studio, MODES, 'wipe')
     this.picture = null
     this.drawers = { tracer: new ByTracer(this), model: new ByModel(this), ai: new ByAi(this, on.give) }
     this.clear()
@@ -56,10 +55,6 @@ export class FromPicture {
   }
   get result() {
     return this.drawer.result
-  }
-
-  get compare() {
-    return document.querySelector('#make svg-compare')
   }
 
   // begin takes a picture: a File, one of the project's, or a copy of one. take is a result that was made of it, to go on
@@ -114,23 +109,11 @@ export class FromPicture {
 
   // press is a key: whether it did something.
   press(keys) {
-    const mode = MODES.find((one) => one.keys === keys)
-    const { studio, compare, drawer } = this
-    if (!compare) return false
-    const { stage } = compare
-    const run = {
-      'Ctrl =': stage.zoomIn,
-      'Ctrl +': stage.zoomIn,
-      'Ctrl -': stage.zoomOut,
-      'Shift 1': () => compare.fit(),
-      'Ctrl 0': () => compare.fit(),
-      'Shift 0': () => stage.zoomTo(1),
-      'Ctrl Enter': () => this.text && !studio.locked && this.put(false),
-      ...(drawer.can && { Enter: drawer.draw }),
-    }[keys]
-    if (!mode && !run) return false
-    if (mode) this.mode = mode.value
-    else run()
+    const { studio, compared, drawer } = this
+    if (!this.picture) return false
+    const run = { 'Ctrl Enter': () => this.text && !studio.locked && this.put(false), ...(drawer.can && { Enter: drawer.draw }) }[keys]
+    if (!run) return compared.press(keys)
+    run()
     studio.draw()
     return true
   }
@@ -150,36 +133,12 @@ export class FromPicture {
   }
 
   middle() {
-    const { studio, picture, seen, mode, zoom, drawer } = this
+    const { picture, seen, drawer } = this
     if (!picture) return this.pick()
     const { live: grows } = drawer
     const shown = grows ?? seen
-    return html`<svg-compare
-        data-ground=${studio.ground}
-        ?data-checker=${studio.checker}
-        .mode=${!shown ? 'before' : grows && mode === 'wipe' ? 'grows' : mode}
-        .what=${{ name: picture.address, before: picture.address, after: shown && { text: shown }, width: picture.width, height: picture.height }}
-        @zoom=${({ detail }) => ((this.zoom = detail.zoom), studio.draw())}
-      ></svg-compare>
-      <div class="high">${drawer.strip()}</div>
-      <div class="low"><div class="fd-float" role="toolbar" aria-label="What to see">
-        <fd-segmented label="What to see" .options=${MODES} .value=${live(mode)} ?disabled=${!shown} @change=${({ detail }) => ((this.mode = detail.value), studio.draw())}></fd-segmented>
-        <i class="split"></i>
-        <button type="button" class="fd-tool" aria-pressed=${studio.checker} aria-label="Show where it is see-through" data-tip="Show where it is see-through" data-keys="Shift C" @click=${() => studio.check()}><fd-icon name="eye" size="16"></fd-icon></button>
-        <button type="button" class="fd-tool" aria-pressed=${studio.ground === 'dark'} aria-label="On a dark ground" data-tip=${studio.ground === 'dark' ? 'On light' : 'On dark'} data-keys="D" @click=${() => studio.turn()}><fd-icon name=${studio.ground === 'dark' ? 'moon' : 'sun'} size="16"></fd-icon></button>
-        <button type="button" class="fd-key zoom" data-variant="ghost" aria-haspopup="menu" aria-label="Zoom" @click=${(event) => this.zooms(event.currentTarget)}>${Math.round(zoom * 100)} %</button>
-      </div></div>`
-  }
-
-  zooms(at) {
-    const { compare, studio } = this
-    const { stage } = compare
-    studio.bridge.menu(at, [
-      { title: 'Zoom in', icon: 'zoom-in', keys: 'Ctrl =', run: stage.zoomIn },
-      { title: 'Zoom out', icon: 'zoom-out', keys: 'Ctrl -', run: stage.zoomOut },
-      { title: 'All of it', icon: 'maximize', keys: 'Shift 1', run: () => compare.fit() },
-      { title: 'Its own size', icon: 'scan', keys: 'Shift 0', run: () => stage.zoomTo(1) },
-    ])
+    const what = { name: picture.address, before: picture.address, after: shown && { text: shown }, width: picture.width, height: picture.height }
+    return this.compared.view(what, { only: shown ? null : 'before', grows: !!grows, over: drawer.strip() })
   }
 
   // pick asks which picture.

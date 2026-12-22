@@ -209,6 +209,7 @@ function about() {
   const { doc, entries } = studio
   const { along } = making.ways.words
   if (along) return [along]
+  if (studio.place === 'make' && making.now.sent) return making.now.sent
   if (studio.loaded && !doc && ofTakes()) return takesMarked().slice(0, 6).map((take) => ({ id: take.id, title: take.title, icon: 'sparkles', text: `Marked among the results: “${take.title}”, id ${take.id}` }))
   if (!doc) return entries.slice(0, 6).map((entry) => ({ id: entry.path.slice(-120), title: entry.name, icon: 'shapes', text: `Marked in the gallery: ${entry.path}` }))
   return [
@@ -220,7 +221,7 @@ function about() {
 const tellChat = () => once('chat', { chat: 'illustrator', items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc } = studio
-  once('title', { title: doc ? nameOf(doc.path) : null }, forge.panel.set)
+  once('title', { title: doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const fresh = () => [...Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })), { id: 'new-pack', title: 'Make an app’s icons' }]
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? fresh() : []
@@ -284,6 +285,8 @@ const IN_MAKING = {
 }
 // What a control that has the focus does by itself.
 const THEIRS = /^(Shift )?(Tab|Enter|Escape| |Home|End|Arrow\w+)$/
+// uses says that a key is for what the event is at: a button's, or a field's.
+const uses = ({ target }, keys) => (target.closest('a, button, summary') ? /^(Enter| )$/ : target.closest('input, select, [role="slider"]') ? /^(Shift )?(Home|End|Arrow\w+)$/ : /^$/).test(keys)
 const busy = () => !studio.loaded || !!studio.editing || !!document.querySelector('dialog[open]')
 
 document.addEventListener('keydown', (event) => {
@@ -291,7 +294,11 @@ document.addEventListener('keydown', (event) => {
   const keys = chord(event)
   const run = (work) => (event.preventDefault(), studio.attempt(work))
   if (studio.place === 'gallery') return IN_GALLERY[keys] || KEYS[keys] ? run(IN_GALLERY[keys] ?? KEYS[keys]) : undefined
-  if (studio.place === 'make') return IN_MAKING[keys] || KEYS[keys] ? run(IN_MAKING[keys] ?? KEYS[keys]) : making.now.press(keys) && event.preventDefault()
+  if (studio.place === 'make') {
+    if (IN_MAKING[keys] || KEYS[keys]) return run(IN_MAKING[keys] ?? KEYS[keys])
+    if (uses(event, keys)) return undefined
+    return making.now.press(keys) && event.preventDefault()
+  }
   if (studio.place !== 'edit') return undefined
   const here = event.target === canvas.el || event.target === document.body
   if (!here && event.key === 'Escape') return canvas.el.focus({ preventScroll: true })
@@ -402,7 +409,9 @@ async function begin(project, context = null) {
     await studio.start(project ?? null)
     if (project && !project.missing) await forge.files.watch({ folder: '.' })
   }
-  if (context?.file) await studio.open(context.file)
+  if (context?.run && studio.loaded) await making.open('run', context)
+  else if (context?.file) await studio.open(context.file)
+  else if (context?.make && studio.loaded) await make(context.make)
   else if (context?.folder !== undefined && studio.loaded) {
     studio.go('gallery')
     studio.shelf = context.folder ? { kind: 'folder', path: context.folder } : { kind: 'all' }
@@ -415,6 +424,7 @@ forge.on('files.changed', () => studio.attempt(() => studio.reload()))
 forge.on('bus.message', ({ topic, data }) => studio.attempt(() => (topic === 'done' ? theirs.take(data) : studio.model.heard(topic, data))))
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
+forge.on('runs.changed', () => making.ways.run.follow())
 forge.on('store.changed', ({ key }) => {
   const list = studio.loaded && { takes: studio.takes, asks: studio.asks, steps: studio.steps, home: studio.library, pack: making.ways.pack }[key]
   if (list) list.load().then(() => studio.draw(), () => {}) // the panel is closing

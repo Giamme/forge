@@ -384,15 +384,20 @@ function edges(drawing) {
   }
 }
 
-function grounds(drawing) {
+// lostOn is the ground that a drawing can hardly be seen on, light or dark; null where it shows on both.
+export function lostOn(drawing) {
   const colors = colorsOf(drawing)
   if (!colors.length || colors.some((color) => color.key === 'currentcolor')) return null
   if (all(drawing).some((node) => /^(image|foreignObject)$/.test(kindOf(node)))) return null
   if (stylesOf(drawing).sheets.some(({ text }) => /prefers-color-scheme/.test(text))) return null
   const seen = (ground) => Math.max(...colors.map((color) => contrast(readColor(color.key) ?? LIGHT, ground)))
-  const [light, dark] = [seen(LIGHT), seen(DARK)]
-  const lost = light < 1.5 ? 'light' : dark < 1.5 ? 'dark' : null
+  return seen(LIGHT) < 1.5 ? 'light' : seen(DARK) < 1.5 ? 'dark' : null
+}
+
+function grounds(drawing) {
+  const lost = lostOn(drawing)
   if (!lost) return null
+  const colors = colorsOf(drawing)
   return {
     id: 'ground',
     lamp: 'info',

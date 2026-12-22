@@ -28,9 +28,11 @@ export class Wall {
   // marks is a Marks, or has what one has. on says what is on the wall:
   //   items()         the things: each an object with an id and a name
   //   size()          how large a tile is, in px
-  //   look(item)      {ground, name, label, carry}: what shows of a thing, on its ground and as its name; what it is called
-  //                   for a screen reader; and what is done as it is dragged away
+  //   look(item)      {ground, name, label, carry, on}: what shows of a thing, on its ground and as its name; what it is
+  //                   called for a screen reader; what is done as it is dragged away; and light or dark, where its ground
+  //                   is not the wall's
   //   open(item)      what a press on it twice does
+  //   press(item)     what a single press does, where that is not to mark it
   //   menu(at, item)  opens its menu, or the wall's own where item is null
   //   groupOf(item)   what it stands under, or null; a group's things have to be together
   //   head(group, n)  the line over a group
@@ -144,7 +146,7 @@ export class Wall {
 
   tile(item) {
     const { lead, marked } = this.marks
-    const { ground, name, label, carry, theirs } = this.on.look(item)
+    const { ground, name, label, carry, theirs, on } = this.on.look(item)
     return html`<div
       class="tile"
       id=${idOf(item.id)}
@@ -157,10 +159,10 @@ export class Wall {
       draggable=${!!carry}
       @pointerdown=${(event) => this.down(event, item)}
       @click=${(event) => this.click(event, item)}
-      @dblclick=${() => this.on.open(item)}
+      @dblclick=${() => !this.on.press && this.on.open(item)}
       @dragstart=${(event) => carry && this.carry(event, carry)}
     >
-      <span class="ground">${ground}</span>
+      <span class="ground" data-ground=${on ?? nothing}>${ground}</span>
       ${this.lines ? html`<span class="name">${name}</span>` : nothing}
     </div>`
   }
@@ -179,12 +181,13 @@ export class Wall {
       const next = new Set(marks.marked)
       if (!next.delete(item.id)) next.add(item.id)
       marks.mark(next, item.id)
-    } else if (!marks.marked.has(item.id)) marks.mark([item.id])
+    } else if (!this.on.press && !marks.marked.has(item.id)) marks.mark([item.id])
   }
 
   click(event, item) {
     if (event.shiftKey || event.ctrlKey || event.metaKey) return
-    if (this.marks.marked.size > 1 || this.marks.lead !== item.id) this.marks.mark([item.id])
+    if (this.on.press) this.on.press(item)
+    else if (this.marks.marked.size > 1 || this.marks.lead !== item.id) this.marks.mark([item.id])
   }
 
   // free lets go of what is marked, by a press where nothing is.

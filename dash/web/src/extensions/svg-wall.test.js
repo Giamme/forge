@@ -103,6 +103,24 @@ describe('a wall', () => {
     expect(marks.marked.size).toBe(0)
   })
 
+  it('can have a press do something else than mark, and a tile with a ground of its own', () => {
+    const pressed = []
+    Object.assign(wall.on, { press: ({ id }) => pressed.push(id), look: ({ name }) => ({ ground: '', name, label: name, on: name === 't1' ? 'dark' : undefined }) })
+    put()
+    press('t1')
+    expect(pressed).toEqual(['t1'])
+    expect(marks.marked.size).toBe(0)
+    const el = wall.el.querySelector('[aria-label="t1"]')
+    el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    expect(opened).toEqual([])
+    press('t2', { ctrlKey: true })
+    press('t4', { shiftKey: true })
+    expect([...marks.marked]).toEqual(['t2', 't3', 't4'])
+    expect(pressed).toEqual(['t1'])
+    expect(el.querySelector('.ground').dataset.ground).toBe('dark')
+    expect(wall.el.querySelector('[aria-label="t2"] .ground').hasAttribute('data-ground')).toBe(false)
+  })
+
   it('gives names a second line where many are long', () => {
     expect(wall.el.dataset.lines).toBe('1')
     items = items.map((one, i) => ({ ...one, name: i % 3 ? one.name : `a-long-name-${i}` }))

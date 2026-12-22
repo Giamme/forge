@@ -59,7 +59,7 @@ export class Studio {
     this.asks = null
     this.running = null // whether the agent of the chat is at work; null until the app has said it
     this.loaded = false
-    this.place = 'gallery' // or make, edit, engines, compare
+    this.place = 'gallery' // or make, edit, engines
     this.shelf = { kind: 'all' } // or {kind: 'folder', path}, {kind: 'takes'}, {kind: 'pictures'}
     this.find = ''
     this.filter = null

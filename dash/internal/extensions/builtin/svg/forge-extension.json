@@ -22,6 +22,14 @@
       "page": "index.html",
       "icon": "shapes",
       "role": "main"
+    },
+    {
+      "id": "drawings",
+      "title": "Drawings",
+      "summary": "The project’s SVG drawings, to open one or to attach it to a message.",
+      "page": "pieces.html",
+      "icon": "shapes",
+      "role": "detail"
     }
   ],
   "background": "background.html",
@@ -30,6 +38,34 @@
       "id": "open",
       "title": "Open SVG Studio",
       "open": "studio"
+    }
+  ],
+  "pieces": [
+    {
+      "id": "changed",
+      "slot": "run.sections",
+      "kind": "section",
+      "title": "Drawings",
+      "icon": "shapes",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "drawings",
+      "slot": "project.sections",
+      "kind": "section",
+      "title": "Drawings",
+      "icon": "shapes",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "attach",
+      "slot": "composer",
+      "kind": "provider",
+      "title": "Attach a drawing",
+      "icon": "shapes",
+      "open": "drawings"
     }
   ],
   "chats": [
@@ -1577,6 +1613,9 @@
   ],
   "permissions": {
     "runs": "read",
+    "programs": [
+      "git"
+    ],
     "files": {
       "read": [
         "png",
@@ -1592,6 +1631,67 @@
         "png",
         "webp"
       ]
+    }
+  },
+  "actions": {
+    "commit": {
+      "title": "Find the commit of a run’s branch",
+      "run": [
+        "git",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        "{ref}^0"
+      ],
+      "fields": {
+        "ref": {
+          "title": "Branch or commit",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/@+=,-]{0,250}$"
+        }
+      },
+      "cwd": "project"
+    },
+    "changed": {
+      "title": "List the drawings that are others between two commits",
+      "run": [
+        "git",
+        "diff",
+        "--name-status",
+        "-z",
+        "-M",
+        "{from}",
+        "{to}",
+        "--",
+        ":(icase)*.svg"
+      ],
+      "fields": {
+        "from": {
+          "title": "Commit",
+          "pattern": "^[0-9a-f]{7,64}$"
+        },
+        "to": {
+          "title": "Commit",
+          "pattern": "^[0-9a-f]{7,64}$"
+        }
+      },
+      "cwd": "project"
+    },
+    "drawing": {
+      "title": "Read a drawing as a commit holds it",
+      "run": [
+        "git",
+        "cat-file",
+        "blob",
+        "{at}"
+      ],
+      "fields": {
+        "at": {
+          "title": "Commit and file",
+          "pattern": "^[0-9a-f]{7,64}:[^\\x00-\\x1f]{1,1000}$"
+        }
+      },
+      "cwd": "project"
     }
   },
   "capabilities": [
