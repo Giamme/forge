@@ -15,8 +15,18 @@ each message once it is whole). A model spec with no effort gets `medium` (a sid
 to low, and a plan is worth thinking about). Nothing is sent from a repository whose
 .forge/decide.json says "privacy": "never-send".
 
-usage: forge run chat new --repo DIR --model SPEC [--chat-dir DIR]
-       forge run chat say CHAT_DIR --text-file FILE|- [--model SPEC] [--detach] [--timeout S]
+A chat can have an agent of its own instead of the planning brief: --setup FILE (JSON) names who answers
+and with what, for a program that keeps a chat of its own (the dashboard app does for its extensions):
+  {brief, agent: {name, instructions, skills: [{path, name}], mode, fallback},
+   servers: [{name, command: [...], call: [...], env: {...}, tools: [{name, title, description, input}]}], about}
+brief stands in the place of the planning brief. The agent's skills load for this chat alone. Each server
+is an MCP program the harness starts for it (grok calls its tools from the shell, with `call`; antigravity
+cannot have one, so a chat with servers fails there). about is kept and shown as it is. The model still
+changes nothing in the repository: what it may change is what the servers let it.
+
+usage: forge run chat new --repo DIR --model SPEC [--chat-dir DIR] [--setup FILE]
+       forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--setup FILE]
+                          [--model SPEC] [--detach] [--timeout S]
        forge run chat goal CHAT_DIR [--model SPEC] [--detach] [--timeout S]
        forge run chat show CHAT_DIR [--events N]
        forge run chat stop CHAT_DIR
@@ -29,6 +39,9 @@ say   Adds the user's message (FILE, or stdin with `-`) and has the model answer
       Without --detach, say waits for it and exits 0 when the model answered, 4 when it did not (the chat
       then holds an error message saying why). With --detach say prints the chat at once (state
       `replying`): the answer still comes when the terminal or the program that started it closes.
+      --context-file is what the message is about, a JSON list of {title, text} (8 at most, 8,000 characters
+      in all), and --image a picture that goes with it (4 at most, 5 MB each); the chat keeps both.
+      --setup takes the place of the chat's setup from this message on.
 goal  Has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as a
       message of kind `goal`, and in <chat dir>/goal.md. `forge run plan --goal-file <chat dir>/goal.md`
       plans it.
@@ -40,9 +53,13 @@ rm    Removes a chat (stopping its answer first).
 
 Each command prints one JSON object (list: {chats: [...]}). A chat is
   chat_dir, id, repo, model, title (the first message's first line), made, updated (epoch seconds),
-  state: idle | replying | drafting, messages: [{n, role: user|assistant, kind, text, at, model?}],
-  turn: null, or {n, kind: reply|goal, model, started, events, text}
+  about (the setup's, or null), state: idle | replying | drafting,
+  messages: [{n, role: user|assistant, kind, text, at, model?, context?, images?, steps?, seconds?}],
+  turn: null, or {n, kind: reply|goal, model, started, events, steps, text}
   (text: what the model is writing now, '' before it writes)
+A message's steps are what the model did on the way to it, one line each: {kind, title, text, tool?, error?},
+kind being tool (one of the setup's tools), read, search, command, edit, web, other, or say (what it wrote
+between two of them). Its images are paths in the chat's folder.
 A message's kind is `message`, `goal` (the drafted goal), `error` (the model gave no answer; the text says
 why) or `stopped` (the user stopped it).
 
@@ -54,6 +71,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import importlib.util
 import json
 import os
@@ -80,6 +98,13 @@ MAX_ANSWER = 64000           # characters kept of one answer
 MAX_MESSAGES = 400
 HISTORY = 120000             # characters of conversation a prompt carries at most
 EVENTS = 30
+STEPS = 120                  # steps kept of one answer, the newest
+STEP_TEXT = 200              # characters of one
+MAX_SETUP = 1 << 20          # bytes of a setup
+MAX_CONTEXT, MAX_ITEMS = 8000, 8            # characters and items of context one message carries
+MAX_IMAGES, MAX_IMAGE = 4, 5 << 20          # pictures with one message, bytes of one
+SENT_IMAGES = 8              # pictures one prompt names: a new session gets the newest ones of the talk
+IMAGE_KINDS = {b'\x89PNG': '.png', b'\xff\xd8\xff': '.jpg', b'GIF8': '.gif', b'RIFF': '.webp'}
 REPLY_TIMEOUT, GOAL_TIMEOUT = 900, 600
 DEFAULT_EFFORT = 'medium'
 _SPEC = re.compile(r'[A-Za-z0-9][A-Za-z0-9._@/+:-]{0,199}')
@@ -199,6 +224,136 @@ def spec_of(value) -> str:
     return ':'.join(parts)
 
 
+def text_field(data: dict, key: str, what: str, limit: int, required=False) -> str:
+    value = data.get(key)
+    if value is None and not required:
+        return ''
+    if not isinstance(value, str) or (required and not value.strip()) or len(value) > limit:
+        raise Usage(f'--setup: {what} is a text of at most {limit} characters')
+    return value
+
+
+def setup_of(value) -> dict:
+    """Who answers a chat and with what, checked: --setup's file."""
+    try:
+        with open(value, 'rb') as handle:
+            raw = handle.read(MAX_SETUP + 1)
+        data = json.loads(raw.decode('utf-8'))
+    except (OSError, ValueError) as error:
+        raise Usage(f'--setup {value} could not be read: {error}') from None
+    if len(raw) > MAX_SETUP or not isinstance(data, dict):
+        raise Usage(f'--setup {value} is a JSON object of at most {MAX_SETUP >> 20} MB')
+    unknown = sorted(set(data) - {'brief', 'agent', 'servers', 'about'})
+    if unknown:
+        raise Usage(f'--setup: unknown field: {", ".join(unknown)}')
+    out = {'brief': text_field(data, 'brief', 'brief', 32000), 'about': data.get('about')}
+    if out['about'] is not None and (not isinstance(out['about'], dict) or len(json.dumps(out['about'])) > 8192):
+        raise Usage('--setup: about is a JSON object of at most 8 KB')
+    agent = data.get('agent')
+    if agent is not None:
+        if not isinstance(agent, dict):
+            raise Usage('--setup: agent is an object')
+        mode, fallback = agent.get('mode') or 'isolated', agent.get('fallback') or 'additive'
+        if mode not in ('isolated', 'additive') or fallback not in ('refuse', 'additive'):
+            raise Usage('--setup: the agent\'s mode is isolated or additive, and its fallback refuse or additive')
+        skills = agent.get('skills') or []
+        if not isinstance(skills, list) or len(skills) > 32 or not all(
+                isinstance(s, dict) and isinstance(s.get('path'), str) for s in skills):
+            raise Usage('--setup: the agent\'s skills are a list of {path, name}')
+        kept = []
+        for skill in skills:
+            folder = Path(skill['path']).expanduser()
+            if not folder.is_absolute() or not (folder / 'SKILL.md').is_file():
+                raise Usage(f'--setup: {folder} is not a skill folder: it has no SKILL.md, or the path is not absolute')
+            name = skill.get('name') or folder.name
+            if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', name):
+                raise Usage(f'--setup: the skill name {name!r} is not one')
+            kept.append({'path': str(folder), 'name': name})
+        out['agent'] = {'name': text_field(agent, 'name', "the agent's name", 80, required=True), 'mode': mode, 'fallback': fallback,
+                        'instructions': text_field(agent, 'instructions', "the agent's instructions", 64 << 10), 'skills': kept}
+    servers = data.get('servers') or []
+    if not isinstance(servers, list) or len(servers) > 4:
+        raise Usage('--setup: servers is a list of at most 4')
+    from forge_skillset import server_problem
+    for server in servers:
+        problem = server_problem(server)
+        if problem:
+            raise Usage(f'--setup: servers: {problem}')
+    out['servers'] = servers
+    return out
+
+
+def agent_spec(setup: dict, continued: bool) -> dict | None:
+    """What forge-dispatch.sh --agent-spec gets for one turn, or None when the chat has no setup of its own."""
+    agent, servers = setup.get('agent'), setup.get('servers') or []
+    if not agent and not servers:
+        return None
+    if agent:
+        from forge_skills import content_hash
+        skills = []
+        for skill in agent['skills']:
+            digest = content_hash(skill['path'])[0]
+            skills.append({'name': skill['name'], 'id': f'{skill["name"]}#{digest}', 'path': skill['path'], 'hash': digest})
+        agent = dict(agent, skills=skills)
+    return {'version': 1, 'task': None, 'role': 'side', 'agent': agent, 'agent_from': 'chat', 'force': [], 'force_missing': [],
+            'block': [], 'servers': servers, 'continued': continued}
+
+
+def setup_digest(setup: dict) -> str | None:
+    """What a session has been told once and for all: the brief, the agent and its skills. A session goes on
+    only while this stays the same; its tools are given again with each turn."""
+    agent = setup.get('agent')
+    if not agent and not setup.get('brief'):
+        return None
+    from forge_skills import content_hash
+    told = [setup.get('brief'), agent and [agent['name'], agent['instructions'], agent['mode'],
+                                           [[s['name'], content_hash(s['path'])[0]] for s in agent['skills']]]]
+    return hashlib.sha256(json.dumps(told, sort_keys=True).encode('utf-8')).hexdigest()[:16]
+
+
+def context_of(value) -> list:
+    """What a message is about: --context-file's JSON list, checked."""
+    if not value:
+        return []
+    try:
+        data = json.loads(Path(value).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise Usage(f'--context-file {value} could not be read: {error}') from None
+    if not isinstance(data, list) or len(data) > MAX_ITEMS or not all(
+            isinstance(i, dict) and isinstance(i.get('title'), str) and i['title'].strip() and len(i['title']) <= 200
+            and isinstance(i.get('text', ''), str) for i in data):
+        raise Usage(f'--context-file is a JSON list of at most {MAX_ITEMS} {{title, text}}')
+    if sum(len(i.get('text', '')) for i in data) > MAX_CONTEXT:
+        raise Usage(f'the context is over {MAX_CONTEXT} characters')
+    kept = ('title', 'text', 'icon')
+    return [{k: i[k] for k in kept if isinstance(i.get(k), str) and i[k]} for i in data]
+
+
+def images_of(values) -> list:
+    """The pictures of a message: [(file, extension)], told by their first bytes."""
+    values = values or []
+    if len(values) > MAX_IMAGES:
+        raise Usage(f'a message takes at most {MAX_IMAGES} pictures')
+    out = []
+    for value in values:
+        path = Path(value).expanduser()
+        try:
+            size = path.stat().st_size
+            with open(path, 'rb') as handle:
+                head = handle.read(16)
+        except OSError as error:
+            raise Usage(f'--image {value} could not be read: {error}') from None
+        kind = next((ext for magic, ext in IMAGE_KINDS.items() if head.startswith(magic)), None)
+        if kind == '.webp' and head[8:12] != b'WEBP':
+            kind = None
+        if kind is None:
+            raise Usage(f'--image {value} is not a PNG, JPEG, WebP or GIF picture')
+        if size > MAX_IMAGE:
+            raise Usage(f'--image {value} is over {MAX_IMAGE >> 20} MB')
+        out.append((path, kind))
+    return out
+
+
 def never_send(repo) -> bool:
     try:
         from forge_decide.providers import privacy_floor
@@ -230,9 +385,10 @@ def settle(folder: Path, chat: dict) -> dict:
 
 
 def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
+    setup = chat.get('setup') or {}
     out = dict(chat_dir=str(folder), id=folder.name, repo=chat.get('repo'), model=chat.get('model'),
-               title=chat.get('title'), made=chat.get('made'), updated=chat.get('updated'), state='idle',
-               messages=chat.get('messages', []), turn=None)
+               title=chat.get('title'), made=chat.get('made'), updated=chat.get('updated'), about=setup.get('about'),
+               state='idle', messages=chat.get('messages', []), turn=None)
     turn = chat.get('turn')
     if isinstance(turn, dict):
         out['state'] = 'drafting' if turn.get('kind') == 'goal' else 'replying'
@@ -240,6 +396,7 @@ def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
         seen = transcript(log) if events > 0 else []
         out['turn'] = dict(n=turn.get('n'), kind=turn.get('kind'), model=turn.get('model'),
                            started=turn.get('started'), events=seen[-events:] if events > 0 else [],
+                           steps=steps_of(seen, setup, chat.get('repo'), folder) if events > 0 else [],
                            text=writing(log, seen) if events > 0 else '')
     return out
 
@@ -307,9 +464,85 @@ def transcript(log: Path) -> list:
     return list(events) if isinstance(events, list) else []
 
 
-def add_message(chat: dict, role: str, kind: str, text: str, model=None) -> dict:
+_KINDS = {
+    'read': ('read', 'read_file', 'view', 'view_file', 'open_file'),
+    'search': ('grep', 'glob', 'ls', 'list', 'list_dir', 'search', 'codebase_search', 'grep_search', 'file_search'),
+    'web': ('webfetch', 'websearch', 'web_fetch', 'web_search'),
+}
+_QUIET = frozenset(('todowrite', 'todo', 'todo_write', 'update_plan', 'toolsearch', 'exitplanmode'))
+_SHELL_CALL = re.compile(r'\bext call ([A-Za-z0-9_.-]+)')
+
+
+def steps_of(events: list, setup: dict, repo, folder, answer=None) -> list:
+    """What the model did on the way to an answer, one short line each, whatever the harness calls it."""
+    own = {t['name']: t for server in setup.get('servers') or [] for t in server.get('tools') or []}
+    out = []
+
+    def add(kind, title, text='', event=None, **more):
+        line = next((part.strip() for part in str(text or '').splitlines() if part.strip()), '')
+        for root in (str(folder), str(repo or '')):
+            if root:
+                line = line.replace(root + os.sep, '')
+        step = dict(kind=kind, title=title, text=line[:STEP_TEXT] + ('…' if len(line) > STEP_TEXT else ''), **more)
+        if event and event.get('error'):
+            step['error'] = True
+        if event and event.get('running'):
+            step['running'] = True
+        out.append(step)
+
+    says = [e for e in events if e.get('kind') == 'message' and (e.get('text') or '').strip()]
+    last = says[-1] if says and (answer is None or says[-1]['text'].strip() == answer.strip()) else None
+    for event in events:
+        kind, name = event.get('kind'), str(event.get('tool') or '')
+        if kind == 'message' and event is not last and (event.get('text') or '').strip():
+            add('say', '', event['text'], event)
+        elif kind == 'command':
+            called = _SHELL_CALL.search(event.get('command') or '')
+            if called and called.group(1) in own:
+                add('tool', own[called.group(1)].get('title') or called.group(1), '', event, tool=called.group(1))
+            else:
+                add('command', 'Ran', event.get('command'), event)
+        elif kind == 'edit':
+            add('edit', 'Edited', ', '.join(event.get('files') or []) or event.get('input'), event)
+        elif kind == 'tool':
+            mine = next((n for n in own if name == n or name.endswith(('_' + n, '.' + n, '/' + n))), None)
+            if mine:
+                add('tool', own[mine].get('title') or mine, brief_input(event.get('input')), event, tool=mine)
+                continue
+            plain = name.lower()
+            if plain in _QUIET:
+                continue
+            found = next((k for k, names in _KINDS.items() if plain in names), 'other')
+            title = {'read': 'Read', 'search': 'Searched', 'web': 'Looked up'}.get(found, name)
+            add(found, title, event.get('target') or brief_input(event.get('input')), event)
+        elif kind == 'error':
+            add('other', 'Error', event.get('text'), dict(event, error=True))
+    return out[-STEPS:]
+
+
+def brief_input(value) -> str:
+    """A tool call's input on one line: its short values by name."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return value
+    if not isinstance(value, dict):
+        return '' if value is None else json.dumps(value, ensure_ascii=False)
+    parts = []
+    for key, item in value.items():
+        if isinstance(item, (dict, list)):
+            parts.append(f'{key}: {len(item)} item{"s" if len(item) != 1 else ""}')
+        elif item is not None:
+            text = ' '.join((item if isinstance(item, str) else json.dumps(item)).split())
+            parts.append(f'{key}: {text[:80]}{"…" if len(text) > 80 else ""}')
+    return ', '.join(parts)
+
+
+def add_message(chat: dict, role: str, kind: str, text: str, model=None, **more) -> dict:
     messages = chat.setdefault('messages', [])
-    message = dict(n=(messages[-1]['n'] + 1) if messages else 1, role=role, kind=kind, text=text, at=int(time.time()))
+    message = dict(n=(messages[-1]['n'] + 1) if messages else 1, role=role, kind=kind, text=text, at=int(time.time()),
+                   **{k: v for k, v in more.items() if v})
     if model:
         message['model'] = model
     messages.append(message)
@@ -321,13 +554,44 @@ def add_message(chat: dict, role: str, kind: str, text: str, model=None) -> dict
 
 # --- the prompt ------------------------------------------------------------------------------------------
 
-def conversation(messages: list, limit=HISTORY) -> str:
+def message_text(m: dict, pictures=None) -> str:
+    """A message as the model reads it: its words, what it is about, and where its pictures are."""
+    parts = [m['text'].strip()]
+    if m.get('context'):
+        items = ''.join(f'<item title={json.dumps(i["title"], ensure_ascii=False)}>\n{i.get("text", "").strip()}\n</item>\n'
+                        for i in m['context'])
+        parts.append(f'<context>\n{items}</context>')
+    if m.get('images') and pictures:
+        paths = [pictures[i] for i in m['images'] if i in pictures]
+        if paths:
+            parts.append('Pictures with this message (look at each one):\n' + '\n'.join(f'- {p}' for p in paths))
+    return '\n\n'.join(parts)
+
+
+def pictures_of(folder: Path, turn_dir: Path, messages: list) -> dict:
+    """The newest pictures of messages, put in the turn's own folder, the one place every harness may read:
+    {its path in the chat: its path there}."""
+    out = {}
+    for name in [i for m in reversed(messages) for i in reversed(m.get('images') or [])][:SENT_IMAGES]:
+        source = folder / name
+        if source.parent == turn_dir:
+            out[name] = source
+            continue
+        at = turn_dir / f'{source.parent.name}-{source.name}'
+        with contextlib.suppress(FileExistsError, OSError):
+            shutil.copyfile(source, at)
+        if at.is_file():
+            out[name] = at
+    return out
+
+
+def conversation(messages: list, limit=HISTORY, pictures=None) -> str:
     """The messages as the model reads them: the first one, and the newest that fit in limit characters."""
     said = [m for m in messages if m.get('kind') in ('message', 'goal') and m.get('text')]
 
     def block(m):
         who = 'user' if m['role'] == 'user' else ('assistant (a draft of the goal)' if m['kind'] == 'goal' else 'assistant')
-        return f'[{who}]\n{m["text"].strip()}\n'
+        return f'[{who}]\n{message_text(m, pictures)}\n'
 
     if not said:
         return ''
@@ -344,9 +608,10 @@ def conversation(messages: list, limit=HISTORY) -> str:
     return '\n'.join([first, *gap, *kept])
 
 
-def prompt_of(kind: str, chat: dict) -> str:
-    brief = (GOAL_BRIEF if kind == 'goal' else REPLY_BRIEF).format(repo=chat.get('repo'))
-    talk = conversation(chat.get('messages', []))
+def prompt_of(kind: str, chat: dict, pictures=None) -> str:
+    own = (chat.get('setup') or {}).get('brief')
+    brief = own if own and kind != 'goal' else (GOAL_BRIEF if kind == 'goal' else REPLY_BRIEF).format(repo=chat.get('repo'))
+    talk = conversation(chat.get('messages', []), pictures=pictures)
     ask = ('Write the goal now.' if kind == 'goal' else "Answer the user's last message.")
     return f'{brief}\n\n<conversation>\n{talk}</conversation>\n\n{ask}\n'
 
@@ -357,13 +622,13 @@ def said_after(chat: dict, through: int) -> list:
             and isinstance(m.get('n'), int) and m['n'] > through]
 
 
-def continued_prompt(kind: str, chat: dict, through: int) -> str | None:
+def continued_prompt(kind: str, chat: dict, through: int, pictures=None) -> str | None:
     """The prompt of a turn that continues the model's session: only what is new. None when there is
     nothing new to say and the turn is not a goal (the fresh prompt is sent instead)."""
     new = said_after(chat, through)
     if any(m['role'] != 'user' for m in new):
         return None             # an answer the session did not write: start again with the whole talk
-    text = '\n\n'.join(m['text'].strip() for m in new)
+    text = '\n\n'.join(message_text(m, pictures) for m in new)
     if kind == 'goal':
         return (f'{text}\n\n{GOAL_AGAIN}\n' if text else f'{GOAL_AGAIN}\n')
     return f'{text}\n' if text else None
@@ -374,6 +639,8 @@ def session_of(chat: dict, spec: str):
     session = chat.get('session')
     if not isinstance(session, dict) or session.get('model') != spec:
         return None
+    if session.get('setup') != setup_digest(chat.get('setup') or {}):
+        return None             # the agent, its skills or its brief are others now: they are told only once
     sid, through = session.get('id'), session.get('through')
     if not isinstance(sid, str) or not re.fullmatch(r'[A-Za-z0-9-]{8,128}', sid) or not isinstance(through, int):
         return None
@@ -414,22 +681,27 @@ def run_turn(folder: Path, n: int) -> int:
     turn_dir = folder / 'turns' / str(n)
     turn_dir.mkdir(parents=True, exist_ok=True)
     limit = int(turn.get('timeout') or (GOAL_TIMEOUT if kind == 'goal' else REPLY_TIMEOUT))
+    setup = chat.get('setup') or {}
     session = session_of(chat, spec)
-    again = continued_prompt(kind, chat, session[1]) if session else None
+    new = pictures_of(folder, turn_dir, said_after(chat, session[1])) if session else {}
+    again = continued_prompt(kind, chat, session[1], new) if session else None
     code = None
     if again is not None:
         (turn_dir / 'prompt.txt').write_text(again, encoding='utf-8')
-        code = dispatch(turn_dir, spec, repo, limit, session[0])
+        code = dispatch(turn_dir, spec, repo, limit, session[0], agent_spec(setup, True), new.values())
         if code == 9:
             # The harness could not continue the session: the whole talk goes to a new one.
             with open(turn_dir / 'dispatch.log', 'ab') as log:
                 log.write(b'forge run chat: the session was not continued; sending the whole conversation\n')
             code = None
     if code is None:
-        (turn_dir / 'prompt.txt').write_text(prompt_of(kind, chat), encoding='utf-8')
-        code = dispatch(turn_dir, spec, repo, limit, None)
+        every = pictures_of(folder, turn_dir, chat.get('messages', []))
+        (turn_dir / 'prompt.txt').write_text(prompt_of(kind, chat, every), encoding='utf-8')
+        code = dispatch(turn_dir, spec, repo, limit, None, agent_spec(setup, False), every.values())
     answer = (read_text(turn_dir / 'side.last', MAX_ANSWER * 4) or '').strip()
     sid = (read_text(turn_dir / 'side.session', 256) or '').strip()
+    did = dict(steps=steps_of(transcript(turn_dir / 'side.log'), setup, repo, folder, answer or None),
+               seconds=max(0, int(time.time()) - int(turn.get('started') or time.time())))
     with locked(folder):
         chat = read_chat(folder)
         now = chat.get('turn')
@@ -440,26 +712,34 @@ def run_turn(folder: Path, n: int) -> int:
             if kind == 'goal':
                 text = clean_goal(text)
                 (folder / 'goal.md').write_text(text, encoding='utf-8')
-            said = add_message(chat, 'assistant', 'goal' if kind == 'goal' else 'message', text, spec)
+            said = add_message(chat, 'assistant', 'goal' if kind == 'goal' else 'message', text, spec, **did)
             # The next turn on this model continues this session, from the message after this answer.
             if sid:
-                chat['session'] = dict(id=sid, model=spec, through=said['n'])
+                told = setup_digest(setup)
+                chat['session'] = dict(id=sid, model=spec, through=said['n'], **({'setup': told} if told else {}))
             else:
                 chat.pop('session', None)
             result = 0
         else:
-            add_message(chat, 'assistant', 'error', failure_text(turn_dir, code if code else 8), spec)
+            add_message(chat, 'assistant', 'error', failure_text(turn_dir, code if code else 8), spec, **did)
             result = 4
         chat['turn'] = None
         write_chat(folder, chat)
     return result
 
 
-def dispatch(turn_dir: Path, spec: str, repo, limit: int, session) -> int:
-    """One side dispatch of turn_dir/prompt.txt; session continues that harness session. Its exit code."""
+def dispatch(turn_dir: Path, spec: str, repo, limit: int, session, agent=None, images=()) -> int:
+    """One side dispatch of turn_dir/prompt.txt; session continues that harness session, agent is who answers
+    and with which tools (agent_spec), and images are pictures to attach. Its exit code."""
+    more = ['--continue-session', session] if session else []
+    if agent:
+        file = turn_dir / 'agent.json'
+        file.write_text(json.dumps(agent, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+        more += ['--agent-spec', str(file)]
+    for image in images:
+        more += ['--image', str(image)]
     argv = forge_proc.bash_cmd(DISPATCH, 'side', spec, '--repo', str(repo), '--run-dir', str(turn_dir),
-                               '--prompt-file', str(turn_dir / 'prompt.txt'), '--timeout', str(limit), '--stream',
-                               *(['--continue-session', session] if session else []))
+                               '--prompt-file', str(turn_dir / 'prompt.txt'), '--timeout', str(limit), '--stream', *more)
     with open(turn_dir / 'dispatch.log', 'ab') as log:
         try:
             return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
@@ -471,7 +751,7 @@ def dispatch(turn_dir: Path, spec: str, repo, limit: int, session) -> int:
             return 4
 
 
-def begin(folder: Path, kind: str, text: str | None, model, detach: bool, timeout) -> int:
+def begin(folder: Path, kind: str, text: str | None, model, detach: bool, timeout, context=(), images=(), setup=None) -> int:
     with locked(folder):
         chat = settle(folder, read_chat(folder))
         if chat.get('turn'):
@@ -484,13 +764,20 @@ def begin(folder: Path, kind: str, text: str | None, model, detach: bool, timeou
                           describe(folder, chat, 0))
         if model:
             chat['model'] = spec_of(model)
-        if text is not None:
-            add_message(chat, 'user', 'message', text)
-        elif not any(m.get('role') == 'user' for m in chat['messages']):
+        if setup is not None:
+            chat['setup'] = setup
+        if text is None and not any(m.get('role') == 'user' for m in chat['messages']):
             raise Refused('there is nothing to draft a goal from: say something first', describe(folder, chat, 0))
         turns = folder / 'turns'
         n = 1 + max((int(p.name) for p in turns.iterdir() if p.name.isdigit()), default=0) if turns.is_dir() else 1
         (turns / str(n)).mkdir(parents=True)
+        if text is not None:
+            kept = []
+            for i, (image, ext) in enumerate(images, 1):
+                name = f'picture-{i}{ext}'
+                shutil.copyfile(image, turns / str(n) / name)
+                kept.append(f'turns/{n}/{name}')
+            add_message(chat, 'user', 'message', text, context=list(context), images=kept)
         chat['turn'] = dict(n=n, kind=kind, model=chat['model'], started=int(time.time()),
                             **({'timeout': int(timeout)} if timeout else {}))
         write_chat(folder, chat)
@@ -568,12 +855,14 @@ def cmd_new(argv) -> int:
     parser.add_argument('--repo', required=True)
     parser.add_argument('--model', required=True)
     parser.add_argument('--chat-dir')
+    parser.add_argument('--setup')
     args = parser.parse_args(argv)
     repo = Path(args.repo).expanduser()
     if not repo.is_dir():
         raise Usage(f'--repo {args.repo} is not a directory')
     repo = repo.resolve()
     model = spec_of(args.model)
+    setup = setup_of(args.setup) if args.setup else None
     if args.chat_dir:
         folder = Path(args.chat_dir).expanduser()
         if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
@@ -595,7 +884,8 @@ def cmd_new(argv) -> int:
         folder.relative_to(repo)
         shutil.rmtree(folder, ignore_errors=True)
         raise Usage(f'the chat {folder} is inside the repository: keep it outside, where forge keeps its own files')
-    chat = dict(v=1, made=int(time.time()), repo=str(repo), model=model, title=None, messages=[], turn=None)
+    chat = dict(v=1, made=int(time.time()), repo=str(repo), model=model, title=None, messages=[], turn=None,
+                **({'setup': setup} if setup else {}))
     write_chat(folder, chat)
     print_json(describe(folder, chat))
     return 0
@@ -606,6 +896,9 @@ def turn_args(prog, argv, text=True):
     parser.add_argument('chat_dir')
     if text:
         parser.add_argument('--text-file', required=True)
+        parser.add_argument('--context-file')
+        parser.add_argument('--image', action='append')
+        parser.add_argument('--setup')
     parser.add_argument('--model')
     parser.add_argument('--detach', action='store_true')
     parser.add_argument('--timeout', type=int)
@@ -619,7 +912,9 @@ def cmd_say(argv) -> int:
     args = turn_args('forge run chat say', argv)
     folder = chat_dir(args.chat_dir)
     read_chat(folder)
-    return begin(folder, 'reply', text_of(args.text_file), args.model, args.detach, args.timeout)
+    return begin(folder, 'reply', text_of(args.text_file), args.model, args.detach, args.timeout,
+                 context=context_of(args.context_file), images=images_of(args.image),
+                 setup=setup_of(args.setup) if args.setup else None)
 
 
 def cmd_goal(argv) -> int:

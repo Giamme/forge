@@ -27,11 +27,13 @@
 #                                  harnesses, and a CLI that does not advertise the flag, run as before
 #   any role: [--service-tier fast]   codex and claude only; any other harness exits 3
 #                                  before it runs. doctor --spec takes the same option.
-#   qa: [--image <file>]...         images for the reviewer (#272: a UI task's captures). codex gets them
-#                                  attached (--image); a codex whose help lacks the flag, and every other
-#                                  harness, reads the files the prompt lists instead
-#   dwarf, qa: [--agent-spec <file>]  the attempt's agent and skills (#238; forge-skillset.py spec writes
-#                                  it): exits 3 before the harness starts when the harness cannot load them
+#   any role: [--image <file>]...   pictures for the model: a UI task's captures for a reviewer (#272), what the
+#                                  user attached to a message (forge run chat). codex gets them attached
+#                                  (--image); a codex whose help lacks the flag, and every other harness,
+#                                  reads the files the prompt lists instead
+#   any role: [--agent-spec <file>]   the attempt's agent, skills (#238; forge-skillset.py spec writes it) and
+#                                  tools servers (forge run chat --setup): exits 3 before the harness starts
+#                                  when the harness cannot have them
 #   forge-dispatch.sh doctor --spec <spec> [--role dwarf|qa|planner|side] [--service-tier fast]
 #                                  A measured slowdown is `forge: note: …` on stderr, never in
 #                                  the resolved block. A plain dispatch does not print it.
@@ -929,7 +931,7 @@ preflight_command() {
     else help="$(capability_help "$bin" "${help_args[@]}" 2>/dev/null)" || help=""; fi
     if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--image([=[:space:],|]|$)" >/dev/null; then
       IMAGES=(); build_cmd
-      note "$HARNESS does not advertise --image; the reviewer reads the captures from the files its prompt lists"
+      note "$HARNESS does not advertise --image; the $ROLE reads the pictures from the files its prompt lists"
     fi
   fi
   # grok's help hides --background-wait-timeout, which every grok recipe passes. grok checks

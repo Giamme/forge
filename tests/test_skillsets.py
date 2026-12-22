@@ -398,5 +398,90 @@ class PrepareTests(SkillHome):
         self.assertTrue(shown.stdout.startswith('agent ui (isolated) on claude'), shown.stdout)
 
 
+class ServerTests(SkillHome):
+    """The tools servers of one attempt (forge run chat --setup), as each harness takes them."""
+
+    def with_servers(self, **more):
+        server = {'name': 'forge', 'command': ['/opt/forge dash', 'mcp', '--project', str(self.repo)],
+                  'env': {'XDG_STATE_HOME': '/state'}, 'call': ['/opt/forge dash', 'ext', 'call', '{tool}', '--fields', '-'],
+                  'tools': [{'name': 'design__add', 'title': 'Add a frame', 'description': 'Adds a frame.',
+                             'input': {'type': 'object', 'properties': {'name': {'type': 'string'}}}},
+                            {'name': 'design__look', 'title': 'Look'}]}
+        return dict(self.spec(skills=['loose'], fallback='additive', instructions='You design.'), servers=[server], **more)
+
+    def test_claude_gets_a_server_file_always_loaded_and_allowed_and_no_other_server(self):
+        record = self.prepare(self.with_servers(), 'claude')
+        file = self.stage() / 'mcp.json'
+        self.assertEqual(json.loads(file.read_text()), {'mcpServers': {'forge': {
+            'type': 'stdio', 'command': '/opt/forge dash', 'args': ['mcp', '--project', str(self.repo)],
+            'env': {'XDG_STATE_HOME': '/state'}, 'alwaysLoad': True}}})
+        self.assertEqual(record['args'][-5:], ['--mcp-config', str(file), '--strict-mcp-config', '--allowedTools', 'mcp__forge'])
+        self.assertEqual(record['servers'], [{'name': 'forge', 'how': 'mcp', 'tools': ['design__add', 'design__look']}])
+        self.assertIn('2 tool(s) of forge', ss.summary(record))
+        # The servers' tools are the harness's to list: the prompt says nothing of them.
+        self.assertNotIn('design__add', self.prompt.read_text())
+
+    def test_openclaude_gets_the_same_without_claudes_own_key(self):
+        record = self.prepare(self.with_servers(), 'openclaude')
+        self.assertNotIn('alwaysLoad', json.loads((self.stage() / 'mcp.json').read_text())['mcpServers']['forge'])
+        self.assertIn('--strict-mcp-config', record['args'])
+
+    def test_an_additive_agent_keeps_the_harness_own_servers(self):
+        spec = dict(self.spec(skills=['loose'], mode='additive'), servers=self.with_servers()['servers'])
+        self.assertNotIn('--strict-mcp-config', self.prepare(spec, 'claude')['args'])
+
+    def test_codex_gets_the_server_as_overrides_with_no_approval_of_its_own(self):
+        args = self.prepare(self.with_servers(), 'codex')['args']
+        self.assertEqual([a for a in args if a.startswith('mcp_servers')], [
+            'mcp_servers.forge.command="/opt/forge dash"',
+            f'mcp_servers.forge.args=["mcp", "--project", "{self.repo}"]',
+            'mcp_servers.forge.env={XDG_STATE_HOME="/state"}',
+            'mcp_servers.forge.default_tools_approval_mode="approve"',
+            f'mcp_servers.forge.tool_timeout_sec={ss.SERVER_WAIT}'])
+        self.assertEqual(args.count('-c'), len(args) // 2)
+
+    def test_opencode_gets_it_beside_the_users_own_servers(self):
+        env = dict(self.env, OPENCODE_CONFIG_CONTENT=json.dumps({'mcp': {'mine': {'type': 'local', 'command': ['x']}}}))
+        config = json.loads(self.prepare(self.with_servers(), 'opencode', env=env)['env_values']['OPENCODE_CONFIG_CONTENT'])
+        self.assertEqual(sorted(config['mcp']), ['forge', 'mine'])
+        self.assertEqual(config['mcp']['forge'], {
+            'type': 'local', 'command': ['/opt/forge dash', 'mcp', '--project', str(self.repo)], 'enabled': True,
+            'timeout': ss.SERVER_WAIT * 1000, 'environment': {'XDG_STATE_HOME': '/state'}})
+
+    def test_grok_calls_the_tools_from_its_shell(self):
+        record = self.prepare(self.with_servers(), 'grok')
+        self.assertEqual(record['args'], [])
+        prompt = self.prompt.read_text()
+        self.assertIn("Command: XDG_STATE_HOME=/state '/opt/forge dash' ext call design__add --fields -\n", prompt)
+        self.assertIn('Input: {"type": "object", "properties": {"name": {"type": "string"}}}\n', prompt)
+        self.assertIn('<tool name="design__look">\nLook\n', prompt)
+        self.assertIn('from the shell', ss.summary(record))
+        spec = self.with_servers()
+        del spec['servers'][0]['call']
+        with self.assertRaises(ss.Refused):
+            self.prepare(spec, 'grok')
+
+    def test_antigravity_is_refused_with_the_reason(self):
+        with self.assertRaises(ss.Refused) as caught:
+            self.prepare(self.with_servers(), 'antigravity')
+        self.assertIn('no tools server for one run', str(caught.exception))
+
+    def test_a_continued_session_is_not_told_again_who_it_is(self):
+        record = self.prepare(self.with_servers(continued=True), 'grok')
+        self.assertEqual(self.prompt.read_text(), 'Implement change. REQUIREMENT_SENTINEL\n')
+        self.assertEqual(record['agent'], 'ui')
+        record = self.prepare(self.with_servers(continued=True), 'claude')
+        self.assertIn('--mcp-config', record['args'])
+
+    def test_a_server_that_is_not_one_is_refused(self):
+        good = self.with_servers()['servers'][0]
+        for change in ({'name': 'Forge one'}, {'command': []}, {'command': 'forge'}, {'env': {'A B': 'x'}},
+                       {'env': {'A': 1}}, {'tools': [{'name': 'a b'}]}, {'call': ['']}):
+            self.assertIsNotNone(ss.server_problem(dict(good, **change)), change)
+            with self.assertRaises(ss.Refused):
+                self.prepare(dict(self.with_servers(), servers=[dict(good, **change)]), 'claude')
+        self.assertIsNone(ss.server_problem(good))
+
+
 if __name__ == '__main__':
     unittest.main()
