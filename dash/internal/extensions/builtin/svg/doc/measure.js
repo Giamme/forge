@@ -148,6 +148,21 @@ export const targetOf = (drawing, node) => {
   return to?.startsWith('#') ? drawing.byId(to.slice(1)) : undefined
 }
 
+// shownIn are the elements that draw something themselves, shapes, words and pictures, each once: those that a <use> shows
+// too, and not those of a clip path.
+export function shownIn(drawing) {
+  const [found, seen] = [[], new Set()]
+  const walk = (node) => {
+    if (!node || seen.has(node) || stylesOf(drawing).said(node, 'display')?.value === 'none') return
+    seen.add(node)
+    if (kindOf(node) === 'use') walk(targetOf(drawing, node))
+    else if (isDrawn(node) && !isGroup(node)) found.push(node)
+    else for (const kid of drawnKids(node)) walk(kid)
+  }
+  walk(drawing.root)
+  return found
+}
+
 // strokeOf is how far an element's stroke reaches past its edge, in its own coordinates.
 export function strokeOf(drawing, node) {
   const styles = stylesOf(drawing)
@@ -156,12 +171,46 @@ export function strokeOf(drawing, node) {
   return (length(styles.get(node, 'stroke-width')) ?? 1) / 2
 }
 
+// common is what two boxes share; null where that is nothing.
+export const common = (one, by) => {
+  const [x, y] = [Math.max(one.x, by.x), Math.max(one.y, by.y)]
+  const [width, height] = [Math.min(one.x + one.width, by.x + by.width) - x, Math.min(one.y + one.height, by.y + by.height) - y]
+  return width > 0 && height > 0 ? { x, y, width, height } : null
+}
+// CUTS are the ways to show only a part of an element: a property, and what of it says where.
+export const CUTS = { 'clip-path': { kind: 'clipPath', units: 'clipPathUnits' }, mask: { kind: 'mask', units: 'maskContentUnits' } }
+// cutterOf is the clip path or the mask of an element, {by, place (the transform that takes what is in it to the
+// element's own coordinates)}; null where it has none, or one that goes by the element's size.
+export function cutterOf(drawing, node, name) {
+  const { kind, units } = CUTS[name]
+  const [, id] = /url\(\s*["']?#([^"')]+)/.exec(stylesOf(drawing).said(node, name)?.value ?? '') ?? []
+  const by = id && drawing.byId(id)
+  return by && kindOf(by) === kind && attr(by, units) !== 'objectBoundingBox' ? { by, place: matrix.read(attr(by, 'transform')) ?? matrix.NONE } : null
+}
+
+// left is what these leave of an element's box, in the coordinates that it draws in: no more than their own.
+function left(drawing, node, all, found, seen) {
+  for (const name of Object.keys(CUTS)) {
+    const cutter = found && cutterOf(drawing, node, name)
+    if (!cutter || seen.has(cutter.by)) continue
+    const [place, deeper] = [matrix.mul(all, cutter.place), new Set([...seen, cutter.by])]
+    const whole = union(cutter.by.kids.filter(isElement).map((kid) => boxIn(drawing, kid, place, { ink: name === 'mask', seen: deeper })))
+    const shown = whole && left(drawing, cutter.by, place, whole, deeper)
+    found = shown && common(found, shown)
+  }
+  return found
+}
+
 // boxIn is the box around what an element draws, in the coordinates of a transform; null when it draws nothing. ink
-// counts its strokes too.
+// is what one sees of it: its strokes too, and no more than a clip path leaves.
 export function boxIn(drawing, node, m, { ink = false, seen = new Set() } = {}) {
-  const kind = kindOf(node)
-  if (UNSEEN.has(kind) || stylesOf(drawing).said(node, 'display')?.value === 'none') return null
+  if (UNSEEN.has(kindOf(node)) || stylesOf(drawing).said(node, 'display')?.value === 'none') return null
   const all = node === drawing.root ? m : matrix.mul(m, ownMatrix(drawing, node))
+  const found = wholeIn(drawing, node, all, { ink, seen })
+  return ink ? left(drawing, node, all, found, seen) : found
+}
+function wholeIn(drawing, node, all, { ink, seen }) {
+  const kind = kindOf(node)
   const around = (path) => {
     if (!path?.length) return null
     const moved = transform(path, all)

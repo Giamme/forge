@@ -127,6 +127,22 @@ describe('where things are', () => {
     expect(round(boxOf(drawing, drawing.root))).toEqual({ x: 0, y: 1, width: 15, height: 14 })
   })
 
+  it('sees no more of a part than what cuts it leaves', () => {
+    const drawing = of(
+      '<defs><clipPath id="small"><rect x="2" y="2" width="4" height="4"/></clipPath><clipPath id="both" clip-path="url(#small)"><rect width="5" height="9"/></clipPath><mask id="lined"><path d="M4 0v20" stroke="#fff" stroke-width="2"/></mask><clipPath id="loop" clip-path="url(#loop)"><rect width="3" height="3"/></clipPath><clipPath id="own" clipPathUnits="objectBoundingBox"><rect width=".5" height=".5"/></clipPath></defs><g id="g" transform="translate(10 0)" clip-path="url(#small)"><rect id="in" width="20" height="20"/></g><rect id="b" width="20" height="20" clip-path="url(#both)"/><rect id="m" width="20" height="20" mask="url(#lined)"/><rect id="l" width="20" height="20" clip-path="url(#loop)"/><rect id="o" width="20" height="20" clip-path="url(#own)"/><rect id="away" x="9" width="5" height="5" clip-path="url(#small)"/>',
+    )
+    const box = (id, how) => boxOf(drawing, the(drawing, id), how)
+    const ink = (id) => box(id, { ink: true })
+    expect(ink('g')).toEqual({ x: 12, y: 2, width: 4, height: 4 })
+    expect(ink('b')).toEqual({ x: 2, y: 2, width: 3, height: 4 })
+    expect(ink('m')).toEqual({ x: 3, y: 0, width: 2, height: 20 })
+    expect(ink('l')).toEqual({ x: 0, y: 0, width: 3, height: 3 })
+    expect(ink('away')).toBeNull()
+    // One that goes by the size of what it cuts is left out of account, and where a part lies is as before.
+    expect(ink('o')).toMatchObject({ width: 20, height: 20 })
+    expect(box('g')).toEqual({ x: 10, y: 0, width: 20, height: 20 })
+  })
+
   it('measures words line by line', () => {
     const drawing = of('<text id="t" x="12" y="10" text-anchor="middle" font-size="10">Hello <tspan x="12" dy="12">there you</tspan></text><text id="e"> </text>')
     const { x, y, width, height } = boxOf(drawing, the(drawing, 't'))
