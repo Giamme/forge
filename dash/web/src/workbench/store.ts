@@ -769,6 +769,7 @@ export class WorkbenchStore {
   // arrangement: it does not mark the page Customized.
   toggleRegion(region: Region | 'sidebar') {
     if (region === 'sidebar') {
+      if (!this.hasSidebar()) return
       if (narrowWindow.sidebarOver()) narrowWindow.setSidebarOpen(!narrowWindow.isSidebarOpen())
       else void this.prefs.set(SIDEBAR_HIDDEN, this.regionShown('sidebar'))
       this.changed()

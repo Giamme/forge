@@ -456,7 +456,9 @@ export function crumbs(r: Resolved, itemName: string | null): { label: string; h
   const area = AREA_BY_ID[r.page.area]
   const out: { label: string; href: string | null }[] = [{ label: area.title, href: format(areaRoot(area.id)) }]
   if (r.page.area === 'library' || (r.page.area === 'runs' && r.page.id === 'runs/all')) out.push({ label: r.page.title, href: format(pageAddress(r.page, r.params)) })
-  if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params)) })
+  // An extension's page has no address without a panel: its name leads to its first.
+  const first = r.page.id === 'extensions/panel' ? r.tabs[0]?.id : null
+  if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params, first)) })
   if (r.tab && r.tabs.length > 1) out.push({ label: r.tab.title, href: null })
   return out
 }

@@ -49,7 +49,7 @@ import { WorkspaceRow } from './WorkspaceHeader'
 import { ProjectStrip } from './ProjectStrip'
 import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
-import { shortcut } from './keys'
+import { historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
 import { registry } from './registry'
 import { NAME_MAX } from './saved-layouts'
@@ -70,12 +70,12 @@ export function PageHeader() {
     <div data-slot="page-header" className="flex-none border-b border-rule bg-desk">
       <div data-window-drag className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border">
         <span className="flex flex-none">
-          <Tip label="Back" shortcut="Alt ←">
+          <Tip label="Back" shortcut={historyKeys().back}>
             <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={!store.history.canBack()} onClick={() => store.back()}>
               <Icon name="chev-l" size={16} />
             </Button>
           </Tip>
-          <Tip label="Forward" shortcut="Alt →">
+          <Tip label="Forward" shortcut={historyKeys().forward}>
             <Button variant="ghost" size="icon-sm" aria-label="Forward" disabled={!store.history.canForward()} onClick={() => store.forward()}>
               <Icon name="chev-r" size={16} />
             </Button>

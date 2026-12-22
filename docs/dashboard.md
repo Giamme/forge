@@ -179,8 +179,8 @@ with Ctrl B (Home has none).
 
 Every page has an **address**, shown in the status bar (a click copies it) and in the browser's
 location: `#/runs/<run>/changes?task=<task>` is one run's Changes tab with a task picked. Back and
-Forward (the page header's arrows, Alt ← →, the mouse's side buttons) go through the addresses you
-saw. An address that shows nothing goes to the nearest page above it, and says so.
+Forward (the page header's arrows, Alt ← → or Cmd [ ] on a Mac, the mouse's side buttons) go through
+the addresses you saw. An address that shows nothing goes to the nearest page above it, and says so.
 
 The **page header** says where you are (the area, the page, the item, the tab), and holds the page's
 tabs, **Add panel**, the switches of the detail pane and the drawer, and the page's menu. A page has

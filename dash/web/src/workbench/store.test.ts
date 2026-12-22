@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
-import { PAGES, resolve } from './pages'
+import { crumbs, PAGES, resolve } from './pages'
 import { registry } from './registry'
 import type { SavedLayout } from './saved-layouts'
 import { working } from './store'
@@ -144,6 +144,26 @@ describe('addresses (Z1)', () => {
   })
 })
 
+describe('the breadcrumb', () => {
+  const linksOf = (a: string) =>
+    crumbs(resolve(parse(a)!)!, 'The item')
+      .map((crumb) => crumb.href)
+      .filter((href) => href !== null)
+
+  it('leads to a page with each of its links', () => {
+    const panel = { icon: 'branch' as const, closable: true, needsRun: false, summary: 'A panel.', role: 'main' as const }
+    registry.setExtension('github', [
+      { ...panel, panel: 'prs', title: 'Pull requests' },
+      { ...panel, panel: 'issues', title: 'Issues' },
+    ])
+    for (const a of ['#/home', '#/runs/all/cloud', '#/runs/k1/changes', '#/projects/shop/findings', '#/new/plan?plan=k1', '#/terminals/scratch', '#/library/skills/marketplace', '#/extensions/manage/github', '#/extensions/github/issues', '#/workspaces/u-abc123', '#/settings/storage']) {
+      for (const href of linksOf(a)) expect(resolve(parse(href)!), `${a}: ${href}`).not.toBeNull()
+    }
+    // An extension's name leads to its first panel.
+    expect(linksOf('#/extensions/github/issues')).toEqual(['#/extensions', '#/extensions/github/prs'])
+  })
+})
+
 describe('pages and regions (Z2, Z3)', () => {
   it('builds a page from its roles: tabs in the main area, detail on the right, the drawer below', () => {
     const m = mount()
@@ -177,6 +197,15 @@ describe('pages and regions (Z2, Z3)', () => {
     expect(m.store.isChanged()).toBe(false)
     m.store.toggleRegion('detail')
     expect(m.store.regionShown('detail')).toBe(true)
+  })
+
+  it('leaves the sidebar as it is for the other pages on a page that has none', () => {
+    const m = mount({ 'sidebar.hidden': true })
+    m.store.go('#/home')
+    m.store.run({ kind: 'region', region: 'sidebar' })
+    m.store.go('#/settings')
+    expect(m.store.regionShown('sidebar')).toBe(false)
+    expect(m.saved.has('sidebar.hidden')).toBe(false)
   })
 
   it('opens a region a page has none of', () => {

@@ -10,6 +10,7 @@ import { AppMenu } from './AppMenu'
 import { AreaBar } from './AreaBar'
 import { BAR_TILE } from './bar-tile'
 import { WorkbenchProvider } from './context'
+import { KeyboardMap } from './KeysSheet'
 import { PageHeader } from './PageHeader'
 import { Sidebar } from './Sidebar'
 import { StatusBar } from './StatusBar'
@@ -19,6 +20,7 @@ afterEach(() => {
   mounted?.unmount()
   mounted = undefined
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 function renderShell(values: Record<string, unknown> = {}, status?: AppStatus, hash = '') {
@@ -194,6 +196,29 @@ describe('the page header', () => {
     const was = detail.getAttribute('aria-pressed')
     await userEvent.click(detail)
     expect(detail).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
+  })
+})
+
+describe('Back and Forward', () => {
+  // The browser's own keys, which are others on a Mac.
+  const keysOf = async (platform: string) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    const m = renderShell()
+    act(() => m.store.go('#/library/skills'))
+    await userEvent.hover(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(document.querySelector('[data-slot=tooltip-content]')).toHaveTextContent(/^Back/))
+    const tip = document.querySelector('[data-slot=tooltip-content]')!.textContent
+    const map = render(<KeyboardMap />)
+    const row = (what: string) => within(map.container).getByText(what).closest('div')!.textContent
+    return [tip, row('Back'), row('Forward')]
+  }
+
+  it('show Alt and an arrow', async () => {
+    expect(await keysOf('Linux x86_64')).toEqual(['BackAlt ←', 'BackAlt ←', 'ForwardAlt →'])
+  })
+
+  it('show Cmd and a bracket on a Mac', async () => {
+    expect(await keysOf('MacIntel')).toEqual(['Back⌘[', 'Back⌘[', 'Forward⌘]'])
   })
 })
 

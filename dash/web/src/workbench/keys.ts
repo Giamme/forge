@@ -4,7 +4,7 @@
 // areas are on Ctrl 1 to 7, the user's first two views on Ctrl 8 and 9, the sidebar on Ctrl B and the
 // drawer on Ctrl J (Ayoub, 2026-12-21); a browser tab keeps Ctrl+1..8 for itself, so each also has an
 // Alt Shift chord, which the tooltips show there. Back and Forward are the browser's own (Alt Left and
-// Right, the mouse's side buttons): the history handles them in one place (history.ts).
+// Right, Cmd [ and ] on a Mac, the mouse's side buttons): the history handles them in one place (history.ts).
 import { inDesktop } from '@/lib/desktop'
 
 export interface Chord {
@@ -204,6 +204,12 @@ export function describe(chord: Chord, mac = isMac()): string {
 // in a browser (the desktop window opens no second window: lib/desktop.ts).
 export function available(command: Command): boolean {
   return command.kind !== 'popout' || !inDesktop()
+}
+
+// historyKeys are the browser's own keys for Back and Forward, as the app shows them: Cmd [ and ] on a
+// Mac, where Alt and an arrow move by a word.
+export function historyKeys(mac = isMac()): { back: string; forward: string } {
+  return mac ? { back: '⌘[', forward: '⌘]' } : { back: 'Alt ←', forward: 'Alt →' }
 }
 
 export function shortcut(command: Command): string | undefined {
