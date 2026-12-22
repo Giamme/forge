@@ -243,7 +243,7 @@ describe('an extension’s bridge', () => {
     expect((await call('ui.open', { file: 'icons/logo.svg', with: 'other' })).error?.data.kind).toBe('unavailable')
     expect((await call('ui.open', { file: 'icons/logo.svg', with: 'svg' })).result).toEqual({ opened: 'ext.svg.main' })
     await waitFor(() => expect(open.mock.calls).toEqual([['ext.svg.main']]))
-    expect(contextOf('user:svg', 'main')).toEqual({ file: 'icons/logo.svg' })
+    expect(contextOf('user:svg', 'main')).toEqual({ context: { file: 'icons/logo.svg' }, from: 'file' })
   })
 })
 

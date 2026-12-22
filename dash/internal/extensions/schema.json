@@ -90,7 +90,7 @@
         "required": ["title", "run"],
         "properties": {
           "title": { "type": "string", "minLength": 1, "maxLength": 80 },
-          "run": { "description": "run[0] is a bare program name listed in permissions.programs; {name} is filled from a field.", "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "maxLength": 512 } },
+          "run": { "description": "run[0] is a bare program name listed in permissions.programs; {name} is filled from a field. Braces with a space inside stay as they are, for a GraphQL query.", "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "maxLength": 2048 } },
           "fields": {
             "type": "object",
             "maxProperties": 16,
@@ -106,7 +106,7 @@
           },
           "stdin": { "description": "A field piped in as text, 64 KB at most.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
           "cwd": { "enum": ["project", "none"] },
-          "changes": { "description": "It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so.", "type": "boolean" },
+          "changes": { "description": "It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so.", "type": "boolean" },
           "destructive": { "type": "boolean" },
           "timeout": { "description": "Seconds.", "type": "integer", "minimum": 1, "maximum": 600 }
         }

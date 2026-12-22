@@ -171,7 +171,7 @@ describe('Diff', () => {
     const opened = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     await userEvent.click(await screen.findByRole('button', { name: 'Open in Reader' }))
     await waitFor(() => expect(opened).toHaveBeenCalledWith('ext.reader.main'))
-    expect(contextOf('user:reader', 'main')).toMatchObject({ file: 'ui/reader.py', run: 'k1', task: 'token-model' })
+    expect(contextOf('user:reader', 'main')?.context).toMatchObject({ file: 'ui/reader.py', run: 'k1', task: 'token-model' })
     syncPanels([])
   })
 

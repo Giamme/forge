@@ -32,9 +32,9 @@ import type { Socket } from '@/lib/socket'
 import { appMethods, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
 import { isPanelId } from './panels'
-import { extensionPanelId, registry } from './registry'
+import { extensionPanelId, isExtensionPanel, registry, type ExtensionPanelDef } from './registry'
 import { leaveFrame, leaveInline } from './frame-tab'
-import { openFileWith } from './press-piece'
+import { openFileWith, openPageWith } from './press-piece'
 import type { Picked } from './selection'
 import type { WorkbenchStore } from './store'
 
@@ -100,6 +100,7 @@ export interface HelloParams {
   capabilities: readonly string[]
   read_only: boolean
   context?: unknown
+  from?: string
   piece?: Pick<FramePiece, 'id' | 'slot' | 'kind' | 'fit'>
   project?: FrameProject | null
   selection?: Picked
@@ -137,8 +138,7 @@ export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
     hello.context = context()
   } else if (nonce) {
     // What ui.open or a piece opened the panel with, while it was closed.
-    const context = contextOf(env.key, env.panel)
-    if (context !== undefined) hello.context = context
+    Object.assign(hello, contextOf(env.key, env.panel))
   }
   if (permissions.runs) {
     hello.project = env.project()
@@ -197,6 +197,27 @@ function openFile(env: FrameEnv, params: Params, unseen: boolean, from: string):
   if (unseen) toast.add({ title: `${file.split('/').pop()} opens in ${opener.title}`, description: from, actionProps: { children: 'Show', onClick: show } })
   else show()
   return unseen ? { offered: opener.panel } : { opened: opener.panel }
+}
+
+// pageOf is a page of another extension, when that is on and has it.
+function pageOf(extension: string, panel: string): ExtensionPanelDef | undefined {
+  const def = registry.get(extensionPanelId(extension, panel))
+  return isExtensionPanel(def) && def.extensionKey && !def.chat ? def : undefined
+}
+
+// openAcross opens a page of another extension, about the same project. The page hears whose words the context is:
+// <extension>/<page>.
+function openAcross(env: FrameEnv, params: Params, unseen: boolean, from: string): unknown {
+  const extension = text(params, 'extension', 64)
+  const panel = text(params, 'panel', 128)
+  const page = pageOf(extension, panel)
+  if (!page) throw new BridgeError('unavailable', `${extension} is not on, or has no page ${panel}`)
+  if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
+  const at = { key: page.extensionKey!, page: panel, panel: page.id }
+  const show = () => void openPageWith(env.store, at, params.context, `${env.id}/${env.piece?.id ?? env.panel}`, env.piece ? env.project()?.root : undefined)
+  if (unseen) toast.add({ title: `${page.extensionName ?? page.title} has something to show`, description: from, actionProps: { children: 'Show', onClick: show } })
+  else show()
+  return unseen ? { offered: page.id } : { opened: page.id }
 }
 
 export function frameMethods(env: FrameEnv): PageMethods {
@@ -305,12 +326,18 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return env.store.selection.get()
     },
 
-    'ui.openers': (params) => ({
-      openers: openersOf(listedExtensions(), text(params, 'file', 1024), env.id).map((o) => ({ id: o.extension, title: o.title, icon: o.icon.startsWith('url:') ? 'blocks' : o.icon })),
-    }),
+    'ui.openers': (params) => {
+      const plain = (icon: string) => (icon.startsWith('url:') ? 'blocks' : icon)
+      if (params.extension !== undefined) {
+        const page = pageOf(text(params, 'extension', 64), text(params, 'panel', 128))
+        return { openers: page ? [{ id: page.extension, title: page.extensionName ?? page.title, icon: plain(page.icon) }] : [] }
+      }
+      return { openers: openersOf(listedExtensions(), text(params, 'file', 1024), env.id).map((o) => ({ id: o.extension, title: o.title, icon: plain(o.icon) })) }
+    },
 
     'ui.open': (params, call) => {
       if (params.file !== undefined) return openFile(env, params, !env.ask || !!call.scope, name())
+      if (params.extension !== undefined && params.extension !== env.id) return openAcross(env, params, !env.ask || !!call.scope, name())
       const panel = text(params, 'panel', 128)
       const own = extensionPanelId(env.id, panel)
       const def = registry.get(own) ?? (isPanelId(panel) ? registry.get(panel) : undefined)

@@ -23,6 +23,8 @@ export interface Hello {
   read_only: boolean
   /** What the panel was opened with, by ui.open or one of the pieces; in a section, the row, run or project it is about. */
   context?: unknown
+  /** Who opened it so: the piece or the panel, and <extension>/<panel> when it is another extension. */
+  from?: string
   /** The page is a section in one of the app's panels, or a panel a composer opened to pick something in. */
   piece?: { id: string; slot: string; kind: 'section' | 'provider'; fit?: boolean }
   /** With the permission runs only. */
@@ -98,9 +100,9 @@ export interface Forge {
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   ui: {
-    /** Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {file} instead, the page of another extension that opens such a file (app.opens), or the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it. */
+    /** Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it. */
     open(params?: Params, options?: CallOptions): Promise<any>
-    /** The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with. */
+    /** The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with. */
     openers(params?: Params, options?: CallOptions): Promise<any>
     /** A toast: {title, description, lamp}. */
     toast(params?: Params, options?: CallOptions): Promise<any>

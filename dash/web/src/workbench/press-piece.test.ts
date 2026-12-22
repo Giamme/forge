@@ -56,7 +56,7 @@ describe('a press on a piece', () => {
     expect(called()).toEqual([])
     expect(prefs.get('projects.picked')).toBe('aaaaaaaa')
     expect(opened).toHaveBeenCalledWith('ext.harbor.deploys')
-    expect(contextOf('user:harbor', 'deploys')).toEqual(RUN)
+    expect(contextOf('user:harbor', 'deploys')?.context).toEqual(RUN)
   })
 
   it('opens the panel all the same when forge does not list the project', async () => {

@@ -331,6 +331,17 @@ or a `javascript:` address that the file did not have.
 diff, say): its page opens with `{file, project, run, task}` as its context. Another extension finds it with
 `ui.openers {file}` and opens it with `ui.open {file, with}`.
 
+One extension leads to another's page, where the user would want to go on there: from a failed check to CI, say.
+
+```js
+const { openers } = await forge.ui.openers({ extension: 'ci', panel: 'job' })
+if (openers.length) button.onclick = () => forge.ui.open({ extension: 'ci', panel: 'job', context: { run: '812', job: '4401' } })
+```
+
+`openers` is empty while that extension is not there or off: leave the key out then. The page that opens gets
+`{context, from}`, with `from` as `github/detail`. Whatever another extension sends is a wish: look it up, show
+it, and change nothing because of it.
+
 A page shown in a colour scheme also tells the page around it where it is, with a window message:
 `{forge: 'page', path, title}` when a page shows, `{forge: 'away', href}` for a link out of the folders,
 which is not followed, `{forge: 'press'}` for a press on nothing, and `{forge: 'escape'}`. Send it
@@ -615,14 +626,14 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`; at most 6 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
-| `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
+| `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
 | `actions.{name}.cwd` | one of the values |  | `project`, `none` |  |
 | `actions.{name}.destructive` | boolean |  |  |  |
 | `actions.{name}.fields` | object |  | at most 16 |  |
 | `actions.{name}.fields.{name}` | object |  |  |  |
 | `actions.{name}.fields.{name}.pattern` | string |  | at most 256 characters |  |
 | `actions.{name}.fields.{name}.title` | string |  | at most 80 characters |  |
-| `actions.{name}.run` | list of string | yes | at most 64 | run[0] is a bare program name listed in permissions.programs; {name} is filled from a field. |
+| `actions.{name}.run` | list of string | yes | at most 64 | run[0] is a bare program name listed in permissions.programs; {name} is filled from a field. Braces with a space inside stay as they are, for a GraphQL query. |
 | `actions.{name}.stdin` | string |  | `^[a-z][a-z0-9_]{0,31}$` | A field piped in as text, 64 KB at most. |
 | `actions.{name}.timeout` | integer |  | from 1; up to 600 | Seconds. |
 | `actions.{name}.title` | string | yes | not empty; at most 80 characters |  |
@@ -721,8 +732,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
 | `runs.events` | runs | the app's server | The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open |
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
-| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {file} instead, the page of another extension that opens such a file (app.opens), or the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it |
-| `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
+| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it |
+| `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
 | `ui.toast` | none | the page | A toast: {title, description, lamp} |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta} |
@@ -785,7 +796,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |
-| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open |
+| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
 | `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
 | `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
 | `command.run` | none | The user picked one of the frame’s commands in the palette: {id} |

@@ -78,13 +78,13 @@
       "name": "ui.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {file} instead, the page of another extension that opens such a file (app.opens), or the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it"
+      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it"
     },
     {
       "name": "ui.openers",
       "permission": "",
       "answers": "page",
-      "about": "The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with"
+      "about": "The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with"
     },
     {
       "name": "ui.toast",
@@ -461,7 +461,7 @@
     {
       "name": "opened",
       "permission": "",
-      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open"
+      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's"
     },
     {
       "name": "context.changed",

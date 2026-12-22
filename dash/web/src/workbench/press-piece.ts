@@ -2,7 +2,7 @@
 // extension's actions, its fields filled from the slot, or one of its panels or chats, told what the slot is
 // about. Both work in the slot's project, which becomes the picked one when a panel opens: a panel of an
 // extension is about the picked project. A file opens on the page of an extension that is for its kind the same
-// way.
+// way, and so does a page that another extension opens.
 import { api } from '@/lib/api'
 import type { AskFunction } from '@/lib/ask'
 import { MAX_CONTEXT } from '@/lib/chat-desk'
@@ -40,10 +40,16 @@ export interface FileContext {
 }
 
 // openFileWith opens a file on the page of an extension that is for its kind.
-export async function openFileWith(store: WorkbenchStore, opener: Opener, { project, ...about }: FileContext): Promise<void> {
+export function openFileWith(store: WorkbenchStore, opener: Opener, { project, ...about }: FileContext): Promise<void> {
+  return openPageWith(store, opener, { ...(project ? { project } : {}), ...about }, 'file', project)
+}
+
+// openPageWith opens a page of an extension about a project, the picked one when none is named, and tells it what
+// it is opened with and by whom.
+export async function openPageWith(store: WorkbenchStore, at: Pick<Opener, 'key' | 'page' | 'panel'>, context: unknown, from: string, project?: string): Promise<void> {
   if (project) await pickProjectAt(store, project)
-  openedWith(opener.key, opener.page, { ...(project ? { project } : {}), ...about }, 'file')
-  store.openPanel(opener.panel)
+  if (context !== undefined) openedWith(at.key, at.page, context, from)
+  store.openPanel(at.panel)
 }
 
 // pickProjectAt picks the project with that root folder; one forge does not list leaves the pick as it is.
