@@ -51,7 +51,8 @@ function nameOf(part) {
   if (ways.length === 1) return baseOf(part.path)
   const telling = ways.findLast((path) => !isCommon(path))
   if (telling) return baseOf(telling)
-  return ways.map(baseOf).filter((name, i) => i === 0 || !/^(src|sources?|main)$/i.test(name)).join('/')
+  const names = ways.map(baseOf)
+  return names.filter((name) => !/^(src|sources?|main)$/i.test(name)).join('/') || names[0]
 }
 
 // aboutOf is what a part is for: what was written on the map, else what its package or its README says.

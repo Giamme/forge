@@ -25,7 +25,8 @@ const NAMED = /(['"`])((?:[\w.-]+\/)*[\w-]+\.(?:py|sh|bash|rb|pl|ps1))\1/g
 // ---- JavaScript and TypeScript, also inside Vue, Svelte and Astro files
 
 const JS = {
-  from: /(?:^|[;}\s])(import|export)\s+(type\s+)?([\w$\s{},*'"-]*?)\s*\bfrom\s*(['"])([^'"\n]+)\4/g,
+  // Without semicolons one statement may stand right before the next, so its words hold no other import.
+  from: /(?:^|[;}\s])(import|export)\s+(type\s+)?((?:(?!\b(?:import|export)\s)[\w$\s{},*'"-])*?)\s*\bfrom\s*(['"])([^'"\n]+)\4/g,
   bare: /(?:^|[;}\s])import\s*(['"])([^'"\n]+)\1/g,
   late: /\b(import|require|require\.resolve)\s*\(\s*(['"`])([^'"`\n$]+)\2/g,
   url: /\bnew\s+URL\(\s*(['"])(\.[^'"\n]+)\1\s*,\s*import\.meta\.url/g,
@@ -175,7 +176,7 @@ function rust(text, lines, out) {
 
 function jvm(text, lines, out) {
   each(text, lines, /^\s*package\s+([\w.]+)/gm, ([, name]) => out.says.length || out.says.push(name))
-  each(text, lines, /^[ \t]*import\s+(static\s+)?([\w.]+)(\.\*|\._|\.\{([^}]*)\})?/gm, ([, fixed, name, many, inside], line) => {
+  each(text, lines, /^[ \t]*import\s+(static\s+)?(\w+(?:\.(?!_\b)\w+)*)(\.\*|\._|\.\{([^}]*)\})?/gm, ([, fixed, name, many, inside], line) => {
     if (inside) for (const one of inside.split(',')) out.use(line, `${name}.${one.trim().split(/\s/)[0]}`)
     else out.use(line, fixed && !many ? name.replace(/\.\w+$/, '') : many ? `${name}.*` : name)
   })

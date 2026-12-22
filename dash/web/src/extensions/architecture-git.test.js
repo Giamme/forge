@@ -1,0 +1,215 @@
+// How Architecture reads a repository: by git alone, at any commit, in parts that fit through the bridge. The
+// repositories here are real ones in a folder of their own; the actions run as the manifest declares them.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import manifest from '../../../internal/extensions/builtin/architecture/forge-extension.json'
+import { Git, unquote } from '../../../internal/extensions/builtin/architecture/read/git.js'
+import { hash, Keep, key, pack, unpack } from '../../../internal/extensions/builtin/architecture/read/keep.js'
+import { scan } from '../../../internal/extensions/builtin/architecture/read/scan.js'
+import { fakeBridge } from './fake-bridge.js'
+import { gitBridge, tinyRepo } from './git-bridge.js'
+import { linksIn } from './read-project.js'
+
+const FIRST = { 'src/main.js': "import './cart.js'\n", 'src/cart.js': 'export const cart = 1\n', 'README.md': '# Shop\n\nA shop that sells things to people.\n' }
+
+let repo
+let bridge
+let git
+beforeEach(() => {
+  repo = tinyRepo()
+  bridge = gitBridge(repo.folder, manifest)
+  git = new Git(bridge)
+})
+afterEach(() => repo.end())
+
+describe('a repository', () => {
+  it('finds the commit of a branch, a tag and what came before', async () => {
+    const one = repo.commit(FIRST, 'First')
+    repo.git('tag', '-a', 'v1', '-m', 'One')
+    const two = repo.commit({ 'src/cart.js': 'export const cart = 2\n' }, 'Second: "odd" words')
+    repo.git('branch', 'side/a')
+    expect([await git.commit('main'), await git.commit('v1'), await git.commit('HEAD~1'), await git.commit('side/a')]).toEqual([two, one, one, two])
+    expect([await git.commit('nope'), await git.commit('--all'), await git.commit('a b'), await git.commit('HEAD:x')]).toEqual([null, null, null, null])
+    const refs = await git.refs()
+    expect(refs.map(({ name, kind, commit }) => [name, kind, commit]).sort()).toEqual([['main', 'branch', two], ['side/a', 'branch', two], ['v1', 'tag', one]])
+    expect(refs.find(({ name }) => name === 'main')).toMatchObject({ about: 'Second: "odd" words', time: expect.any(Number) })
+  })
+  it('lists the files of a commit and reads what is in them', async () => {
+    const commit = repo.commit({ ...FIRST, 'empty.js': '', 'näme with space.js': 'x\n\ny', 'pic.bin': 'a\0b' })
+    const files = await git.tree(commit)
+    expect(files.map(({ path }) => path).sort()).toEqual(['README.md', 'empty.js', 'näme with space.js', 'pic.bin', 'src/cart.js', 'src/main.js'])
+    const texts = new Map()
+    await git.blobs(files, (blob, text) => texts.set(files.find((file) => file.blob === blob).path, text))
+    expect(texts.get('näme with space.js')).toBe('x\n\ny')
+    expect(texts.get('empty.js')).toBe('')
+    expect(texts.get('src/main.js')).toBe(FIRST['src/main.js'])
+    expect(await git.blob(files.find(({ path }) => path === 'src/cart.js').blob)).toBe(FIRST['src/cart.js'])
+  })
+  it('asks for less when an answer would be too long', async () => {
+    const line = `export const word = '${'x'.repeat(60)}'\n`
+    const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`src/big/${i}.js`, line.repeat(1800) + i]))
+    const commit = repo.commit({ ...FIRST, ...many })
+    const files = await git.tree(commit)
+    // Said to be small, they are asked for together: the answer is refused, and halves are asked for.
+    const texts = []
+    await git.blobs(files.map(({ blob }) => ({ blob, size: 1 })), (blob, text) => texts.push(text))
+    expect(texts).toHaveLength(files.length)
+    expect(bridge.asked.filter((name) => name === 'blobs').length).toBeGreaterThan(2)
+
+    const { act } = bridge
+    bridge.act = async (name, fields) => {
+      if (name === 'tree' && fields.path === '.') throw Object.assign(new Error('too much'), { kind: 'too_large' })
+      return act(name, fields)
+    }
+    expect((await git.tree(commit)).map(({ path }) => path).sort()).toEqual(files.map(({ path }) => path).sort())
+    expect(bridge.asked).toContain('level')
+  })
+  it('asks for three things at once at most, and again when the app is busy', async () => {
+    const commit = repo.commit(FIRST)
+    const { act } = bridge
+    let running = 0
+    let most = 0
+    bridge.act = async (name, fields) => {
+      most = Math.max(most, ++running)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return act(name, fields).finally(() => running--)
+    }
+    await Promise.all(Array.from({ length: 7 }, () => git.tree(commit)))
+    expect(most).toBe(3)
+
+    let busy = 2
+    bridge.act = async (name, fields) => {
+      if (busy-- > 0) throw Object.assign(new Error('four are running'), { kind: 'busy' })
+      return act(name, fields)
+    }
+    expect(await git.tree(commit)).toHaveLength(3)
+  })
+  it('says what git says', async () => {
+    repo.commit(FIRST)
+    await expect(git.tree('0'.repeat(40))).rejects.toMatchObject({ kind: 'git', message: 'not a tree object' })
+    repo.git('update-ref', '-d', 'HEAD')
+    expect(await git.commit('HEAD')).toBeNull()
+  })
+  it('says so where there is no repository', async () => {
+    repo.end()
+    repo.write({ 'a.js': '' })
+    await expect(git.refs()).rejects.toMatchObject({ kind: 'none' })
+  })
+})
+
+describe('two commits', () => {
+  it('part somewhere, differ in files, and one of them may have moved', async () => {
+    const long = Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n')
+    const one = repo.commit({ ...FIRST, 'src/old.js': long })
+    repo.git('switch', '-q', '-c', 'side')
+    const side = repo.commit({ 'src/old.js': null, 'src/new/place.js': `${long}\nmore`, 'src/main.js': "import './cart.js'\nimport './new/place.js'\n", 'src/cart.js': null })
+    repo.git('switch', '-q', 'main')
+    const main = repo.commit({ 'README.md': 'other' })
+    expect(await git.base(side, main)).toBe(one)
+    expect(await git.changed(one, side)).toEqual([
+      { path: 'src/cart.js', state: 'gone', more: 0, less: 1 },
+      { path: 'src/main.js', state: 'changed', more: 1, less: 0 },
+      { path: 'src/new/place.js', state: 'moved', from: 'src/old.js', more: 2, less: 1 },
+    ])
+    expect(await git.diff(one, side, 'src/main.js')).toContain("+import './new/place.js'")
+    expect(await git.diff(one, side, 'src/new/place.js', 'src/old.js')).toContain('rename from src/old.js')
+    repo.git('switch', '-q', '--orphan', 'other')
+    expect(await git.base(repo.commit({ 'x.js': '' }), main)).toBeNull()
+  })
+})
+
+describe('what is not committed', () => {
+  it('is told with its state, and read from the disk', async () => {
+    const commit = repo.commit({ ...FIRST, 'src/gone.js': 'a\n', 'src/was here.js': `${'long line of words\n'.repeat(20)}` })
+    repo.write({ 'src/main.js': "import './fresh.js'\nimport './cart.js'\n", 'src/fresh.js': 'x: 12:y\n\nlast', 'src/gone.js': null })
+    repo.git('mv', 'src/was here.js', 'src/now there.js')
+    const status = await git.status()
+    expect(status).toMatchObject({ branch: 'main', commit })
+    expect(status.files.sort((a, b) => (a.path < b.path ? -1 : 1))).toEqual([
+      { path: 'src/fresh.js', state: 'new' },
+      { path: 'src/gone.js', state: 'gone' },
+      { path: 'src/main.js', state: 'changed' },
+      { path: 'src/now there.js', state: 'new', from: 'src/was here.js' },
+      { path: 'src/was here.js', state: 'gone' },
+    ])
+    const texts = await git.now(['src/fresh.js', 'src/main.js', 'src/now there.js'])
+    expect(texts.get('src/fresh.js')).toBe('x: 12:y\n\nlast\n')
+    expect(texts.get('src/now there.js').split('\n')).toHaveLength(21)
+
+    const keep = new Keep(fakeBridge().bridge.store)
+    const state = await scan({ git, keep, commit, now: status })
+    expect(linksIn(state)).toEqual(['src/main.js -> src/cart.js', 'src/main.js -> src/fresh.js'])
+    expect([...state.files.keys()].sort()).toEqual(['src/cart.js', 'src/fresh.js', 'src/main.js', 'src/now there.js'])
+    expect(state.sign).not.toBe(commit)
+    expect((await git.changed(commit)).map(({ path, state }) => `${path} ${state}`)).toContain('src/main.js changed')
+    expect(await git.diff(commit, null, 'src/main.js')).toContain("+import './fresh.js'")
+  })
+})
+
+describe('the history', () => {
+  it('is a branch’s own line: a merge is one step with all it brought', async () => {
+    const one = repo.commit(FIRST, 'First')
+    repo.git('switch', '-q', '-c', 'forge/r1/login')
+    repo.commit({ 'src/login.js': '1\n' }, 'Login')
+    repo.commit({ 'src/login.js': '1\n2\n', 'src/ü.js': '' }, 'More login')
+    repo.git('switch', '-q', 'main')
+    repo.git('merge', '-q', '--no-ff', '-m', 'forge: merge login', 'forge/r1/login')
+    const main = await git.commit('main')
+    const [merge, first] = await git.history(main)
+    expect(merge).toMatchObject({ parent: one, who: 'Tester', about: 'forge: merge login' })
+    expect(merge.files.map(({ path, state }) => [path, state])).toEqual([['src/login.js', 'new'], ['src/ü.js', 'new']])
+    expect(first).toMatchObject({ commit: one, parent: null, about: 'First' })
+    expect(await git.history(main, 1, 1)).toHaveLength(1)
+
+    const all = await git.together(main)
+    expect(all.map(({ files }) => files)).toEqual([[['src/login.js', 1], ['src/ü.js', 0]], [['src/login.js', 1]], expect.arrayContaining([['src/main.js', 1]])])
+  })
+  it('reads the odd letters git writes', () => {
+    expect([unquote('a.js'), unquote('"caf\\303\\251 \\"x\\".js"'), unquote('"a\\tb"')]).toEqual(['a.js', 'café "x".js', 'a\tb'])
+  })
+})
+
+describe('what was read before', () => {
+  it('is kept by its content, and not asked for again', async () => {
+    const { store } = fakeBridge().bridge
+    const one = repo.commit(FIRST)
+    const keep = new Keep(store)
+    const seen = []
+    const state = await scan({ git, keep, commit: one, work: (done, all) => seen.push([done, all]) })
+    expect(seen[0]).toEqual([0, 3])
+    expect(seen.at(-1)).toEqual([3, 3])
+    expect(state.manifests.get('README.md').about).toBe('A shop that sells things to people.')
+    await keep.saving
+
+    bridge.asked.length = 0
+    const again = await scan({ git, keep: new Keep(store), commit: one })
+    expect(linksIn(again)).toEqual(linksIn(state))
+    expect(bridge.asked).not.toContain('blobs')
+
+    const two = repo.commit({ 'src/cart.js': "import './price.js'\n", 'src/price.js': '' })
+    const next = new Keep(store)
+    expect(linksIn(await scan({ git, keep: next, commit: two }))).toEqual(['src/cart.js -> src/price.js', 'src/main.js -> src/cart.js'])
+    expect(linksIn(await scan({ git, keep: next, commit: one }))).toEqual(['src/main.js -> src/cart.js'])
+  })
+  it('survives a store that cannot be read, and one that is full', async () => {
+    const commit = repo.commit(FIRST)
+    const store = { get: async () => ({ value: { form: 1, pieces: 1 } }), set: async () => Promise.reject(new Error('full')), keys: async () => ({ keys: [] }), remove: async () => {} }
+    const keep = new Keep(store)
+    expect((await scan({ git, keep, commit })).files.size).toBe(2)
+    await expect(keep.saving).resolves.toBeUndefined()
+  })
+  it('is packed and unpacked whole, under short names', async () => {
+    const value = { a: 'ä'.repeat(50_000), b: [1, null] }
+    const packed = await pack(value)
+    expect(packed.length).toBeLessThan(2000)
+    expect(await unpack(packed)).toEqual(value)
+    expect(key('0123456789abcdef0123', 'a/b.ts')).toBe('0123456789abcdefts')
+    expect(key('0123456789abcdef0123', 'a/package.json')).toBe('0123456789abcdef.package.json')
+    expect(hash('a')).not.toBe(hash('b'))
+  })
+  it('stops when it is told to', async () => {
+    const commit = repo.commit(FIRST)
+    const stop = new AbortController()
+    stop.abort(new Error('enough'))
+    await expect(scan({ git, keep: new Keep(fakeBridge().bridge.store), commit, signal: stop.signal })).rejects.toThrow('enough')
+  })
+})

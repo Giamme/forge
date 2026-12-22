@@ -26,7 +26,7 @@ export function hash(text) {
 }
 
 async function through(bytes, stream) {
-  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())
+  return new Uint8Array(await new Response(new Response(bytes).body.pipeThrough(stream)).arrayBuffer())
 }
 export async function pack(value) {
   const bytes = await through(new TextEncoder().encode(JSON.stringify(value)), new CompressionStream('gzip'))

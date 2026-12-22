@@ -1,12 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 // The git actions an extension's manifest declares, run for real in a folder, as the app's broker runs them: each
 // field checked, the words filled in, the answer refused when it would not fit through the bridge.
-export function gitBridge(folder, manifestPath) {
-  const { actions } = JSON.parse(readFileSync(manifestPath, 'utf8'))
+export function gitBridge(folder, { actions }) {
   const asked = []
   const failure = (kind, message) => Object.assign(new Error(message), { kind })
   return {

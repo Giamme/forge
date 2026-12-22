@@ -1,0 +1,278 @@
+// How the map is laid out and what of it is lit; what is taken along of it; and the words and keys of the page. What
+// is drawn on the canvas is tried in a browser (e2e/extensions.mjs).
+import { render } from '../../../internal/extensions/kit/html.js'
+import { ICONS } from '../../../internal/extensions/kit/icons.js'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
+import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
+import { changesOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
+import { findingsOf } from '../../../internal/extensions/builtin/architecture/map/health.js'
+import { chord, command, COMMANDS, press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
+import { flowText } from '../../../internal/extensions/builtin/architecture/view/flows.js'
+import { goalOf } from '../../../internal/extensions/builtin/architecture/view/goal.js'
+import { iconOfChange } from '../../../internal/extensions/builtin/architecture/view/icons.js'
+import { inkOf } from '../../../internal/extensions/builtin/architecture/view/ink.js'
+import { place } from '../../../internal/extensions/builtin/architecture/view/layout.js'
+import { around } from '../../../internal/extensions/builtin/architecture/view/picture.js'
+import { architectureOf, mermaidOf, svgOf } from '../../../internal/extensions/builtin/architecture/view/save.js'
+import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
+import { lensOf, marksOf, spotFor, wrongOf } from '../../../internal/extensions/builtin/architecture/view/spot.js'
+import { Theirs } from '../../../internal/extensions/builtin/architecture/view/theirs.js'
+import { address, ago, evidence } from '../../../internal/extensions/builtin/architecture/view/words.js'
+import { readProject } from './read-project.js'
+
+const FILES = {
+  'web/pages/cart.js': "import '../../core/price.js'\nimport '../parts/card.js'",
+  'web/parts/card.js': '',
+  'core/price.js': "import '../store/read.js'",
+  'core/tax.js': '',
+  'core/price.test.js': "import './price.js'",
+  'store/read.js': "import 'pg'",
+  'store/write.js': '',
+  'docs/a.js': '',
+}
+const BOOK = {
+  layers: [{ id: 'top', title: 'Pages' }, { id: 'low', title: 'Data' }],
+  parts: { web: { layer: 'top', title: 'Site' }, store: { layer: 'low' } },
+  flows: [{ id: 'buy', title: 'Buying', about: 'By card', steps: [{ to: 'web/pages', says: 'Opens' }, { from: 'web/pages', to: 'core/price.js', says: 'Asks', where: 'web/pages/cart.js:1' }] }],
+  rules: [{ id: 'r', from: 'web', never: 'store', why: 'So it is' }],
+}
+const atlasOf = (files = FILES, book = BOOK, more = {}) => new Atlas({ after: readProject(files), name: 'shop', book: tidy(book), ...more })
+const inside = (outer, inner) => inner.x >= outer.x - 1e-6 && inner.y >= outer.y - 1e-6 && inner.x + inner.width <= outer.x + outer.width + 1e-6 && inner.y + inner.height <= outer.y + outer.height + 1e-6
+
+const COLOURS = { dark: true, sans: 'sans-serif', mono: 'monospace', ...Object.fromEntries('desk module module2 key field rule rule2 strong ink ink2 muted green amber red add addInk del delInk warnInk chart1 chart2 chart3 chart4 chart5 chart6 ground road street uses used usesInk usedInk newLine goneLine'.split(' ').map((name, i) => [name, `#${String(100000 + i * 7919).slice(0, 6)}`])) }
+
+beforeAll(() => {
+  // What a canvas gives the pen that writes SVG, and jsdom lacks: the width of words, a colour's parts, shapes.
+  HTMLCanvasElement.prototype.getContext = () => ({ measureText: (text) => ({ width: text.length * 6 }), clearRect() {}, fillRect() {}, getImageData: () => ({ data: [40, 50, 60, 255] }) })
+  vi.stubGlobal('Path2D', class { addPath() {} moveTo() {} lineTo() {} arc() {} ellipse() {} roundRect() {} closePath() {} })
+})
+
+describe('the layout', () => {
+  const items = (names) => [...names].map((id) => ({ id, width: 100, height: 60 }))
+  const roads = (all) => all.split(' ').map((one) => ({ id: one, from: one[0], to: one[1], weight: 1 }))
+  it('stands who uses over what it uses, with roads that lead down', () => {
+    const { boxes, roads: lines, width, height } = place(items('abcd'), roads('ab bc ac cd'), { aspect: 0.4 })
+    expect(['a', 'b', 'c', 'd'].map((id) => boxes.get(id).y)).toEqual(['a', 'b', 'c', 'd'].map((id) => boxes.get(id).y).sort((x, y) => x - y))
+    for (const box of boxes.values()) expect(inside({ x: 0, y: 0, width, height }, box)).toBe(true)
+    for (const [id, line] of lines) {
+      const [from, to] = [boxes.get(id[0]), boxes.get(id[1])]
+      expect(line.up).toBe(false)
+      expect(line.points[0][1]).toBeCloseTo(from.y + from.height)
+      expect(line.points.at(-1)[1]).toBeCloseTo(to.y)
+    }
+  })
+  it('leads the road that closes a circle back up', () => {
+    const { roads: lines } = place([...'abc'].map((id) => ({ id, width: 300, height: 60 })), [...roads('ab bc'), { id: 'ca', from: 'c', to: 'a', weight: 0.2 }], { aspect: 0.4 })
+    expect([...lines].filter(([, line]) => line.up).map(([id]) => id)).toEqual(['ca'])
+  })
+  it('lays nothing over another, and is always the same', () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ id: `n${i}`, width: 80 + (i % 5) * 30, height: 50 + (i % 3) * 20 }))
+    const links = Array.from({ length: 110 }, (_, i) => ({ id: `r${i}`, from: `n${(i * 7) % 45}`, to: `n${(i * 13 + 5) % 45}`, weight: 1 + (i % 4) }))
+    const one = place(many, links)
+    const boxes = [...one.boxes.values()]
+    expect(boxes).toHaveLength(60)
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(boxes[i].x + boxes[i].width <= boxes[j].x + 1e-6 || boxes[j].x + boxes[j].width <= boxes[i].x + 1e-6 || boxes[i].y + boxes[i].height <= boxes[j].y + 1e-6 || boxes[j].y + boxes[j].height <= boxes[i].y + 1e-6).toBe(true)
+    const two = place([...many].reverse(), [...links].reverse())
+    const where = ({ boxes }) => [...boxes].map(([id, { x, y }]) => `${id} ${x.toFixed(3)} ${y.toFixed(3)}`).sort()
+    expect(where(two)).toEqual(where(one))
+  })
+  it('keeps layers in their order, whatever uses what', () => {
+    const { rows, boxes } = place([...'abc'].map((id, i) => ({ id, width: 90, height: 50, band: [2, 0, 1][i] })), roads('ab bc'))
+    expect(rows.map((row) => row.band)).toEqual([0, 1, 2])
+    expect([...'bca'].map((id) => boxes.get(id).row)).toEqual([0, 1, 2])
+  })
+  it('takes one part, or none', () => {
+    expect(place(items('a'), []).boxes.get('a')).toMatchObject({ x: 0, y: 0 })
+    expect(place([], []).boxes.size).toBe(0)
+  })
+})
+
+describe('the sheet', () => {
+  it('has each part inside the one that holds it, at any depth', () => {
+    const atlas = atlasOf()
+    const scene = new Scene(atlas)
+    for (const part of atlas.parts.values()) if (part.over !== null) expect(inside(scene.at(part.over), scene.at(part.id))).toBe(true)
+  })
+  it('knows where to stand to see some parts', () => {
+    const scene = new Scene(atlasOf())
+    const clear = { x: 100, y: 0, width: 800, height: 600 }
+    const { zoom, x, y } = scene.view(['core', 'store'], clear)
+    for (const id of ['core', 'store']) {
+      const at = scene.at(id)
+      expect(inside(clear, { x: x + at.x * zoom, y: y + at.y * zoom, width: at.width * zoom, height: at.height * zoom })).toBe(true)
+    }
+  })
+  it('stands by its layers when it is asked to and there are some', () => {
+    const scene = new Scene(atlasOf(), { layers: true })
+    expect(scene.inside('').rows.map((row) => row.band)).toEqual([0, 1, 2, 3])
+    expect(new Scene(atlasOf(FILES, {}), { layers: true }).layers).toBe(false)
+  })
+})
+
+describe('what is lit', () => {
+  const atlas = atlasOf()
+  it('is a part with all it uses and all that use it', () => {
+    const spot = spotFor(atlas, atlas, { parts: ['core'] })
+    expect([[...spot.uses].map(({ to }) => to), [...spot.used].map(({ from }) => from)]).toEqual([['store/read.js'], ['web/pages/cart.js']])
+    expect([...spot.parts].sort()).toEqual(['', 'core', 'core/price.js', 'store', 'store/read.js', 'web', 'web/pages', 'web/pages/cart.js'])
+  })
+  it('is a road, or a step of a flow, or nothing', () => {
+    expect([...spotFor(atlas, atlas, { road: { from: 'web', to: 'core' } }).uses]).toHaveLength(1)
+    expect([...spotFor(atlas, atlas, { step: BOOK.flows[0].steps[1] }).whole]).toEqual(['web/pages', 'core/price.js'])
+    expect(spotFor(atlas, atlas, { parts: [''] })).toBeNull()
+  })
+  it('marks what is found, and what a change does wrong', () => {
+    const bad = atlasOf({ ...FILES, 'store/read.js': "import '../web/parts/card.js'" })
+    const { marks, bad: roads } = marksOf(bad, findingsOf(bad))
+    expect(marks.get('store')).toBe('high')
+    expect([...roads]).toContain('store\nweb')
+    const both = new Atlas({ before: readProject(FILES), after: bad.after, name: 'shop', book: tidy(BOOK) })
+    expect([...wrongOf(changesOf(both)).links].map(({ from, to }) => [from, to])).toEqual([['store/read.js', 'web/parts/card.js']])
+  })
+  it('has a colour by language, by change, by tests and by layer', () => {
+    const history = { turns: new Map([['core/price.js', 9]]), commits: 12 }
+    const tint = (lens, id) => lensOf(atlas, lens, { colours: COLOURS, history })?.tint(id)?.[0] ?? null
+    expect([tint('language', 'web'), tint('busy', 'core'), tint('busy', 'web'), tint('tests', 'core/price.js'), tint('tests', 'store/read.js'), tint('tests', 'web/pages/cart.js')]).toEqual([COLOURS.chart1, COLOURS.amber, null, COLOURS.green, COLOURS.green, COLOURS.red])
+    expect([tint('layer', 'web/pages'), tint('layer', 'core'), lensOf(atlas, '', { colours: COLOURS })]).toEqual([COLOURS.chart1, null, null])
+    expect(lensOf(atlas, 'busy', { colours: COLOURS, history: null }).legend).toEqual([{ title: 'Reading the history' }])
+  })
+  it('is framed so that a file is seen in its folder', () => {
+    expect(around(atlas, ['web/pages/cart.js'])).toEqual(['web/pages'])
+    expect(around(atlas, ['web'])).toEqual(['web'])
+    expect(around(atlas, ['web/pages/cart.js', 'core/price.js'])).toEqual(['web', 'core'])
+    expect(around(atlas, ['web/pages/cart.js', 'web/parts/card.js'])).toEqual(['web/pages', 'web/parts'])
+    expect(around(atlas, ['core/price.js', 'core/tax.js'])).toEqual(['core'])
+  })
+})
+
+describe('taken along', () => {
+  const atlas = atlasOf()
+  const scene = new Scene(atlas)
+  const size = { width: 900, height: 600 }
+  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at: scene.view([''], { x: 0, y: 0, ...size }) } }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), bad: new Set(), calm: true }) }
+  it('as Mermaid: parts in their layers, systems as stores', () => {
+    const said = mermaidOf(studio)
+    expect(said).toContain('```mermaid\nflowchart TD\n  subgraph l1["Pages"]\n')
+    expect(said).toMatch(/p\d\[\("PostgreSQL"\)\]/)
+    const ids = Object.fromEntries([...said.matchAll(/(p\d)[([]+"([^"]+)"/g)].map(([, id, name]) => [name, id]))
+    expect(said).toContain(`  ${ids.Site} --> ${ids.core}`)
+    expect(said).toContain(`  ${ids.store} --> ${ids.PostgreSQL}`)
+  })
+  it('as a document', () => {
+    const said = architectureOf(studio)
+    for (const words of ['# Architecture of shop', 'Read at commit `abcdef1234`, with what was not committed yet.', '- **Site** (`web`) Uses core.', '1. **Pages**', '- Site never uses store: So it is', '- PostgreSQL, from `store/read.js`', '### Buying']) expect(said).toContain(words)
+    expect(flowText(studio, atlas.book.flows[0])).toBe('## Buying\n\nBy card\n\n1. **pages**: Opens\n2. pages → **price.js**: Asks (web/pages/cart.js:1)\n')
+  })
+  it('as SVG that any viewer reads', () => {
+    const said = svgOf(studio)
+    const page = new DOMParser().parseFromString(said, 'image/svg+xml')
+    expect(page.querySelector('parsererror')).toBeNull()
+    const words = [...page.querySelectorAll('text')].map((one) => one.textContent)
+    for (const name of ['Site', 'core', 'store', 'docs', 'PostgreSQL']) expect(words).toContain(name)
+    expect(said).not.toMatch(/NaN|undefined/)
+  })
+  it('as the goal of a run', () => {
+    const on = (more) => ({ atlas, picked: [], road: null, compare: null, ...more })
+    expect(goalOf(on({ picked: ['web', 'core/price.js'] }))).toBe('In Site (`web`) and price.js (`core/price.js`): ')
+    expect(goalOf(on({ road: { from: 'web', to: 'core' } }))).toBe('In what `web` uses of `core`: ')
+    expect(goalOf(on(), { text: 'web and core need each other', one: { mend: ['Cut ', { part: 'web' }, '.'], at: [{ path: 'a.js', line: 3 }, { path: 'a.js', line: 3 }] } })).toBe('Mend this in the architecture, without changing what the program does: web and core need each other. Cut `web`.\n\nWhere:\n- a.js:3')
+  })
+})
+
+describe('words', () => {
+  it('set a program’s text apart', () => {
+    const lines = inkOf("const a = 'x' // y\n/* two\nlines */ this.const = 12", { id: 'js', comments: 'slashes' })
+    expect(lines.map((line) => line.map(([words, what]) => `${what}:${words}`))).toEqual([['word:const', ': a = ', "text:'x'", ': ', 'quiet:// y'], ['quiet:/* two'], ['quiet:lines */', ': ', 'word:this', ':.const = ', 'number:12']])
+    expect(inkOf('a\n\nb').map((line) => line.length)).toEqual([1, 0, 1])
+  })
+  it('say when something was, and what is called', () => {
+    const now = 1_800_000_000_000
+    expect([10, 600, 7200, 90_000, 400_000].map((s) => ago(now / 1000 - s, now))).toEqual(['just now', '10 min ago', '2 h ago', 'yesterday', '5 days ago'])
+    expect(address('GET /orders/${order.id}?full=1')).toBe('GET /orders/…')
+    expect(address('ANY /cart')).toBe('/cart')
+  })
+  it('list the lines that prove something, a file’s own together, and open them', () => {
+    const studio = { peek: vi.fn(), draw: vi.fn(), whole: null }
+    const at = document.createElement('div')
+    const all = [{ path: 'a/x.js', line: 3, names: ['one'] }, { path: 'a/x.js', line: 9, names: ['two'] }, { path: 'a/x.js', line: 9 }, ...Array.from({ length: 14 }, (_, i) => ({ path: `b/${i}.js`, line: 1 }))]
+    render(evidence(studio, all, { side: 'after' }), at)
+    const [first] = at.querySelectorAll('li')
+    expect(first.textContent.replace(/\s+/g, ' ').trim()).toBe('x.js:3:9 one, two')
+    first.querySelector('.line').click()
+    expect(studio.peek).toHaveBeenCalledWith({ path: 'a/x.js', line: 3, side: 'after' })
+    expect(at.querySelector('.more').textContent).toBe('3 more')
+    at.querySelector('.more').click()
+    expect(studio.whole).toBe(all)
+  })
+  it('have an icon the kit knows', () => {
+    const kinds = ['rule', 'cycle', 'system', 'part', 'link', 'moved', 'route', 'table', 'package', 'setting', 'size', 'small']
+    for (const kind of kinds) for (const was of ['new', 'gone', 'changed']) expect(ICONS[iconOfChange({ kind, was, tone: 'good' })], `${kind} ${was}`).toBeTruthy()
+    for (const one of COMMANDS) if (one.icon) expect(ICONS[one.icon], one.icon).toBeTruthy()
+  })
+})
+
+describe('keys', () => {
+  const key = (name, more = {}) => ({ key: name, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...more })
+  it('are written one way, and each belongs to one thing', () => {
+    expect([chord(key('n', { shiftKey: true })), chord(key('?', { shiftKey: true })), chord(key('Z', { metaKey: true, shiftKey: true })), chord(key('Enter', { shiftKey: true }))]).toEqual(['Shift N', '?', 'Ctrl Shift Z', 'Shift Enter'])
+    const all = COMMANDS.map((one) => one.keys).filter(Boolean)
+    expect(new Set(all).size).toBe(all.length)
+  })
+  it('do what they say, or nothing', () => {
+    const studio = { atlas: atlasOf(), picked: ['web'], map: { zoomIn: vi.fn(), here: '', beside: () => 'core', firstIn: () => 'web' }, view: {}, attempt: (work) => work(), pick: vi.fn(), escape: () => true }
+    expect(press(studio, key('='))).toBe(true)
+    expect(studio.map.zoomIn).toHaveBeenCalled()
+    expect(press(studio, key('b'))).toBe(false)
+    expect(press(studio, key('ArrowRight'))).toBe(true)
+    expect(studio.pick).toHaveBeenCalledWith(['core'], { show: true })
+    expect(press(studio, key('x'))).toBe(false)
+    expect(command('undo').when({ ...studio, readOnly: true })).toBe(false)
+  })
+})
+
+describe('what an AI does on the open map', () => {
+  let studio
+  let theirs
+  let fits
+  beforeEach(() => {
+    vi.useFakeTimers()
+    fits = true
+    const el = document.createElement('div')
+    studio = { project: { id: 'p1' }, desk: { book: { read: vi.fn(async () => true) } }, use: vi.fn(), draw: vi.fn(), map: { el }, attempt: (work) => work() }
+    theirs = new Theirs(studio, { go: vi.fn(async () => {}), fits: () => fits, seen: vi.fn() })
+    return () => vi.useRealTimers()
+  })
+  const line = () => {
+    const at = document.createElement('div')
+    render(theirs.line(), at)
+    return at
+  }
+  const done = (more) => theirs.take({ project: 'p1', by: 'Architect', title: 'described web', where: { parts: ['web'] }, ...more })
+  it('is told for a while, and the map goes along', async () => {
+    await done()
+    expect(studio.use).toHaveBeenCalled()
+    expect(theirs.go).toHaveBeenCalledWith({ parts: ['web'] })
+    expect(line().textContent).toContain('Architect described web')
+    expect(line().querySelector('.fd-key')).toBeNull()
+    vi.advanceTimersByTime(12_000)
+    expect(line().textContent.trim()).toBe('')
+  })
+  it('waits with a key while a hand is on the map', async () => {
+    studio.map.el.dispatchEvent(new Event('pointerdown'))
+    await done()
+    expect(theirs.go).not.toHaveBeenCalled()
+    line().querySelector('.fd-key').click()
+    expect(theirs.go).toHaveBeenCalledWith({ parts: ['web'] })
+  })
+  it('is answered when it asks, by a page it fits', async () => {
+    await done({ ask: 'a1', title: '' })
+    expect(theirs.seen).toHaveBeenCalledWith('a1')
+    expect(theirs.told).toBeNull()
+    fits = false
+    await done({ ask: 'a2' })
+    expect(theirs.seen).toHaveBeenCalledTimes(1)
+    await done({ project: 'p2' })
+    expect(theirs.told).toBeNull()
+  })
+})

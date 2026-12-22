@@ -161,7 +161,7 @@
       "input": {
         "type": "object",
         "properties": {
-          "kind": { "type": "string", "description": "Only one kind", "enum": ["rule", "layer", "cycle", "door", "together", "hub", "long", "alone", "unlisted", "lost", "stale"] },
+          "kind": { "type": "string", "description": "Only one kind: rule goes against a rule or the layers, layer is a part in no layer, cycle a circle, door a package that reaches past what another exports, together files that change together, hub a part most others lean on, long a very long file, alone a file nothing uses, unlisted a package in no manifest, lost an import that leads nowhere, stale words on the map for what is gone", "enum": ["rule", "layer", "cycle", "door", "together", "hub", "long", "alone", "unlisted", "lost", "stale"] },
           "small": { "type": "boolean", "description": "Tell the small things too" }
         }
       }

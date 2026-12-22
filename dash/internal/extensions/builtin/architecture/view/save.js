@@ -42,8 +42,7 @@ export function svgOf(studio) {
   const { map, scene } = studio
   const { size, colours } = map
   const pen = new SvgPen(size, colours)
-  const painter = Object.assign(Object.create(Painter.prototype), { canvas: { width: 0, height: 0 }, ctx: pen })
-  painter.draw({ scene, at: map.stage.at, size, scale: 1, colours, look: { ...studio.look(), hover: null } })
+  new Painter({ width: 0, height: 0 }, pen).draw({ scene, at: map.stage.at, size, scale: 1, colours, look: { ...studio.look(), hover: null } })
   return pen.text()
 }
 

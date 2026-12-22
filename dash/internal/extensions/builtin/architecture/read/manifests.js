@@ -237,7 +237,7 @@ export function readme(text) {
       .replace(/^\s*(=+|-{3,}|\*{3,})\s*$/gm, '')
       .replace(/^\s*#{1,6}\s.*$/gm, '')
       .trim()
-    if (!said || /^([-*+>|]|\d+\.)\s?/.test(said) || said.split(/\s+/).length < 4) continue
+    if (!said || /^([-*+]\s|[>|]|\d+\.\s)/.test(said) || said.split(/\s+/).length < 4) continue
     const line = said.replace(/(\*\*|__|`)/g, '').replace(/\s+/g, ' ').trim()
     const first = /^.{20,280}?[.!?](?=\s|$)/.exec(line)?.[0] ?? line
     return first.length > 300 ? `${first.slice(0, 297)}...` : first

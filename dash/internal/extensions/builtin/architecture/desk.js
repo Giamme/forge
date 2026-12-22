@@ -48,6 +48,7 @@ export class Desk {
   }
   // mapped tells whether somebody has had this project read before: then it is quickly read again.
   async mapped() {
+    if (!this.keep.all.size) this.keep.forget() // it may be there by now
     await this.keep.load()
     return this.keep.all.size > 0
   }

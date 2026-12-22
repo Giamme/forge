@@ -1,0 +1,167 @@
+// Two states of a project compared, and said in words: what is told, in which order, with which lines as evidence.
+import { describe, expect, it } from 'vitest'
+import { tell } from '../../../internal/extensions/builtin/architecture/desk.js'
+import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
+import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
+import { changesOf, headline, placeOf, wordsOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
+import { partsOf } from '../../../internal/extensions/builtin/architecture/map/sketch.js'
+import { grouped, markdownOf, noteKey, placesOf } from '../../../internal/extensions/builtin/architecture/map/told.js'
+import { readProject } from './read-project.js'
+
+const SHOP = {
+  'web/pages/cart.ts': "import { price } from '../../core/price'",
+  'web/pages/home.ts': "import '../parts/card'",
+  'web/parts/card.ts': 'export const card = 1',
+  'core/price.ts': "import { read } from '../store/read'\nexport const price = 1",
+  'core/tax.ts': 'export const tax = 1',
+  'store/read.ts': 'export const read = 1',
+  'store/write.ts': 'export const write = 1',
+}
+// compare answers what a project's change says; a file set to null is gone.
+function compare(change, { files = SHOP, moved = {}, book, tests } = {}) {
+  const next = Object.fromEntries(Object.entries({ ...files, ...change }).filter(([, text]) => text !== null))
+  return new Atlas({ before: readProject(files, { commit: 'a'.repeat(40) }), after: readProject(next, { commit: 'b'.repeat(40) }), moved: new Map(Object.entries(moved)), name: 'shop', book: tidy(book), tests })
+}
+const said = (atlas) => changesOf(atlas).map((one) => `${one.tone ? `${one.tone}: ` : ''}${wordsOf(atlas, one.say)}`)
+const placesIn = (atlas, i = 0) => placesOf(changesOf(atlas)[i].at)
+
+describe('links', () => {
+  it('are told where they are new, at the highest level, with the lines that make them', () => {
+    const atlas = compare({ 'web/pages/cart.ts': "import { price } from '../../core/price'\nimport { read } from '../../store/read'", 'web/pages/home.ts': "import '../parts/card'\nimport '../../store/write'" })
+    expect(said(atlas)).toEqual(['web now uses store'])
+    expect(placesIn(atlas)).toEqual(['web/pages/cart.ts:2', 'web/pages/home.ts:2'])
+    expect(headline(atlas)).toBe('1 new link')
+  })
+  it('between parts that had one are small', () => {
+    const atlas = compare({ 'web/pages/home.ts': "import '../parts/card'\nimport '../../core/price'" })
+    expect(said(atlas)).toEqual(['1 new link between parts that were joined before'])
+    expect(headline(atlas)).toBe('The same parts and links; only small things inside them')
+  })
+  it('that are gone, or carry types only, say so', () => {
+    expect(said(compare({ 'core/price.ts': 'export const price = 1' }))).toEqual(['core no longer uses store'])
+    expect(said(compare({ 'web/parts/card.ts': "import type { Read } from '../../store/read'\nexport const card = 1" }))).toEqual(['web now uses store, for its types only'])
+  })
+  it('over an address say so', () => {
+    const files = { ...SHOP, 'store/routes.ts': "router.get('/orders', list)" }
+    expect(said(compare({ 'web/pages/cart.ts': "import { price } from '../../core/price'\nfetch('/orders')" }, { files }))).toEqual(['web now uses store, over its addresses'])
+  })
+})
+
+describe('parts', () => {
+  it('that are new or gone are told with who uses them', () => {
+    const atlas = compare({ 'mail/send.ts': "import '../core/tax'", 'mail/text/en.ts': '', 'core/price.ts': "import { read } from '../store/read'\nimport '../mail/send'\nexport const price = 1", 'web/parts/card.ts': null, 'web/pages/home.ts': '' })
+    expect(said(atlas)).toEqual(['bad: core and mail now need each other', 'New part mail, used by core', 'parts in web is gone'])
+    expect(headline(atlas)).toBe('1 new circle, 1 new part, 1 part gone')
+    expect(placeOf(atlas)).toBe('')
+  })
+  it('that nothing uses yet say so', () => {
+    expect(said(compare({ 'mail/send.ts': '' }))).toEqual(['New part mail, used by nothing yet'])
+  })
+  it('that moved are the same', () => {
+    const { 'store/read.ts': read, 'store/write.ts': write } = SHOP
+    const atlas = compare({ 'store/read.ts': null, 'store/write.ts': null, 'keeper/read.ts': read, 'keeper/write.ts': write, 'core/price.ts': "import { read } from '../keeper/read'\nexport const price = 1" }, { moved: { 'store/read.ts': 'keeper/read.ts', 'store/write.ts': 'keeper/write.ts' } })
+    expect(said(atlas)).toEqual(['store moved to keeper'])
+  })
+  it('of one file: a new name, or another folder', () => {
+    const { 'core/tax.ts': tax } = SHOP
+    expect(said(compare({ 'core/tax.ts': null, 'core/vat.ts': tax }, { moved: { 'core/tax.ts': 'core/vat.ts' } }))).toEqual(['tax.ts is called vat.ts now'])
+    expect(said(compare({ 'core/tax.ts': null, 'store/tax.ts': tax }, { moved: { 'core/tax.ts': 'store/tax.ts' } }))).toEqual(['tax.ts moved from core to store'])
+  })
+  it('leave out tests, unless they are shown', () => {
+    const change = { 'web/pages/cart.test.ts': "import '../../store/read'" }
+    expect(said(compare(change))).toEqual([])
+    expect(headline(compare(change))).toBe('Nothing changed')
+    expect(said(compare(change, { tests: true }))).toEqual(['web now uses store'])
+  })
+})
+
+describe('circles', () => {
+  it('are told by the way that goes over what is new', () => {
+    const atlas = compare({ 'store/read.ts': "import '../web/parts/card'\nexport const read = 1" })
+    const [cycle] = changesOf(atlas)
+    expect(wordsOf(atlas, cycle.say)).toMatch(/ → .* → .* → .* is a circle now$/)
+    expect([...cycle.parts].sort()).toEqual(['core', 'store', 'web'])
+    expect(placesOf(cycle.at)).toEqual(['store/read.ts:1'])
+  })
+  it('that are gone are good', () => {
+    const files = { ...SHOP, 'store/read.ts': "import '../core/tax'\nexport const read = 1" }
+    expect(said(compare({ 'store/read.ts': 'export const read = 1' }, { files }))).toEqual(['good: core and store no longer need each other', 'store no longer uses core'])
+  })
+  it('need code that runs: a type closes none', () => {
+    expect(said(compare({ 'store/read.ts': "import type { Tax } from '../core/tax'\nexport const read = 1" }))).toEqual(['store now uses core, for its types only'])
+  })
+})
+
+describe('layers and rules', () => {
+  const book = {
+    layers: [{ id: 'top', title: 'Pages' }, { id: 'mid', title: 'Rules' }, { id: 'low', title: 'Data' }],
+    parts: { web: { layer: 'top' }, core: { layer: 'mid' }, store: { layer: 'low' } },
+    rules: [{ id: 'r1', from: 'web', never: 'store', why: 'Prices are counted in core' }, { id: 'r2', only: 'store', to: 'system:postgres' }],
+  }
+  it('that a change breaks come first, once', () => {
+    const atlas = compare({ 'store/write.ts': "import '../web/parts/card'\nexport const write = 1" }, { book: { ...book, rules: [] } })
+    expect(said(atlas)[0]).toBe('bad: store now uses web, against the layers: from Data up to Pages')
+    expect(placesIn(atlas)).toEqual(['store/write.ts:1'])
+  })
+  it('of a rule are said in its words', () => {
+    const atlas = compare({ 'web/pages/cart.ts': "import '../../store/read'", 'core/tax.ts': "import 'pg'\nexport const tax = 1" }, { book })
+    expect(said(atlas)).toEqual(['bad: web now uses store, against the rule web never uses store', 'bad: Against the rule Only store uses PostgreSQL', 'Talks to PostgreSQL now, from tax.ts', 'web no longer uses core'])
+    expect(headline(atlas)).toBe('2 broken rules, 1 new system, 1 link gone')
+  })
+  it('that hold again are good', () => {
+    const files = { ...SHOP, 'web/pages/cart.ts': "import '../../store/read'" }
+    expect(said(compare({ 'web/pages/cart.ts': '' }, { files, book }))).toEqual(['good: The rule holds again: web never uses store', 'web no longer uses store'])
+  })
+})
+
+describe('the rest', () => {
+  it('tells systems, packages, addresses, tables and settings', () => {
+    const files = { ...SHOP, 'package.json': '{ "name": "shop", "dependencies": { "react": "18.2.0", "left-pad": "1" } }' }
+    const atlas = compare({ 'package.json': '{ "name": "shop", "dependencies": { "react": "19.0.0", "stripe": "17" } }', 'store/write.ts': "import Stripe from 'stripe'\nrouter.post('/pay', pay)\nexport const pays = pgTable('pays', {})\nprocess.env.STRIPE_KEY" }, { files })
+    expect(said(atlas)).toEqual(['Talks to Stripe now, from write.ts', 'Answers 1 new address: POST /pay', 'Stores 1 new table: pays', '1 package in another version: react 19.0.0', '1 new package: stripe', '1 package less: left-pad', 'Reads 1 new setting: STRIPE_KEY'])
+    expect(headline(atlas)).toBe('1 new system')
+  })
+  it('tells a file that grew much, or shrank', () => {
+    const lines = (n) => 'x\n'.repeat(n)
+    expect(said(compare({ 'core/tax.ts': lines(1300) }, { files: { ...SHOP, 'core/tax.ts': lines(900) } }))).toEqual(['tax.ts grew from 900 lines to 1,300'])
+    expect(said(compare({ 'core/tax.ts': lines(100) }, { files: { ...SHOP, 'core/tax.ts': lines(900) } }))).toEqual(['good: tax.ts went from 900 lines to 100'])
+  })
+  it('says when nothing of the architecture changed', () => {
+    const atlas = compare({ 'core/tax.ts': 'export const tax = 2' })
+    expect(tell(atlas)).toEqual({ words: 'The architecture stays as it is', bad: 0, good: 0, count: 0, files: 1 })
+    expect(placeOf(atlas)).toBe('core')
+  })
+})
+
+describe('as it is read', () => {
+  const atlas = compare({ 'store/read.ts': "import '../core/tax'\nexport const read = 1", 'web/pages/cart.ts': "import { price } from '../../core/price'\nimport { read } from '../../store/read'" })
+  const changes = changesOf(atlas)
+  it('stands in groups, those that want a look first', () => {
+    expect(grouped(changes).map(({ title, own }) => [title, own.length])).toEqual([['Look at these first', 1], ['Parts and links', 2]])
+    expect(tell(atlas)).toEqual({ words: '1 new circle, 2 new links', first: 'store and core now need each other', bad: 1, good: 0, count: 3, files: 2 })
+  })
+  it('is written as Markdown, with its note and its places', () => {
+    const one = 'a'.repeat(40)
+    const two = 'b'.repeat(40)
+    const book = tidy({ notes: { [noteKey({ one, two })]: { text: 'Why it is so.', by: 'Architect' } } })
+    expect(markdownOf({ compare: { title: 'Read the tax', headline: headline(atlas), changes, from: 'main', to: two, one, two, now: false }, atlas, book })).toBe(`## Architecture: Read the tax
+
+**1 new circle, 2 new links.** From \`main\` to \`bbbbbbbb\`, 2 files changed.
+
+Why it is so.
+
+### Look at these first
+
+- store and core now need each other (\`store/read.ts:1\`)
+
+### Parts and links
+
+- store now uses core (\`store/read.ts:1\`)
+- web now uses store (\`web/pages/cart.ts:2\`)
+`)
+  })
+  it('has the parts a small picture shows', () => {
+    expect(partsOf(atlas, changes).sort()).toEqual(['core', 'store', 'web'])
+    expect(partsOf(atlas, changes, 2).sort()).toEqual(['core', 'store'])
+  })
+})

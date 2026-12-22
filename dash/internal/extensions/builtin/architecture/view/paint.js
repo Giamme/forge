@@ -20,9 +20,9 @@ const BAND = 26 // how far a layer reaches over and under its parts
 const LEAST = 9 // the smallest letters of a name
 
 export class Painter {
-  constructor(canvas) {
-    this.canvas = canvas
-    this.ctx = canvas.getContext('2d')
+  // ctx: what it draws with, where that is not the canvas's own pen (pen.js)
+  constructor(canvas, ctx = canvas.getContext('2d')) {
+    Object.assign(this, { canvas, ctx })
     this.folds = new Map() // the folders seen last: whether each is open, and since when
     this.turn = 0
   }
