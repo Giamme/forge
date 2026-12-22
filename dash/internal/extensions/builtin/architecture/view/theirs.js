@@ -1,6 +1,6 @@
 // theirs.js: what an AI does while the page is open (background.js says it on the bus): it shows a part, a road or a
 // comparison, or writes on the map. A line over the map tells it, and the map goes along, unless the person has a hand
-// on it.
+// on it, or is in the middle of a word.
 import { html, nothing } from '../~kit/html.js'
 
 const STAYS = 12_000
@@ -28,7 +28,7 @@ export class Theirs {
     if (ask) this.seen(ask)
     if (!title) return
     if (await studio.desk.book.read()) studio.use()
-    const goes = where && fits && performance.now() - this.touched > HANDS
+    const goes = where && fits && performance.now() - this.touched > HANDS && !studio.fields.writing
     this.tell({ by, title, where: goes || !fits ? null : where }, STAYS)
     if (goes) await this.go(where)
   }

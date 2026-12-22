@@ -1,7 +1,7 @@
 // How the map is laid out and what of it is lit; what is taken along of it; and the words and keys of the page. What
 // is drawn on the canvas is tried in a browser (e2e/extensions.mjs).
 import { readFileSync } from 'node:fs'
-import { render } from '../../../internal/extensions/kit/html.js'
+import { html, render } from '../../../internal/extensions/kit/html.js'
 import { ICONS } from '../../../internal/extensions/kit/icons.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
@@ -9,7 +9,9 @@ import { tidy } from '../../../internal/extensions/builtin/architecture/map/book
 import { changesOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
 import { findingsOf } from '../../../internal/extensions/builtin/architecture/map/health.js'
 import { chord, command, COMMANDS, press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
+import { Fields } from '../../../internal/extensions/builtin/architecture/view/fields.js'
 import { flowText } from '../../../internal/extensions/builtin/architecture/view/flows.js'
+import { Forms } from '../../../internal/extensions/builtin/architecture/view/forms.js'
 import { goalOf } from '../../../internal/extensions/builtin/architecture/view/goal.js'
 import { give } from '../../../internal/extensions/builtin/architecture/view/hand.js'
 import { meet, pullOf, toNewPull, toPull } from '../../../internal/extensions/builtin/architecture/view/meet.js'
@@ -329,6 +331,100 @@ describe('the search', () => {
   })
 })
 
+describe('the fields one writes in', () => {
+  let el
+  let fields
+  let now // what is kept
+  let keep
+  let fail
+  const draw = () => render(html`${fields.field({ of: 'name', label: 'Name', text: now.name, needed: true, keep: (said) => keep('name', said) })}${fields.field({ of: 'about', label: 'About', rows: 2, text: now.about, keep: (said) => keep('about', said) })}`, el)
+  const [name, about] = [() => el.querySelector('input'), () => el.querySelector('textarea')]
+  const type = (field, text) => {
+    field.focus()
+    field.value = text
+    field.dispatchEvent(new Event('input'))
+  }
+  // Leaving a field that was written in, the browser says change and then blur.
+  const leave = async (field, { changed = true } = {}) => {
+    if (changed) field.dispatchEvent(new Event('change'))
+    field.blur()
+    await new Promise((done) => setTimeout(done))
+  }
+  beforeEach(() => {
+    el = document.body.appendChild(document.createElement('div'))
+    now = { name: 'db', about: '' }
+    keep = vi.fn(async (key, said) => (now = { ...now, [key]: said }))
+    fail = vi.fn()
+    fields = new Fields({ draw, fail })
+    draw()
+    return () => el.remove()
+  })
+  it('hold what is typed while the page is drawn anew, and what another wrote where nothing is', async () => {
+    type(about(), 'Keeps the ord')
+    expect(fields.writing).toBe(true)
+    now = { name: 'Storage', about: 'Read from its README' }
+    draw()
+    expect([name().value, about().value]).toEqual(['Storage', 'Keeps the ord'])
+    type(about(), ' Keeps the orders. ')
+    await leave(about())
+    expect(keep.mock.calls).toEqual([['about', 'Keeps the orders.']])
+    expect([fields.writing, about().value]).toEqual([false, 'Keeps the orders.'])
+    now = { ...now, about: '' } // taken back
+    draw()
+    expect(about().value).toBe('')
+  })
+  it('show it as it was typed until it is kept, also what is typed after that', async () => {
+    let written
+    keep = vi.fn(() => new Promise((done) => (written = done)))
+    type(name(), 'Storage')
+    await leave(name())
+    draw()
+    expect(name().value).toBe('Storage')
+    type(name(), 'Storage of')
+    now = { ...now, name: 'Storage' }
+    written()
+    await new Promise((done) => setTimeout(done))
+    expect([name().value, fields.writing]).toEqual(['Storage of', true])
+  })
+  it('hold on to what could not be kept, and try again when one leaves them once more', async () => {
+    const works = keep
+    const wrong = new Error('The disk is full')
+    keep = vi.fn(async () => Promise.reject(wrong))
+    type(about(), 'Keeps the orders.')
+    await leave(about())
+    expect(fail).toHaveBeenCalledWith(wrong)
+    expect([about().value, about().hasAttribute('data-unkept'), about().title]).toEqual(['Keeps the orders.', true, 'Not kept yet: go into it and out again to try once more'])
+    keep = works
+    about().focus()
+    await leave(about(), { changed: false })
+    expect([now.about, about().hasAttribute('data-unkept'), about().hasAttribute('title')]).toEqual(['Keeps the orders.', false, false])
+  })
+  it('keep nothing where nothing changed, and leave no name empty', async () => {
+    type(name(), ' db ')
+    await leave(name())
+    type(name(), '')
+    await leave(name())
+    expect([keep.mock.calls.length, name().value]).toEqual([0, 'db'])
+    type(about(), 'x')
+    fields.fresh() // another project
+    draw()
+    expect(about().value).toBe('')
+  })
+  it('of the form for two versions are not written over when the names of the branches come', async () => {
+    let come
+    Object.assign(el, { open: vi.fn(), close: vi.fn() })
+    const desk = { refs: () => new Promise((done) => (come = () => done([{ name: 'main', about: '' }]))), trunk: async () => ({ name: 'main' }), status: async () => ({ branch: 'feat/carts', files: [] }) }
+    const forms = new Forms({ desk, map: { el, size: { width: 800 } } }, el)
+    const opened = forms.open('two')
+    const [from, to] = el.querySelectorAll('fd-field input')
+    from.value = 'v1'
+    from.dispatchEvent(new Event('input'))
+    come()
+    await opened
+    expect([from.value, to.value]).toEqual(['v1', 'feat/carts'])
+  })
+})
+
 describe('what is copied and saved', () => {
   let here // whether the page has the keyboard, at each look
   let keep
@@ -437,7 +533,7 @@ describe('what an AI does on the open map', () => {
     vi.useFakeTimers()
     fits = true
     const el = document.createElement('div')
-    studio = { project: { id: 'p1' }, desk: { book: { read: vi.fn(async () => true) } }, use: vi.fn(), draw: vi.fn(), map: { el }, attempt: (work) => work() }
+    studio = { project: { id: 'p1' }, desk: { book: { read: vi.fn(async () => true) } }, use: vi.fn(), draw: vi.fn(), map: { el }, fields: { writing: false }, attempt: (work) => work() }
     theirs = new Theirs(studio, { go: vi.fn(async () => {}), fits: () => fits, seen: vi.fn() })
     return () => vi.useRealTimers()
   })
@@ -463,7 +559,11 @@ describe('what an AI does on the open map', () => {
     vi.advanceTimersByTime(4000)
     expect(line().textContent.trim()).toBe('')
   })
-  it('waits with a key while a hand is on the map', async () => {
+  it('waits with a key while a hand is on the map, or somebody is in the middle of a word', async () => {
+    studio.fields.writing = true
+    await done()
+    expect(theirs.go).not.toHaveBeenCalled()
+    studio.fields.writing = false
     studio.map.el.dispatchEvent(new Event('pointerdown'))
     await done()
     expect(theirs.go).not.toHaveBeenCalled()

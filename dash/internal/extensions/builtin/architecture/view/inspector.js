@@ -1,7 +1,7 @@
 // inspector.js: what is known of the thing that is picked: a part with its name, what it uses and what uses it; a road
 // with the lines that make it; several parts and what joins them; and of nothing, the project itself with its layers
 // and rules. Names, words, layers and rules are written here.
-import { html, live, nothing, render } from '../~kit/html.js'
+import { html, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
 import { aboutOf, labelOf, packOf, plainLabel, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
@@ -65,7 +65,7 @@ export class Inspector {
     return html`
       <header class="who">
         <button type="button" class="picture" aria-label="Choose its picture" data-tip="Choose its picture" ?disabled=${readOnly || file} @click=${(event) => studio.ask('icon', event.currentTarget, { id })}><fd-icon name=${pictureOf(atlas, id)} size="18"></fd-icon></button>
-        <input class="plain name" aria-label="Its name" .value=${live(labelOf(atlas, id))} title=${labelOf(atlas, id)} ?readonly=${readOnly} @change=${(event) => this.write('Name a part', ['parts', key, 'title'], event.target.value.trim() === plainLabel(atlas, id) ? undefined : event.target.value.trim() || undefined)} />
+        ${studio.fields.field({ of: `name of ${key}`, label: 'Its name', kind: 'name', text: labelOf(atlas, id), title: labelOf(atlas, id), readOnly, keep: (said) => studio.say('Name a part', [[['parts', key, 'title'], said === plainLabel(atlas, id) ? undefined : said || undefined]]) })}
         <button type="button" class="where" title=${`${id}: copy it`} @click=${() => studio.copy(part.path)}>${part.path}</button>
       </header>
       <div class="pad">
@@ -91,7 +91,7 @@ export class Inspector {
   words(about, keys, { said, name, ask }) {
     const { studio } = this
     const { readOnly } = studio
-    return html`<textarea class="plain about" rows="1" aria-label=${name} placeholder=${readOnly ? '' : `${name}, in a sentence or two`} .value=${live(said ?? about.text ?? '')} ?readonly=${readOnly} @change=${(event) => { const text = event.target.value.trim(); if (text !== (said ?? about.text ?? '')) this.write('Describe a part', keys, text || undefined) }}></textarea>
+    return html`${studio.fields.field({ of: keys.join(' '), label: name, rows: 1, kind: 'about', hint: readOnly ? '' : `${name}, in a sentence or two`, text: said ?? about.text ?? '', readOnly, keep: (text) => studio.say('Describe a part', [[keys, text || undefined]]) })}
       ${about.from && about.from !== 'map' && !said ? html`<button type="button" class="from" title=${about.from} @click=${() => studio.peek({ path: about.from, line: about.line })}>From ${dirOf(about.from) ? `${baseOf(dirOf(about.from))}/` : ''}${baseOf(about.from)}</button>` : nothing}
       ${!about.text && !readOnly && ask ? html`<button type="button" class="more" @click=${() => studio.talk(ask)}>Let the Architect write it</button>` : nothing}`
   }
@@ -357,7 +357,7 @@ export class Inspector {
       html`${layers.length ? nothing : html`<p class="fd-caption">None yet. Layers stand over one another, and each may use only those under it. The map then shows what goes against that.</p>`}
         <ol class="layers">${layers.map(
           (layer, i) => html`<li>
-            <input class="plain" aria-label=${`Layer ${i + 1}`} .value=${live(layer.title)} ?readonly=${readOnly} @change=${(event) => event.target.value.trim() && this.write('Rename a layer', ['layers', layer.id, 'title'], event.target.value.trim())} />
+            ${studio.fields.field({ of: `layer ${layer.id}`, label: `Layer ${i + 1}`, text: layer.title, needed: true, readOnly, keep: (said) => studio.say('Rename a layer', [[['layers', layer.id, 'title'], said]]) })}
             <small>${plural(count(layer.id), 'part')}</small>
             ${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label=${`More about the layer ${layer.title}`} aria-haspopup="menu" @click=${(event) => this.layerMenu(layer, i, event.currentTarget)}><fd-icon name="ellipsis" size="14"></fd-icon></button>`}
           </li>`,

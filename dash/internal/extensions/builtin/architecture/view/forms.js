@@ -1,5 +1,5 @@
 // forms.js: the small panels that ask for something: which two versions to compare, or which picture a part has.
-import { html, nothing, render } from '../~kit/html.js'
+import { html, live, nothing, render } from '../~kit/html.js'
 import { look } from './pictures.js'
 
 export class Forms {
@@ -9,7 +9,7 @@ export class Forms {
   }
 
   open(what, anchor, more) {
-    Object.assign(this, { what, more, looked: '', pictures: [] })
+    Object.assign(this, { what, more, looked: '', pictures: [], typed: {} })
     this.el.setAttribute('aria-label', what === 'two' ? 'Compare two versions' : 'Choose a picture')
     render(what === 'two' ? this.two() : this.icon(), this.el)
     this.el.open(anchor ?? { x: this.studio.map.el.getBoundingClientRect().left + this.studio.map.size.width / 2 - 150, y: 60 }, { side: 'bottom', align: 'start', gap: 6 })
@@ -34,11 +34,14 @@ export class Forms {
 
   two() {
     const { compare } = this.studio
-    const [from, to] = [this.from ?? compare?.from ?? '', this.to ?? compare?.to ?? '']
+    // The names of the branches come a moment after the form: what was typed by then stays.
+    const { typed } = this
+    const [from, to] = [typed.from ?? this.from ?? compare?.from ?? '', typed.to ?? this.to ?? compare?.to ?? '']
+    const type = (event) => (typed[event.target.name] = event.target.value)
     return html`<form class="two" @submit=${(event) => this.compare(event)}>
       <h2>Compare two versions</h2>
-      <fd-field label="From" help="A branch, a tag or a commit"><input name="from" list="refs" autocomplete="off" spellcheck="false" .value=${from} required /></fd-field>
-      <fd-field label="To" help="The same, or now: the files as they are on the disk"><input name="to" list="refs" autocomplete="off" spellcheck="false" .value=${to} required /></fd-field>
+      <fd-field label="From" help="A branch, a tag or a commit"><input name="from" list="refs" autocomplete="off" spellcheck="false" .value=${live(from)} @input=${type} required /></fd-field>
+      <fd-field label="To" help="The same, or now: the files as they are on the disk"><input name="to" list="refs" autocomplete="off" spellcheck="false" .value=${live(to)} @input=${type} required /></fd-field>
       <datalist id="refs"><option value="now">As it is on the disk</option>${(this.refs ?? []).slice(0, 200).map((ref) => html`<option value=${ref.name}>${ref.about}</option>`)}</datalist>
       <label class="fd-line check"><input type="checkbox" name="base" checked /><span>Only what the second did since it left the first</span></label>
       ${this.wrong ? html`<p class="wrong" role="alert">${this.wrong}</p>` : nothing}

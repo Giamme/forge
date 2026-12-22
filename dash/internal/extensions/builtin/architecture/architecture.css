@@ -50,6 +50,10 @@
   cursor: default;
   outline: 0;
 }
+/* What was typed and could not be kept: it still stands here. */
+.plain[data-unkept]:not(:focus) {
+  border-color: var(--fd-lamp-amber);
+}
 textarea.plain {
   display: block;
   width: calc(100% + 12px);

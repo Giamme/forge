@@ -208,7 +208,8 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
     fail(`into the map by hand: ${JSON.stringify({ into, db, road, line, none })}`)
   } else step('a double press goes into a folder, a press picks a part, and what uses it leads to the line of the file')
 
-  // ---- What it is for, written by hand, stands in one file of the project; each word is a step to take back.
+  // ---- What it is for, written by hand, stands in one file of the project; each word is a step to take back. The page
+  // is drawn anew in the middle of it, as it is when a file is written or an AI says something.
   // What the file says now: nothing when it is not there, or while it is being replaced, when Windows lets nobody read it.
   const mapFile = () => {
     try {
@@ -228,6 +229,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const named = (await written('')) ?? '{}'
   const about = right.getByLabel('What it is for', { exact: true })
   await about.fill('Keeps the orders.')
+  await frame.evaluate(() => window.studio.now())
   await about.press('Tab')
   const told = (await written(named)) ?? '{}'
   await map.focus()

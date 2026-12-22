@@ -4,6 +4,7 @@ import { changesOf, headline, placeOf } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { Desk } from '../desk.js'
+import { Fields } from './fields.js'
 import { learn } from './pictures.js'
 import { Scene } from './scene.js'
 import { againstOf, lensOf, marksOf, spotFor, spotOfParts, wrongOf } from './spot.js'
@@ -19,6 +20,7 @@ export class Studio {
     this.home = null // the comparison a run's page is about: one goes back to it where another page leaves one
     this.project = null
     this.waits = new Set()
+    this.fields = new Fields({ draw: () => this.draw(), fail: (error) => this.fail(error) })
     this.clear()
   }
 
@@ -65,6 +67,7 @@ export class Studio {
 
   async open(project) {
     this.clear()
+    this.fields.fresh()
     this.project = project ?? null
     this.draw()
     if (!project || project.missing) return

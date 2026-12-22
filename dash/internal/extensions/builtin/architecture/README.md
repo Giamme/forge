@@ -39,6 +39,8 @@ What holds it together:
   diff in git, and somebody else's edit of the file in between is kept.
 - **The app gives an extension four reads at a time and 1 MB an answer.** `git.js` waits in line and asks in parts:
   no other file may call `forge.act`.
+- **What one writes in on the page is a `field` of `view/fields.js`.** The page is drawn anew at any moment, when a
+  file is written or an AI says something. A bare `.value=` would then take back the word that somebody is typing.
 - **What copies or saves goes through `view/hand.js`.** The app does either only for the page the last press went to. A
   choice in one of its own menus or its palette can be here before the keyboard is, or without it: then the file waits
   behind a key over the map.

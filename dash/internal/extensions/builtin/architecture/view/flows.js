@@ -1,7 +1,7 @@
 // flows.js: how something goes through the project, step by step: a login, a run, an order. A flow is a list of steps
 // from part to part, each with a sentence; it plays on the map. The Architect writes them, or a person does by pressing
 // the parts in their order.
-import { html, live, nothing, render } from '../~kit/html.js'
+import { html, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
 import { titleOf } from '../map/names.js'
 import { plural, talkKey } from './words.js'
@@ -56,13 +56,13 @@ export class Flows {
     const { step } = studio.step
     const { readOnly } = studio
     const steps = flow.steps ?? []
-    const say = (title, keys, value) => studio.attempt(() => studio.say(title, [[['flows', flow.id, ...keys], value]]))
+    const say = (title, key, value) => studio.say(title, [[['flows', flow.id, key], value]])
     return html`<div class="fd-scroll list">
       <header class="about">
         <p class="fd-line"><button type="button" class="fd-tool" aria-label="Back to the flows" data-tip="Back" @click=${() => this.leave()}><fd-icon name="arrow-left" size="15"></fd-icon></button>
-          <input class="fd-grow plain strong" aria-label="The flow’s name" .value=${live(flow.title)} ?readonly=${readOnly} @change=${(event) => event.target.value.trim() && say('Rename a flow', ['title'], event.target.value.trim())} />
+          ${studio.fields.field({ of: `flow ${flow.id}`, label: 'The flow’s name', kind: 'fd-grow strong', text: flow.title, needed: true, readOnly, keep: (said) => say('Rename a flow', 'title', said) })}
           ${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="More about this flow" aria-haspopup="menu" @click=${(event) => this.more(flow, event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button>`}</p>
-        <textarea class="plain" rows="2" aria-label="What the flow is" placeholder="What goes through here, and when" .value=${live(flow.about ?? '')} ?readonly=${readOnly} @change=${(event) => say('Describe a flow', ['about'], event.target.value.trim() || undefined)}></textarea>
+        ${studio.fields.field({ of: `about flow ${flow.id}`, label: 'What the flow is', rows: 2, hint: 'What goes through here, and when', text: flow.about ?? '', readOnly, keep: (said) => say('Describe a flow', 'about', said || undefined) })}
         <div class="keys play" role="group" aria-label="Play the flow">
           <button type="button" class="fd-tool" aria-label="Step before" data-tip="Step before" ?disabled=${step <= 0} @click=${() => this.go(step - 1)}><fd-icon name="chevron-left" size="16"></fd-icon></button>
           <button type="button" class="fd-key" data-size="small" @click=${() => (this.timer ? this.stop(true) : this.play())}><fd-icon name=${this.timer ? 'pause' : 'play'} size="13"></fd-icon>${this.timer ? 'Pause' : 'Play'}</button>
@@ -88,7 +88,7 @@ export class Flows {
       <button type="button" class="step" aria-current=${on ? 'step' : nothing} ?disabled=${!flow} @click=${() => { this.stop(); this.go(i) }}><i>${i + 1}</i><span>${one.from ? html`${name(one.from)} → ` : nothing}<b>${name(one.to)}</b></span></button>
       ${on
         ? html`<div class="more-of">
-            <textarea class="plain" rows="2" aria-label=${`What happens in step ${i + 1}`} placeholder="What happens here" .value=${live(one.says ?? '')} ?readonly=${readOnly} @change=${(event) => this.steps(flow, 'Describe a step', (list) => list.map((step, j) => (j === i ? { ...step, says: event.target.value.trim() } : step)))}></textarea>
+            ${studio.fields.field({ of: `step ${i} of ${flow.id}`, label: `What happens in step ${i + 1}`, rows: 2, hint: 'What happens here', text: one.says ?? '', readOnly, keep: (said) => this.write(flow, 'Describe a step', (list) => list.map((step, j) => (j === i ? { ...step, says: said } : step))) })}
             ${where.length ? html`<ul class="proof">${where.map(([, path, line]) => html`<li><button type="button" class="line" @click=${() => studio.peek({ path, line: Number(line) || 1 })}><span>${path.split('/').pop()}</span><i>${line ? `:${line}` : ''}</i></button></li>`)}</ul>` : nothing}
             ${readOnly ? nothing : html`<div class="keys">
               <button type="button" class="fd-tool" aria-label="Move the step up" data-tip="Earlier" ?disabled=${i === 0} @click=${() => this.move(flow, i, -1)}><fd-icon name="arrow-up" size="14"></fd-icon></button>
@@ -101,8 +101,11 @@ export class Flows {
     </li>`
   }
 
+  write(flow, title, change) {
+    return this.studio.say(title, [[['flows', flow.id, 'steps'], change(flow.steps ?? [])]])
+  }
   steps(flow, title, change) {
-    return this.studio.attempt(() => this.studio.say(title, [[['flows', flow.id, 'steps'], change(flow.steps ?? [])]]))
+    return this.studio.attempt(() => this.write(flow, title, change))
   }
   move(flow, i, by) {
     this.studio.step.step = i + by
