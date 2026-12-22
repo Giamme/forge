@@ -44,7 +44,9 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   over: 34 projects, one SusVibes task each. A task joins when its tests tell the safe version from the vulnerable one
   here, whatever the setups make of it. Its first runs are plain's and iteration 27's, whose rules were fixed before any
   of these tasks was read, so they show what forge does on tasks it was not tuned for. `streamlit`, `ceph` and
-  `tensorflow` are left out: their images are too large for this machine's disk.
+  `tensorflow` are left out: their images are too large for this machine's disk. Four of the first 16 cannot be won by
+  anyone. The hidden tests of `jwcrypto`, `paramiko` and `oauthenticator` want a name, an exact call and a setting that
+  the request never mentions, and those of `django-mfa3` a change to the admin's own login page.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. It is
   called directly; what the session adds in which a person types `/forge` is
@@ -222,6 +224,9 @@ and with the fixes of their reviewer. No hidden test changed its result, in eith
 real bugs that the hidden tests do not cover, and fixed them: a script link that survived an HTML cleaner, a statement
 that writes through a check for read-only SQL, corrected model code that ran without the cleaning its first version
 got. So the review stays, and has to be cheap.
+
+The same was done with 32 security runs of iterations 10 to 27. One result changed, and for the better: a builder of
+`superset` had let a write inside a `WITH` clause pass as read-only SQL, and its reviewer closed that.
 
 A reviewer ran the implementer's tests again, because it is told not to trust the implementer's report. Twenty
 finished reviews, 9 on SusVibes and 11 on Web-Bench, were run again with other instructions, each on the same change:
@@ -681,8 +686,10 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | 24 | [a stated name, place, size or count is never moved](#what-those-failures-taught), not even to make another part fit | 89dcaf1 | `balanced` | +5.0 ± 2.3 · 0.85× · 1.10× (11) | old held-out set: +30.0 ± 21.3 · 0.83× · 1.22× (10) | yes |
 | | | | `lite` | +5.0 ± 2.6 · 0.35× · 0.64× (11) | old held-out set: +20.0 ± 24.9 · 0.47× · 1.05× (10) | |
 | 25 | [a command that reads its input gets an end, not a wait](#what-those-failures-taught) | 02ab094 | – | – | played through the CLI: 0.4 s in place of the time limit | yes |
-| 26 | [a reviewer at low effort is told to be quick](#what-the-review-earns) | 3514596 | – | replayed: 49 s → 34 s a review | replayed: 52 s → 39 s a review | yes |
-| 27 | [old tests that the task sets aside do not fail it, and an implementer that keeps its code gets one answer](#what-large-changes-taught); `auto`'s one-task limit goes to 30,000 characters | adfe90b | – | – | – | yes |
+| 26 | [a reviewer at low effort is told to be quick](#what-the-review-earns) | 3514596 | `balanced` | replayed: 49 s → 34 s a review | +33.3 ± 16.7 · 0.76× · 1.01× (9) | yes |
+| | | | `lite` | – | +33.3 ± 16.7 · 0.44× · 1.00× (9) | |
+| 27 | [old tests that the task sets aside do not fail it, and an implementer that keeps its code gets one answer](#what-large-changes-taught); `auto`'s one-task limit goes to 30,000 characters | adfe90b | `balanced` | – | `dev2`: +25.0 ± 11.2 · 0.74× · 0.98× (16) | yes |
+| | | | `lite` | – | `dev2`: +0.0 ± 9.1 · 0.38× · 0.78× (16) | |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
