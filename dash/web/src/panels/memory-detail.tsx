@@ -4,10 +4,18 @@ import { PathName } from '@/components/forge/path-name'
 import { KeyValue } from '@/components/key-value'
 import { ScrollBox } from '@/components/scroll-pre'
 import { Progress } from '@/components/ui/progress'
-import { CATEGORIES, CATEGORY_HEAD, learningState, linesOf, ROLES, TOLD, useMemories, type Category, type ProjectRow, type Role } from '@/lib/projects'
+import { CATEGORIES, CATEGORY_HEAD, learningState, linesOf, ROLES, TOLD, useMemories, type Category, type MemorySource, type ProjectRow, type Role } from '@/lib/projects'
 import { Say } from './library-parts'
 
 const ROLE_NAME: Record<Role, string> = { planner: 'Planner', dwarf: 'Dwarves', qa: 'Reviewers' }
+
+// held says how much of a memory a checkout has, and tells one that has none yet from one forge could not read.
+function held(source: MemorySource): string {
+  if (source.ok === false) return 'not read'
+  if (!source.memory) return 'none yet'
+  const lines = linesOf(source)
+  return `${lines} ${lines === 1 ? 'line' : 'lines'}`
+}
 
 export function MemoryPeek({ project }: { project: ProjectRow }) {
   const [memories] = useMemories(project.id)
@@ -63,9 +71,7 @@ export function MemoryPeek({ project }: { project: ProjectRow }) {
                 <span className="min-w-0 flex-1">
                   <PathName path={source.path} stacked />
                 </span>
-                <span className="flex-none mono-meta text-muted-foreground">
-                  {linesOf(source)} {linesOf(source) === 1 ? 'line' : 'lines'}
-                </span>
+                <span className="flex-none mono-meta text-muted-foreground">{held(source)}</span>
               </li>
             ))}
           </ul>

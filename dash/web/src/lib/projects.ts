@@ -120,13 +120,14 @@ export const Learning = obj('learning', {
 })
 export type Learning = Infer<typeof Learning>
 
-// MemorySource is a checkout's memory.md: what it holds now, by category, and the most lines it may.
+// MemorySource is a checkout's memory.md: what it holds now, by category, and the most lines it may. A
+// checkout that has no memory yet, or whose memory forge could not read (ok is false), says null for it.
 export const MemorySource = obj('memory source', {
   path: str,
   root: optional(bool),
   branch: optional(nullable(str)),
   ok: optional(bool),
-  memory: optional(arr(obj('memory section', { category: str, lines: arr(unknown) }))),
+  memory: optional(nullable(arr(obj('memory section', { category: str, lines: arr(unknown) })))),
   max_lines: optional(nullable(num)),
 })
 export type MemorySource = Infer<typeof MemorySource>

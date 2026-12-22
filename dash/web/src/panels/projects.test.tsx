@@ -78,7 +78,7 @@ function prepared(id: string, body: { kind: string }): CommandState {
   return { id, kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string) {
+async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string, memories: unknown = MEMORIES) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
     values,
@@ -87,7 +87,7 @@ async function render(ui: React.ReactNode, values: Record<string, unknown> = {},
       '/api/projects': PROJECTS,
       [`/api/projects/${ID}`]: { id: ID, name: 'payments-api', root: '/work/payments-api', exists: true, live: 1, checkouts: [{ path: '/work/payments-api', exists: true, runs: 4, root: true }], runs: [] },
       [`/api/projects/${ID}/findings`]: FINDINGS,
-      [`/api/projects/${ID}/memories`]: MEMORIES,
+      [`/api/projects/${ID}/memories`]: memories,
       'POST /app/commands': (body: Record<string, unknown>) => {
         bodies.push(body)
         return prepared(body.dry_run ? 'dry' : 'real', body as { kind: string })
@@ -289,7 +289,7 @@ describe('Memories', () => {
 
 describe('a project’s detail pane', () => {
   // beside draws a list of the project's page and the pane beside it, with that list's tab in front.
-  async function beside(list: React.ReactNode, panel: string): Promise<PanelHarness> {
+  async function beside(list: React.ReactNode, panel: string, memories?: unknown): Promise<PanelHarness> {
     const { h } = await render(
       <>
         {list}
@@ -297,6 +297,7 @@ describe('a project’s detail pane', () => {
       </>,
       {},
       'projects/project',
+      memories,
     )
     vi.spyOn(h.store, 'frontTab').mockReturnValue({ id: 'x', title: 'x', panel } as PageTab)
     h.send('runs', RUNS)
@@ -339,6 +340,18 @@ describe('a project’s detail pane', () => {
     expect(detail.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '1 of 40 lines used')).toBeInTheDocument()
     expect(detail.getByRole('progressbar', { name: 'Memory used' })).toBeInTheDocument()
     expect(detail.getByText('Reviewers')).toBeInTheDocument()
+  })
+
+  it('says of each checkout how much memory it has, none yet, or that it was not read', async () => {
+    const sources = [
+      ...MEMORIES.sources,
+      { path: '/work/payments-api-new', root: false, ok: true, max_lines: 40, memory: null },
+      { path: '/work/payments-api-locked', root: false, ok: false, max_lines: null, memory: null },
+    ]
+    await beside(<MemoriesPanel />, 'memories', { ...MEMORIES, sources })
+    await waitFor(() => expect(document.querySelector('[data-slot="memory-detail"]')).not.toBeNull())
+    const kept = within(pane('memory-detail').getByRole('region', { name: 'Where it is kept' }))
+    expect(kept.getAllByRole('listitem').map((item) => item.lastElementChild?.textContent)).toEqual(['1 line', 'none yet', 'not read'])
   })
 
   it('shows the picked run beside the runs', async () => {
