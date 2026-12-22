@@ -30,7 +30,7 @@ export function ChatComposer({ place, project, items = [], frame, onItem, ...pro
   )
 }
 
-const CHIP = 'inline-flex max-w-[190px] items-center gap-1 rounded-full border border-rule-2 bg-module-2 pl-2 text-[12px] text-ink-2'
+const CHIP = 'inline-flex max-w-[min(340px,100%)] items-center gap-1 rounded-full border border-rule-2 bg-module-2 pl-2 text-[12px] text-ink-2'
 
 // Carried is what goes with the next message; each part can be left out.
 export function Carried({ place, items = [], frame, onItem, className }: Omit<CarryProps, 'project'> & { className?: string }) {
