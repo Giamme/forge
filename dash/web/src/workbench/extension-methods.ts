@@ -72,6 +72,7 @@ export interface FrameEnv {
   store: WorkbenchStore
   prefs: PrefsStore
   api?: DockviewPanelApi // its panel; none for a piece or the background page
+  params?: () => Record<string, unknown> | undefined // what the layout keeps with that panel, its state among it
   piece?: FramePiece
   frame: () => HTMLIFrameElement | null
   project: () => FrameProject | null
@@ -503,16 +504,15 @@ export function frameMethods(env: FrameEnv): PageMethods {
     },
 
     'state.get': () => {
-      const api = panelOf(env)
-      const state = (api.getParameters() as { state?: unknown } | undefined)?.state
-      return { state: state === undefined ? null : state }
+      panelOf(env)
+      return { state: env.params?.()?.state ?? null }
     },
 
     'state.set': (params) => {
       const api = panelOf(env)
       if (!('state' in params)) throw new BridgeError('invalid', 'state.set takes {state}: any JSON value')
       if (sizeOf(params.state) > LIMITS.state) throw new BridgeError('too_large', "a panel's state is 64 KB at most: keep the rest in the store")
-      api.updateParameters({ ...(api.getParameters() ?? {}), state: params.state })
+      api.updateParameters({ ...env.params?.(), state: params.state })
       return {}
     },
   }

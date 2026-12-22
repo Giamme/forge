@@ -295,6 +295,7 @@ export interface FrameSpec {
   panel: string // the panel's id in the extension, BACKGROUND, or a piece's name
   src: string
   api?: DockviewPanelApi // a panel's
+  params?: () => Record<string, unknown> | undefined // what the layout keeps with that panel
   piece?: FramePiece // a piece's
   face?: string // what the page's face is kept under, when that is not the panel's own id
   // ask opens the confirm dialog, for a page the user looks at. Without it the page is one nobody sees: it is
@@ -305,7 +306,7 @@ export interface FrameSpec {
 }
 
 // useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load.
-export function useFrameBridge({ extension, key, id, panel, src, api, piece, face, ask, project: at, where = '' }: FrameSpec) {
+export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, ask, project: at, where = '' }: FrameSpec) {
   const { frame, frameNow, reload } = useFrameElement(src)
   const connection = useRef<Connection | null>(null)
   const data = useForgeData()
@@ -325,6 +326,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, piece, fac
       store,
       prefs,
       api,
+      params,
       piece,
       frame: frameNow,
       project: () => latest.current.project,
@@ -336,7 +338,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, piece, fac
       readOnly: () => latest.current.readOnly,
       onProject,
     }),
-    [key, id, panel, face, data, socket, store, prefs, api, piece, latest, projectAt, onProject, frameNow, ask],
+    [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, onProject, frameNow, ask],
   )
   const listen = useHello(frameNow, connection, key, env, latest, where)
   useFrameEvents(connection, extension, reload)

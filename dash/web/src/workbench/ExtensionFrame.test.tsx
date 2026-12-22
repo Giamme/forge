@@ -8,6 +8,7 @@ import { ExtensionPrompts } from '@/components/extension-prompts'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { mountWorkbench } from '@/test/workbench'
 import { contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
@@ -67,6 +68,9 @@ function fakeApi(id: string) {
   } as unknown as IDockviewPanelProps['api']
 }
 
+// dockOf is a dock with that one panel in it.
+const dockOf = (api: IDockviewPanelProps['api']) => ({ getPanel: () => ({ params: api.getParameters() }) }) as unknown as IDockviewPanelProps['containerApi']
+
 describe('the extensions’ panels', () => {
   it('are in the registry only while their extension is on', () => {
     expect(panelsOf(extension({ state: 'consent', frame: undefined }))).toEqual([])
@@ -80,9 +84,9 @@ describe('the extensions’ panels', () => {
   })
 })
 
-async function renderFrame(api = fakeApi('ext.github.prs'), routes: Record<string, unknown> = {}): Promise<PanelHarness> {
+async function renderFrame(api = fakeApi('ext.github.prs'), routes: Record<string, unknown> = {}, dock = dockOf(api)): Promise<PanelHarness> {
   syncPanels([extension()])
-  const h = await renderPanel(<ExtensionPanel api={api} containerApi={undefined as never} params={{}} />, { routes })
+  const h = await renderPanel(<ExtensionPanel api={api} containerApi={dock} params={{}} />, { routes })
   h.event('extensions', { dir: '/x', extensions: [extension()] })
   return h
 }
@@ -187,6 +191,21 @@ describe('an extension’s bridge', () => {
     ])
     // A key only while the frame has the focus.
     expect((await call('ui.key', { key: 'k', ctrl: true })).error?.data.kind).toBe('permission')
+    port.close()
+  })
+
+  it('finds the panel’s state again when its layout comes back', async () => {
+    // As at a start of the app: the dock is made from what was kept, and nothing has changed the panel since.
+    const { api: dock, unmount } = mountWorkbench()
+    onTestFinished(unmount)
+    dock.addPanel({ id: 'ext.github.prs', component: 'extension', params: { state: { tab: 2 } } })
+    dock.fromJSON(dock.toJSON())
+    await renderFrame(dock.getPanel('ext.github.prs')!.api, {}, dock)
+    const { call, port } = connect()
+    expect((await call('state.get')).result).toEqual({ state: { tab: 2 } })
+    await call('state.set', { state: { tab: 3 } })
+    expect((await call('state.get')).result).toEqual({ state: { tab: 3 } })
+    expect(dock.toJSON().panels['ext.github.prs'].params).toEqual({ state: { tab: 3 } })
     port.close()
     cleanup()
     // The status item goes with the extension's last frame.
