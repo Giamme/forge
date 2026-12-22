@@ -43,6 +43,21 @@
     border-color: var(--fd-rule);
   }
 
+  /* The bars a mouse brings, where the system does not lay them over the page: thin, in the app's own colour, and
+     with no ground of their own. */
+  :root {
+    scrollbar-color: var(--fd-rule-2) transparent;
+  }
+  * {
+    scrollbar-width: thin;
+  }
+
+  /* What scrolls holds what is placed in it. The words that only a screen reader says are placed: they would stick
+     out of a box that scrolls, and make the one around it scroll too. */
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    position: relative;
+  }
+
   /* A paragraph does not leave a word alone on its last line. What a model is writing stays as it comes:
      its last lines would move with every word. */
   p,

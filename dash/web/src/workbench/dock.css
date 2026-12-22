@@ -60,6 +60,11 @@
   container: panel / size;
 }
 
+/* A panel scrolls, never the dock around it: a pane a pixel too tall would bring a second scroll bar. */
+.dockview-theme-forge .dv-view {
+  overflow: clip;
+}
+
 /* The desk shows between two panels docked side by side. */
 .dockview-theme-forge .dv-dockview {
   background-color: transparent;
