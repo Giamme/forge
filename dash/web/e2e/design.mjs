@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { pressOn, tabThrough, until } from './hands.mjs'
 
 // A font of the app's own, as somebody would drop one on the canvas.
 const FONT = resolve(import.meta.dirname, '../../../ui/forge_ui/static/D-DINCondensed-Bold.woff2')
@@ -112,28 +113,6 @@ const seriousIn = (frame) =>
     const { violations } = await window.axe.run({ exclude: [['.world'], ['design-view']] }, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })
     return violations.filter((one) => /critical|serious/.test(one.impact)).map((one) => `${one.id}: ${one.nodes.slice(0, 3).map((node) => node.target.join(' ')).join(', ')}`)
   }, TAGS)
-
-// until asks until there is an answer: 6 seconds, unless it is given more.
-const until = async (look, tries = 60) => {
-  for (let i = 0; i < tries; i++) {
-    const got = await look()
-    if (got) return got
-    await new Promise((done) => setTimeout(done, 100))
-  }
-  return null
-}
-
-// pressIn presses something in a frame of a panel that scrolls, once the pointer is on it: the frame's page says so.
-// While the panels around it still find their size, the browser can hand a press to where the frame was.
-async function pressIn(page, target) {
-  const on = await until(async () => {
-    await target.hover({ timeout: 500 }).catch(() => {})
-    return target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)
-  })
-  if (!on) throw new Error(`the pointer never came to ${target}`)
-  await page.mouse.down()
-  await page.mouse.up()
-}
 
 // designOf is Design's page in the app, once it is there.
 async function designOf(page) {
@@ -297,6 +276,11 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   if (!wide.left || !wide.right || !wide.shown || whole.left || whole.right || whole.canvas < wide.canvas + wide.left + wide.right - 4 || !whole.shown) fail(`the side panes with Ctrl \\: ${JSON.stringify([wide, whole])}`)
   else if (narrow.left || !narrow.right || !narrow.shown || !asked.over || asked.canvas !== narrow.canvas || wideAgain.over || wideAgain.canvas !== wide.canvas) fail(`the side panes in a narrow panel: ${JSON.stringify([narrow, asked, wideAgain])}`)
   else step('the side panes give the canvas their room: with Ctrl \\, and by themselves in a narrow panel')
+
+  // ---- The Tab key: a page with no tabs of its own comes right after the page header, and lets go at both ends.
+  const passed = await tabThrough(page, await frame.frameElement())
+  if (passed.wrong) fail(`Tab through Design's page: ${passed.wrong}`)
+  else step(`Tab goes through Design's page and on: from "${passed.before}" into it, out of it to "${passed.after}", and back`)
 
   // ---- By hand: words changed where they stand, then a value in the inspector. Each is a line of the file.
   const before = read('frames/f01.html')
@@ -640,7 +624,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   await builds.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(() => {})
   const opens = await page.getByRole('button', { name: 'Open in Design', exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)
   await picture('design-run')
-  await pressIn(page, builds.frameLocator('iframe').getByRole('button', { name: 'Open Screen 2 in Design', exact: true }))
+  await pressOn(page, builds.frameLocator('iframe').getByRole('button', { name: 'Open Screen 2 in Design', exact: true }))
   await element.waitFor({ timeout: 10_000 })
   const now = await designOf(page)
   const led = await until(() => now.evaluate(() => window.studio?.picked.map((item) => item.frame).join()).then((id) => id === 'f02', () => false))
