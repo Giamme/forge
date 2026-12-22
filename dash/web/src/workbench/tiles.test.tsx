@@ -209,7 +209,10 @@ async function renderTile(sessions: TerminalInfo[], routes: Record<string, unkno
   const ui = render(
     <Providers socket={socket} prefs={m.prefs}>
       <WorkbenchProvider store={m.store}>
-        <Tab api={panel.api} containerApi={m.api} params={panel.params ?? {}} tabLocation="header" />
+        {/* As dockview draws it: a tab named after its panel's title. */}
+        <div className="dv-tab" role="tab" aria-label={panel.title}>
+          <Tab api={panel.api} containerApi={m.api} params={panel.params ?? {}} tabLocation="header" />
+        </div>
         <PanelActions panel={panel} />
         <TerminalTile def={PANEL_BY_ID.terminal} instance={{ id: panel.id, key: instanceOf(panel.id)!.key, params: panel.params ?? {} }} api={panel.api} />
       </WorkbenchProvider>
@@ -243,6 +246,7 @@ describe('a tile', () => {
     expect(screen.getByText('claude · opus')).toBeInTheDocument()
     act(() => saidTitle('t1', '✳ Fix the login tests'))
     expect(document.querySelector('[data-slot="tile-about"]')).toHaveTextContent('Fix the login tests')
+    expect(screen.getByRole('tab', { name: 'claude · opus Fix the login tests' })).toBeInTheDocument()
     expect(document.querySelector('[data-slot="tile-meta"]')).toHaveTextContent('payments-api')
     act(() => saidTitle('t1', ''))
     expect(document.querySelector('[data-slot="tile-about"]')).toHaveTextContent('payments-api')

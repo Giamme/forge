@@ -122,7 +122,7 @@ describe('Start a run', () => {
     expect(within(popup).getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['shop', 'blog'])
     await userEvent.click(within(popup).getByRole('button', { name: 'shop' }))
     // The default profile's planner is the model to talk with.
-    expect(await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
     expect(await screen.findByText('Plan this run?')).toBeInTheDocument()
     // forge's defaults are left to forge: only what differs goes on the command line.
@@ -147,7 +147,7 @@ describe('Start a run', () => {
         },
       },
     })
-    await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
     await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Paginate the product search{Enter}')
     await waitFor(() => expect(h.store.selection.getChat()).toBe('c1'))
     expect(made).toEqual([{ repo: '/src/shop', model: 'opus:high', text: 'Paginate the product search' }])
@@ -224,7 +224,7 @@ describe('Plan settings', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Split' }), 'high')
     await userEvent.click(screen.getByRole('button', { name: "Planner: sol, the profile's" }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'opus:xhigh{Enter}')
-    expect(screen.getByRole('button', { name: 'Planner: opus:xhigh' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Planner: opus xhigh' })).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Make a plan' }), 'always')
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Tasks at once' }), { target: { value: '2' } })
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Time limit' }), { target: { value: '30' } })

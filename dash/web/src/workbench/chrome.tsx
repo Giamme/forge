@@ -23,6 +23,7 @@ import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { InItsWindow } from './InItsWindow'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
+import { useTabName } from './tab-name'
 import { TerminalsHome } from './TerminalsHome'
 import { TileKeys, TileMenuItem, TileTitle } from './tile-chrome'
 import { isTile } from './tiles'
@@ -33,8 +34,9 @@ const TITLE = 'relative label-plate text-[13px] text-muted-foreground group-hove
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
   const face = usePanelFace(api.id)
   const title = face?.title ?? api.title ?? registry.get(api.id)?.title ?? api.id
+  const shown = useTabName<HTMLSpanElement>(isTile(api.id) ? null : title, api.title)
   return (
-    <span data-slot="panel-tab" className="group/tab relative flex h-full items-center gap-1 px-1.5">
+    <span ref={shown} data-slot="panel-tab" className="group/tab relative flex h-full items-center gap-1 px-1.5">
       {/* In the room before the title, so that a title stands in the same place whichever tab is shown. */}
       <span
         aria-hidden="true"

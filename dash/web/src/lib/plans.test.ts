@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubFetch } from '@/test/fakes'
 import { runSummary } from '@/test/runs'
-import { earlierGoals, goalOf, GOALS_KEY, keepGoal } from './plans'
+import { earlierGoals, goalOf, GOALS_KEY, keepGoal, specWords } from './plans'
 import { PrefsStore } from './prefs'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -12,6 +12,10 @@ function prefs(values: Record<string, unknown> = {}): PrefsStore {
   store.replace(values)
   return store
 }
+
+it('reads a model as its plate does', () => {
+  expect(['opus', 'sol:high:codex', 'sol:high,opus,luna:low'].map(specWords)).toEqual(['opus', 'sol high', 'sol high +2'])
+})
 
 describe('the goals kept with their plans', () => {
   it('keeps a goal by its plan, the newest first, and the newest twelve of them', () => {

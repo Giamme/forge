@@ -99,10 +99,9 @@ describe('Plate and ModelPlate', () => {
     expect(screen.getByText('Forge')).toHaveClass('label-brand')
   })
 
-  it('reads a model and its effort as words', () => {
+  it('reads a model and its effort as it shows them', () => {
     const { container } = render(<ModelPlate model="opus" effort="high" />)
-    expect(container.firstChild).toHaveTextContent('opus at high')
-    expect(container.querySelector('.sr-only')).toHaveTextContent('at')
+    expect(container.firstChild).toHaveTextContent('opus high')
   })
 
   it('needs no effort', () => {

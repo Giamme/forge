@@ -42,7 +42,7 @@ async function panel(triage: unknown = { id: ID, state: null, proposals: null },
 describe('Triage', () => {
   it('starts with the reviewer the default profile has for hard tasks', async () => {
     const { bodies } = await panel(undefined, { '/app/setup': profile('opus:xhigh') })
-    expect(await screen.findByLabelText("Model: opus:xhigh, the profile's reviewer")).toBeInTheDocument()
+    expect(await screen.findByLabelText("Model: opus xhigh, the profile's reviewer")).toBeInTheDocument()
     expect(await screen.findByText(/^A model reads the 2 open findings/)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start a triage' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Start a triage' }))
@@ -58,7 +58,7 @@ describe('Triage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Use' }))
     fireEvent.change(screen.getByLabelText('At most'), { target: { value: '20' } })
     h.comeBack()
-    expect(await screen.findByLabelText('Model: sol:high')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Model: sol high')).toBeInTheDocument()
     expect(screen.getByLabelText('At most')).toHaveValue('20')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start a triage' })).toBeEnabled())
     fireEvent.change(screen.getByLabelText('At most'), { target: { value: '0' } })
@@ -105,6 +105,6 @@ describe('Triage', () => {
     expect(screen.queryByRole('form', { name: 'Start a triage' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Triage again' }))
     expect(screen.getByRole('form', { name: 'Start a triage' })).toBeInTheDocument()
-    expect(screen.getByLabelText("Model: opus:high, the last triage's")).toBeInTheDocument()
+    expect(screen.getByLabelText("Model: opus high, the last triage's")).toBeInTheDocument()
   })
 })

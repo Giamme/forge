@@ -10,7 +10,7 @@ import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { MAX_MESSAGE, validSpec } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
-import { useProfiles, useRepos } from '@/lib/plans'
+import { specWords, useProfiles, useRepos } from '@/lib/plans'
 import { cn } from '@/lib/utils'
 
 const MAX_HEIGHT = 240 // px: past this the box scrolls
@@ -367,7 +367,7 @@ export function SpecField({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         id={id}
-        aria-label={`${label}: ${value || (standard ? `${standard}, ${whose}` : nothing)}`}
+        aria-label={`${label}: ${value ? specWords(value) : standard ? `${specWords(standard)}, ${whose}` : nothing}`}
         title={value || !standard ? undefined : Whose}
         className={cn(fieldVariants(), 'flex w-full min-w-0 cursor-pointer items-center gap-2 pr-2 text-left')}
       >

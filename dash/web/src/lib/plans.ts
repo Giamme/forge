@@ -232,6 +232,13 @@ export function specParts(spec: string | null | undefined): { model: string; eff
   return { model: model || spec, effort: effort || undefined, more: Math.max(0, pool.length - 1) }
 }
 
+// specWords is a model spec as its plate shows it ("sol high"), for the name of a key that has one on it.
+export function specWords(spec: string): string {
+  const parts = specParts(spec)
+  if (!parts) return ''
+  return [parts.model, parts.effort, parts.more > 0 && `+${parts.more}`].filter(Boolean).join(' ')
+}
+
 // dwarvesOf is how many dwarves the run starts at most at once: its first wave, no more than max_parallel.
 export function dwarvesOf(tasks: readonly PlannedTask[], maxParallel: number): number {
   const first = Math.min(...tasks.map((t) => t.wave ?? 1))

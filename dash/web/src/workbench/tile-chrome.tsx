@@ -14,6 +14,7 @@ import { namesOf, useSaidTitles } from '@/lib/terminal-names'
 import { sessionOf, terminalLamp, type TerminalList } from '@/lib/terminals'
 import { useWorkbench } from './context'
 import { Launcher } from '@/panels/terminal-launcher'
+import { useTabName } from './tab-name'
 import { didNotStart, launchFrom } from './terminal-for'
 import { askToEnd, terminalOf } from './tiles'
 
@@ -26,10 +27,13 @@ export function TileTitle({ panel, title, className }: { panel: string; title: s
   const session = id ? sessionOf(list, id) : undefined
   const lamp = session ? terminalLamp(session) : ({ state: 'off', word: 'gone' } as const)
   const names = session && namesOf(session, titles.get(session.id))
+  const shown = useTabName<HTMLSpanElement>([names?.name ?? title, names?.about].filter(Boolean).join(' '), title)
   return (
     <>
       <Lamp state={lamp.state} label={lamp.word} />
-      <span className={className}>{names?.name ?? title}</span>{' '}
+      <span ref={shown} className={className}>
+        {names?.name ?? title}
+      </span>{' '}
       {session && names && (
         <span data-slot="tile-about" title={`${names.about}\n${session.dir}`} className="ml-1 max-w-64 min-w-0 truncate text-[12px] text-muted-foreground">
           {names.about}
