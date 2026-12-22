@@ -322,7 +322,7 @@ forge.tools = { handle: (name, handler) => handle('tool', name, handler) }
 
 // forge.pieces.handle(id, async (rows, call) => states), on the background page, says what a piece with a
 // state shows in the app's panels: one {lamp, text, title} per row, with disabled for a key that cannot be
-// pressed now, or null to show nothing there. The rows are of one project, which call.act, call.files and
+// pressed now, or null to show nothing there (a section too). The rows are of one project, which call.act, call.files and
 // the rest work in. After a change, forge.pieces.changed({piece}) has the app ask again.
 forge.pieces.handle = (id, handler) => handle('piece', id, handler)
 

@@ -39,6 +39,11 @@ function Follows() {
 }
 
 let keys = 0
+const PROJECTS = [
+  { id: 'web', name: 'web', root: '/src/web', exists: true, runs: 0, last_run: null },
+  { id: 'api', name: 'api', root: '/src/api', exists: true, runs: 1, last_run: null },
+]
+
 async function draw(ui: React.ReactNode, pieces: ManifestPiece[], answers: Parameters<typeof backgroundPage>[1] = {}, others: Extension[] = []): Promise<PanelHarness & { page: ReturnType<typeof backgroundPage> }> {
   const extension = harbor(pieces, { key: `user:drawn${++keys}` })
   const page = backgroundPage(extension.key, answers)
@@ -48,7 +53,7 @@ async function draw(ui: React.ReactNode, pieces: ManifestPiece[], answers: Param
       <Follows />
       {ui}
     </>,
-    { routes: { '/api/projects': { projects: [] } } },
+    { routes: { '/api/projects': { projects: PROJECTS } } },
   )
   h.event('extensions', { dir: '/x', extensions: [extension, ...others] })
   return { ...h, page }
@@ -315,6 +320,33 @@ describe('sections', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More for Deploys' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Hide this section' }))
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Deploys' })).toBeNull())
+  })
+
+  it('open the extension’s panel in the project they are about', async () => {
+    const { store } = await draw(<Sections />, [CHECKS])
+    store.pickProject('web')
+    const opened = vi.spyOn(store, 'openPanel').mockImplementation(() => {})
+    const picked = vi.spyOn(store, 'pickProject')
+    const { hello, call } = joins(screen.getByTitle('Deploys, Harbor'))
+    expect(hello).toMatchObject({ context: { project: '/src/api' } })
+    call(1, 'ui.open', { panel: 'deploys', context: { deploy: 7 } })
+    await waitFor(() => expect(opened).toHaveBeenCalledWith('ext.harbor.deploys'))
+    expect(picked).toHaveBeenCalledWith('api')
+    expect(picked.mock.invocationCallOrder[0]).toBeLessThan(opened.mock.invocationCallOrder[0])
+  })
+
+  it('show only where the extension has something to show, when they have a state', async () => {
+    const says = (status: string) => (status === 'done' ? { title: 'Deploys of v1.4', lamp: 'red', text: '2 failed' } : null)
+    const { page } = await draw(<Sections />, [{ ...CHECKS, state: true }], { checks: (row) => says(row.status) })
+    await waitFor(() => expect(page.asked).toHaveLength(1))
+    expect(document.querySelector('[data-slot="piece-sections"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'finish' }))
+    const section = await screen.findByRole('region', { name: 'Deploys of v1.4' })
+    expect(within(section).getByRole('button', { name: /^Deploys of v1\.4/ })).toHaveTextContent('Deploys of v1.42 failed')
+    expect(within(section).getByTitle('Deploys, Harbor')).toBeInTheDocument()
+    page.says('checks', () => ({ hidden: true }))
+    page.changed('checks')
+    await waitFor(() => expect(document.querySelector('[data-slot="piece-sections"]')).toBeNull())
   })
 })
 

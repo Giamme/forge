@@ -306,7 +306,9 @@ export function frameMethods(env: FrameEnv): PageMethods {
         return { offered: def.id }
       }
       // Its own panel opens beside the one that asked, on the same page; an app panel, and what a piece in
-      // one of the app's own panels opens, where it belongs.
+      // one of the app's own panels opens, where it belongs, in the project the piece is about.
+      const about = env.piece && env.project()
+      if (about) env.store.pickProject(about.id)
       tell()
       if (def.id === own && env.api) env.store.openHere(def.id)
       else env.store.openPanel(def.id)

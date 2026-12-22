@@ -263,7 +263,7 @@
           "open": { "description": "A panel or chat of this extension to open, which hears opened with the slot's context. With kind provider: the panel to pick in.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
           "page": { "description": "With kind section: an HTML file inside the folder.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.html$", "maxLength": 200 },
           "height": { "description": "With kind section: its height in pixels. Left out, it is as high as its page, up to 320.", "type": "integer", "minimum": 40, "maximum": 320 },
-          "state": { "description": "With kind key or menu: the background page says for each row whether it shows, whether it can be pressed and what it says (piece.state). It shows once the page has answered.", "type": "boolean" }
+          "state": { "description": "With kind key, menu or section: the background page says for each row, run or project whether it shows, whether a key can be pressed and what it says (piece.state). It shows once the page has answered.", "type": "boolean" }
         }
       }
     },

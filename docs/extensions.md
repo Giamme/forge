@@ -189,7 +189,8 @@ as an issue" on a finding, a Checks section on a run's page.
 `when` shows a piece only where those values hold. An action that changes something asks first, as
 everywhere.
 
-What a mark says comes from the background page, and so does a key's state when the key has `state: true`:
+What a mark says comes from the background page. So does what a key, a menu entry or a section shows, when it
+has `state: true`: a section then shows only on the runs or projects it has something for.
 
 ```js
 forge.pieces.handle('pr', async (rows) =>
@@ -516,7 +517,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `pieces[].open` | string |  | `^[a-z][a-z0-9-]{0,31}$` | A panel or chat of this extension to open, which hears opened with the slot's context. With kind provider: the panel to pick in. |
 | `pieces[].page` | string |  | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | With kind section: an HTML file inside the folder. |
 | `pieces[].slot` | one of the values | yes | `app.header`, `runs.row`, `run.header`, `run.sections`, `task.row`, `task.actions`, `needs-you.item`, `finding.row`, `project.row`, `project.sections`, `diff.toolbar`, `composer` | Where it shows. |
-| `pieces[].state` | boolean |  |  | With kind key or menu: the background page says for each row whether it shows, whether it can be pressed and what it says (piece.state). It shows once the page has answered. |
+| `pieces[].state` | boolean |  |  | With kind key, menu or section: the background page says for each row, run or project whether it shows, whether a key can be pressed and what it says (piece.state). It shows once the page has answered. |
 | `pieces[].title` | string | yes | not empty; at most 40 characters |  |
 | `pieces[].when` | object |  | at most 8 | Fields of the slot's context and the values they must equal for the piece to show. |
 | `background` | string |  | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | One hidden page, for watching and notifications. |
@@ -732,7 +733,7 @@ Requests the app sends the background page over the same port. `forge.tools.hand
 | Request | What it asks |
 |---|---|
 | `tool.call` | An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in |
-| `piece.state` | The app’s own panels show a mark of the extension, or a key or menu entry that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project |
+| `piece.state` | The app’s own panels show a mark of the extension, or a key, a menu entry or a section that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project |
 
 ### The kit's elements
 
