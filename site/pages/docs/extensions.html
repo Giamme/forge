@@ -1,6 +1,6 @@
 <!--
 title: Extensions of the dashboard app
-description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI and Design, a design tool for screens, come built in.
+description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI, Design, a design tool for screens, and Architecture, a map of the project, come built in.
 source: docs/extensions.md
 station: plan,approve,build,review,merge
 side: the dashboard app
@@ -33,6 +33,7 @@ side: the dashboard app
   <dt>GitHub</dt><dd>The project's pull requests and issues, as tabs of its page, and its milestones, through <code>gh</code>, which you are already signed in to; merge, comment and close ask first. It offers a pull request when a run on a branch ends.</dd>
   <dt>CI</dt><dd>Workflow runs, their jobs, steps and logs, and the workflows, as tabs of the project's and the run's pages; a failed job becomes the goal of a new run.</dd>
   <dt>Design</dt><dd>Where you draw screens, by hand and with an AI on the same canvas: layers, styles, tokens, components, a prototype and notes. A board is a folder of plain HTML and CSS in <code>design/boards/</code>, so git keeps it and a run can build from it. The Designer works beside the canvas with 24 tools; each of its changes is one step you can take back.</dd>
+  <dt>Architecture</dt><dd>The project as a map, read from its code at any commit: its parts and what uses what, from the whole down to a line. It says what a branch or a run does to the architecture (new parts and links, circles, what goes against your layers and rules), and each run has it as a tab. The Architect works beside the map with 19 tools; names, layers, rules and flows are one file of the project, <code>docs/architecture/map.json</code>.</dd>
 </dl>
 
 <h2>Make one, or have your AI make one</h2>

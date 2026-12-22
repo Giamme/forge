@@ -6,7 +6,8 @@
 // hello again. Then the starter (#363), a panel written by hand with the kit: it lists the demo runs in
 // each built-in theme, dark and light, in a dock, floating and in a window of its own, and the kit's
 // gallery passes axe in a frame, where Ctrl K still opens the app's palette. The built-in ones follow, each at
-// work on what stands in for its service: GitHub, CI, and Design (design.mjs).
+// work on what stands in for its service: GitHub, CI, and Design (design.mjs). Architecture (architecture.mjs)
+// reads a small repository that is made for it.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -19,6 +20,7 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { architecture, architectureAgain } from './architecture.mjs'
 import { design, designAgain } from './design.mjs'
 
 const windows = process.platform === 'win32'
@@ -978,6 +980,9 @@ try {
   // ---- Design (design.mjs): a board of 32 frames on its canvas, worked on by hand and by an AI, played, and
   // shown in the app's own pages.
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
+  // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
+  // by an AI, and what a run does to it.
+  await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
   await app('POST', '/app/extensions/disable', { key: github.key })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
@@ -1558,6 +1563,7 @@ try {
 
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
+  await architectureAgain({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')

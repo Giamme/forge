@@ -9,9 +9,9 @@ import { LEVEL_TITLES, acceptedOf, findingsOf } from '../map/health.js'
 import { many, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { noteKey, placesOf } from '../map/told.js'
+import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
 import { around, still } from '../view/picture.js'
 import { atlasAt, comparisonOf, isSame, namedOf, nearIn, openOf, pairOf, partOf } from './ask.js'
-import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const PICTURE = { width: 1200, height: 800 }

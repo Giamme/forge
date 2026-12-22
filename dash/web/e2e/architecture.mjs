@@ -124,9 +124,10 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
   const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir), 100)
   if (!project) return fail(`the project of the map is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body?.projects?.map((one) => one.root))}`)
+  // The project is newer than the app's list of them: its own page has the app read the list again.
+  await page.evaluate((hash) => (location.hash = hash), `#/projects/${encodeURIComponent(project.id)}`)
+  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'harbour' }).waitFor({ timeout: 15_000 })
   await app('PUT', '/app/prefs/projects.picked', project.id)
-  await page.reload() // the app's page reads the list of projects when it starts
-  await page.waitForSelector('[data-slot=page-header]')
 
   // ---- Architecture opens on the picked project, reads it once from git and draws it. Nothing that stands in the
   // project's files runs.

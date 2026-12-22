@@ -1,12 +1,12 @@
 // words.js: the architecture in words, for an AI to read and to go with a message: the whole project, one part of it,
 // and what joins two. Paths are whole and a place is path:line, so that each can be opened.
-import { wordsOf } from '../map/compare.js'
-import { findingsOf } from '../map/health.js'
-import { aboutOf, many, titleOf } from '../map/names.js'
-import { layerOf, ruleWords } from '../map/rules.js'
-import { languagesOf } from '../map/sorts.js'
-import { markdownOf, noteKey, placesOf } from '../map/told.js'
-import { filesBetween, wayBetween } from '../map/ways.js'
+import { wordsOf } from './compare.js'
+import { findingsOf } from './health.js'
+import { aboutOf, many, titleOf } from './names.js'
+import { layerOf, ruleWords } from './rules.js'
+import { languagesOf } from './sorts.js'
+import { markdownOf, noteKey, placesOf } from './told.js'
+import { filesBetween, wayBetween } from './ways.js'
 import { baseOf } from '../read/resolve.js'
 
 export const list = (some, most, more = 'more') => `${some.slice(0, most).join(', ')}${some.length > most ? ` and ${some.length - most} ${more}` : ''}`

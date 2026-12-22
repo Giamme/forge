@@ -387,7 +387,7 @@ shows it again.
 
 ## Extensions
 
-Panels and apps of your own beside the app's: GitHub, CI and Design come built in, and
+Panels and apps of your own beside the app's: GitHub, CI, Design and Architecture come built in, and
 `forge dash ext new` (or **New extension** under Extensions, with your AI) starts one. Each is off
 until you accept its card, never gets the app's token, and asks before any change with the exact
 command. [Extensions of the dashboard app](extensions.md) has the guide and the reference.
@@ -417,6 +417,11 @@ and CI's workflows are project tabs, and CI's runs a run tab.
 **Design** is such an app: a canvas for the project's screens, which you and your AI draw on together. A
 board is a folder of plain HTML and CSS in the project, so a run can build from it.
 [Design and its boards](extensions.md#design-and-its-boards) has the rest.
+
+**Architecture** is another: the picked project as a map, read from its code, from the whole down to a line. Each
+run has it as a tab, which says what the run does to the project's architecture: new parts and links, circles, and
+what goes against your layers and rules.
+[Architecture, the map of a project](extensions.md#architecture-the-map-of-a-project) has the rest.
 
 ## Notifications
 
