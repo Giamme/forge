@@ -83,7 +83,7 @@ const widths = () => (studio.place === 'make' ? 'make' : studio.place === 'edit'
 
 function turn(pane) {
   studio.pane = pane
-  studio.now()
+  studio.now('all')
 }
 studio.openCode = (node) => {
   turn('code')

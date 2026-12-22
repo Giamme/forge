@@ -80,12 +80,14 @@ export class Studio {
     this.frame ||= requestAnimationFrame(() => this.now())
   }
 
-  now() {
+  // now draws at once what was asked for, and part.
+  now(part = 'canvas') {
+    this.parts.add(part)
     cancelAnimationFrame(this.frame)
     this.frame = 0
     const { parts } = this
     this.parts = new Set()
-    this.paint(parts.has('all') ? 'all' : [...parts][0])
+    this.paint(parts.has('all') ? 'all' : 'canvas')
   }
 
   // ---- the project's drawings

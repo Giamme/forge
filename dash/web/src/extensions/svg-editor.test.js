@@ -117,6 +117,23 @@ describe('the open drawing', () => {
   })
 })
 
+describe('drawing the page', () => {
+  it('draws all of it when that is asked for at once, whatever waits', () => {
+    const drawn = []
+    const studio = new Studio(fakeBridge({}).bridge, { draw: (part) => drawn.push(part) })
+    studio.draw('canvas')
+    studio.now()
+    expect(drawn).toEqual(['canvas'])
+    studio.draw('canvas') // the canvas has just been moved, and is drawn with the next picture
+    studio.now('all')
+    expect(drawn).toEqual(['canvas', 'all'])
+    studio.draw()
+    studio.draw('canvas')
+    studio.now()
+    expect(drawn).toEqual(['canvas', 'all', 'all'])
+  })
+})
+
 describe('a path of parts', () => {
   it('comes apart with its holes', () => {
     const ring = 'M0 0h10v10H0zm2 2v6h6V2z'

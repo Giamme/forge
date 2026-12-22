@@ -51,7 +51,7 @@ export class FromIcons {
   async begin(find) {
     if (find !== undefined) this.seek(find)
     this.all ??= await icons()
-    this.studio.now()
+    this.studio.now('all')
     document.querySelector('#make fd-search input')?.focus()
   }
 
