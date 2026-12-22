@@ -78,10 +78,10 @@ describe('on a run', () => {
     expect(words($('header'))).toContain('feat/checkout')
   })
 
-  it('reads anew once something was started or cancelled in CI', async () => {
+  it('reads anew once something was started or cancelled in CI or by an AI', async () => {
     await begin(section, { run: 'a', branch: '', base: 'feat/checkout' })
     shop.world.run('gh', ['run', 'rerun', '9011'])
-    await emit('bus.message', { topic: 'changed' })
+    await emit('action.ended', { action: 'rerun', fields: { run: '9011' }, project: shop.project.root, code: 0, tool: 'ci__rerun' })
     expect(words($('li'))).toMatch(/^Tests(running|waiting)/)
   })
 

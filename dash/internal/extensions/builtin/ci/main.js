@@ -297,9 +297,7 @@ forge.on('store.changed', ({ key }) => (key === 'causes' || key === 'followed') 
 // The background page asks for an AI what the person has before them, and shows them what it points at. What they are
 // typing stays where it is: they get a notice instead, with a key that opens the rest.
 forge.on('bus.message', async ({ topic, data }) => {
-  if (data?.project !== desk.project?.id) return
-  if (topic === 'changed') return anew() // in another tab of CI, or on a run's page
-  if (!visible || !desk.repo) return
+  if (data?.project !== desk.project?.id || !visible || !desk.repo) return
   const answer = (more) => forge.bus.send({ topic: 'here', data: { ask: data.ask, ...more } }).catch(() => {})
   if (topic === 'where') answer({ words: whereNow() })
   else if (topic === 'show') {
@@ -323,7 +321,7 @@ let visible = true
 let behind = false // something was changed while nobody looked
 const anew = () => {
   behind = !visible
-  if (visible) desk.refresh()
+  if (visible) desk.anew()
 }
 const lively = () => desk.runs.some(({ state }) => state.live)
 let watched = 0
@@ -345,7 +343,8 @@ forge.on('visible.changed', (is) => {
   else look()
 })
 forge.on('runs.changed', () => desk.followRuns().catch(() => {}))
-forge.on('chat.changed', ({ running }) => running || anew()) // what it did on GitHub shows
+// Another tab, a run's page or an AI changed something. After its own change the page has read it again by itself.
+forge.on('action.ended', ({ action, project }) => project === desk.project?.root && action !== desk.acting && anew())
 
 draw()
 forge.ui.openers({ extension: 'github', panel: 'github' }).then(({ openers }) => {

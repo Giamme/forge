@@ -50,6 +50,12 @@
   "background": "background.html",
   "settings": {
     "pictures": { "title": "Show the pictures in descriptions and comments", "type": "switch", "default": true },
+    "offer": {
+      "title": "Offer a pull request when a run of forge is finished",
+      "help": "In the bell, while the app is open: for a run in the picked project whose work no pull request has yet.",
+      "type": "switch",
+      "default": true
+    },
     "every": {
       "title": "Look for news while the page is open",
       "type": "choice",
@@ -60,6 +66,7 @@
   "permissions": {
     "runs": "read",
     "programs": ["gh", "git"],
+    "notify": true,
     "terminal": true,
     "hosts": ["github.com", "raw.githubusercontent.com", "user-images.githubusercontent.com", "private-user-images.githubusercontent.com", "camo.githubusercontent.com", "github-production-user-asset-6210df.s3.amazonaws.com", "img.shields.io"]
   },
@@ -304,19 +311,6 @@
       "title": "List the project's own branches",
       "run": ["git", "for-each-ref", "--sort=-committerdate", "--count=100", "--format=%(HEAD)%09%(refname:short)%09%(objectname)%09%(committerdate:iso-strict)%09%(upstream:short)%09%(contents:subject)", "refs/heads"],
       "cwd": "project"
-    },
-    "pr-create": {
-      "title": "Open a pull request from a run's branch",
-      "run": ["gh", "pr", "create", "--head", "{branch}", "--title", "{title}", "--body-file", "-"],
-      "stdin": "body",
-      "fields": {
-        "branch": { "pattern": "^[^\\s~^:?*\\[\\\\/-]{1,100}[/-][^\\s~^:?*\\[\\\\]{1,149}$", "title": "Branch" },
-        "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" },
-        "body": { "pattern": "^[\\s\\S]*$", "title": "Description" }
-      },
-      "changes": true,
-      "cwd": "project",
-      "timeout": 120
     },
     "pr-open": {
       "title": "Open a pull request",
@@ -1188,14 +1182,5 @@
     { "id": "file", "slot": "finding.row", "kind": "key", "title": "File as an issue", "icon": "circle-dot", "open": "github", "state": true },
     { "id": "issue", "slot": "finding.row", "kind": "mark", "title": "Its issue", "icon": "circle-dot", "open": "github" },
     { "id": "attach", "slot": "composer", "kind": "provider", "title": "From an issue", "icon": "circle-dot", "open": "pick" }
-  ],
-  "on": [
-    {
-      "event": "run.ended",
-      "when": { "outcome": "finished" },
-      "act": "pr-create",
-      "fields": { "branch": "{event.branch}", "title": "{event.goal}", "body": "Opened from the forge dashboard after run {event.run} finished." },
-      "title": "Open a pull request for the run's branch"
-    }
   ]
 }

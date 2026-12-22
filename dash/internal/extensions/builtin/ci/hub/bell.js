@@ -1,5 +1,5 @@
 // bell.js: the runs that the bell tells of. The background page looks now and then, more often while something goes on
-// that the person wants to hear of. What ended before it looked first is no news.
+// that the person wants to hear of. What ended before it looked first is no news. Each note leads to its run.
 import { troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
 import { branchOf, passed } from './past.js'
@@ -12,6 +12,7 @@ const PAUSE = 15 * 60_000 // and where GitHub could not be asked
 const OLD = 3 * 24 * 3600_000 // ms after which an end is no news, however long the app was closed
 const MOST = 5 // told in one go
 const [ALL, FOLLOWED] = ['all of mine', 'only those I follow'] // of the setting `tell`
+const leads = (context) => ({ panel: 'ci', context }) // what a press on a note opens (goTo in main.js)
 
 export class Bell {
   // notify puts a notice in the bell, once for a key, and changed is told when the runs are others than before.
@@ -72,14 +73,14 @@ export class Bell {
   // askFor tells of a run that waits for the person: others may say yes to it, but not they, and then it is no news.
   async askFor(reader, run) {
     const gates = (await reader.waits(run).catch(() => [])).filter(({ may }) => may)
-    if (gates.length) await this.notify({ key: `waits ${run.id} ${run.attempt}`, title: `${nameOf(run)} waits for your approval`, meta: `${clip(run.title, 100)} · goes to ${listed(gates.map(({ name }) => name))}` })
+    if (gates.length) await this.notify({ key: `waits ${run.id} ${run.attempt}`, title: `${nameOf(run)} waits for your approval`, meta: `${clip(run.title, 100)} · goes to ${listed(gates.map(({ name }) => name))}`, ...leads({ run: run.id }) })
   }
 }
 
 // endOf is how a run ended, with why where it failed.
 async function endOf(reader, run) {
   const why = run.state.bad ? await reader.reason(run).catch(() => null) : null
-  return { key: `run ${run.id} ${run.attempt}`, title: `${run.name} ${run.state.word} on ${branchOf(run)}`, meta: clip(why ?? `#${run.n} · ${run.title}`, 180) }
+  return { key: `run ${run.id} ${run.attempt}`, title: `${run.name} ${run.state.word} on ${branchOf(run)}`, meta: clip(why ?? `#${run.n} · ${run.title}`, 180), ...leads({ run: run.id }) }
 }
 
 // passes tells of a commit once, when all that ran on it has passed.
@@ -89,6 +90,7 @@ function passes(runs, news) {
     const own = runs.filter((one) => `${branchOf(one)} ${one.sha}` === id)
     if (own.some(({ state }) => state.live || state.bad)) return []
     const names = [...new Set(own.filter(passed).map(({ name }) => name))]
-    return [{ key: `passed ${id} ${own.reduce((all, { attempt }) => all + attempt, 0)}`.slice(0, 250), title: `${names.length > 2 ? plural(names.length, 'workflow') : listed(names)} passed on ${branchOf(run)}`, meta: clip(run.title, 180) }]
+    const key = `passed ${id} ${own.reduce((all, { attempt }) => all + attempt, 0)}`.slice(0, 250)
+    return [{ key, title: `${names.length > 2 ? plural(names.length, 'workflow') : listed(names)} passed on ${branchOf(run)}`, meta: clip(run.title, 180), ...leads(own.length > 1 ? { branch: branchOf(run) } : { run: run.id }) }]
   })
 }

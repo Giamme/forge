@@ -75,7 +75,6 @@ describe('the overview', () => {
     const [line, body] = last().split(' <<< ')
     expect(line).toBe('gh api --hostname github.com --method POST repos/lantern/shop/actions/runs/9013/pending_deployments --input -')
     expect(JSON.parse(body)).toEqual({ environment_ids: [expect.any(Number)], state: 'approved', comment: 'Approved' })
-    await until(() => expect(shop.bridge.bus.send).toHaveBeenCalledWith({ topic: 'changed', data: { project: shop.project.id } }))
   })
 
   it('opens what is pressed, and goes back', async () => {
@@ -472,16 +471,17 @@ describe('an AI at work', () => {
 })
 
 describe('a change', () => {
-  it('made in another page of CI shows here', async () => {
+  it('made in another page of CI, or by an AI, shows here', async () => {
     await open()
+    const ended = (action) => emit('action.ended', { action, fields: { run: '9010' }, code: 0, project: shop.project.root })
     shop.world.run('gh', ['run', 'rerun', '9010'])
-    await emit('bus.message', { topic: 'changed', data: { project: shop.project.id } })
+    await ended('rerun')
     await until(() => expect(window.desk.run('9010').attempt).toBe(2))
     // While nobody looks it is noted, and read once somebody does.
     await emit('visible.changed', { visible: false })
     shop.world.run('gh', ['run', 'cancel', '9010'])
     const before = shop.ran.length
-    await emit('bus.message', { topic: 'changed', data: { project: shop.project.id } })
+    await ended('cancel')
     await drawn()
     expect(shop.ran.length).toBe(before)
     await emit('visible.changed', { visible: true })

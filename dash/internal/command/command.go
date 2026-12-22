@@ -769,6 +769,13 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 			r.mu.Unlock()
 		}
 	}
+	if c.act != nil && r.opts.Acted != nil && state != Error {
+		// Before the end goes out, too: the page that asked hears of its change before it has its answer, and
+		// can tell it from somebody else's.
+		end := *c.act
+		end.Code = exit
+		r.opts.Acted(end)
+	}
 	r.opts.Publish(Topic(c.id), snapshot)
 	if r.opts.Log != nil {
 		started := c.started
@@ -789,11 +796,6 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	}
 	if c.harness != "" && r.opts.Harnesses != nil {
 		r.opts.Harnesses.Ended(c.kind, c.harness, snapshot)
-	}
-	if c.act != nil && r.opts.Acted != nil && state != Error {
-		end := *c.act
-		end.Code = exit
-		r.opts.Acted(end)
 	}
 	r.running.Done()
 }

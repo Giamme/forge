@@ -1,7 +1,7 @@
 // The app around an extension's page, for the tests that run the page from its own main.js: the bridge it talks over,
 // what jsdom lacks, and a person's eyes and hands.
 import { vi } from 'vitest'
-import { ownFile } from './github-world.js'
+import { lineOf, ownFile } from './github-world.js'
 
 // app is what the page told the app, and what the app tells the page: shop is the GitHub its project is on
 // (github-world.js), hello what the page is opened with, scope what a tab on a run's page is about.
@@ -14,7 +14,12 @@ export const forge = {
     return Promise.resolve({ read_only: false, context: null, ...app.hello })
   },
   on: (event, does) => (app.heard[event] ??= []).push(does),
-  act: (...args) => app.shop.bridge.act(...args),
+  act: async (action, fields) => {
+    const { manifest, project, bridge } = app.shop
+    const answer = await bridge.act(action, fields)
+    if (lineOf(manifest, action, fields).changes) emit('action.ended', { action, fields: fields ?? {}, project: project.root, code: answer.code }) // before the page has its answer
+    return answer
+  },
   store: pass('store'),
   project: pass('project'),
   runs: pass('runs'),

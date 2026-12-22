@@ -338,16 +338,18 @@ export class Desk {
   // act runs an action that changes something, which the app shows and asks about. say is what is told when it is done.
   // The answer is what gh wrote, or null when it did not happen.
   async act(action, fields, { say } = {}) {
+    this.acting = action
     try {
       const wrote = await this.gh.change(action, fields)
       if (wrote === null) return null
       if (say) this.forge.ui.toast({ title: say, lamp: 'green' }).catch(() => {})
       this.anew()
-      this.forge.bus.send({ topic: 'changed', data: { project: this.project.id } }).catch(() => {}) // the marks on runs, and other tabs
       return wrote
     } catch (error) {
       this.fail(error)
       return null
+    } finally {
+      this.acting = null
     }
   }
 

@@ -279,7 +279,7 @@ export const EVENTS: EventDef[] = [
     name: 'action.ended',
     permission: '',
     about:
-      "An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. Show anew what it may have changed",
+      "An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. The page that asked hears it before its act answers. Show anew what it may have changed",
   },
   { name: 'command.run', permission: '', about: 'The user picked one of the frame’s commands in the palette: {id}' },
   { name: 'bus.message', permission: '', about: 'Another frame of the same extension sent something: {topic, data, from}' },

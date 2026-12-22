@@ -258,7 +258,7 @@ describe('the bell', () => {
 
   it('takes what was there before it looked first as known, but for what waits for the person', async () => {
     expect(await look()).toBe(IDLE)
-    expect(told).toEqual([{ key: 'waits 9013 1', title: 'Release #23 waits for your approval', meta: 'Release 1.4.0-beta.1 · goes to production' }])
+    expect(told).toEqual([{ key: 'waits 9013 1', title: 'Release #23 waits for your approval', meta: 'Release 1.4.0-beta.1 · goes to production', panel: 'ci', context: { run: '9013' } }])
     await look()
     expect(told).toHaveLength(1)
     expect(changed).not.toHaveBeenCalled()
@@ -275,7 +275,7 @@ describe('the bell', () => {
     expect(told).toEqual([])
     at(NOW + 30 * MIN)
     expect(await look()).toBe(IDLE)
-    expect(told).toEqual([{ key: 'run 9902 1', title: 'Tests failed on feat/9902', meta: 'A test failed: the arrow keys move over what was found' }])
+    expect(told).toEqual([{ key: 'run 9902 1', title: 'Tests failed on feat/9902', meta: 'A test failed: the arrow keys move over what was found', panel: 'ci', context: { run: '9902' } }])
     expect(changed).toHaveBeenCalled()
     await look()
     expect(told).toHaveLength(1)
@@ -306,7 +306,7 @@ describe('the bell', () => {
     await look('all of mine')
     at(NOW + 30 * MIN)
     await look('all of mine')
-    expect(told.map(({ title, meta }) => [title, meta])).toEqual([['Prices and Tests passed on feat/9910', 'Change 9910']])
+    expect(told).toMatchObject([{ title: 'Prices and Tests passed on feat/9910', meta: 'Change 9910', panel: 'ci', context: { branch: 'feat/9910' } }])
   })
 
   it('tells how a run ended that somebody follows, whoever began it, and then forgets it', async () => {
@@ -315,7 +315,7 @@ describe('the bell', () => {
     expect(told).toEqual([])
     at(NOW + 30 * MIN)
     await look('only those I follow')
-    expect(told).toEqual([{ key: 'run 9012 1', title: 'Tests passed on chore/deps', meta: '#298 · Bump the build tools' }])
+    expect(told).toEqual([{ key: 'run 9012 1', title: 'Tests passed on chore/deps', meta: '#298 · Bump the build tools', panel: 'ci', context: { run: '9012' } }])
     expect((await shop.bridge.store.get({ key: 'followed', scope: 'project' })).value).toEqual({})
   })
 
