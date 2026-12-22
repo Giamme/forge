@@ -116,7 +116,7 @@ function ProjectItem({ project, now, picked, onPick, onOpen }: { project: Projec
           )}
         </span>
       </button>
-      <RowKeys placed={placed} className="top-1.5 right-2" />
+      <RowKeys placed={placed} className="right-2 bottom-1" />
     </li>
   )
 }

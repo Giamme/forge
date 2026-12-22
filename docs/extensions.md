@@ -488,6 +488,9 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text} |
 | `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer |
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
+| `pieces.changed` | none | the page | What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them |
+| `pieces.pick` | none | the page | In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel |
+| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height |
 
 ### The bridge's events
 
@@ -504,6 +507,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |
 | `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open |
+| `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
 | `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
 | `command.run` | none | The user picked one of the frame’s commands in the palette: {id} |
 | `bus.message` | none | Another frame of the same extension sent something: {topic, data, from} |
@@ -525,7 +529,7 @@ Requests the app sends the background page over the same port. `forge.tools.hand
 | Request | What it asks |
 |---|---|
 | `tool.call` | An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in |
-| `piece.state` | A slot of the app’s own panels shows a mark of the extension: {piece, rows: [the context of each row]}, 50 rows at most. Answers {states: [{lamp, text, title, hidden} or null]}, one per row |
+| `piece.state` | The app’s own panels show a mark of the extension, or a key or menu entry that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project |
 
 ### Errors and limits
 

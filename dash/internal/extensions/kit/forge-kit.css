@@ -30,6 +30,9 @@ html[data-fd-fit] body {
   height: auto;
   min-height: 0;
 }
+:where(html[data-fd-fit]) body {
+  padding-top: var(--fd-space-1);
+}
 [hidden] {
   display: none !important;
 }

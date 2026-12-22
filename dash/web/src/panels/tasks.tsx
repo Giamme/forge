@@ -78,7 +78,7 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
         <PieceMarks placed={placed} plain className="ml-auto" />
       </span>
       {line && <span className="line-clamp-2 pl-[17px] text-[12px] leading-[1.35] text-muted-foreground">{line}</span>}
-      <RowKeys placed={placed} className="-top-1 right-0" />
+      <RowKeys placed={placed} className="top-4 right-0" />
     </span>
   )
 }

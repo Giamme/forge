@@ -93,6 +93,7 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 				Example    string            `json:"example"`
 			} `json:"components"`
 		} `json:"kit"`
+		Icons string `json:"icons"`
 	}
 	if err := json.Unmarshal(SchemaText(), &got); err != nil {
 		t.Fatal(err)
@@ -108,6 +109,9 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Bridge, Bridge) {
 		t.Fatal("the bridge is not the broker's method table")
+	}
+	if icons := strings.Fields(got.Icons); len(icons) < 300 || !slices.Contains(icons, "layers") || !slices.IsSorted(icons) {
+		t.Fatalf("icons: %q", got.Icons)
 	}
 	var defined []string
 	for _, name := range []string{"elements.js", "controls.js"} {
@@ -223,5 +227,37 @@ func TestWarningsReadThePagesCode(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("warnings:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// An icon the app has none for is a warning, with the names near it: the app draws a puzzle piece there.
+func TestWarningsNameTheIconsThatAreNotThere(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		ManifestName: `{"forge_dash_extension": 1, "id": "probe", "name": "Probe",
+			"app": {"icon": "ship", "open": "main"},
+			"panels": [
+				{"id": "main", "title": "Probe", "page": "index.html", "role": "main", "icon": "pull-request"},
+				{"id": "side", "title": "Side", "page": "index.html", "role": "detail", "icon": "git-octopus"},
+				{"id": "own", "title": "Own", "page": "index.html", "role": "detail", "icon": "mark.svg"}
+			],
+			"pieces": [{"id": "key", "slot": "app.header", "kind": "key", "title": "Open", "icon": "zzz", "open": "side"}]}`,
+		"index.html": `<p>Probe</p>`,
+		"mark.svg":   `<svg xmlns="http://www.w3.org/2000/svg"/>`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, problems := Check(os.DirFS(dir), dir)
+	if m == nil || len(problems) != 0 {
+		t.Fatalf("problems %v", problems)
+	}
+	got := map[string]string{}
+	for _, w := range Warnings(os.DirFS(dir), m) {
+		got[w.Field] = w.Problem + " | " + w.Fix
+	}
+	if len(got) != 2 || !strings.Contains(got["/panels/1/icon"], `"git-octopus" | there is git-branch, `) || !strings.HasPrefix(got["/pieces/0/icon"], `there is no icon named "zzz" | forge dash ext schema`) {
+		t.Fatalf("warnings %v", got)
 	}
 }

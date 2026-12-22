@@ -212,7 +212,7 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
         </div>
         <div className="truncate mono-meta text-muted-foreground">{f.location ?? ''}</div>
       </div>
-      <RowKeys placed={placed} className="top-0 right-0" />
+      <RowKeys placed={placed} className="top-5 right-0" />
     </div>
   )
 }

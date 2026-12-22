@@ -67,7 +67,6 @@ function Section({ piece, context, open, onOpen }: { piece: Piece; context: Slot
             <PanelMarks panel={face} />
           </button>
         </h3>
-        {open && <HeaderKeys panel={face} quiet />}
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -85,6 +84,7 @@ function Section({ piece, context, open, onOpen }: { piece: Piece; context: Slot
             <OwnEntries piece={piece} />
           </DropdownMenuContent>
         </DropdownMenu>
+        {open && <HeaderKeys panel={face} quiet />}
       </div>
       {open && (
         <div id={id} style={{ height }} className={cn('overflow-hidden', !came && 'animate-pulse')}>

@@ -320,10 +320,10 @@ export const forge = { hello: ready, call, on, ...bridge(call), picture, worker,
 // call.by is who asks, call.signal ends when it no longer waits.
 forge.tools = { handle: (name, handler) => handle('tool', name, handler) }
 
-// forge.pieces.handle(id, async (rows, call) => states), on the background page, says what a mark in the
-// app's panels shows: one {lamp, text, title} or null per row; for a key with a state, {hidden, disabled,
-// title}. The rows are of one project, which call.act, call.files and the rest work in. After a change,
-// forge.pieces.changed({piece}) has the app ask again.
+// forge.pieces.handle(id, async (rows, call) => states), on the background page, says what a piece with a
+// state shows in the app's panels: one {lamp, text, title} per row, with disabled for a key that cannot be
+// pressed now, or null to show nothing there. The rows are of one project, which call.act, call.files and
+// the rest work in. After a change, forge.pieces.changed({piece}) has the app ask again.
 forge.pieces.handle = (id, handler) => handle('piece', id, handler)
 
 // menu opens the app's own menu at an event, an element or a point, and runs the picked entry's run:

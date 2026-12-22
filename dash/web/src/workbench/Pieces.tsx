@@ -181,7 +181,8 @@ function KeysOf({ placed, words = false, quiet = false, onHeld }: { placed: Plac
   )
 }
 
-// PieceKey is one key of an extension's: its icon, with its words where there is room.
+// PieceKey is one key of an extension's: its icon, with its words where there is room. What its state says
+// at more length (why it is off, say) is its tip.
 export function PieceKey({ shown, words, onPress, onMenu, ...props }: { shown: Shown; words?: boolean; onPress: () => void; onMenu?: (event: MouseEvent) => void } & Pick<React.ComponentProps<typeof Button>, 'tabIndex' | 'aria-expanded' | 'aria-haspopup' | 'disabled'>) {
   const { piece, state } = shown
   const title = titleOf(shown)
@@ -193,14 +194,14 @@ export function PieceKey({ shown, words, onPress, onMenu, ...props }: { shown: S
         variant={words ? 'outline' : 'ghost'}
         size={words ? 'sm' : 'icon-sm'}
         data-piece={piece.id}
-        aria-label={title}
+        aria-label={words ? undefined : title}
         disabled={props.disabled || state.disabled}
         onClick={onPress}
         onContextMenu={onMenu}
         className={cn('relative', words && 'max-w-52')}
       >
         <Icon name={piece.icon ?? 'puzzle'} size={words ? 14 : 15} />
-        {words && <span className="truncate">{state.text ?? title}</span>}
+        {words && <span className="truncate">{state.text ?? piece.title}</span>}
         {lamp && <Lamp state={lamp} decorative className={cn('size-[7px]', !words && 'absolute top-0.5 right-0.5')} />}
       </Button>
     </Tip>
@@ -208,8 +209,9 @@ export function PieceKey({ shown, words, onPress, onMenu, ...props }: { shown: S
 }
 
 // RowKeys are the keys of a list's row, over its right end while the pointer is on the row (the closest
-// element with data-row, which is the one they are placed in). They are for the pointer alone: the row's menu
-// has the same for the keyboard, and an option of a list holds no control.
+// element with data-row, which is the one they are placed in). className places them, off the row's marks,
+// which take a press too. They are for the pointer alone: the row's menu has the same for the keyboard, and
+// an option of a list holds no control.
 export function RowKeys({ placed, className }: { placed: Placed; className?: string }) {
   const place = useRef<HTMLSpanElement>(null)
   const [over, setOver] = useState(false)

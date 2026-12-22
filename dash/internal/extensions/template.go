@@ -113,13 +113,15 @@ func New(dir, name string) (string, []string, error) {
 
 // SchemaText is what `forge dash ext schema` prints: everything an author (or a model) needs to write
 // an extension, as one JSON text. manifest is forge-extension.json's schema (Contract 1), bridge the
-// method table the app's page and broker share (Contract 2), kit the kit's elements (Contract 4).
+// method table the app's page and broker share (Contract 2), kit the kit's elements (Contract 4), icons the
+// names of its icons.
 func SchemaText() []byte {
 	text, _ := json.MarshalIndent(struct {
 		Version  int             `json:"forge_dash_extension"`
 		Manifest json.RawMessage `json:"manifest"`
 		Bridge   json.RawMessage `json:"bridge"`
 		Kit      json.RawMessage `json:"kit"`
-	}{Version, SchemaJSON, apiJSON, componentsJSON}, "", "  ")
+		Icons    string          `json:"icons"`
+	}{Version, SchemaJSON, apiJSON, componentsJSON, strings.Join(IconNames, " ")}, "", "  ")
 	return append(text, '\n')
 }

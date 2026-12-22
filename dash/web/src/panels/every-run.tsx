@@ -195,7 +195,7 @@ const RunBlock = memo(function RunBlock({
         </span>
         <PieceMarks placed={placed} plain className="flex-wrap pl-4" />
       </div>
-      <RowKeys placed={placed} className="top-1 right-1" />
+      <RowKeys placed={placed} className="-top-3.5 right-1" />
     </div>
   )
 })

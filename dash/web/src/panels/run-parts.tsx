@@ -66,7 +66,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
           {state !== 'running' && <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}
         </span>
       </div>
-      <RowKeys placed={placed} className="top-1.5 right-2" />
+      <RowKeys placed={placed} className="top-0.5 right-2" />
     </li>
   )
 })
