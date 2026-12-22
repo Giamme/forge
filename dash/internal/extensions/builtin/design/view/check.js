@@ -108,10 +108,12 @@ const CHECKS = {
     return nodes.flatMap((node) => {
       if (!/^(a|button|input|select|textarea|summary)$/.test(node.tag) && !/^(button|link|checkbox|switch|tab|menuitem)$/.test(value(node, 'role') ?? '')) return []
       if (value(node, 'type') === 'hidden' || !isShown(view, node.key)) return []
-      // A link among words is as high as they are, and a label is pressed with its field.
+      // A link among words is as high as they are.
       if (/^inline$/.test(view.style(node.key).display) && node.parent && (says(page, node.parent) || view.style(node.parent.key)?.display === 'inline')) return []
+      // A field is pressed on its label too, around it or beside it: the larger of the two counts.
       const label = labelOf(page, node)
-      const box = view.box((label && isShown(view, label.key) ? label : node).key)
+      const boxes = [node, label].filter((one) => one && isShown(view, one.key)).map((one) => view.box(one.key))
+      const box = boxes.reduce((a, b) => (Math.min(b.width, b.height) > Math.min(a.width, a.height) ? b : a))
       const small = Math.min(box.width, box.height)
       return small < TARGET - 0.5 ? [{ key: node.key, title: 'Small to press', text: `It is ${round(box.width)} × ${round(box.height)} px; ${TARGET} px each way is the least.`, same: `press ${node.tag} ${Math.round(box.width)} ${Math.round(box.height)}` }] : []
     })

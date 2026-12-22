@@ -65,6 +65,11 @@ describe('things', () => {
     const found = await check('<button id="small">x</button><p>Read <a id="link" href="cart.html">more</a> of it</p><label id="label"><input id="field" type="checkbox" /> Yes</label>', { boxes, styles: { link: { display: 'inline' } } })
     expect(found).toMatchObject([{ title: 'Small to press', text: 'It is 20 × 18 px; 24 px each way is the least.' }])
   })
+  it('are as large as a field or the label beside it, whichever is the larger', async () => {
+    const boxes = { mail: [0, 20, 300, 36], 'of-mail': [0, 0, 60, 14], tea: [0, 80, 13, 13], 'of-tea': [20, 76, 120, 28], milk: [0, 120, 13, 13], 'of-milk': [20, 120, 60, 14] }
+    const found = await check('<label id="of-mail" for="mail">Mail</label><input id="mail" /><input id="tea" type="checkbox" /><label id="of-tea" for="tea">Tea</label><input id="milk" type="checkbox" /><label id="of-milk" for="milk">Milk</label>', { boxes })
+    expect(found).toMatchObject([{ title: 'Small to press', name: 'Milk', text: 'It is 60 × 14 px; 24 px each way is the least.' }])
+  })
   it('want words: a picture its alt, a field its label', async () => {
     expect(titles(await check('<img src="data:," width="40" height="40" /><input placeholder="Mail" /><img src="data:," alt="" /><input aria-label="Name" /><input type="hidden" />', { boxes: { input: [0, 0, 200, 40] } }))).toEqual(['A picture without words', 'A field without a label'])
   })
