@@ -611,6 +611,38 @@ try {
     }
   }
 
+  // --- A floating panel: sized by its corner, where the user left it once its page is back. ---
+  step('a floating panel: its corner dragged, then another page and back')
+  await go(`#/runs/${picked.key}/tasks`)
+  await page.waitForTimeout(600)
+  const box = () => page.evaluate(() => {
+    const r = document.querySelector('.dv-resize-container')?.getBoundingClientRect()
+    return r ? [r.x, r.y, r.width, r.height].map(Math.round) : null
+  })
+  await page.locator('.dv-tab', { hasText: 'Inspector' }).first().click()
+  await page.keyboard.press('Alt+Shift+KeyF')
+  await page.waitForSelector('.dv-resize-container', { timeout: 5000 }).catch(() => {})
+  const floats = await box()
+  if (!floats) fail('Alt Shift F did not float the Inspector')
+  else {
+    const corner = await page.locator('.dv-resize-container > .dv-resize-handle-bottomright').boundingBox()
+    const [cx, cy] = [corner.x + corner.width / 2, corner.y + corner.height / 2]
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx - 1, cy - 1) // the first move sets where the edge is held
+    await page.mouse.move(cx - 60, cy - 40, { steps: 5 })
+    await page.mouse.up()
+    const sized = await box()
+    if (Math.abs(floats[2] - 60 - sized[2]) > 2 || Math.abs(floats[3] - 40 - sized[3]) > 2) fail(`its corner dragged by -60, -40, the floating panel went from ${floats} to ${sized}`)
+    await go('#/home')
+    await go(`#/runs/${picked.key}/tasks`)
+    await page.waitForSelector('.dv-resize-container', { timeout: 5000 }).catch(() => {})
+    const back = await box()
+    if (!back || back.some((n, i) => Math.abs(n - sized[i]) > 1)) fail(`with its page shown again, the floating panel went from ${sized} to ${back}`)
+    await page.getByRole('button', { name: 'Reset', exact: true }).click()
+    await page.waitForFunction(() => !document.querySelector('.dv-resize-container'), null, { timeout: 5000 }).catch(() => fail('Reset left the floating panel'))
+  }
+
   // --- Every panel of every page, in both themes; then the panels no page holds. ---
   await put('selection', { run: picked.key, task: task ?? null })
   const projects = await page.evaluate(async () => (await (await fetch('/api/projects')).json()).projects ?? [])

@@ -170,6 +170,19 @@
 .dv-render-overlay > * {
   zoom: var(--fd-zoom, 0.9);
 }
+/* The floating panels' boxes too: dockview measures one to keep it, and to move and size it with the
+   pointer, so a box zoomed again would be smaller, and elsewhere, each time its page is shown. */
+.dv-floating-overlay-host {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+.dv-floating-overlay-host > .dv-resize-container > .dv-grid-view {
+  zoom: var(--fd-zoom, 0.9);
+}
+/* Its edges can be dragged: dockview gives their handles a z-index that names itself, which is none, and
+   the panel lay over them. */
+.dv-resize-container > [class^='dv-resize-handle-'] {
+  z-index: 1;
+}
 
 /* A narrow window's detail pane (Z28, detail-over.ts): the workbench is laid out wider by the pane's
    width and the pane slides back over the main area's right edge, raised, with no splitter to drag. */
