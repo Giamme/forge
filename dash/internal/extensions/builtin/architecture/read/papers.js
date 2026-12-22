@@ -5,13 +5,15 @@
 const LONG = 300 // letters of what is said of one thing
 const MOST = 400 // things one paper says something of
 
+// A program or a style in a paper says nothing of the project.
+const CODE = /<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi
 // plain takes the marks out of a piece of Markdown; what stands in code marks stays as it is.
 const plain = (text) =>
   text
     .replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, '')
     .replace(/\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, '$1')
     .split(/(`[^`]*`)/)
-    .map((piece, i) => (i % 2 ? piece.slice(1, -1) : piece.replace(/\*\*|__|`/g, '').replace(/<\/?\w[^>]*>/g, ' ')))
+    .map((piece, i) => (i % 2 ? piece.slice(1, -1) : piece.replace(/\*\*|__|`/g, '').replace(CODE, ' ').replace(/<\/?\w[^>]*>/g, ' ')))
     .join('')
     .replace(/\s+/g, ' ')
     .trim()
@@ -26,6 +28,7 @@ export function readme(text) {
   const clean = text
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
+    .replace(CODE, ' ')
     .replace(/<\/?\w[^>]*>/g, ' ')
   for (const block of clean.split(/\n\s*\n/)) {
     const said = block

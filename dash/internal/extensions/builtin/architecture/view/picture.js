@@ -47,7 +47,7 @@ export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], 
       wrong: changes ? wrongOf(changesOf(atlas)) : null,
       picked: only ? [] : (lit.parts ?? []).flatMap((id) => shown.standing(id)),
       lens: changes ? null : lensOf(atlas, lens, { colours, history }),
-      ...(health ? marksOf(shown, findingsOf(atlas, history)) : scene.layers && !changes && { bad: againstOf(atlas, shown) }),
+      ...(health ? marksOf(shown, findingsOf(atlas, history)) : scene.layers && !changes && { bad: againstOf(atlas) }),
       flow: flow && { flow, step },
     },
   })

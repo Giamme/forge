@@ -25,12 +25,23 @@ export async function save(studio, what) {
   return forge.ui.save({ name: `${name}.png`, data: await blob.arrayBuffer() })
 }
 
-// shoot paints what the map shows now on a canvas, on the theme's ground.
-export function shoot(studio, canvas, scale = 2, size = studio.map.size) {
+// framed is what the map shows now without the bare ground around it: where the view stands, and its size.
+function framed({ map }, margin = 24) {
+  const { size, stage } = map
+  const all = map.box('')
+  const [left, top] = [Math.max(0, all.x - margin), Math.max(0, all.y - margin)]
+  const [width, height] = [Math.min(size.width, all.x + all.width + margin) - left, Math.min(size.height, all.y + all.height + margin) - top]
+  if (width < margin * 3 || height < margin * 3) return { at: stage.at, size }
+  return { at: { ...stage.at, x: stage.at.x - left, y: stage.at.y - top }, size: { width: Math.ceil(width), height: Math.ceil(height) } }
+}
+
+// shoot paints that on a canvas, on the theme's ground.
+export function shoot(studio, canvas, scale = 2) {
   const { map, scene } = studio
+  const { at, size } = framed(studio)
   const painter = new Painter(canvas)
   const { ctx } = painter
-  painter.draw({ scene, at: map.stage.at, size, scale, colours: map.colours, look: { ...studio.look(), hover: null } })
+  painter.draw({ scene, at, size, scale, colours: map.colours, look: { ...studio.look(), hover: null } })
   ctx.globalCompositeOperation = 'destination-over'
   ctx.fillStyle = map.colours.desk
   ctx.fillRect(0, 0, size.width, size.height)
@@ -39,10 +50,11 @@ export function shoot(studio, canvas, scale = 2, size = studio.map.size) {
 
 // svgOf draws the same with a pen that writes shapes in place of pixels.
 export function svgOf(studio) {
-  const { map, scene } = studio
-  const { size, colours } = map
+  const { scene } = studio
+  const { colours } = studio.map
+  const { at, size } = framed(studio)
   const pen = new SvgPen(size, colours)
-  new Painter({ width: 0, height: 0 }, pen).draw({ scene, at: map.stage.at, size, scale: 1, colours, look: { ...studio.look(), hover: null } })
+  new Painter({ width: 0, height: 0 }, pen).draw({ scene, at, size, scale: 1, colours, look: { ...studio.look(), hover: null } })
   return pen.text()
 }
 
@@ -88,7 +100,7 @@ export function architectureOf(studio) {
     if (part.outside || part.kind === 'file') return
     const about = aboutOf(atlas, id).text
     const uses = atlas.neighbours(id, 'from').filter((one) => !one.soft).slice(0, 6).map((one) => titleOf(atlas, one.part))
-    out.push(`${'  '.repeat(depth)}- **${titleOf(atlas, id)}** (\`${part.path}\`)${about ? `: ${about}` : ''}${uses.length ? ` Uses ${uses.join(', ')}.` : ''}`)
+    out.push(`${'  '.repeat(depth)}- **${titleOf(atlas, id)}** (\`${atlas.homeOf(id)}\`)${about && `: ${about}`}${uses.length ? `${/[.!?…]$/.test(about) ? '' : '.'} Uses ${uses.join(', ')}.` : ''}`)
     if (depth < 1) part.parts.forEach((child) => row(child, depth + 1))
   }
   root.parts.forEach((id) => row(id, 0))

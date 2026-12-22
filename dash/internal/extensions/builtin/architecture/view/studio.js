@@ -177,7 +177,7 @@ export class Studio {
       this.use()
       this.later()
     }
-    if (said) await this.forge.ui.toast({ title: same ? 'The map is up to date' : 'The map follows the project again', lamp: 'green' })
+    if (said) this.note(same ? 'The map is up to date' : 'The map shows the files as they are now')
     return !same
   }
 
@@ -389,8 +389,7 @@ export class Studio {
     return atlas.once(`marks ${!!this.history}`, () => marksOf(atlas, this.findings))
   }
   get against() {
-    const { atlas } = this.scene
-    return atlas.once('against', () => againstOf(this.atlas, atlas))
+    return this.atlas.once('against', () => againstOf(this.atlas))
   }
 
   // ---- what is written of the project

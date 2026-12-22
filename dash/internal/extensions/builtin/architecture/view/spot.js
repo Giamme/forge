@@ -42,35 +42,29 @@ export function spotFor(atlas, shown, { road, parts = [], one, step, flow }) {
 
 const LEVEL = { low: 1, mid: 2, high: 3 }
 
+// faultOf is a set of links as the painter asks for it: every road and street that one of them goes on is marked.
+const faultOf = (links) => ({ links: new Set(links), kept: new Map() })
+
 // marksOf says on which parts something is found, and how grave: on the part itself, and what is grave also on all
-// that hold it; and which roads.
+// that hold it; and which links are at fault.
 export function marksOf(shown, findings) {
   const marks = new Map()
-  const bad = new Set()
+  const bad = []
   const put = (id, level) => LEVEL[level] > (LEVEL[marks.get(id)] ?? 0) && marks.set(id, level)
-  const against = (link) => bad.add(roadOf(shown, link))
   for (const one of findings) {
     for (const id of one.parts.flatMap((part) => shown.standing(part))) {
       put(id, one.level)
       if (one.level === 'high') for (const over of shown.chain(id).slice(1)) put(over, one.level)
     }
-    for (const road of one.cut ?? []) road.links.forEach(against)
-    if (one.kind === 'rule') one.links.forEach(against)
+    bad.push(...(one.cut ?? []).flatMap((road) => road.links), ...(one.kind === 'rule' ? one.links : []))
   }
-  return { marks, bad }
+  return { marks, bad: faultOf(bad) }
 }
-// againstOf are the roads that lead from a layer up to one over it.
-export const againstOf = (atlas, shown) => new Set(brokenRules(atlas).filter((one) => one.layers).flatMap((one) => one.links.map(({ link }) => roadOf(shown, link))))
+// againstOf are the links that lead from a layer up to one over it.
+export const againstOf = (atlas) => faultOf(brokenRules(atlas).filter((one) => one.layers).flatMap((one) => one.links.map(({ link }) => link)))
 
-// wrongOf are the links a comparison finds fault with, for the painter to mark: those that close a circle, or go against
-// a rule or the layers.
-export const wrongOf = (changes) => ({ links: new Set(changes.filter((one) => one.tone === 'bad').flatMap((one) => one.links)), kept: new Map() })
-
-// roadOf names the road on which a link goes where its two ends part.
-function roadOf(shown, link) {
-  const { from, to } = shown.meet(link)
-  return `${from}\n${to}`
-}
+// wrongOf are the links a comparison finds fault with: those that close a circle, or go against a rule or the layers.
+export const wrongOf = (changes) => faultOf(changes.filter((one) => one.tone === 'bad').flatMap((one) => one.links))
 
 // ---- lenses: what a part's colour says
 

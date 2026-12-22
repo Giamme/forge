@@ -91,7 +91,7 @@ Object.assign(studio, {
   save: (what) => save(studio, what),
   copy: (text) => studio.attempt(async () => {
     await forge.ui.copy({ text })
-    await forge.ui.toast({ title: 'Copied', lamp: 'green' })
+    studio.note('Copied', 'copy')
   }),
   help: openHelp,
   seek() {
@@ -121,7 +121,9 @@ Object.assign(studio, {
     }
     return studio.set({ layers: !studio.view.layers })
   },
-  tell: (step, word) => step && forge.ui.toast({ title: `${word}: ${step.title}` }),
+  // note says something over the map for a moment.
+  note: (title, icon = 'check') => theirs.say(title, icon),
+  tell: (step, word) => step && studio.note(`${word}: ${step.title}`, word === 'Undone' ? 'undo' : 'redo'),
   nameIt() {
     sides[1].set?.(true)
     studio.now()
@@ -219,7 +221,8 @@ function share() {
 // room tells the map what lies over its edges: the way and the tools, the code, and the panes where there is little room.
 function room({ smooth = false } = {}) {
   const over = (key) => (key.over && key.open ? key.pane.offsetWidth : 0)
-  map.free = { top: $('strip').offsetHeight ? 88 : 42, bottom: 58 + $('code').offsetHeight, left: over(sides[0]), right: over(sides[1]) }
+  // What is said there for a moment moves nothing.
+  map.free = { top: studio.work || studio.record || studio.compare ? 88 : 42, bottom: 58 + $('code').offsetHeight, left: over(sides[0]), right: over(sides[1]) }
   map.fits({ smooth })
 }
 const watch = new ResizeObserver(() => room())
@@ -264,9 +267,9 @@ function head() {
   const { changes, findings } = { changes: compare?.changes?.filter((one) => one.weight >= 40).length ?? 0, findings: compare ? 0 : studio.findings.filter((one) => one.level === 'high').length }
   const count = { changes, health: findings }
   return html`<div class="fd-pane-head">
-      <button type="button" class="switch" aria-haspopup="menu" aria-label=${`The map shows ${compare ? `what changed from ${from} to ${to}` : `${label}${branch && ` on ${branch}`}`}: choose another version`} title=${compare ? `${from} → ${to}` : nothing} @click=${(event) => versions(event.currentTarget)}>${compare
-        ? html`<fd-icon name="git-compare" size="14"></fd-icon><b>${from}</b><fd-icon name="arrow-right" size="12"></fd-icon><b data-long>${to}</b>`
-        : html`<fd-icon name=${now ? 'map' : 'git-branch'} size="14"></fd-icon><b ?data-long=${!now}>${label}</b>${branch ? html`<small>${branch}</small>` : nothing}`}<fd-icon name="chevrons-up-down" size="13"></fd-icon></button>
+      <button type="button" class="switch" aria-haspopup="menu" title=${compare ? `${from} → ${to}` : nothing} @click=${(event) => versions(event.currentTarget)}>${compare
+        ? html`<fd-icon name="git-compare" size="14"></fd-icon><b>${from}</b><fd-icon name="arrow-right" size="12"></fd-icon><span class="unseen"> to </span><b data-long>${to}</b>`
+        : html`<fd-icon name=${now ? 'map' : 'git-branch'} size="14"></fd-icon><b ?data-long=${!now}>${label}</b>${branch ? html`<small>${branch}</small>` : nothing}`}<span class="unseen">, choose another version</span><fd-icon name="chevrons-up-down" size="13"></fd-icon></button>
       ${readOnly ? html`<fd-badge>look only</fd-badge>` : nothing}
     </div>
     <div class="tabs"><fd-segmented label="What to see of the project" .options=${Object.entries(TABS).map(([value, title]) => ({ value, title: count[value] ? `${title} ${count[value]}` : title }))} .value=${studio.view.tab} @change=${({ detail }) => studio.tab(detail.value)}></fd-segmented></div>`
@@ -422,7 +425,7 @@ const run = (id) => {
   const found = command(id)
   return found?.when(studio) && studio.attempt(() => found.run(studio))
 }
-forge.on('panel.action', ({ id }) => run(id))
+forge.on('panel.action', ({ id, item }) => run(item ?? id)) // item: what was chosen in a key's menu
 forge.on('command.run', ({ id }) => run(id))
 
 // ---- keys

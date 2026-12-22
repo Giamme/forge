@@ -4,6 +4,7 @@
 import { html, nothing } from '../~kit/html.js'
 
 const STAYS = 12_000
+const SHORT = 4000
 const HANDS = 4000 // ms after a person last touched the map in which it is theirs
 
 export class Theirs {
@@ -35,6 +36,13 @@ export class Theirs {
     this.timer = setTimeout(() => this.done(), STAYS)
   }
 
+  // say tells in the same place what the person's own undo and redo did.
+  say(title, icon) {
+    this.told = { title, icon, where: null }
+    this.studio.draw()
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.done(), SHORT)
+  }
   done() {
     clearTimeout(this.timer)
     this.told = null
@@ -45,7 +53,7 @@ export class Theirs {
     const { told, studio } = this
     if (!told) return nothing
     return html`<div class="strip" role="status">
-      <fd-icon name="sparkles" size="14"></fd-icon><span><b>${told.by}</b> ${told.title}</span>
+      <fd-icon name=${told.icon ?? 'sparkles'} size="14"></fd-icon><span>${told.by ? html`<b>${told.by}</b> ` : nothing}${told.title}</span>
       ${told.where ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(() => this.go(told.where))}>Show it</button>` : nothing}
       <button type="button" class="fd-tool" aria-label="Close" @click=${() => this.done()}><fd-icon name="x" size="14"></fd-icon></button>
     </div>`

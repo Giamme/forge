@@ -4,7 +4,7 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
 import { aboutOf, packOf, plainTitle, titleOf } from '../map/names.js'
-import { layerOf, ruleWords } from '../map/rules.js'
+import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { iconOf, languagesOf } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
@@ -384,15 +384,16 @@ export class Inspector {
     const { studio } = this
     const { book, atlas, readOnly } = studio
     if (!book.rules.length) return nothing
-    const broken = new Set(studio.findings.filter((one) => one.kind === 'rule').map((one) => one.id))
-    return this.section(
-      'Rules',
-      html`<ul class="proof rules">${book.rules.map(
-        (rule) => html`<li><span class="line plain"><fd-icon name=${broken.has(`rule rule ${rule.id}`) ? 'shield-alert' : 'shield-check'} size="14" ?data-bad=${broken.has(`rule rule ${rule.id}`)}></fd-icon><span>${sentence(studio, ruleWords(atlas, rule), { keys: true })}</span></span>${rule.why ? html`<small>${rule.why}</small>` : nothing}
-          ${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="Delete the rule" data-tip="Delete the rule" @click=${() => this.write('Delete a rule', ['rules', rule.id], undefined)}><fd-icon name="x" size="13"></fd-icon></button>`}</li>`,
-      )}</ul>`,
-      { count: book.rules.length },
-    )
+    const broken = new Map(brokenRules(atlas).map((one) => [one.id, one.links.reduce((sum, { uses }) => sum + uses.length, 0)]))
+    const row = (rule) => {
+      const id = `rule ${rule.id}`
+      const times = broken.get(id) ?? 0
+      const found = studio.findings.some((one) => one.id === id)
+      const but = `but ${plural(times, 'line')} ${times === 1 ? 'does' : 'do'}`
+      return html`<li><span class="line plain"><fd-icon name=${times ? 'shield-alert' : 'shield-check'} size="14" ?data-bad=${found}></fd-icon><span>${sentence(studio, ruleWords(atlas, rule), { keys: true })}${times ? html`, ${found && !studio.compare ? html`<button type="button" class="times" @click=${() => { studio.tab('health'); studio.pickFinding(id) }}>${but}</button>` : but}` : nothing}</span></span>${rule.why ? html`<small>${rule.why}</small>` : nothing}
+        ${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="Delete the rule" data-tip="Delete the rule" @click=${() => this.write('Delete a rule', ['rules', rule.id], undefined)}><fd-icon name="x" size="13"></fd-icon></button>`}</li>`
+    }
+    return this.section('Rules', html`<ul class="proof rules">${book.rules.map(row)}</ul>`, { count: book.rules.length })
   }
 }
 

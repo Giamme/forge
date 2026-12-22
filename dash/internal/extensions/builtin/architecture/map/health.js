@@ -3,7 +3,7 @@
 import { dirOf } from '../read/resolve.js'
 import { cyclesOf } from './cycles.js'
 import { many } from './names.js'
-import { brokenRules, layerWords, ruleWords } from './rules.js'
+import { breakWords, brokenRules, layerWords, ruleWords } from './rules.js'
 import { hiddenLinks } from './together.js'
 
 const LEVELS = { high: 0, mid: 1, low: 2 }
@@ -38,7 +38,7 @@ function allOf(atlas, history) {
     for (const one of brokenRules(atlas)) {
       const links = one.links.map(({ link }) => link).filter(Boolean)
       const at = one.links.flatMap(({ uses }) => uses.map((use) => ({ path: use.from, line: use.line, side: 'after', kind: use.kind })))
-      const parts = [...new Set(links.flatMap((link) => [atlas.meet(link).from, atlas.meet(link).to]))]
+      const { parts } = breakWords(atlas, one, one.links)
       add('rule', one.id, 'high', {
         say: one.rule ? [...ruleWords(atlas, one.rule), `, but ${many(at.length, 'line')} ${at.length === 1 ? 'does' : 'do'}`] : [`Against the layers: ${layerWords(...one.layers)}, ${many(at.length, 'time')}`],
         why: one.rule?.why || (one.layers ? 'A layer that uses one over it can no longer be changed, tested or taken elsewhere without it.' : 'The project decided against it.'),

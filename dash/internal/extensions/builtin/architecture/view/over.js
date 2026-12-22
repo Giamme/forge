@@ -37,13 +37,12 @@ export function strip(studio, { flows, theirs }) {
       <button type="button" class="fd-key" data-size="small" ?disabled=${!record.steps.length} @click=${() => studio.attempt(() => flows.done())}>Done</button></div>`
   }
   const said = theirs.line()
-  if (said !== nothing) return said
-  if (!compare) return nothing
+  if (!compare) return said
   return html`<div class="strip compare" role="group" aria-label="The comparison">
     <fd-segmented label="Which version to show" .options=${[{ value: 'before', title: 'Before' }, { value: 'both', title: 'Both' }, { value: 'after', title: 'After' }]} .value=${live(compare.show)} @change=${({ detail }) => { compare.show = detail.value; studio.draw() }}></fd-segmented>
     <button type="button" class="fd-tool" aria-pressed=${compare.only} aria-label=${command('only').title} data-tip=${command('only').title} data-keys="O" @click=${() => command('only').run(studio)}><fd-icon name="funnel" size="14"></fd-icon></button>
     ${studio.canLeave ? html`<button type="button" class="fd-tool" aria-label=${studio.home ? 'Back to what the run does' : 'Leave the comparison'} data-tip=${studio.home ? 'Back to what the run does' : 'Leave the comparison'} @click=${() => studio.leaveCompare()}><fd-icon name="x" size="14"></fd-icon></button>` : nothing}
-  </div>`
+  </div>${said}`
 }
 
 // legend says what the colours on the map mean now.

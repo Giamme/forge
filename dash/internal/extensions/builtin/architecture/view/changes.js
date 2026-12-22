@@ -279,10 +279,7 @@ export class Changes {
   }
   copy() {
     const { studio } = this
-    return studio.attempt(async () => {
-      await studio.forge.ui.copy({ text: markdownOf({ compare: studio.compare, atlas: studio.atlas, book: studio.book }) })
-      await studio.forge.ui.toast({ title: 'Copied', lamp: 'green' })
-    })
+    return studio.copy(markdownOf({ compare: studio.compare, atlas: studio.atlas, book: studio.book }))
   }
 }
 

@@ -53,6 +53,7 @@
 textarea.plain {
   display: block;
   width: calc(100% + 12px);
+  padding: 3px 5px;
   field-sizing: content;
   min-height: 25px;
   max-height: 220px;
@@ -204,6 +205,9 @@ kbd {
   font-weight: 600;
 }
 #strip {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
   position: absolute;
   top: 44px;
   left: calc(50% + (var(--over-left, 0px) - var(--over-right, 0px)) / 2);
@@ -1056,9 +1060,10 @@ button.where:hover {
 .from {
   justify-self: start;
   max-width: 100%;
-  overflow: hidden;
-  margin-top: -6px;
+  min-height: 24px;
+  margin: -10px 0 -4px;
   padding: 0;
+  overflow: hidden;
   border: 0;
   background: none;
   color: var(--fd-muted);
@@ -1275,6 +1280,18 @@ button.where:hover {
 }
 .rules > li > .fd-tool {
   margin: -3px -6px 0 0;
+}
+.rules .times {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fd-del-ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 .proof.rules > li > small {
   order: 3;

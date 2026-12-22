@@ -13,6 +13,8 @@ import { goalOf } from '../../../internal/extensions/builtin/architecture/view/g
 import { iconOfChange } from '../../../internal/extensions/builtin/architecture/view/icons.js'
 import { inkOf } from '../../../internal/extensions/builtin/architecture/view/ink.js'
 import { place } from '../../../internal/extensions/builtin/architecture/view/layout.js'
+import { Painter } from '../../../internal/extensions/builtin/architecture/view/paint.js'
+import { SvgPen } from '../../../internal/extensions/builtin/architecture/view/pen.js'
 import { around } from '../../../internal/extensions/builtin/architecture/view/picture.js'
 import { architectureOf, mermaidOf, svgOf } from '../../../internal/extensions/builtin/architecture/view/save.js'
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
@@ -124,9 +126,12 @@ describe('what is lit', () => {
   })
   it('marks what is found, and what a change does wrong', () => {
     const bad = atlasOf({ ...FILES, 'store/read.js': "import '../web/parts/card.js'" })
-    const { marks, bad: roads } = marksOf(bad, findingsOf(bad))
+    const { marks, bad: fault } = marksOf(bad, findingsOf(bad).filter(({ kind }) => kind === 'rule'))
     expect(marks.get('store')).toBe('high')
-    expect([...roads]).toContain('store\nweb')
+    // Each road the line goes on, and each street that leads to it, but no other.
+    const painter = new Painter({ width: 0, height: 0 }, new SvgPen({ width: 10, height: 10 }, COLOURS))
+    const red = (id) => { const { roads, streets } = bad.inside(id); return [...roads, ...streets].filter((road) => painter.isAtFault(road, fault)).map(({ part, from, to }) => (part ? `${id}: ${part}` : `${from} > ${to}`)) }
+    expect(['', 'store', 'web', 'web/parts'].flatMap(red)).toEqual(['store > web', 'store: store/read.js', 'web: web/parts', 'web/parts: web/parts/card.js'])
     const both = new Atlas({ before: readProject(FILES), after: bad.after, name: 'shop', book: tidy(BOOK) })
     expect([...wrongOf(changesOf(both)).links].map(({ from, to }) => [from, to])).toEqual([['store/read.js', 'web/parts/card.js']])
   })
@@ -150,7 +155,9 @@ describe('taken along', () => {
   const atlas = atlasOf()
   const scene = new Scene(atlas)
   const size = { width: 900, height: 600 }
-  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at: scene.view([''], { x: 0, y: 0, ...size }) } }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), bad: new Set(), calm: true }) }
+  const at = scene.view([''], { x: 0, y: 0, ...size })
+  const box = (id) => Object.fromEntries(Object.entries(scene.at(id)).map(([key, value]) => [key, value * at.zoom + (at[key] ?? 0)]))
+  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at }, box }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), calm: true }) }
   it('as Mermaid: parts in their layers, systems as stores', () => {
     const said = mermaidOf(studio)
     expect(said).toContain('```mermaid\nflowchart TD\n  subgraph l1["Pages"]\n')
@@ -161,7 +168,7 @@ describe('taken along', () => {
   })
   it('as a document', () => {
     const said = architectureOf(studio)
-    for (const words of ['# Architecture of shop', 'Read at commit `abcdef1234`, with what was not committed yet.', '- **Site** (`web`) Uses core.', '1. **Pages**', '- Site never uses store: So it is', '- PostgreSQL, from `store/read.js`', '### Buying']) expect(said).toContain(words)
+    for (const words of ['# Architecture of shop', 'Read at commit `abcdef1234`, with what was not committed yet.', '- **Site** (`web`). Uses core.', '1. **Pages**', '- Site never uses store: So it is', '- PostgreSQL, from `store/read.js`', '### Buying']) expect(said).toContain(words)
     expect(flowText(studio, atlas.book.flows[0])).toBe('## Buying\n\nBy card\n\n1. **pages**: Opens\n2. pages → **price.js**: Asks (web/pages/cart.js:1)\n')
   })
   it('as SVG that any viewer reads', () => {
@@ -171,6 +178,10 @@ describe('taken along', () => {
     const words = [...page.querySelectorAll('text')].map((one) => one.textContent)
     for (const name of ['Site', 'core', 'store', 'docs', 'PostgreSQL']) expect(words).toContain(name)
     expect(said).not.toMatch(/NaN|undefined/)
+    // Without the bare ground around the map.
+    const [width, height] = ['width', 'height'].map((side) => Number(page.documentElement.getAttribute(side)))
+    expect([width, height].map(Math.round)).toEqual([Math.min(size.width, Math.ceil(box('').width + 48)), Math.min(size.height, Math.ceil(box('').height + 48))])
+    expect(width * height).toBeLessThan(size.width * size.height)
   })
   it('as the goal of a run', () => {
     const on = (more) => ({ atlas, picked: [], road: null, compare: null, ...more })
@@ -256,6 +267,13 @@ describe('what an AI does on the open map', () => {
     expect(line().textContent).toContain('Architect described web')
     expect(line().querySelector('.fd-key')).toBeNull()
     vi.advanceTimersByTime(12_000)
+    expect(line().textContent.trim()).toBe('')
+  })
+  it('gives way to what the person takes back, which is told for a moment', async () => {
+    await done()
+    theirs.say('Undone: Name a part', 'undo')
+    expect([line().textContent.trim(), line().querySelector('fd-icon').getAttribute('name')]).toEqual(['Undone: Name a part', 'undo'])
+    vi.advanceTimersByTime(4000)
     expect(line().textContent.trim()).toBe('')
   })
   it('waits with a key while a hand is on the map', async () => {

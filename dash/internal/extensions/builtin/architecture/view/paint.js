@@ -159,7 +159,7 @@ export class Painter {
       const alpha = way === null ? 0.16 : news ? 1 : way ? 0.9 : 0.3
       return { colour, alpha, dash: road.was === 'gone' ? [5, 4] : dash, wide: news ? 1.5 : 1, over: !!news || !!way }
     }
-    if (look.bad?.has(road.id)) return { colour: colours.red, alpha: way === null ? 0.3 : 1, dash, wide: 1.4, over: true }
+    if (this.isAtFault(road, look.bad)) return { colour: colours.red, alpha: way === null ? 0.3 : 1, dash, wide: 1.4, over: true }
     if (way) return { colour: colours[way], alpha: 1, dash, wide: 1.35, over: true }
     // One that leads back up is part of a circle, or against the order of things. Layers have an order of their own.
     const back = line?.up && !soft && !dash.length && !this.scene.layers
@@ -192,12 +192,16 @@ export class Painter {
     }
   }
 
-  // isWrong says whether a comparison finds fault with what a road brings (look.wrong, links); warn marks it there.
+  // isAtFault says whether one of a road's links is among those (spot.js: faultOf).
+  isAtFault(road, fault) {
+    if (!fault?.links.size) return false
+    if (!fault.kept.has(road)) fault.kept.set(road, road.links.some((link) => fault.links.has(link)))
+    return fault.kept.get(road)
+  }
+  // isWrong says whether a comparison finds fault with what a road brings; warn marks it there.
   isWrong(road) {
     const { wrong, show } = this.look
-    if (!wrong?.links.size || show === 'before') return false
-    if (!wrong.kept.has(road)) wrong.kept.set(road, road.links.some((link) => wrong.links.has(link)))
-    return wrong.kept.get(road)
+    return show !== 'before' && this.isAtFault(road, wrong)
   }
   warn({ points }, x, y, unit) {
     const { ctx, colours } = this
@@ -261,6 +265,7 @@ export class Painter {
       const way = this.way(street, state)
       const news = look.mode === 'changes' && (street.was === 'new' || street.was === 'gone') ? street.was : null
       if (news && ((news === 'new' && look.show === 'before') || (news === 'gone' && look.show === 'after'))) continue
+      const fault = !news && way !== null && this.isAtFault(street, look.bad)
       if (!way && !news && (way === null || look.only)) continue
       const box = map.boxes.get(street.part)
       const door = this.scene.door(id, this.doorRoad(id, street), street.way)
@@ -268,12 +273,12 @@ export class Painter {
       const from = [x + (box.x + box.width / 2) * unit, y + (out ? box.y + box.height : box.y) * unit]
       const to = [frame.x + door.x * frame.width, frame.y + door.y * frame.height]
       const key = `${street.part}${street.way}${Math.round(to[0] / 4)}`
-      if (!way && !news && drawn.has(key)) continue
+      if (!way && !news && !fault && drawn.has(key)) continue
       drawn.add(key)
       ctx.save()
-      ctx.globalAlpha *= way ? 0.95 : news ? 0.9 : 0.5 * quiet
-      ctx.strokeStyle = news ? (news === 'new' ? colours.newLine : colours.goneLine) : way ? colours[way] : colours.street
-      ctx.lineWidth = way || news ? 1.6 : 1
+      ctx.globalAlpha *= way ? 0.95 : news || fault ? 0.9 : 0.5 * quiet
+      ctx.strokeStyle = news ? (news === 'new' ? colours.newLine : colours.goneLine) : fault ? colours.red : way ? colours[way] : colours.street
+      ctx.lineWidth = way || news || fault ? 1.6 : 1
       if (news === 'gone') ctx.setLineDash([5, 4])
       ctx.beginPath()
       ctx.moveTo(...from)
