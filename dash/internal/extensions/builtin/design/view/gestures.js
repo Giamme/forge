@@ -395,8 +395,9 @@ function newElement(canvas, hit, tool, box) {
   if (tool === 'text' && studio.one) canvas.words(studio.one, null, { all: true })
 }
 
-// What is new on a page is a thing {title, html, dress, fits, unpack}: dress(draft, file) sees to what the page
-// needs for it, fits(file) says that it can stand there, and unpack writes one that is more than its HTML.
+// What is new on a page is a thing {title, html, fill, dress, fits, unpack}: fill is its HTML in an empty box
+// it is let go in, dress(draft, file) sees to what the page needs for it, fits(file) says that it can stand
+// there, and unpack writes one that is more than its HTML.
 export const write = (draft, file, parent, index, thing) => {
   thing.dress?.(draft, file)
   return thing.unpack ? thing.unpack(draft, file, parent, index) : insertHtml(draft, file, parent, index, thing.html)
@@ -437,7 +438,7 @@ export function bring(canvas, event, thing, click) {
     move: ({ to, free, event: now }) => {
       const found = canvas.covers(now) ? placeAt(canvas, now) : null
       spot = found && (thing.fits?.(found.file) ?? true) ? found : null
-      end = { to, loose: spot && (free || isBare(spot)) }
+      end = { to, loose: !!spot && (free || (isBare(spot) && !filled(spot, thing))) }
       const words = found && !spot ? 'It cannot stand in itself' : canvas.covers(now) && !found ? 'Let it go on a frame' : thing.title
       studio.gesture = { carries: true, into: spot?.into, line: end.loose ? null : spot?.line, tag: { at: to, words, off: !spot } }
     },
@@ -448,8 +449,14 @@ export function bring(canvas, event, thing, click) {
 // isBare says that nothing lays out what a box holds: a thing stands there where it is put.
 const isBare = (spot) => spot.flow.kind === 'block' && !spot.kids
 
-// letGo puts a thing where one was let go: at a spot in the flow, or loose, at the very place.
-export function letGo(canvas, spot, { to, loose = isBare(spot) }, thing, title) {
+// filled says that a thing takes the whole of the box it is let go in: a picture, in an empty one.
+const filled = (spot, thing) => !!thing.fill && isBare(spot) && spot.parent !== spot.page.body.key
+
+// letGo puts a thing where one was let go: at a spot in the flow, filling an empty box, or loose, at the very
+// place.
+export function letGo(canvas, spot, { to, loose }, thing, title) {
+  if (loose === undefined) loose = isBare(spot) && !filled(spot, thing)
+  if (!loose && filled(spot, thing)) return addAt(canvas.studio, spot, { ...thing, html: thing.fill }, title)
   if (loose) return put(canvas, { frame: spot.frame, p: to }, thing, { x: Math.round(to.x), y: Math.round(to.y) }, title)
   return addAt(canvas.studio, spot, thing, title)
 }
@@ -494,7 +501,9 @@ export function pinNote(canvas, event) {
     click: () => {
       if (!frame) return canvas.studio.bridge.ui.toast({ title: 'Pin a note on a frame', description: 'Click a spot in one of the frames.' })
       canvas.studio.tool = 'move'
-      return canvas.onpin?.({ frame, x: Math.round(p.x - frame.x), y: Math.round(p.y - frame.y), item: canvas.item({ frame, view, keys }) })
+      const spot = { frame, x: Math.round(p.x - frame.x), y: Math.round(p.y - frame.y), item: canvas.item({ frame, view, keys }) }
+      // The browser closes what floats when a press ends outside it: the note opens after that.
+      return setTimeout(() => canvas.onpin?.(spot))
     },
   })
 }

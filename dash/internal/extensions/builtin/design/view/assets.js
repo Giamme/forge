@@ -48,7 +48,7 @@ export class Assets {
             ? part(
                 'Components',
                 components.length
-                  ? html`<div class="gallery">${repeat(components, (one) => one.name, (one) => this.component(one, scheme))}</div>`
+                  ? html`<div class="gallery wide">${repeat(components, (one) => one.name, (one) => this.component(one, scheme))}</div>`
                   : html`<p class="fd-caption">Pick something you use more than once and make it a component: its copies follow it when it changes.</p>`,
                 html`<button type="button" class="fd-tool" aria-label="Make a component of what is picked" data-tip="Make a component of what is picked" data-keys="Ctrl Alt K" ?disabled=${!command('component').when(studio)} @click=${() => studio.attempt(() => command('component').run(studio))}><fd-icon name="diamond-plus" size="15"></fd-icon></button>`,
               )
@@ -105,7 +105,7 @@ export class Assets {
   picture(one) {
     const { board } = this.studio
     const name = one.path.split('/').at(-1)
-    const thing = { title: name, html: pictureHtml(one.path) }
+    const thing = { title: name, html: pictureHtml(one.path), fill: fillHtml(one.path) }
     return html`<button type="button" class="fd-card" aria-label=${name} data-tip=${name} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)}><img class="fd-checker" src=${board.address(one.path)} alt="" draggable="false" /></button>`
   }
 
@@ -143,7 +143,9 @@ export function askPictures(then, { multiple = true } = {}) {
 
 // addressFrom is how a page of the board, one folder down, says where a picture is.
 const addressFrom = (path) => `../${path.split('/').map(encodeURIComponent).join('/')}`
-const pictureHtml = (path, { width, height } = {}) => `<img src="${addressFrom(path)}" alt=""${width ? ` width="${width}" height="${height}"` : ''} style="max-width: 100%${width ? '; height: auto' : ''}" />`
+const pictureHtml = (path, { width, height } = {}) => `<img src="${addressFrom(path)}" alt=""${width ? ` width="${width}" height="${height}"` : ''} style="max-width: 100%; max-height: 100%${width ? '; height: auto' : ''}; object-fit: cover" />`
+// fillHtml is one that fills the box it is let go in.
+const fillHtml = (path) => `<img src="${addressFrom(path)}" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover" />`
 
 // keepPictures writes pictures into the board's folder and answers their paths. A step that then uses them
 // names them (Draft.assets), so that they go with it when it is taken back.
@@ -186,7 +188,8 @@ export async function placePictures(studio, files, event = null) {
   for (const path of paths) html.push(pictureHtml(path, await sizeOf(board, path)))
   if (!html.length) return undefined
   const title = paths.length === 1 ? `Add ${paths[0].split('/').at(-1)}` : `Add ${paths.length} pictures`
-  return add(studio, { title, html: html.join('\n'), dress: (draft) => draft.assets.push(...paths) }, { title, event: at })
+  const fill = paths.length === 1 ? fillHtml(paths[0]) : null
+  return add(studio, { title, html: html.join('\n'), fill, dress: (draft) => draft.assets.push(...paths) }, { title, event: at })
 }
 
 // swapPicture has a picture on a page show another file.

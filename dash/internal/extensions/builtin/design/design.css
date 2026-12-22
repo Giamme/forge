@@ -814,6 +814,10 @@ textarea:is(.source, .note):focus {
 .gallery.small {
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
 }
+/* Few components have the room of the row. */
+.gallery.wide {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
 .gallery > .fd-card {
   position: relative;
   padding: 0;

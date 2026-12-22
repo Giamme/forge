@@ -11,6 +11,8 @@ const round = (n, digits = 2) => Number(n.toFixed(digits))
 // inUnit writes a length in the unit the file has there: rem stays rem, the rest is pixels.
 export const inUnit = (to, was) => (/^-?[\d.]+rem$/.test(was ?? '') ? `${round(to / 16, 4)}rem` : to === 0 ? '0' : `${round(to)}px`)
 
+const OTHER = /^-?[\d.]+(%|rem|em|vw|vh|ch)$/
+
 export class Fields {
   constructor(studio) {
     this.studio = studio
@@ -50,7 +52,9 @@ export class Fields {
     const now = this.look(names[0])
     const mixed = now.mixed || names.slice(1).some((name) => this.look(name).shown !== now.shown)
     const read = from(now.shown, this.items[0].shows)
-    const value = mixed ? null : Number.isFinite(read) ? round(read) : (words.find((word) => now.shown === word) ?? null)
+    // What is no length in pixels shows as it is said: 50%.
+    const odd = unit === 'px' && OTHER.test(now.shown) ? now.shown : null
+    const value = mixed ? null : (odd ?? (Number.isFinite(read) ? round(read) : (words.find((word) => now.shown === word) ?? null)))
     const write = (next) => {
       const said = next === null ? clears : typeof next === 'string' ? next : to ? to(next, now.said) : inUnit(next, now.said)
       return Object.fromEntries(names.map((name) => [name, said === null ? this.gone(name, '0') : said]))
@@ -74,6 +78,7 @@ export class Fields {
         step=${step ?? nothing}
         digits=${digits ?? nothing}
         words=${words.join(' ') || nothing}
+        units=${unit === 'px' ? '% rem em vw vh ch' : nothing}
         placeholder=${mixed ? 'Mixed' : nothing}
         ?clearable=${clears !== undefined}
         ?disabled=${off}

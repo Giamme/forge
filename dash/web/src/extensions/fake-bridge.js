@@ -41,17 +41,19 @@ export function fakeBridge(files = {}) {
         put(path, data)
         return { path }
       },
+      // A folder goes and comes back with all that is in it.
       remove: async ({ path }) => {
         log.push(`remove ${path}`)
-        if (!disk.has(path)) throw gone(path)
+        const went = [...disk].filter(([name]) => name === path || name.startsWith(`${path}/`))
+        if (went.length === 0) throw gone(path)
         const name = `t${++clock}`
-        trash.set(name, disk.get(path))
-        disk.delete(path)
+        trash.set(name, went)
+        for (const [one] of went) disk.delete(one)
         return { trash: name }
       },
       restore: async ({ path, trash: name }) => {
         log.push(`restore ${path}`)
-        disk.set(path, trash.get(name))
+        for (const [one, file] of trash.get(name)) disk.set(one, file)
         trash.delete(name)
         return { path }
       },
@@ -66,5 +68,10 @@ export function fakeBridge(files = {}) {
       keys: async ({ scope = 'global', prefix = '' }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(`${scope} ${prefix}`)).map((k) => k.slice(scope.length + 1)) }),
     },
   }
-  return { bridge, put, log, text: (path) => disk.get(path)?.text ?? null, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
+  // text is a file's words, also one that was put as bytes.
+  const text = (path) => {
+    const file = disk.get(path)
+    return file ? (file.text ?? new TextDecoder().decode(file.data)) : null
+  }
+  return { bridge, put, log, text, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
 }

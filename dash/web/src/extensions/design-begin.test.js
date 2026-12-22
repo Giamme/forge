@@ -1,0 +1,48 @@
+import { beforeEach, expect, it } from 'vitest'
+import { copyBoard, dropBoard, newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
+import { Board, boardsOf } from '../../../internal/extensions/builtin/design/doc/board.js'
+import { goalOf } from '../../../internal/extensions/builtin/design/doc/goal.js'
+import { fakeBridge } from './fake-bridge.js'
+
+let project
+beforeEach(() => (project = fakeBridge({})))
+
+const begin = (title, about = '') => newBoard(project.bridge, { title, about, tokens: ':root {\n  --accent: #123456;\n}\n', frame: { title: 'Home', width: 390, height: 844 } })
+
+it('makes a board of a name, one frame and the tokens it links', async () => {
+  const name = await begin('Tea & biscuits', 'For who drinks tea.')
+  expect(name).toBe('tea-biscuits')
+  const board = await Board.open(project.bridge, name)
+  expect(board.title).toBe('Tea & biscuits')
+  expect(board.data.about).toBe('For who drinks tea.')
+  expect(board.frames).toEqual([expect.objectContaining({ id: 'home', title: 'Home', width: 390, height: 844 })])
+  expect(board.text(board.frames[0].file)).toContain('href="../tokens.css"')
+  expect(await begin('Tea & biscuits')).toBe('tea-biscuits-2')
+})
+
+it('copies a board with all its files under another name', async () => {
+  const name = await begin('Tea')
+  project.put('tea/assets/cup.png', new Uint8Array([1, 2, 3]))
+  const copy = await copyBoard(project.bridge, name, 'Coffee', async (path) => new TextEncoder().encode(project.text(`tea/${path}`)))
+  expect(copy).toBe('coffee')
+  expect((await boardsOf(project.bridge)).map((one) => one.title).sort()).toEqual(['Coffee', 'Tea'])
+  expect(project.has('coffee/assets/cup.png')).toBe(true)
+  expect(project.text('coffee/tokens.css')).toBe(project.text('tea/tokens.css'))
+})
+
+it('takes a board away and puts it back', async () => {
+  const name = await begin('Tea')
+  const back = await dropBoard(project.bridge, name)
+  expect(await boardsOf(project.bridge)).toEqual([])
+  await back()
+  expect((await boardsOf(project.bridge)).map((one) => one.name)).toEqual(['tea'])
+})
+
+it('says what a run is to build: the frames, their size, what leads where, and the tokens', async () => {
+  const board = await Board.open(project.bridge, await begin('Tea', 'For who drinks tea.'))
+  const goal = goalOf(board)
+  expect(goal).toContain('design/boards/tea')
+  expect(goal).toContain('For who drinks tea.')
+  expect(goal).toMatch(/home[\s\S]*390 × 844/)
+  expect(goal.length).toBeLessThanOrEqual(9000)
+})

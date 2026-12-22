@@ -53,7 +53,7 @@ export class Notes {
               </button>`)
             : html`<fd-empty heading=${this.show === 'done' ? 'Nothing is done yet' : 'No open notes'} description=${this.show === 'done' ? '' : 'Press C and click a spot of a frame to say what should change there.'}></fd-empty>`}
           ${waiting.length && this.show === 'open' && !studio.readOnly
-            ? html`<div class="after"><button type="button" class="fd-key" @click=${() => this.ask(waiting)}><fd-icon name="sparkles" size="14"></fd-icon>Ask the Designer to work through ${waiting.length === 1 ? 'it' : `all ${waiting.length}`}</button></div>`
+            ? html`<div class="after"><button type="button" class="fd-key" @click=${() => this.ask(waiting)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer see to ${waiting.length === 1 ? 'it' : 'them'}</button></div>`
             : nothing}
         </div>`,
       this.el,
@@ -158,8 +158,7 @@ export class Notes {
       }
       this.fresh = null
       const { frame, x, y } = fresh
-      let id = null
-      studio.act('Pin a note', (draft) => (id = pin(draft, { frame, x, y, text })))
+      studio.act('Pin a note', (draft) => pin(draft, { frame, x, y, text }))
       return this.popover.close()
     })
   }

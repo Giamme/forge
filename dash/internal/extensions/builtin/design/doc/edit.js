@@ -34,8 +34,8 @@ export function nameOf(page, node) {
     if (words) return clip(words, 40)
   }
   const [first] = classes(node)
-  if (first) return first
-  return value(node, 'aria-label') ?? value(node, 'alt') ?? value(node, 'placeholder') ?? value(node, 'id') ?? kindOf(node)
+  const file = node.tag === 'img' && /([^/?#]+?)(\.\w+)?([?#].*)?$/.exec(value(node, 'src') ?? '')?.[1]
+  return first || value(node, 'aria-label') || value(node, 'alt') || file || value(node, 'placeholder') || value(node, 'id') || kindOf(node)
 }
 
 // refOf is a short selector that finds an element in its page and nothing else: what an AI calls it by.

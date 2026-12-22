@@ -33,8 +33,12 @@ customElements.define(
       if (!this.view) {
         this.host = this.appendChild(document.createElement('div'))
         this.view = new FrameView(this.host)
+        // What an element throws past its page, a shadow, shows as well.
+        this.host.toggleAttribute('data-open', !!key)
       }
       this.view.draw(board, file, { width, height, scheme })
+      // The page's ground goes on around it.
+      if (key) this.style.background = getComputedStyle(this.view.paint).backgroundColor
       const box = (key && this.view.box(key)) || { x: 0, y: 0, width, height }
       if (!box.width || !box.height) return
       const pad = key ? 10 : 0
