@@ -516,8 +516,8 @@ _VERIFY_SCOPE_AFTER_MERGE = (
 # named text) and to one-sided checks of its own work than to requirements it missed. The user-interface
 # sentences are the readings most setups got wrong there: a score kept in a second field beside its buttons,
 # a checkbox for a number because the task calls the control so, edited text known from events alone, a
-# submit button that works before the form's fields are there, menu items and links that do not apply, a
-# submitted form still in the page. See docs/bench-loop.md.
+# submit button of the page that works before the script has added the form's fields, menu items and links
+# that do not apply, a submitted form still in the page. See docs/bench-loop.md.
 _BUILD_WHAT_WAS_ASKED = (
     '- Build what the task says and nothing it does not ask for. A name, place, size or count it states',
     '  holds as written, and you fit the rest to it. Where the task leaves something open, take the',
@@ -525,9 +525,9 @@ _BUILD_WHAT_WAS_ASKED = (
     '- In a user interface use native controls that hold the value themselves, not a copy in another',
     '  field (one choice of several, a score or a rating is a radio group; a number is a number field,',
     '  whatever the task calls the control), and read text edited in place from the page when you save',
-    "  it. Show a button, menu item or link only once it works (a form's submit button: once its script",
-    '  has added the fields), and only when and to whom it applies. Leave nothing in the page of a form',
-    '  that was closed or submitted.',
+    '  it. A button, menu item or link stays hidden until it works, also one that the page already has (a',
+    "  form's submit button: until the script has added the fields), and shows only when and to whom it",
+    '  applies. Leave nothing in the page of a form that was closed or submitted.',
 )
 
 # Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
