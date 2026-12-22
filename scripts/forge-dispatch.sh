@@ -898,6 +898,15 @@ build_cmd
 capability_help() { # capability_help <binary> <help args...>
   python3 "$RUNTIME" help "${FORGE_CAPABILITY_CACHE:-$RUN_DIR/capabilities}" "$REGISTRY" "${BASH_SOURCE[0]}" "$@"
 }
+# The same text in the caller's $help. Several checks below need one harness's --help: it is read once.
+HELP_FOR=""; HELP_TEXT=""
+read_help() { # read_help <binary> <help args...>
+  if [ "$HELP_FOR" != "$*" ]; then
+    help="$(capability_help "$@")" || { help=""; return 1; }
+    HELP_FOR="$*"; HELP_TEXT="$help"
+  fi
+  help="$HELP_TEXT"
+}
 # Prints the first flag of CMD the help text does not advertise; fails when all are.
 unadvertised_flag() { # unadvertised_flag <help text>
   local arg flag
@@ -932,7 +941,7 @@ preflight_command() {
   esac
   # A CLI that does not advertise the stream-json input runs as before, without live steering.
   if [ "$LIVE" = 1 ]; then
-    help="$(capability_help "$bin" --help 2>/dev/null)" || help=""
+    read_help "$bin" --help 2>/dev/null
     for flag in --input-format --replay-user-messages; do
       printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])$flag([=[:space:],|]|$)" >/dev/null && continue
       LIVE=0; build_cmd
@@ -942,7 +951,7 @@ preflight_command() {
   fi
   # A CLI that does not advertise --tools runs with its whole set, as before.
   if [ "$LEAN" = 1 ]; then
-    help="$(capability_help "$bin" --help 2>/dev/null)" || help=""
+    read_help "$bin" --help 2>/dev/null
     if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--tools([=[:space:],|]|$)" >/dev/null; then
       LEAN=0; build_cmd
     fi
@@ -951,7 +960,7 @@ preflight_command() {
   if [ "$STREAM" = 1 ]; then
     case "$HARNESS" in
       claude|openclaude)
-        help="$(capability_help "$bin" --help 2>/dev/null)" || help=""
+        read_help "$bin" --help 2>/dev/null
         if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--include-partial-messages([=[:space:],|]|$)" >/dev/null; then
           STREAM=0; build_cmd
           note "$HARNESS does not advertise --include-partial-messages; the answer comes whole"
@@ -960,8 +969,8 @@ preflight_command() {
   fi
   # Images go to a codex that advertises --image; without it the reviewer reads the listed files (#272).
   if [ "${#IMAGES[@]}" -gt 0 ] && [ "$HARNESS" = codex ] && [ "$NATIVE_REVIEW" != 1 ]; then
-    if [ -n "$CONTINUE_ID" ]; then help="$(capability_help "$bin" "${continue_args[@]}" 2>/dev/null)" || help=""
-    else help="$(capability_help "$bin" "${help_args[@]}" 2>/dev/null)" || help=""; fi
+    if [ -n "$CONTINUE_ID" ]; then read_help "$bin" "${continue_args[@]}" 2>/dev/null
+    else read_help "$bin" "${help_args[@]}" 2>/dev/null; fi
     if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--image([=[:space:],|]|$)" >/dev/null; then
       IMAGES=(); build_cmd
       note "$HARNESS does not advertise --image; the reviewer reads the captures from the files its prompt lists"
@@ -976,7 +985,7 @@ preflight_command() {
   fi
   if [ -n "$CONTINUE_ID" ]; then
     # codex's resume subcommand has its own help, so its flags are checked against that one.
-    if help="$(capability_help "$bin" "${continue_args[@]}" 2>/dev/null)" && ! unadvertised_flag "$help" >/dev/null; then
+    if read_help "$bin" "${continue_args[@]}" 2>/dev/null && ! unadvertised_flag "$help" >/dev/null; then
       return 0
     fi
     # Cannot continue. Say so only if a fresh dispatch would have worked; otherwise this is
@@ -988,7 +997,7 @@ preflight_command() {
     note "$HARNESS does not advertise what continuing a session needs; the caller may dispatch fresh"
     exit 9
   fi
-  help="$(capability_help "$bin" "${help_args[@]}")" || die "cannot read $HARNESS help" 3
+  read_help "$bin" "${help_args[@]}" || die "cannot read $HARNESS help" 3
   flag="$(unadvertised_flag "$help")" && die "$HARNESS does not advertise required flag $flag" 3
   return 0
 }
@@ -1151,8 +1160,10 @@ stop_feeder() {
   : > "$FEED_STOP" 2>/dev/null
   fp="$(cat "$FEED_PID" 2>/dev/null)"
   case "$fp" in ''|*[!0-9]*) fp="" ;; esac
-  while [ -n "$fp" ] && kill -0 "$fp" 2>/dev/null && [ "$n" -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
-  [ -z "$fp" ] || kill -TERM "$fp" 2>/dev/null
+  # Its last act is to remove the pid file. kill -0 alone would wait out the whole bound where nothing
+  # reaps it: it is no child of this shell, and PID 1 of a container may be slow at that or never do it.
+  while [ -n "$fp" ] && [ -e "$FEED_PID" ] && kill -0 "$fp" 2>/dev/null && [ "$n" -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
+  [ -z "$fp" ] || [ ! -e "$FEED_PID" ] || kill -TERM "$fp" 2>/dev/null
   n="$(python3 "$SKILL_DIR/scripts/forge-control.py" _steer-close "$LIVE_PLAN" "$LIVE_TASK" 2>/dev/null)" || n=0
   case "$n" in ''|*[!0-9]*|0) ;; *) note "$n live message(s) arrived after the implementer's final result; they wait for the task's next attempt" ;; esac
   rm -f "$FEED_STOP" "$FEED_PID"

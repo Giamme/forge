@@ -323,6 +323,14 @@ class GateTests(AutoCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(sorted(self.calls()), ['dwarf', 'qa'])
 
+    def test_a_note_about_a_slow_effort_is_said_once_with_or_without_approval(self):
+        slow = ['--one-task-difficulty', 'high', '--dwarf-high', 'haiku:max']
+        for name, approved in (('waits', []), ('runs', ['--approved'])):
+            with self.subTest(name=name):
+                result, plan = self.auto(name, *slow, *approved, planner=None)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(result.stdout.count('haiku:max: no measured gain over haiku:xhigh'), 1, result.stdout)
+
 
 class FastTierTests(AutoCase):
     def test_fast_planner_reaches_the_planner_dispatch(self):

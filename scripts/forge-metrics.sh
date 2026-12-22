@@ -72,7 +72,9 @@ forge_dataset_invocation() { # forge_dataset_invocation <command> <rc> <started>
 # --- update notice (scripts/forge-version.py) ----------------------------------------
 # One line on stderr when a newer forge release exists, checked at most once a day. Silent
 # offline, in CI and with FORGE_UPDATE_CHECK=off; it never changes a run's exit code.
+# FORGE_NOTICE_LATER=1: the plan of an `auto --approved`; the run that follows at once says it.
 forge_update_notice() {
+  [ "${FORGE_NOTICE_LATER:-0}" != 1 ] || return 0
   python3 "$SKILL_DIR/scripts/forge-version.py" notice --source "$SKILL_DIR" </dev/null >&2 2>/dev/null || true
   # The same for Ripwire (#170): on a terminal it asks before updating; without one it prints the command.
   python3 "$SKILL_DIR/scripts/forge-ripwire.py" --notice </dev/null >&2 2>/dev/null || true

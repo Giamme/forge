@@ -102,6 +102,16 @@ second review: $1.0 to $1.4 and 3 to 5 minutes, more than the review that found 
 and mostly small. One run failed twice over what the browser restores after its Back button, for $2.57 where plain
 had spent $0.86, and both scored 90.
 
+**What forge itself takes.** With a stand-in agent that answers at once, `auto` on one task still took 18 to 33 s,
+depending on how busy the 4-core machine was. That is 6 to 12% of a Web-Bench run and 10 to 19% of a security run.
+Six pairs, old and new in turn, went from 25.3 s to 18.1 s on average:
+
+| Part | Before | After | What changed |
+|---|---|---|---|
+| checks before the run | 3.2–4.1 s | 1.2–1.8 s | they go side by side, each once; the forecast is computed next to them |
+| after an implementer ends | up to 3 s | 0.1 s | forge waits for its message feeder's file, not for the container to clean the process up |
+| note about slow efforts | about 1 s, twice | about 0.1 s, once | no second process for a spec nothing is known about |
+
 ## Security: where there is room to gain
 
 Web-Bench leaves little room: plain is near 89 there and the ceiling is near 93. SusVibes leaves a lot. Before the
@@ -144,4 +154,5 @@ planned every one of these requests. Nothing over 10,300 characters was measured
 | 3 | the reviewer fixes the small findings it confirms (`--review-fixes`) | 971be42 | running | – |
 | 4 | both roles ask what a hostile value can do | 934ef78 | running | – |
 | 5 | `auto` builds requests of up to 12,000 characters as one task, on the high tier when they are not small | d415788 | [one task or a plan](#one-task-or-a-plan) | yes |
-| 6 | a guard allows what is needed and refuses the rest; `[DECISION]` findings start no round; agents see their screenshots | 09e65df | running | – |
+| 6 | a guard allows what is needed and refuses the rest; `[DECISION]` findings start no round; agents see their screenshots | 4458037 | running | – |
+| 7 | [forge's own time](#where-the-money-goes-inside-a-run): checks go side by side and nothing is asked twice | – | 25.3 s → 18.1 s per run | yes |

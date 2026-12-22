@@ -1824,6 +1824,9 @@ def cmd_steer_feed(args):
         time.sleep(STEER_POLL)
     with contextlib.suppress(OSError):
         out.close()
+    if args.pidfile:                # the dispatch waits for this process while the file is there
+        with contextlib.suppress(OSError):
+            os.unlink(args.pidfile)
     return 0
 
 

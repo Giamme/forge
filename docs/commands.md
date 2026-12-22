@@ -768,7 +768,8 @@ whole ladder. It never dispatches and spends no quota. The retry policy's effort
 **Slow-effort note.** `doctor --spec` may also print one line on stderr, `forge: note: …`.
 It is not part of the resolved block, a plain dispatch does not print it, and it never
 changes the spec or the exit code. `plan` prints the same note under the table, once per
-distinct dwarf or qa spec (`forge-dataset.py slow-notes`). The dataset supplies the note
+distinct dwarf or qa spec (`forge-dataset.py slow-notes`); under `auto --approved` only the
+run's own preflight prints it, a moment later. The dataset supplies the note
 when it is on and both this effort and a lower effort of the same model have at least five
 first attempts: the nearest lower effort this one is at least twice as slow as, with a
 first-try pass rate no better. A nearer pair with enough data that fails the rule does not

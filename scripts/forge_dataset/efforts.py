@@ -161,20 +161,24 @@ def slow_note(spec, *, store=None):
         model_id, effort = resolve(spec, registry)
         if not model_id or not effort:
             return None
+        # The flag gates the dataset, an injected store included. No file yet is not an error:
+        # there is nothing measured, so the built-in table still applies.
+        runs = _runs(store) if enabled() else None
+        records = [] if runs is None else routing_tasks(runs)
+        # Which efforts the harness takes is a forge-dispatch.sh call, and most specs need no answer:
+        # neither the dataset nor the table has anything to say about them.
+        if (_arm(records, model_id, effort)['n'] < MIN_TASKS
+                and not any((alias, effort) == (row['alias'], row['effort']) for row in _TABLE)):
+            return None
         ladder = _efforts(spec)
         if effort not in ladder:
             return None
         lowers = ladder[:ladder.index(effort)]
         if not lowers:
             return None
-        # The flag gates the dataset, an injected store included. No file yet is not an error:
-        # there is nothing measured, so the built-in table still applies.
-        if enabled():
-            runs = _runs(store)
-            if runs is not None:
-                found = _from_dataset(routing_tasks(runs), alias, effort, model_id, lowers)
-                if found is not _SKIP:
-                    return found
+        found = _from_dataset(records, alias, effort, model_id, lowers)
+        if found is not _SKIP:
+            return found
         return _from_table(alias, effort, model_id, lowers, registry)
     except Exception:
         return None

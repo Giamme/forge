@@ -1374,8 +1374,9 @@ EOF
   python3 "$SKILL_DIR/scripts/forge-plan-check.py" gates "$PLAN" 2>/dev/null || true
   # Advisory, under the table: a spec measurably slower than a lower effort of the same model,
   # once per distinct spec (doctor --spec says the same). Read from the dataset for the
-  # operator's screen only, so not by forge-plan-check.py, which builds a prompt.
-  python3 "$SKILL_DIR/scripts/forge-dataset.py" slow-notes "$PLAN" 2>/dev/null || true
+  # operator's screen only, so not by forge-plan-check.py, which builds a prompt. Under
+  # `auto --approved` the run that follows at once says the same line from its preflight.
+  [ "${FORGE_NOTICE_LATER:-0}" = 1 ] || python3 "$SKILL_DIR/scripts/forge-dataset.py" slow-notes "$PLAN" 2>/dev/null || true
   # Advisory, under the table: a privacy floor that silences every gate, and which
   # gates this plan's runs will ask. Prints nothing when it cannot tell.
   [ "$jev_loaded" = 1 ] && forge_decide_plan_lines "${FORGE_DECIDE_REPO:-$REPO}"
@@ -1688,9 +1689,13 @@ dependencies_ready() {
   done
 }
 
-preflight_plan() {
-  local plan="$1" id role flags ft spec key seen=";"
+# Each check is a process of its own that starts nothing but a CLI's --help, so they run side by side: the wait
+# is the slowest one's, not the sum. What they say is printed in their order, up to the first that fails.
+preflight_plan() { # preflight_plan <plan> [<role> <spec>]...: the plan's specs, then the pairs given
+  local plan="$1" id role flags ft spec key seen=";" out n=0 i=1 rc=0 pids=() checks=()
+  shift
   export FORGE_CAPABILITY_CACHE="$plan/capabilities"
+  out="$(mktemp -d "${TMPDIR:-/tmp}/forge-preflight.XXXXXX")" || return 3
   for id in $(all_ids "$plan/tasks.tsv"); do
     for role in dwarf qa; do
       flags=""; [ -f "$plan/yolo_$role" ] && flags=--yolo
@@ -1707,13 +1712,34 @@ preflight_plan() {
       key="$role|$spec|$flags|$ft"
       case "$seen" in *";$key;"*) continue ;; esac
       seen="$seen$key;"
-      /bin/bash "$DISPATCH" doctor --spec "$spec" --role "$role" $flags $ft || return $?
+      checks+=("$role" "$spec" "$flags" "$ft")
     done
   done
-  if [ -s "$plan/planner" ]; then
-    ft="$(forge_fast_tier "$plan" planner)"
-    /bin/bash "$DISPATCH" doctor --spec "$(cat "$plan/planner")" --role planner $ft || return $?
-  fi
+  [ ! -s "$plan/planner" ] || set -- planner "$(cat "$plan/planner")" "$@"
+  while [ $# -ge 2 ]; do
+    role="$1"; spec="$2"; shift 2
+    flags=""; [ "$role" = dwarf ] && [ -f "$plan/yolo_dwarf" ] && flags=--yolo
+    ft="$(forge_fast_tier "$plan" "$role")"
+    key="$role|$spec|$flags|$ft"
+    case "$seen" in *";$key;"*) continue ;; esac
+    seen="$seen$key;"
+    checks+=("$role" "$spec" "$flags" "$ft")
+  done
+  while [ "$((n * 4))" -lt "${#checks[@]}" ]; do
+    i=$((n * 4)); n=$((n + 1))
+    /bin/bash "$DISPATCH" doctor --spec "${checks[$((i + 1))]}" --role "${checks[$i]}" ${checks[$((i + 2))]} ${checks[$((i + 3))]} \
+      </dev/null > "$out/$n.out" 2> "$out/$n.err" &
+    pids+=("$!")
+  done
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    run_wait "${pids[$i]}"; i=$((i + 1))
+    [ "$rc" = 0 ] || continue
+    cat "$out/$i.out"; cat "$out/$i.err" >&2
+    rc=$run_rc
+  done
+  rm -rf "${out:?}"
+  [ "$rc" = 0 ] || return "$rc"
   # A shadow reviewer that cannot run here is dropped with a note, never a failed run.
   # A fast-tier refusal is the exception: dispatch already refused it, and skipping the
   # shadow would let the rest of the run be billed. That exit stops the run.
@@ -1724,9 +1750,8 @@ preflight_plan() {
 
 # The implementer a sweep task gets when the plan has a low tier (or a plain --dwarf pool): checked
 # with the rest, before any model is paid for, since no task may have used it yet.
-sweep_preflight() { # sweep_preflight <plan>
-  local spec flags="" ft
-  spec="$(python3 -c 'import json, sys
+sweep_spec() { # sweep_spec <plan>
+  python3 -c 'import json, sys
 try:
     data = json.load(open(sys.argv[1]))
 except Exception:
@@ -1734,11 +1759,7 @@ except Exception:
 for tier in ("low", "any"):
     specs = data.get(tier) if isinstance(data, dict) else None
     if isinstance(specs, list) and specs and isinstance(specs[0], str) and specs[0]:
-        print(specs[0]); break' "$(forge_pools_file "$1")" 2>/dev/null)"
-  [ -n "$spec" ] || return 0
-  [ -f "$1/yolo_dwarf" ] && flags=--yolo
-  ft="$(forge_fast_tier "$1" dwarf)"
-  /bin/bash "$DISPATCH" doctor --spec "$spec" --role dwarf $flags $ft
+        print(specs[0]); break' "$(forge_pools_file "$1")" 2>/dev/null
 }
 
 sweep_plan() { # sweep_plan <plan> --severity Pn [--plausible] [--max N]: the scheduler's _sweep
@@ -3741,13 +3762,19 @@ write_results() { # write_results <plan>
   done
 }
 
-# forecast_report PLAN: `forge dataset forecast --run`, as note lines. Whatever it does
-# (no dataset, a broken store, a slow read), the run goes on and its exit code is its own.
-forecast_report() {
+# `forge dataset forecast --run`, as note lines. Whatever it does (no dataset, a broken store, a slow
+# read), the run goes on and its exit code is its own. It needs only the plan and the dataset, so it is
+# computed beside the preflight and printed where it always was, once the worktrees stand.
+forecast_start() { # forecast_start <plan>: sets forecast_pid
+  python3 "$SKILL_DIR/scripts/forge-dataset.py" forecast "$1" --run </dev/null > "$1/.forecast.out" 2>/dev/null &
+  forecast_pid=$!
+}
+forecast_print() { # forecast_print <plan>
   local line
-  python3 "$SKILL_DIR/scripts/forge-dataset.py" forecast "$1" --run 2>/dev/null \
-    | while IFS= read -r line; do note "$line"; done
-  return 0
+  [ -n "$forecast_pid" ] || return 0
+  run_wait "$forecast_pid"; forecast_pid=""
+  while IFS= read -r line; do note "$line"; done < "$1/.forecast.out"
+  rm -f "$1/.forecast.out"
 }
 
 # --- run ----------------------------------------------------------------------
@@ -4093,14 +4120,18 @@ do_run() {
   forge_metric_phase preflight
   [ "${FORGE_RIPWIRE:-}" != off ] || touch "$PLAN/no_ripwire"
   [ ! -f "$PLAN/no_ripwire" ] || export FORGE_RIPWIRE=off
-  preflight_plan "$PLAN" || return $?
-  [ -z "$PP_SWEEP" ] || sweep_preflight "$PLAN" || return $?
+  local extra=() extra_spec forecast_pid=""
+  if [ -n "$PP_SWEEP" ]; then
+    extra_spec="$(sweep_spec "$PLAN")"; [ -z "$extra_spec" ] || extra+=(dwarf "$extra_spec")
+  fi
+  # The planner --auto-split would ask, checked with the rest before any model is paid for.
+  if [ -f "$PLAN/auto_split" ] || forge_on_decision_has "$PLAN" split; then
+    extra_spec="$(forge_split_planner "$PLAN")"; [ -z "$extra_spec" ] || extra+=(planner "$extra_spec")
+  fi
+  [ "$FORECAST" != 1 ] || forecast_start "$PLAN"
+  preflight_plan "$PLAN" ${extra[@]+"${extra[@]}"} || return $?
   # A plan-level threshold other than the default, possibly left by `review --qa-threshold` (#226).
   qa_threshold_notice "$PLAN"
-  # The planner --auto-split would ask, checked with the rest before any model is paid for.
-  if { [ -f "$PLAN/auto_split" ] || forge_on_decision_has "$PLAN" split; } && [ -n "$(forge_split_planner "$PLAN")" ]; then
-    /bin/bash "$DISPATCH" doctor --spec "$(forge_split_planner "$PLAN")" --role planner $(forge_fast_tier "$PLAN" planner) || return $?
-  fi
   /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" || true
   forge_metric_phase preparation
   mkdir -p "$wt_root"
@@ -4137,7 +4168,7 @@ do_run() {
   local id failed=0
   # Also before any model is paid for: what this plan is likely to cost, and which tasks
   # history says may bounce. Advisory, budgeted and silent without history; it never stops a run.
-  [ "$FORECAST" = 1 ] && forecast_report "$PLAN"
+  forecast_print "$PLAN"
   # Invalid verification lanes stop the run here, before any model is paid for, so before the question writer below.
   # A sub-plan (#153) has no verification of its own: its task's review and the root plan's verification judge it.
   [ "$is_sub" = 1 ] || verify_lanes_check "$PLAN" "$REPO" "$int_wt"
@@ -4721,7 +4752,7 @@ AUTO_PROFILE
   fi
 
   # 4. plan, and one send-back when the plan gates ask for it.
-  bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
+  FORGE_NOTICE_LATER="$APPROVED" bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
   # planner.last is still the first reply. plan has written run_id when it got that far,
   # and the send-back below overwrites the reply, so this is the moment to record it.
   forge_auto_record_planner "$PLAN"
@@ -4751,7 +4782,7 @@ AUTO_PROFILE
       *) forge_auto_record_planner "$PLAN"
          exit "$rc" ;;
     esac
-    bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
+    FORGE_NOTICE_LATER="$APPROVED" bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
     forge_auto_record_planner "$PLAN"
     if [ "$rc" -eq 4 ]; then
       note "auto: the plan gates sent items back a second time; stopping. See $PLAN/plan.sendback.md"

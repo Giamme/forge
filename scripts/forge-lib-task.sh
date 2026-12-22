@@ -1708,13 +1708,13 @@ report_known_issues() { # report_known_issues <plan>
     printf '  %-*s %s finding(s)  %s\n' "$id_w" adopted "$(grep -c '^- ' "$plan/$dir/known_issues.md" 2>/dev/null)" "$plan/$dir/known_issues.md"
   done
   [ "$n" -gt 0 ] && echo
-  report_decisions "$plan"
+  report_open_findings "$plan"
   return 0
 }
 
 # What a fixing reviewer (plan --review-fixes) left for the person who asked: shown here, not only
 # counted, because no later step takes it up again.
-report_decisions() { # report_decisions <plan>
+report_open_findings() { # report_open_findings <plan>
   local plan="$1" id n=0 line
   for id in $(all_ids "$plan/tasks.tsv"); do
     case "$(task_status "$plan" "$id")" in PASS|MERGED) ;; *) continue ;; esac
