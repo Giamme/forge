@@ -28,6 +28,7 @@ import {
   canonical,
   clearAll,
   ensureRegion,
+  hasTabsGroup,
   pageAddress,
   pageOfPanel,
   panelsOf,
@@ -317,11 +318,14 @@ export class WorkbenchStore {
   }
 
   // go shows an address (a string such as "#/runs/x/changes", or a parsed one): a new history entry,
-  // or with replace, in place of the current one.
+  // or with replace, in place of the current one. The address shown already shows again: a panel that has
+  // no address of its own may be in front of the tab it names.
   go(target: string | Address, options: { replace?: boolean } = {}) {
     const a = typeof target === 'string' ? parse(target) : target
     if (!a) return
+    const here = this.history.current()
     this.history.go(a, options)
+    if (this.history.current() === here) this.show(here)
   }
 
   back() {
@@ -580,6 +584,13 @@ export class WorkbenchStore {
     return group && group.api.location.type === 'grid' ? [...group.panels] : []
   }
 
+  // addedTabs are the panels among the page's tabs that are none of its own: the user added them. New
+  // run's header draws them after its steps.
+  addedTabs(): IDockviewPanel[] {
+    const own = new Set(this.resolved?.tabs.map((t) => t.panel))
+    return this.tabPanels().filter((panel) => !own.has(panel.id))
+  }
+
   // shows: a panel in front of its group, with its region open.
   shows(id: string): boolean {
     const panel = this.api?.getPanel(id)
@@ -675,7 +686,7 @@ export class WorkbenchStore {
           topHeaders(api)
           dropEmptyGroups(api)
           skipped = migrated.skipped
-          this.tabsGroup = typeof tabs === 'string' && api.getGroup(tabs) ? tabs : this.guessTabsGroup(r)
+          this.tabsGroup = this.tabsGroupOf(r, tabs)
           restored = true
           break
         } catch (error) {
@@ -690,7 +701,7 @@ export class WorkbenchStore {
         topHeaders(api)
         this.tabsGroup = null
         this.fill = own.id
-      } else if (!restored) this.tabsGroup = workspace ? this.guessTabsGroup(r) : buildPage(api, r)
+      } else if (!restored) this.tabsGroup = buildPage(api, r) // a workspace has no roles: empty
     } finally {
       this.loading = false
     }
@@ -703,11 +714,13 @@ export class WorkbenchStore {
     if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'amber' } })
   }
 
-  // guessTabsGroup is the tabs group of an arrangement that does not say: the grid group holding the
-  // page's first tab, else the first grid group.
-  private guessTabsGroup(r: Resolved): string | null {
+  // tabsGroupOf is the tabs group of the arrangement on now: the one it says, else the grid group holding
+  // the page's first tab, else the first grid group. None on a page whose header draws no tabs, whatever
+  // its arrangement says (one made of a page's, or kept by an earlier build).
+  private tabsGroupOf(r: Resolved, said: unknown): string | null {
     const api = this.api
-    if (!api || r.page.tiles) return null
+    if (!api || !hasTabsGroup(r.page)) return null
+    if (typeof said === 'string' && api.getGroup(said)) return said
     for (const t of r.tabs) {
       const panel = api.getPanel(t.panel)
       if (panel && panel.api.location.type === 'grid') return panel.group.id
@@ -871,7 +884,7 @@ export class WorkbenchStore {
       clearAll(api)
       api.fromJSON(arrangement)
       topHeaders(api)
-      this.tabsGroup = tabs && api.getGroup(tabs) ? tabs : this.resolved && this.guessTabsGroup(this.resolved)
+      this.tabsGroup = this.resolved && this.tabsGroupOf(this.resolved, tabs)
     } catch (error) {
       console.warn('The page did not come back as it was.', error)
     } finally {
@@ -949,10 +962,9 @@ export class WorkbenchStore {
     const arrangement = this.arrangement()
     if (!arrangement) throw new Error('The workbench is not ready.')
     const id = newLayoutId()
-    const shape = { ...arrangement, [TABS_KEY]: this.tabsGroup ?? undefined } as SerializedDockview
-    await this.saved.put(id, cleanName(name), shape)
+    await this.saved.put(id, cleanName(name), arrangement)
     this.saveNow()
-    void this.prefs.set(working(`workspace:${id}`), { ...shape, [VERSION_KEY]: PANELS_VERSION })
+    void this.prefs.set(working(`workspace:${id}`), { ...arrangement, [VERSION_KEY]: PANELS_VERSION })
     if (go) this.go(`#/workspaces/${id}`)
     return id
   }
@@ -963,7 +975,7 @@ export class WorkbenchStore {
     const own = id ? this.saved.get(id) : undefined
     const arrangement = this.arrangement()
     if (!own || !arrangement) return
-    await this.saved.put(own.id, own.name, { ...arrangement, [TABS_KEY]: this.tabsGroup ?? undefined } as SerializedDockview)
+    await this.saved.put(own.id, own.name, arrangement)
     this.saveNow()
     this.clearChanged(this.key)
     this.changed()
@@ -1663,18 +1675,19 @@ export class WorkbenchStore {
     if (group && group.api.location.type === 'grid') this.add(api, id, { referenceGroup: group.id })
     else {
       const panel = this.add(api, id, { referenceGroup: this.centreGroup() })
-      if (!this.tabsGroup && !this.resolved?.page.tiles) this.tabsGroup = panel.group.id
+      if (!this.tabsGroup && this.resolved && hasTabsGroup(this.resolved.page)) this.tabsGroup = panel.group.id
       this.applyTabsHeader()
     }
   }
 
   // openPanelBeside shows a main panel next to the active one: Ctrl click, Open beside.
-  // The active panel when it is in the main area, else the page's tab in front.
+  // The active panel when it is in the main area, else the page's tab in front (on a page with no tabs of
+  // its own, the panel in front of the first group).
   openPanelBeside(id: string) {
     const api = this.api
     const def = registry.get(id)
     let active = api?.activePanel
-    if (active && active.api.location.type !== 'grid') active = (this.tabsGroup && api?.getGroup(this.tabsGroup)?.activePanel) || undefined
+    if (active && active.api.location.type !== 'grid') active = (this.tabsGroup && api?.getGroup(this.tabsGroup)?.activePanel) || this.gridGroups()[0]?.activePanel
     if (!api || !def || api.getPanel(id) || regionOf(def.role) !== 'main' || !active || active.api.location.type !== 'grid') return this.openPanel(id)
     this.add(api, id, { referencePanel: active.id, direction: 'right' })
   }

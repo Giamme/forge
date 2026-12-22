@@ -192,7 +192,7 @@ export function PageHeader() {
         <WindowControls />
       </div>
       {r?.page.id === 'new' ? (
-        <NewRunSteps store={store} />
+        <NewRunSteps store={store} added={<AddedTabs store={store} />} />
       ) : r?.page.tiles ? (
         <TerminalViewTabs store={store} />
       ) : r?.page.id === 'workspaces' ? (
@@ -315,6 +315,25 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
         </DropdownMenu>
       )}
       {activePanel && <PanelActions panel={activePanel} tabsHere={false} />}
+    </div>
+  )
+}
+
+// AddedTabs are the tabs of the panels the user added to New run, whose header draws its steps in place
+// of the page's tabs, and the actions of the one in front.
+function AddedTabs({ store }: { store: WorkbenchStore }) {
+  const added = store.addedTabs()
+  if (!added.length) return null
+  const front = added.find((panel) => store.shows(panel.id))
+  return (
+    <div className="flex min-w-0 items-center">
+      <span aria-hidden="true" className="mr-1.5 h-4 w-px flex-none bg-rule-2" />
+      <div role="tablist" aria-label="Panels you added" data-slot="page-tabs" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+        {added.map((panel) => (
+          <PageTabKey key={panel.id} store={store} panelId={panel.id} def={undefined} current={panel === front} />
+        ))}
+      </div>
+      {front && <PanelActions panel={front} tabsHere={false} />}
     </div>
   )
 }

@@ -265,6 +265,13 @@ export function resolve(a: Address): Resolved | null {
   return null
 }
 
+// hasTabsGroup says whether the page header draws the tabs of one of the page's groups (its tabs group),
+// whose own strip is hidden then. On Terminals and Workspaces the header draws something else, so every
+// group there keeps its strip.
+export function hasTabsGroup(page: PageDef): boolean {
+  return !page.tiles && page.id !== 'workspaces'
+}
+
 // tabsOf is a page's tabs. An extension's page has one tab per main panel of the extension, in its
 // manifest's order (the panel named too, whatever its role); one that is not installed, the panel named.
 export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[] {
