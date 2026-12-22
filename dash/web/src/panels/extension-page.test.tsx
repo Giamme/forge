@@ -285,7 +285,7 @@ describe('what it did', () => {
     const [ready, trace, missed] = within(list).getAllByRole('listitem')
     expect(ready).toHaveTextContent('gh pr ready 9done in 12 ms · asked by you')
     expect(trace).toHaveTextContent('Trace a picturethere is no picture therefailed in 2.4 s · asked by Claude Code')
-    expect(missed).toHaveTextContent('Note the branchthe event was 12m0s oldmissed · after run.ended #9')
+    expect(missed).toHaveTextContent('Note the branchthe event was 12m0s oldmissed · after a run ended')
     fireEvent.click(screen.getByRole('button', { name: /^Your AI asked/ }))
     expect(within(screen.getByRole('list', { name: 'What GitHub did, newest first' })).getAllByRole('listitem')).toHaveLength(1)
   })

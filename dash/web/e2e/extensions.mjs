@@ -1202,7 +1202,7 @@ try {
   const didRow = page.locator('[data-slot=extension-activity] li').filter({ hasText: 'pr create --head fix/empty-search' })
   await didRow.first().waitFor({ timeout: 10_000 }).catch(() => {})
   const activity = await didRow.allTextContents()
-  if (activity.length !== 1 || !activity[0].includes('after run.ended')) fail(`Activity tells what the trigger did: ${JSON.stringify(activity)}`)
+  if (activity.length !== 1 || !activity[0].includes('after a run ended')) fail(`Activity tells what the trigger did: ${JSON.stringify(activity)}`)
   else step('its Activity tells what the trigger did, once, with the command it ran')
   if (shots) await page.screenshot({ path: join(shots, 'extension-activity.png') })
   await app('POST', '/app/extensions/trigger', { key: 'built-in:github', project: projectDir, index: 0, on: false })

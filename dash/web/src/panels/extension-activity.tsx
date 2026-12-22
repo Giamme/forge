@@ -7,6 +7,7 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { api } from '@/lib/api'
 import type { CommandEntry } from '@/lib/commands'
 import { useActivity } from '@/lib/extension-activity'
+import { afterWords } from '@/lib/extension-events'
 import { historyOf, type Did, type DidKind, type ToolCall } from '@/lib/extension-history'
 import type { Extension } from '@/lib/extensions'
 import { useKept } from '@/lib/kept'
@@ -107,7 +108,7 @@ function Entry({ did }: { did: Did }) {
         {did.detail && <span className={did.lamp === 'red' ? 'text-body text-alert-ink' : 'text-body text-muted-foreground'}>{did.detail}</span>}
         <span className="text-[12px] text-muted-foreground">
           {did.word}
-          {did.millis !== undefined && ` in ${took(did.millis)}`} · {did.kind === 'trigger' ? `after ${did.by}` : `asked by ${did.by}`}
+          {did.millis !== undefined && ` in ${took(did.millis)}`} · {did.kind === 'trigger' ? <span title={did.by}>{afterWords(did.by)}</span> : `asked by ${did.by}`}
         </span>
       </span>
       <time dateTime={new Date(did.at).toISOString()} title={new Date(did.at).toLocaleString()} className="mono-meta whitespace-nowrap text-muted-foreground">

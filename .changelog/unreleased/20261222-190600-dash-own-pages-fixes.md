@@ -12,4 +12,5 @@ What extensions say of a run, a finding or a task leaves its title room in the t
 stand whole beside it. A long model name gives way before its effort does.
 A notice that is up moves off the box you type in when a chat or a steer line opens under it, and at
 most three show at once, since the keys of the older ones did nothing. The page of an extension that is
-off, waits for your OK or cannot run says so, with a key to where you change it.
+off, waits for your OK or cannot run says so, with a key to where you change it. What an extension did on its
+own is said in words, "after a run ended", in its Activity and in the bell.
