@@ -280,6 +280,7 @@ describe("an extension's chat", () => {
     expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: true, project: '/src/shop' })
     say({ chats: [summary()] })
     await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: false, project: '/src/shop' }))
+    expect(document.querySelector('[data-slot="at-work"]')).toHaveTextContent('DesignerAnswered')
     left()
   })
 

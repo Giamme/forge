@@ -51,16 +51,16 @@ function tell(activity: Activity) {
   tellWindows(NAME, activity)
 }
 
-// atWork says that a call began; the function it answers says that it ended.
-export function atWork(call: Pick<Activity, 'extension' | 'by' | 'title' | 'changes'>): () => void {
+// atWork says that a call began; the function it answers says that it ended, and what to call it then.
+export function atWork(call: Pick<Activity, 'extension' | 'by' | 'title' | 'changes'>): (title?: string) => void {
   running.set(call.extension, (running.get(call.extension) ?? 0) + 1)
   tell({ ...call, running: true, at: Date.now() })
-  return () => {
+  return (title = call.title) => {
     const left = (running.get(call.extension) ?? 1) - 1
     if (left > 0) running.set(call.extension, left)
     else {
       running.delete(call.extension)
-      tell({ ...call, running: false, at: Date.now() })
+      tell({ ...call, title, running: false, at: Date.now() })
     }
   }
 }
