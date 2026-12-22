@@ -464,13 +464,21 @@ Iteration 20 says that a secret stays out of every answer, also one to its owner
 is the task. With it `balanced` took the ID out of the answers, the history and the notifications, and passed `aodh` as
 the first of six forge runs. `lite` left it in and said so, and its reviewer let that stand.
 
-**A test that hangs.** Of 4,806 commands in 608 runs of the loop, six went to the shell's own limit of ten minutes. All
-six were tests that hung, most of them with their output behind a `tail` that showed nothing, in five runs that took 10
-to 30 minutes longer for it. Only one project's browser tests and one whole suite took over three minutes and ended by
+**A command that hangs.** Of 4,806 commands in 608 runs of the loop, six went to the shell's own limit of ten minutes, in
+five runs that took 10 to 30 minutes longer for it. Three of the six were tests that hung, with their output behind a
+`tail` that showed nothing. Only one project's browser tests and one whole suite took over three minutes and ended by
 themselves. Iteration 21 asked implementers to give each run three minutes, "or what it is known to need", and the next
 session guessed seven and a half and sat them out with a test that hung. Iteration 23 allows more only for a run that the
 session saw take longer. `authentik` with `lite` had taken 39 and 14 minutes and been insecure both times; with
 iteration 23 every test run had its three minutes, none hung, and it passed in 5.8.
+
+The other three were not tests, though this page called them so until iteration 25. A session sometimes writes
+`cat > /tmp/x;` with nothing to read, in front of a file it writes with a heredoc. Claude Code closes the input of a command, but not that of a
+command with a heredoc, so that `cat` waits for input nobody sends until the time limit of the call. It did so in nine of
+674 runs, once in plain's, for two to ten minutes each, and nothing showed but the time. Iteration 25 has Claude Code
+source one line before every command (`CLAUDE_ENV_FILE`) that closes the input there as well. Played through the CLI
+against a stand-in for the API, such a command ended in 0.4 seconds in place of its limit. What the model reads is the
+same to the letter, so the scores of iteration 24 hold for 25.
 
 **A hole that the project's own tests need.** `jupyter-server-proxy` opens a websocket to a configured server without a
 login, and three tests of the project do just that. In one run of `lite` the implementer left it so and warned about it.
@@ -492,9 +500,9 @@ before the first of these runs:
   `grid`, the shop of `expressjs`, the state of `redux`), and no rule came from those three. `vite`, `webpack` and
   `svg-solar` are new in kind.
 - **Security tasks.** SusVibes tasks in the order a seeded draw put them, one per project, each one whose tests end here
-  within 20 minutes and tell the safe version from the vulnerable one. Ten are ready. The rest of the draw is checked
+  within 20 minutes and tell the safe version from the vulnerable one. Fourteen are ready. The rest of the draw is checked
   while the first runs go on, and what turns out valid joins, whatever the results are by then.
-- **Setups.** plain, `balanced` and `lite` of iteration 24, and one session with opus at low effort that is told iteration
+- **Setups.** plain, `balanced` and `lite` of iteration 25, and one session with opus at low effort that is told iteration
   24's rules, without forge. Every task twice, all four side by side.
 - **What counts.** The difference from plain, paired by task over the mean of its two runs, for each half on its own.
   `balanced` is better where that difference is more than twice its standard error, and level where it is not. Cost and
@@ -541,10 +549,11 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | 20 | a secret stays out of every answer, also one to its owner | f9bec61 | – | – | aodh: `balanced` 0 → 100, `lite` 0 → 0 (plain 100) | yes |
 | 21 | [each run gets a time limit](#what-those-failures-taught) | 535823d | – | – | see [the text](#what-those-failures-taught) | yes |
 | 22 | [a problem that a required test asks for is the user's to decide](#what-those-failures-taught) | 2fef8f2 | – | – | replayed: a passed change in place of FAIL | yes |
-| 23 | the limit of a run is three minutes, unless the session saw it take longer | 57415bc | `balanced` | old held-out set: −0.4 ± 1.0 · 0.72× · 0.94× (12) | running<!--S23B--> | yes |
-| | | | `lite` | old held-out set: −5.0 ± 4.1 · 0.33× · 0.64× (12) | running<!--S23L--> | |
+| 23 | the limit of a run is three minutes, unless the session saw it take longer | 57415bc | `balanced` | old held-out set: −0.4 ± 1.0 · 0.72× · 0.94× (12) | +33.3 ± 16.7 · 0.96× · 1.64× (9) | yes |
+| | | | `lite` | old held-out set: −5.0 ± 4.1 · 0.33× · 0.64× (12) | +33.3 ± 16.7 · 0.50× · 1.38× (9) | |
 | 24 | [a stated name, place, size or count is never moved](#what-those-failures-taught), not even to make another part fit | 89dcaf1 | `balanced` | running<!--W24B--> | running<!--S24B--> | yes |
 | | | | `lite` | running<!--W24L--> | running<!--S24L--> | |
+| 25 | [a command that reads its input gets an end, not a wait](#what-those-failures-taught) | 02ab094 | – | – | played through the CLI: 0.4 s in place of the time limit | yes |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
