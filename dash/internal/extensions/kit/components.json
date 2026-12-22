@@ -231,7 +231,7 @@
       "attributes": {
         "label": "its accessible name",
         "value": "a CSS colour, or var(--token)",
-        "placeholder": "shown when there is none (default None)",
+        "placeholder": "shown when there is none (default None); Mixed says that several have not the same",
         "clearable": "present when it may be empty",
         "disabled": "present when it cannot be changed"
       },
@@ -283,15 +283,18 @@
     },
     {
       "tag": "fd-handle",
-      "about": "The bar between two panes: it sets a width as a variable (--left, --right) on their parent, by dragging or with the arrows; a double click puts the first size back.",
+      "about": "The bar between two panes: it sets a width as a variable (--left, --right) on their parent, by dragging or with the arrows; a double click puts the first size back. A page that keeps the size gives it back as value.",
       "attributes": {
         "for": "the variable without its dashes: left or right",
-        "size": "the size it starts with",
+        "size": "the size it has at first",
         "min": "the least (120)",
         "max": "the most (640)",
         "end": "present when the pane it sizes is after it",
         "axis": "y for panes above each other",
         "label": "its accessible name"
+      },
+      "properties": {
+        "value": "the size it has now"
       },
       "events": {
         "input": "detail {value}: while it moves",
