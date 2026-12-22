@@ -1,0 +1,118 @@
+// commands.js: what one can do on the page, by a key, a menu, the palette or a control: each once, with its words,
+// its keys and when it is there.
+import { toExplain } from './goal.js'
+
+const compared = (studio) => !!studio.compare
+const shown = (studio) => !!studio.atlas
+const one = (studio) => studio.picked.length === 1 && studio.picked[0] !== ''
+const written = (studio) => shown(studio) && !studio.readOnly
+const over = (studio) => (one(studio) ? studio.atlas.get(studio.picked[0]).over : studio.map.here === '' ? null : studio.atlas.get(studio.map.here).over)
+
+const SHOWS = ['before', 'both', 'after']
+
+// step goes to the change or finding after the one that is open, or before it.
+function step(studio, by) {
+  const list = studio.compare ? studio.compare.changes : studio.findings
+  if (!list.length) return
+  const open = list.findIndex((item) => item.id === (studio.compare ? studio.change : studio.finding))
+  const next = list[open < 0 ? (by > 0 ? 0 : list.length - 1) : (open + by + list.length) % list.length]
+  studio.tab(studio.compare ? 'changes' : 'health')
+  if (studio.compare) studio.pickChange(next.id)
+  else studio.pickFinding(next.id)
+}
+
+export const COMMANDS = [
+  { id: 'find', title: 'Find a part or a name', icon: 'search', keys: '/', group: 'The map', when: shown, run: (studio) => studio.seek() },
+  { id: 'whole', title: 'See the whole project', icon: 'maximize', keys: '0', group: 'The map', when: shown, run: (studio) => studio.whole() },
+  { id: 'near', title: 'Go to what is picked', icon: 'focus', keys: 'F', group: 'The map', when: (studio) => shown(studio) && (studio.picked.length > 0 || !!studio.road), run: (studio) => (studio.road ? studio.map.go(studio.map.viewOf([studio.road.from, studio.road.to])) : studio.picked.length === 1 ? studio.go(studio.picked[0]) : studio.map.go(studio.map.viewOf(studio.picked))) },
+  { id: 'out', title: 'Go out one level', icon: 'corner-up-left', keys: 'Backspace', group: 'The map', when: (studio) => shown(studio) && over(studio) !== null, run: (studio) => {
+    const to = over(studio)
+    if (studio.picked.length) studio.pick(to === '' ? [] : [to])
+    studio.map.fit(to === '' ? '' : (studio.atlas.get(to).over ?? ''))
+  } },
+  { id: 'zoom-in', title: 'Zoom in', icon: 'zoom-in', keys: '+', group: 'The map', when: shown, run: (studio) => studio.map.zoomIn() },
+  { id: 'zoom-out', title: 'Zoom out', icon: 'zoom-out', keys: '-', group: 'The map', when: shown, run: (studio) => studio.map.zoomOut() },
+  { id: 'layers', title: 'Stand the parts in their layers', icon: 'layers', keys: 'L', group: 'The map', when: shown, on: (studio) => studio.view.layers, run: (studio) => studio.byLayer() },
+  { id: 'tests', title: 'Show the tests', icon: 'flask-conical', keys: 'T', group: 'The map', when: shown, on: (studio) => studio.view.tests, run: (studio) => studio.set({ tests: !studio.view.tests }) },
+  { id: 'packages', title: 'Show the packages it imports', icon: 'package', keys: 'P', group: 'The map', when: shown, on: (studio) => studio.view.packages, run: (studio) => studio.set({ packages: !studio.view.packages }) },
+  { id: 'minimap', title: 'Show the small map', icon: 'map', keys: 'M', group: 'The map', when: shown, on: (studio) => studio.view.minimap, run: (studio) => studio.set({ minimap: !studio.view.minimap }) },
+  { id: 'rescan', title: 'Scan the project again', icon: 'refresh-cw', keys: 'R', group: 'The map', when: (studio) => !!studio.desk, run: (studio) => studio.refresh({ said: true }) },
+
+  { id: 'compare', title: 'Compare two versions', icon: 'git-compare', keys: 'C', group: 'What changed', when: shown, run: (studio) => studio.ask('two') },
+  { id: 'side', title: 'Before, both, after', icon: 'columns', keys: 'B', group: 'What changed', when: compared, run: (studio) => {
+    studio.compare.show = SHOWS[(SHOWS.indexOf(studio.compare.show) + 1) % 3]
+    studio.draw()
+  } },
+  { id: 'only', title: 'Only what changed', icon: 'funnel', keys: 'O', group: 'What changed', when: compared, on: (studio) => studio.compare?.only, run: (studio) => {
+    studio.compare.only = !studio.compare.only
+    studio.draw()
+  } },
+  { id: 'next', title: 'The next change or finding', icon: 'arrow-down', keys: 'N', group: 'What changed', when: shown, run: (studio) => step(studio, 1) },
+  { id: 'last', title: 'The one before', icon: 'arrow-up', keys: 'Shift N', group: 'What changed', when: shown, run: (studio) => step(studio, -1) },
+  { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => compared(studio) && !studio.readOnly, run: (studio) => studio.talk(toExplain(studio.compare)) },
+  { id: 'leave', title: 'Leave the comparison', icon: 'x', group: 'What changed', when: (studio) => studio.canLeave, run: (studio) => studio.leaveCompare() },
+
+  { id: 'read', title: 'Read its code', icon: 'file-code', keys: 'Shift Enter', group: 'What is picked', when: (studio) => one(studio) && studio.atlas.get(studio.picked[0]).kind === 'file', run: (studio) => studio.peek({ path: studio.picked[0] }) },
+  { id: 'copy', title: 'Copy its path', icon: 'copy', keys: 'Ctrl C', group: 'What is picked', when: (studio) => studio.picked.length > 0, run: (studio) => studio.copy(studio.picked.map((id) => studio.atlas.get(id).path || '.').join('\n')) },
+  { id: 'hide', title: 'Leave it off the map', icon: 'eye-off', group: 'What is picked', when: (studio) => written(studio) && studio.picked.length > 0 && studio.picked.every((id) => id !== '' && !studio.atlas.get(id).outside), run: (studio) => studio.say('Leave a part off the map', studio.picked.map((id) => [['hidden', studio.atlas.get(id).path], studio.atlas.get(id).path])) },
+
+  { id: 'undo', title: 'Undo', icon: 'undo', keys: 'Ctrl Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canUndo, run: async (studio) => studio.tell(await studio.undo(), 'Undone') },
+  { id: 'redo', title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canRedo, run: async (studio) => studio.tell(await studio.redo(), 'Done again') },
+
+  { id: 'tab-parts', title: 'The parts', keys: '1', group: 'The panes', when: shown, run: (studio) => studio.tab('parts') },
+  { id: 'tab-changes', title: 'The changes', keys: '2', group: 'The panes', when: shown, run: (studio) => studio.tab('changes') },
+  { id: 'tab-health', title: 'The findings', keys: '3', group: 'The panes', when: shown, run: (studio) => studio.tab('health') },
+  { id: 'tab-flows', title: 'The flows', keys: '4', group: 'The panes', when: shown, run: (studio) => studio.tab('flows') },
+  { id: 'panes', title: 'Show or hide the panes', icon: 'panel-left', keys: 'Ctrl \\', group: 'The panes', when: () => true, run: (studio) => studio.panes() },
+  { id: 'help', title: 'All keys', icon: 'keyboard', keys: '?', group: 'The panes', when: () => true, run: (studio) => studio.help() },
+
+  { id: 'save-png', title: 'Save the map as a picture', icon: 'image', group: 'Take it along', when: shown, run: (studio) => studio.save('png') },
+  { id: 'save-svg', title: 'Save the map as SVG', icon: 'file-image', group: 'Take it along', when: shown, run: (studio) => studio.save('svg') },
+  { id: 'save-mermaid', title: 'Copy the map as Mermaid', icon: 'copy', group: 'Take it along', when: shown, run: (studio) => studio.save('mermaid') },
+  { id: 'save-text', title: 'Save the architecture as Markdown', icon: 'file-text', group: 'Take it along', when: shown, run: (studio) => studio.save('text') },
+]
+export const command = (id) => COMMANDS.find((one) => one.id === id)
+
+// chord writes a key as the list above does.
+export function chord(event) {
+  const mods = `${event.ctrlKey || event.metaKey ? 'Ctrl ' : ''}${event.altKey ? 'Alt ' : ''}`
+  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key
+  // Shift is part of a sign such as ? and +, not of a letter.
+  return `${mods}${event.shiftKey && (event.key.length > 1 || /[A-Z]/i.test(event.key)) ? 'Shift ' : ''}${key}`
+}
+const ALSO = { '=': '+', '_': '-', 'Ctrl F': '/', 'Ctrl Y': 'Ctrl Shift Z', H: '0', Home: '0' }
+
+const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+
+// press carries out a key on the map; it answers whether there was something to do.
+export function press(studio, event) {
+  const said = chord(event)
+  const found = COMMANDS.find((one) => one.keys === (ALSO[said] ?? said))
+  if (found) {
+    if (!found.when(studio)) return false
+    studio.attempt(() => found.run(studio))
+    return true
+  }
+  if (!studio.atlas) return false
+  const { map, picked, atlas } = studio
+  if (ARROWS[said]) {
+    // From nothing the arrows begin with the part nearest to the top of the folder one is in.
+    const from = picked.at(-1)
+    const next = from ? map.beside(from, ARROWS[said]) : map.firstIn(map.here)
+    if (!next) return true
+    studio.pick([next], { show: true })
+    return true
+  }
+  if (said === 'Enter' && one(studio)) {
+    const part = atlas.get(picked[0])
+    if (part.kind === 'folder' && part.parts.length) {
+      const inner = map.firstIn(part.id)
+      studio.go(part.id)
+      if (map.lookedAt === part.id) studio.pick([inner])
+      map.lookedAt = part.id
+    } else if (part.kind === 'file') studio.peek({ path: part.id })
+    return true
+  }
+  if (said === 'Escape') return studio.escape()
+  return false
+}

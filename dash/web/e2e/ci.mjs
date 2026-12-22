@@ -100,7 +100,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await picture('start-run')
   await newRun.locator('[data-piece="ci/attach"]').click()
   const picker = page.frameLocator('iframe[data-piece="ci/attach"]')
-  await picker.getByRole('button', { name: /Prices/ }).first().click()
+  await pressOn(page, picker.getByRole('button', { name: /Prices/ }).first()) // which closes the list
   const goes = await shown(newRun.getByRole('list', { name: 'Goes with the message' }), /Prices/)
   await picture('attach')
   if (!goal?.includes('feat/search') || !goal.includes('src/search/box.ts:24') || !goes) fail(`a failure as the goal of a run: ${JSON.stringify(goal)}; with it ${goes}`)
@@ -224,8 +224,11 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await frame.getByRole('button', { name: /^Refresh/ }).click()
   const off = await shown(strip, /GitHub cannot be reached\. What you see was read/)
   await picture('offline')
+  // The pointer is on the key first: once GitHub answers, the page may see so by itself, and the key goes.
+  await strip.getByRole('button', { name: 'Try again' }).hover()
   rmSync(mode)
-  await strip.getByRole('button', { name: 'Try again' }).click()
+  await page.mouse.down()
+  await page.mouse.up()
   const well = await until(async () => !(await strip.innerText()).trim())
   if (!out || !off || !well) fail(`what gh cannot do: signed out ${out}, offline ${off}, then well again ${!!well}: ${await strip.innerText()}`)
   else step('signed out or offline, it says so over what was read before, and goes on once it can')
