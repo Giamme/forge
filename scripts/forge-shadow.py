@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import functools
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -57,6 +58,14 @@ ARTIFACT = SCRIPTS / 'forge-artifact.sh'
 SHADOW_GRACE_S = float(os.environ.get('FORGE_SHADOW_GRACE_S') or 300)
 STOP_WAIT_S = 10
 PREPARE_TIMEOUT_S = 120
+
+
+def contract():
+    """forge-contract.py, loaded by path: its file name is not importable."""
+    spec = importlib.util.spec_from_file_location('forge_contract', SCRIPTS / 'forge-contract.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def service_tier_args(plan: Path, role: str) -> list[str]:
@@ -240,6 +249,11 @@ def run(args) -> int:
         bash('forge_review_deps', args.worktree, str(review), os.devnull)
         before = bash('forge_fingerprint', str(review), '--tracked').stdout.strip()
         shutil.copyfile(Path(args.tdir) / 'qa.input', out / 'qa.input')
+        if (plan / 'review_fixes').exists():
+            # A primary that fixes what it finds is told so in its prompt. A shadow that did the same would change
+            # its snapshot, and its review would not count.
+            text = (out / 'qa.input').read_bytes().decode('utf-8', 'surrogateescape')
+            (out / 'qa.input').write_bytes(contract().without_fixes(text).encode('utf-8', 'surrogateescape'))
         env = dict(os.environ, FORGE_SHADOW='1', FORGE_SHADOW_ATTEMPT=args.attempt,
                    FORGE_SHADOW_REVIEWED=args.reviewed, FORGE_SHADOW_FROM=args.qa)
         argv = forge_proc.bash_cmd(DISPATCH, 'qa', spec, '--repo', str(review), '--run-dir', str(out),

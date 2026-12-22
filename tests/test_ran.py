@@ -49,8 +49,8 @@ class ReportTests(unittest.TestCase):
         self.git('add', '.'); self.git('commit', '-qm', 'base')
         (self.repo / 'a.py').write_text('two\n')
         self.git('commit', '-qam', 'change')
-        self.changed = time.time() - 100
-        os.utime(self.repo / 'a.py', (self.changed, self.changed))      # other.py is newer, and not in the diff
+        # A file's change time cannot be set, so the logs' times are written around the real one.
+        self.changed = (self.repo / 'a.py').lstat().st_ctime
         self.log = self.root / 'dwarf.log'
 
     def git(self, *args):
@@ -74,6 +74,18 @@ class ReportTests(unittest.TestCase):
             self.assertNotIn(absent, out)
         self.assertTrue(out.startswith('What the implementer ran on the finished change.'))
         self.assertTrue(out.endswith('nothing, that is FORGE_TESTS: NOT NEEDED.\n'))
+
+    def test_a_deletion_or_a_move_after_the_tests_makes_them_old(self):
+        log = claude([('pytest', '3 passed', 0, False)], self.changed + 0.5)
+        self.assertIn('3 passed', self.report(log))
+        for step in (lambda: (self.repo / 'other.py').unlink(), lambda: os.rename(self.repo / 'a.py', self.repo / 'moved.py')):
+            time.sleep(max(0, self.changed + 2 - time.time()))      # past the second the clocks may differ by
+            step()
+            self.git('add', '-A'); self.git('commit', '-q', '--amend', '-m', 'change')
+            self.assertEqual(self.report(log), '')
+            self.changed = time.time()
+            log = claude([('pytest', '3 passed', 0, False)], self.changed + 0.5)
+            self.assertIn('3 passed', self.report(log))
 
     def test_the_last_commands_are_kept_and_a_failure_is_named(self):
         out = self.report(claude([(f'pytest tests/t{n}.py', f'out {n}', n, n == 5) for n in range(1, 6)], self.changed))

@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import contextlib
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
@@ -100,15 +102,20 @@ def looks_only(command: str) -> bool:
 
 
 def last_change(worktree, base, head):
-    """The newest modification time of the diff's files, or None."""
-    done = subprocess.run(['git', '-C', str(worktree), 'diff', '--name-only', '-z', base, head, '--', '.', ':(exclude).forge'],
+    """When the diff's files last changed, or None. The later of a file's two times: one that was moved keeps its
+    modification time. A deleted file has none, so its folder's stands in, the nearest one that is left."""
+    done = subprocess.run(['git', '-C', str(worktree), 'diff', '--name-only', '--no-renames', '-z', base, head, '--', '.', ':(exclude).forge'],
                           capture_output=True, text=True, timeout=60)
     times = []
     for name in done.stdout.split('\0'):
-        try:
-            times.append((Path(worktree) / name).lstat().st_mtime if name else 0)
-        except OSError:
-            pass
+        if not name:
+            continue
+        path = Path(worktree) / name
+        while not os.path.lexists(path) and path != Path(worktree):
+            path = path.parent
+        with contextlib.suppress(OSError):
+            stat = path.lstat()
+            times.append(max(stat.st_mtime, stat.st_ctime))
     return max(times, default=0) or None
 
 

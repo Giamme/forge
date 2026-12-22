@@ -1626,6 +1626,10 @@ task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> 
     forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=taken --set files="$files" --set lines="$lines" \
       --file fixes="$tdir/review.fixes.diff"
     note "$id: the reviewer fixed what it found in its own copy — taken as ${commit:0:12} ($lines line(s) in $files file(s); $tdir/review.fixes.diff)"
+  elif [ "$state" = left ]; then
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=left --set lines="$commit" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: files changed in the reviewer's copy ($commit line(s)), but it reported no fix, so they were left there (see $tdir/review.fixes.diff)"
   else
     state="$(sed -n 's/^refused //p' "$tdir/review.fixes")"
     python3 "$SKILL_DIR/scripts/forge-contract.py" unfix --qa-last "$tdir/qa.last" --why "$state" > "$tdir/.qa.last.tmp" \

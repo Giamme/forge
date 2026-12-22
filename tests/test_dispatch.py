@@ -1354,6 +1354,16 @@ class SessionToolsTests(DispatchBase):
                 self.assertEqual(self.kv(role + '.resolved')['session_tools'], 'lean')
                 self.assertEqual('--disallowed-tools' in argv, role != 'dwarf')
 
+    def test_a_repository_with_skills_of_its_own_keeps_the_skill_tool(self):
+        self.advertise()
+        skills = self.repo / '.claude/skills'
+        skills.mkdir(parents=True)
+        self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)
+        self.assertEqual(self.argv('dwarf')[self.argv('dwarf').index('--tools') + 1], self.LEAN)     # an empty folder
+        (skills / 'migrations').mkdir(); (skills / 'migrations/SKILL.md').write_text('---\nname: migrations\n---\n')
+        self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)
+        self.assertEqual(self.argv('dwarf')[self.argv('dwarf').index('--tools') + 1], self.LEAN + ',Skill')
+
     def test_full_keeps_the_whole_set_and_any_other_value_is_a_usage_error(self):
         self.advertise()
         self.env['FORGE_SESSION_TOOLS'] = 'full'

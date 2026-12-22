@@ -113,7 +113,7 @@ function Model({ spec }: { spec: string | null | undefined }) {
 }
 
 function FindingCounts({ findings }: { findings: FindingsSummary | null }) {
-  if (!findings || !findings.confirmed) return null
+  if (!findings || !(findings.confirmed || findings.decision)) return null
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {(['P0', 'P1', 'P2', 'P3'] as const).map((p, i) =>
@@ -124,6 +124,7 @@ function FindingCounts({ findings }: { findings: FindingsSummary | null }) {
           </span>
         ) : null,
       )}
+      {findings.decision ? <span className="mono-meta">{findings.decision} for you to decide</span> : null}
     </span>
   )
 }

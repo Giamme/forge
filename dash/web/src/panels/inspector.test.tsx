@@ -97,6 +97,15 @@ describe('Inspector', () => {
     expect(screen.getByText('pytest -q tests/test_tokens.py').parentElement).toHaveTextContent('not run')
   })
 
+  it('counts what a review left for the user to decide', async () => {
+    const m = await inspect()
+    expect(screen.queryByText('2 for you to decide')).not.toBeInTheDocument()
+    const detail = run()
+    detail.tasks[0].trail[1].findings = { P0: 0, P1: 0, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 2, confirmed: 0, worst: null }
+    m.send('run:k1', detail)
+    expect(await screen.findByText('2 for you to decide')).toBeInTheDocument()
+  })
+
   it("says so when forge cannot give a task's details", async () => {
     const m = await renderPanel(<InspectorPanel />, { values: { selection: { run: 'k1', task: 'token-model' } } })
     m.send('run:k1', run())

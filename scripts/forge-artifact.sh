@@ -116,14 +116,17 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
 # the task's branch. Only tracked content counts, as for the review's fingerprint (#95): a new file once the
 # reviewer `git add`ed it. The new commit's tree must be exactly the tree the reviewer left, so what merges is what
 # it checked. Not taken: a copy that no longer holds the reviewed change (the reviewer checked out another commit), a
-# path under .forge/ or one that neither the task declares nor the attempt changed, and more than
+# path under .forge/ or one that neither the task declares nor the attempt changed, a repair that names a new file the
+# reviewer never added (forge-fixes.py), and more than
 # FORGE_FIX_MAX_LINES changed lines (default 200), past which it is a change of its own that nobody reviewed.
-#   review.fixes       `taken <commit> <files> <lines>` or `refused <why>`; no file when nothing was repaired
-#   review.fixes.diff  the repair
-# Exit 0: nothing repaired, or taken. 1: refused, and the worktree is as it was. 2: git failed.
+#   review.fixes       `taken <commit> <files> <lines>`, `refused <why>`, or `left <lines>` when the reply marks no finding
+#                      [FIXED], so the changes are not a repair (a test run rewrote a lockfile, say); no file when the
+#                      copy did not change
+#   review.fixes.diff  what changed
+# Exit 0: nothing repaired, left, or taken. 1: refused, and the worktree is as it was. 2: git failed.
 forge_take_fixes() { # snapshot, worktree, base, reviewed commit, task dir, declared files (comma list or -), message
   local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="$7"
-  local old new head lines files=0 f d ok touched why="" max="${FORGE_FIX_MAX_LINES:-200}"
+  local old new head lines files=0 f d ok said why="" max="${FORGE_FIX_MAX_LINES:-200}"
   case "$max" in ''|*[!0-9]*) max=200 ;; esac
   rm -f "$dir/review.fixes" "$dir/review.fixes.diff"
   old="$(git -C "$wt" rev-parse "$reviewed^{tree}")" && new="$(forge_tree "$snap" --tracked)" || return 2
@@ -135,13 +138,17 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit, task dir, decl
     why="its copy no longer holds the reviewed change"
   fi
   lines="$(git -C "$snap" diff --numstat --no-renames "$old" "$new" | awk '{ n += ($1 == "-") ? 1 : $1 + $2 } END { print n + 0 }')"
+  said="$(python3 "$_FORGE_ARTIFACT_DIR/forge-fixes.py" --reply "$dir/qa.last" --diff "$dir/review.fixes.diff" --snapshot "$snap")" || return 2
+  said="${said%$'\r'}"
+  if [ "$said" = left ]; then printf 'left %s\n' "$lines" > "$dir/review.fixes"; return 0; fi
   [ -n "$why" ] || [ "$lines" -le "$max" ] || why="it changed $lines lines, over the limit of $max"
   if [ -z "$why" ]; then
-    touched="$(git -C "$wt" diff --name-only --no-renames "$base" "$reviewed" -- . ':(exclude).forge')"
     while IFS= read -r -d '' f; do
       files=$((files + 1)); ok=0
       case "$f" in .forge|.forge/*) why="it changed $f, which is forge's own"; break ;; esac
-      ! printf '%s\n' "$touched" | grep -qxF -- "$f" || ok=1
+      # Asked of git by path: a list of names would come quoted for an accent or a tab.
+      git -C "$wt" diff --quiet --no-renames "$base" "$reviewed" -- ":(top,literal)$f" 2>/dev/null
+      [ "$?" != 1 ] || ok=1
       if [ "$ok" = 0 ] && [ "$declared" != - ]; then
         while IFS= read -r d; do
           d="${d%/}"
@@ -152,6 +159,7 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit, task dir, decl
       [ "$ok" = 1 ] || { why="it changed $f, which is not one of the task's files"; break; }
     done < <(git -C "$snap" diff --name-only --no-renames -z "$old" "$new")
   fi
+  [ -n "$why" ] || why="${said#refused }"
   if [ -z "$why" ] && ! git -C "$wt" apply --index --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
     why="its changes do not apply to the task's worktree"
   fi

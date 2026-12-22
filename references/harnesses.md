@@ -155,7 +155,8 @@ tool the list of installed skills, on every turn. Its whole set opened a session
 tokens on a machine with 65 skills; the list above opens it at 8,500, for every turn of every
 session. In 2,155 implementer and reviewer sessions of the benches, workers used Bash, Read, Edit
 and Write, and any other tool fewer than 45 times. ToolSearch stays, so MCP tools configured for the
-user are still found, and `CLAUDE.md` is read as before. `FORGE_SESSION_TOOLS=full` gives the whole
+user are still found, and `CLAUDE.md` is read as before. Where the repository keeps skills of its own
+(`.claude/skills`, or `.openclaude/skills` for openclaude) the Skill tool stays too. `FORGE_SESSION_TOOLS=full` gives the whole
 set back (web, sub-agents, skills); a role with an agent or forced skills always gets it, and so does
 a CLI whose help does not list `--tools`. `session_tools=lean` in `<role>.resolved` records it.
 

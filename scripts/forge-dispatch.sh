@@ -318,7 +318,7 @@ read_only_role() { [ "$FIXES" != 1 ] && scratch_role; }
 # turn: the CLI's whole set, with the list of installed skills that comes with the Skill tool, opened each
 # session at about 27,000 tokens and this list opens it at 8,500. Over 2,155 implementer and reviewer sessions of
 # the benches (docs/bench-loop.md) workers used Bash, Read, Edit and Write; any other tool, fewer than 45 times.
-# ToolSearch stays so that the user's own MCP tools are still found. A read-only role loses the edit tools below.
+# ToolSearch stays so that the user's own MCP tools are still found, and Skill is added where the repository has skills. A read-only role loses the edit tools below.
 LEAN_TOOLS="Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch"
 LEAN=0
 [ $# -ge 1 ] || die "role '$ROLE' needs a spec, e.g. sol:xhigh:openclaude"
@@ -507,7 +507,10 @@ fi
 
 # --- what a claude or openclaude session carries ---------------------------------
 case "${FORGE_SESSION_TOOLS:-lean}" in
-  lean) case "$HARNESS" in claude|openclaude) [ -n "$AGENT_SPEC" ] || LEAN=1 ;; esac ;;
+  lean)
+    case "$HARNESS" in claude|openclaude) [ -n "$AGENT_SPEC" ] || LEAN=1 ;; esac
+    # A repository that keeps skills of its own wrote them for whoever works in it.
+    [ "$LEAN" != 1 ] || ! compgen -G "$REPO/.$HARNESS/skills/*/SKILL.md" >/dev/null || LEAN_TOOLS="$LEAN_TOOLS,Skill" ;;
   full) ;;
   *) die "FORGE_SESSION_TOOLS must be lean or full" ;;
 esac

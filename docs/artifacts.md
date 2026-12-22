@@ -105,7 +105,7 @@ A decomposed run adds:
   tasks/<id>/changes.since.diff        diff from that commit to the one under review; omitted when there is no such range
   tasks/<id>/changes.since.range       the two commits, full hashes
   tasks/<id>/changes.since.stat        diff --stat of that range
-  tasks/<id>/review.fixes{,.diff}      what plan --review-fixes took from the reviewer's copy (`taken <commit> <files> <lines>` or `refused <why>`), and the change
+  tasks/<id>/review.fixes{,.diff}      what plan --review-fixes took from the reviewer's copy (`taken <commit> <files> <lines>`, `refused <why>`, or `left <lines>` when it reported no fix), and the change
   tasks/<id>/review_sessions.tsv       one row per review round while plan --reviewer-session is on: round, attempt, mode, reason (not-sampled for a task --reviewer-session-rate left out), session id
   tasks/<id>/implementer_sessions.tsv  one row per attempt while plan --implementer-session is on: row, attempt, mode (continued|fresh|failed), reason, session id
   tasks/<id>/reviewed.dwarf.{session,resolved}   the implementer session that made reviewed.commit, and what it ran as

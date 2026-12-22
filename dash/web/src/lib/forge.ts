@@ -15,6 +15,7 @@ export const FindingsSummary = obj('FindingsSummary', {
   P3: int,
   unlabelled: int,
   plausible: int,
+  decision: optional(int), // left for the person who asked; a forge from before it has none
   confirmed: int,
   worst: nullable(severity),
 })
@@ -22,7 +23,7 @@ export type FindingsSummary = Infer<typeof FindingsSummary>
 
 export const Finding = obj('Finding', {
   severity: nullable(severity),
-  status: literal('CONFIRMED', 'PLAUSIBLE', 'UNSTATED'),
+  status: literal('CONFIRMED', 'PLAUSIBLE', 'UNSTATED', 'DECISION'),
   location: nullable(str),
   line: nullable(int),
   summary: str,

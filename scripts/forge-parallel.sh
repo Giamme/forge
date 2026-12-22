@@ -2452,11 +2452,16 @@ do_task_body() (
       python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$tdir/prompt.md" --capsule "$tdir/baseline.capsule" --approach "$tdir/approach.md" --retry "$tdir/retry_findings.md" --retry-source "$(cat "$tdir/retry_findings.source" 2>/dev/null || echo review)" --memory "$tdir/dwarf.memory"
       steer_section "$tdir" "$attempt" dwarf
       [ ! -f "$PLAN/sweep_ahead" ] || python3 "$SKILL_DIR/scripts/forge-sweep.py" ahead "$PLAN" "$id" --role dwarf 2>/dev/null
-      if [ -s "$tdir/retry_findings.md" ]; then
-        echo "Fix the findings above in the existing work; preserve parts not criticised. Explain any finding you reject."
-      else
-        echo "Implement this task in the repository."
-      fi
+      # Only a review and forge's own tests leave findings. After a cutoff, an answer or a changed prompt the task
+      # itself is still to do.
+      local retry_of=none
+      [ ! -s "$tdir/retry_findings.md" ] || { retry_of="$(cat "$tdir/retry_findings.source" 2>/dev/null)"; retry_of="${retry_of:-review}"; }
+      case "$retry_of" in
+        review|prereview|bounce)
+          echo "Fix the findings above in the existing work; preserve parts not criticised. Explain any finding you reject." ;;
+        none) echo "Implement this task in the repository." ;;
+        *) echo "Implement this task in the repository. Keep what is already done of it, and act on what is said above." ;;
+      esac
       [ ! -s "$tdir/approach.md" ] || echo "Follow the intended approach unless it is wrong; explain deviations."
       # With repository verification configured, the whole suite runs once at the end of the run, never per attempt.
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \

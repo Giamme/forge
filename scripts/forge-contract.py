@@ -586,6 +586,16 @@ def retro_text(role: str) -> str:
     return '\n'.join(lines) + '\n'
 
 
+def without_fixes(prompt: str) -> str:
+    """A review prompt written with `fixes`, for a second reviewer of the same change that must not repair it
+    (forge-shadow.py)."""
+    for told, plain in ((_FIX_FINDINGS, _FINDINGS), (_FIXED_FORM, []), (_CHECKED_FIXES, _CHECKED)):
+        head, found, tail = prompt.rpartition('\n'.join(told) + '\n')     # the last one: a task may quote the text
+        if found:
+            prompt = head + ''.join(line + '\n' for line in plain) + tail
+    return prompt
+
+
 def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False, whole_repo: bool = False) -> str:
     """The implementer rules block, newline-terminated."""
     lines = []
@@ -847,16 +857,38 @@ def outside_paths(finding_text: str) -> list:
     return seen
 
 
-# A finding the reviewer marked as repaired: the severity tag, then [FIXED]. A recap's `(fixed)` is another form.
-_REPAIRED = re.compile(r'(\[P[0-3]\][ \t]*)\[FIXED\]', re.IGNORECASE)
+# Beside the severity, whatever markup stands between: `[P2] (fixed)`, `**[P2]** **[FIXED]**`, `[FIXED][P2]`.
+_BESIDE = re.compile(r'P[0-3][\]):*_` \t]*[\[(]+[ \t]*$')
+_BEFORE = re.compile(r'^[ \t]*[\[(*_`]*P[0-3](?![\w/.\\-])')
+
+
+def repaired(text: str) -> list:
+    """(line number, start, end) of the mark of each finding the reply says its reviewer repaired: a block with a
+    severity whose first line says [FIXED]. Every such form is skipped by parse_findings, so each has to be found
+    here. A recap says `(fixed)` in its prose, or stands under a recap title: neither is a repair of this round."""
+    found = []
+    lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    for number, _, block, recap in _blocks(_clean(text)):
+        mark = _FIXED.search(lines[number - 1])
+        if not mark or _severity(block[0]) is None or PLACEHOLDER in block[0]:
+            continue
+        line, start, end = lines[number - 1], mark.start(), mark.end()
+        beside = _BESIDE.search(line[:start + 1]) or _BEFORE.match(line[end:].lstrip('])*_` \t'))
+        if line[start] == '[' and 'fixed' in mark.group().lower() or beside and not recap:
+            found.append((number, start, end))
+    return found
 
 
 def unfix(text: str, why: str) -> str:
-    """The reply for a repair forge did not take: every finding marked [Pn][FIXED] is CONFIRMED again, and a
+    """The reply for a repair forge did not take: every finding marked as repaired is CONFIRMED again, and a
     first line says so. The verdict line stays last, and the gate reads the reopened findings."""
-    reopened, n = _REPAIRED.subn(r'\1[CONFIRMED]', text)
-    if not n:
+    marks = repaired(text)
+    if not marks:
         return text
+    lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    for number, start, end in marks:
+        lines[number - 1] = lines[number - 1][:start] + '[CONFIRMED]' + lines[number - 1][end:]
+    reopened = '\n'.join(lines)
     return ('forge did not take the changes the reviewer made in its own copy (%s), so what it had marked fixed is '
             'open again.\n\n' % ' '.join(why.split())) + reopened
 

@@ -41,6 +41,7 @@ describe('shapes', () => {
   it("catch a field forge renamed in a run list", () => {
     const summary = { P0: 0, P1: 1, P2: 0, P3: 0, unlabelled: 0, plausible: 0, confirmed: 1, worst: 'P1' }
     expect(problemsOf(FindingsSummary, summary)).toEqual([])
+    expect(problemsOf(FindingsSummary, { ...summary, decision: 1 })).toEqual([]) // left for the person who asked
     const { worst: _worst, ...renamed } = summary
     expect(problemsOf(FindingsSummary, { ...renamed, worst_severity: 'P1' })).toEqual(['worst: missing'])
     expect(problemsOf(RunList, { runs: [{ key: 'k' }] }).length).toBeGreaterThan(5)

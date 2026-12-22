@@ -144,8 +144,11 @@ review that ends in a verdict, forge compares the copy's tracked content with th
   tree must equal the tree the reviewer left, so what merges is what it checked. `changes.diff`,
   the reviewed commit and the fingerprint then describe the attempt and the fix together. A new
   file counts once the reviewer has `git add`ed it; untracked files never do.
+- **Left**: the reply marks no finding `[FIXED]`, so nobody says the changes are a repair: a test run
+  rewrote a lockfile or a snapshot, say. They stay in the copy, and the verdict stands.
 - **Refused**: more than `FORGE_FIX_MAX_LINES` changed lines (200), a path that the task does not
-  declare and the attempt did not change, anything under `.forge/`, a copy that no longer holds the
+  declare and the attempt did not change, anything under `.forge/`, a new file that the fix names but the
+  reviewer never added to git, a copy that no longer holds the
   reviewed change, or a patch that does not apply. The attempt stays as it was, and every `[FIXED]`
   finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open.
 
@@ -156,7 +159,8 @@ the problem, or the problem was there before the change, so another round could 
 `known_issues.md` keeps it, and the run's report lists it under "for you to decide". A review that stops
 without a verdict gives nothing to take. `tasks/<id>/review.fixes` holds the outcome,
 `review.fixes.diff` the change, and the dataset records a `review_fixes` event. No second reviewer
-reads the fix. `plan --no-review-fixes` turns it off.
+reads the fix. A shadow reviewer of the same attempt is not asked to fix anything.
+`plan --no-review-fixes` turns it off.
 
 ### Implementer session (opt-in)
 

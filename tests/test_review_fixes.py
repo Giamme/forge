@@ -77,6 +77,27 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract.gate('PASS', text).decision, 'fail')
         self.assertEqual(contract.unfix('Nothing.\nFORGE_VERDICT: PASS\n', 'x'), 'Nothing.\nFORGE_VERDICT: PASS\n')
 
+    def test_unfix_opens_every_form_the_parser_skips_and_no_recap(self):
+        for mark in ('[P2][FIXED]', '[P2] [Fixed]', '**[P2][FIXED]**', '**[P2]** **[FIXED]**', '**[P2]** [FIXED]', '[FIXED][P2]',
+                     '[FIXED] **P2**', '[P2] (FIXED)', '(P2)(fixed)', 'P2 [FIXED]', '**P2** [FIXED]:'):
+            with self.subTest(mark=mark):
+                reply = f'- {mark} a.txt:1 — it broke\r\n\nFORGE_VERDICT: PASS\n'
+                self.assertEqual(contract.gate('PASS', reply).decision, 'keep')
+                self.assertEqual(len(contract.repaired(reply)), 1)
+                self.assertEqual(contract.gate('PASS', contract.unfix(reply, 'x')).decision, 'fail')
+        end = '- [P1] a.txt:1 — it broke [FIXED]\nFORGE_VERDICT: PASS\n'
+        self.assertEqual(contract.gate('PASS', contract.unfix(end, 'x')).decision, 'fail')
+        for recap in ('- [P1] a.txt:1 — the crash (fixed)', 'Previous findings:\n- [P1] (fixed) a.txt:1 — the crash',
+                      '- the crash [FIXED]', '- [P2][CONFIRMED] a.txt:1 — it broke', 'I fixed it.'):
+            with self.subTest(recap=recap):
+                self.assertEqual(contract.repaired(recap + '\nFORGE_VERDICT: PASS\n'), [])
+
+    def test_a_second_reviewer_gets_the_prompt_without_the_repair(self):
+        for threshold in ('P0', 'P2', 'none'):
+            fixing = contract.qa_text('tail', 'task', threshold, 3, ['the docs'], fixes=True)
+            self.assertEqual(contract.without_fixes('Task.\n' + fixing), 'Task.\n' + contract.qa_text('tail', 'task', threshold, 3, ['the docs']))
+        self.assertEqual(contract.without_fixes('Nothing of it.\n'), 'Nothing of it.\n')
+
 
 class TakeFixesTests(unittest.TestCase):
     """forge_take_fixes on a task whose attempt wrote a.txt, with the reviewer's copy at hand."""
@@ -93,8 +114,12 @@ class TakeFixesTests(unittest.TestCase):
         self.write(self.wt, {'a.txt': 'implemented\n'})
         self.reviewed = self.commit('attempt')
         self.snap = self.dir / 'review-1-1'
+        self.reply(FIXED)
         done = self.sh('forge_review_snapshot "$1" "$2" "$3" "$4"', self.wt, self.base, self.reviewed, self.snap)
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def reply(self, *findings, verdict='PASS'):
+        (self.dir / 'qa.last').write_text('\n'.join(findings) + f'\n\nFORGE_VERDICT: {verdict}\n')
 
     def git(self, *args, at=None):
         return subprocess.run(['git', '-C', str(at or self.wt), *args], env=self.env, check=True, capture_output=True,
@@ -154,6 +179,41 @@ class TakeFixesTests(unittest.TestCase):
         self.assertEqual(self.take('a.txt,src/').returncode, 0)
         self.assertEqual((self.wt / 'src/new file.txt').read_text(), 'new\n')
         self.assertEqual((self.wt / 'a.txt').read_text(), 'fixed\n')
+
+    def test_changes_nobody_reported_as_a_fix_are_left_in_the_copy(self):
+        self.write(self.snap, {'a.txt': 'rewritten by a test run\n'})
+        for findings in ((), (LEFT,), ('- Earlier round: the crash is gone (fixed)',)):
+            with self.subTest(findings=findings):
+                self.reply(*findings)
+                self.assertEqual(self.take('.').returncode, 0)
+                self.assertEqual(self.state(), 'left 2')
+                self.assertEqual(self.git('rev-parse', 'HEAD'), self.reviewed)
+                self.assertEqual(self.git('status', '--porcelain'), '')
+
+    def test_a_repair_that_needs_a_file_the_reviewer_never_added_is_refused(self):
+        for name, line in (('src/validate.py', 'from .validate import check'), ('lib/check/index.js', "require('./lib/check')"),
+                           ('app/café menu.css', '<link href="app/café menu.css">')):
+            with self.subTest(name=name):
+                self.write(self.snap, {'a.txt': line + '\n', name: 'x\n'})
+                self.refused(f'it needs {name}, a new file it did not add to git', '.')
+                self.git('add', name, at=self.snap)
+                self.assertEqual(self.take('.').returncode, 0)
+                self.assertEqual((self.wt / name).read_text(), 'x\n')
+                self.git('reset', '-q', '--hard', self.reviewed)
+                self.git('reset', '-q', '--hard', at=self.snap)
+        self.write(self.snap, {'a.txt': 'the check is done\n', 'check.py': 'scratch\n'})     # a word, not a use
+        self.assertEqual(self.take().returncode, 0)
+
+    def test_a_file_the_attempt_changed_is_the_tasks_whatever_its_name(self):
+        for name in ('src/café.txt', 'a "quoted" name.txt', 'a\ttab.txt'):
+            with self.subTest(name=name):
+                self.write(self.wt, {name: 'implemented\n'}); self.reviewed = self.commit('attempt with ' + name)
+                self.snap = self.dir / ('review-' + str(len(list(self.dir.iterdir()))))
+                self.assertEqual(self.sh('forge_review_snapshot "$1" "$2" "$3" "$4"', self.wt, self.base, self.reviewed, self.snap).returncode, 0)
+                self.write(self.snap, {name: 'fixed\n'})
+                self.assertEqual(self.take('elsewhere.txt').returncode, 0, self.state())
+                self.assertEqual((self.wt / name).read_text(), 'fixed\n')
+                self.reviewed = self.git('rev-parse', 'HEAD')
 
     def test_a_path_that_is_not_the_tasks_is_refused_unless_the_attempt_changed_it(self):
         self.write(self.snap, {'keep.txt': 'changed\n'})
@@ -269,6 +329,24 @@ class RunTests(unittest.TestCase):
         self.assertIn("refused it changed base.txt, which is not one of the task's files", (task / 'review.fixes').read_text())
         self.assertIn('[P2][CONFIRMED] a.txt:1', (task / 'qa.last').read_text())
         self.assertFalse((task / 'merged').exists())
+
+    def test_a_file_the_reviewers_tests_rewrote_does_not_merge(self):
+        p, _table = self.plan('--review-fixes')
+        self.scenario({'a.qa.1': {'writes': {'a.txt': 'rewritten\n'}, 'findings': 'Nothing found.', 'verdict': 'PASS'}})
+        result = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotEqual(self.merged(p), 'rewritten\n')
+        self.assertTrue((p / 'tasks/a/review.fixes').read_text().startswith('left '))
+
+    def test_a_shadow_reviewer_is_not_asked_to_repair_anything(self):
+        p, _table = self.plan('--review-fixes', '--shadow-qa', 'sol', '--shadow-rate', '1')
+        self.scenario({'a.qa.1': {'writes': {'a.txt': 'fixed\n'}, 'findings': FIXED, 'verdict': 'PASS'}})
+        result = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        shadow, = (p / 'shadow/a').glob('*/qa.input')
+        self.assertNotIn('make the fix in your copy', shadow.read_text())
+        self.assertIn('make the fix in your copy', (p / 'tasks/a/qa.input').read_text())
+        self.assertEqual((shadow.parent / 'shadow.status').read_text().strip(), 'done')
 
     def test_a_review_without_a_verdict_gives_no_repair(self):
         p, _table = self.plan('--review-fixes')

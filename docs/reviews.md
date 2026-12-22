@@ -383,7 +383,7 @@ sweep:
 
 - **Which findings.** The CONFIRMED findings the threshold tolerated, at `P3` or worse, and
   PLAUSIBLE ones too with `--sweep-plausible`. Left out:
-  - findings a person accepted;
+  - findings a person accepted, and those a fixing reviewer left for you to decide (`[DECISION]`);
   - dismissed ones (`forge issues --dismiss`), and ones with no file or whose file is gone;
   - ones whose code a later task changed after the review.
 - **How many tasks.** One fix task per file, worst first, at most 8 findings each and
@@ -639,6 +639,7 @@ fix is small and local, it makes the fix there, checks it, and reports the findi
 
 - A `FIXED` finding does not block. What the reviewer leaves `CONFIRMED` still fails the task at
   the blocking threshold, and the retry starts from the fixed change.
+- Changes the reviewer did not report as a fix, such as a lockfile its test run rewrote, are left out.
 - forge refuses a fix that is too large (over 200 changed lines) or that touches files outside the
   task. The attempt then stays as it was, and the findings are open again.
 - No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` shows it, and the run's
