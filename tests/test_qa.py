@@ -831,8 +831,19 @@ class DwarfRulesTests(unittest.TestCase):
                        'actual', 'say so explicitly instead of claiming it passed',
                        'which verification commands you ran'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        self.assertLessEqual(len(text.splitlines()), 13)          # 10 until #149's outside-file rule
+        self.assertLessEqual(len(text.splitlines()), 24)          # 13 until the build-what-was-asked rules
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
+        self.assertLessEqual(max(len(line) for line in text.splitlines()), 97)
+
+    def test_the_implementer_builds_what_was_asked_and_no_more(self):
+        # docs/bench-loop.md: extras nobody asked for lost more hidden tests than missed requirements.
+        for text in (contract.dwarf_text(), contract.dwarf_text(pre_review=True),
+                     contract.dwarf_text(verify_after_merge=True)):
+            flat = ' '.join(text.split())
+            for phrase in ('nothing it does not ask for', 'an unrequested extra can fail a check',
+                           'Use every name the task gives', 'support both', 'take the plainest reading',
+                           'say in your report which reading you took', 'requirement by requirement'):
+                self.assertIn(phrase, flat, phrase)
 
     def test_with_verification_after_the_merge_the_whole_suite_is_left_to_forge(self):
         # Run 1 (2026-11-02): "`bash tests/check.sh` passes" in the acceptance criteria counted as the task

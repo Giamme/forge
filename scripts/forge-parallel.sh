@@ -1998,9 +1998,12 @@ check_drift() { # check_drift <declared-comma-list> <tdir> <wt> <base>
     if [ "$declared" != "-" ] && [ -n "$declared" ]; then
       for d in $(printf '%s' "$declared" | tr ',' ' '); do
         # Exact match, or a declared directory prefix: declaring src/routes covers
-        # src/routes/api.py, which is how the column is normally written.
+        # src/routes/api.py, which is how the column is normally written. `.` is the whole
+        # repository (a one-task run declares it), so nothing under it is undeclared.
+        d="${d%/}"
         case "$f" in
           "$d"|"$d"/*) covered=1 ;;
+          *) [ "$d" != . ] || covered=1 ;;
         esac
       done
     fi

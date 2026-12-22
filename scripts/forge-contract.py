@@ -440,8 +440,25 @@ _VERIFY_SCOPE_AFTER_MERGE = (
     '  repository\'s verification once at the end of the run. Report that check as left to forge.',
 )
 
+# Build what was asked. On 11 Web-Bench projects the implementer lost more hidden tests to things nobody
+# asked for (an extra button, a helper class on a named element, a placeholder option, a wrapper around a
+# named text) and to one-sided checks of its own work than to requirements it missed. See docs/bench-loop.md.
+_BUILD_WHAT_WAS_ASKED = (
+    '- Build what the task says, and nothing it does not ask for: no extra controls, options,',
+    '  states, wrapper elements, class names or text. The result is checked against the words of',
+    '  the task, where an unrequested extra can fail a check as surely as a missing part.',
+    '- Use every name the task gives (a class, id, label, file, key or message) exactly, on the very',
+    '  element or symbol it describes. When one looks like a slip next to its siblings, support both.',
+    '- Where the task leaves something open, take the plainest reading of its words, the one a',
+    '  newcomer would try first, and say in your report which reading you took.',
+    '- Before you finish, go through the task requirement by requirement and exercise each one: the',
+    '  normal case, then the same action repeated quickly, done in reverse, with nothing entered,',
+    '  and followed at once by the next action.',
+)
+
 _DWARF = [
     '## Implementer rules',
+    _BUILD_WHAT_WAS_ASKED,
     '- Do not run git commit, checkout, switch, reset, stash or rebase. The harness captures',
     '  the working tree itself; a self-commit makes the change set ambiguous.',
     '- Do not start background processes, and leave nothing running when you finish.',
@@ -500,6 +517,8 @@ def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False) -> st
     for line in _DWARF:
         if line is _VERIFY_SCOPE:
             lines.extend(_VERIFY_SCOPE_AFTER_MERGE if verify_after_merge else _VERIFY_SCOPE)
+        elif isinstance(line, tuple):
+            lines.extend(line)
         else:
             lines.append(line)
     return '\n'.join(lines + (_DWARF_PRE_REVIEW if pre_review else [])) + '\n'
