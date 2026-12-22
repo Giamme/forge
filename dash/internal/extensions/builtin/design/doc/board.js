@@ -15,6 +15,7 @@ const FRAME = /^(frames|components)\/[A-Za-z0-9_-][^?#]*\.html$/
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const KEPT = 600_000 // characters of steps kept
 const AT_ONCE = 12 // files read at once
+const PAST = 60 // pages kept as they were
 
 export const at = (name, path = '') => ({ folder: FOLDER, path: path ? `${name}/${path}` : name })
 
@@ -166,6 +167,7 @@ export class Board {
     this.disk = new Map() // path -> text, as the file was last seen or written
     this.seen = new Map() // path -> 'size modified' of the file as last read
     this.pages = new Map() // path -> Page
+    this.past = [] // the pages before those, {path, page}, the newest last
     this.sheets = new Map() // path -> {text, items}
     this.assets = [] // {path, size, modified}
     this.base = `~project/${FOLDER}/` // where its files load from: an AI may work in another project than the page
@@ -207,9 +209,18 @@ export class Board {
     if (text === undefined) return null
     const page = this.pages.get(path)
     if (page?.text === text) return page
-    const next = page ? page.follow(text) : Page.of(text)
-    this.pages.set(path, next)
-    return next
+    // A page that comes back, as by an undo, is the one it was: its elements keep their keys.
+    const was = this.past.find((one) => one.path === path && one.page.text === text)
+    return this.turn(path, was?.page ?? page?.follow(text) ?? Page.of(text))
+  }
+
+  // turn puts another page, or none, in the place of a file's.
+  turn(path, page) {
+    const had = this.pages.get(path)
+    if (had && had !== page) this.past = [...this.past.filter((one) => one.page !== page && one.page !== had), { path, page: had }].slice(-PAST)
+    if (page) this.pages.set(path, page)
+    else this.pages.delete(path)
+    return page
   }
 
   page(path) {
@@ -323,11 +334,11 @@ export class Board {
   say(path, text, page = null) {
     if (text === null) {
       this.texts.delete(path)
-      this.pages.delete(path)
+      this.turn(path, null)
       return
     }
     this.texts.set(path, text)
-    if (page?.text === text) this.pages.set(path, page)
+    if (page?.text === text) this.turn(path, page)
   }
 
   // write puts files as the board has them.

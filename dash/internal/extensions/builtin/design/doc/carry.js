@@ -24,9 +24,9 @@ export function pack(view, keys) {
   let copy = Page.of(html)
   const draft = { page: () => copy, edit: (_file, edits) => void (copy = copy.edit(edits)) }
   const copies = [...walk(copy.root)].filter((n) => n.type === 'element').map((n) => n.key)
-  const all = nodes.flatMap((node) => [node, ...walk(node)].filter((n) => n.type === 'element' && !n.svg))
-  const plain = nodes.flatMap((node) => [node, ...walk(node)].filter((n) => n.type === 'element'))
-  for (const node of new Set(all)) {
+  const originals = nodes.flatMap((node) => [...walk(node)]).filter((n) => n.type === 'element')
+  for (const [i, node] of originals.entries()) {
+    if (node.svg) continue
     const own = rulesOf(view, node.key)
     const words = {}
     for (const entry of own) {
@@ -38,7 +38,7 @@ export function pack(view, keys) {
         for (const decl of entry.rule.items) if (decl.kind === 'decl' && said(own, decl.name)?.entry === entry) words[decl.name] = decl.value
       }
     }
-    if (Object.keys(words).length) onElement(draft, file, copies[plain.indexOf(node)], words)
+    if (Object.keys(words).length) onElement(draft, file, copies[i], words)
   }
   const list = [...rules.values()].sort((a, b) => a.order - b.order || a.n - b.n).map(({ path, selector, wraps, decls }) => ({ path, selector, wraps, decls }))
   return { board: board.name, file, html, dressed: copy.text, rules: list }

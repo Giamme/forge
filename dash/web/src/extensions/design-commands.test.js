@@ -1,0 +1,235 @@
+// What a key, the menu or a control does to what is picked: the change in the page, and what is picked then.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { value } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { align, atSize, chord, COMMANDS, command, copy, fitHeight, hide, hug, nudge, order, paste, press, target, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { studioOf } from './drawn-frame.js'
+
+const HOME = [
+  `<main id="main"><p id="a">A</p><p id="b">B</p><p id="c">C</p><i id="x" style="position: absolute; left: 10px; top: 10px">X</i><i id="y" style="position: absolute; left: 60px; top: 30px">Y</i><i id="z" style="position: absolute; left: 200px; top: 90px">Z</i></main>`,
+  '      p { margin: 0; }\n',
+]
+const free = (left, top) => ({ position: 'absolute', left: `${left}px`, top: `${top}px` })
+const SAID = {
+  home: {
+    styles: { x: free(10, 10), y: free(60, 30), z: free(200, 90) },
+    boxes: { main: [0, 0, 400, 300], a: [0, 0, 400, 20], b: [0, 24, 400, 20], c: [0, 48, 400, 20], x: [10, 10, 20, 20], y: [60, 30, 40, 20], z: [200, 90, 20, 20] },
+  },
+}
+
+let on
+const run = (id) => command(id).run(on.studio)
+const saved = () => Promise.resolve(on.studio.board.steps.list.at(-1)).then(() => new Promise((done) => setTimeout(done)))
+const text = async (frame) => (await saved(), on.text(frame))
+const tag = async (id) => (await text()).match(new RegExp(`<\\w+ id="${id}"[^>]*>`))?.[0]
+const order3 = async () => [...(await text()).matchAll(/<p id="(\w)"/g)].map((m) => m[1]).join('')
+const picked = () => on.studio.items.map(({ node }) => value(node, 'id') ?? node.tag)
+const steps = () => on.studio.board.steps.list.map((step) => step.title)
+
+beforeEach(async () => (on = await studioOf({ home: HOME, cart: ['<p id="p">Bag</p>', ''] }, structuredClone(SAID))))
+afterEach(() => document.body.replaceChildren())
+
+describe('elements', () => {
+  it('go, and the one beside is picked, so that the keys go on', async () => {
+    on.pick(['b'])
+    run('delete')
+    expect(picked()).toEqual(['c'])
+    run('delete')
+    expect(await order3()).toBe('a')
+    await run('undo')
+    expect(picked()).toEqual(['c'])
+    await run('undo')
+    expect(picked()).toEqual(['b'])
+    expect(await order3()).toBe('abc')
+  })
+  it('are copied beside themselves, a free one a little aside', async () => {
+    on.pick(['a'])
+    run('duplicate')
+    expect(await text()).toMatch(/<p id="a">A<\/p>\s*<p(?: id="a[^"]*")?>A<\/p>/)
+    on.pick(['x'])
+    run('duplicate')
+    expect(await text()).toContain('left: 26px; top: 26px')
+    expect(on.studio.picked).toHaveLength(1)
+  })
+  it('come before or after their neighbours, by the arrows too', async () => {
+    on.pick(['a'])
+    order(on.studio, 1)
+    expect(await order3()).toBe('bac')
+    nudge(on.studio, 0, 1)
+    expect(await order3()).toBe('bca')
+    nudge(on.studio, 10, 0) // across the way they go: nothing
+    expect(await order3()).toBe('bca')
+    order(on.studio, -1, { far: true })
+    expect(await order3()).toBe('abc')
+  })
+  it('that stand free go by pixels, and many small steps are one', async () => {
+    on.pick(['x', 'y'])
+    nudge(on.studio, 1, 0)
+    on.said.home.styles.x = free(11, 10)
+    on.said.home.styles.y = free(61, 30)
+    nudge(on.studio, 0, 10)
+    expect(await tag('x')).toContain('left: 11px; top: 20px')
+    expect(await tag('y')).toContain('left: 61px; top: 40px')
+    expect(steps()).toEqual(['Move 2 things'])
+  })
+  it('go into a box and out of it', async () => {
+    on.pick(['a', 'b'])
+    run('group')
+    expect(await text()).toMatch(/<main id="main">\s*<div>\s*<p id="a">A<\/p>\s*<p id="b">B<\/p>\s*<\/div>\s*<p id="c">/)
+    expect(picked()).toEqual(['div'])
+    run('ungroup')
+    expect(picked()).toEqual(['a', 'b'])
+    expect(await text()).not.toContain('<div')
+    run('layout')
+    expect(await text()).toContain('<div style="display: flex; flex-direction: column; gap: 4px">')
+  })
+  it('hide and show as they were', async () => {
+    on.pick(['a'])
+    hide(on.studio)
+    expect(await tag('a')).toBe('<p id="a" style="display: none">')
+    on.said.home.styles.a = { display: 'none' }
+    hide(on.studio)
+    expect(await tag('a')).toBe('<p id="a">')
+  })
+  it('take the size of what is in them', async () => {
+    on.pick(['x'])
+    hug(on.studio, 'e')
+    expect(await tag('x')).toContain('width: fit-content')
+  })
+  it('are out of reach where the app only reads', () => {
+    on.studio.readOnly = true
+    on.pick(['a'])
+    expect(COMMANDS.filter((c) => c.when(on.studio)).map((c) => c.id)).toEqual(expect.arrayContaining(['copy', 'play', 'zoom-in']))
+    expect(['delete', 'group', 'left', 'undo', 'paste'].filter((id) => command(id).when(on.studio))).toEqual([])
+    expect(() => run('delete')).toThrow('read-only')
+  })
+})
+
+describe('lining up', () => {
+  it('free things go to the edge or the middle of what they span', async () => {
+    on.pick(['x', 'y', 'z'])
+    align(on.studio, 'x', 'end')
+    expect(await tag('x')).toContain('left: 200px')
+    expect(await tag('y')).toContain('left: 180px')
+    expect(await tag('z')).toContain('left: 200px')
+  })
+  it('one that stands in the flow is moved by the room beside it', async () => {
+    on.pick(['a'])
+    align(on.studio, 'x', 'center')
+    expect(await tag('a')).toMatch(/margin-left: auto; margin-right: auto; width: fit-content/)
+  })
+  it('three things or frames stand the same way apart', async () => {
+    on.pick(['x', 'y', 'z'])
+    tidy(on.studio)
+    expect(await tag('y')).toContain('left: 95px')
+    on.studio.pick([{ frame: 'home' }, { frame: 'cart' }])
+    expect(tidy(on.studio)).toBeUndefined()
+    align(on.studio, 'x', 'start')
+    expect(on.board.frame('cart').x).toBe(0)
+  })
+})
+
+describe('copying', () => {
+  const data = () => {
+    const held = new Map()
+    return { files: [], setData: (type, words) => held.set(type, words), getData: (type) => held.get(type) ?? '' }
+  }
+  it('goes through the clipboard: HTML for others, the rules too for another page', async () => {
+    const clip = data()
+    on.pick(['b'])
+    expect(copy(on.studio, clip)).toBe(true)
+    expect(clip.getData('text/plain')).toBe('<p id="b">B</p>')
+    on.pick(['p'], 'cart')
+    await paste(on.studio, clip)
+    expect(await text('cart')).toMatch(/<p id="p">Bag<\/p>\s*<p id="b">B<\/p>/)
+    expect(await text('cart')).toMatch(/p \{\s*margin: 0;?\s*\}/)
+  })
+  it('takes words, HTML and whole pages from elsewhere', async () => {
+    const from = (words) => ({ files: [], getData: (type) => (type === 'text/plain' ? words : '') })
+    on.pick(['c'])
+    await paste(on.studio, from('Tea & <cake>\nfor two'))
+    expect(await text()).toMatch(/<p id="c">C<\/p>\s*<p>Tea &amp; &lt;cake><br \/>for two<\/p>/)
+    await paste(on.studio, from('<!doctype html><html><head><title>Terms</title></head><body><p>All</p></body></html>'))
+    expect(on.board.frames.at(-1)).toMatchObject({ title: 'Terms', width: 1280, height: 800 })
+    expect(on.studio.frames.map((f) => f.title)).toEqual(['Terms'])
+  })
+  it('copies frames with their pages', async () => {
+    const clip = data()
+    on.studio.pick([{ frame: 'cart' }])
+    copy(on.studio, clip)
+    await paste(on.studio, clip)
+    expect(on.board.frames).toHaveLength(3)
+    const made = on.board.frames.at(-1)
+    expect(made.file).not.toBe('frames/cart.html')
+    expect(on.board.text(made.file)).toBe(on.board.text('frames/cart.html'))
+  })
+})
+
+describe('frames', () => {
+  it('get as high as their page, and a copy at another size of the same page', () => {
+    on.studio.pick([{ frame: 'home' }])
+    on.said.home.styles.body = { paddingBottom: '20px' }
+    on.said.home.boxes.body = [0, 0, 400, 300]
+    fitHeight(on.studio)
+    expect(on.board.frame('home').height).toBe(320)
+    atSize(on.studio, on.board.frame('home'), { title: 'Phone', width: 390, height: 844 })
+    expect(on.studio.frames[0]).toMatchObject({ title: 'home, phone', file: 'frames/home.html', width: 390, height: 844 })
+    run('delete')
+    expect(on.board.frames).toHaveLength(2)
+    expect(on.board.text('frames/home.html')).toBeTruthy()
+  })
+})
+
+describe('what is picked', () => {
+  it('goes from thing to thing by the keys', () => {
+    on.pick(['c'])
+    run('next')
+    expect(picked()).toEqual(['x'])
+    run('before')
+    run('before')
+    expect(picked()).toEqual(['b'])
+    run('none')
+    expect(picked()).toEqual(['main'])
+    run('into')
+    expect(picked()).toEqual(['a'])
+    run('all')
+    expect(on.studio.items).toHaveLength(6)
+    run('none')
+    expect(on.studio.picked).toEqual([])
+    run('all')
+    expect(on.studio.frames).toHaveLength(2)
+  })
+  it('says where the next thing goes', () => {
+    expect(target(on.studio)).toBeNull()
+    on.pick(['main'])
+    expect(target(on.studio)).toMatchObject({ parent: on.key('main'), index: Infinity })
+    on.pick(['b'])
+    expect(target(on.studio)).toMatchObject({ parent: on.key('main'), index: 2 })
+    on.studio.pick([{ frame: 'cart' }])
+    expect(target(on.studio)).toMatchObject({ file: 'frames/cart.html', parent: on.key('body', 'cart') })
+  })
+})
+
+describe('the keys', () => {
+  const event = (key, more = {}) => ({ key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : '', ...more })
+  it('are written as the commands have them', () => {
+    expect(chord(event('g', { ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift G')
+    expect(chord(event('å', { code: 'KeyA', altKey: true }))).toBe('Alt A')
+    expect(chord(event('!', { code: 'Digit1', shiftKey: true }))).toBe('Shift 1')
+    expect(chord(event('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift ]')
+    expect(chord(event('?', { shiftKey: true }))).toBe('?')
+  })
+  it('each do one thing', () => {
+    const keys = [...COMMANDS.flatMap((c) => [c.keys, c.also]), ...TOOLS.map((t) => t.keys)].filter(Boolean)
+    expect(keys.filter((one, i) => keys.indexOf(one) !== i)).toEqual([])
+  })
+  it('run a command, take up a tool, or are left to the browser', () => {
+    const attempt = vi.spyOn(on.studio, 'attempt')
+    on.pick(['a'])
+    expect(press(on.studio, event('d', { ctrlKey: true }))).toBe(true)
+    expect(attempt).toHaveBeenCalledOnce()
+    expect(press(on.studio, event('t'))).toBe(true)
+    expect(on.studio.tool).toBe('text')
+    expect(press(on.studio, event('c', { ctrlKey: true }))).toBe(false)
+    expect(press(on.studio, event('q'))).toBe(false)
+  })
+})

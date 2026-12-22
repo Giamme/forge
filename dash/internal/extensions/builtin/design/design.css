@@ -1530,6 +1530,7 @@ dialog h2 {
 }
 #play .window > div {
   overflow: hidden;
+  background: var(--fd-module);
   border-radius: 6px;
   box-shadow: 0 0 0 1px var(--fd-stage-edge), var(--fd-shadow-float);
 }

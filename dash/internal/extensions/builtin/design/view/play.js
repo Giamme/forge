@@ -73,7 +73,7 @@ export class Play {
     const { scheme } = this.studio
     clearTimeout(this.waits)
     this.waits = 0
-    this.heard = this.arrived = false // whether it said where it is: since it last loaded, and at all
+    this.heard = false // whether it said where it is, since it last loaded
     this.lost = 0 // how many times in a row it was lost as soon as it showed
     this.since = performance.now()
     this.turn += 1
@@ -118,7 +118,6 @@ export class Play {
     if (this.waits) clearTimeout(this.waits)
     else this.heard = true
     this.waits = 0
-    this.arrived = true
     const file = path.slice(here.length)
     if (file === at.file) return undefined
     const frame = frameOf(board, file, at.width)
@@ -135,9 +134,8 @@ export class Play {
     this.heard = false
   }
 
-  // back shows the page before again, if there was one: what came in its place is no page of the board.
+  // back shows the page again: what came in its place is no page of the board.
   back() {
-    if (!this.arrived) return
     const lost = performance.now() - this.since < SOON ? this.lost + 1 : 1
     this.load()
     this.lost = lost

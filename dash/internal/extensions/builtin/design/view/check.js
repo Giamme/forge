@@ -151,11 +151,12 @@ const CHECKS = {
     return found
   },
 
-  page({ page, file }) {
-    if (!elements(page.body).length) {
-      const drawn = [...walk(page.root)].some((node) => node.type === 'element' && node.tag === 'script')
-      return [drawn ? { key: null, title: 'Drawn by a script', text: 'The canvas runs no scripts: write what the page shows as HTML.', grave: true } : { key: null, title: 'Nothing on it yet', text: 'The page is empty.' }]
-    }
+  page({ page, file, nodes }) {
+    const things = nodes.filter((node) => node !== page.body && !/^(script|style|template|noscript|link|meta)$/.test(node.tag))
+    const shows = things.some((node) => says(page, node) || /^(img|svg|video|canvas|input|select|textarea|button|hr)$/.test(node.tag))
+    const scripts = [...walk(page.root)].some((node) => node.type === 'element' && node.tag === 'script')
+    if (!shows && scripts) return [{ key: null, title: 'Drawn by a script', text: 'The canvas runs no scripts: write what the page shows as HTML.', grave: true }]
+    if (!things.length) return [{ key: null, title: 'Nothing on it yet', text: 'The page is empty.' }]
     if (nameIn(file)) return []
     const html = find(page.root, (node) => node.tag === 'html')
     return html && !value(html, 'lang') ? [{ key: null, title: 'No language', text: 'Say it on <html lang="en">, so that the page is read aloud right.' }] : []

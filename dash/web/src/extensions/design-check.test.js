@@ -1,0 +1,102 @@
+// The design check: what it says of a page as it is drawn, and of a board.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { checkBoard, checkFrame, checkOther, contrast } from '../../../internal/extensions/builtin/design/view/check.js'
+import { boardOf, drawnFrame } from './drawn-frame.js'
+
+const check = async (body, { css = '', files = {}, ...said } = {}) => {
+  const { board } = await boardOf({ home: [body, css], cart: ['<p>Bag</p>'] }, files)
+  const { view } = drawnFrame(board, 'home', said)
+  return checkFrame(board, board.frame('home'), view)
+}
+const titles = (found) => found.map((one) => one.title)
+// jsdom draws nothing: a colour is read from its numbers.
+beforeEach(() => {
+  let color = ''
+  const pixel = () => {
+    const [r = 0, g = 0, b = 0, a = 1] = color.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0]
+    return { data: [r, g, b, a * 255] }
+  }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, getImageData: pixel, set fillStyle(value) { color = value } })
+})
+afterEach(() => document.body.replaceChildren())
+
+it('contrast is counted as WCAG has it', () => {
+  expect(contrast([0, 0, 0], [255, 255, 255])).toBeCloseTo(21)
+  expect(contrast([119, 119, 119], [255, 255, 255])).toBeCloseTo(4.48, 2)
+  expect(contrast([255, 255, 255], [119, 119, 119])).toBeCloseTo(4.48, 2)
+})
+
+describe('words', () => {
+  const grey = { color: 'rgb(150, 150, 150)' }
+  it('are hard to read on a ground too near to them, and the same thing is told once', async () => {
+    const found = await check('<section style="background-color: rgb(255, 255, 255)"><p id="a">One</p><p id="b">Two</p><p id="c">Three</p></section>', { styles: { a: grey, b: grey } })
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ frame: 'home', title: 'Hard to read', grave: true, kind: 'words' })
+    expect(found[0].keys).toHaveLength(2)
+    expect(found[0].text).toBe('The contrast with its ground is 3 to 1; 4.5 to 1 is the least.')
+  })
+  it('may be nearer to it where they are large', async () => {
+    const said = { styles: { a: { color: 'rgb(130, 130, 130)', fontSize: '24px' }, b: { color: 'rgb(130, 130, 130)' } } }
+    const found = await check('<section style="background-color: rgb(255, 255, 255)"><p id="a">One</p><p id="b">Two</p></section>', said)
+    expect(found.map((one) => one.name)).toEqual(['Two'])
+  })
+  it('are not judged on a picture, or where a control is off', async () => {
+    expect(await check('<section style="background-image: url(a.png)"><p id="a">One</p></section><button disabled id="b">Two</button>', { styles: { a: grey, b: grey } })).toEqual([])
+  })
+  it('are too small under 11 px, and cut off where they do not fit', async () => {
+    expect(titles(await check('<p id="a">One</p>', { styles: { a: { fontSize: '10px' } } }))).toEqual(['Type of 10 px'])
+  })
+  it('are judged in the other scheme for their colours alone', async () => {
+    const { board } = await boardOf({ home: ['<section style="background-color: rgb(20, 20, 20)"><p id="a">One</p></section>', ''] })
+    const { view } = drawnFrame(board, 'home', { styles: { a: { color: 'rgb(40, 40, 40)', fontSize: '9px' } } })
+    view.scheme = 'dark'
+    expect(checkOther(board, board.frame('home'), view)).toMatchObject([{ title: 'Hard to read in the dark', scheme: 'dark' }])
+  })
+})
+
+describe('things', () => {
+  it('stick out of the page, once for what holds others, and not where a box cuts them', async () => {
+    const boxes = { a: [300, 0, 180, 40], b: [310, 0, 160, 20], c: [500, 0, 100, 20], d: [380, 0, 60, 20] }
+    const found = await check('<div id="a"><p id="b">Out</p></div><p id="c">Beside</p><div id="e"><p id="d">Scrolls</p></div>', { boxes, styles: { e: { overflowX: 'auto' } } })
+    expect(found).toMatchObject([{ title: 'Sticks out', text: 'It goes 80 px past the right edge of a page 400 px wide.', grave: true }])
+  })
+  it('are too small to press under 24 px, but not a link among words or a field with its label', async () => {
+    const boxes = { small: [0, 0, 20, 18], link: [0, 0, 40, 16], field: [0, 0, 13, 13], label: [0, 0, 120, 30] }
+    const found = await check('<button id="small">x</button><p>Read <a id="link" href="cart.html">more</a> of it</p><label id="label"><input id="field" type="checkbox" /> Yes</label>', { boxes, styles: { link: { display: 'inline' } } })
+    expect(found).toMatchObject([{ title: 'Small to press', text: 'It is 20 × 18 px; 24 px each way is the least.' }])
+  })
+  it('want words: a picture its alt, a field its label', async () => {
+    expect(titles(await check('<img src="data:," width="40" height="40" /><input placeholder="Mail" /><img src="data:," alt="" /><input aria-label="Name" /><input type="hidden" />', { boxes: { input: [0, 0, 200, 40] } }))).toEqual(['A picture without words', 'A field without a label'])
+  })
+})
+
+describe('files', () => {
+  it('that are not there, or are elsewhere', async () => {
+    const found = await check('<img alt="Tea" src="../assets/tea.png" /><img alt="Far" src="https://example.invalid/a.png" /><a href="nowhere.html">Go</a><a href="cart.html">Bag</a><a href="https://example.invalid">Out</a>', { css: '@import url(https://example.invalid/a.css);\n' })
+    expect(found.filter((one) => one.kind === 'files').map((one) => `${one.title}: ${one.text}`)).toEqual([
+      'Its picture is not there: assets/tea.png is not in the board’s folder.',
+      'A picture from elsewhere: The board shows only what is in its folder: keep the picture there.',
+      'Leads nowhere: frames/nowhere.html is not on the board.',
+      'A font from elsewhere: Fonts load only from the board’s folder.',
+    ])
+  })
+  it('make a page, with something on it and its language', async () => {
+    expect(titles(await check(''))).toEqual(['Nothing on it yet'])
+    expect(titles(await check('<script>draw()</script>'))).toEqual(['Drawn by a script'])
+    expect(titles(await check('<div id="app"></div><script src="app.js"></script>'))).toEqual(['Drawn by a script'])
+    expect(await check('<div id="app">Tea</div><script src="app.js"></script>')).toEqual([])
+    const { board } = await boardOf({ home: ['<p>One</p>', ''] }, { 'shop/frames/home.html': '<html><body><p>One</p></body></html>' })
+    expect(titles(checkFrame(board, board.frame('home'), drawnFrame(board, 'home').view))).toEqual(['No language'])
+    expect(titles(checkFrame(board, board.frame('home'), { page: null }))).toEqual(['Its page is not there'])
+  })
+})
+
+it('a board is told of colours without a name, frames over each other and a start that is not there', async () => {
+  const frames = [0, 100].map((x, i) => ({ id: `f${i}`, title: `F${i}`, file: 'frames/home.html', x, y: 0, width: 400, height: 800 }))
+  const { board } = await boardOf({ home: ['<p style="color: #ff0000; background: #ff0000">One</p>', ''] }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', tokens: 'tokens.css', start: 'gone', frames }) })
+  expect(checkBoard(board).map((one) => `${one.title}: ${one.text}`)).toEqual([
+    'Colours without a name: Written out although the board has tokens: #ff0000 (2 times).',
+    'Frames lie over each other: Move F0 apart from the ones it covers.',
+    'The prototype starts nowhere: start says gone, which is no frame of the board.',
+  ])
+})
