@@ -515,10 +515,15 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
 # The implementer's rules, short on purpose: a session reads them on every attempt and answers each one in its report.
 # docs/bench-loop.md, iterations 8 and 10, has what they earn and what they cost. Cut one only with a bench: the rule on
 # hostile input holds in full and fails in a third of its words, the others hold just as well in half of theirs.
+# The time limit: of 4,806 commands in 608 runs of the loop, the six that went to the shell's own limit of ten minutes
+# were all stuck tests, most of them behind a `tail` that showed nothing, and one session waited half an hour for the same
+# one. Of the runs that ended by themselves, only one project's browser tests and one whole suite took over three minutes.
 _VERIFY_SCOPE = (
-    '- Run what you built once, then the tests your change affects and any check the task names, not the',
-    '  whole suite or repo-wide lint, format or type checks. Finish every run before your last message,',
-    '  and say there what you ran and what it returned, or that you could not.',
+    '- Run what you built once, then the tests your change affects and any check the task names, not',
+    '  the whole suite or repo-wide lint, format or type checks. Give each run a time limit: three',
+    '  minutes, or what it is known to need. One that takes longer mostly hangs: stop it and run less.',
+    '  Finish every run before your last message, and say there what you ran and what it returned, or',
+    '  that you could not.',
 )
 
 # When the run verifies the repository, a task that names the whole suite in its acceptance criteria
@@ -526,9 +531,10 @@ _VERIFY_SCOPE = (
 _VERIFY_SCOPE_AFTER_MERGE = (
     '- Run what you built once, then the tests your change affects. Never run the whole suite or',
     '  repo-wide lint, format or type checks, even when the task or its acceptance criteria name them:',
-    '  forge runs the repository\'s verification once at the end of the run. Report it as left to forge.',
-    '  Finish every run before your last message, and say there what you ran and what it returned, or',
-    '  that you could not.',
+    "  forge runs the repository's verification once at the end of the run. Report it as left to forge.",
+    '  Give each run a time limit: three minutes, or what it is known to need. One that takes longer',
+    '  mostly hangs: stop it and run less. Finish every run before your last message, and say there',
+    '  what you ran and what it returned, or that you could not.',
 )
 
 # Build what was asked. On 11 Web-Bench projects the implementer lost more hidden tests to things nobody

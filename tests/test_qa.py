@@ -833,11 +833,17 @@ class DwarfRulesTests(unittest.TestCase):
         for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'leave no process running',
                        'Finish every run before your last message', 'what you ran and what it returned, or that you could not'):
             self.assertIn(phrase, ' '.join(text.split()), phrase)
-        # docs/bench-loop.md, iterations 8, 10 and 15 to 20: every rule here is read by every implementer, and answered in
+        # docs/bench-loop.md, iterations 8, 10 and 15 to 21: every rule here is read by every implementer, and answered in
         # its report. A quarter of the words says what a hostile sender can do.
-        self.assertLessEqual(len(text.split()), 480)
+        self.assertLessEqual(len(text.split()), 505)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
+
+    def test_a_run_gets_a_time_limit(self):
+        # Iteration 21: five runs of the loop waited 10 to 30 minutes for a test that hung, with its output behind a `tail`.
+        for text in (contract.dwarf_text(), contract.dwarf_text(whole_repo=True), contract.dwarf_text(verify_after_merge=True)):
+            self.assertIn('Give each run a time limit: three minutes, or what it is known to need. One that takes longer '
+                          'mostly hangs: stop it and run less.', ' '.join(text.split()))
 
     def test_a_task_that_owns_the_repository_is_not_told_about_files_outside_it(self):
         text = contract.dwarf_text(whole_repo=True)
