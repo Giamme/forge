@@ -230,6 +230,8 @@ export class WorkbenchStore {
   private stepQueued = false
   private restoring = false
   private moving = false // the move from today's shell is under way (or done)
+  // The pages a narrow window shows, whose detail pane it lays over them: whether a wide one shows it.
+  private paneShown = new Map<string, boolean>()
   paletteOpen = false
   keysOpen = false
   movedOpen = false // the "What moved" sheet, asked for again
@@ -249,6 +251,13 @@ export class WorkbenchStore {
         this.applyLock()
         this.changed()
       }
+    })
+    let over = narrowWindow.detailOver()
+    narrowWindow.subscribe(() => {
+      if (narrowWindow.detailOver() === over) return
+      over = !over
+      this.fitPane()
+      this.changed()
     })
     history.subscribe(() => this.show(history.current()))
     this.selection.subscribe(() => this.selectionChanged())
@@ -821,6 +830,25 @@ export class WorkbenchStore {
     this.scheduleSave()
   }
 
+  // fitPane closes the detail pane of a page that a narrow window shows, which lays it over the page when
+  // asked for (detail-over.ts), and puts it back once the window is wide. What is kept of the page says
+  // what a wide window shows.
+  private fitPane() {
+    const api = this.api
+    if (!api?.getEdgeGroup('right') || !this.key) return
+    const shown = api.isEdgeGroupVisible('right')
+    if (narrowWindow.detailOver()) {
+      this.paneShown.set(this.key, shown)
+      if (shown) api.setEdgeGroupVisible('right', false)
+      return
+    }
+    const wide = this.paneShown.get(this.key)
+    this.paneShown.delete(this.key)
+    if (!wide || shown) return
+    this.showDock('right')
+    this.hideEmptyDocks()
+  }
+
   // ---- arrangements
 
   // arrangementKey is the key the page's arrangement is kept under: per project too, when the user
@@ -887,6 +915,7 @@ export class WorkbenchStore {
     }
     this.key = key
     this.hideEmptyDocks()
+    this.fitPane()
     this.applyLock()
     this.applyTabsHeader()
     this.syncScopedTabs(r)
@@ -944,9 +973,12 @@ export class WorkbenchStore {
   }
 
   // arrangement is the dock's shape now, as it is kept: panels popped out into windows of their own are
-  // where they came from.
+  // where they came from, and the detail pane as a wide window has it.
   arrangement(): SerializedDockview | null {
-    return this.api && withPopoutsHome(this.api.toJSON(), this.tabsGroup)
+    const json = this.api && withPopoutsHome(this.api.toJSON(), this.tabsGroup)
+    const pane = json?.edgeGroups?.right
+    if (pane) pane.visible = this.paneShown.get(this.key) ?? pane.visible
+    return json
   }
 
   private changedPages(): string[] {
@@ -1132,6 +1164,7 @@ export class WorkbenchStore {
       this.loading = false
     }
     this.hideEmptyDocks()
+    this.fitPane()
     this.applyTabsHeader()
     if (this.resolved) this.syncScopedTabs(this.resolved)
     if (wasChanged) {

@@ -1,6 +1,6 @@
 // A narrow window (Z28, the Narrow board): under 1,100 px the sidebar lays over the page, starts closed
 // and closes after a choice; under 900 px the detail pane does the same; widening brings both back.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -103,5 +103,50 @@ describe('the narrow window', () => {
 
     act(() => narrowWindow.setWidth(1440))
     await waitFor(() => expect(m.store.regionShown('detail')).toBe(true))
+  })
+
+  it('keeps the detail pane as the wide window had it, for the next launch too', () => {
+    const paneOf = (m: Mounted) => (m.saved.get('page.runs.all') as { edgeGroups: { right: { visible: boolean } } }).edgeGroups.right
+    let m = renderShell('#/runs/all')
+    act(() => narrowWindow.setWidth(850))
+    expect(m.store.regionShown('detail')).toBe(false)
+    act(() => m.store.saveNow())
+    expect(paneOf(m).visible).toBe(true)
+    // The app starts in a narrow window, which another page then widens.
+    const saved = Object.fromEntries(m.saved)
+    cleanup()
+    m.unmount()
+    m = renderShell('#/runs/all', saved)
+    expect(m.store.regionShown('detail')).toBe(false)
+    act(() => m.store.go('#/home'))
+    act(() => narrowWindow.setWidth(1440))
+    act(() => m.store.go('#/runs/all'))
+    expect(m.store.regionShown('detail')).toBe(true)
+
+    // One the user hid stays hidden, though they looked at it meanwhile.
+    act(() => m.store.toggleRegion('detail'))
+    act(() => narrowWindow.setWidth(850))
+    act(() => m.store.toggleRegion('detail'))
+    act(() => m.store.saveNow())
+    expect(paneOf(m).visible).toBe(false)
+    fireEvent.pointerDown(screen.getByTestId('workbench'))
+    act(() => narrowWindow.setWidth(1440))
+    expect(m.store.regionShown('detail')).toBe(false)
+  })
+
+  it('starts each page with the pane closed, and leaves it so when a change is undone', async () => {
+    const m = renderShell('#/runs/all')
+    act(() => narrowWindow.setWidth(850))
+    act(() => m.store.toggleRegion('detail'))
+    act(() => m.store.go('#/library/skills'))
+    expect(m.store.regionShown('detail')).toBe(false)
+    act(() => m.store.go('#/runs/all'))
+    expect(m.store.regionShown('detail')).toBe(false)
+    act(() => m.store.resetPage())
+    expect(m.store.regionShown('detail')).toBe(false)
+    act(() => m.store.undo())
+    expect(m.store.regionShown('detail')).toBe(false)
+    act(() => narrowWindow.setWidth(1440))
+    expect(m.store.regionShown('detail')).toBe(true)
   })
 })
