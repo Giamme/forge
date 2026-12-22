@@ -34,7 +34,7 @@ const TITLE = 'relative label-plate text-[13px] text-muted-foreground group-hove
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
   const face = usePanelFace(api.id)
   const title = face?.title ?? api.title ?? registry.get(api.id)?.title ?? api.id
-  const shown = useTabName<HTMLSpanElement>(isTile(api.id) ? null : title, api.title)
+  const shown = useTabName<HTMLSpanElement>(isTile(api.id) ? null : title, api)
   return (
     <span ref={shown} data-slot="panel-tab" className="group/tab relative flex h-full items-center gap-1 px-1.5">
       {/* In the room before the title, so that a title stands in the same place whichever tab is shown. */}
@@ -44,7 +44,7 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number 
       >
         <Icon name="grip" size={10} />
       </span>
-      {isTile(api.id) ? <TileTitle panel={api.id} title={title} className={TITLE} /> : <span className={TITLE}>{title}</span>}
+      {isTile(api.id) ? <TileTitle api={api} title={title} className={TITLE} /> : <span className={TITLE}>{title}</span>}
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
       <PanelMarks panel={api.id} />
     </span>

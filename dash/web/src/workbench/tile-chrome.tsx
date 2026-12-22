@@ -2,7 +2,7 @@
 // says it is doing, else its folder; beside the panel's own keys, Split right and Split down; End the
 // terminal in its menu.
 import { useState } from 'react'
-import type { IDockviewPanel } from 'dockview-react'
+import type { DockviewPanelApi, IDockviewPanel } from 'dockview-react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -20,14 +20,14 @@ import { askToEnd, terminalOf } from './tiles'
 
 // TileTitle is a tile's tab: its lamp (running, ended well or not), its name, and in quieter ink what its
 // program says it is doing, else the folder it runs in. className is the name's.
-export function TileTitle({ panel, title, className }: { panel: string; title: string; className?: string }) {
+export function TileTitle({ api, title, className }: { api: DockviewPanelApi; title: string; className?: string }) {
   const list = useTopic<TerminalList>('terminals')
   const titles = useSaidTitles()
-  const id = terminalOf(panel)
+  const id = terminalOf(api.id)
   const session = id ? sessionOf(list, id) : undefined
   const lamp = session ? terminalLamp(session) : ({ state: 'off', word: 'gone' } as const)
   const names = session && namesOf(session, titles.get(session.id))
-  const shown = useTabName<HTMLSpanElement>([names?.name ?? title, names?.about].filter(Boolean).join(' '), title)
+  const shown = useTabName<HTMLSpanElement>([names?.name ?? title, names?.about].filter(Boolean).join(' '), api)
   return (
     <>
       <Lamp state={lamp.state} label={lamp.word} />
