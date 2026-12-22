@@ -321,7 +321,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
           const done = await tracing.trace(pixels, { ...NORMAL, ...told })
           const off = ['drawing', 'photo', 'pixels'].includes(done.kind) ? await unlike(done.text, pixelsOf(from, 'photo'), done.gone) : null
           const KINDS = { drawing: 'a drawing', photo: 'a photo', ink: 'ink of one colour', lines: 'lines', pixels: 'pixel art' }
-          const head = `Traced from ${from.path}, ${sizeWords(from)}, as ${KINDS[done.kind]}: ${count(done.shapes, 'shape')} in ${count(done.colors.length, 'colour')}${off === null ? '' : `. ${off < 0.0005 ? 'It looks the same' : `It differs from the picture in ${(off * 100).toFixed(1)} % of its area`}`}.`
+          const head = `Traced from ${from.path}, ${sizeWords(from)}, as ${KINDS[done.kind]}: ${count(done.shapes, 'shape')} in ${count(colorsOf(new Drawing(done.text)).length, 'colour')}${off === null ? '' : `. ${off < 0.0005 ? 'It looks the same' : `It differs from the picture in ${(off * 100).toFixed(1)} % of its area`}`}.`
           return await redrawn(bench, from, input, { text: done.text, head, more: { engine: 'tracer', settings: { ...NORMAL, ...told } }, type: how === 'photo' ? JPEG : undefined })
         } finally {
           forget(from)
