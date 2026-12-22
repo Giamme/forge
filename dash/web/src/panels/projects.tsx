@@ -1,122 +1,236 @@
-// Projects (H1, board 14 left): the repositories forge's runs worked in, the newest first. Each says
-// how many runs it had, how many run now and how many findings are open, or that its folder is gone.
-// Picking one shows it in Findings, Memories and Triage.
-import { useRef } from 'react'
+// All projects (H1, board 14 left): the repositories forge's runs worked in, the ones at work first and then
+// the newest. Each says what it does now, how its last runs ended, its open findings and how much forge
+// learned there. Its name, Enter or a double click opens its page.
+import { useMemo, useRef } from 'react'
+import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
+import { DataGrid } from '@/components/data-grid/data-grid'
+import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Lamp } from '@/components/forge/lamp'
+import { Strip } from '@/components/forge/strip'
+import { Icon } from '@/components/icons'
+import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { aboutProject } from '@/lib/extension-pieces'
+import type { RunSummary } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
+import { useRuns } from '@/lib/live'
 import { useDraft } from '@/lib/plans'
-import { projectMeta, usePickedProject, useProjects, type ProjectRow } from '@/lib/projects'
+import { runsIn, useProjectNow, useProjects, type ProjectNow, type ProjectRow } from '@/lib/projects'
+import { countWords, ENDINGS, endingOf, ENDING_LAMP } from '@/lib/results'
+import { shortPath } from '@/lib/short-path'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { AreaEmpty } from '@/workbench/AreaEmpty'
 import { useCommands } from '@/workbench/context'
-import { PieceMarks, RowKeys } from '@/workbench/Pieces'
+import { projectHref } from '@/workbench/pages'
+import { RowPieces } from '@/workbench/Pieces'
 import { projectEntries } from '@/workbench/row-entries'
 import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
-import { Foot, Say } from './library-parts'
+import { AddressLink } from './home-parts'
+import { Say } from './library-parts'
+
+const LAST = 12 // how many of a project's last runs show how they ended
+
+interface Row extends ProjectRow {
+  recent: RunSummary[] // its last runs that ended, the oldest first
+  now: ProjectNow
+}
 
 export default function ProjectsPanel() {
   const [list, again] = useProjects()
-  const projects = list.value?.projects
-  const [picked, pick] = usePickedProject(projects)
+  const runs = useRuns().value?.runs
   const commands = useCommands()
-  const now = useNow(60_000)
-  const sorted = [...(projects ?? [])].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0))
   const [, change] = useDraft()
-  const open = (id: string) => {
-    pick(id)
-    commands.openPanel('findings')
-  }
-  const row = useRowMenu('project.row', (id) => {
-    const project = projects?.find((p) => p.id === id)
-    if (!project) return null
-    const startHere = () => {
-      change({ repo: project.root })
-      commands.go('#/new/describe')
-    }
-    return { context: aboutProject(project.root), own: projectEntries(project, () => open(id), startHere) }
-  })
+  const [text, setText] = useKept('projects:words', '')
+  const [picked, pick] = useKept<string | null>('projects:row', null)
+  const nowOf = useProjectNow()
+  const projects = list.value?.projects
+  const rows = useMemo(() => {
+    const words = text.trim().toLowerCase()
+    return [...(projects ?? [])]
+      .filter((p) => !words || `${p.name} ${p.root}`.toLowerCase().includes(words))
+      .sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0))
+      .map((p): Row => ({ ...p, recent: runsIn(runs ?? [], p.root).filter(endingOf).slice(0, LAST).reverse(), now: nowOf(p) }))
+  }, [projects, runs, text, nowOf])
+  const table = useDataGrid({ id: 'projects', columns: COLUMNS, data: rows, getRowId: (row) => row.id })
+  const open = (id: string) => commands.openProject(id)
+  const row = useRowMenu(
+    'project.row',
+    (id) => {
+      const project = projects?.find((p) => p.id === id)
+      if (!project) return null
+      const startHere = () => {
+        change({ repo: project.root })
+        commands.go('#/new/describe')
+      }
+      return { context: aboutProject(project.root), own: projectEntries(project, () => open(id), startHere) }
+    },
+    picked,
+  )
 
+  if (!projects) {
+    return (
+      <Say busy={list.loading} alert={!!list.error}>
+        {list.error ? `forge could not list the projects: ${list.error}.` : 'Reading the projects.'}
+      </Say>
+    )
+  }
+  if (!projects.length) return <AreaEmpty area="projects" className="h-full" />
   return (
     <div data-slot="projects" className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto">
-        {!projects ? (
-          <Say busy={list.loading} alert={!!list.error}>
-            {list.error ? `forge could not list the projects: ${list.error}.` : 'Reading the projects.'}
-          </Say>
-        ) : projects.length === 0 ? (
-          <Say>No project yet. A project is a repository forge ran in: start a run and it shows here.</Say>
-        ) : (
-          <ul aria-label="Projects" onContextMenu={row.onContextMenu} className="m-0 list-none p-0">
-            {sorted.map((p) => (
-              <ProjectItem
-                key={p.id}
-                project={p}
-                now={now}
-                picked={p.id === picked}
-                onPick={() => pick(p.id)}
-                onOpen={() => open(p.id)}
-              />
-            ))}
-          </ul>
-        )}
+      <div className="flex min-h-9 flex-none flex-wrap items-center gap-2 border-b border-rule px-2.5 py-1.5">
+        <Input size="sm" type="search" aria-label="Find a project" placeholder="Find by name or folder" value={text} onChange={(event) => setText(event.target.value)} className="min-w-[120px] flex-[0_1_260px]" />
+        <span className="flex-1" />
+        <span aria-live="polite" className="mono-meta text-muted-foreground">
+          {rows.length < projects.length ? `${rows.length} of ` : ''}
+          {projects.length} {projects.length === 1 ? 'project' : 'projects'}
+        </span>
+        <GridColumnsMenu table={table} id="projects" />
+        <Tip label="Read the projects again">
+          <Button variant="ghost" size="icon-sm" aria-label="Read the projects again" onClick={again}>
+            <Icon name="refresh" size={14} />
+          </Button>
+        </Tip>
+      </div>
+      <div className="min-h-0 flex-1">
+        <DataGrid
+          table={table}
+          label="Projects"
+          selected={picked}
+          onSelect={pick}
+          onActivate={(project) => open(project.id)}
+          onContextMenu={row.onContextMenu}
+          rowHeight={50}
+          empty={<Say>No project has these words.</Say>}
+        />
       </div>
       {row.menu}
-      {projects && (
-        <Foot>
-          <span className="flex-1">
-            {projects.length} {projects.length === 1 ? 'project' : 'projects'}
-          </span>
-          <Button variant="ghost" size="sm" onClick={again}>
-            Read again
-          </Button>
-        </Foot>
-      )}
     </div>
   )
 }
 
-function ProjectItem({ project, now, picked, onPick, onOpen }: { project: ProjectRow; now: number; picked: boolean; onPick: () => void; onOpen: () => void }) {
-  const item = useRef<HTMLLIElement>(null)
-  const placed = useRowSlot('project.row', aboutProject(project.root), item)
+const NAME = 150 // px of the cell for enough of the project's name
+
+function NameCell({ project }: { project: Row }) {
+  const cell = useRef<HTMLDivElement>(null)
+  const placed = useRowSlot('project.row', aboutProject(project.root), cell)
   return (
-    <li ref={item} data-row={project.id} className="relative border-b border-rule">
-      <button
-        type="button"
-        data-project={project.id}
-        aria-current={picked || undefined}
-        onClick={onPick}
-        onDoubleClick={onOpen}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && picked) {
-            event.preventDefault()
-            onOpen()
-          }
-        }}
-        className={cn(
-          'flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
-          picked && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
-        )}
-        title={project.root}
-      >
-        <span className="flex items-center gap-2">
-          <Lamp state={project.live > 0 ? 'amber' : 'off'} label={project.live > 0 ? 'a run is live' : 'no run is live'} />
-          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-strong">{project.name}</span>
-          <PieceMarks placed={placed} plain />
-          <span className="mono-meta text-muted-foreground">{project.last ? ago(now - project.last * 1000) : ''}</span>
-        </span>
-        <span className="pl-[17px] mono-meta text-muted-foreground">
-          {projectMeta({ ...project, exists: true })}
-          {!project.exists && (
-            <>
-              {' · '}
-              <span className="text-warn-ink">folder gone</span>
-            </>
-          )}
-        </span>
-      </button>
-      <RowKeys placed={placed} className="right-2 bottom-1" />
-    </li>
+    <div ref={cell} className="@container relative min-w-0">
+      <div className="flex min-w-0 items-center gap-2">
+        <AddressLink href={projectHref(project.id)} className="min-w-0 truncate text-[14px] font-semibold text-ink-strong">
+          {project.name}
+        </AddressLink>
+        <RowPieces placed={placed} beside={NAME} className="ml-auto" />
+      </div>
+      <div className="truncate mono-meta text-muted-foreground" title={project.root}>
+        {shortPath(project.root)}
+      </div>
+    </div>
   )
 }
+
+function NowCell({ now: { lamp, word, alert } }: { now: ProjectNow }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Lamp state={lamp} decorative />
+      <span className={cn('truncate text-[13px]', alert ? 'text-alert-ink' : lamp === 'off' ? 'text-muted-foreground' : 'text-ink')}>{word}</span>
+    </span>
+  )
+}
+
+function LastCell({ at }: { at: number | null | undefined }) {
+  const now = useNow(60_000)
+  return <span className="block mono-meta text-muted-foreground">{at ? ago(now - at * 1000) : 'never'}</span>
+}
+
+// endedWords says how some runs ended: "of its last 12 runs, 10 finished, 2 failed".
+function endedWords(runs: RunSummary[]): string {
+  const counts = { finished: 0, stopped: 0, failed: 0 }
+  for (const run of runs) counts[endingOf(run)!]++
+  return `Its last ${runs.length === 1 ? 'run' : `${runs.length} runs`}: ${countWords(counts)}`
+}
+
+const number = (n: number | null | undefined) => (n ? <span className="font-mono text-[13px] text-ink">{n}</span> : <span className="mono-meta text-muted-foreground">0</span>)
+
+const COLUMNS: GridColumn<Row>[] = [
+  {
+    id: 'name',
+    header: 'Project',
+    accessorFn: (row) => row.name.toLowerCase(),
+    size: 280,
+    minSize: 180,
+    enableHiding: false,
+    meta: { grow: true },
+    cell: ({ row }) => <NameCell project={row.original} />,
+  },
+  {
+    id: 'now',
+    header: 'Now',
+    accessorFn: ({ exists, live, now }) => (!exists ? 0 : now.waits > 0 ? 3 : live > 0 ? 2 : 1),
+    size: 132,
+    sortFn: 'basic',
+    cell: ({ row }) => <NowCell now={row.original.now} />,
+  },
+  {
+    id: 'ended',
+    header: 'Last runs',
+    accessorFn: (row) => row.recent.filter((run) => endingOf(run) === ENDINGS[0]).length / Math.max(1, row.recent.length),
+    size: 178,
+    sortFn: 'basic',
+    meta: { title: 'How its last runs ended, the newest last', drop: 3 },
+    cell: ({ row: { original: p } }) =>
+      p.recent.length > 0 && (
+        <span className="flex py-[7px]" title={endedWords(p.recent)}>
+          <Strip tasks={p.recent.map((run) => ENDING_LAMP[endingOf(run)!])} count={false} label={endedWords(p.recent)} />
+        </span>
+      ),
+  },
+  {
+    id: 'runs',
+    header: 'Runs',
+    accessorFn: (row) => row.runs,
+    size: 72,
+    sortFn: 'basic',
+    meta: { align: 'end', drop: 2 },
+    cell: ({ row }) => <span className="block">{number(row.original.runs)}</span>,
+  },
+  {
+    id: 'findings',
+    header: 'Open findings',
+    accessorFn: (row) => row.open_findings ?? 0,
+    size: 118,
+    sortFn: 'basic',
+    meta: { align: 'end', drop: 1 },
+    cell: ({ row: { original: p } }) => (
+      <span className="block">
+        {p.open_findings ? (
+          <AddressLink href={projectHref(p.id, 'findings')} title="See them">
+            {number(p.open_findings)}
+          </AddressLink>
+        ) : (
+          number(0)
+        )}
+      </span>
+    ),
+  },
+  {
+    id: 'memory',
+    header: 'Memory',
+    accessorFn: (row) => row.memory_lines ?? 0,
+    size: 84,
+    sortFn: 'basic',
+    meta: { align: 'end', title: 'Lines of memory: what forge learned there', drop: 4 },
+    cell: ({ row }) => <span className="block">{number(row.original.memory_lines)}</span>,
+  },
+  {
+    id: 'last',
+    header: 'Last run',
+    accessorFn: (row) => row.last ?? 0,
+    size: 104,
+    sortFn: 'basic',
+    meta: { align: 'end' },
+    cell: ({ row }) => <LastCell at={row.original.last} />,
+  },
+]

@@ -35,14 +35,14 @@ import { repoOf, SkillNames, type Controls, type RunDetail, type Task } from '@/
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import { taskLook } from '@/lib/status'
-import { useSelection } from '@/workbench/context'
+import { usePickToDraw } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { usePlaced } from '@/workbench/use-pieces'
 import { Bank, ControlsGate, Labelled, Note, SetField, Spec, Why } from './controls-parts'
 import { PickTask } from '@/workbench/PickInPlace'
 
 export default function TaskControlsPanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const data = useControls(picked.run)
   return (
     <div data-slot="task-controls" className="flex h-full min-h-0 flex-col overflow-auto">

@@ -303,6 +303,13 @@ function declarations(values: Record<string, string>): string {
     .join('\n')
 }
 
+// themeStyle is a whole theme as the variables of one element, so that a part of the page is drawn in a theme the
+// page is not in (the pictures of the themes in Settings).
+export function themeStyle(theme: ThemeDef, mode: Mode): Record<string, string> {
+  const shared = Object.fromEntries(SHARED_TOKENS.map((t) => [t.name, sharedValue(theme, t.name)]))
+  return Object.fromEntries(cssValues({ ...shared, ...colours(theme, mode) }).map(([name, value]) => [`--fd-${name}`, value]))
+}
+
 // cssFor is the stylesheet that shows a theme over tokens.css, or '' for Forge as it comes.
 export function cssFor(theme: ThemeDef): string {
   const full = resolved(theme)

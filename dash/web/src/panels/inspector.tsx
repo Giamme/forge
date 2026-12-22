@@ -1,18 +1,19 @@
 // The inspector (boards 5 and 10, right): the evidence for the picked task and its run, as forge-ui's
 // inspector keeps it. Task: every attempt with its dwarf, its reviewer and any shadow review; each
 // step's model, phases, tokens and verdict; every finding of every review; each attempt's checks
-// against the commands its criteria name. Run: the goal, the settings, the totals and the final
-// review. Prompts: the exact prompt of each step, to copy. Details load when their tab opens.
+// against the commands its criteria name. Run: the goal, the totals, the critical path, the final review,
+// what the extensions add and the settings. Prompts: the exact prompt of each step, to copy. With no task
+// picked it shows the run, so it never opens on an empty tab. Details load when their tab opens.
 import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
-import { Readout, ReadoutValue } from '@/components/forge/readout'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import {
+  beyondGoal,
   ExecutionDetail,
   FinalReviewDetail,
   TaskChecks,
@@ -26,28 +27,39 @@ import {
 } from '@/lib/forge'
 import { diffURL, said } from '@/lib/diff'
 import { aboutRun } from '@/lib/extension-pieces'
+import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { useRunModel } from '@/lib/runmap'
+import { totalsOf } from '@/lib/runtotals'
+import { runTitle } from '@/lib/runview'
 import { look, taskLook } from '@/lib/status'
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { useCommands, useOpenConversation, useSelection } from '@/workbench/context'
+import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
+import { FindingCounts as RunFindings, RunModels, RunStats } from './run-facts'
 
 type Tab = 'task' | 'run' | 'prompts'
 const isTab = (value: unknown): value is Tab => value === 'task' || value === 'run' || value === 'prompts'
 const enc = encodeURIComponent
 
+// A tab pressed, and the task that was picked then.
+interface Pressed {
+  tab: Tab
+  task: string | null
+}
+
 export default function InspectorPanel() {
-  const [picked, selection] = useSelection()
+  const [picked, selection] = usePickToDraw()
   const commands = useCommands()
   const live = useRun(picked.run)
-  const [tab, setTab] = usePref<Tab>('inspector.tab', 'task', isTab)
+  const [last, setLast] = usePref<Tab>('inspector.tab', 'task', isTab)
+  const [pressed, setPressed] = useKept<Pressed | null>(`inspector:${picked.run}`, null)
   const run = live.value
   if (!run) {
     return (
@@ -58,8 +70,16 @@ export default function InspectorPanel() {
   }
   const task = run.tasks.find((t) => t.id === picked.task)
   const node = task ? undefined : findNode(run, picked.task)
+  // A pressed tab stays until another task is picked. A pick shows the task, or its prompts when those were
+  // read last; with none picked the run shows.
+  const own: Tab = task ? (last === 'prompts' ? 'prompts' : 'task') : node ? 'task' : 'run'
+  const tab = pressed && pressed.task === picked.task ? pressed.tab : own
+  const press = (next: Tab, about = picked.task) => {
+    setPressed({ tab: next, task: about })
+    setLast(next)
+  }
   return (
-    <Tabs value={tab} onValueChange={(value) => isTab(value) && setTab(value)} className="h-full">
+    <Tabs value={tab} onValueChange={(value) => isTab(value) && press(value)} className="h-full">
       <TabsList aria-label="Inspector">
         <TabsTab value="task">Task</TabsTab>
         <TabsTab value="run">Run</TabsTab>
@@ -79,7 +99,7 @@ export default function InspectorPanel() {
           run={run}
           onOpenTask={(id) => {
             selection.pickTask(id)
-            setTab('task')
+            press('task', id)
           }}
         />
       </TabsPanel>
@@ -176,7 +196,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="Task">
         <KeyValue name="Difficulty">{task.difficulty ?? '—'}</KeyValue>
         <KeyValue name="Files">
-          <span className="mono-meta break-all text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
+          <span className="mono-meta wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">
@@ -189,7 +209,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         )}
         {task.branch && (
           <KeyValue name="Branch">
-            <span className="mono-meta break-all text-ink">{task.branch}</span>
+            <span className="mono-meta wrap-anywhere text-ink">{task.branch}</span>
           </KeyValue>
         )}
         {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}
@@ -209,13 +229,17 @@ const VERDICT: Record<string, string> = { PASS: 'Review passed', FAIL: 'Review f
 // reviews), with the model, the phases, the tokens and what came of it.
 function Attempt({ task, n, now, onConversation }: { task: Task; n: number; now: number; onConversation: (execution: string) => void }) {
   const trail = task.trail.find((t) => t.attempt === n)
-  const steps = task.executions.filter((e) => (e.attempt ?? 0) === n)
+  const all = task.executions.filter((e) => (e.attempt ?? 0) === n)
+  // The runner's own process around an attempt has nothing to say beside the dwarf and the reviewer in it.
+  const whole = all.find((e) => e.role === 'task')
+  const steps = all.length > 1 ? all.filter((e) => e !== whole) : all
   const shadows = task.shadow.filter((s) => s.attempt === n)
   const running = steps.some((e) => e.state === 'running')
   const verdict = trail?.verdict ?? null
   const lamp = running ? 'amber' : verdict === 'PASS' ? 'green' : verdict ? look(verdict).lamp : 'off'
   const words = running ? 'Running' : verdict ? (VERDICT[verdict] ?? look(verdict).word) : trail?.reason || 'No verdict'
-  const time = steps.reduce((sum, e) => sum + (e.duration_s ?? (e.state === 'running' && e.started ? now - e.started : 0)), 0)
+  const took = (e: Execution) => e.duration_s ?? (e.state === 'running' && e.started ? now - e.started : 0)
+  const time = whole ? took(whole) : steps.reduce((sum, e) => sum + took(e), 0)
   return (
     <div data-slot="attempt" className="flex gap-2 border-b border-rule py-2 last:border-b-0">
       <Lamp state={lamp} label={words} className="mt-[5px]" />
@@ -245,7 +269,7 @@ function Attempt({ task, n, now, onConversation }: { task: Task; n: number; now:
   )
 }
 
-const ROLE: Record<string, string> = { dwarf: 'Dwarf', qa: 'QA', solo: 'Solo', verify: 'Verify' }
+const ROLE: Record<string, string> = { dwarf: 'Dwarf', qa: 'QA', solo: 'Solo', verify: 'Verify', task: 'Runner' }
 
 // A link in the inspector's small print: a step's conversation, a check's place in it.
 function SmallLink({ children, label, onClick }: { children: ReactNode; label?: string; onClick: () => void }) {
@@ -280,7 +304,7 @@ function Step({ step, now, onConversation }: { step: Execution; now: number; onC
         {model?.alias && <ModelPlate model={model.alias} effort={model.effort ?? undefined} />}
         {model?.harness && <span className="mono-meta text-muted-foreground">{model.harness}</span>}
         <span className="flex-1" />
-        {step.verdict && <span className={cn('label-small', step.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{step.verdict}</span>}
+        {step.verdict && <span className={cn('label-small', step.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{look(step.verdict).word}</span>}
         <span className="mono-meta text-muted-foreground">{time !== null ? duration(time) : ''}</span>
       </div>
       {(modelName || model?.clamped) && (
@@ -359,7 +383,7 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
                     type="button"
                     onClick={() => onOpen(i)}
                     aria-label={`Open ${finding.location ?? 'this finding'} in the diff`}
-                    className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] break-all text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+                    className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] wrap-anywhere text-ink-2 underline underline-offset-2 hover:text-ink-strong"
                   >
                     {finding.location ?? 'in the diff'}
                   </button>
@@ -397,7 +421,7 @@ function Findings({ run, task, detail, error, loading }: { run: string; task: st
             <span className="label-small text-muted-foreground">{review.kind === 'shadow' ? 'Shadow review' : 'Review'}</span>
             {review.attempt !== null && <span className="mono-meta">attempt {review.attempt}</span>}
             <Model spec={review.spec} />
-            {review.verdict && <span className={cn('label-small', review.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{review.verdict}</span>}
+            {review.verdict && <span className={cn('label-small', review.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{look(review.verdict).word}</span>}
             {review.tests && <span className="mono-meta text-muted-foreground">tests {review.tests.status.replace(/_/g, ' ')}</span>}
           </div>
           {review.findings ? (
@@ -440,7 +464,7 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
                     type="button"
                     onClick={() => openConversation(task.id, execution.execution, check.index)}
                     aria-label={`${check.command}: open it in the conversation`}
-                    className="cursor-pointer border-0 bg-transparent p-0 text-left mono-value break-all text-ink hover:text-ink-strong hover:underline hover:underline-offset-2"
+                    className="cursor-pointer border-0 bg-transparent p-0 text-left mono-value wrap-anywhere text-ink hover:text-ink-strong hover:underline hover:underline-offset-2"
                   >
                     {check.command}
                   </button>
@@ -461,7 +485,7 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
           {attempt.criteria.map((criterion) => (
             <div key={criterion.command} className="flex items-center gap-2">
               <Lamp state={criterion.status === 'ran' ? 'green' : criterion.status === 'similar' ? 'hollow-green' : 'hollow-red'} decorative />
-              <span className="mono-meta min-w-0 flex-1 break-all text-ink">{criterion.command}</span>
+              <span className="mono-meta min-w-0 flex-1 wrap-anywhere text-ink">{criterion.command}</span>
               <span className="label-small text-muted-foreground">
                 {criterion.status === 'ran' ? 'ran' : criterion.status === 'similar' ? 'similar ran' : 'not run'}
               </span>
@@ -504,45 +528,35 @@ function SubtaskTab({ node, onOpen }: { node: DecompositionNode; onOpen: () => v
 function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string) => void }) {
   const now = useNow(60_000) / 1000
   const settings = run.settings
-  const attempts = run.tasks.reduce((sum, t) => sum + t.attempts_total, 0)
-  const findings = run.tasks.reduce((sum, t) => sum + (t.findings?.confirmed ?? 0), 0)
-  const start = run.timeline.started ?? run.created
-  const end = run.timeline.ended ?? (run.tasks.some((t) => t.status === 'RUNNING') ? now : run.updated)
+  const totals = totalsOf(run, now)
   const review = run.final_review
+  const verification = run.verification
+  const more = beyondGoal(run)
   return (
     <div data-slot="inspector-run">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2.5">
-        <p className="m-0 text-[15px] leading-5 font-semibold text-ink-strong">{run.goal ?? run.run_id ?? run.key}</p>
-        {run.request && run.request !== run.goal && <p className="m-0 text-body whitespace-pre-wrap text-ink">{run.request}</p>}
-        <Readout className="justify-between" aria-label="Run totals">
-          <ReadoutValue value={run.tasks.length} unit="tasks" />
-          <ReadoutValue value={attempts} unit="attempts" />
-          <ReadoutValue value={findings} unit="findings" />
-          <ReadoutValue value={start && end ? duration(end - start) : '—'} />
-        </Readout>
+        <p className="m-0 text-[14px] leading-5 font-semibold text-ink-strong">{runTitle(run)}</p>
+        {more && <p className="m-0 text-body whitespace-pre-wrap text-ink-2">{more}</p>}
+        <RunStats totals={totals} />
+        <div>
+          <RunFindings totals={totals} />
+          <RunModels run={run} />
+          {verification?.status && (
+            <KeyValue name="Checks">
+              <Lamp state={look(verification.status).lamp} decorative />
+              {look(verification.status).word}
+              {verification.command && <span className="mono-meta wrap-anywhere text-muted-foreground">{verification.command}</span>}
+            </KeyValue>
+          )}
+        </div>
       </div>
-      <Section title="Settings">
-        <KeyValue name="Timeout">{settings.timeout ? duration(settings.timeout) : '—'}</KeyValue>
-        <KeyValue name="Parallel">{settings.max_parallel ?? '—'}</KeyValue>
-        <KeyValue name="Gate">{settings.qa_threshold ? `${settings.qa_threshold} blocks` : '—'}</KeyValue>
-        <KeyValue name="Final QA">{settings.final_qa ?? '—'}</KeyValue>
-        <KeyValue name="Explore">{settings.explore ?? '—'}</KeyValue>
-        {settings.profile && (
-          <KeyValue name="Profile">
-            {settings.profile.name}
-            <span className="mono-meta text-muted-foreground">{settings.profile.level}</span>
-          </KeyValue>
-        )}
-        {run.verification && (
-          <KeyValue name="Verify">
-            <Lamp state={look(run.verification.status).lamp} decorative />
-            <span className="mono-meta break-all">{run.verification.command ?? run.verification.status ?? '—'}</span>
-          </KeyValue>
-        )}
-      </Section>
       <CriticalPath run={run} now={now} onOpenTask={onOpenTask} />
       <Section title="Final review">
-        {review ? <FinalReview run={run} name={review.name} outdated={review.outdated} mergedSince={review.merged_since} /> : <span className="mono-meta text-muted-foreground">No final review yet.</span>}
+        {review ? (
+          <FinalReview run={run} name={review.name} outdated={review.outdated} mergedSince={review.merged_since} />
+        ) : (
+          <span className="mono-meta text-muted-foreground">No final review yet.</span>
+        )}
       </Section>
       {run.warnings.length > 0 && (
         <Section title="Warnings">
@@ -554,6 +568,19 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
         </Section>
       )}
       <PieceSections slot="run.sections" context={aboutRun(run)} />
+      <Section title="Settings">
+        <KeyValue name="Timeout">{settings.timeout ? duration(settings.timeout) : "each model's own"}</KeyValue>
+        <KeyValue name="At once">{settings.max_parallel ? `${settings.max_parallel} ${settings.max_parallel === 1 ? 'task' : 'tasks'}` : '—'}</KeyValue>
+        <KeyValue name="Gate">{settings.qa_threshold ? `${settings.qa_threshold} blocks` : '—'}</KeyValue>
+        <KeyValue name="Final QA">{settings.final_qa ?? '—'}</KeyValue>
+        <KeyValue name="Explore">{settings.explore ?? '—'}</KeyValue>
+        {settings.profile && (
+          <KeyValue name="Profile">
+            {settings.profile.name}
+            <span className="mono-meta text-muted-foreground">{settings.profile.level}</span>
+          </KeyValue>
+        )}
+      </Section>
     </div>
   )
 }
@@ -598,7 +625,7 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
-        <span className="text-[13px] text-ink-strong">{review.verdict ?? review.state}</span>
+        <span className="text-[13px] text-ink-strong">{review.verdict ? state.word : review.state}</span>
         <Model spec={review.spec} />
         {review.threshold && <span className="mono-meta text-muted-foreground">{review.threshold} blocks</span>}
         {review.duration_s !== null && <span className="mono-meta text-muted-foreground">{duration(review.duration_s)}</span>}

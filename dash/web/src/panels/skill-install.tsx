@@ -1,4 +1,5 @@
-// Install (H3, #342, board 16 right): the marketplace skill picked, to install for the harnesses ticked.
+// Skill (H3, #342, board 16 right), the pane beside the skills: the installed one picked in the list
+// (skill-detail.tsx) while that shows, else the marketplace skill picked, to install for the harnesses ticked.
 // The install runs `forge skills install --dry-run` first: the dialog shows every folder it would write
 // and what holds each now, and the install itself runs only after that, on a second confirm. A folder
 // that holds a skill installed by hand, a link or a changed copy is left as it is unless "Replace" is
@@ -7,19 +8,27 @@ import { useState } from 'react'
 import { CommandLine } from '@/components/command-line'
 import { Button } from '@/components/ui/button'
 import { useAsk } from '@/lib/ask'
-import { defaultHarnesses, useCatalogue, useMarket, usePickedSkill, useSkillsView, type MarketEntry, type SkillsView } from '@/lib/skills'
+import { defaultHarnesses, useCatalogue, useMarket, usePickedSkill, useSkillsVersion, useSkillsView, type MarketEntry, type SkillsView } from '@/lib/skills'
+import { useWorkbench } from '@/workbench/context'
 import { Say } from './library-parts'
+import { InstalledSkill } from './skill-detail'
 import { InstallSummary, RemoveSummary, UpdateSummary } from './skills-parts'
 
-export default function SkillInstallPanel() {
+export default function SkillPanel() {
+  const front = useWorkbench().frontTab()?.panel
+  const [offered] = usePickedSkill()
+  return front === 'skills' || (front !== 'skill-market' && !offered) ? <InstalledSkill /> : <MarketSkill />
+}
+
+function MarketSkill() {
   const { view, failure } = useSkillsView()
-  const [version, setVersion] = useState(0)
+  const [version, changed] = useSkillsVersion()
   const [market] = useMarket(version)
   const [catalogue] = useCatalogue(version)
   const [name, setName] = usePickedSkill()
 
   if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
-  if (!name) return <Say>Pick a skill in the Skill marketplace: how it would install shows here.</Say>
+  if (!name) return <Say>Pick a skill in the marketplace: what it holds and how it would install show here.</Say>
   if (!view || !market.value) return <Say busy={market.loading}>Reading the marketplace index.</Say>
   const entry = market.value.skills.find((e) => e.name === name)
   if (!entry) return <Say>{`The marketplace lists no skill named ${name} now.`}</Say>
@@ -31,7 +40,7 @@ export default function SkillInstallPanel() {
       home={market.value.home ?? catalogue.value?.home ?? null}
       start={defaultHarnesses(entry, catalogue.value ?? null, view.HARNESSES)}
       installedHere={catalogue.value?.installed ?? {}}
-      onDone={() => setVersion((n) => n + 1)}
+      onDone={changed}
       onCancel={() => setName('')}
     />
   )

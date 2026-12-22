@@ -8,6 +8,7 @@
 // panel says so and points to Every run, which shows the same runs flat.
 import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CLOUD_LAYOUTS, CLOUD_SHAPES, isCloudLayout, isCloudShape, isPositions, movedCount, trimPositions, type CloudLayout, type CloudShape, type Positions } from '@/lib/cloud'
@@ -21,8 +22,9 @@ import { RUN_STATES, runState } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
 import { CloudView, POSITIONS } from '@/stage/CloudView'
 import { webglMissing, type Cloud } from '@/stage/load'
-import { useCommands, useSelection } from '@/workbench/context'
+import { useSelection, useWorkbench } from '@/workbench/context'
 import { Bar, Choices, Say } from './library-parts'
+import { RunModels } from './run-facts'
 import { useRunFilter } from './use-run-filter'
 
 const CARD = 300 // px: the run card's width, kept clear when the cloud frames its runs
@@ -38,7 +40,7 @@ function readPositions(): Positions | null {
 export default function RunCloudPanel() {
   const runs = useRuns()
   const [picked, selection] = useSelection()
-  const commands = useCommands()
+  const workbench = useWorkbench()
   const [filter] = useRunFilter()
   const now = useNow(60_000)
   const [layout, setLayout] = usePref<CloudLayout>('cloud.layout', 'helix', isCloudLayout)
@@ -54,12 +56,15 @@ export default function RunCloudPanel() {
   const all = runs.value?.runs
   const shown = useMemo(() => (all ?? []).filter((run) => matches(run, filter, now)), [all, filter, now])
   const sel = picked.run && picked.run !== closed ? picked.run : null
-  const card = sel ? all?.find((run) => run.key === sel) : undefined
+  // The picked run's card, unless the page has the Selected run beside the cloud, which says the same and more.
+  const card = sel && !workbench.shows('selected-run') ? all?.find((run) => run.key === sel) : undefined
+  const hasCard = !!card
+  const inset = useMemo(() => (hasCard ? { l: 0, r: CARD + 24, t: 8, b: 0 } : null), [hasCard])
   const moved = movedCount(positions, layout)
 
   // Each change of positions goes from the browser's storage, where the cloud keeps them, to the settings.
   const keep = () => setPositions(readPositions())
-  const open = (key: string) => commands.openRun(key)
+  const open = (key: string) => workbench.openRun(key)
   const resetAll = () => {
     if (!cloud) return
     const undo = cloud.resetPositions('layout')
@@ -105,7 +110,7 @@ export default function RunCloudPanel() {
           {all ? `${shown.length} of ${all.length} ${all.length === 1 ? 'run' : 'runs'}` : ''}
         </span>
         <span className="flex-1" />
-        <Button variant="ghost" size="sm" onClick={() => commands.openPanel('run-filters')}>
+        <Button variant="ghost" size="sm" onClick={() => workbench.openPanel('run-filters')}>
           {filtering(filter) ? 'Filters · on' : 'Filters'}
         </Button>
         {!broken && (
@@ -153,7 +158,7 @@ export default function RunCloudPanel() {
       {broken ? (
         <div className="flex flex-col items-start gap-2 px-3 py-3">
           <Say>{`${sentence(broken)} Every run shows the same runs flat, by repository.`}</Say>
-          <Button variant="outline" size="sm" className="mx-3" onClick={() => commands.openPanel('every-run')}>
+          <Button variant="outline" size="sm" className="mx-3" onClick={() => workbench.openPanel('every-run')}>
             Open Every run
           </Button>
         </div>
@@ -166,7 +171,7 @@ export default function RunCloudPanel() {
             shape={shape}
             sel={sel}
             focus={focus}
-            inset={card ? { l: 0, r: CARD + 24, t: 8, b: 0 } : null}
+            inset={inset}
             positions={positions}
             onReady={setCloud}
             onSelect={(key) => {
@@ -249,8 +254,8 @@ function RunCard({
           {repoName(repoOf(run))} · {run.kind}
         </span>
         <span className="flex-1" />
-        <Button variant="ghost" size="sm" aria-label="Close the card" onClick={onClose}>
-          ×
+        <Button variant="ghost" size="icon-sm" aria-label="Close the card" onClick={onClose}>
+          <Icon name="close" size={14} />
         </Button>
       </div>
       <h2 className="m-0 text-[14px] leading-5 font-semibold text-ink-strong">{runTitle(run).split('\n')[0]}</h2>
@@ -266,13 +271,8 @@ function RunCard({
             <dd className="m-0 text-ink">{ago(now - run.created * 1000)}</dd>
           </>
         )}
-        {run.models.length > 0 && (
-          <>
-            <dt className="text-muted-foreground">Models</dt>
-            <dd className="m-0 font-mono text-[12px] break-all text-ink">{run.models.join(', ')}</dd>
-          </>
-        )}
       </dl>
+      <RunModels run={run} />
       {hidden && <p className="m-0 text-[12px] text-warn-ink">The filters leave it out of the cloud.</p>}
       <div className="flex flex-wrap gap-1.5">
         <Button size="sm" onClick={onOpen}>

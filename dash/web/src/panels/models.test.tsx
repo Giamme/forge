@@ -1,8 +1,11 @@
 // The Models screen (H2, board 15): the implementers and reviewers tables, counted by forge-ui's own
 // modelstats.js from /api/models, the filters they share, and the picked model's panel.
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
+import { forgetSharedScan } from '@/lib/model-scan'
+import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import ModelPanel from './model'
 import ModelsPanel from './models'
@@ -11,6 +14,7 @@ import ReviewersPanel from './reviewers'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  forgetSharedScan()
   FakeWebSocket.all = []
 })
 
@@ -143,9 +147,9 @@ describe('Models', () => {
     expect(within(s).getByRole('img', { name: /^71 percent, 95 percent interval \d+ to \d+$/ })).toBeInTheDocument()
     expect(within(s).getByText('high')).toBeInTheDocument() // the efforts it ran at
     const h = row('Implementers', 'haiku')
-    // tasks, first try, retries, moved up, timeouts, accepted, median time, tokens
-    expect(cells(h)).toEqual(['3', 'Not enough data · 1/3', '0', '1', '1', '1 gate · 1 you', '5m00s', '3.6k'])
-    expect(cells(s).slice(2)).toEqual(['2', '0', '0', '0 gate · 0 you', '5m00s', '11k'])
+    // tasks, first try, the same by difficulty, retries, moved up, timeouts, accepted, median time, tokens
+    expect(cells(h)).toEqual(['3', 'Not enough data · 1/3', '1/3', '—', '—', '0', '1', '1', '1 gate · 1 you', '5m00s', '3.6k'])
+    expect(cells(s).slice(2)).toEqual(['—', '83%5/6', '0/1', '2', '0', '0', '0 gate · 0 you', '5m00s', '11k'])
     expect(screen.getByText(/forge picks models on purpose/)).toBeInTheDocument()
     expect(screen.getByText('10 of 10 tasks · 12 attempts · 2 runs')).toBeInTheDocument()
   })
@@ -156,10 +160,10 @@ describe('Models', () => {
     fireEvent.click(screen.getByRole('button', { name: '30 days' }))
     expect(m.saved.get('models.filter')).toEqual({ project: '', difficulty: '', days: 30, exploratoryOnly: false })
     expect(within(row('Implementers', 'sonnet')).getByRole('img', { name: /^83 percent/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^Low/ }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Difficulty' })).getByRole('button', { name: /^Low/ }))
     expect(m.saved.get('models.filter')).toMatchObject({ difficulty: 'low', days: 30 })
     expect(within(row('Implementers', 'sonnet')).getByText('No outcome yet')).toBeInTheDocument() // only a retry on a low task
-    expect(screen.getByText('3 of 10 tasks · 4 attempts · 1 runs')).toBeInTheDocument()
+    expect(screen.getByText('3 of 10 tasks · 4 attempts · 1 run')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('all projects')
     expect(within(screen.getByRole('combobox', { name: 'Project' })).getByRole('option', { name: 'payments-api' })).toHaveValue(REPO)
   })
@@ -176,6 +180,18 @@ describe('Models', () => {
   })
 })
 
+describe('the columns of the two tables', () => {
+  it('has a key that says which there are, for the ones a narrow window leaves out', async () => {
+    await renderPanel(<ModelsPanel />, { routes })
+    await userEvent.click(await screen.findByRole('button', { name: /^Columns/ }))
+    expect(await screen.findByRole('menuitemcheckbox', { name: /^Median time/ })).toBeInTheDocument()
+    cleanup()
+    await renderPanel(<ReviewersPanel />, { routes })
+    await userEvent.click(await screen.findByRole('button', { name: /^Columns/ }))
+    expect(await screen.findByRole('menuitemcheckbox', { name: /^Later undone/ })).toBeInTheDocument()
+  })
+})
+
 describe('Reviewers', () => {
   it("reports each reviewer as forge-ui's reviewers table does", async () => {
     await renderPanel(<ReviewersPanel />, { routes })
@@ -184,7 +200,7 @@ describe('Reviewers', () => {
     const o = row('Reviewers', 'opus')
     expect(within(o).getByText('4 primary')).toBeInTheDocument()
     expect(within(o).getByRole('img', { name: '3 pass, 1 fail' })).toBeInTheDocument()
-    expect(within(o).getByText('1.0 per review')).toBeInTheDocument()
+    expect(within(o).getByText('1.0')).toBeInTheDocument() // findings a review
     expect(within(o).getByText('2 of 12')).toBeInTheDocument() // passed, later undone
     const s = row('Reviewers', 'sonnet')
     expect(within(s).getByText('2 shadow')).toBeInTheDocument()
@@ -204,23 +220,41 @@ describe('Reviewers', () => {
 describe('Model', () => {
   it('shows the picked model by difficulty and what came after its misses', async () => {
     const m = await renderPanel(<ModelPanel />, { routes, values: { 'models.picked': 'haiku' } })
-    await screen.findByText('By difficulty')
-    const line = (name: string) => screen.getByText(name).closest('div') as HTMLElement
-    expect(within(line('Low')).getByText('3 tasks')).toBeInTheDocument()
-    expect(within(line('Low')).getByText('33%')).toBeInTheDocument()
-    expect(within(line('Low')).getByText('the built-in profile picks it here, at xhigh')).toBeInTheDocument()
+    const tiers = within(await screen.findByRole('region', { name: 'First try, by difficulty' })).getAllByRole('listitem')
+    expect(tiers.map((tier) => tier.textContent)).toEqual([
+      'Low1 of 3 passed, too few for a shareThe built-in profile picks it here, at xhigh.',
+      'MediumNot runThe built-in profile picks sonnet:medium here.',
+      'HighNot runThe built-in profile picks opus:high here.',
+    ])
+    const after = screen.getByRole('region', { name: 'After a miss' })
+    const line = (name: string) => within(after).getByText(name).closest('div') as HTMLElement
     expect(within(line('Moved up to sonnet high')).getByText('1')).toBeInTheDocument()
-    expect(within(line('Retried on the same model')).getByText('0')).toBeInTheDocument()
     expect(within(line('Accepted by the severity gate')).getByText('1')).toBeInTheDocument()
     expect(within(line('Accepted by you')).getByText('1')).toBeInTheDocument()
+    expect(after).toHaveTextContent('Never retried on the same model.')
     fireEvent.click(screen.getByRole('button', { name: 'Open its runs' }))
     expect(window.location.hash).toBe('#/runs/all/table?model=haiku')
     expect([...m.saved.keys()].filter((k) => k.startsWith('runs.filter.'))).toEqual([])
   })
 
-  it('shows the top of the board when no model is picked', async () => {
+  it('shows the top of the board when no model is picked, with its share and interval', async () => {
     await renderPanel(<ModelPanel />, { routes })
-    await screen.findByText('By difficulty')
-    expect(screen.queryByText('Pick a model in Models or Reviewers: what it did shows here.')).not.toBeInTheDocument()
+    const tiers = await screen.findByRole('region', { name: 'First try, by difficulty' })
+    expect(within(tiers).getByRole('img', { name: /^83 percent, 95 percent interval/ })).toBeInTheDocument()
+    expect(within(tiers).getByText('5/6')).toBeInTheDocument()
+  })
+
+  it('names the model an alias stands for, and the harnesses here that run it', async () => {
+    const row = (harness: string, here: boolean) => ({ ...SCAN.catalog![0], key: `m@${harness}`, alias: 'haiku', model: 'claude-haiku-5-5', harness, here })
+    const scan = { ...SCAN, catalog: [row('claude', true), row('openclaude', false), row('opencode', false)] }
+    await renderPanel(<ModelPanel />, { routes: { ...routes, '/app/models': scan }, values: { 'models.picked': 'haiku' } })
+    const pane = await screen.findByText('claude-haiku-5-5')
+    expect(pane.closest('[data-slot=model-here]')).toHaveTextContent('claude-haiku-5-5on claudeAlso runs on openclaude and opencode, not on this machine.')
+  })
+
+  it('says so of a model no run has used', async () => {
+    await renderPanel(<ModelPanel />, { routes, values: { 'models.picked': 'fable' } })
+    expect(await screen.findByText('No run of forge has used fable for a task yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open its runs' })).toBeNull()
   })
 })

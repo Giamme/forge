@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { toast } from '@/components/ui/toast'
 import { useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
@@ -101,7 +101,8 @@ export default function TerminalTile({ instance, api }: PanelProps) {
     if (!list) return <div data-slot="terminal-tile" className="h-full" aria-busy="true" />
     return (
       <div data-slot="terminal-tile" data-gone="" className="h-full overflow-auto">
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="term" />
           <EmptyTitle>This terminal is gone</EmptyTitle>
           <EmptyDescription>It ended, and the app no longer keeps it{launch ? ': it can start again as it was.' : '.'}</EmptyDescription>
           <EmptyContent>

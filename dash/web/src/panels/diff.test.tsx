@@ -111,6 +111,22 @@ describe('Diff', () => {
     expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
   })
 
+  it('says which file and finding of how many is in view, and steps through them by hand', async () => {
+    await open({ [TASK_DIFF]: diffDetail() })
+    const inFiles = within(await screen.findByRole('group', { name: 'The files of this diff' }))
+    const inFindings = within(screen.getByRole('group', { name: 'The findings of this diff' }))
+    expect(inFiles.getByText('file 1 of 2')).toBeInTheDocument()
+    expect(inFiles.getByRole('button', { name: 'Previous file' })).toBeDisabled()
+    expect(inFindings.getByText('4 findings')).toBeInTheDocument() // none is picked yet
+    await userEvent.click(inFiles.getByRole('button', { name: 'Next file' }))
+    expect(inFiles.getByText('file 2 of 2')).toBeInTheDocument()
+    expect(inFiles.getByRole('button', { name: 'Next file' })).toBeDisabled()
+    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+    await userEvent.click(inFindings.getByRole('button', { name: 'Next finding' }))
+    expect(inFindings.getByText(/^finding \d of 4$/)).toBeInTheDocument()
+    expect(currentFinding()).toBe('qa-2:3') // the first one from the file in view
+  })
+
   it('opens on the final result, and switches to the integration branch and to a task and its diffs', async () => {
     const base = runDetail()
     // The task's steps, its reviewer's among them: an execution's diff is its task's.
@@ -175,9 +191,19 @@ describe('Diff', () => {
     syncPanels([])
   })
 
-  it('says why there is no diff', async () => {
-    await open({ [TASK_DIFF]: diffDetail({ available: false, reason: 'not inlined (larger than 400 KB)', files: [], findings: [], bytes: null }) })
-    expect(await screen.findByText('No diff to show: not inlined (larger than 400 KB).')).toBeInTheDocument()
+  it('says why there is no diff, and offers the changes that merged last', async () => {
+    const mine = '/api/runs/k1/tasks/tests/diff'
+    const source = { kind: 'task', id: 'tests', which: 'current', execution: null, attempt: 2, file: 'tasks/tests/changes.diff' }
+    const h = await open(
+      { [mine]: diffDetail({ available: false, reason: 'no changes.diff', source, files: [], findings: [], bytes: null, warnings: ['tasks/tests: 1 file skipped'] }), [TASK_DIFF]: diffDetail() },
+      { url: mine },
+    )
+    expect(await screen.findByText('No changes yet')).toBeInTheDocument()
+    expect(screen.getByText('tests is at work. Its changes show here once they go to review.')).toBeInTheDocument()
+    expect(screen.getByText('tasks/tests: 1 file skipped')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: "Show token-model's changes" }))
+    expect(await screen.findByRole('region', { name: /^Diff of/ })).toBeInTheDocument()
+    expect(h.saved.get('diff')).toEqual({ run: 'k1', url: TASK_DIFF })
   })
 
   it('draws only the lines in view of a long diff', async () => {

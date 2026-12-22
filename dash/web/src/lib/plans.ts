@@ -5,7 +5,7 @@
 // (run.plan, run.start, run.discard in lib/commands.ts).
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
-import { repoName, repoOf, TranscriptEvent } from './forge'
+import { repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { usePrefsStore, type PrefsStore } from './prefs'
 import { arr, bool, int, literal, nullable, num, obj, optional, str, unknown, type Infer } from './shape'
@@ -188,15 +188,18 @@ function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-// plannerLines are the lines the panel prints: the planner's events (forge's lines about the planning
-// when it logged none), then one that says how the planning ended.
+// forgeSaid are forge's own lines about the planning, without the command's name in front of each.
+export function forgeSaid(plan: Pick<Plan, 'log'>): string[] {
+  return (plan.log ?? []).map((text) => text.replace(/^auto: /, '')).filter((text) => text.trim() !== '')
+}
+
+// plannerLines are the lines the panel prints: the planner's events, forge's own lines when the planner
+// logged none or no plan came of it (they hold the reason), then one that says how the planning ended.
 export function plannerLines(plan: Plan): Line[] {
   const events = plan.planner_events ?? []
-  const lines = events.flatMap((event, index) => eventLines(event, index, 'planner'))
-  if (lines.length === 0 && plan.state !== 'waiting') {
-    for (const [index, text] of (plan.log ?? []).entries()) {
-      if (text.trim()) lines.push({ key: `log:${index}`, label: 'forge', labelTone: 'dim', text, tone: 'dim' })
-    }
+  const lines = events.flatMap((event, index) => eventLines(event, index, 'planner', [plan.repo]))
+  if (plan.state === 'failed' || plan.state === 'stopped' || (lines.length === 0 && plan.state !== 'waiting')) {
+    for (const [index, text] of forgeSaid(plan).entries()) lines.push({ key: `log:${index}`, label: 'forge', labelTone: 'dim', text, tone: 'dim' })
   }
   const end = (label: string, text: string, tone: Line['tone']): Line => ({ key: 'end', label, labelTone: tone === 'red' ? 'red' : 'amber', text, tone })
   switch (plan.state) {
@@ -227,6 +230,13 @@ export function specParts(spec: string | null | undefined): { model: string; eff
   const pool = spec.split(',').filter(Boolean)
   const [model, effort] = (pool[0] ?? spec).split(':')
   return { model: model || spec, effort: effort || undefined, more: Math.max(0, pool.length - 1) }
+}
+
+// specWords is a model spec as its plate shows it ("sol high"), for the name of a key that has one on it.
+export function specWords(spec: string): string {
+  const parts = specParts(spec)
+  if (!parts) return ''
+  return [parts.model, parts.effort, parts.more > 0 && `+${parts.more}`].filter(Boolean).join(' ')
 }
 
 // dwarvesOf is how many dwarves the run starts at most at once: its first wave, no more than max_parallel.
@@ -337,10 +347,52 @@ export function useDraft(): [Draft, (change: Partial<Draft>) => void] {
   return [useSyncExternalStore(store.subscribe, store.get), store.change]
 }
 
-// useClearGoal empties the goal once its run started: the settings stay for the next one.
-export function useClearGoal(): () => void {
-  const store = draftStore(usePrefsStore())
-  return () => store.change({ goal: '' })
+// ---- the goals of the plans made here
+
+// forge tells a plan's goal by its first line. The whole text of the goals planned here is kept in the
+// settings, the last few, so that a plan that came out wrong is planned again, or its goal changed, without
+// writing it anew.
+export const GOALS_KEY = 'newrun.goals'
+const GOALS_KEPT = 12
+const GOALS_LENGTH = 100_000 // characters of all but the newest
+
+interface KeptGoal {
+  plan: string
+  goal: string
+}
+
+function readGoals(value: unknown): KeptGoal[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((v): v is KeptGoal => typeof (v as KeptGoal | null)?.plan === 'string' && typeof (v as KeptGoal).goal === 'string')
+}
+
+// keepGoal keeps the goal a plan was made from.
+export function keepGoal(prefs: PrefsStore, plan: string, goal: string) {
+  let length = 0
+  const others = readGoals(prefs.get(GOALS_KEY)).filter((kept) => kept.plan !== plan && (length += kept.goal.length) <= GOALS_LENGTH)
+  void prefs.set(GOALS_KEY, [{ plan, goal }, ...others].slice(0, GOALS_KEPT))
+}
+
+// goalOf is a plan's whole goal: as forge's run list has it, else as it was written here, else its first line.
+export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal'>, request?: string | null): string {
+  return request?.trim() || readGoals(prefs.get(GOALS_KEY)).find((kept) => kept.plan === plan.key)?.goal || plan.goal?.trim() || ''
+}
+
+// earlierGoals are the goals of the runs so far, the newest first and each once: those of one repository
+// when it is given and has any.
+export function earlierGoals(runs: readonly RunSummary[], repo: string, most: number): RunSummary[] {
+  const all = runs.filter((run) => run.goal?.trim() && run.approval !== 'waiting' && run.task_count > 0).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+  const here = repo ? all.filter((run) => repoOf(run) === repo) : []
+  const seen = new Set<string>()
+  const out: RunSummary[] = []
+  for (const run of here.length ? here : all) {
+    const goal = run.goal!.trim().toLowerCase()
+    if (seen.has(goal)) continue
+    seen.add(goal)
+    out.push(run)
+    if (out.length === most) break
+  }
+  return out
 }
 
 // draftProblem says what the draft lacks before it can be planned, or null.

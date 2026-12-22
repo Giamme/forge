@@ -252,9 +252,25 @@ describe('Terminals: the launcher and the session list', () => {
     expect(requests.filter((r) => r.method === 'POST')).toEqual([
       { method: 'POST', path: '/app/harnesses/codex/sessions', body: { dir: '/src/forge', model: 'sol', cols: 120, rows: 32 } },
     ])
-    // What to open and where is kept for next time; the model is the harness's own each time.
+    // What to open and where is kept for next time; the model is the one Settings has, or the harness's own.
     expect(m.saved.get('terminal.launch.harness')).toBe('codex')
     expect(m.saved.get('terminal.launch.dir')).toBe('/src/forge')
+    expect(m.saved.get('terminal.launch.models')).toBeUndefined()
+  })
+
+  it('starts a harness with the model Settings has for it, when the harness has that model', async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />, { values: { 'terminal.launch.harness': 'codex', 'terminal.launch.models': { codex: 'luna', claude: 'gone' } } })
+    const requests = app(m)
+    m.event('terminals', list([]))
+    await launcher()
+    m.event('harnesses', report())
+    expect(select(/^Model/)).toHaveValue('luna')
+    await userEvent.selectOptions(select(/^Open/), 'claude')
+    expect(select(/^Model/)).toHaveValue('') // no model of claude has that name any more
+    await userEvent.selectOptions(select(/^Open/), 'codex')
+    await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(requests.some((r) => r.path === '/app/harnesses/codex/sessions')).toBe(true))
+    expect(requests.find((r) => r.path === '/app/harnesses/codex/sessions')?.body).toMatchObject({ model: 'luna' })
   })
 
   it('opens a plain shell in the folder chosen last time', async () => {
@@ -262,12 +278,32 @@ describe('Terminals: the launcher and the session list', () => {
     const requests = app(m)
     m.event('terminals', list([]))
     await launcher()
-    expect(select(/^In/)).toHaveValue('') // no run lists it yet
+    expect(options(select(/^In/))).toEqual(['home folder', 'catalog']) // before any run lists it
     m.send('runs', RUNS)
+    expect(options(select(/^In/))).toEqual(['home folder', 'forge', 'catalog'])
     expect(select(/^In/)).toHaveValue('/src/catalog')
     await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
     await waitFor(() => expect(panes()).toEqual(['shell t1']))
     expect(requests.filter((r) => r.method === 'POST')).toEqual([{ method: 'POST', path: '/app/terminals', body: { dir: '/src/catalog' } }])
+  })
+
+  it('opens in any folder of this machine, picked by browsing to it', async () => {
+    const m = await renderPanel(<TerminalsPanel def={DEF} />, {
+      routes: {
+        '/app/folders': { path: '/home/me', parent: '/home', home: '/home/me', repo: false, folders: [{ name: 'notes', path: '/home/me/notes', repo: false }], more: false, roots: ['/'] },
+      },
+    })
+    m.event('terminals', list([]))
+    await launcher()
+    m.send('runs', RUNS)
+    await userEvent.click(within(form()).getByRole('button', { name: 'Another folder' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pick a folder' })
+    await userEvent.click(await within(dialog).findByRole('option', { name: 'notes' }))
+    expect(within(dialog).getByText('/home/me/notes')).toBeInTheDocument() // no word about .git: any folder will do
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
+    await waitFor(() => expect(select(/^In/)).toHaveValue('/home/me/notes'))
+    expect(options(select(/^In/))).toEqual(['home folder', 'notes', 'forge', 'catalog'])
+    expect(m.saved.get('terminal.launch.dir')).toBe('/home/me/notes')
   })
 
   it("groups forge's agents at work, the terminals opened here and those ended, and shows one on a click", async () => {
@@ -282,9 +318,9 @@ describe('Terminals: the launcher and the session list', () => {
     expect(groups.map((group) => group.firstElementChild?.textContent)).toEqual(['At work', 'Opened by you', 'Ended'])
     expect(within(groups[1]).getAllByRole('button').map((button) => button.textContent)).toEqual([
       expect.stringMatching(/^claudeopusforge · /),
-      expect.stringMatching(/^shell t2me · /),
+      expect.stringMatching(/^shell t2~ · /),
     ])
-    expect(within(groups[2]).getByRole('button')).toHaveTextContent('testsme · exit 1')
+    expect(within(groups[2]).getByRole('button')).toHaveTextContent('tests~ · exit 1')
     expect(panes()).toEqual(['tests']) // the newest at first
     await userEvent.click(within(groups[1]).getByRole('button', { name: /claude/ }))
     expect(panes()).toEqual(['claude · forge · opus'])

@@ -6,8 +6,8 @@
 // title bar too (lib/desktop.ts): it drags the window and carries the window's buttons.
 // The page of an extension that is an app of its own has the app's name and icon first, then what its panel
 // says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
-// the page's menu there, and one tab alone is no row of tabs.
-import { Fragment, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
+// the page's menu there. One tab alone is no row of tabs.
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import {
@@ -29,9 +29,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { FieldError } from '@/components/ui/field'
@@ -49,13 +46,14 @@ import { planTitle, usePlanNamed } from '@/lib/plans'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
+import { AddPanel, AddPanelFrom } from './AddPanel'
 import { format } from './address'
 import { PanelActions } from './chrome'
 import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
 import { NewRunSteps } from './NewRunSteps'
 import { PieceKeys } from './Pieces'
 import { TerminalViewTabs } from './TerminalViews'
-import { WorkspaceRow } from './WorkspaceHeader'
+import { NameDialog, WorkspaceItems, WorkspaceShows, type Naming } from './WorkspaceHeader'
 import { ProjectStrip } from './ProjectStrip'
 import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
@@ -65,6 +63,7 @@ import { extensionPanelId, isExtensionPanel, registry, type ExtensionApp } from 
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
+import { useTabCount } from './tab-count'
 import { usePlaced } from './use-pieces'
 import { WindowControls } from './WindowControls'
 
@@ -73,7 +72,11 @@ export function PageHeader() {
   const r = store.resolved
   const name = useItemName(store)
   const [saving, setSaving] = useState(false)
-  const changed = store.isChanged()
+  const [naming, setNaming] = useState<Naming>(null)
+  const [adding, setAdding] = useState(false)
+  const more = useRef<HTMLSpanElement>(null)
+  const workspace = store.workspaceShown()
+  const changed = store.customized()
   const locked = store.locked()
   const here = format(store.address())
   const app = r?.app
@@ -99,10 +102,14 @@ export function PageHeader() {
           </Tip>
         </span>
         <nav aria-label="Where you are" className="flex min-w-0 flex-[1_1_120px] items-center gap-1.5">
+          {/* Without the room, the names between the area and what is shown give way. */}
           {trail.map((crumb, index) => {
             const last = index === trail.length - 1
             return (
-              <span key={index} className={cn('flex items-center gap-1.5', last ? 'min-w-0' : 'flex-none')}>
+              <span
+                key={index}
+                className={cn('flex items-center gap-1.5', last ? (index > 1 ? 'max-w-[60%] flex-none' : 'min-w-0') : index > 0 ? 'min-w-0' : 'flex-none')}
+              >
                 {index > 0 && (
                   <span aria-hidden="true" className="flex text-muted-foreground">
                     <Icon name="chev-r" size={12} />
@@ -116,7 +123,8 @@ export function PageHeader() {
                 ) : (
                   <a
                     href={crumb.href}
-                    className="whitespace-nowrap text-ink-2 no-underline hover:text-ink-strong hover:underline"
+                    title={index > 0 ? crumb.label : undefined}
+                    className="truncate whitespace-nowrap text-ink-2 no-underline hover:text-ink-strong hover:underline"
                     onClick={(event) => {
                       if (event.button !== 0 || event.metaKey || event.ctrlKey) return
                       event.preventDefault()
@@ -131,6 +139,7 @@ export function PageHeader() {
           })}
           {front && <PanelMarks panel={front} />}
         </nav>
+        {workspace && <WorkspaceShows store={store} />}
         {app && <AtWork extension={app.key} />}
         {front && <HeaderKeys panel={front} />}
         {changed && (
@@ -160,30 +169,43 @@ export function PageHeader() {
         {!app && <AddPanel store={store} />}
         <Regions store={store} app={app} />
         <DropdownMenu>
-          <Tip label="More for this page">
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for this page" />}>
-              <Icon name="more" size={16} />
-            </DropdownMenuTrigger>
-          </Tip>
+          <span ref={more} className="flex flex-none">
+            <Tip label="More for this page">
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for this page" />}>
+                <Icon name="more" size={16} />
+              </DropdownMenuTrigger>
+            </Tip>
+          </span>
           <DropdownMenuContent align="end" className="w-72">
-            {app && <AppItems store={store} app={app} />}
+            {app && <AppItems store={store} app={app} onAdd={() => setAdding(true)} />}
+            {workspace && (
+              <>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{name}</DropdownMenuLabel>
+                  <WorkspaceItems store={store} id={workspace} page onName={setNaming} />
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuGroup>
               <DropdownMenuLabel>This page</DropdownMenuLabel>
               <DropdownMenuItem disabled={!store.canUndo()} onClick={() => store.undo()}>
                 <Icon name="undo" size={14} />
                 <span className="min-w-0 truncate">{store.undoLabel() ? `Undo: ${store.undoLabel()}` : 'Undo'}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => store.resetPage()}>
+              <DropdownMenuItem disabled={!!r?.page.tiles && !store.tilesHere().length && !store.terminalView()?.follows} onClick={() => store.resetPage()}>
                 <Icon name="refresh" size={14} />
-                Reset this page
+                {r?.page.tiles ? store.resetWords().ask : 'Reset this page'}
               </DropdownMenuItem>
               <DropdownMenuCheckboxItem checked={locked} onCheckedChange={(on) => store.setLocked(on)}>
                 Lock this page
               </DropdownMenuCheckboxItem>
-              <DropdownMenuItem disabled={store.saved.readOnly} onClick={() => setSaving(true)}>
-                <Icon name="save" size={14} />
-                Save as a workspace…
-              </DropdownMenuItem>
+              {r?.page.id !== 'workspaces' && (
+                <DropdownMenuItem disabled={store.saved.readOnly} onClick={() => setSaving(true)}>
+                  <Icon name="save" size={14} />
+                  Save as a workspace…
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem disabled={!store.canAddBarView()} onClick={() => store.setBarDialog({ mode: 'add', fromPage: true })}>
                 <Icon name="pin" size={14} />
                 Pin to the bar…
@@ -209,29 +231,30 @@ export function PageHeader() {
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        {app && <AddPanelFrom store={store} open={adding} anchor={more} onClose={() => setAdding(false)} />}
         <WindowControls />
       </div>
       {r?.page.id === 'new' ? (
         <NewRunSteps store={store} added={<AddedTabs store={store} />} />
       ) : r?.page.tiles ? (
         <TerminalViewTabs store={store} />
-      ) : r?.page.id === 'workspaces' ? (
-        <WorkspaceRow store={store} />
-      ) : (
+      ) : r?.page.id === 'workspaces' ? null : (
         <PageTabs store={store} />
       )}
       {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
       {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}
       <SaveDialog open={saving} store={store} onClose={() => setSaving(false)} />
+      <NameDialog store={store} naming={naming} onDone={() => setNaming(null)} />
     </div>
   )
 }
 
 // Regions are the keys that show and hide the page's regions. An app's page has those it uses: the ones its
-// manifest fills, and any the user put a panel in.
+// manifest fills, and any the user put a panel in. The page of all workspaces has none: it holds no panels.
 function Regions({ store, app }: { store: WorkbenchStore; app?: ExtensionApp }) {
-  const detail = !app || app.detail.length > 0 || store.regionUsed('detail')
-  const drawer = !app || app.drawer.length > 0 || store.regionUsed('drawer')
+  const holds = store.holdsPanels()
+  const detail = holds && (!app || app.detail.length > 0 || store.regionUsed('detail'))
+  const drawer = holds && (!app || app.drawer.length > 0 || store.regionUsed('drawer'))
   if (!store.hasSidebar() && !detail && !drawer) return null
   return (
     <div role="group" aria-label="Regions of this page" className="inline-flex flex-none gap-0.5 rounded-key border border-rule-2 bg-module-2 p-0.5">
@@ -244,7 +267,7 @@ function Regions({ store, app }: { store: WorkbenchStore; app?: ExtensionApp }) 
 
 // AppItems are an app's own entries of its page's menu: a window of its own for its panel, the panels that
 // can stand beside it, and the extension behind it.
-function AppItems({ store, app }: { store: WorkbenchStore; app: ExtensionApp }) {
+function AppItems({ store, app, onAdd }: { store: WorkbenchStore; app: ExtensionApp; onAdd: () => void }) {
   const panel = store.frontPanel()
   const onBar = store.barApps().some((a) => a.extension === app.extension)
   return (
@@ -258,15 +281,10 @@ function AppItems({ store, app }: { store: WorkbenchStore; app: ExtensionApp }) 
             <DropdownMenuShortcut>{shortcut({ kind: 'popout' })}</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger disabled={store.locked()}>
-            <Icon name="plus" size={14} />
-            Add a panel beside it
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-h-[70vh] w-64 overflow-y-auto">
-            <AddableItems store={store} />
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        <DropdownMenuItem disabled={store.locked()} onClick={onAdd}>
+          <Icon name="plus" size={14} />
+          Add a panel beside it…
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => store.go(`#/extensions/manage/${app.extension}`)}>
           <Icon name="gear" size={14} />
           Settings and permissions
@@ -291,49 +309,6 @@ function RegionToggle({ store, region, icon, label }: { store: WorkbenchStore; r
   )
 }
 
-// AddPanel lists the panels that fit this page and are not on it, by role; the chosen one lands in its
-// role's region.
-function AddPanel({ store }: { store: WorkbenchStore }) {
-  return (
-    <DropdownMenu>
-      <Tip label="Add a panel to this page">
-        <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={!store.canAddPanel()} />}>
-          <Icon name="plus" size={13} />
-          Add panel
-        </DropdownMenuTrigger>
-      </Tip>
-      <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto">
-        <AddableItems store={store} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-const ADD_GROUPS: { title: string; roles: string[] }[] = [
-  { title: 'In the main area', roles: ['main'] },
-  { title: 'In the detail pane', roles: ['detail', 'tool'] },
-  { title: 'In the drawer', roles: ['stream'] },
-]
-
-function AddableItems({ store }: { store: WorkbenchStore }) {
-  const addable = store.addable()
-  if (!addable.length) return <DropdownMenuItem disabled>Every panel is on this page</DropdownMenuItem>
-  const groups = ADD_GROUPS.map((group) => ({ ...group, items: addable.filter((p) => group.roles.includes(p.role)) })).filter((group) => group.items.length)
-  return groups.map((group, index) => (
-    <Fragment key={group.title}>
-      {index > 0 && <DropdownMenuSeparator />}
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>{group.title}</DropdownMenuLabel>
-        {group.items.map((p) => (
-          <DropdownMenuItem key={p.id} onClick={() => store.addFromHeader(p.id)}>
-            {p.title}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuGroup>
-    </Fragment>
-  ))
-}
-
 // PageTabs are the tabs group's panels as the page's tabs. Those that do not fit are in More.
 function PageTabs({ store }: { store: WorkbenchStore }) {
   const r = store.resolved
@@ -356,8 +331,8 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
     return () => observer.disconnect()
   }, [ids])
   if (!r || !panels.length) return null
-  // A page laid out by build (Home) and an app's page show no tabs while they hold only their own panel.
-  if (((r.page.build && !r.tabs.length) || r.app) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
+  // A page of one panel shows no tabs while it holds only that: Home, a list of all there is, an app's page.
+  if (((r.page.build && !r.tabs.length) || r.page.tabs.length === 1 || r.app) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
   const defs = new Map(r.tabs.map((t) => [t.panel, t]))
   const own = panels.filter((p) => !registry.get(p.id) || !('extension' in (registry.get(p.id) ?? {})))
   const extension = panels.filter((p) => !own.includes(p))
@@ -428,6 +403,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
   const ext = !!def?.extension || panelId.startsWith('ext.')
   const found = registry.get(panelId)
   const own = isExtensionPanel(found) ? found : undefined
+  const count = useTabCount(panelId)
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -471,6 +447,12 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
     >
       {ext && <Icon name={own?.icon ?? 'blocks'} size={12} />}
       {title}
+      {!!count && (
+        <>
+          {' '}
+          <span className="font-mono text-[11px] font-normal text-muted-foreground">{count}</span>
+        </>
+      )}
       <PanelMarks panel={panelId} />
     </a>
   )
@@ -500,7 +482,9 @@ function useItemName(store: WorkbenchStore): string | null {
     case 'terminals':
       return store.terminalView()?.name ?? null
     case 'extensions':
-      return r.params.extension ? (extensionBySlug(extensions?.extensions ?? [], r.params.extension)?.name ?? r.params.extension) : null
+      return a.query.get === 'index' ? 'From the index' : a.query.get === 'new' ? 'New extension' : null
+    case 'extensions/extension':
+      return extensionBySlug(extensions?.extensions ?? [], r.params.extension)?.name ?? r.params.extension
     case 'extensions/panel':
       return extensions?.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null
     case 'new': {

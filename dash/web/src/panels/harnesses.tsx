@@ -8,11 +8,12 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsk } from '@/lib/ask'
 import {
   checkHarnesses,
+  isHarnessId,
   newestOf,
   scanHarnesses,
   skillNeedsLink,
@@ -27,9 +28,11 @@ import { useNarrow } from '@/lib/size'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
+import { useAddressPick } from '@/workbench/library-picks'
 import type { PanelProps } from '@/workbench/panels'
 import { checkedText, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
 import { HarnessLamp } from './harness-parts'
+import { OpenSession } from './open-session'
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -60,7 +63,9 @@ export default function HarnessesPanel(_props: PanelProps) {
       {report ? (
         <Body report={report} narrow={narrow} usage={usage} />
       ) : (
-        <p className="m-0 px-3 py-3 text-body text-muted-foreground">Looking for the harnesses.</p>
+        <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
+          Looking for the harnesses.
+        </p>
       )}
     </div>
   )
@@ -68,6 +73,7 @@ export default function HarnessesPanel(_props: PanelProps) {
 
 function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usage: { uses?: Use[]; detail?: string } }) {
   const [picked, pick] = usePicked(report)
+  useAddressPick('harness', (id) => isHarnessId(id) && pick(id))
   const skipped = useSkipped()
   const ask = useAsk()
   const commands = useCommands()
@@ -112,7 +118,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
 
   const toolbar = (
     <div className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-rule px-2.5 py-1">
-      <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title={report.last_check ? new Date(report.last_check).toLocaleString() : undefined}>
+      <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2" title={report.last_check ? new Date(report.last_check).toLocaleString() : undefined}>
         {checkedText(report, now)}
       </span>
       <Tip label="Ask each installed harness's channel for its newest version now">
@@ -138,7 +144,8 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
       )}
       <div className="min-h-0 flex-1 overflow-auto">
         {installed.length === 0 && !report.scanning ? (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="term" />
             <EmptyTitle>No harness on this machine</EmptyTitle>
             <EmptyDescription>
               forge works with six agent CLIs, and none was found on PATH or in the usual folders. The Marketplace says what each offers, and installs one.
@@ -176,7 +183,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                     key={f.id}
                     aria-selected={selected}
                     data-harness={f.id}
-                    className={cn('cursor-pointer', selected && '[&>th]:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+                    className="cursor-pointer"
                     onClick={() => pick(f.id)}
                   >
                     <TableHead scope="row" className="pl-3.5">
@@ -209,7 +216,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      {key && (
+                      {key ? (
                         <Button
                           size="sm"
                           variant={key.primary ? 'default' : 'outline'}
@@ -221,6 +228,10 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                         >
                           {key.label}
                         </Button>
+                      ) : (
+                        <OpenSession harness={f.id} size="sm" variant="outline" disabled={report.read_only} aria-label={`Open ${f.id}`} onPick={() => pick(f.id)}>
+                          Open
+                        </OpenSession>
                       )}
                     </TableCell>
                   </TableRow>

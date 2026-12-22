@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
 import { missing, report, harnessUse } from '@/test/harnesses'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { runSummary } from '@/test/runs'
 import type { PanelDef } from '@/workbench/panels'
 import HarnessesPanel from './harnesses'
 
@@ -48,7 +49,7 @@ describe('Harnesses', () => {
     expect(within(row('antigravity')).getByRole('img', { name: 'not installed' })).toBeInTheDocument()
     expect(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' })).toBeInTheDocument()
     expect(within(row('grok')).getByText('1')).toBeInTheDocument() // one model in forge's registry
-    expect(screen.getByText('checked 9 min ago')).toBeInTheDocument()
+    expect(screen.getByText('Checked for new versions 9 min ago')).toBeInTheDocument()
     expect(screen.getByText('looked in PATH and 2 known folders')).toBeInTheDocument()
   })
 
@@ -89,6 +90,23 @@ describe('Harnesses', () => {
     expect(row('claude')).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('opens a harness that needs nothing: in a folder and with a model of your choice, on the Terminals page', async () => {
+    const SESSION = { id: 't9', title: 'claude', command: ['claude'], dir: '/home/u/code/api', harness: 'claude', running: true }
+    const m = await render({}, { 'POST /app/harnesses/claude/sessions': SESSION })
+    m.event('harnesses', report())
+    const start = vi.spyOn(m.store, 'openInTerminals').mockReturnValue()
+    fireEvent.click(within(row('claude')).getByRole('button', { name: 'Open claude' }))
+    expect(m.saved.get('harness.picked')).toBe('claude')
+    const form = await screen.findByRole('form', { name: 'Open claude' })
+    m.send('runs', { runs: [runSummary({ repo_root: '/home/u/code/api' })] })
+    expect(within(form).queryByRole('combobox', { name: 'Open' })).toBeNull() // the harness is given
+    fireEvent.change(within(form).getByRole('combobox', { name: 'In' }), { target: { value: '/home/u/code/api' } })
+    fireEvent.change(within(form).getByRole('combobox', { name: 'Model' }), { target: { value: 'sol' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith(SESSION))
+    expect(posted(m, '/app/harnesses/claude/sessions')).toEqual([{ dir: '/home/u/code/api', model: 'sol' }])
+  })
+
   it('does not offer a version the user skipped', async () => {
     const m = await render({ 'harness.skip.codex': '0.180.0' })
     m.event('harnesses', report())
@@ -106,7 +124,7 @@ describe('Harnesses', () => {
     m.event('harnesses', report({ scanning: true, checking: true }))
     expect(screen.getByRole('button', { name: 'Scanning…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled()
-    expect(screen.getByText('checking…')).toBeInTheDocument()
+    expect(screen.getByText('Checking for new versions')).toBeInTheDocument()
   })
 
   it('points to the Marketplace when no harness is installed', async () => {

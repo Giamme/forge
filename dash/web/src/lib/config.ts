@@ -43,18 +43,95 @@ export function useConfigProject() {
 }
 
 // The keys `forge config set` takes (scripts/forge-config.py KEYS, forge_side FEATURE_KEYS and their
-// values, forge_decide GATES and MODES).
-export const REPO_FILES = ['verify', 'setup', 'verify-subset'] as const
-export const FEATURES: Record<string, { options?: string[]; fallback: string | null; hint: string }> = {
-  retro: { options: ['off', 'on', 'deep'], fallback: 'off', hint: 'a look back over each run when it ends' },
-  brief: { options: ['off', 'advisory', 'gated', 'strict'], fallback: 'off', hint: 'how much a brief of the plan binds the tasks' },
-  'brief.scope': { options: ['task', 'wave', 'plan'], fallback: 'task', hint: 'what one brief covers' },
-  'brief.model': { fallback: null, hint: 'a model spec, as a profile routes one: opus:high' },
-  summaries: { options: ['off', 'on'], fallback: 'off', hint: 'a summary of each task as it ends' },
-  'summaries.model': { fallback: null, hint: 'a model spec: haiku:medium' },
-  'storage.compact': { options: ['auto', 'off'], fallback: 'auto', hint: "whether a run's start compacts the repository's idle runs" },
-  'storage.warn-gb': { fallback: '20', hint: "gigabytes of a repository's forge files past which a run's start warns, or off" },
+// values, forge_decide GATES and MODES), each with a name and what it does, in the words of forge's reference
+// (references/decompose-opt-in.md, references/decision-models.md).
+interface Said {
+  title: string
+  about: string
 }
+
+export const REPO_FILES = ['verify', 'setup', 'verify-subset'] as const
+const REPO_SAID: Record<(typeof REPO_FILES)[number], Said> = {
+  verify: { title: 'Verify command', about: 'What proves the work: forge runs it on the combined result, and its exit code decides.' },
+  setup: { title: 'Setup command', about: 'Runs once in each new worktree, before an agent starts: installs, builds, copies.' },
+  'verify-subset': { title: 'Command for some tests', about: 'Runs only the test files it is given: the quick checks before a review use it.' },
+}
+
+export type Group = 'repo' | 'runs' | 'storage' | 'gate' | 'fixed' | 'env'
+
+interface Feature extends Said {
+  group: 'runs' | 'storage'
+  options?: { value: string; label: string }[]
+  fallback: string | null
+  hint?: string
+}
+
+export const FEATURES: Record<string, Feature> = {
+  retro: {
+    group: 'runs',
+    title: 'Retro notes',
+    about: 'Agents note what got in their way, and a report closes the run. Deep also looks for warning signs in the run’s records.',
+    options: [
+      { value: 'off', label: 'Off' },
+      { value: 'on', label: 'On' },
+      { value: 'deep', label: 'Deep' },
+    ],
+    fallback: 'off',
+  },
+  brief: {
+    group: 'runs',
+    title: 'Brief',
+    about: 'A model reads each task first and asks what is not clear. Advisory goes on with its defaults, gated holds a task with a question that must be answered, strict starts nothing before you answer.',
+    options: [
+      { value: 'off', label: 'Off' },
+      { value: 'advisory', label: 'Advisory' },
+      { value: 'gated', label: 'Gated' },
+      { value: 'strict', label: 'Strict' },
+    ],
+    fallback: 'off',
+  },
+  'brief.scope': {
+    group: 'runs',
+    title: 'What an answer may change',
+    about: 'The task it is about, the other tasks of its wave, or the whole plan. A change to a wave or a plan waits for your yes.',
+    options: [
+      { value: 'task', label: 'Task' },
+      { value: 'wave', label: 'Wave' },
+      { value: 'plan', label: 'Plan' },
+    ],
+    fallback: 'task',
+  },
+  'brief.model': { group: 'runs', title: 'Model of the brief', about: 'A plan with a brief needs one.', fallback: null, hint: 'A model as a profile names one: opus:high' },
+  summaries: {
+    group: 'runs',
+    title: 'Task summaries',
+    about: 'A few plain sentences on what each task did, kept up to date while the run goes on.',
+    options: [
+      { value: 'off', label: 'Off' },
+      { value: 'on', label: 'On' },
+    ],
+    fallback: 'off',
+  },
+  'summaries.model': { group: 'runs', title: 'Model of the summaries', about: 'A plan with summaries needs one. A small model does.', fallback: null, hint: 'A model as a profile names one: haiku:medium' },
+  'storage.compact': {
+    group: 'storage',
+    title: 'Compact by itself',
+    about: 'The start of a run packs the idle runs of the same repository, in the background.',
+    options: [
+      { value: 'auto', label: 'Auto' },
+      { value: 'off', label: 'Off' },
+    ],
+    fallback: 'auto',
+  },
+  'storage.warn-gb': {
+    group: 'storage',
+    title: 'Warn past',
+    about: 'The start of a run warns when a repository’s forge files take more than this many gigabytes.',
+    fallback: '20',
+    hint: 'A number of gigabytes, or off',
+  },
+}
+
 export const GATES = [
   'drift',
   'forward',
@@ -69,32 +146,53 @@ export const GATES = [
   'attribution',
   'findings',
 ] as const
-export const MODES = ['off', 'shadow', 'on']
+type Gate = (typeof GATES)[number]
 
-// An edit is one key `forge config set` (or unset) takes, as the editor shows it.
+// What each gate does once it is on, in the order a run meets them.
+const GATE_SAID: Record<Gate, Said> = {
+  prompt: { title: 'Unclear tasks', about: 'Sends a task whose prompt no reviewer could judge back to the planner, once.' },
+  coverage: { title: 'Missed requirements', about: 'Sends a requirement that no task covers back to the planner, once.' },
+  drift: { title: 'Files a task does not name', about: 'Adds a file the task will likely touch, before the waves are worked out.' },
+  forward: { title: 'Tasks in the wrong order', about: 'Makes a task wait for a later one it is written against.' },
+  'dwarf-message': { title: 'Work that did not finish', about: 'Skips the review of an attempt that says it did not finish, and stops a task that asks what only you can answer.' },
+  'retry-addressed': { title: 'Retries that miss the point', about: 'Sends a retry back without a review when it leaves a blocking finding untouched.' },
+  'verify-discover': { title: 'No verify command', about: 'Picks one of the repository’s own commands when none is set.' },
+  attribution: { title: 'Which task broke it', about: 'After a failed check of the combined work, looks at the likeliest task first.' },
+  findings: { title: 'Findings to file', about: 'Turns a finding that repeats an open issue into a comment on it, and picks the concrete ones to file.' },
+  'memory-curate': { title: 'New facts for the memory', about: 'Refiles, merges or holds back a fact before it is kept.' },
+  'memory-slice': { title: 'Memory an agent reads', about: 'Leaves out the lines its role does not need.' },
+  'memory-stale': { title: 'Old facts in the memory', about: 'Drops a fact that is no longer true, on a deep prune.' },
+}
+const GATE_ORDER = Object.keys(GATE_SAID) as Gate[]
+
+export const MODES = [
+  { value: 'off', label: 'Off' },
+  { value: 'shadow', label: 'Shadow' },
+  { value: 'on', label: 'On' },
+]
+
+// An edit is one key `forge config set` (or unset) takes, as the page shows it.
 export interface Edit {
   key: string
-  label: string // what the editor calls it: Mode, Provider, Model, Command…
-  options?: string[] // a choice; otherwise text
+  label: string // what the page calls it: Mode, Provider, Model, Command…
+  options?: { value: string; label: string }[] // a choice; otherwise text
   multiline?: boolean
   current: string
   unset: boolean // `forge config unset KEY` is allowed
   hint?: string
 }
 
-export type Group = 'repo' | 'feature' | 'gate' | 'fixed' | 'env'
-
-export interface ConfigRow {
+export interface ConfigRow extends Said {
   id: string
   key: string
-  value: string
-  from: string
+  value: string | null // null: not set
+  from: string // default, user, .forge, environment…
   group: Group
   edits: Edit[] // none: read only here
-  note?: string
+  note?: string // what is off about it, or why it is only read here
 }
 
-// rowsOf is every key of a `forge config show` answer, as the table lists them: the repository's
+// rowsOf is every key of a `forge config show` answer, as the page lists them: the repository's
 // files first (only when a project is picked), then your features, the decision-model gates, the
 // read-only facts and the environment.
 export function rowsOf(show: ConfigShow, withRepo: boolean): ConfigRow[] {
@@ -104,22 +202,20 @@ export function rowsOf(show: ConfigShow, withRepo: boolean): ConfigRow[] {
       const file = show.repo.files[name]
       const content = file?.content?.trim() ?? ''
       rows.push({
+        ...REPO_SAID[name],
         id: `repo.${name}`,
         key: `repo.${name}`,
-        value: file?.exists ? content || (file.note ? `(${file.note})` : '(empty)') : '—',
-        from: file?.exists ? '.forge' : 'not set',
+        value: file?.exists ? content || null : null,
+        from: file?.exists ? '.forge' : 'default',
         group: 'repo',
         edits: [
           {
             key: `repo.${name}`,
-            label: name === 'setup' ? 'Setup command' : name === 'verify' ? 'Verify command' : 'Per-file verify command',
+            label: REPO_SAID[name].title,
             multiline: true,
             current: content,
             unset: !!file?.exists,
-            hint:
-              name === 'verify-subset'
-                ? 'holds {files} (the selected test files) or {changed} (the changed paths)'
-                : `written to .forge/${name} in the repository`,
+            hint: name === 'verify-subset' ? 'Holds {files}, the test files picked, or {changed}, the paths changed.' : `Written to .forge/${name} in the repository.`,
           },
         ],
         note: file?.note,
@@ -127,62 +223,79 @@ export function rowsOf(show: ConfigShow, withRepo: boolean): ConfigRow[] {
     }
   }
   const features = show.features ?? {}
-  for (const [key, spec] of Object.entries(FEATURES)) {
-    const value = features[key] ?? spec.fallback
-    const set = value !== spec.fallback
+  for (const [key, { title, about, group, options, fallback, hint }] of Object.entries(FEATURES)) {
+    const value = features[key] ?? fallback
+    const set = value !== fallback
     rows.push({
       id: key,
       key,
-      value: value ?? '—',
+      title,
+      about,
+      value,
       from: set ? 'user' : 'default',
-      group: 'feature',
-      edits: [{ key, label: 'Value', options: spec.options, current: value ?? '', unset: set, hint: spec.hint }],
+      group,
+      edits: [{ key, label: title, options, current: value ?? '', unset: set, hint }],
+      note: missingModel(key, features),
     })
   }
   const gates = show.decide?.gates ?? {}
-  for (const gate of GATES) {
+  for (const gate of GATE_ORDER) {
     const g = gates[gate]
     if (!g) continue
-    const via = [g.provider, g.model].filter(Boolean).join('/')
-    const value = [g.mode, via || null, g.forced && g.mode === 'on' ? 'forced' : null, g.skip ? `skipped: ${g.skip}` : null].filter(Boolean).join(' · ')
     const key = `decide.gate.${gate}`
     rows.push({
+      ...GATE_SAID[gate],
       id: key,
       key,
-      value,
+      value: g.mode,
       from: g.source || 'default',
       group: 'gate',
       edits: [
-        { key, label: 'Mode', options: MODES, current: g.mode, unset: false, hint: 'a gate is never unset: set it off' },
-        { key: `${key}.provider`, label: 'Provider', current: g.provider ?? '', unset: false, hint: 'a provider forge decide knows' },
-        { key: `${key}.model`, label: 'Model', current: g.model ?? '', unset: false, hint: "the provider's model name" },
+        { key, label: 'Mode', options: MODES, current: g.mode, unset: false },
+        { key: `${key}.provider`, label: 'Provider', current: g.provider ?? '', unset: false, hint: 'One forge decide knows: forge decide provider list' },
+        { key: `${key}.model`, label: 'Model', current: g.model ?? '', unset: false, hint: 'The provider’s own name for it' },
       ],
+      note: [g.skip ? `Skipped: ${g.skip}` : null, g.forced && g.mode === 'on' ? 'On without a passing replay (forced)' : null].filter(Boolean).join('. ') || undefined,
     })
   }
   if (show.registry) {
     rows.push({
       id: 'registry',
       key: 'registry',
+      title: 'Models forge can run',
+      about: 'Edited in registry.tsv, in the checkout forge runs from.',
       value: `${show.registry.rows.length} rows`,
       from: show.registry.overridden ? 'FORGE_REGISTRY' : show.registry.path,
       group: 'fixed',
       edits: [],
-      note: 'read only: edit registry.tsv in the checkout forge runs from',
     })
   }
   if (show.dataset) {
     rows.push({
       id: 'dataset',
       key: 'dataset',
+      title: 'Run dataset',
+      about: 'What forge learns from: the facts of each run, kept on this computer. FORGE_DATASET=off turns it off.',
       value: show.dataset.enabled ? 'on' : 'off',
       from: show.dataset.path,
       group: 'fixed',
       edits: [],
-      note: 'FORGE_DATASET=off turns it off',
     })
   }
   for (const [name, value] of Object.entries(show.env ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
-    rows.push({ id: `env:${name}`, key: name, value, from: 'environment', group: 'env', edits: [], note: 'set in the environment the app started with' })
+    rows.push({ id: `env:${name}`, key: name, title: name, about: '', value, from: 'environment', group: 'env', edits: [] })
   }
   return rows
+}
+
+// missingModel is what a brief or the summaries lack: they are on, and no model writes them.
+function missingModel(key: string, features: Record<string, string | null>): string | undefined {
+  const of = key === 'brief.model' ? 'brief' : key === 'summaries.model' ? 'summaries' : null
+  if (!of || features[key] || (features[of] ?? 'off') === 'off') return undefined
+  return of === 'brief' ? 'The brief is on and has no model: forge will not plan with it.' : 'Summaries are on and have no model: forge will not plan with them.'
+}
+
+// isSet: a row that is not as forge comes. What is only read (the registry, the dataset) never is.
+export function isSet(row: ConfigRow): boolean {
+  return row.group !== 'fixed' && row.from !== 'default'
 }

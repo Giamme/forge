@@ -1,11 +1,25 @@
-// The data grid the table panels share (tasks, findings, models, worktrees), after ReUI's Data Grid
+// The data grid the table panels share (runs, tasks, findings, models, worktrees), after ReUI's Data Grid
 // (https://github.com/keenthemes/reui, MIT), restyled with Forge tokens: label-small column heads that
 // sort on a click and carry a menu (sort, move, hide), widths dragged at their edge, an optional filter
-// row, one selected row with the keyboard to move it, and rows drawn only when visible once a list is
-// long. The table itself comes from useDataGrid (grid.ts).
-import { memo, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+// row, rows in groups that fold, one selected row with the keyboard to move it, and rows drawn only when
+// visible once a list is long. A grid with no room for every column leaves out the ones that say they may
+// go (GridColumnMeta's drop), so nothing is cut at its right edge. The table itself comes from
+// useDataGrid (grid.ts).
+import {
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { flexRender, type Header, type Row } from '@tanstack/react-table'
+import { flexRender, type Column, type ColumnSizingState, type Header, type Row } from '@tanstack/react-table'
 import { Icon } from '@/components/icons'
 import {
   DropdownMenu,
@@ -16,9 +30,20 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { cn } from '@/lib/utils'
-import { columnTitle, type GridFeatures, type GridTable } from './grid'
+import { zoomNow } from '@/theme/theme'
+import { columnHint, columnName, noRoom, type GridFeatures, type GridTable } from './grid'
+
+// GridGroups puts the rows under headings, in the order the rows come, unless it names one.
+export interface GridGroups<T extends object> {
+  of: (row: T) => string
+  head: (group: string, rows: T[]) => ReactNode
+  note?: (group: string, rows: T[]) => ReactNode // at the end of the heading: what of the group to know
+  order?: readonly string[] // these first, the others after them
+  closed?: readonly string[] // folded: the heading stays, its rows go
+  onFold?: (group: string, closed: boolean) => void
+}
 
 export interface DataGridProps<T extends object> {
   table: GridTable<T>
@@ -26,16 +51,66 @@ export interface DataGridProps<T extends object> {
   selected?: string | null // the selected row's id
   onSelect?: (id: string, row: T) => void
   onActivate?: (row: T) => void // Enter, or a double click
+  onTick?: (row: T) => void // Space: the box of a grid whose rows are ticked
   onContextMenu?: (event: MouseEvent<HTMLElement>) => void // the rows' menu (workbench/use-row-menu.tsx)
   empty?: ReactNode // what an empty grid says
   filters?: boolean // the filter row under the heads
+  groups?: GridGroups<T>
   rowHeight?: number // a row's height before it is measured
   virtualizeOver?: number // draw only the visible rows past this many
   className?: string
 }
 
 const domId = (value: string) => value.replace(/[^A-Za-z0-9_-]/g, '_')
-const GROW_MIN = 160 // a grow column's narrowest, when it names no minSize
+const MIN = 48 // a column's narrowest, when it names no minSize
+const GROW_MIN = 160 // a grow column's
+const GUTTER = 12 // what a scroll bar may take of the grid's width
+
+type GridColumnOf<T extends object> = Column<GridFeatures, T, unknown>
+
+// The library gives every column a minSize of 20: a smaller one than MIN is that default. A fixed column is
+// as narrow as it says.
+function minOf<T extends object>(column: GridColumnOf<T>): number {
+  if (column.columnDef.meta?.fixed) return column.columnDef.size ?? MIN
+  const min = column.columnDef.minSize ?? 0
+  return Math.max(min, column.columnDef.meta?.grow && min < MIN ? GROW_MIN : MIN)
+}
+
+// useWidth is an element's width in the page's own pixels, 0 while it has none. It is read before the
+// first paint, so a grid does not draw once with every column and then again with fewer.
+function useWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const read = () => setWidth(element.clientWidth)
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(read)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [ref])
+  return width
+}
+
+// A line of a grid in groups: a group's heading, or a row.
+type Line<T extends object> = { group: string; rows: Row<GridFeatures, T>[]; closed: boolean } | { row: Row<GridFeatures, T> }
+
+function linesOf<T extends object>(rows: Row<GridFeatures, T>[], groups: GridGroups<T>): Line<T>[] {
+  const held = new Map<string, Row<GridFeatures, T>[]>()
+  for (const group of groups.order ?? []) held.set(group, [])
+  for (const row of rows) {
+    const group = groups.of(row.original)
+    const list = held.get(group)
+    if (list) list.push(row)
+    else held.set(group, [row])
+  }
+  return [...held].flatMap(([group, list]): Line<T>[] => {
+    if (!list.length) return []
+    const closed = groups.closed?.includes(group) ?? false
+    return [{ group, rows: list, closed }, ...(closed ? [] : list.map((row) => ({ row })))]
+  })
+}
 
 export function DataGrid<T extends object>({
   table,
@@ -43,24 +118,47 @@ export function DataGrid<T extends object>({
   selected = null,
   onSelect,
   onActivate,
+  onTick,
   onContextMenu,
   empty,
   filters = false,
+  groups,
   rowHeight = 36,
   virtualizeOver = 150,
   className,
 }: DataGridProps<T>) {
   const base = useId().replace(/:/g, '')
+  const box = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const rows = table.getRowModel().rows
-  const columns = table.getVisibleLeafColumns()
+  const width = useWidth(box)
+  const all = table.getRowModel().rows
+  // The lines the grid draws. rows are the ones among them: a folded group's are out of reach.
+  const lines = groups ? linesOf(all, groups) : null
+  const rows = lines ? lines.flatMap((line) => ('row' in line ? [line.row] : [])) : all
+  const count = lines ? lines.length : rows.length
+
+  const [edge, setEdge] = useState<ColumnSizingState | null>(null) // the widths while an edge is dragged
+  const showable = table.getVisibleLeafColumns()
+  // A column marked grow takes what the others leave. A grid without one keeps its widths, and the rest
+  // of each row stays empty: an edge stays where it is dragged to.
+  const grow = showable.find((column) => column.columnDef.meta?.grow)
+  const sizeOf = (column: GridColumnOf<T>) => (column === grow ? minOf(column) : Math.max(minOf(column), column.getSize()))
+  const out = noRoom(
+    showable.map((column) => ({ id: column.id, width: sizeOf(column), drop: column.columnDef.meta?.drop })),
+    width - GUTTER,
+  )
+  const columns = showable.filter((column) => !out.includes(column.id))
+  const fit = table.options.meta?.fit
+  useEffect(() => fit?.set(out)) // the Columns menu says which have no room
+  const widths = columns.map((column) => edge?.[column.id] ?? sizeOf(column))
+
   const tree = table.getCoreRowModel().flatRows.some((row) => row.subRows.length > 0)
-  const virtual = rows.length > virtualizeOver
+  const virtual = count > virtualizeOver
   // TanStack Virtual's instance changes in place, so the compiler leaves this component alone; the grid
   // re-renders as it scrolls, which is what it needs.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
-    count: virtual ? rows.length : 0,
+    count: virtual ? count : 0,
     getScrollElement: () => scroller.current,
     estimateSize: () => rowHeight,
     overscan: 12,
@@ -68,21 +166,19 @@ export function DataGrid<T extends object>({
   const items = virtual ? virtualizer.getVirtualItems() : []
   const padTop = virtual && items.length ? items[0].start : 0
   const padBottom = virtual && items.length ? virtualizer.getTotalSize() - items[items.length - 1].end : 0
-  const shown = virtual ? items.map((item) => rows[item.index]) : rows
+  const shown = virtual ? items.map((item) => item.index) : Array.from({ length: count }, (_, i) => i)
   const index = selected === null ? -1 : rows.findIndex((row) => row.id === selected)
   const rowDomId = (id: string) => `${base}-row-${domId(id)}`
-  // The columns' look, for the rows' memo: a row re-renders when its data, its selection or these change.
-  const layout = columns.map((c) => `${c.id}:${c.getSize()}`).join(',')
-  // A column marked grow fills what the others leave, so a narrow panel shows every column; once the
-  // user drags its edge it keeps that width like any other.
-  const sized = table.state.columnSizing
-  const grow = columns.find((c) => c.columnDef.meta?.grow && sized[c.id] === undefined)
+  // The columns, for the rows' memo: a row re-renders when its data, its selection or these change. Their
+  // widths are the col elements', so a drag of an edge redraws no row.
+  const layout = columns.map((column) => column.id).join(',')
 
   // Keep the selected row in view when the keyboard moves it or a sort moves it away.
   const [keyed, setKeyed] = useState(0)
   useEffect(() => {
     if (index < 0 || keyed === 0) return
-    if (virtual) virtualizer.scrollToIndex(index, { align: 'auto' })
+    const line = lines ? lines.findIndex((at) => 'row' in at && at.row === rows[index]) : index
+    if (virtual) virtualizer.scrollToIndex(line, { align: 'auto' })
     else document.getElementById(rowDomId(rows[index].id))?.scrollIntoView?.({ block: 'nearest' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the keyboard moved the row
   }, [keyed])
@@ -133,76 +229,131 @@ export function DataGrid<T extends object>({
         if (!row || !onActivate) return
         onActivate(row.original)
         break
+      case ' ':
+        if (!row || !onTick) return
+        onTick(row.original)
+        break
       default:
         return
     }
     event.preventDefault()
   }
 
+  // What moving a column's right edge changes. Where a growing column stands after the edge, it gives or
+  // takes the room. Where it stands before, the next column does, so the edge stays under the pointer and
+  // the grid keeps its width.
+  const moved = (column: GridColumnOf<T>, by: number, growNow: number): ColumnSizingState => {
+    const at = columns.indexOf(column)
+    const next = columns[at + 1]
+    if (!grow || !next || columns.indexOf(grow) > at) return { [column.id]: Math.max(minOf(column), sizeOf(column) + by) }
+    const least = column === grow ? minOf(grow) - growNow : minOf(column) - sizeOf(column)
+    const step = Math.max(Math.min(by, sizeOf(next) - minOf(next)), Math.min(0, least))
+    return { ...(column !== grow && { [column.id]: sizeOf(column) + step }), [next.id]: sizeOf(next) - step }
+  }
+  const resize = (column: GridColumnOf<T>, by: number, growNow: number, end: boolean) => {
+    const next = moved(column, by, growNow)
+    setEdge(end ? null : next)
+    if (end && by !== 0) table.setColumnSizing((old) => ({ ...old, ...next }))
+  }
+
   const filtered = table.state.columnFilters.length > 0
   return (
-    <div data-slot="data-grid" className={cn('relative flex h-full min-h-0 flex-col', className)}>
+    <div ref={box} data-slot="data-grid" className={cn('relative flex h-full min-h-0 flex-col', className)}>
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
         <table
           role={tree ? 'treegrid' : 'grid'}
           aria-label={label}
-          aria-rowcount={rows.length + 1}
+          aria-rowcount={count + 1}
           aria-colcount={columns.length}
           aria-multiselectable="false"
           aria-activedescendant={index >= 0 ? rowDomId(rows[index].id) : undefined}
           tabIndex={0}
           onKeyDown={onKeyDown}
           onContextMenu={onContextMenu}
-          className="w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink outline-offset-[-2px]"
-          style={{ minWidth: grow ? table.getTotalSize() - grow.getSize() + (grow.columnDef.minSize ?? GROW_MIN) : table.getTotalSize() }}
+          className="group/grid w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink outline-offset-[-2px]"
+          style={{ minWidth: widths.reduce((sum, size) => sum + size, 0) }}
         >
           <colgroup>
-            {columns.map((column) => (
-              <col key={column.id} style={column === grow ? undefined : { width: column.getSize() }} />
+            {columns.map((column, i) => (
+              <col key={column.id} style={column === grow ? undefined : { width: widths[i] }} />
             ))}
+            {!grow && <col />}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-module">
             <tr role="row" aria-rowindex={1}>
-              {table.getHeaderGroups()[0]?.headers.map((header) => (
-                <HeadCell key={header.id} header={header} table={table} />
+              {columns.map((column, i) => (
+                <HeadCell
+                  key={column.id}
+                  column={column}
+                  header={table.getLeafHeaders().find((header) => header.column.id === column.id)}
+                  table={table}
+                  columns={columns}
+                  width={widths[i]}
+                  dragged={edge !== null && column.id in edge}
+                  // The last edge of a grid that fills its panel is the panel's: only the keyboard moves it.
+                  last={!!grow && i === columns.length - 1}
+                  onResize={resize}
+                />
               ))}
+              {!grow && <Rest />}
             </tr>
-            {filters && <FilterRow table={table} />}
+            {filters && <FilterRow table={table} columns={columns} rest={!grow} />}
           </thead>
           <tbody>
-            {padTop > 0 && (
-              <tr aria-hidden="true">
-                <td colSpan={columns.length} style={{ height: padTop, padding: 0, border: 0 }} />
-              </tr>
-            )}
-            {shown.map((row, i) => (
-              <GridRow
-                key={row.id}
-                row={row}
-                id={rowDomId(row.id)}
-                rowIndex={(virtual ? items[i].index : i) + 2}
-                selected={row.id === selected}
-                layout={layout}
-                expanded={row.getIsExpanded()}
-                tree={tree}
-                onSelect={onSelect}
-                onActivate={onActivate}
-                measure={virtual ? virtualizer.measureElement : undefined}
-                virtualIndex={virtual ? items[i].index : undefined}
-                defs={table.options.columns}
-              />
-            ))}
-            {padBottom > 0 && (
-              <tr aria-hidden="true">
-                <td colSpan={columns.length} style={{ height: padBottom, padding: 0, border: 0 }} />
-              </tr>
-            )}
+            {padTop > 0 && <Gap height={padTop} />}
+            {shown.map((at) => {
+              const line = lines?.[at]
+              if (line && 'group' in line)
+                return (
+                  <GroupRow
+                    key={`group:${line.group}`}
+                    group={line.group}
+                    closed={line.closed}
+                    count={line.rows.length}
+                    head={groups?.head(
+                      line.group,
+                      line.rows.map((row) => row.original),
+                    )}
+                    note={groups?.note?.(
+                      line.group,
+                      line.rows.map((row) => row.original),
+                    )}
+                    span={columns.length + (grow ? 0 : 1)}
+                    rowIndex={at + 2}
+                    onFold={groups?.onFold}
+                    measure={virtual ? virtualizer.measureElement : undefined}
+                    virtualIndex={virtual ? at : undefined}
+                  />
+                )
+              const row = line ? line.row : rows[at]
+              return (
+                <GridRow
+                  key={row.id}
+                  row={row}
+                  id={rowDomId(row.id)}
+                  rowIndex={at + 2}
+                  selected={row.id === selected}
+                  layout={layout}
+                  out={out}
+                  rest={!grow}
+                  expanded={row.getIsExpanded()}
+                  tree={tree}
+                  onSelect={onSelect}
+                  onActivate={onActivate}
+                  measure={virtual ? virtualizer.measureElement : undefined}
+                  virtualIndex={virtual ? at : undefined}
+                  defs={table.options.columns}
+                />
+              )
+            })}
+            {padBottom > 0 && <Gap height={padBottom} />}
           </tbody>
         </table>
-        {rows.length === 0 && (
+        {all.length === 0 && (
           <div data-slot="data-grid-empty" className="py-6">
             {filtered ? (
               <Empty>
+                <EmptyIcon name="filter" />
                 <EmptyTitle>No row matches the filters</EmptyTitle>
                 <Button variant="outline" size="sm" onClick={() => table.setColumnFilters([])}>
                   Clear the filters
@@ -222,12 +373,62 @@ export function DataGrid<T extends object>({
   )
 }
 
+// Gap stands for the rows of a long list that are not drawn.
+function Gap({ height }: { height: number }) {
+  return (
+    <tr aria-hidden="true">
+      <td colSpan={99} style={{ height, padding: 0, border: 0 }} />
+    </tr>
+  )
+}
+
+// Rest is the end of a row in a grid whose columns leave room.
+function Rest() {
+  return <td aria-hidden="true" className="border-b border-rule p-0" />
+}
+
+interface GroupRowProps {
+  group: string
+  closed: boolean
+  count: number
+  head: ReactNode
+  note?: ReactNode
+  span: number
+  rowIndex: number
+  onFold?: (group: string, closed: boolean) => void
+  measure?: (element: Element | null) => void
+  virtualIndex?: number
+}
+
+// GroupRow is a group's heading: a key that folds it, what it says, and how many rows it holds.
+function GroupRow({ group, closed, count, head, note, span, rowIndex, onFold, measure, virtualIndex }: GroupRowProps) {
+  return (
+    <tr ref={measure} role="row" data-index={virtualIndex} data-group={group} aria-rowindex={rowIndex}>
+      <td role="gridcell" colSpan={span} aria-colspan={span} className="border-b border-rule bg-panel-head px-1.5 py-1">
+        <button
+          type="button"
+          aria-expanded={!closed}
+          onClick={() => onFold?.(group, !closed)}
+          className="flex min-h-6 w-full min-w-0 items-center gap-2 rounded-small px-1 text-left text-body font-semibold text-ink-strong hover:bg-module-2"
+        >
+          <Icon name={closed ? 'chev-r' : 'chev-d'} size={12} className="flex-none text-muted-foreground" />
+          <span className="flex min-w-0 items-center gap-2 truncate">{head}</span>{' '}
+          <span className="mono-meta font-normal text-muted-foreground">{count}</span>
+          {note && <span className="ml-auto flex flex-none items-center gap-3 pl-3 text-[12px] font-normal text-ink-2">{note}</span>}
+        </button>
+      </td>
+    </tr>
+  )
+}
+
 interface GridRowProps<T extends object> {
   row: Row<GridFeatures, T>
   id: string
   rowIndex: number
   selected: boolean
   layout: string
+  out: readonly string[] // the columns with no room: layout changes with them
+  rest: boolean
   expanded: boolean
   tree: boolean
   onSelect?: (id: string, row: T) => void
@@ -250,6 +451,7 @@ function sameRow<T extends object>(a: GridRowProps<T>, b: GridRowProps<T>): bool
     a.rowIndex === b.rowIndex &&
     a.selected === b.selected &&
     a.layout === b.layout &&
+    a.rest === b.rest &&
     a.expanded === b.expanded &&
     a.tree === b.tree &&
     a.onSelect === b.onSelect &&
@@ -260,8 +462,21 @@ function sameRow<T extends object>(a: GridRowProps<T>, b: GridRowProps<T>): bool
   )
 }
 
-const GridRow = memo(function GridRow<T extends object>({ row, id, rowIndex, selected, tree, onSelect, onActivate, measure, virtualIndex }: GridRowProps<T>) {
+const GridRow = memo(function GridRow<T extends object>({
+  row,
+  id,
+  rowIndex,
+  selected,
+  out,
+  rest,
+  tree,
+  onSelect,
+  onActivate,
+  measure,
+  virtualIndex,
+}: GridRowProps<T>) {
   const canExpand = row.getCanExpand()
+  const cells = row.getVisibleCells().filter((cell) => !out.includes(cell.column.id))
   return (
     <tr
       ref={measure}
@@ -275,18 +490,20 @@ const GridRow = memo(function GridRow<T extends object>({ row, id, rowIndex, sel
       aria-expanded={tree && canExpand ? row.getIsExpanded() : undefined}
       onClick={() => onSelect?.(row.id, row.original)}
       onDoubleClick={() => onActivate?.(row.original)}
+      // The picked row is a filled tile with a ring around all of it, in the focus colour while the
+      // keyboard moves it.
       className={cn(
         'cursor-default [&>td]:border-b [&>td]:border-rule hover:[&>td]:bg-module-2/60',
-        selected && '[&>td]:bg-module-2 [&>td:first-child]:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+        selected && 'outline-1 -outline-offset-1 outline-rule-2 group-focus-visible/grid:outline-route [&>td]:bg-module-2 hover:[&>td]:bg-module-2',
       )}
     >
-      {row.getVisibleCells().map((cell, i) => {
+      {cells.map((cell, i) => {
         const meta = cell.column.columnDef.meta
         return (
           <td
             key={cell.id}
             role="gridcell"
-            className={cn('overflow-hidden px-2.5 py-[7px] align-top', meta?.align === 'end' && 'text-right', meta?.cellClassName)}
+            className={cn('overflow-hidden px-2.5 py-[7px] align-top', meta?.align === 'end' && 'text-right whitespace-nowrap', meta?.cellClassName)}
           >
             {i === 0 && tree ? (
               <span className="flex items-start gap-1" style={{ paddingLeft: row.depth * 16 }}>
@@ -314,16 +531,27 @@ const GridRow = memo(function GridRow<T extends object>({ row, id, rowIndex, sel
           </td>
         )
       })}
+      {rest && <Rest />}
     </tr>
   )
 }, sameRow) as <T extends object>(props: GridRowProps<T>) => ReactNode
 
-function HeadCell<T extends object>({ header, table }: { header: Header<GridFeatures, T>; table: GridTable<T> }) {
-  const column = header.column
-  const title = columnTitle(column)
+interface HeadCellProps<T extends object> {
+  column: GridColumnOf<T>
+  header: Header<GridFeatures, T, unknown> | undefined
+  table: GridTable<T>
+  columns: GridColumnOf<T>[]
+  width: number
+  dragged: boolean
+  last: boolean
+  onResize: (column: GridColumnOf<T>, by: number, growNow: number, end: boolean) => void
+}
+
+function HeadCell<T extends object>({ column, header, table, columns, width, dragged, last, onResize }: HeadCellProps<T>) {
+  const name = columnName(column)
+  const hint = columnHint(column)
   const sorted = column.getIsSorted()
-  const columns = table.getVisibleLeafColumns()
-  const at = columns.findIndex((c) => c.id === column.id)
+  const at = columns.indexOf(column)
   const order = () => (table.state.columnOrder.length ? table.state.columnOrder : table.getAllLeafColumns().map((c) => c.id))
   const moveTo = (step: -1 | 1) => {
     const neighbour = columns[at + step]
@@ -335,14 +563,14 @@ function HeadCell<T extends object>({ header, table }: { header: Header<GridFeat
     ids.splice(to, 0, column.id)
     table.setColumnOrder(ids)
   }
-  const resize = (by: number) =>
-    table.setColumnSizing((old) => ({ ...old, [column.id]: Math.max(column.columnDef.minSize ?? 48, column.getSize() + by) }))
   const meta = column.columnDef.meta
+  const words = header && !header.isPlaceholder ? flexRender(column.columnDef.header, header.getContext()) : null
   return (
     <th
       role="columnheader"
       scope="col"
       aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
+      data-grow={meta?.grow ? '' : undefined}
       className={cn('group/th relative border-b border-rule px-1 py-1 font-normal', meta?.align === 'end' && 'text-right')}
     >
       <span className={cn('flex items-center gap-0.5', meta?.align === 'end' && 'justify-end')}>
@@ -350,15 +578,15 @@ function HeadCell<T extends object>({ header, table }: { header: Header<GridFeat
           <button
             type="button"
             onClick={column.getToggleSortingHandler()}
-            title={`Sort by ${title}`}
+            title={hint ? `${hint}. Press to sort.` : `Sort by ${name}`}
             className="inline-flex h-6 min-w-0 items-center gap-1 rounded-small px-1.5 label-small text-muted-foreground hover:text-ink-strong"
           >
-            <span className="truncate">{header.isPlaceholder ? null : flexRender(column.columnDef.header, header.getContext())}</span>
+            <span className="truncate">{words}</span>
             {sorted && <Icon name="arrow" size={11} className={cn('flex-none', sorted === 'asc' ? '-rotate-90' : 'rotate-90')} />}
           </button>
         ) : (
-          <span className="truncate px-1.5 label-small text-muted-foreground">
-            {header.isPlaceholder ? null : flexRender(column.columnDef.header, header.getContext())}
+          <span title={hint} className="truncate px-1.5 label-small text-muted-foreground">
+            {words}
           </span>
         )}
         <DropdownMenu>
@@ -366,7 +594,7 @@ function HeadCell<T extends object>({ header, table }: { header: Header<GridFeat
             render={
               <button
                 type="button"
-                aria-label={`${title} column`}
+                aria-label={`${name} column`}
                 className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-small bg-module-2 text-muted-foreground opacity-0 group-hover/th:opacity-100 hover:text-ink-strong focus-visible:opacity-100 data-popup-open:opacity-100"
               />
             }
@@ -397,47 +625,83 @@ function HeadCell<T extends object>({ header, table }: { header: Header<GridFeat
           </DropdownMenuContent>
         </DropdownMenu>
       </span>
-      {column.getCanResize() && (
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={`Width of ${title}`}
-          aria-valuenow={column.getSize()}
-          tabIndex={0}
-          onMouseDown={header.getResizeHandler()}
-          onTouchStart={header.getResizeHandler()}
-          onDoubleClick={() => column.resetSize()}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-              event.preventDefault()
-              resize(event.key === 'ArrowLeft' ? -16 : 16)
-            }
-          }}
-          className={cn(
-            'absolute top-1 right-0 bottom-1 w-1.5 cursor-col-resize touch-none rounded-full select-none hover:bg-rule-2 focus-visible:bg-route',
-            column.getIsResizing() && 'bg-route',
-          )}
-        />
-      )}
+      {!meta?.fixed && <Edge column={column} width={width} dragged={dragged} last={last} onResize={onResize} />}
     </th>
   )
 }
 
+interface EdgeProps<T extends object> {
+  column: GridColumnOf<T>
+  width: number
+  dragged: boolean
+  last: boolean
+  onResize: HeadCellProps<T>['onResize']
+}
+
+// Edge is a column's right edge: drag it, or use the arrow keys on it. A move of the pointer is measured
+// on the desk's own scale, so the edge stays under the pointer at every interface size, and the width is
+// kept once, when the drag ends. A double click puts the column's own width back.
+function Edge<T extends object>({ column, width, dragged, last, onResize }: EdgeProps<T>) {
+  const drag = useRef<{ x: number; zoom: number; grow: number; by: number } | null>(null)
+  // A growing column's width is what the others leave it: read it from the page.
+  const growNow = (edge: HTMLElement) => edge.closest('tr')?.querySelector<HTMLElement>('th[data-grow]')?.offsetWidth ?? 0
+  const down = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    drag.current = { x: event.clientX, zoom: zoomNow(), grow: growNow(event.currentTarget), by: 0 }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+  const move = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const now = drag.current
+    if (!now) return
+    now.by = (event.clientX - now.x) / now.zoom
+    onResize(column, now.by, now.grow, false)
+  }
+  const up = () => {
+    const now = drag.current
+    drag.current = null
+    if (now) onResize(column, now.by, now.grow, true)
+  }
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Width of ${columnName(column)}`}
+      aria-valuenow={Math.round(width)}
+      tabIndex={0}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onDoubleClick={() => column.resetSize()}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          onResize(column, event.key === 'ArrowLeft' ? -16 : 16, growNow(event.currentTarget), true)
+        }
+      }}
+      className={cn(
+        'absolute top-1 right-0 bottom-1 w-1.5 touch-none rounded-full select-none focus-visible:bg-route',
+        last ? 'pointer-events-none' : 'cursor-col-resize hover:bg-rule-2',
+        dragged && !last && 'bg-route hover:bg-route',
+      )}
+    />
+  )
+}
+
 // The filter row: a field under each head whose column has one.
-function FilterRow<T extends object>({ table }: { table: GridTable<T> }) {
-  const columns = table.getVisibleLeafColumns()
+function FilterRow<T extends object>({ table, columns, rest }: { table: GridTable<T>; columns: GridColumnOf<T>[]; rest: boolean }) {
   return (
     <tr role="row" data-slot="filter-row">
       {columns.map((column) => {
         const kind = column.columnDef.meta?.filter
-        const title = columnTitle(column)
+        const label = `Filter ${columnName(column)}`
         const value = (column.getFilterValue() as string | undefined) ?? ''
         return (
           <td key={column.id} className="border-b border-rule px-1.5 pb-1.5">
             {kind === 'text' && (
               <input
                 type="search"
-                aria-label={`Filter ${title}`}
+                aria-label={label}
                 placeholder="Filter"
                 value={value}
                 onChange={(event) => column.setFilterValue(event.target.value || undefined)}
@@ -446,7 +710,7 @@ function FilterRow<T extends object>({ table }: { table: GridTable<T> }) {
             )}
             {kind === 'select' && (
               <select
-                aria-label={`Filter ${title}`}
+                aria-label={label}
                 value={value}
                 onChange={(event) => column.setFilterValue(event.target.value || undefined)}
                 className="h-6 w-full rounded-small border border-rule-2 bg-field px-1 text-[12px] text-ink"
@@ -465,6 +729,7 @@ function FilterRow<T extends object>({ table }: { table: GridTable<T> }) {
           </td>
         )
       })}
+      {rest && <Rest />}
     </tr>
   )
 }

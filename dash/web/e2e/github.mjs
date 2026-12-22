@@ -200,7 +200,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const tabs = page.locator('[data-slot=page-tabs] [role=tab]')
   await tabs.filter({ hasText: 'Issues' }).first().click({ timeout: 15_000 })
   frame = await pageNow('Issues, GitHub')
-  const names = (await tabs.allInnerTexts()).map((text) => text.trim())
+  const names = (await tabs.allInnerTexts()).map((text) => text.replace(/\s+\d+$/, '').trim()) // Findings carries its count
   const address = await page.evaluate(() => location.hash)
   await frame.locator('#row-issue-16').click()
   await frame.getByRole('button', { name: 'Start a run', exact: true }).click()

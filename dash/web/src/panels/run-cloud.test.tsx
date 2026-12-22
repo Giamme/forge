@@ -134,6 +134,17 @@ describe('Run cloud', () => {
     expect(screen.queryByRole('complementary', { name: 'Picked run' })).toBeNull()
   })
 
+  it('leaves the card to the Selected run panel when the page has it beside the cloud', async () => {
+    const h = await panel()
+    await screen.findByText('2 of 3 runs')
+    const shows = vi.spyOn(h.store, 'shows').mockImplementation((id) => id === 'selected-run')
+    act(() => props().onSelect('k2'))
+    expect(props().sel).toBe('k2')
+    expect(screen.queryByRole('complementary', { name: 'Picked run' })).toBeNull()
+    expect(props().inset).toBeNull()
+    shows.mockRestore()
+  })
+
   it('keeps the runs the user moved in the settings, and puts them back from the Positions menu', async () => {
     const h = await panel({ 'cloud.positions': { layouts: { helix: { k1: [1, 2, 3, 100] } } } })
     await screen.findByText('2 of 3 runs')

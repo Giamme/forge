@@ -379,12 +379,3 @@ export const SKILL_WORDS: Record<SkillWord, string> = {
 export function skillNeedsLink(skill: SkillState): boolean {
   return skill.state === 'not-linked' || skill.state === 'no-folder' || skill.state === 'stale' || skill.state === 'other-forge'
 }
-
-// shortPath writes a path under the home folder with ~, and long folders of nvm with …, as the board.
-export function shortPath(path: string | undefined, home?: string): string {
-  if (!path) return ''
-  let shown = path
-  if (home && (shown === home || shown.startsWith(home + '/'))) shown = '~' + shown.slice(home.length)
-  else shown = shown.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~')
-  return shown.replace(/\/\.nvm\/versions\/node\//, '/.nvm/…/')
-}

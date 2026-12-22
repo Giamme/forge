@@ -1,6 +1,6 @@
 // The inspector (E6): the picked task's attempt trail, its findings and checks; the run's totals,
 // settings and final review; the exact prompts, to copy.
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunDetail, Task } from '@/lib/forge'
@@ -81,7 +81,7 @@ describe('Inspector', () => {
     expect(steps[0]).toHaveTextContent('1.2k in · 300 cached · 800 out')
     expect(steps[0]).toHaveTextContent('5m00s')
     expect(steps[1]).toHaveTextContent('gpt-sol · effort clamped from xhigh')
-    expect(steps[1]).toHaveTextContent('FAIL')
+    expect(steps[1]).toHaveTextContent('failed')
     expect(attempts[1]).toHaveTextContent('exit 2')
     expect(screen.getByText('attempt 2 of 8 · wave 1', { exact: false })).toBeInTheDocument()
   })
@@ -103,14 +103,23 @@ describe('Inspector', () => {
     expect(await screen.findAllByText('Could not read them: not found.', {}, { timeout: 2000 })).toHaveLength(2) // findings and checks
   })
 
-  it("shows the run's totals, settings and final review on the Run tab, and keeps the tab", async () => {
+  it("shows the run's totals, settings and final review on the Run tab, until another task is picked", async () => {
     const m = await inspect()
     await userEvent.click(screen.getByRole('tab', { name: 'Run' }))
-    expect(m.saved.get('inspector.tab')).toBe('run')
-    expect(screen.getByLabelText('Run totals')).toHaveTextContent(/2\s*tasks\s*4\s*attempts\s*0\s*findings/)
+    const totals = [...screen.getByLabelText('Run totals').querySelectorAll('[data-slot=stat]')].map((stat) => [stat.querySelector('dd')?.textContent, stat.querySelector('dt')?.textContent])
+    expect(totals.slice(0, 3)).toEqual([['2', 'tasks'], ['4', 'attempts'], ['0', 'findings']])
     expect(screen.getByText('Timeout').parentElement).toHaveTextContent('45m00s')
     expect(screen.getByText('Gate').parentElement).toHaveTextContent('P2 blocks')
     expect(screen.getByText('No final review yet.')).toBeInTheDocument()
+    act(() => m.store.selection.pickTask('tests'))
+    expect(screen.getByRole('tab', { name: 'Task', selected: true })).toBeInTheDocument()
+  })
+
+  it('keeps the prompts in front from one task to the next', async () => {
+    const m = await inspect()
+    await userEvent.click(screen.getByRole('tab', { name: 'Prompts' }))
+    act(() => m.store.selection.pickTask('tests'))
+    expect(screen.getByRole('tab', { name: 'Prompts', selected: true })).toBeInTheDocument()
   })
 
   it("shows the run's critical path on the Run tab, with the waits in it, and opens a task on it", async () => {
@@ -124,7 +133,7 @@ describe('Inspector', () => {
     expect(path.closest('section')).toHaveTextContent('2 tasks')
     await userEvent.click(within(path).getByRole('button', { name: 'Open tests in the Task tab' }))
     expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'tests' })
-    expect(m.saved.get('inspector.tab')).toBe('task')
+    expect(screen.getByRole('tab', { name: 'Task', selected: true })).toBeInTheDocument()
   })
 
   it('shows the exact prompt of the task and of each step, to copy', async () => {
@@ -160,9 +169,12 @@ describe('Inspector', () => {
     expect(m.store.selection.get()).toEqual({ run: 'sub1', task: null })
   })
 
-  it('asks for a task when none is picked', async () => {
+  it('shows the run while no task is picked, and offers the tasks on the Task tab', async () => {
     const m = await renderPanel(<InspectorPanel />, { values: { selection: { run: 'k1', task: null } } })
     m.send('run:k1', run())
+    expect(screen.getByRole('tab', { name: 'Run', selected: true })).toBeInTheDocument()
+    expect(screen.getByLabelText('Run totals')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Task' }))
     expect(within(screen.getAllByRole('list', { name: 'Tasks to pick' })[0]).getAllByRole('button').length).toBeGreaterThan(0)
   })
 })

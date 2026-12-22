@@ -1,9 +1,10 @@
 // One terminal view (F2) with xterm.js stood in for: output from the app is drawn and acknowledged,
 // typing goes back, the app-wide keys go on to the workbench, an exit shows the ended bar, and the
 // view leaves nothing behind when it goes.
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useSaidTitles } from '@/lib/terminal-names'
 import type { TerminalInfo } from '@/lib/terminals'
 import { TerminalView, type TerminalViewProps } from './terminal-view'
 
@@ -19,6 +20,7 @@ const xterm = vi.hoisted(() => {
     disposed = false
     keys: ((event: KeyboardEvent) => boolean) | null = null
     data: Handler<string>[] = []
+    titles: Handler<string>[] = []
     unicode = { activeVersion: '' }
     constructor(options: Record<string, unknown>) {
       this.options = { ...options }
@@ -56,6 +58,10 @@ const xterm = vi.hoisted(() => {
       return { dispose() {} }
     }
     onResize() {
+      return { dispose() {} }
+    }
+    onTitleChange(handler: Handler<string>) {
+      this.titles.push(handler)
       return { dispose() {} }
     }
     hasSelection() {
@@ -215,6 +221,13 @@ describe('a terminal view', () => {
     expect(onRestart).toHaveBeenCalledOnce()
     await userEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('hears what its program calls its window', () => {
+    const { term } = view()
+    const { result } = renderHook(() => useSaidTitles())
+    act(() => term.titles.forEach((tell) => tell('✳ Fix the login tests')))
+    expect(result.current.get('t1')).toBe('Fix the login tests')
   })
 
   it('shows a notice from the app for a while', () => {

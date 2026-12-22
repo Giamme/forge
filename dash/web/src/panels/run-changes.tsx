@@ -9,7 +9,7 @@ export default function RunChangesPanel() {
       <section aria-label="The diff" className="min-h-0 min-w-0 flex-1">
         <DiffPanel />
       </section>
-      <section aria-label="Files touched" className="min-h-0 w-[300px] flex-none border-l border-rule">
+      <section aria-label="Files touched" className="min-h-0 w-[clamp(230px,28%,340px)] flex-none border-l border-rule">
         <FilesPanel />
       </section>
     </div>

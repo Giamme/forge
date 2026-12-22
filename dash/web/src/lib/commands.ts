@@ -145,6 +145,9 @@ export interface CommandEntry {
   state: CommandStatus
   exit?: number
   ms: number
+  extension?: string // the id of the extension whose action it ran, or that asked for the run control
+  trigger?: string // the run event whose trigger ran it: "run.ended #12"
+  tool?: string // the extension's tool an AI called that ran it
 }
 
 export function prepareCommand(request: CommandRequest): Promise<CommandState> {

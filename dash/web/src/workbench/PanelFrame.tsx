@@ -4,7 +4,7 @@
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useRun } from '@/lib/live'
 import { useCommands, useSelection } from './context'
 import { keepScroll, type ScrollKeeper } from './kept-scroll'
@@ -79,7 +79,8 @@ function RunGate({ def, children }: { def: PanelDef; children: ReactNode }) {
   if (!picked.run || run.error === 'not found') {
     return (
       <div data-slot="run-gate" className="h-full overflow-auto">
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="pulse" />
           <EmptyTitle>{picked.run ? 'This run is gone' : 'No run picked'}</EmptyTitle>
           {picked.run && (
             <EmptyDescription>forge no longer lists the run this panel showed: it was deleted, or its folder moved.</EmptyDescription>
@@ -91,6 +92,10 @@ function RunGate({ def, children }: { def: PanelDef; children: ReactNode }) {
   }
   return children
 }
+
+// A panel's code comes from the app when the panel first opens. An app updated since this page was loaded has it under
+// another name, so every try fails until the page is loaded again. (What Chrome, Firefox, Safari and Vite say then.)
+const NOT_LOADED = /dynamically imported module|Importing a module script failed|Unable to preload CSS/i
 
 interface BoundaryState {
   error: Error | null
@@ -111,12 +116,27 @@ export class PanelBoundary extends Component<{ def: PanelDef; children: ReactNod
   override render() {
     const { error } = this.state
     if (!error) return this.props.children
+    if (NOT_LOADED.test(error.message)) {
+      return (
+        <div data-slot="panel-error" className="h-full overflow-auto">
+          <Empty className="min-h-full">
+            <EmptyIcon name="refresh" />
+            <EmptyTitle>{this.props.def.title} did not load</EmptyTitle>
+            <EmptyDescription>The app was updated while this page was open, or it is not running. Load the page again to go on with the app as it is now.</EmptyDescription>
+            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+              Load the page again
+            </Button>
+          </Empty>
+        </div>
+      )
+    }
     return (
       <div data-slot="panel-error" className="h-full overflow-auto">
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="kit:alert" />
           <EmptyTitle>{this.props.def.title} stopped</EmptyTitle>
           <EmptyDescription>
-            Something in it went wrong: <span className="mono-meta break-all">{error.message}</span>
+            Something in it went wrong: <span className="mono-meta wrap-anywhere">{error.message}</span>
           </EmptyDescription>
           <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>
             Try again

@@ -1,20 +1,31 @@
-// Disk (H6, #345, board 18 right): what forge takes on disk, by kind and by repository, and what can go
-// without losing a run, as forge-ui's Disk screen measures it (/api/storage, the same report as `forge du
-// --all`). Measuring visits every file, so forge-ui measures in the background: the panel follows it
-// while it measures, and "Measure again" starts another. Compacting packs review snapshots and log
-// copies (`forge runs compact --all --logs`, or `--repo DIR` for one repository) after its dry run said
-// what it frees.
-import { useMemo, useState } from 'react'
+// Storage (H6, #345, board 18 right): what forge takes on disk, by kind, by project and by run, the models the
+// extensions keep, and what can go without losing a run. forge-ui measures (/api/storage, the same report as `forge
+// du --all`); it visits every file, so it measures in the background and the page follows it. Compacting packs
+// review snapshots and log copies (`forge runs compact --all --logs`, or `--repo DIR` for one project) after its dry
+// run said what it frees.
+import { useMemo, useState, type ReactNode } from 'react'
 import { CommandLine } from '@/components/command-line'
+import { CopyKey } from '@/components/copy-key'
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { useAsk } from '@/lib/ask'
 import { outputJSON, type CommandState } from '@/lib/commands'
-import { PART_CLASS, useStorage, useStorageView, type DiskPart, type StorageData, type StorageView } from '@/lib/housekeeping'
+import { useStorage, useStorageView, type StorageData, type StorageView } from '@/lib/housekeeping'
+import { useRuns } from '@/lib/live'
 import { useProjects, type ProjectRow } from '@/lib/projects'
+import { runTitle } from '@/lib/runview'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { projectHref, runHref } from '@/workbench/pages'
+import { KeptModels } from './extension-models'
+import { AddressLink } from './home-parts'
 import { Say } from './library-parts'
+import { SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
+
+const MOST = 8 // the projects and the runs listed: the largest
+
+type Target = { all: true } | { project: ProjectRow }
 
 export default function DiskPanel() {
   const { view, failure } = useStorageView()
@@ -24,13 +35,14 @@ export default function DiskPanel() {
   const [asking, setAsking] = useState(false)
   const ask = useAsk()
   const now = useNow(10_000)
+  const scrollFocus = useScrollFocus<HTMLDivElement>()
   const answer = live.value
   const data = answer?.data ?? null
   const byRoot = useMemo(() => new Map((projects.value?.projects ?? []).map((p) => [p.root, p])), [projects.value])
 
   if (!view) {
     if (failure) return <Say alert>Could not load forge-ui's disk report: {failure}</Say>
-    return <Say busy>Reading the disk report…</Say>
+    return <Say busy>Reading the disk report.</Say>
   }
   if (live.error && !answer) return <Say alert>Could not read the disk report: {live.error}</Say>
   if (!answer) return <Say busy>Asking forge-ui…</Say>
@@ -44,7 +56,7 @@ export default function DiskPanel() {
       setAsking(false)
     }
   }
-  const compact = (target: { all: true } | { project: ProjectRow }) =>
+  const compact = (target: Target) =>
     ask({
       title: 'all' in target ? 'Compact every finished run?' : `Compact the finished runs of ${target.project.name}?`,
       text: 'Packs review snapshots, which nothing reads once a review ended, and gzips log copies. Every run stays viewable; an active run is skipped.',
@@ -59,206 +71,226 @@ export default function DiskPanel() {
     })
 
   return (
-    <div data-slot="disk" className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-none flex-wrap items-center gap-2.5 px-3 py-3">
-        <div data-glass="" className="flex items-baseline gap-2 rounded-md px-3 py-1.5 font-mono">
-          <span className="text-[18px] font-semibold">{data ? view.humanBytes(view.summary(data).total) : '—'}</span>
-          <span className="text-glass-dim">on disk</span>
+    <SettingsColumn slot="disk" ref={scrollFocus} role="region" aria-label="Disk use" data-scroll-key="disk">
+      <section aria-label="In all" className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-0.5">
+            <p className="m-0 flex items-baseline gap-2 text-ink-strong">
+              <span className="font-mono text-[26px] leading-8 font-semibold">{data ? view.humanBytes(view.summary(data).total) : '—'}</span>
+              <span className="text-[13px] text-ink-2">on disk</span>
+            </p>
+            <p role="status" className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">
+              {measuring ? (
+                <Measuring progress={answer.progress} again={!!data} />
+              ) : data ? (
+                <>
+                  Every repository forge ran in, measured {ago(now - data.computed * 1000)}.{!data.complete && ' It stopped at its time limit: some sizes are lower bounds.'}
+                </>
+              ) : null}
+            </p>
+          </div>
+          <Button variant="outline" size="sm" disabled={measuring || asking} onClick={() => void again()}>
+            Measure again
+          </Button>
         </div>
-        <span className="min-w-[110px] flex-[1_1_110px] mono-meta text-muted-foreground" role="status">
-          {measuring ? <Measuring progress={answer.progress} again={!!data} /> : data ? `measured ${ago(now - data.computed * 1000)}` : null}
-        </span>
-        <Button variant="outline" size="sm" disabled={measuring || asking} onClick={() => void again()}>
-          Measure again
-        </Button>
-      </div>
-      {(answer.state === 'error' || answer.state === 'unavailable') && (
-        <Say alert>Could not measure: {answer.error || 'unknown error'}.</Say>
+        {measuring && !!answer.progress?.of && <Progress value={answer.progress.done / answer.progress.of} aria-label="Measured" />}
+        {data && <CanGo bytes={view.summary(data).reclaimable} view={view} onCompact={() => compact({ all: true })} />}
+      </section>
+      {(answer.state === 'error' || answer.state === 'unavailable') && <Say alert>Could not measure: {answer.error || 'unknown error'}.</Say>}
+      {!data && !measuring && answer.state === 'ready' && <Say>forge has nothing on disk to measure.</Say>}
+      {data && (
+        <>
+          <Kinds data={data} view={view} />
+          <Projects data={data} view={view} byRoot={byRoot} onCompact={compact} />
+          <Largest data={data} view={view} now={now} />
+        </>
       )}
-      {data ? (
-        <Report data={data} view={view} byRoot={byRoot} onCompact={compact} />
-      ) : (
-        !measuring && answer.state === 'ready' && <Say>forge has nothing on disk to measure.</Say>
-      )}
-    </div>
+      <KeptModels />
+      {data && <DataHome data={data} view={view} />}
+    </SettingsColumn>
   )
 }
 
 function Measuring({ progress, again }: { progress?: { done: number; of: number } | null; again: boolean }) {
-  if (again) return <>measuring again…</>
-  if (progress?.of) return <>Measuring run dir {progress.done + 1} of {progress.of}: every file is visited, so a large one takes a while.</>
+  if (again) return <>Measuring again…</>
+  if (progress?.of)
+    return (
+      <>
+        Measuring run {progress.done + 1} of {progress.of}: every file is visited, so a large one takes a while.
+      </>
+    )
   return <>Measuring: every file is visited, so this takes a while.</>
 }
 
-function Report({
-  data,
-  view,
-  byRoot,
-  onCompact,
-}: {
-  data: StorageData
-  view: StorageView
-  byRoot: Map<string, ProjectRow>
-  onCompact: (target: { all: true } | { project: ProjectRow }) => void
-}) {
-  const sum = view.summary(data)
-  const parts = view.breakdown(data)
-  const shown = parts.filter((p) => p.bytes > 0)
-  const repos = view.byRepo(data)
-  const top = repos.slice(0, 10)
-  const largest = top.length ? top[0].total : 0
-  const canGo = new Map<string, number>()
-  for (const run of data.runs) if (run.repo) canGo.set(run.repo, (canGo.get(run.repo) ?? 0) + run.reclaimable)
-  const runs = [...data.runs].sort((a, b) => b.total - a.total).slice(0, 8)
-  const anyCompact = top.some((g) => g.repo && byRoot.has(g.repo) && (canGo.get(g.repo) ?? 0) > 0)
-  const anyReclaim = runs.some((run) => run.reclaimable > 0)
-  const scrollFocus = useScrollFocus<HTMLDivElement>()
-  const home = view.homeParts(data.data_home)
+// CanGo is what compacting takes back, with the command that does it.
+function CanGo({ bytes, view, onCompact }: { bytes: number; view: StorageView; onCompact(): void }) {
+  if (bytes <= 0) return <p className="m-0 text-[13px] text-ink-2">Nothing can go now: every finished run is packed.</p>
   return (
-    <>
-      <div ref={scrollFocus} role="region" aria-label="Disk use" className="min-h-0 flex-1 overflow-auto outline-offset-[-2px]">
-        <p className="m-0 px-3 pb-2 mono-meta text-muted-foreground">
-          {sum.text}
-          {!data.complete && ' · measuring stopped at its time limit: some sizes are lower bounds'}
-        </p>
-        {shown.length > 0 && (
-          <section aria-label="Where the space goes" className="px-3 pb-2">
-            <Segments parts={shown} label={`Space by kind: ${shown.map((p) => `${p.label} ${view.pct(p.share)}`).join(', ')}`} />
-            <ul className="m-0 mt-2 list-none p-0">
-              {shown.map((p) => (
-                <li key={p.key} title={p.note} className="flex min-h-7 items-center gap-2 border-b border-rule last:border-b-0">
-                  <span aria-hidden="true" className={cn('size-2.5 flex-none rounded-[2px]', PART_CLASS[p.key])} />
-                  <span className="min-w-0 flex-1 truncate text-ink">{p.label}</span>
-                  <span className="font-mono text-[12px] text-ink-strong">{view.humanBytes(p.bytes)}</span>
-                  <span className="w-[38px] text-right mono-meta text-muted-foreground">{view.pct(p.share)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {top.length > 0 && (
-          <section aria-labelledby="disk-repos" className="border-t border-rule px-3 py-2.5">
-            <h3 id="disk-repos" className="m-0 mb-1 label-small text-muted-foreground">
-              By repository{repos.length > top.length ? ' (the 10 largest)' : ''}
-            </h3>
-            <ul className="m-0 list-none p-0">
-              {top.map((g) => {
-                const project = g.repo ? byRoot.get(g.repo) : undefined
-                const free = g.repo ? (canGo.get(g.repo) ?? 0) : 0
-                return (
-                  <li key={g.repo ?? ''} className="flex min-h-7 items-center gap-2 border-b border-rule last:border-b-0">
-                    <span className="min-w-0 flex-1 truncate text-ink" title={g.repo ?? undefined}>
-                      {g.name}
-                    </span>
-                    <span className="flex h-1.5 w-12 flex-none overflow-hidden rounded-full bg-rule" aria-hidden="true">
-                      <span className="flex h-full gap-px" style={{ width: `${(100 * g.total) / largest}%` }}>
-                        {parts.map((p) => {
-                          const n = g.parts[p.key] ?? 0
-                          return n > 0 ? <span key={p.key} className={cn('h-full', PART_CLASS[p.key])} style={{ flexGrow: n }} /> : null
-                        })}
-                      </span>
-                    </span>
-                    <span className="w-[52px] text-right font-mono text-[12px] text-ink-strong">{view.humanBytes(g.total)}</span>
-                    {project && free > 0 ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Compact ${g.name}`}
-                        title={`about ${view.humanBytes(free)} can go`}
-                        onClick={() => onCompact({ project })}
-                      >
-                        Compact
-                      </Button>
-                    ) : anyCompact ? (
-                      <span className="w-[68px]" />
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        )}
-        {runs.length > 0 && (
-          <section aria-labelledby="disk-runs" className="border-t border-rule px-3 py-2.5">
-            <h3 id="disk-runs" className="m-0 mb-1 label-small text-muted-foreground">
-              Largest run dirs{data.runs.length > runs.length ? ` (${runs.length} of ${data.runs.length})` : ''}
-            </h3>
-            <ul className="m-0 list-none p-0">
-              {runs.map((run) => (
-                <li key={run.path} title={run.path} className="flex min-h-7 items-center gap-2 border-b border-rule last:border-b-0">
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="font-mono text-[12px] text-ink">{run.run_id ?? run.path.split('/').pop()}</span>
-                    <span className="mono-meta text-muted-foreground"> · {view.repoName(run.repo)}</span>
-                  </span>
-                  <span className="font-mono text-[12px] text-ink-strong">{view.humanBytes(run.total)}</span>
-                  {anyReclaim && (
-                    <span className="w-[86px] text-right mono-meta text-muted-foreground">
-                      {run.reclaimable > 0 ? `${view.humanBytes(run.reclaimable)} can go` : ''}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {(data.data_home || data.strays.length > 0) && (
-          <section aria-labelledby="disk-home" className="border-t border-rule px-3 py-2.5">
-            <h3 id="disk-home" className="m-0 mb-1 label-small text-muted-foreground">
-              Data home
-            </h3>
-            {data.data_home && (
-              <p className="m-0 mono-meta text-muted-foreground">
-                {view.humanBytes(data.data_home.bytes)} in <span className="text-ink-2">{data.data_home.path}</span>
-              </p>
-            )}
-            <ul className="m-0 mt-1 list-none p-0">
-              {home.map((part) => (
-                <li key={part.key} className="flex gap-2 mono-meta">
-                  <span className="w-[60px] flex-none text-right text-ink-strong">{view.humanBytes(part.bytes)}</span>
-                  <span className="text-ink-2">{part.label}</span>
-                </li>
-              ))}
-            </ul>
-            {data.strays.length > 0 && (
-              <p className="m-0 mt-2 mono-meta text-warn-ink">
-                {data.strays.length === 1 ? 'One folder' : `${data.strays.length} folders`} inside run dirs {data.strays.length === 1 ? "is" : 'are'} not forge's
-                ({view.humanBytes(data.strays.reduce((n, s) => n + s.bytes, 0))}): forge never removes them.
-              </p>
-            )}
-          </section>
-        )}
+    <div className="flex flex-col gap-2.5 rounded-panel border border-rule-2 bg-module-2 px-4 py-3">
+      <p className="m-0 text-[13px] text-ink-2">
+        <span className="font-semibold text-ink-strong">About {view.humanBytes(bytes)} can go</span> by packing the review snapshots and the logs of finished runs. Every run stays
+        viewable.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-[260px]">
+          <CommandLine command="forge runs compact --all --logs" />
+        </div>
+        <Button onClick={onCompact}>Compact</Button>
       </div>
-      <div className="flex flex-none flex-col gap-2 border-t border-rule px-3 py-2.5">
-        {sum.reclaimable > 0 ? (
-          <>
-            <div>
-              <span className="font-semibold text-ink-strong">About {view.humanBytes(sum.reclaimable)} can go</span>{' '}
-              <span className="text-ink-2">by packing review snapshots and logs of finished runs.</span>
-            </div>
-            <CommandLine command="forge runs compact --all --logs" />
-            <div>
-              <Button onClick={() => onCompact({ all: true })}>Compact</Button>
-            </div>
-          </>
-        ) : (
-          <span className="mono-meta text-muted-foreground">Nothing can go now: every finished run is packed.</span>
-        )}
-      </div>
-    </>
-  )
-}
-
-// Segments is the whole split into its kinds: a thin bar, each kind a part as wide as its share, kept
-// apart by a gap; the list below names each kind with its size.
-function Segments({ parts, label }: { parts: DiskPart[]; label: string }) {
-  return (
-    <div role="img" aria-label={label} className="flex h-2 gap-0.5 overflow-hidden rounded-full">
-      {parts.map((p) => (
-        <span key={p.key} title={`${p.label}: ${p.note}`} className={cn('h-full min-w-0.5', PART_CLASS[p.key])} style={{ flexGrow: p.bytes }} />
-      ))}
     </div>
   )
 }
+
+// Line is one row of a list by size: what it is, a bar as long as its share of the largest, its size, and a word or
+// a key at the end. The bar says the size again, so it is for the eye only.
+function Line({ name, note, title, of, size, end }: { name: ReactNode; note?: ReactNode; title?: string; of: number; size: string; end?: ReactNode }) {
+  return (
+    <li title={title} className="flex min-h-10 items-center gap-3 border-b border-rule px-4 py-1.5 last:border-b-0">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[13px] text-ink-strong">{name}</span>
+        {note && <span className="truncate text-[12px] text-muted-foreground">{note}</span>}
+      </span>
+      <span aria-hidden="true" className="h-2 w-[clamp(48px,22cqw,190px)] flex-none overflow-hidden rounded-[2px] bg-rule">
+        <span className="block h-full min-w-0.5 rounded-[2px] bg-muted-foreground" style={{ width: `${100 * of}%` }} />
+      </span>
+      <span className="w-[62px] flex-none text-right mono-value text-ink-strong">{size}</span>
+      {end !== undefined && <span className="flex w-[84px] flex-none justify-end text-right mono-meta text-muted-foreground">{end}</span>}
+    </li>
+  )
+}
+
+const KIND_WORDS: Record<string, { name: string; note: string }> = {
+  snapshots: { name: 'Review snapshots', note: 'The code each review read; not needed once it ended' },
+  logs: { name: 'Logs', note: 'What each agent printed' },
+  other: { name: 'Prompts, changes and verdicts', note: 'What a run’s page shows' },
+  strays: { name: 'Not forge’s', note: 'Found inside the folders of runs; forge never removes it' },
+  worktrees: { name: 'Worktrees', note: 'A project’s Worktrees tab lists its own' },
+  home: { name: 'forge’s data', note: 'What it learns from, archives and exports' },
+}
+
+function Kinds({ data, view }: { data: StorageData; view: StorageView }) {
+  const parts = view
+    .breakdown(data)
+    .filter((p) => p.bytes > 0)
+    .sort((a, b) => b.bytes - a.bytes)
+  if (!parts.length) return null
+  return (
+    <SettingsGroup id="disk-kinds" title="What takes the space">
+      <ul aria-labelledby="disk-kinds-title" className="m-0 list-none p-0">
+        {parts.map((p) => (
+          <Line key={p.key} name={KIND_WORDS[p.key]?.name ?? p.label} note={KIND_WORDS[p.key]?.note ?? p.note} of={p.bytes / parts[0].bytes} size={view.humanBytes(p.bytes)} end={view.pct(p.share)} />
+        ))}
+      </ul>
+    </SettingsGroup>
+  )
+}
+
+function Projects({ data, view, byRoot, onCompact }: { data: StorageData; view: StorageView; byRoot: Map<string, ProjectRow>; onCompact(target: Target): void }) {
+  const repos = view.byRepo(data)
+  const top = repos.slice(0, MOST)
+  if (!top.length) return null
+  const canGo = new Map<string, number>()
+  for (const run of data.runs) if (run.repo) canGo.set(run.repo, (canGo.get(run.repo) ?? 0) + run.reclaimable)
+  const runs = new Map<string, number>()
+  for (const run of data.runs) if (run.repo) runs.set(run.repo, (runs.get(run.repo) ?? 0) + 1)
+  const keys = top.some((g) => g.repo && byRoot.has(g.repo) && (canGo.get(g.repo) ?? 0) > 0)
+  return (
+    <SettingsGroup id="disk-repos" title="By project" about={repos.length > top.length ? `The ${top.length} largest of ${repos.length}.` : undefined}>
+      <ul aria-labelledby="disk-repos-title" className="m-0 list-none p-0">
+        {top.map((g) => {
+          const project = g.repo ? byRoot.get(g.repo) : undefined
+          const free = g.repo ? (canGo.get(g.repo) ?? 0) : 0
+          const count = g.repo ? (runs.get(g.repo) ?? 0) : 0
+          return (
+            <Line
+              key={g.repo ?? ''}
+              title={g.repo ?? undefined}
+              name={project ? <AddressLink href={projectHref(project.id)}>{g.name}</AddressLink> : g.name}
+              note={[count ? `${count} ${count === 1 ? 'run' : 'runs'}` : null, free > 0 ? `about ${view.humanBytes(free)} can go` : null].filter(Boolean).join(' · ')}
+              of={g.total / top[0].total}
+              size={view.humanBytes(g.total)}
+              end={
+                !keys ? undefined : project && free > 0 ? (
+                  <Button variant="ghost" size="sm" aria-label={`Compact ${g.name}`} onClick={() => onCompact({ project })}>
+                    Compact
+                  </Button>
+                ) : null
+              }
+            />
+          )
+        })}
+      </ul>
+    </SettingsGroup>
+  )
+}
+
+function Largest({ data, view, now }: { data: StorageData; view: StorageView; now: number }) {
+  const list = useRuns()
+  const byKey = useMemo(() => new Map((list.value?.runs ?? []).map((run) => [run.key, run])), [list.value])
+  const top = [...data.runs].sort((a, b) => b.total - a.total).slice(0, MOST)
+  if (!top.length) return null
+  return (
+    <SettingsGroup id="disk-runs" title="Largest runs" about={data.runs.length > top.length ? `${top.length} of ${data.runs.length}.` : undefined}>
+      <ul aria-labelledby="disk-runs-title" className="m-0 list-none p-0">
+        {top.map((row) => {
+          const run = row.key ? byKey.get(row.key) : undefined
+          return (
+            <Line
+              key={row.path}
+              title={row.path}
+              name={run ? <AddressLink href={runHref(run.key)}>{runTitle(run)}</AddressLink> : <span className="font-mono text-[12px]">{row.run_id ?? row.path.split('/').pop()}</span>}
+              note={[view.repoName(row.repo), row.updated ? ago(now - row.updated * 1000) : null, row.reclaimable > 0 ? `${view.humanBytes(row.reclaimable)} can go` : null]
+                .filter(Boolean)
+                .join(' · ')}
+              of={row.total / top[0].total}
+              size={view.humanBytes(row.total)}
+            />
+          )
+        })}
+      </ul>
+    </SettingsGroup>
+  )
+}
+
+// DataHome is forge's own folder: what each part is for, and the folders in run dirs that are not forge's.
+function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
+  const home = data.data_home
+  if (!home && !data.strays.length) return null
+  const strays = data.strays.reduce((n, s) => n + s.bytes, 0)
+  return (
+    <SettingsGroup
+      id="disk-home"
+      title="forge’s data"
+      about={
+        home && (
+          <span className="flex items-center gap-1">
+            <span className="min-w-0 mono-meta wrap-anywhere">{home.path}</span>
+            <CopyKey text={home.path} what="the path of forge’s data" />
+          </span>
+        )
+      }
+    >
+      {home && (
+        <ul aria-labelledby="disk-home-title" className="m-0 list-none p-0">
+          {view.homeParts(home).map((part) => (
+            <li key={part.key} className={cn('flex min-h-9 items-center gap-3 border-b border-rule px-4 py-1 last:border-b-0')}>
+              <span className="min-w-0 flex-1 text-[13px] text-ink">{sentence(part.label)}</span>
+              <span className="mono-value text-ink-strong">{view.humanBytes(part.bytes)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {strays > 0 && (
+        <SettingsNote className="text-warn-ink">
+          {data.strays.length === 1 ? 'One folder inside a run’s own is' : `${data.strays.length} folders inside runs’ own are`} not forge’s ({view.humanBytes(strays)}): forge never removes{' '}
+          {data.strays.length === 1 ? 'it' : 'them'}.
+        </SettingsNote>
+      )}
+    </SettingsGroup>
+  )
+}
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 // CompactSummary is what `forge runs compact --json` reported, in forge-ui's words.
 function CompactSummary({ state, view }: { state: CommandState; view: StorageView }) {

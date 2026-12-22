@@ -1,12 +1,15 @@
 // Housekeeping (H5, H6, board 18): the worktrees forge's runs left behind, with only what forge's rules
-// let go ticked for removal, a removal that runs only after its dry run was shown, and the disk report
-// with its compact.
+// let go ticked for removal, a removal that runs only after its dry run was shown, and Storage: the disk
+// report with its compact.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { runSummary } from '@/test/runs'
+import type { PageTab } from '@/workbench/pages'
 import DiskPanel from './disk'
+import ProjectDetailPanel from './project-detail'
 import WorktreesPanel from './worktrees'
 
 afterEach(() => {
@@ -72,9 +75,10 @@ function prepared(id: string, kind: string): CommandState {
   return { id, kind, line: `forge ${kind}`, copy: `forge ${kind}`, state: 'prepared', output: [], prepared: 1, timeout: 300 }
 }
 
-async function render(ui: React.ReactNode, routes: Record<string, unknown> = {}) {
+async function render(ui: React.ReactNode, routes: Record<string, unknown> = {}, page?: string) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
+    page,
     routes: {
       '/api/worktrees': WORKTREES,
       '/api/projects': { projects: [{ id: 'p1', name: 'payments-api', root: REPO, exists: true, runs: 3, live: 0 }] },
@@ -112,7 +116,43 @@ describe('Worktrees', () => {
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([`Select ${WT}/77b0/retry-backoff`, `Select ${WT}/9d42/exporter`, `Select ${WT}/9d42/docs`])
     expect(within(row('1f08/charts')).getByRole('button', { name: 'Copy: git -C /code/web-dashboard worktree prune' })).toHaveTextContent('Copy prune')
     expect(within(row('3c1a/ledger-import')).getByRole('button', { name: 'Show status' })).toBeInTheDocument()
-    expect(screen.getByText('never uses --force')).toBeInTheDocument()
+    expect(screen.getByText('Tick the failed and finished ones to remove them. Never with --force.')).toBeInTheDocument()
+  })
+
+  it('has the project’s own on its page, and says of the one you pick where it is and why it cannot go', async () => {
+    const { h } = await render(
+      <>
+        <WorktreesPanel />
+        <ProjectDetailPanel />
+      </>,
+      {},
+      'projects/project',
+    )
+    vi.spyOn(h.store, 'frontTab').mockReturnValue({ id: 'worktrees', title: 'Worktrees', panel: 'worktrees' } as PageTab)
+    h.send('runs', { runs: [] }) // the pane reads the tab in front anew
+    await screen.findByLabelText('Worktrees', { selector: 'table' })
+    expect(screen.queryByRole('combobox', { name: 'Repository' })).toBeNull()
+    expect(screen.getByRole('button', { name: /^On disk/ })).toHaveTextContent('On disk5')
+    const states = within(await screen.findByRole('list', { name: 'Worktrees by state' })).getAllByRole('listitem')
+    expect(states.map((li) => li.textContent)).toEqual(['in use41 MB1', 'uncommitted changes52 MB1', 'failed task61 MB1', 'finished72 MB2'])
+    fireEvent.click(within(row('52e6/tests')).getByText('tests'))
+    const detail = within(document.querySelector<HTMLElement>('[data-slot="worktree-detail"]')!)
+    expect(detail.getByRole('heading', { name: 'tests' })).toBeInTheDocument()
+    expect(detail.getByText(/^It cannot go: /)).toBeInTheDocument()
+    expect(detail.getByText('forge/20261217-0451-52e6/tests')).toBeInTheDocument()
+    expect(detail.getByRole('button', { name: 'Open a terminal in it' })).toBeEnabled()
+  })
+
+  it('ticks the one in focus with Space, when it can go', async () => {
+    await render(<WorktreesPanel />)
+    const table = await screen.findByLabelText('Worktrees', { selector: 'table' })
+    fireEvent.click(within(row('52e6/tests')).getByText('tests'))
+    fireEvent.keyDown(table, { key: ' ' })
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+    fireEvent.click(within(row('77b0/retry-backoff')).getByText('retry-backoff'))
+    fireEvent.keyDown(table, { key: ' ' })
+    expect(within(row('77b0/retry-backoff')).getByRole('checkbox')).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument()
   })
 
   it('removes the ticked worktrees after their dry run, the merged branches too when chosen', async () => {
@@ -205,20 +245,44 @@ const STORAGE = {
   },
 }
 
-describe('Disk', () => {
-  it('shows what forge takes, by kind and by repository, and what can go', async () => {
-    await render(<DiskPanel />, { '/api/storage': STORAGE })
+const lines = (list: string) => within(screen.getByRole('list', { name: list })).getAllByRole('listitem')
+
+describe('Storage', () => {
+  it('shows what forge takes, by kind, by project and by run, and what can go', async () => {
+    const { h } = await render(<DiskPanel />, { '/api/storage': STORAGE })
+    h.send('runs', { runs: [runSummary({ key: 'k1', goal: 'Add an exporter' })] })
     expect(await screen.findByText('10 GB')).toBeInTheDocument()
-    expect(screen.getByText('measured 4 min ago')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /^Space by kind:/ })).toHaveAccessibleName(
-      'Space by kind: review snapshots 20%, logs 20%, other run files 20%, worktrees 30%, data home 10%',
-    )
-    const repos = screen.getByRole('region', { name: 'By repository' })
-    expect(within(repos).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['payments-api', 'catalog'])
-    expect(within(repos).getByRole('button', { name: 'Compact payments-api' })).toBeInTheDocument()
-    expect(within(repos).queryByRole('button', { name: 'Compact catalog' })).toBeNull() // no project of forge-ui's
+    expect(screen.getByRole('status')).toHaveTextContent('Every repository forge ran in, measured 4 min ago.')
     expect(screen.getByText('About 3.0 GB can go')).toBeInTheDocument()
     expect(screen.getByText('forge runs compact --all --logs')).toBeInTheDocument()
+
+    // the largest first, each with its share of the whole
+    expect(lines('What takes the space').map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/^Worktrees.*3\.0 GB30%$/),
+      expect.stringMatching(/^Review snapshots.*2\.0 GB20%$/),
+      expect.stringMatching(/^Logs.*2\.0 GB20%$/),
+      expect.stringMatching(/^Prompts, changes and verdicts.*2\.0 GB20%$/),
+      expect.stringMatching(/^forge’s data.*1\.0 GB10%$/),
+    ])
+
+    const projects = lines('By project')
+    expect(projects.map((li) => li.textContent)).toEqual([expect.stringMatching(/^payments-api1 run · about 2\.0 GB can go/), expect.stringMatching(/^catalog1 run · about 1\.0 GB can go/)])
+    expect(within(projects[0]).getByRole('link', { name: 'payments-api' })).toHaveAttribute('href', expect.stringMatching(/^#\/projects\/p1/))
+    expect(within(projects[0]).getByRole('button', { name: 'Compact payments-api' })).toBeInTheDocument()
+    expect(within(projects[1]).queryByRole('button')).toBeNull() // no project of forge-ui's
+
+    // a run by its title, or by its id when forge-ui does not list it
+    const runs = lines('Largest runs')
+    expect(within(runs[0]).getByRole('link', { name: 'Add an exporter' })).toHaveAttribute('href', expect.stringMatching(/^#\/runs\/k1/))
+    expect(runs[1]).toHaveTextContent(/^20261216-1200-77b0catalog · 1 d ago · 1\.0 GB can go2\.0 GB$/)
+    expect(lines('forge’s data')).toHaveLength(1)
+  })
+
+  it('says so when nothing can go', async () => {
+    const packed = { ...STORAGE.data, runs: STORAGE.data.runs.map((run) => ({ ...run, reclaimable: 0 })), totals: { ...STORAGE.data.totals, reclaimable: 0 } }
+    await render(<DiskPanel />, { '/api/storage': { ...STORAGE, data: packed } })
+    expect(await screen.findByText('Nothing can go now: every finished run is packed.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Compact/ })).toBeNull()
   })
 
   it('compacts after the dry run said what it frees', async () => {
@@ -251,10 +315,12 @@ describe('Disk', () => {
       'GET /api/storage': () => state,
       'GET /api/storage?refresh=1': () => ({ ...STORAGE, state: 'measuring' }),
     })
-    expect(await screen.findByText('Measuring run dir 3 of 9: every file is visited, so a large one takes a while.')).toBeInTheDocument()
+    expect(await screen.findByText('Measuring run 3 of 9: every file is visited, so a large one takes a while.')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Measured' })).toHaveAttribute('aria-valuenow', String(2 / 9))
     expect(screen.getByRole('button', { name: 'Measure again' })).toBeDisabled()
     state = STORAGE
-    await waitFor(() => expect(screen.getByText('measured 4 min ago')).toBeInTheDocument(), { timeout: 4000 })
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('measured 4 min ago'), { timeout: 4000 })
+    expect(screen.queryByRole('progressbar')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Measure again' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/storage?refresh=1')).toBe(true))
   })

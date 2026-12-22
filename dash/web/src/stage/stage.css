@@ -59,6 +59,12 @@
 /* the host: the panel's whole body; the engine sizes its canvas to it */
 .forge-stage { position: absolute; inset: 0; overflow: hidden; background: var(--stage-bg); color: var(--ink); }
 .forge-stage:fullscreen { background: var(--stage-bg); }
+/* The engine measures the page as it is drawn, and writes what it measured as the size of its canvas and the
+   place of its tooltip. In the app's page both would be scaled once more, by the interface size (#root's zoom):
+   a canvas that fills nine tenths of its panel. So the host undoes that zoom, and what is read on it takes it
+   back. A panel in a window of its own is outside #root, and not zoomed. */
+#root .forge-stage { zoom: calc(1 / var(--fd-zoom, 0.9)); }
+#root .forge-stage .stage-ctl, #root .forge-stage .stage-legend, #root .forge-stage .stage-tip > * { zoom: var(--fd-zoom, 0.9); }
 
 /* a lamp per forge state; a hollow lamp is its family but not its plain case */
 .forge-stage .st-merged, .forge-stage .st-pass, .forge-stage .st-accepted, .forge-stage .st-nochanges { --st: var(--lamp-green); --st-lit: var(--lit-green); }

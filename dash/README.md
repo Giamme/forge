@@ -84,41 +84,39 @@ get it and exits 127.
   that leaves it with `setsid` is its own). Read-only mode opens none. A program's questions to its
   terminal (its colours, the cursor's place) get one answer: from the page typed in last, and never
   again from a page that redraws old output after a reload.
-- **The Terminals panel** (xterm.js) has a tab per terminal and up to four on screen, side by side
-  or in a grid. A tab's × ends the terminal; a pane's − only takes it off the screen. Keys go to the
-  terminal, except the app's Alt+Shift keys; copy, paste and find are Cmd C, Cmd V and Cmd F on a
-  Mac, Ctrl Shift C, V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click
-  opens a link. Settings has the text size and how many lines each terminal keeps.
-- **Settings** (theme, layouts, terminals) are kept in `<config home>/forge/dash/prefs.json` and reach
-  every open window.
+- **On the page a terminal** (xterm.js) is a tile of a view (`web/src/workbench/tiles.ts`), split, tabbed
+  and floated as any panel, or a tab of the drawer's small panel. Closing a tile leaves its terminal
+  running; ending one is a command of its own, and asks first while it runs. Keys go to the terminal,
+  except the app's Alt+Shift keys; copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, Ctrl Shift C,
+  V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click opens a link. Settings
+  has the text size and how many lines each terminal keeps.
+- **Settings** (theme, pages, terminals) are kept in `<config home>/forge/dash/prefs.json`, saved
+  workspaces in `layouts.json` beside it. Both reach every open window.
 
 ## The workbench
 
-The header holds the layout bank (Home, Run, Terminals, Harnesses), the command field, New run, the
-dock toggles, the layouts menu and the settings. The rail shows any panel in the current layout,
-where it is or where it was when it closed; it never closes one. Panels sit in the centre grid or in the left, right and bottom docks; drag a tab to move it,
-split a group or float it. Each layout keeps its own arrangement.
+What a person sees and which key does what is in [docs/dashboard.md](../docs/dashboard.md). Here is what
+one needs to change it, in `web/src/workbench`.
 
-Every docking action has a key. Alt+Shift is the app's own modifier, so the browser keeps Ctrl+1..8,
-Ctrl+W, Ctrl+T and Ctrl+N. On a Mac, Ctrl is Cmd and Alt is Option.
+- **Every view has an address** (`address.ts`), and going to one is the only way the app moves: the bar,
+  the sidebar, the palette, a notice and `forge dash open` all do that (`store.ts`, `history.ts`). Going
+  somewhere never adds, moves or closes a panel.
+- **A page** (`pages.ts`) is a pattern of addresses, a sidebar, a set of tabs and the panels it starts
+  with. **A panel** (`panels.ts`) says what it is, its role, and the role says where it goes: a tab of the
+  page, the detail pane on the right or the drawer at the bottom. A new panel is one file in
+  `web/src/panels` and one entry in `panels.ts`.
+- **The arrangement** of a page is dockview's, one for each page and not for each run. A person moves panels
+  freely; each change is kept, marks the page Customized and can be undone, and Reset brings the page's
+  own back. What one saves under a name is a workspace.
+- **Keys** are in one table, `keys.ts`, which the tooltips, the keys sheet and Settings read too. Alt Shift
+  is the app's own modifier, since a browser tab keeps Ctrl 1 to 8, W, T and N. On a Mac Ctrl is Cmd and
+  Alt is Option. A terminal keeps every Ctrl key, a field every key that writes in it.
+- **What ends late** (an install, a new terminal, a plan) takes a person who has gone elsewhere nowhere: it
+  asks `fromHere` (`from-here.ts`) and shows a notice with a key that goes there.
+- **Extensions** add panels, pieces of rows and headers, keys and tools: `registry.ts`, `Pieces.tsx`,
+  `ExtensionFrame.tsx`. [docs/extensions.md](../docs/extensions.md) has what they may do.
 
-| Keys | Action |
-|---|---|
-| Alt Shift 1..9 | switch to a layout |
-| Ctrl Alt 1..9, 0 | show a rail panel |
-| Alt Shift L / J / R | show or hide the left, bottom or right dock |
-| Alt Shift ← → ↑ ↓ | focus the next panel that way |
-| Ctrl Alt Shift ← → ↑ ↓ | move the active panel that way |
-| Alt Shift M | maximise or restore the active panel (centre panels) |
-| Alt Shift F | float the active panel, or dock it back |
-| Alt Shift O | open the active panel in its own window |
-| Alt Shift W | close the active panel |
-| Alt Shift PgDn / PgUp | next or previous tab |
-| Alt Shift N | start a run |
-| Ctrl K | the command palette (#309) |
-
-dockview's own keyboard docking, compass and layout history are paid features; the app does not use
-them. A dock holds one group of tabs (split it in the centre instead).
+dockview's own keyboard docking, compass and layout history are paid features; the app does not use them.
 
 ## Development
 
@@ -157,11 +155,17 @@ VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 | `internal/browser` | starting the desktop window, the Chrome window (a Chromium-family browser's `--app`), a tab, and outside links |
 | `internal/server` | the HTTP server, its checks, the page and the websocket hub |
 | `internal/forgefind`, `internal/dataserver` | finding forge and Python, supervising forge-ui's JSON server |
-| `internal/prefs` | the settings file |
+| `internal/live`, `internal/notify` | what changed in the runs, sent to every page; the notifications |
+| `internal/command`, `internal/plans`, `internal/chats` | every change, as a forge command the user saw first; New run's plans and its chats |
+| `internal/harness` | the harnesses on this machine: which, which version, their updates |
+| `internal/extensions` | finding extensions, checking them, what the user allowed them |
+| `internal/prefs`, `internal/layouts`, `internal/themes` | the settings file, the saved workspaces, the theme files |
 | `internal/term` | the terminals: sessions on a PTY or ConPTY, their scrollback, streams and clean-up |
 | `web/src/theme` | `tokens.json` (the component library's tokens) and the CSS it gives (`npm run tokens`) |
 | `web/src/components/forge`, `components/ui` | Forge's own parts, and shadcn's restyled with the tokens |
-| `web/src/workbench` | the header, the rail, the docks and their keys |
+| `web/src/workbench` | the shell: the bar, the sidebar, the page header, the pages and their panels, the keys |
+| `web/src/panels` | what each panel shows, loaded the first time it opens |
+| `web/src/lib` | what the panels read and share: forge's answers and their shapes, the live feed, the settings |
 
 ### shadcn and ReUI
 

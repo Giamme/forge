@@ -131,7 +131,7 @@ describe('Chat', () => {
 
   it('drafts the goal with the model picked for the next message', async () => {
     const { posts } = await panel(<ChatPanel />)
-    await userEvent.click(await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')
     await userEvent.click(screen.getByRole('button', { name: 'Draft the goal' }))
     await waitFor(() => expect(posts).toEqual([{ path: 'goal', body: { model: 'sol:medium' } }]))
@@ -174,7 +174,7 @@ describe('Chat', () => {
       },
     })
     expect(await screen.findByText('What should the next run do?')).toBeInTheDocument()
-    await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Add rate limits{Enter}')
     await waitFor(() => expect(h.store.selection.getChat()).toBe('c2'))
     expect(made).toEqual([{ repo: '/src/shop', model: 'opus:high', text: 'Add rate limits' }])

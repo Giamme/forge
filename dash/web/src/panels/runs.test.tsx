@@ -111,18 +111,100 @@ describe('Runs', () => {
   })
 })
 
-describe('Every run and its filters', () => {
-  async function renderBoth(values: Record<string, unknown> = {}) {
-    const m = await renderPanel(
-      <>
-        <RunFiltersPanel />
-        <EveryRunPanel />
-      </>,
-      { values },
-    )
-    m.send('runs', { runs: RUNS() })
-    return m
-  }
+// Both draws the Filters panel and All runs, as the page has them side by side.
+async function renderBoth(values: Record<string, unknown> = {}, runs = RUNS()) {
+  const m = await renderPanel(
+    <>
+      <RunFiltersPanel />
+      <EveryRunPanel />
+    </>,
+    { values },
+  )
+  m.send('runs', { runs })
+  return m
+}
+
+describe('the table of All runs', () => {
+  const grid = () => screen.getByRole('grid', { name: 'All runs' })
+  const lines = () =>
+    within(grid())
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => (row.dataset.group ? `# ${row.dataset.group}` : row.dataset.row))
+
+  it('lists every run under its repository, the ones at work first, each with how it stands', async () => {
+    await renderBoth()
+    expect(lines()).toEqual(['# payments-api', 'work', 'ask', 'old', '# site', 'web'])
+    const row = (key: string) => grid().querySelector<HTMLElement>(`[data-row="${key}"]`)!
+    expect(row('ask')).toHaveTextContent(/Split the billing module.*Needs input/)
+    expect(row('web')).toHaveTextContent(/Dark mode for the site.*Failed.*Asks changes.*2 h ago/)
+    expect(grid().querySelector('[data-group="payments-api"]')).toHaveTextContent('payments-api 31 at work1 needs you')
+  })
+
+  it('groups by state or by day, or not at all, and folds a heading; both are kept', async () => {
+    const m = await renderBoth()
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Group by' }), 'State')
+    expect(lines()).toEqual(['# running', 'work', '# needs-you', 'ask', '# failed', 'web', '# finished', 'old'])
+    expect(within(grid()).queryByRole('columnheader', { name: /^State/ })).toBeNull()
+    await userEvent.click(within(grid()).getByRole('button', { name: 'Finished 1' }))
+    expect(lines()).not.toContain('old')
+    expect(m.saved.get('runs.folded')).toEqual(['state:finished'])
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Group by' }), 'Day')
+    expect(within(grid()).getAllByRole('button', { name: /^Today/ })).toHaveLength(1)
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Group by' }), 'Nothing')
+    expect(lines()).toEqual(['work', 'ask', 'web', 'old'])
+    expect(m.saved.get('runs.group')).toBe('none')
+  })
+
+  it('leaves out what the words, a state and the other filters do not match, and says how many are left', async () => {
+    const m = await renderBoth()
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Find runs' }), 'payments split')
+    expect(lines()).toEqual(['# payments-api', 'ask'])
+    expect(screen.getByText('1 of 4 match')).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('group', { name: 'Which runs' })).getByRole('button', { name: /^Failed/ }))
+    expect(screen.getByText('No run matches')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Clear them' }))
+    expect(lines()).toHaveLength(6)
+    expect(m.saved.get('runs.filter.home')).toMatchObject({ hiddenStates: [] })
+  })
+
+  it('shows one state with one press, and each other filter as a chip that takes it off', async () => {
+    const m = await renderBoth({ 'runs.filter.home': { hiddenStates: [], hiddenRepos: ['site'], kind: 'plan', model: null, age: 'all', review: 'any' } })
+    const bank = screen.getByRole('group', { name: 'Which runs' })
+    expect(within(bank).getAllByRole('button').map((b) => b.textContent)).toEqual(['All 3', 'Running 1', 'Needs you 1', 'Finished 1'])
+    await userEvent.click(within(bank).getByRole('button', { name: /^Finished/ }))
+    expect(lines()).toEqual(['# payments-api', 'old'])
+    const on = screen.getByRole('list', { name: 'Filters that are on' })
+    expect(within(on).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Without site', 'Planned runs'])
+    await userEvent.click(within(on).getByRole('button', { name: 'Take off: Without site' }))
+    expect(m.saved.get('runs.filter.home')).toMatchObject({ hiddenRepos: [], kind: 'plan' })
+    await userEvent.click(within(bank).getByRole('button', { name: /^All/ }))
+    expect(lines()).toEqual(['# payments-api', 'work', 'ask', 'old', '# site', 'web'])
+  })
+
+  it('picks a run with a click or the arrows and opens it with Enter', async () => {
+    const m = await renderBoth()
+    const openRun = vi.spyOn(m.store, 'openRun')
+    await userEvent.click(within(grid()).getByText('Dark mode for the site'))
+    expect(m.store.selection.get().run).toBe('web')
+    grid().focus()
+    await userEvent.keyboard('{ArrowUp}{Enter}')
+    expect(m.store.selection.get().run).toBe('old')
+    expect(openRun).toHaveBeenCalledWith('old')
+  })
+
+  it('says that there is no run, and what forge said when it could not list them', async () => {
+    const m = await renderPanel(<EveryRunPanel />)
+    expect(screen.getByText("Reading forge's runs.")).toBeInTheDocument()
+    m.event('runs', { seq: 1, at: Date.now(), error: 'forge-ui stopped' })
+    expect(screen.getByText('forge could not list the runs: forge-ui stopped.')).toBeInTheDocument()
+    m.send('runs', { runs: [] })
+    expect(screen.getByText('No runs yet')).toBeInTheDocument()
+  })
+})
+
+describe('the blocks of All runs and the filters', () => {
+  const renderBlocks = (values: Record<string, unknown> = {}) => renderBoth({ 'runs.view': 'blocks', ...values })
 
   const map = () => screen.getByRole('listbox', { name: 'Every run, by repository' })
   const faded = () =>
@@ -132,15 +214,14 @@ describe('Every run and its filters', () => {
       .map((block) => block.dataset.run)
 
   it('groups the runs by repository, the biggest first, and counts them', async () => {
-    await renderBoth()
+    await renderBlocks()
     const districts = within(map()).getAllByRole('group')
     expect(districts.map((d) => d.getAttribute('aria-label'))).toEqual(['payments-api', 'site'])
     expect(options(districts[0])).toEqual(['work', 'ask', 'old'])
-    expect(screen.getByLabelText('Runs, repositories and live runs')).toHaveTextContent(/4\s*runs\s*2\s*repositories\s*1\s*live/)
   })
 
   it('fades the runs a filter leaves out and keeps them where they were, with how many match', async () => {
-    const m = await renderBoth()
+    const m = await renderBlocks()
     const before = options(map())
     await userEvent.click(screen.getByRole('checkbox', { name: 'Running' }))
     expect(faded()).toEqual(['work'])
@@ -153,14 +234,14 @@ describe('Every run and its filters', () => {
     expect(within(map()).getByRole('group', { name: 'site' })).toHaveTextContent('none match')
     await userEvent.click(screen.getByRole('button', { name: 'Fail' }))
     expect(faded()).toEqual(['work', 'ask', 'old', 'web'])
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Clear' })[0]) // the Filters panel's
     expect(faded()).toEqual([])
     expect(within(map()).queryByText(/match$/)).toBeNull()
     expect(screen.getAllByText('4 of 4 match')).toHaveLength(1) // Every run says it only while it filters
   })
 
   it('counts the runs of each state and repository, and lists the models used', async () => {
-    await renderBoth()
+    await renderBlocks()
     const row = (name: string) => screen.getByRole('checkbox', { name }).parentElement!
     expect(row('Running')).toHaveTextContent('1')
     expect(row('Needs you')).toHaveTextContent('1')
@@ -171,13 +252,13 @@ describe('Every run and its filters', () => {
   })
 
   it('opens with the filters the layout kept', async () => {
-    await renderBoth({ 'runs.filter.home': { hiddenStates: [], hiddenRepos: ['payments-api'], kind: 'any', model: null, age: 'all', review: 'any' } })
+    await renderBlocks({ 'runs.filter.home': { hiddenStates: [], hiddenRepos: ['payments-api'], kind: 'any', model: null, age: 'all', review: 'any' } })
     expect(faded()).toEqual(['work', 'ask', 'old'])
     expect(screen.getByRole('checkbox', { name: 'payments-api' })).not.toBeChecked()
   })
 
   it('picks a run from its block and opens it with Enter', async () => {
-    const m = await renderBoth()
+    const m = await renderBlocks()
     const openRun = vi.spyOn(m.store, 'openRun')
     await userEvent.click(within(map()).getByText('Dark mode for the site'))
     expect(m.store.selection.get().run).toBe('web')
@@ -195,6 +276,7 @@ describe('Every run and its filters', () => {
         <RunFiltersPanel />
         <EveryRunPanel />
       </>,
+      { values: { 'runs.view': 'blocks' } },
     )
     m.send('runs', { runs: many })
     const started = performance.now()
@@ -208,19 +290,25 @@ describe('Selected run', () => {
   it('sums up the picked run and opens it', async () => {
     const m = await renderPanel(<SelectedRunPanel />, { values: { selection: { run: 'k1', task: null } } })
     const openRun = vi.spyOn(m.store, 'openRun')
-    const openPanel = vi.spyOn(m.store, 'openPanel')
     expect(screen.getByText('Reading the run.')).toBeInTheDocument()
     const detail = runDetail()
     detail.tasks[0] = task({ attempts_total: 2, findings: { P0: 0, P1: 1, P2: 2, P3: 0, unlabelled: 0, plausible: 0, confirmed: 3, worst: 'P1' } })
     m.send('run:k1', detail)
     expect(screen.getByRole('heading', { name: 'Add auth: middleware, token model, login route, and docs' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Tasks, attempts and findings')).toHaveTextContent(/2\s*tasks\s*4\s*attempts\s*3\s*findings/)
-    expect(screen.getByText('Now').parentElement).toHaveTextContent('tests')
-    expect(screen.getByText('Kind').parentElement).toHaveTextContent('Plan2 tasks')
+    const totals = screen.getByLabelText('Run totals')
+    expect(within(totals).getByText('tasks').nextElementSibling).toHaveTextContent('2')
+    expect(within(totals).getByText('attempts').nextElementSibling).toHaveTextContent('4')
+    expect(within(totals).getByText('findings').nextElementSibling).toHaveTextContent('3')
+    expect(screen.getByText('Kind').parentElement).toHaveTextContent('Plan')
+    // Its tasks, each with what it does now, open it at that task.
+    const tasks = within(screen.getByRole('region', { name: 'Tasks of this run' })).getAllByRole('button')
+    expect(tasks.map((b) => b.textContent)).toEqual([expect.stringMatching(/^token-model.*merged/), expect.stringMatching(/^tests.*Dwarf/)])
+    await userEvent.click(tasks[1])
+    expect(openRun).toHaveBeenLastCalledWith('k1', 'tasks', 'tests')
     await userEvent.click(screen.getByRole('button', { name: 'Open' }))
-    expect(openRun).toHaveBeenCalledWith('k1')
-    await userEvent.click(screen.getByRole('button', { name: 'Tasks' }))
-    expect(openPanel).toHaveBeenCalledWith('tasks')
+    expect(openRun).toHaveBeenLastCalledWith('k1')
+    await userEvent.click(screen.getByRole('button', { name: 'Changes' }))
+    expect(openRun).toHaveBeenLastCalledWith('k1', 'changes')
   })
 })
 

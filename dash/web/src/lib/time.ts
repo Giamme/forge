@@ -1,22 +1,30 @@
 // Times as the panels say them. forge writes epoch seconds; durations read like forge-ui's (7m41s).
 import { useEffect, useState } from 'react'
 
-// duration: 45s, 7m41s, 1h02m.
+// long: hours and minutes, and from two days on days and hours: 1h02m, 47h59m, 7d01h, 40d. Nobody reads
+// 169h35m as a week.
+function long(s: number): string {
+  if (s < 48 * 3600) return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
+  const days = Math.floor(s / 86400)
+  return days < 14 ? `${days}d${String(Math.floor((s % 86400) / 3600)).padStart(2, '0')}h` : `${days}d`
+}
+
+// duration: 45s, 7m41s, 1h02m, 3d04h.
 export function duration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return '—'
   const s = Math.max(0, Math.round(seconds))
   if (s < 60) return `${s}s`
   if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
-  return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
+  return long(s)
 }
 
-// span: a long duration to the minute, for a run's age: 45s, 54m, 1h31m.
+// span: a long duration to the minute, for a run's age: 45s, 54m, 1h31m, 3d04h.
 export function span(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return '—'
   const s = Math.max(0, Math.round(seconds))
   if (s < 60) return `${s}s`
   if (s < 3600) return `${Math.floor(s / 60)}m`
-  return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
+  return long(s)
 }
 
 // ago: how long ago, in the words a list uses: now, 40 s ago, 12 min ago, 3 h ago, 5 d ago.

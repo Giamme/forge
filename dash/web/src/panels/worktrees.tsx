@@ -1,72 +1,62 @@
-// Worktrees (H5, #344, board 18 left): every worktree forge's runs made, in any repository, with its
-// state and size, as forge-ui's Worktrees screen reads them (/api/worktrees). forge's own rules say what
-// can go (worktreesview.js removable): a failed or finished task's worktree, or a folder left where one
-// was. Only those can be ticked. Removing runs `forge worktrees rm PATH…` through the confirm dialog: its
-// dry run first, then the removal, never with --force; deleting the merged branches too is the dialog's
-// choice.
+// Worktrees (H5, #344, board 18 left): every worktree forge's runs made, in any repository or in the one
+// whose page this is, with its state and size, as forge-ui's Worktrees screen reads them (/api/worktrees).
+// forge's own rules say what can go (worktreesview.js removable): a failed or finished task's worktree, or a
+// folder left where one was. Only those can be ticked. Removing runs `forge worktrees rm PATH…` through the
+// confirm dialog: its dry run first, then the removal, never with --force; deleting the merged branches too
+// is the dialog's choice. The detail pane shows the one in focus (worktree-detail.tsx).
 import { useCallback, useMemo, useState } from 'react'
+import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { CommandLine } from '@/components/command-line'
-import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { toast } from '@/components/ui/toast'
 import { useAsk } from '@/lib/ask'
 import { outputJSON, type CommandState } from '@/lib/commands'
 import { useWorktreeFilter, useWorktrees, useWorktreesView, type WorktreeRow, type WorktreesView } from '@/lib/housekeeping'
+import { useKept } from '@/lib/kept'
 import { useRuns } from '@/lib/live'
-import { openTerminal, showTerminal } from '@/lib/terminals'
-import { ago, span, useNow } from '@/lib/time'
+import { sameFolder } from '@/lib/projects'
+import { ago, useNow } from '@/lib/time'
 import { cn, shellWord } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
+import { terminalFor } from '@/workbench/terminal-for'
 import { Bar, Choices, Copy, Foot, Say } from './library-parts'
+import { usePickedWorktree, useProjectHere } from './use-project'
+import { WorktreeState } from './worktree-parts'
+import { worktreeName } from './worktree-name'
 
-// worktreesview.js LAMP, in the app's lamps.
-const LAMP: Record<string, LampState> = {
-  in_use: 'amber',
-  dirty: 'hollow-amber',
-  locked: 'hollow-amber',
-  needed: 'hollow-green',
-  failed: 'red',
-  finished: 'green',
-  missing: 'off',
-  foreign: 'off',
-  unknown: 'off',
-  removed: 'off',
-}
+const NONE: string[] = []
 
 export default function WorktreesPanel() {
+  const { project, own } = useProjectHere()
+  // On a project's own page, its worktrees alone.
+  const only = own ? project?.root : undefined
   const { view, failure } = useWorktreesView()
   const [version, setVersion] = useState(0)
   const { live, again } = useWorktrees(version)
   const runs = useRuns()
   const filter = useWorktreeFilter()
-  const [ticked, setTicked] = useState<string[]>([])
-  const [picked, setPicked] = useState<string | null>(null)
+  const [ticked, setTicked] = useKept<string[]>('worktrees:ticked', NONE)
+  const [picked, setPicked] = usePickedWorktree()
   const [reading, setReading] = useState(false)
   const ask = useAsk()
   const commands = useCommands()
   const now = useNow(10_000)
 
-  const rows = useMemo(() => live.value?.rows ?? [], [live.value])
+  const all = live.value?.rows
+  const rows = useMemo(() => (all ?? []).filter((row) => !only || sameFolder(row.repo, only)), [all, only])
+  const repo = only ? '' : filter.repo
   const goals = useMemo(() => new Map((runs.value?.runs ?? []).map((run) => [run.key, run.goal])), [runs.value])
-  const inRepo = useMemo(() => (view ? view.filterRows(rows, { repo: filter.repo }) : []), [view, rows, filter.repo])
-  const shown = useMemo(
-    () => (view ? view.filterRows(rows, { repo: filter.repo, status: filter.show === 'disk' ? 'disk' : 'all' }) : []),
-    [view, rows, filter.repo, filter.show],
-  )
-  // What stays ticked: rows still shown that forge's rules let go.
-  const chosen = useMemo(() => {
-    const can = new Set(view ? shown.filter((row) => view.removable(row)).map((row) => row.path) : [])
-    return ticked.filter((path) => can.has(path))
-  }, [view, shown, ticked])
-  const toggle = useCallback(
-    (path: string, on: boolean) => setTicked((list) => (on ? [...list.filter((p) => p !== path), path] : list.filter((p) => p !== path))),
-    [],
-  )
+  const inRepo = useMemo(() => (view ? view.filterRows(rows, { repo }) : []), [view, rows, repo])
+  const shown = useMemo(() => (view ? view.filterRows(rows, { repo, status: filter.show === 'disk' ? 'disk' : 'all' }) : []), [view, rows, repo, filter.show])
+  // What can go by forge's rules, and what of it stays ticked: a row that is not shown is not removed.
+  const can = useMemo(() => (view ? shown.filter((row) => view.removable(row)).map((row) => row.path) : NONE), [view, shown])
+  const chosen = useMemo(() => ticked.filter((path) => can.includes(path)), [can, ticked])
+  const toggle = useCallback((path: string) => setTicked((list) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path])), [setTicked])
   const columns = useMemo(
     () =>
       view
@@ -74,18 +64,19 @@ export default function WorktreesPanel() {
             goals,
             ticked: chosen,
             toggle,
-            nowS: now / 1000,
-            onStatus: (row) => void showStatus(row, commands.openPanel),
+            now,
+            steps: shown.some((row) => row.status === 'dirty' || (row.commands.length > 0 && !view.removable(row))),
+            onStatus: (row) => void terminalFor(commands, { command: ['git', '-C', row.path, 'status'], title: `git status · ${worktreeName(row)}` }),
           })
         : [],
-    [view, goals, chosen, toggle, now, commands],
+    [view, goals, chosen, toggle, now, commands, shown],
   )
   const table = useDataGrid({ id: 'worktrees', columns, data: shown, getRowId: (row) => row.path })
 
   if (!view || !live.value) {
     if (failure) return <Say alert>Could not load forge-ui's worktree rules: {failure}</Say>
     if (live.error) return <Say alert>Could not read the worktrees: {live.error}</Say>
-    return <Say busy>Reading the worktrees…</Say>
+    return <Say busy>Reading the worktrees.</Say>
   }
 
   const answer = live.value
@@ -123,7 +114,7 @@ export default function WorktreesPanel() {
         : undefined,
       summary: (state) => <RemovalSummary state={state} view={view} />,
       onDone: () => {
-        setTicked([])
+        setTicked(NONE)
         setVersion((n) => n + 1)
       },
     })
@@ -140,20 +131,29 @@ export default function WorktreesPanel() {
             { value: 'all', label: 'All', count: inRepo.length },
           ]}
         />
-        <label className="flex min-w-0 items-center gap-1.5">
-          <span className="label-small text-muted-foreground">Repository</span>
-          <NativeSelect size="sm" value={filter.repo} onChange={(e) => filter.setRepo(e.target.value)} className="min-w-0">
-            <NativeSelectOption value="">all {repos.length}</NativeSelectOption>
-            {repos.map((repo) => (
-              <NativeSelectOption key={repo} value={repo}>
-                {view.repoName(repo)}
-              </NativeSelectOption>
-            ))}
-            {filter.repo && !repos.includes(filter.repo) && <NativeSelectOption value={filter.repo}>{view.repoName(filter.repo)}</NativeSelectOption>}
-          </NativeSelect>
-        </label>
+        {!only && (
+          <label className="flex min-w-0 items-center gap-1.5">
+            <span className="label-small text-muted-foreground">Repository</span>
+            <NativeSelect size="sm" value={filter.repo} onChange={(e) => filter.setRepo(e.target.value)} className="min-w-0">
+              <NativeSelectOption value="">all {repos.length}</NativeSelectOption>
+              {repos.map((repo) => (
+                <NativeSelectOption key={repo} value={repo}>
+                  {view.repoName(repo)}
+                </NativeSelectOption>
+              ))}
+              {filter.repo && !repos.includes(filter.repo) && <NativeSelectOption value={filter.repo}>{view.repoName(filter.repo)}</NativeSelectOption>}
+            </NativeSelect>
+          </label>
+        )}
+        {can.length > 0 && (
+          <Button size="sm" variant="outline" disabled={chosen.length === can.length} onClick={() => setTicked(can)}>
+            Tick all that can go
+            <span className="font-mono text-[11px] text-muted-foreground">{can.length}</span>
+          </Button>
+        )}
         <span className="flex-1" />
         {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">read {ago(now - answer.computed * 1000)}</span>}
+        <GridColumnsMenu table={table} id="worktrees" />
         <Tip label="Read git and the run dirs again now">
           <Button variant="ghost" size="icon-sm" aria-label="Read the worktrees again" disabled={reading} onClick={() => void readAgain()}>
             <Icon name="refresh" size={14} />
@@ -171,14 +171,18 @@ export default function WorktreesPanel() {
           label="Worktrees"
           selected={picked}
           onSelect={setPicked}
+          onTick={(row) => view.removable(row) && toggle(row.path)}
+          rowHeight={50}
           empty={
             filter.show === 'disk' && inRepo.length > 0 ? (
-              <Say>
-                None is on disk now.{' '}
-                <Button variant="link" size="sm" className="underline" onClick={() => filter.setShow('all')}>
-                  Show all {inRepo.length}
+              <Empty>
+                <EmptyIcon name="branch" />
+                <EmptyTitle>No worktree is on disk</EmptyTitle>
+                <EmptyDescription>Each task works in a copy of the repository of its own, and forge takes it away once its work is merged.</EmptyDescription>
+                <Button variant="outline" size="sm" onClick={() => filter.setShow('all')}>
+                  Show all {inRepo.length} there were
                 </Button>
-              </Say>
+              </Empty>
             ) : (
               <Say>{filter.show === 'disk' ? 'No worktree of forge is on disk here.' : 'forge knows no worktree here.'}</Say>
             )
@@ -195,19 +199,18 @@ export default function WorktreesPanel() {
             <CommandLine command={line} />
           </div>
           <Button onClick={remove}>Remove</Button>
-          <Button variant="outline" onClick={() => setTicked([])}>
+          <Button variant="outline" onClick={() => setTicked(NONE)}>
             Clear
           </Button>
         </div>
       ) : (
         <Foot>
           <span role="status">
-            {sums.onDisk} on disk · {view.humanBytes(sums.bytes)}
-            {sums.pending > 0 && ` · measuring ${sums.pending}`}
+            {sums.onDisk} on disk, {view.humanBytes(sums.bytes)}
+            {sums.pending > 0 && `, measuring ${sums.pending}`}
           </span>
-          <span>{shown.some((row) => view.removable(row)) ? 'tick the failed and finished ones to remove them' : 'nothing here can be removed'}</span>
           <span className="flex-1" />
-          <span>never uses --force</span>
+          <span>{can.length ? 'Tick the failed and finished ones to remove them. Never with --force.' : 'None of these can go yet.'}</span>
         </Foot>
       )}
     </div>
@@ -218,17 +221,6 @@ function branchWords(merged: number, of: number): string {
   if (of === 1) return merged ? 'its branch is merged' : 'its branch is not merged'
   if (merged === of) return of === 2 ? 'both branches are merged' : `all ${of} branches are merged`
   return `${merged} of ${of} branches are merged`
-}
-
-// showStatus opens a terminal that runs `git status` in a worktree with uncommitted changes.
-async function showStatus(row: WorktreeRow, openPanel: (id: 'terminals') => void) {
-  try {
-    const info = await openTerminal({ command: ['git', '-C', row.path, 'status'], title: `git status · ${row.path.split('/').pop()}` })
-    openPanel('terminals')
-    showTerminal(info.id)
-  } catch (error) {
-    toast.add({ title: 'Could not open a terminal', description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
-  }
 }
 
 // RemovalSummary is what `forge worktrees rm --json` reported, in forge-ui's words.
@@ -242,7 +234,7 @@ function RemovalSummary({ state, view }: { state: CommandState; view: WorktreesV
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {lines.map((line) => (
         <li key={line.path} className={cn('flex flex-col', line.status === 'removed' ? 'text-ink' : 'text-warn-ink')}>
-          <span className="font-mono text-[12px] break-all">{line.path}</span>
+          <span className="font-mono text-[12px] wrap-anywhere">{line.path}</span>
           <span className="mono-meta">{line.reason ? `${line.status} (${line.reason})` : line.status}</span>
         </li>
       ))}
@@ -253,8 +245,9 @@ function RemovalSummary({ state, view }: { state: CommandState; view: WorktreesV
 interface Cells {
   goals: Map<string, string | null>
   ticked: string[]
-  toggle: (path: string, on: boolean) => void
-  nowS: number
+  toggle: (path: string) => void
+  now: number
+  steps: boolean // some row has a next step to offer
   onStatus: (row: WorktreeRow) => void
 }
 
@@ -263,72 +256,59 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
     {
       id: 'worktree',
       header: 'Worktree',
-      accessorFn: (row) => view.shortPath(row.path),
-      size: 300,
+      accessorFn: worktreeName,
+      size: 280,
       minSize: 180,
       meta: { grow: true },
       enableHiding: false,
-      cell: ({ row }) => {
-        const w = row.original
-        const can = view.removable(w)
-        return (
-          <span className="flex min-w-0 items-start gap-2" title={w.path}>
-            {can ? (
-              <input
-                type="checkbox"
-                aria-label={`Select ${w.path}`}
-                checked={cells.ticked.includes(w.path)}
-                onChange={(e) => cells.toggle(w.path, e.target.checked)}
-                onClick={(e) => e.stopPropagation()}
-                className="mt-0.5 accent-[var(--fd-route)]"
-              />
-            ) : (
-              <span className="w-[13px] flex-none" />
-            )}
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate font-mono text-[12px] text-ink-strong">{view.shortPath(w.path)}</span>
-              {w.branch && (
-                <span className="truncate mono-meta text-muted-foreground">
-                  {w.branch}
-                  {w.merged ? ' · merged' : ''}
-                </span>
-              )}
-            </span>
+      cell: ({ row: { original: w } }) => (
+        <span className="flex min-w-0 items-start gap-2" title={w.path}>
+          {view.removable(w) ? (
+            <input
+              type="checkbox"
+              aria-label={`Select ${w.path}`}
+              checked={cells.ticked.includes(w.path)}
+              onChange={() => cells.toggle(w.path)}
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1 accent-[var(--fd-route)]"
+            />
+          ) : (
+            <span className="w-[13px] flex-none" />
+          )}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-body font-semibold text-ink-strong">{worktreeName(w)}</span>
+            <span className="truncate mono-meta text-muted-foreground">{w.branch ?? view.shortPath(w.path)}</span>
           </span>
-        )
-      },
+        </span>
+      ),
     },
     {
       id: 'run',
-      header: 'Run · task',
-      accessorFn: (row) => `${(row.run && cells.goals.get(row.run)) || row.run_id || ''} ${row.task ?? ''}`,
-      size: 240,
-      cell: ({ row }) => {
-        const w = row.original
+      header: 'Run',
+      accessorFn: (row) => (row.run && cells.goals.get(row.run)) || row.run_id || '',
+      size: 210,
+      meta: { drop: 2 },
+      cell: ({ row: { original: w } }) => {
         const goal = (w.run && cells.goals.get(w.run)) || w.run_id
-        const part = w.task ?? (w.kind && w.kind !== 'task' ? w.kind : null)
         return (
-          <span className="truncate text-ink" title={w.run_id ?? undefined}>
-            {goal ?? <span className="text-muted-foreground">none</span>}
-            {part && <span className="text-muted-foreground"> · {part}</span>}
+          <span className="block truncate text-[13px] text-ink-2" title={goal ?? undefined}>
+            {goal ?? <span className="text-muted-foreground">None of forge's</span>}
           </span>
         )
       },
     },
     {
       id: 'status',
-      header: 'Status',
+      header: 'State',
       accessorFn: (row) => view.STATUSES.indexOf(row.status),
-      size: 190,
-      cell: ({ row }) => {
-        const w = row.original
+      size: 164,
+      sortFn: 'basic',
+      cell: ({ row: { original: w } }) => {
         const why = view.blockReason(w)
         const tip = [w.note, why && why !== view.label(w.status) ? `cannot be removed: ${why}` : null].filter(Boolean).join('\n')
         return (
-          <span className="flex min-w-0 items-center gap-1.5" title={tip || undefined}>
-            <Lamp state={LAMP[w.status] ?? 'off'} decorative pulse={w.status === 'in_use'} />
-            <span className="truncate text-ink">{view.label(w.status)}</span>
-            {w.derived && <span className="mono-meta text-muted-foreground">derived</span>}
+          <span className="flex" title={tip || undefined}>
+            <WorktreeState view={view} row={w} />
           </span>
         )
       },
@@ -337,15 +317,14 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
       id: 'commit',
       header: 'Commit',
       accessorFn: (row) => row.commit?.time ?? row.created ?? -1,
-      size: 80,
-      meta: { align: 'end', title: 'How long ago its last commit was made' },
-      cell: ({ row }) => {
-        const w = row.original
+      size: 96,
+      sortFn: 'basic',
+      meta: { align: 'end', drop: 3, title: 'How long ago its last commit was made' },
+      cell: ({ row: { original: w } }) => {
         const at = w.commit?.time ?? w.created
-        if (!at) return <span className="mono-meta text-muted-foreground">{w.head ? w.head.slice(0, 7) : '—'}</span>
         return (
-          <span className="mono-meta text-ink-2" title={w.commit ? `${w.commit.sha.slice(0, 12)} ${w.commit.subject ?? ''}` : 'created'}>
-            {span(cells.nowS - at)}
+          <span className="block mono-meta text-muted-foreground" title={w.commit ? `${w.commit.sha.slice(0, 12)} ${w.commit.subject ?? ''}` : at ? 'created' : undefined}>
+            {at ? ago(cells.now - at * 1000) : w.head ? w.head.slice(0, 7) : '—'}
           </span>
         )
       },
@@ -355,39 +334,42 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
       header: 'Size',
       accessorFn: (row) => row.size ?? -1,
       size: 84,
+      sortFn: 'basic',
       meta: { align: 'end' },
-      cell: ({ row }) => {
-        const w = row.original
+      cell: ({ row: { original: w } }) => {
         const there = w.status !== 'removed' && w.status !== 'missing'
-        if (typeof w.size === 'number') return <span className="mono-meta text-ink">{view.humanBytes(w.size)}</span>
-        return <span className="mono-meta text-muted-foreground">{there ? 'measuring' : '—'}</span>
+        return <span className="block mono-meta text-ink-2">{typeof w.size === 'number' ? view.humanBytes(w.size) : there ? 'measuring' : '—'}</span>
       },
     },
-    {
-      id: 'step',
-      header: '',
-      size: 120,
-      enableSorting: false,
-      meta: { align: 'end', title: 'What to do' },
-      cell: ({ row }) => {
-        const w = row.original
-        if (w.status === 'dirty')
-          return (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation()
-                cells.onStatus(w)
-              }}
-            >
-              Show status
-            </Button>
-          )
-        const first = w.commands[0]
-        if (!first || view.removable(w)) return null
-        return <Copy command={first.command} title={first.label}>{w.status === 'missing' ? 'Copy prune' : 'Copy command'}</Copy>
-      },
-    },
+    ...(cells.steps ? [stepColumn(view, cells)] : []),
   ]
+}
+
+// stepColumn is what forge offers to do about a worktree that cannot just go.
+function stepColumn(view: WorktreesView, cells: Cells): GridColumn<WorktreeRow> {
+  return {
+    id: 'step',
+    header: '',
+    size: 118,
+    enableSorting: false,
+    meta: { align: 'end', drop: 4, title: 'What to do' },
+    cell: ({ row: { original: w } }) => {
+      if (w.status === 'dirty')
+        return (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation()
+              cells.onStatus(w)
+            }}
+          >
+            Show status
+          </Button>
+        )
+      const first = w.commands[0]
+      if (!first || view.removable(w)) return null
+      return <Copy command={first.command} title={first.label}>{w.status === 'missing' ? 'Copy prune' : 'Copy command'}</Copy>
+    },
+  }
 }

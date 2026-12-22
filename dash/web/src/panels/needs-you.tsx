@@ -2,19 +2,21 @@
 // question, a task forge stopped for your decision, a step outside forge that waits for you to say it
 // is done, and a plan that waits for your approval (changed in the last week). Each row has its action
 // beside it, and each action asks first: the confirm dialog shows the exact forge command before it
-// runs. A row leaves once forge accepted the answer.
+// runs. A row leaves once forge accepted the answer. With several kinds waiting, NeedKinds shows one.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
 import type { SlotContext } from '@/lib/extension-pieces'
 import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRun, useRuns } from '@/lib/live'
+import { NEEDS, needsOf, waitsOnYou, type Need } from '@/lib/needs'
 import { usePlans } from '@/lib/plans'
 import { questionOf, runTitle } from '@/lib/runview'
 import { span, useNow } from '@/lib/time'
@@ -23,10 +25,44 @@ import { PieceKeys } from '@/workbench/Pieces'
 import { usePlaced } from '@/workbench/use-pieces'
 import { runHref } from '@/workbench/pages'
 
-// The statuses a task waits for you in (lib/forge waitingOnYou counts the same).
-const WAITS = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL'])
+// NeedKinds picks the kind of thing to show, while more than one kind waits.
+export function NeedKinds({ counts, value, onChange }: { counts: Record<Need, number>; value: Need | null; onChange: (need: Need | null) => void }) {
+  const there = NEEDS.filter(({ need }) => counts[need] > 0)
+  if (there.length < 2) return null
+  return (
+    <ToggleGroup size="sm" aria-label="What waits for you" value={[value ?? 'all']} onValueChange={(v) => v[0] && onChange(v[0] === 'all' ? null : (v[0] as Need))}>
+      <ToggleGroupItem value="all">All</ToggleGroupItem>
+      {there.map(({ need, many }) => (
+        <ToggleGroupItem key={need} value={need}>
+          {many} <span className="font-mono text-[11px] text-muted-foreground">{counts[need]}</span>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+}
 
 export default function NeedsYouPanel() {
+  const runs = useRuns()
+  const now = useNow(60_000)
+  const [only, setOnly] = useState<Need | null>(null)
+  const counts = needsOf(runs.value?.runs ?? [], now / 1000)
+  const several = Object.values(counts).filter(Boolean).length > 1
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {several && (
+        <div className="flex flex-none flex-wrap border-b border-rule px-2.5 py-1.5">
+          <NeedKinds counts={counts} value={only} onChange={setOnly} />
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+        <NeedsYouList only={only} />
+      </div>
+    </div>
+  )
+}
+
+// NeedsYouList is what waits for you: all of it, or one kind while there is any of it.
+export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
   const runs = useRuns()
   const now = useNow(60_000)
   const list = runs.value?.runs
@@ -37,22 +73,22 @@ export default function NeedsYouPanel() {
       </p>
     )
   }
-  const waiting = list.filter((run) => run.task_statuses.some((t) => WAITS.has(t.status)))
-  const plans = list.filter((run) => waitsForApproval(run, now / 1000))
+  const only = asked && needsOf(list, now / 1000)[asked] > 0 ? asked : null
+  const waiting = list.filter((run) => run.task_statuses.some((t) => waitsOnYou(t.status, only)))
+  const plans = only && only !== 'plan' ? [] : list.filter((run) => waitsForApproval(run, now / 1000))
   if (waiting.length === 0 && plans.length === 0) {
     return (
       <Empty>
+        <EmptyIcon name="inbox" />
         <EmptyTitle>Nothing waits for you</EmptyTitle>
-        <EmptyDescription>
-          Questions, decisions and plans to approve land here.
-        </EmptyDescription>
+        <EmptyDescription>Questions, decisions and plans to approve land here.</EmptyDescription>
       </Empty>
     )
   }
   return (
-    <ul aria-label="Waiting for you" className="m-0 list-none p-0">
+    <ul aria-label="Waiting for you" className="m-0 list-none p-0 *:last:border-b-0">
       {waiting.map((run) => (
-        <RunItems key={run.key} summary={run} />
+        <RunItems key={run.key} summary={run} only={only} />
       ))}
       {plans.length > 0 && <Approvals runs={plans} />}
     </ul>
@@ -73,11 +109,17 @@ function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
   const tasks = run.task_count
   return (
     <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-plan={run.key}>
-      <Kind status="APPROVAL" since={run.updated} about={aboutItem(run, '', 'APPROVAL')} />
+      <Kind
+        status="APPROVAL"
+        since={run.updated}
+        about={aboutItem(run, '', 'APPROVAL')}
+        where={
+          <span className="min-w-0 truncate mono-meta text-muted-foreground">
+            {tasks} {tasks === 1 ? 'task' : 'tasks'} · {repoName(repoOf(run))}
+          </span>
+        }
+      />
       <div className="text-[15px] leading-5 font-semibold text-ink-strong">Plan ready: {runTitle(run)}</div>
-      <div className="mono-meta text-muted-foreground">
-        {tasks} {tasks === 1 ? 'task' : 'tasks'} · {repoName(repoOf(run))}
-      </div>
       <div className="mt-1 flex flex-wrap gap-1.5">
         <Button size="sm" onClick={() => store.openPlan(run.key)}>
           Review plan
@@ -106,25 +148,30 @@ function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
 }
 
 // The waiting tasks of one run. Their question and decision texts come with the run's details.
-function RunItems({ summary }: { summary: RunSummary }) {
+function RunItems({ summary, only }: { summary: RunSummary; only: Need | null }) {
   const live = useRun(summary.key)
   // Tasks answered here, kept out of the list until forge's data moves on (the key holds the attempt).
   const [sent, setSent] = useState<ReadonlySet<string>>(() => new Set())
   const run = live.value
   if (!run) {
     return summary.task_statuses
-      .filter((t) => WAITS.has(t.status))
+      .filter((t) => waitsOnYou(t.status, only))
       .map((t) => (
-        <li key={t.id} className="flex flex-col gap-1 border-b border-rule px-3 py-3" aria-busy="true">
-          <Kind status={t.status} about={null} />
+        <li key={t.id} className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" aria-busy="true">
+          <Kind
+            status={t.status}
+            about={null}
+            where={
+              <span className="min-w-0 truncate mono-meta text-muted-foreground">
+                {t.id} · {runTitle(summary)}
+              </span>
+            }
+          />
           <div className="text-[15px] leading-5 font-semibold text-ink-strong">{t.title}</div>
-          <div className="mono-meta text-muted-foreground">
-            {t.id} · {runTitle(summary)}
-          </div>
         </li>
       ))
   }
-  const tasks = run.tasks.filter((t) => WAITS.has(t.status) && !sent.has(sentKey(t)))
+  const tasks = run.tasks.filter((t) => waitsOnYou(t.status, only) && !sent.has(sentKey(t)))
   const markSent = (task: Task) => setSent((before) => new Set(before).add(sentKey(task)))
   return tasks.map((task) => <Item key={task.id} run={summary} task={task} onSent={() => markSent(task)} />)
 }
@@ -133,21 +180,23 @@ function sentKey(task: Task): string {
   return `${task.id}:${task.status}:${task.attempts_total}`
 }
 
-const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION: 'Decision', EXTERNAL: 'Step outside forge', APPROVAL: 'Approval' }
+const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION: 'Decision', EXTERNAL: 'Step outside forge', APPROVAL: 'Plan to approve' }
 
 // aboutItem is what the extensions are told of an item: a plan that waits for approval has no task yet.
 const aboutItem = (run: RunSummary, task: string, status: string): SlotContext => ({ project: repoOf(run) ?? '', run: run.key, task, status })
 
-function Kind({ status, since, about }: { status: string; since?: number | null; about: SlotContext | null }) {
+// Kind is an item's first line: what kind it is, where it comes from, and how long it has waited.
+function Kind({ status, since, about, where }: { status: string; since?: number | null; about: SlotContext | null; where: ReactNode }) {
   const now = useNow(30_000)
   const placed = usePlaced('needs-you.item', about)
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2">
       <Lamp state="hollow-red" decorative />
-      <span className="label-small text-muted-foreground">{KINDS[status] ?? status}</span>
+      <span className="flex-none label-small text-ink-2">{KINDS[status] ?? status}</span>
+      {where}
       <span className="flex-1" />
       {since ? (
-        <span className="mono-meta text-muted-foreground" title="How long it has waited">
+        <span className="flex-none mono-meta text-muted-foreground" title="How long it has waited">
           {span(now / 1000 - since)}
         </span>
       ) : null}
@@ -176,7 +225,7 @@ function Item({ run, task, onSent }: { run: RunSummary; task: Task; onSent: () =
   const where = (
     <a
       href={href}
-      className="self-start mono-meta text-muted-foreground no-underline hover:text-ink hover:underline"
+      className="min-w-0 truncate mono-meta text-muted-foreground no-underline hover:text-ink hover:underline"
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
@@ -189,10 +238,10 @@ function Item({ run, task, onSent }: { run: RunSummary; task: Task; onSent: () =
   )
   return (
     <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-task={task.id}>
-      <Kind status={task.status} since={since} about={aboutItem(run, task.id, task.status)} />
-      {task.status === 'NEEDS_INPUT' && <QuestionItem run={run} task={task} where={where} onSent={onSent} />}
-      {task.status === 'NEEDS_DECISION' && <DecisionItem run={run} task={task} where={where} onSent={onSent} />}
-      {task.status === 'EXTERNAL' && <ExternalItem run={run} task={task} where={where} onSent={onSent} />}
+      <Kind status={task.status} since={since} about={aboutItem(run, task.id, task.status)} where={where} />
+      {task.status === 'NEEDS_INPUT' && <QuestionItem run={run} task={task} onSent={onSent} />}
+      {task.status === 'NEEDS_DECISION' && <DecisionItem run={run} task={task} onSent={onSent} />}
+      {task.status === 'EXTERNAL' && <ExternalItem run={run} task={task} onSent={onSent} />}
     </li>
   )
 }
@@ -200,11 +249,10 @@ function Item({ run, task, onSent }: { run: RunSummary; task: Task; onSent: () =
 interface ItemProps {
   run: RunSummary
   task: Task
-  where: ReactNode
   onSent: () => void
 }
 
-function QuestionItem({ run, task, where, onSent }: ItemProps) {
+function QuestionItem({ run, task, onSent }: ItemProps) {
   const ask = useAsk()
   const [answer, setAnswer] = useKept(`answer:${run.key}:${task.id}`, '')
   const { title, body } = questionOf(task.needs_input)
@@ -227,8 +275,7 @@ function QuestionItem({ run, task, where, onSent }: ItemProps) {
   return (
     <>
       <div className="text-[15px] leading-5 font-semibold text-ink-strong">{title}</div>
-      {body && <p className="m-0 line-clamp-3 text-[13px] text-ink-2">{body}</p>}
-      {where}
+      {body && <p className="m-0 line-clamp-3 max-w-[90ch] text-[13px] text-ink-2">{body}</p>}
       <form className="mt-1 flex gap-1.5" onSubmit={send}>
         <label htmlFor={field} className="sr-only">
           Your answer to {task.id}
@@ -251,7 +298,7 @@ const CHOICES: { id: Choice; label: string }[] = [
   { id: 'accept', label: 'Accept' },
 ]
 
-function DecisionItem({ run, task, where, onSent }: ItemProps) {
+function DecisionItem({ run, task, onSent }: ItemProps) {
   const ask = useAsk()
   const key = `decide:${run.key}:${task.id}`
   const [choice, setChoice] = useKept<Choice | null>(key, null)
@@ -313,9 +360,8 @@ function DecisionItem({ run, task, where, onSent }: ItemProps) {
     <>
       <div className="text-[15px] leading-5 font-semibold text-ink-strong">{task.title}</div>
       {(reasons.length > 0 || text) && (
-        <p className="m-0 line-clamp-3 text-[13px] text-ink-2">{[reasons.length > 0 ? `Stopped: ${reasons.join(', ')}.` : '', text].filter(Boolean).join(' ')}</p>
+        <p className="m-0 line-clamp-3 max-w-[90ch] text-[13px] text-ink-2">{[reasons.length > 0 ? `Stopped: ${reasons.join(', ')}.` : '', text].filter(Boolean).join(' ')}</p>
       )}
-      {where}
       <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label={`Decide ${task.id}`}>
         {CHOICES.map((c) => (
           <Button key={c.id} variant="outline" size="sm" aria-pressed={choice === c.id} onClick={() => setChoice(choice === c.id ? null : c.id)}>
@@ -378,7 +424,7 @@ function DecisionItem({ run, task, where, onSent }: ItemProps) {
   )
 }
 
-function ExternalItem({ run, task, where, onSent }: ItemProps) {
+function ExternalItem({ run, task, onSent }: ItemProps) {
   const ask = useAsk()
   const [evidence, setEvidence] = useKept(`evidence:${run.key}:${task.id}`, '')
   const done = (event: FormEvent) => {
@@ -400,8 +446,7 @@ function ExternalItem({ run, task, where, onSent }: ItemProps) {
   return (
     <>
       <div className="text-[15px] leading-5 font-semibold text-ink-strong">{task.title}</div>
-      {task.header.goal && <p className="m-0 line-clamp-3 text-[13px] text-ink-2">{task.header.goal}</p>}
-      {where}
+      {task.header.goal && <p className="m-0 line-clamp-3 max-w-[90ch] text-[13px] text-ink-2">{task.header.goal}</p>}
       <form className="mt-1 flex gap-1.5" onSubmit={done}>
         <label htmlFor={field} className="sr-only">
           Evidence that {task.id} is done

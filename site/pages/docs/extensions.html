@@ -41,13 +41,13 @@ side: the dashboard app
 forge dash ext new team-notes --template app  <span class="c"># an app: page, sections, a chat, tools</span>
 forge dash ext dev my-panel                  <span class="c"># load it in the running app; it reloads on every save</span>
 forge dash ext check my-panel                <span class="c"># each problem with its field and how to fix it</span></pre>
-<p>In the Extensions area, <strong>New extension…</strong> asks for a sentence of what it should do, whether it is a panel or an app, and which of your AI CLIs builds it, writes the starter with the <code>forge-extension</code> skill, and opens a terminal with that CLI, the description typed in for you to send. <strong>Send to the AI</strong> hands it the problems the panel meets.</p>
+<p>In the Extensions area, <strong>New extension</strong> asks for a sentence of what it should do, whether it is a panel or an app, and which of your AI CLIs builds it, writes the starter with the <code>forge-extension</code> skill, and opens a terminal with that CLI, the description typed in for you to send. <strong>Send to the AI</strong> hands it the problems the panel meets.</p>
 
 <h2>Install and update</h2>
 <pre>forge dash ext add owner/repo@v1.2.0   <span class="c"># pinned to the commit the ref names now</span>
 forge dash ext add tagger              <span class="c"># an extension of the index</span>
 forge dash ext update                  <span class="c"># a newer commit, when you ask</span></pre>
-<p>An install never turns anything on. The index is a section of Giamme/forge-skills, checked and pinned by its workflows; the Extensions area lists it under <strong>From the index…</strong> with what each one asks for.</p>
+<p>An install never turns anything on. The index is a section of Giamme/forge-skills, checked and pinned by its workflows; the Extensions area lists it under <strong>From the index</strong> with what each one asks for.</p>
 
 <h2>Actions, network, files and secrets</h2>
 <p>An extension runs no program of its own choosing: it declares actions, each a command line with fields that match patterns, run with no shell. Shells and interpreters are refused. <code>net.fetch</code> reaches only listed hosts over https, never a private address. Project files are reached only in the folders it lists, never in a dot folder or through a link. A secret is typed into a box the app owns and never handed to the extension's pages.</p>

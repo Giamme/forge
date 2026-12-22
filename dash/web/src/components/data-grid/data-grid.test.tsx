@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { GridColumnsMenu } from './columns-menu'
-import { DataGrid } from './data-grid'
-import { useDataGrid, type GridColumn } from './grid'
+import { DataGrid, type GridGroups } from './data-grid'
+import { noRoom, useDataGrid, type GridColumn } from './grid'
 
 interface Item {
   id: string
@@ -31,16 +31,42 @@ const ITEMS: Item[] = [
   { id: 'c', name: 'gamma', size: 10, kind: 'file' },
 ]
 
-function Grid({ data = ITEMS, onActivate, virtualizeOver }: { data?: Item[]; onActivate?: (row: Item) => void; virtualizeOver?: number }) {
-  const table = useDataGrid({ id: 'things', columns, data, getRowId: (row) => row.id, getSubRows: (row) => row.children })
+interface GridProps {
+  data?: Item[]
+  own?: GridColumn<Item>[]
+  groups?: GridGroups<Item>
+  onActivate?: (row: Item) => void
+  onTick?: (row: Item) => void
+  virtualizeOver?: number
+}
+
+function Grid({ data = ITEMS, own = columns, groups, onActivate, onTick, virtualizeOver }: GridProps) {
+  const table = useDataGrid({ id: 'things', columns: own, data, getRowId: (row) => row.id, getSubRows: (row) => row.children })
   const [selected, setSelected] = useState<string | null>(null)
   return (
     <div style={{ height: 400 }}>
       <GridColumnsMenu table={table} id="things" />
-      <DataGrid table={table} label="Things" selected={selected} onSelect={setSelected} onActivate={onActivate} filters virtualizeOver={virtualizeOver} />
+      <DataGrid
+        table={table}
+        label="Things"
+        selected={selected}
+        onSelect={setSelected}
+        onActivate={onActivate}
+        onTick={onTick}
+        filters
+        groups={groups}
+        virtualizeOver={virtualizeOver}
+      />
     </div>
   )
 }
+
+// A grid that fills its panel: the name takes what the others leave, and Kind, then Size, may go.
+const FILLING: GridColumn<Item>[] = [
+  { id: 'name', header: 'Name', accessorFn: (row) => row.name, enableHiding: false, minSize: 200, meta: { grow: true } },
+  { id: 'size', header: 'Size', accessorFn: (row) => row.size, size: 100, sortFn: 'basic', meta: { drop: 1 } },
+  { id: 'kind', header: 'Kind', accessorFn: (row) => row.kind, size: 100, meta: { drop: 2 } },
+]
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -114,6 +140,38 @@ describe('DataGrid', () => {
     expect(m.saved.get('grid.things')).toEqual({ sizes: { size: before + 16 } })
   })
 
+  // The desk is zoomed (90% unless set) while the pointer moves in window pixels: a drag of 90 is 100 on
+  // the desk. The width is written once, when the drag ends.
+  it('drags a column edge as far as the pointer goes, at the interface size', async () => {
+    const m = await renderPanel(<Grid />)
+    const edge = () => screen.getByRole('separator', { name: 'Width of Size' })
+    fireEvent.pointerDown(edge(), { clientX: 500, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(edge(), { clientX: 545, pointerId: 1 })
+    expect(edge()).toHaveAttribute('aria-valuenow', '200')
+    fireEvent.pointerMove(edge(), { clientX: 590, pointerId: 1 })
+    expect(edge()).toHaveAttribute('aria-valuenow', '250')
+    expect(m.saved.get('grid.things')).toBeUndefined()
+    fireEvent.pointerUp(edge(), { clientX: 590, pointerId: 1 })
+    expect(edge()).toHaveAttribute('aria-valuenow', '250')
+    expect(m.saved.get('grid.things')).toEqual({ sizes: { size: 250 } })
+    fireEvent.doubleClick(edge()) // its own width back
+    expect(edge()).toHaveAttribute('aria-valuenow', '150')
+  })
+
+  it('gives and takes the room of the next column where the grid fills its panel, down to their narrowest', async () => {
+    const m = await renderPanel(<Grid own={FILLING} />)
+    const edge = (name: string) => screen.getByRole('separator', { name: `Width of ${name}` })
+    fireEvent.keyDown(edge('Size'), { key: 'ArrowRight' })
+    expect(m.saved.get('grid.things')).toEqual({ sizes: { size: 116, kind: 84 } })
+    // The growing column is never given a width of its own: the next one gives it the room.
+    fireEvent.keyDown(edge('Name'), { key: 'ArrowRight' })
+    expect(m.saved.get('grid.things')).toEqual({ sizes: { size: 100, kind: 84 } })
+    fireEvent.pointerDown(edge('Size'), { clientX: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(edge('Size'), { clientX: 400, pointerId: 1 })
+    fireEvent.pointerUp(edge('Size'), { clientX: 400, pointerId: 1 })
+    expect(m.saved.get('grid.things')).toEqual({ sizes: { size: 136, kind: 48 } })
+  })
+
   it('opens with the columns and sorting the settings kept, as after a restart', async () => {
     await renderPanel(<Grid />, { values: { 'grid.things': { order: ['kind', 'name', 'size'], hidden: ['size'], sort: [{ id: 'size', desc: true }] } } })
     expect(heads()).toEqual(['Kind', 'Name'])
@@ -173,6 +231,123 @@ describe('DataGrid', () => {
     expect(screen.getByText('No row matches the filters')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Clear the filters' }))
     expect(names()).toEqual(['b', 'a', 'c'])
+  })
+
+  it('calls a column by its header, with the sentence on what it shows as a hint', async () => {
+    const told: GridColumn<Item>[] = [
+      { id: 'name', header: 'Name', accessorFn: (row) => row.name, enableHiding: false },
+      { id: 'size', header: 'Size', accessorFn: (row) => row.size, sortFn: 'basic', meta: { title: 'Bytes on disk, its folders with it' } },
+      { id: 'pick', header: '', accessorFn: (row) => row.kind, meta: { title: 'What to do' } },
+    ]
+    await renderPanel(<Grid own={told} />)
+    expect(screen.getByRole('button', { name: 'Size' })).toHaveAttribute('title', 'Bytes on disk, its folders with it. Press to sort.')
+    expect(screen.getByRole('separator', { name: 'Width of Size' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Size' })).toHaveAttribute('title', 'Bytes on disk, its folders with it')
+    // A header with no words leaves the name to the sentence.
+    expect(screen.getByRole('menuitemcheckbox', { name: 'What to do' })).not.toHaveAttribute('title')
+  })
+
+  it('leaves out the columns that may go while there is no room for them, and says which', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(380)
+    try {
+      const m = await renderPanel(<Grid own={FILLING} />)
+      expect(heads()).toEqual(['Name', 'Size']) // 400 with Kind, and 368 to give
+      expect(within(grid()).queryByText('file')).toBeNull()
+      const key = screen.getByRole('button', { name: 'Columns 1 more' })
+      expect(key).toHaveAttribute('title', 'No room now for Kind')
+      await userEvent.click(key)
+      const kind = await screen.findByRole('menuitemcheckbox', { name: /Kind/ })
+      expect(kind).toHaveAttribute('aria-checked', 'false')
+      expect(kind).toHaveTextContent('no room now')
+      // Asked for, it stays, and the one that matters less than it goes.
+      await userEvent.click(kind)
+      expect(heads()).toEqual(['Name', 'Kind'])
+      expect(m.saved.get('grid.things')).toEqual({ keep: ['kind'] })
+      await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Kind/ }))
+      expect(heads()).toEqual(['Name', 'Size'])
+      expect(m.saved.get('grid.things')).toEqual({ keep: [], hidden: ['kind'] })
+    } finally {
+      width.mockRestore()
+    }
+  })
+
+  it('picks what to leave out by how much it matters, and nothing while the width is not known', () => {
+    const some = [
+      { id: 'a', width: 200 },
+      { id: 'b', width: 100, drop: 1 },
+      { id: 'c', width: 100, drop: 3 },
+      { id: 'd', width: 100, drop: 2 },
+    ]
+    expect(noRoom(some, 0)).toEqual([])
+    expect(noRoom(some, 500)).toEqual([])
+    expect(noRoom(some, 499)).toEqual(['c'])
+    expect(noRoom(some, 300)).toEqual(['d', 'c'])
+    expect(noRoom(some, 100)).toEqual(['b', 'd', 'c']) // never the one that does not say it may go
+    // Two that say one thing together go together.
+    expect(noRoom([...some, { id: 'e', width: 100, drop: 3 }], 500)).toEqual(['c', 'e'])
+  })
+
+  it('fills the room a wide column leaves with the narrow ones after it', () => {
+    const some = [
+      { id: 'a', width: 200 },
+      { id: 'low', width: 100, drop: 1 },
+      { id: 'high', width: 100, drop: 1 },
+      { id: 'b', width: 80, drop: 2 },
+      { id: 'c', width: 90, drop: 3 },
+      { id: 'd', width: 40, drop: 4 },
+    ]
+    expect(noRoom(some, 390)).toEqual(['low', 'high', 'd']) // the two do not fit, b and c do
+    expect(noRoom(some, 330)).toEqual(['low', 'high', 'c']) // then c does not, and d does
+    expect(noRoom(some, 400)).toEqual(['b', 'c', 'd']) // what matters most comes first, though more would fit without it
+  })
+
+  it('puts the rows in groups that fold, and the keyboard passes a folded one by', async () => {
+    const flat = ITEMS.map(({ children: _, ...row }) => row)
+    function Grouped() {
+      const [closed, setClosed] = useState<string[]>([])
+      return (
+        <Grid
+          data={flat}
+          groups={{
+            of: (row) => row.kind,
+            head: (kind, rows) => `${kind}, ${rows.reduce((n, row) => n + row.size, 0)} kB`,
+            order: ['dir'],
+            closed,
+            onFold: (kind, to) => setClosed(to ? [kind] : []),
+          }}
+        />
+      )
+    }
+    await renderPanel(<Grouped />)
+    const all = () => [...grid().querySelectorAll('[data-group],[data-row]')].map((line) => line.getAttribute('data-group') ?? line.getAttribute('data-row'))
+    expect(all()).toEqual(['dir', 'a', 'file', 'b', 'c'])
+    expect(grid()).toHaveAttribute('aria-rowcount', '6')
+    const head = screen.getByRole('button', { name: 'file, 30 kB 2' })
+    expect(head).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.keyDown(grid(), { key: 'Home' })
+    fireEvent.keyDown(grid(), { key: 'ArrowDown' })
+    expect(grid().querySelector('[data-row="b"]')).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'dir, 30 kB 1' }))
+    expect(all()).toEqual(['dir', 'file', 'b', 'c'])
+    fireEvent.keyDown(grid(), { key: 'Home' })
+    expect(grid().querySelector('[data-row="b"]')).toHaveAttribute('aria-selected', 'true')
+    // Sorting keeps the groups and sorts within them.
+    await userEvent.click(screen.getByRole('button', { name: 'Size' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Size' }))
+    expect(all()).toEqual(['dir', 'file', 'c', 'b'])
+  })
+
+  it('ticks the row in focus with Space, and draws a column of boxes as narrow as it says', async () => {
+    const onTick = vi.fn()
+    const boxes: GridColumn<Item> = { id: 'pick', header: '', size: 34, enableSorting: false, enableHiding: false, meta: { title: 'Pick', fixed: true } }
+    await renderPanel(<Grid own={[boxes, ...columns]} onTick={onTick} />)
+    expect(grid().querySelector('col')).toHaveStyle({ width: '34px' })
+    fireEvent.keyDown(grid(), { key: ' ' })
+    expect(onTick).not.toHaveBeenCalled() // no row has the focus yet
+    fireEvent.keyDown(grid(), { key: 'Home' })
+    fireEvent.keyDown(grid(), { key: ' ' })
+    expect(onTick).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'b' }))
   })
 
   it('says so when it has no rows', async () => {

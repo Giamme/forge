@@ -1,13 +1,14 @@
 // Skill marketplace (H3, #342, board 16 bottom): what the Giamme/forge-skills index offers, one card per
-// skill with its state here: installed, an update ready, or not installed. A card opens it in the
-// Install panel, which runs the install's dry run first.
+// skill with what it is for and its state here: installed, an update ready, or not installed. A card opens it
+// in the Skill pane, which runs the install's dry run first.
 import { useState } from 'react'
+import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useRead } from '@/lib/live'
-import { Market, usePickedSkill, useSkillsView, type MarketEntry, type SkillsView } from '@/lib/skills'
+import { Market, usePickedSkill, useSkillsVersion, useSkillsView, type MarketEntry, type SkillsView } from '@/lib/skills'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
@@ -16,8 +17,9 @@ import { Bar, Foot, Say } from './library-parts'
 export default function SkillMarketPanel() {
   const { view, failure } = useSkillsView()
   const [refresh, setRefresh] = useState(0)
+  const [version] = useSkillsVersion() // an install or a removal changes what a card says of this machine
   // Read again asks forge-ui to fetch the index anew; it keeps a copy for an hour otherwise.
-  const [market] = useRead(refresh ? '/api/skills/market?refresh=1' : '/api/skills/market', Market, refresh)
+  const [market] = useRead(refresh ? '/api/skills/market?refresh=1' : '/api/skills/market', Market, `${refresh} ${version}`)
   const [picked, setPicked] = usePickedSkill()
   const [text, setText] = useState('')
   const commands = useCommands()
@@ -40,7 +42,10 @@ export default function SkillMarketPanel() {
   return (
     <div data-slot="skill-market" className="flex h-full min-h-0 flex-col">
       <Bar>
-        <Input size="sm" aria-label="Filter the marketplace" placeholder="Filter" value={text} onChange={(e) => setText(e.target.value)} className="w-40" />
+        <span className="relative flex min-w-40 flex-[0_1_260px] items-center">
+          <Icon name="search" size={13} className="pointer-events-none absolute left-2 text-muted-foreground" />
+          <Input size="sm" aria-label="Filter the marketplace" placeholder="Filter by name or text" value={text} onChange={(e) => setText(e.target.value)} className="w-full pl-7" />
+        </span>
         <span className="flex-1" />
         <span className="mono-meta text-muted-foreground">{m.index ? m.index.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/.*$/, '$1') : ''}</span>
         <Tip label="Read the index again">
@@ -56,7 +61,7 @@ export default function SkillMarketPanel() {
       )}
       <div className="min-h-0 flex-1 overflow-auto">
         {shown.length ? (
-          <ul aria-label="Marketplace skills" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-1.5 p-2.5">
+          <ul aria-label="Marketplace skills" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-2.5 p-3">
             {shown.map((entry) => (
               <Card key={entry.name} entry={entry} view={view} picked={entry.name === picked} onOpen={() => open(entry)} />
             ))}
@@ -81,35 +86,35 @@ export default function SkillMarketPanel() {
 
 function Card({ entry, view, picked, onOpen }: { entry: MarketEntry; view: SkillsView; picked: boolean; onOpen: () => void }) {
   const state = view.marketState(entry)
-  const pinned = !!entry.commit
+  const what = [entry.repo, entry.version, entry.license].filter(Boolean).join(' · ')
   return (
     <li
       aria-label={entry.name}
-      className={cn(
-        'flex min-h-11 min-w-0 items-center gap-2.5 rounded-md border bg-module-2 px-3 py-1.5',
-        picked ? 'border-route' : 'border-rule',
-      )}
+      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 hover:bg-key', picked ? 'border-route bg-key' : 'border-rule')}
     >
-      <button type="button" onClick={onOpen} className="min-w-0 flex-1 cursor-pointer text-left" title={entry.description ?? undefined}>
-        <span className="block truncate font-mono text-[13px] text-ink-strong">{entry.name}</span>
-        <span className="block truncate mono-meta text-muted-foreground">
-          {entry.repo ?? ''}
-          {entry.version ? ` · ${entry.version}` : ''}
-        </span>
-      </button>
-      {!pinned ? (
-        <span className="label-small text-muted-foreground" title="The marketplace pins new entries within a day">
-          Not pinned yet
-        </span>
-      ) : picked ? (
-        <span className="label-small text-warn-ink">Open</span>
-      ) : state.state === 'installed' ? (
-        <span className="label-small text-muted-foreground">Installed</span>
-      ) : (
-        <Button size="sm" variant={state.state === 'outdated' ? 'default' : 'outline'} onClick={onOpen} aria-label={`${state.state === 'outdated' ? 'Update' : 'Install'} ${entry.name}`}>
-          {state.state === 'outdated' ? 'Update' : 'Install'}
-        </Button>
-      )}
+      <span className="flex min-h-key-small items-center gap-2">
+        <button type="button" aria-pressed={picked} onClick={onOpen} className="min-w-0 flex-1 cursor-pointer truncate rounded-small text-left font-mono text-[13px] font-semibold text-ink-strong after:absolute after:inset-0" title={entry.name}>
+          {entry.name}
+        </button>
+        {!entry.commit ? (
+          <span className="flex-none text-[12px] text-muted-foreground" title="The marketplace pins new entries within a day">
+            Not pinned yet
+          </span>
+        ) : state.state === 'installed' ? (
+          <span className="inline-flex flex-none items-center gap-1.5 text-[12px] text-ink-2">
+            <Lamp state="green" decorative />
+            Installed
+          </span>
+        ) : (
+          <Button size="sm" variant={state.state === 'outdated' ? 'default' : 'outline'} onClick={onOpen} aria-label={`${state.state === 'outdated' ? 'Update' : 'Install'} ${entry.name}`} className="relative z-10 flex-none">
+            {state.state === 'outdated' ? 'Update' : 'Install'}
+          </Button>
+        )}
+      </span>
+      {entry.description && <p className="m-0 line-clamp-3 text-body text-pretty text-ink-2">{entry.description}</p>}
+      <span className="mt-auto truncate mono-meta text-muted-foreground" title={what}>
+        {what}
+      </span>
     </li>
   )
 }

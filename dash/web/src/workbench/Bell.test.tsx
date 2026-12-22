@@ -132,7 +132,7 @@ describe('the bell', () => {
     fireEvent.click(within(pop).getByRole('button', { name: /Open a pull request.*Review the command/ }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Open a pull request?')
-    expect(dialog).toHaveTextContent('GitHub offers to run this after run.ended #12 in its project')
+    expect(dialog).toHaveTextContent('GitHub offers to run this after a run ended in its project')
     await waitFor(() =>
       expect(posted(h, '/app/commands')).toEqual([
         { kind: 'extension.act', extension: 'built-in:github', project: '/home/me/shop', action: 'pr-create', fields: { branch: 'fix/login' }, trigger: 'run.ended #12' },
