@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { useWorkbench } from './context'
+import { InItsWindow } from './InItsWindow'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
 import { TileKeys, TileLamp, TileMenuItem, TilesEmpty } from './tile-chrome'
@@ -55,7 +56,11 @@ function useRerender(subscribe: ((listener: () => void) => { dispose(): void })[
 export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeaderActionsProps) {
   useRerender([containerApi.onDidMaximizedGroupChange, api.onDidLocationChange, api.onDidActivePanelChange, containerApi.onDidAddPanel, containerApi.onDidRemovePanel])
   if (!activePanel) return null
-  return <PanelActions panel={activePanel} />
+  return (
+    <InItsWindow api={activePanel.api}>
+      <PanelActions panel={activePanel} />
+    </InItsWindow>
+  )
 }
 
 // PanelActions are a panel's own keys: close (for those that close), its menu and maximise. A group's
