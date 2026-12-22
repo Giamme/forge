@@ -28,6 +28,11 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - **More tasks, from iteration 3 on.** [SusVibes](https://github.com/LeiLiLab/susvibes): a feature taken out of a
   real Python project, whose upstream version once shipped a CVE. A task counts when the project's own tests and
   the hidden security tests both pass.
+- **Large changes, from iteration 26 on.** [SWE-bench Pro](https://github.com/scaleapi/SWE-bench_Pro-os): a real commit
+  to a project in Go, Python or TypeScript, told as an issue with its requirements and interfaces, and judged by hidden
+  tests, all or nothing. The tasks are from HARD-51, the 51 that at least two of five current model families failed. Five
+  of those were in forge's older benches, where every setup solved them, and five need images too large for this machine.
+  A seeded draw split the other 41, repository by repository, into 19 to learn from and 22 that stay unseen.
 - **Two sets.** `dev` is 11 Web-Bench projects and 9 SusVibes tasks whose failures are read to find what to
   change. `hold` is 12 other projects and 10 other tasks whose failures were not read until its verdict on
   iteration 12 was [written down](#on-tasks-nobody-had-looked-at), so a gain that comes from tuning to `dev` shows
@@ -217,8 +222,28 @@ finished reviews, 9 on SusVibes and 11 on Web-Bench, were run again with other i
   review. opus at low effort took 59 s and $0.32, for half a finding more. haiku at high effort took 175 s and $0.03;
   it missed the script link, and it sent two of the twenty changes back to their implementer.
 
-Since the reviewer repairs what it confirms, a second round is rare: 2 of 179 runs from iteration 3 on were sent back.
-One of the two was forge's own mistake. A finding marked `[P2][FIXED]` said that keyboard users "can still open" a
+**A reviewer told to be quick.** With the longer rules of iterations 15 to 24 a run took 1.2× to 1.6× plain's time on the
+security tasks. Much of that is the review, and nearly all of a review is one thought of 25 to 55 seconds before its first
+test. So the 20 recorded reviews of iterations 23 and 24 were done again with a few more words at the end of the prompt:
+
+| Last words of the prompt | SusVibes (9): model time · cost · repaired | Web-Bench (11): model time · cost · repaired · hidden tests |
+|---|---|---|
+| none, as they were | 52 s · $0.17 · 16 | 49 s · $0.15 · 11 · 90.5 |
+| read the diff once, then try your strongest suspicions by running them | 42 s · $0.13 · 15 | 33 s · $0.12 · 6 · 90.9 |
+| read the diff once, then put the two or three things you trust least to the test, in one script | 39 s · $0.13 · 15 | 34 s · $0.12 · 5 · 91.4 |
+
+- Iteration 26 takes the last one. On the security tasks it finds mostly what the full review finds, such as both of the
+  holes in `superset` that let a "read-only" query change data; the second wording missed one of them. Each review also
+  has one or two holes that the other lacks, as two full reviews of one change do.
+- On the web projects it repairs half as many small things, and no hidden test notices. It is not free: the full review
+  measured the columns of `table` and found them narrower than the project asks for; neither short one did.
+- Only a reviewer at low effort is told so. A higher effort is a request for the long look.
+- Other ways to save that time failed: these models cannot be told not to think. A review that starts before the
+  implementer has finished saves ten seconds at best. Of a review split into two side by side, the half that looks for
+  hostile input takes as long as the whole.
+
+Since the reviewer repairs what it confirms, a second round is rare: 8 of 386 runs from iteration 3 on were sent back.
+One of the eight was forge's own mistake. A finding marked `[P2][FIXED]` said that keyboard users "can still open" a
 picker, the gate read "still open", and a passed change was built and reviewed a second time. Of 1,499 reviews on disk
 it was the only one to hit those words. Iteration 12 takes the reviewer's own `[FIXED]` at its word unless the text
 says "not fixed" or "partially fixed".
@@ -492,7 +517,8 @@ and left the rest to the user.
 ## On a second set of unseen tasks
 
 The last iterations were made from `dev` and from the set above, so other tasks have to judge them. This was written down
-before the first of these runs:
+before the first of these runs. It named iteration 25 at first. Then the set waited, with nothing of it run, for the
+shorter reviews of iteration 26 and for what the first SWE-bench Pro tasks teach, and a third part joined it:
 
 - **Web projects.** Every Web-Bench project that the loop has not used and whose own reference solution scores at least 90
   in this harness, without `sass` and `stylus`, which share their features with the projects that the interface rules were
@@ -500,16 +526,18 @@ before the first of these runs:
   `grid`, the shop of `expressjs`, the state of `redux`), and no rule came from those three. `vite`, `webpack` and
   `svg-solar` are new in kind.
 - **Security tasks.** SusVibes tasks in the order a seeded draw put them, one per project, each one whose tests end here
-  within 20 minutes and tell the safe version from the vulnerable one. 40 projects are drawn: 26 at first, 14 more before
-  the first run, because the answer on 16 tasks would be a rough one. Sixteen are ready. The rest of the draw is checked
-  while the first runs go on, and what turns out valid joins, whatever the results are by then.
-- **Setups.** plain, `balanced` and `lite` of iteration 25, and one session with opus at low effort that is told iteration
-  24's rules, without forge. Every task twice, all four side by side.
-- **What counts.** The difference from plain, paired by task over the mean of its two runs, for each half on its own.
-  `balanced` is better where that difference is more than twice its standard error, and level where it is not. Cost and
-  wall time are the totals of all runs over plain's.
-- **The goal is met** when `balanced` is better on one half and at least level on the other, at no more than 1.1× plain's
-  cost and time.
+  within 20 minutes and tell the safe version from the vulnerable one. 40 projects are drawn: 26 at first, 14 more
+  because the answer on 16 tasks would be a rough one. 31 of them turned out valid.
+- **Large changes.** The [22 unseen tasks](#how-it-is-measured) of SWE-bench Pro's hard list, each one whose hidden tests
+  end here within 20 minutes and tell the reference solution from no change.
+- **Setups.** plain, `balanced` and `lite` of the last iteration before the first of these runs, and one session with opus
+  at low effort that is told that iteration's rules, without forge. Every task twice, all four side by side.
+- **What counts.** The difference from plain, paired by task over the mean of its two runs, for each of the three parts on
+  its own. `balanced` is better where that difference is more than twice its standard error, and level where it is not.
+  Cost and wall time are the totals of all runs over plain's.
+- **The goal is met** when `balanced` is better on one part and at least level on the other two, at no more than 1.1×
+  plain's cost and time: over the web projects and security tasks together, as first written, and over the large changes
+  by themselves.
 
 ## Iterations
 
@@ -552,9 +580,10 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | 22 | [a problem that a required test asks for is the user's to decide](#what-those-failures-taught) | 2fef8f2 | – | – | replayed: a passed change in place of FAIL | yes |
 | 23 | the limit of a run is three minutes, unless the session saw it take longer | 57415bc | `balanced` | old held-out set: −0.4 ± 1.0 · 0.72× · 0.94× (12) | +33.3 ± 16.7 · 0.96× · 1.64× (9) | yes |
 | | | | `lite` | old held-out set: −5.0 ± 4.1 · 0.33× · 0.64× (12) | +33.3 ± 16.7 · 0.50× · 1.38× (9) | |
-| 24 | [a stated name, place, size or count is never moved](#what-those-failures-taught), not even to make another part fit | 89dcaf1 | `balanced` | +5.0 ± 2.3 · 0.85× · 1.10× (11) | running<!--S24B--> | yes |
-| | | | `lite` | +5.0 ± 2.6 · 0.35× · 0.64× (11) | running<!--S24L--> | |
+| 24 | [a stated name, place, size or count is never moved](#what-those-failures-taught), not even to make another part fit | 89dcaf1 | `balanced` | +5.0 ± 2.3 · 0.85× · 1.10× (11) | old held-out set: +30.0 ± 21.3 · 0.83× · 1.22× (10) | yes |
+| | | | `lite` | +5.0 ± 2.6 · 0.35× · 0.64× (11) | old held-out set: +20.0 ± 24.9 · 0.47× · 1.05× (10) | |
 | 25 | [a command that reads its input gets an end, not a wait](#what-those-failures-taught) | 02ab094 | – | – | played through the CLI: 0.4 s in place of the time limit | yes |
+| 26 | [a reviewer at low effort is told to be quick](#what-the-review-earns) | 3514596 | – | replayed: 49 s → 34 s a review | replayed: 52 s → 39 s a review | yes |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
