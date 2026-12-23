@@ -354,7 +354,10 @@ export class WorkbenchStore {
         this.activeChanged()
         changed()
       }),
-      api.onDidActiveGroupChange(changed),
+      api.onDidActiveGroupChange((group) => {
+        this.noteUse(group as DockviewGroupPanel | undefined)
+        changed()
+      }),
       api.onDidMaximizedGroupChange(() => {
         this.quiet = true
         queueMicrotask(() => (this.quiet = false))
@@ -989,12 +992,35 @@ export class WorkbenchStore {
 
   // The drawer is opened to type in its terminal: it takes the keys as it opens, an empty one on its key that makes a
   // terminal. As a dock closes that has them, they go back to what had them last outside it: what is typed must never go
-  // to a terminal that is out of sight.
+  // to a terminal that is out of sight. A command of the palette closes one while the palette has them: they are due
+  // once it has gone (giveKeys).
   private readonly keysWere = new Map<DockSide, HTMLElement>()
+  private keysDue: DockSide | null = null
 
   private noteKeys(at: EventTarget | null) {
     if (!(at instanceof HTMLElement) || at === document.body || at.closest('[data-base-ui-portal]')) return
+    this.keysDue = null
     for (const side of ['left', 'right', 'bottom'] as const) if (!this.dockGroup(side)?.element.contains(at)) this.keysWere.set(side, at)
+  }
+
+  // The same for the panel in use, which a key moves, floats or closes: as a dock closes that holds it, it is the one
+  // that was in use last outside it, never one out of sight.
+  private readonly usedWere = new Map<DockSide, string>()
+
+  private noteUse(group: DockviewGroupPanel | undefined) {
+    const at = group?.api.location
+    if (!group || !at) return
+    for (const side of ['left', 'right', 'bottom'] as const) if (at.type !== 'edge' || at.position !== side) this.usedWere.set(side, group.id)
+  }
+
+  private leaveHidden() {
+    const api = this.api
+    const at = api?.activeGroup?.api.location
+    if (!api || at?.type !== 'edge' || this.dockVisible(at.position as DockSide)) return
+    const was = api.getGroup(this.usedWere.get(at.position as DockSide) ?? '')
+    const shows = was && (was.api.location.type !== 'edge' || this.dockVisible(was.api.location.position as DockSide))
+    const group = shows ? was : (this.tabsGroup && api.getGroup(this.tabsGroup)) || (this.gridGroups().length ? this.centreGroup() : undefined)
+    group?.activePanel?.api.setActive()
   }
 
   private dockGroup(side: DockSide): DockviewGroupPanel | undefined {
@@ -1017,7 +1043,9 @@ export class WorkbenchStore {
 
   private closeDock(api: DockviewApi, side: DockSide) {
     const held = this.holdsKeys(side)
+    if (!held && api.activeGroup === this.dockGroup(side)) this.keysDue = side
     api.setEdgeGroupVisible(side, false)
+    this.leaveHidden()
     if (held) this.giveKeysBack(side)
   }
 
@@ -1118,7 +1146,9 @@ export class WorkbenchStore {
       this.loading = false
     }
     this.key = key
+    this.usedWere.clear() // the page before had groups of its own by the same names
     this.hideEmptyDocks()
+    this.leaveHidden()
     this.fitPane()
     this.applyLock()
     this.applyTabsHeader()
@@ -2927,6 +2957,7 @@ export class WorkbenchStore {
         api.setEdgeGroupVisible(location.position, false)
       }
     }
+    this.leaveHidden()
   }
 
   private gridGroups(): DockviewGroupPanel[] {
@@ -3139,11 +3170,12 @@ export class WorkbenchStore {
     return `${this.key} ${this.frontPanel()?.id ?? ''}`
   }
 
-  // giveKeys gives the keys to the panel in front (lib/keys-home.ts). A dock that a command of the palette closed is
-  // out of sight: from there they go back to where they were.
+  // giveKeys gives the keys to the panel in front (lib/keys-home.ts), or, once a command of the palette closed the dock
+  // that had them, back to where they were before that.
   giveKeys() {
-    const at = this.api?.activeGroup?.api.location
-    if (at?.type === 'edge' && !this.dockVisible(at.position as DockSide)) this.giveKeysBack(at.position as DockSide)
+    const from = this.keysDue
+    this.keysDue = null
+    if (from && !this.dockVisible(from)) this.giveKeysBack(from)
     else this.focusActiveTab()
   }
 
