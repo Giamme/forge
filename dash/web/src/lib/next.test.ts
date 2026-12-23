@@ -1,6 +1,6 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
-import { finding, runDetail, task } from '@/test/runs'
+import { execution, finding, runDetail, task } from '@/test/runs'
 import type { Chain, Link } from './chain'
 import type { PlanGroup, RunDetail, RunLanding, Task } from './forge'
 import { driverOf, heldBy, nextOf } from './next'
@@ -211,6 +211,19 @@ describe('what comes next on a run', () => {
     const launch = { command: 'resume', at: NOW - 60, ended: null, exit: null, said: null }
     expect(nextOf(run(tasks, { launch, at_work: { command: 'run', at: NOW - 2 } }), NOW)).toBeNull()
     expect(nextOf(run(tasks, { launch }), NOW)).toMatchObject({ text: 'The run stopped with 1 of 2 tasks to go.', why: expect.stringContaining('Its process is gone') })
+  })
+
+  it('says that a run gets ready where that takes longer than a moment, and stops it there', () => {
+    const before = [merged('models'), task({ id: 'cart', status: 'PENDING', merged_at: null, executions: [] })]
+    const ready = (seconds: number, tasks = before, scheduler = { ...LIVE, live: false }) => nextOf(run(tasks, { at_work: { command: 'run', at: NOW - seconds }, scheduler }), NOW)
+    expect(ready(2)).toBeNull()
+    expect(ready(40)).toEqual({ lamp: 'amber', text: 'The run is getting ready.', why: 'forge makes its copy of the repository and sets it up. The tasks start after that.', since: NOW - 40, also: [{ do: 'stop-work' }] })
+    expect(ready(40, before, LIVE)).toBeNull()
+    // One that ends had a task at work since it was started.
+    expect(ready(40, [merged('models'), task({ id: 'cart', status: 'INTERRUPTED', merged_at: null, executions: [execution({ started: NOW - 30 })] })])).toBeNull()
+    // Told to stop there: that is no failure of the run.
+    const launch = { command: 'run', at: NOW - 60, ended: NOW - 20, exit: 130, said: 'Terminated' }
+    expect(nextOf(run([task({ id: 'cart', status: 'PENDING', merged_at: null })], { launch }), NOW)).toMatchObject({ lamp: 'hollow-amber', text: 'The run stopped with 1 of 1 task to go.', act: { do: 'go-on', retry: [] } })
   })
 
   it('names the command that works on the whole run, and stops one that takes long', () => {

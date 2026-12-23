@@ -161,6 +161,7 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
 // What forge does on a run while none of its tasks is at work, and how one stops it.
 const workOf = (run: RunDetail) => (atChecks(run) ? 'verify' : (run.at_work?.command ?? ''))
 const STOPS: Record<string, { label: string; title: string; text: string }> = {
+  run: { label: 'Stop it', title: 'Stop this run?', text: 'It is cut off before its tasks start. You can let it go on at any time.' },
   verify: { label: 'Stop the checks', title: 'Stop the checks?', text: 'They are cut off. You can run them again at any time.' },
   review: { label: 'Stop the review', title: 'Stop the final review?', text: 'Its reviewer is cut off. You can have the run reviewed again at any time.' },
   integrate: { label: 'Stop it', title: 'Stop taking this run in?', text: 'Your branch stays as it is. You can take the run in again at any time.' },

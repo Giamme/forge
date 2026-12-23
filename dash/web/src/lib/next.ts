@@ -132,6 +132,12 @@ export function driverOf(run: Pick<RunDetail, 'handoff'>): { harness: string; la
 export const atChecks = (run: Pick<RunDetail, 'at_work' | 'scheduler' | 'verification'>) =>
   run.at_work?.command === 'run' && !run.scheduler?.live && run.verification?.state === 'running'
 
+// getsReady: forge makes the run's own copy of the repository and sets it up, as .forge/setup says: npm ci, say. No task
+// began since the run was started.
+const getsReady = (run: RunDetail) =>
+  run.at_work?.command === 'run' && !run.scheduler?.live && !atChecks(run) && !run.tasks.some((task) => task.executions.some((step) => (step.started ?? 0) >= (run.at_work?.at ?? 0)))
+const MOMENT = 4 // seconds that takes for most, so that nothing need be said of it
+
 // What a command of forge's own does to the whole run, in progress.
 const DOING: Record<string, { text: string; why?: string }> = {
   review: { text: 'The final review reads the whole run.' },
@@ -231,6 +237,9 @@ function atWork(run: RunDetail, now: number): Next | null {
     const text = allDone(run) ? 'Every task is in. The checks run on all of it.' : 'The checks run on what is in.'
     return { lamp: 'amber', text, since: run.verification?.live?.started, also: checks ? [{ do: 'stop-work' }] : [] }
   }
+  if (getsReady(run) && now - (run.at_work?.at ?? now) > MOMENT) {
+    return { lamp: 'amber', text: 'The run is getting ready.', why: 'forge makes its copy of the repository and sets it up. The tasks start after that.', since: run.at_work?.at, also: [{ do: 'stop-work' }] }
+  }
   const scheduler = run.scheduler
   if (scheduler?.stopping) return { lamp: 'hollow-amber', text: scheduler.stopping === 'now' ? 'The run is stopping.' : 'The run stops once its running tasks end.', also: [] }
   if (scheduler?.drained) return { lamp: 'hollow-amber', text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' }, also: [] }
@@ -242,6 +251,8 @@ function atWork(run: RunDetail, now: number): Next | null {
   const until = pause.reset_at ?? pause.until
   return { lamp: 'hollow-amber', text, why: until && until > now ? `${liftsAt(until, now)} The run goes on by itself then.` : 'The run tries again by itself.', also: [] }
 }
+
+const SIGNALS = [130, 137, 143] // exit codes of one that was told to end: forge control stop --now, Ctrl C
 
 function stopped(run: RunDetail, now: number): Next {
   const { total, done, pending } = countTasks(run)
@@ -258,7 +269,8 @@ function stopped(run: RunDetail, now: number): Next {
   const launch = run.launch
   // forge refused to run it (exit 2 or 3), before or after some of its tasks: its repository was moved, say.
   const refused = !!launch && /^(run|resume)$/.test(launch.command) && (launch.exit === 2 || launch.exit === 3)
-  if (launch && (refused || (pending === total && launch.exit !== 0))) {
+  const told = !!launch && launch.exit !== null && SIGNALS.includes(launch.exit)
+  if (launch && !told && (refused || (pending === total && launch.exit !== 0))) {
     return { ...next, lamp: 'red', text: pending === total ? 'The run ended before its first task.' : 'The run could not go on.', words: lastWord(launch.said) ?? undefined }
   }
   const gone = launch && launch.ended === null && 'Its process is gone: the computer went to sleep or restarted, or something ended it.'
@@ -271,7 +283,6 @@ const CUT_OFF: Record<string, { text: string; act: Act }> = {
   verify: { text: 'The checks were stopped before they were done.', act: { do: 'checks' } },
   integrate: { text: 'Taking the run in was stopped, and your branch is as it was.', act: { do: 'take-in' } },
 }
-const SIGNALS = [130, 137, 143] // exit codes of one that was told to end: forge control stop --now, Ctrl C
 
 function cutOff(run: RunDetail): Next | null {
   const { launch } = run
