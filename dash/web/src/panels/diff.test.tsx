@@ -1,7 +1,7 @@
 // The diff (E8): each finding under the line it names, the keys that move between files and findings,
 // the sources, a long diff drawn only where it shows, and a finding in the inspector opening the diff
 // at its line.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { syncPanels, type Extension } from '@/lib/extensions'
@@ -9,7 +9,7 @@ import type { FinalReviewSummary, RunDetail } from '@/lib/forge'
 import { diffDetail, diffFile, diffFinding } from '@/test/diffs'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { execution, finding, runDetail, taskChecks, taskDetail } from '@/test/runs'
+import { execution, finding, runDetail, task, taskChecks, taskDetail } from '@/test/runs'
 import { contextOf } from '@/workbench/extension-frames'
 import DiffPanel from './diff'
 import InspectorPanel from './inspector'
@@ -42,8 +42,8 @@ function review(over: Partial<FinalReviewSummary>): FinalReviewSummary {
   }
 }
 
-async function open(routes: Record<string, unknown>, { run = runDetail(), url = TASK_DIFF as string | null } = {}) {
-  const values: Record<string, unknown> = { selection: { run: 'k1', task: null } }
+async function open(routes: Record<string, unknown>, { run = runDetail(), url = TASK_DIFF as string | null, task = null as string | null } = {}) {
+  const values: Record<string, unknown> = { selection: { run: 'k1', task } }
   if (url) values.diff = { run: 'k1', url }
   const h = await renderPanel(<DiffPanel />, { values, routes })
   h.send('run:k1', run)
@@ -213,6 +213,24 @@ describe('Diff', () => {
     expect(await screen.findByRole('region', { name: 'Diff of 1 file' })).toBeInTheDocument()
     expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/executions/qa-1/diff' })
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('token-model') // the review's task
+  })
+
+  it('opens at the picked task’s changes where the repository has moved, or at those that merged last, and says why there is no whole once asked', async () => {
+    const whole = { kind: 'run', id: 'k1', which: null, execution: null, attempt: null, file: null }
+    const routes = {
+      '/api/runs/k1/diff': diffDetail({ available: false, reason: 'the repository is not there', source: whole, sources: [], files: [], findings: [] }),
+      [TASK_DIFF]: diffDetail(),
+      '/api/runs/k1/tasks/docs/diff': diffDetail(),
+    }
+    const run = runDetail({ tasks: [task({ merged_at: 100 }), task({ id: 'docs', merged_at: 200 }), task({ id: 'tests', status: 'RUNNING', merged_at: null })] })
+    for (const [picked, shown] of [['token-model', 'token-model'], ['tests', 'docs'], [null, 'docs']]) {
+      await open(routes, { run, url: null, task: picked })
+      expect(await screen.findByRole('region', { name: 'Diff of 2 files, 4 findings' })).toBeInTheDocument()
+      expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue(shown)
+      if (picked) cleanup()
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Whole run' }))
+    expect(await screen.findByText('Its work is not in the repository any more')).toBeInTheDocument()
   })
 
   it('offers the extension that is for the kind of its file', async () => {

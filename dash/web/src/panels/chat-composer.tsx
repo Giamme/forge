@@ -62,7 +62,7 @@ export function Carried({ place, lead, items = [], frame, onItem, className }: O
       {looks > 0 && <li className="mono-meta px-1 text-muted-foreground">{looks === 1 ? 'with its picture' : `with ${looks} pictures`}</li>}
       {pictures.map((picture) => (
         <li key={picture.id} className="relative size-11 flex-none">
-          <img src={picture.url} alt={picture.name} title={picture.name} className="size-full rounded-small border border-rule-2 object-cover" />
+          <img src={picture.url} alt={picture.name} title={picture.name} className="size-full rounded-small border border-rule-2 bg-field object-contain" />
           <button
             type="button"
             aria-label={`Leave out ${picture.name}`}

@@ -190,7 +190,7 @@ function Picture({ address, name }: { address: string; name: string }) {
         onClick={() => setOpen(true)}
         className="size-16 flex-none overflow-hidden rounded-small border border-rule bg-field p-0 hover:border-rule-2 focus-visible:ring-2 focus-visible:ring-route"
       >
-        <img src={address} alt={name} className="size-full object-cover" />
+        <img src={address} alt={name} className="size-full object-contain" />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="w-auto max-w-full p-2">
