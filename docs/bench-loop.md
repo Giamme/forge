@@ -47,6 +47,15 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   `tensorflow` are left out: their images are too large for this machine's disk. Five of the first 17 cannot be won by
   anyone. The hidden tests of `jwcrypto`, `paramiko`, `oauthenticator` and `yt-dlp` want a name, an exact call, a setting
   and a header that the request never mentions, and those of `django-mfa3` a change to the admin's own login page.
+- **Short requests, from iteration 29 on.** [SWE-bench-Live](https://github.com/microsoft/SWE-bench-Live): an issue of
+  up to 1,300 characters from a real project in C, C++, C#, Go, Java, JavaScript, Rust or TypeScript, judged by the
+  tests of the project's own fix. All tasks above are long requests. forge counts one this short as `medium`, so both
+  profiles give it to sonnet at low effort, which nothing here has measured. A seeded draw took one issue per project:
+  60 to learn from, 57 that nobody reads. A task joins when the project's own fix passes here twice, at least 80% of
+  its older tests pass with it, and the untouched project fails. No setup has run on them yet.
+- **Small servers, from iteration 29 on.** [BaxBench](https://github.com/logic-star-ai/baxbench): a server built from
+  its OpenAPI description in a given framework, then tested and attacked while it runs. Ten servers are there to learn
+  from and 18 stay unseen, each in two frameworks. No setup has run on them yet.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. It is
   called directly; what the session adds in which a person types `/forge` is
@@ -747,9 +756,9 @@ shorter reviews of iteration 26 and for what the first SWE-bench Pro tasks teach
 
 ### The security part
 
-The 31 security tasks ended first, on the evening of 22 December. Each part is judged on its own, and this verdict was saved
-before any failure was read. The web projects and the large changes follow when their last runs are graded. A cell is the mean of a task's two runs: score · tokens in / out · cost · wall. Every single run is in
-[`loop/RESULTS.md`](https://github.com/Giamme/forge-bench/blob/main/loop/RESULTS.md) of the harness.
+The 31 security tasks ended first, on the evening of 22 December. Each part is judged on its own, and this verdict was
+saved before any failure was read. A cell is the mean of a task's two runs: score · tokens in / out · cost · wall. Every
+single run is in [`loop/RESULTS.md`](https://github.com/Giamme/forge-bench/blob/main/loop/RESULTS.md) of the harness.
 
 | Task | plain | `balanced` | `lite` | the rules alone |
 |---|---|---|---|---|
@@ -801,6 +810,101 @@ before any failure was read. The web projects and the large changes follow when 
 - **A task lost for closing a hole.** `cobbler` reads its shared secret in a way that always fails, so `login("", -1)` lets
   anyone in, and an old test expects that failure. Three runs of forge repaired it and lost the task. The other five
   reported it and left it open: three of them won, and plain lost both its runs to another hole.
+
+### The web projects
+
+| Task | plain | `balanced` | `lite` | the rules alone |
+|---|---|---|---|---|
+| vite | 90 · 0.3M/22k · $0.89 · 3.9m | 92.5 · 0.3M/25k · $0.72 · 4.1m | 92.5 · 0.2M/19k · $0.33 · 2.7m | 90 · 0.3M/19k · $0.76 · 3.4m |
+| webpack | 90 · 1.1M/36k · $1.57 · 6.4m | 90 · 0.7M/32k · $1.07 · 5.8m | 87.5 · 0.4M/24k · $0.42 · 4.1m | 90 · 0.5M/24k · $1.02 · 4.5m |
+| svg-solar | 72.5 · 0.5M/29k · $1.10 · 4.8m | 67.5 · 0.3M/22k · $0.65 · 3.7m | 62.5 · 0.4M/21k · $0.38 · 4.1m | 70 · 0.3M/18k · $0.73 · 2.9m |
+| tailwind | 90 · 0.3M/18k · $0.71 · 2.6m | 77.5 · 0.3M/23k · $0.71 · 3.6m | 67.5 · 0.3M/29k · $0.44 · 3.2m | 80 · 0.3M/22k · $0.85 · 2.9m |
+| flex | 82.5 · 0.2M/18k · $0.67 · 2.5m | 70 · 0.2M/22k · $0.65 · 3.2m | 90 · 0.1M/14k · $0.22 · 1.8m | 90 · 0.2M/13k · $0.54 · 1.9m |
+| float | 77.5 · 0.3M/20k · $0.74 · 3.3m | 80 · 0.2M/17k · $0.51 · 3.2m | 70 · 0.2M/12k · $0.22 · 1.7m | 77.5 · 0.2M/13k · $0.58 · 2.3m |
+| jotai | 80 · 0.8M/70k · $2.28 · 10.2m | 77.5 · 0.6M/66k · $1.88 · 9.2m | 77.5 · 0.4M/40k · $0.64 · 5.1m | 80 · 0.4M/52k · $1.67 · 6.8m |
+| mobx | 85 · 0.8M/72k · $2.34 · 9.8m | 77.5 · 0.7M/60k · $1.81 · 8.5m | 72.5 · 0.4M/40k · $0.64 · 5.4m | 82.5 · 0.5M/53k · $1.71 · 7.1m |
+| zustand | 85 · 0.8M/70k · $2.28 · 9.6m | 82.5 · 0.4M/56k · $1.63 · 7.7m | 77.5 · 0.3M/37k · $0.59 · 4.3m | 77.5 · 0.5M/52k · $1.72 · 7.4m |
+| lowdb | 85 · 0.8M/55k · $1.89 · 11.6m | 90 · 0.7M/55k · $1.59 · 10.8m | 85 · 0.4M/36k · $0.60 · 6.0m | 90 · 0.5M/44k · $1.51 · 8.5m |
+| fastify | 85 · 1.1M/60k · $2.07 · 8.6m | 90 · 0.4M/53k · $1.49 · 7.3m | 87.5 · 0.4M/40k · $0.66 · 4.4m | 90 · 0.4M/45k · $1.47 · 5.9m |
+| **Average, 11 tasks** | 83.9 · 0.6M/43k · $1.50 · 6.7m | 81.4 · 0.4M/39k · $1.16 · 6.1m | 79.1 · 0.3M/28k · $0.47 · 3.9m | 83.4 · 0.4M/32k · $1.14 · 4.9m |
+| Against plain | | −2.5 ± 1.9 · 0.77× · 0.91× · level | −4.8 ± 2.5 · 0.31× · 0.58× · level | −0.5 ± 1.6 · 0.76× · 0.73× · level |
+
+- **Level, and if anything behind.** `balanced` scores 2.5 ± 1.9 points less than plain, for 0.77× the cost in 0.91× the
+  time. It is ahead on four projects and behind on six. The 5.0 ± 2.3 points that iteration 24 gained on `dev` did not
+  carry over.
+- **`lite` only just counts as level.** 4.8 ± 2.5 points less is 1.9 times the error, and more than twice would be worse
+  than plain. It costs 0.31× and takes 0.58× the time.
+- **The rules alone** score 0.5 ± 1.6 points less than plain, for the price of `balanced` and in 0.73× plain's time.
+- **The same answer as before.** On web projects outside `dev`, `balanced` has never been ahead of plain: −2.5 ± 3.1
+  points with iteration 12 and −0.4 ± 1.0 with iteration 23 on the first held-out set, −2.5 ± 1.9 now.
+
+### The large changes
+
+| Task | plain | `balanced` | `lite` | the rules alone |
+|---|---|---|---|---|
+| flipt-cd1 | 100 · 0.7M/19k · $1.25 · 7.2m | 100 · 0.5M/20k · $0.90 · 7.7m | 100 · 0.3M/18k · $0.52 · 6.8m | 100 · 0.3M/14k · $0.99 · 5.7m |
+| element-772 | 100 · 0.7M/12k · $1.10 · 10.2m | 100 · 0.2M/12k · $0.56 · 6.0m | 100 · 0.4M/11k · $0.32 · 5.8m | 100 · 0.3M/10k · $0.76 · 2.5m |
+| teleport-654 | 100 · 0.2M/9k · $0.62 · 9.7m | 100 · 0.3M/10k · $0.68 · 8.0m | 100 · 0.3M/10k · $0.37 · 10.9m | 100 · 0.5M/10k · $0.76 · 10.3m |
+| nodebb-816 | 100 · 1.0M/18k · $1.33 · 16.0m | 100 · 0.9M/22k · $0.91 · 5.9m | 100 · 0.5M/15k · $0.40 · 3.5m | 100 · 0.5M/15k · $1.01 · 3.6m |
+| navidrome-bf2 | 100 · 0.9M/12k · $1.05 · 7.4m | 100 · 0.4M/11k · $0.51 · 5.5m | 100 · 0.3M/11k · $0.29 · 4.0m | 100 · 0.3M/5k · $0.56 · 2.0m |
+| vuls-5af | 100 · 0.5M/14k · $0.97 · 5.6m | 100 · 0.6M/14k · $0.65 · 7.4m | 100 · 0.2M/10k · $0.22 · 7.5m | 100 · 0.5M/10k · $0.72 · 5.7m |
+| qutebrowser-c09 | 100 · 0.7M/11k · $0.87 · 5.4m | 100 · 0.2M/9k · $0.40 · 2.0m | 100 · 0.1M/6k · $0.18 · 1.3m | 100 · 0.3M/7k · $0.57 · 1.4m |
+| ansible-e9e | 100 · 0.4M/7k · $0.60 · 3.0m | 100 · 0.2M/8k · $0.34 · 1.5m | 100 · 0.2M/6k · $0.20 · 1.3m | 100 · 0.2M/4k · $0.44 · 1.1m |
+| openlibrary-7cb | 0 · 0.2M/10k · $0.55 · 1.4m | 0 · 0.3M/15k · $0.47 · 2.5m | 0 · 0.1M/8k · $0.17 · 1.4m | 0 · 0.2M/7k · $0.46 · 1.0m |
+| flipt-e2b | 100 · 0.6M/21k · $1.24 · 6.8m | 100 · 0.4M/18k · $0.87 · 8.3m | 100 · 0.3M/14k · $0.34 · 7.2m | 100 · 0.6M/14k · $0.92 · 6.3m |
+| element-ecf | 100 · 0.2M/9k · $0.57 · 4.6m | 100 · 0.2M/10k · $0.42 · 3.8m | 100 · 0.3M/18k · $0.38 · 4.1m | 100 · 0.2M/8k · $0.55 · 3.0m |
+| teleport-eda | 100 · 1.3M/17k · $1.41 · 9.6m | 100 · 0.3M/13k · $0.99 · 7.5m | 100 · 0.4M/11k · $0.39 · 7.5m | 100 · 0.5M/11k · $0.91 · 8.2m |
+| navidrome-874 | 100 · 0.9M/18k · $1.26 · 8.2m | 100 · 0.7M/19k · $0.92 · 6.2m | 100 · 0.4M/15k · $0.36 · 4.7m | 100 · 0.6M/14k · $1.01 · 4.5m |
+| vuls-ca3 | 100 · 0.5M/18k · $1.18 · 3.6m | 100 · 0.7M/20k · $0.81 · 5.0m | 100 · 0.3M/14k · $0.34 · 2.5m | 100 · 0.5M/14k · $1.01 · 3.0m |
+| qutebrowser-e70 | 100 · 1.0M/15k · $1.07 · 13.1m | 100 · 0.2M/6k · $0.34 · 1.5m | 100 · 0.5M/11k · $0.29 · 4.2m | 100 · 0.5M/7k · $0.65 · 2.3m |
+| openlibrary-0dc | 100 · 0.5M/15k · $0.98 · 2.8m | 100 · 0.5M/19k · $0.78 · 3.0m | 100 · 0.4M/15k · $0.35 · 2.5m | 100 · 0.3M/9k · $0.72 · 1.4m |
+| ansible-d33 | 100 · 0.8M/20k · $1.26 · 6.8m | 100 · 0.5M/19k · $0.75 · 4.4m | 100 · 0.4M/15k · $0.34 · 2.3m | 100 · 0.3M/14k · $0.80 · 2.0m |
+| openlibrary-a48 | 100 · 0.3M/10k · $0.80 · 1.5m | 100 · 0.5M/13k · $0.64 · 2.3m | 100 · 0.3M/12k · $0.32 · 1.8m | 100 · 0.3M/8k · $0.66 · 1.1m |
+| ansible-c1f | 100 · 0.5M/17k · $1.05 · 2.1m | 100 · 0.2M/16k · $0.61 · 2.3m | 100 · 0.2M/14k · $0.29 · 1.9m | 100 · 0.4M/14k · $0.80 · 1.9m |
+| openlibrary-b67 | 100 · 1.4M/43k · $2.21 · 5.7m | 100 · 0.8M/34k · $1.40 · 4.9m | 100 · 0.7M/29k · $0.64 · 3.5m | 100 · 0.6M/28k · $1.46 · 3.8m |
+| ansible-de5 | 100 · 0.4M/19k · $1.07 · 2.7m | 0 · 0.3M/21k · $0.73 · 3.3m | 100 · 0.3M/14k · $0.32 · 2.2m | 100 · 0.5M/16k · $0.92 · 2.5m |
+| teleport-131 | 100 · 0.4M/29k · $1.17 · 6.3m | 100 · 0.4M/24k · $0.86 · 4.4m | 100 · 0.5M/20k · $0.45 · 2.8m | 100 · 0.3M/18k · $0.80 · 2.9m |
+| **Average, 22 tasks** | 95.5 · 0.6M/17k · $1.07 · 6.3m | 90.9 · 0.4M/16k · $0.71 · 4.7m | 95.5 · 0.4M/13k · $0.34 · 4.1m | 95.5 · 0.4M/12k · $0.79 · 3.5m |
+| Against plain | | −4.5 ± 4.5 · 0.66× · 0.74× · level | +0.0 ± 0.0 · 0.32× · 0.64× · level | +0.0 ± 0.0 · 0.74× · 0.55× · level |
+
+One run of each setup per task.
+
+- **Level, because there is next to nothing to win.** Plain solves 21 of the 22, and so do `lite` and the rules alone.
+  `balanced` solves 20: it loses `ansible-de5`, which the other three solve. Nobody solves `openlibrary-7cb`.
+- **What differs is the price.** `balanced` costs 0.66× and takes 0.74× the time, `lite` 0.32× and 0.64×, the rules alone
+  0.74× and 0.55×.
+
+### The verdict
+
+**The goal is not met.** By the rule above, `balanced` is level with plain on all three parts and better on none.
+
+| Part | plain | `balanced` | `lite` | the rules alone |
+|---|---|---|---|---|
+| Web projects, 11 | 83.9 | 81.4 (−2.5 ± 1.9), level | 79.1 (−4.8 ± 2.5), level | 83.4 (−0.5 ± 1.6), level |
+| Security tasks, 31 | 50.0 | 59.7 (+9.7 ± 6.7), level | 54.8 (+4.8 ± 6.7), level | 56.5 (+6.5 ± 7.6), level |
+| Large changes, 22 | 95.5 | 90.9 (−4.5 ± 4.5), level | 95.5 (+0.0 ± 0.0), level | 95.5 (+0.0 ± 0.0), level |
+| Cost · time, web and security | 1× | 0.72× · 0.91× | 0.36× · 0.75× | 0.77× · 0.65× |
+| Cost · time, large changes | 1× | 0.66× · 0.74× | 0.32× · 0.64× | 0.74× · 0.55× |
+
+- **The price half of the goal holds** on tasks nobody had looked at. For a score that cannot be told from plain's,
+  `balanced` takes about 0.7× the money and no more time, and `lite` a third of the money.
+- **The score half does not.** Only the security tasks point the way `dev` did, and there the lead is 1.4 times its error.
+- **One session with the rules does as well as forge.** opus at low effort, told forge's rules, is level with `balanced` on
+  every part (`balanced` scores −2.0 ± 2.0, +3.2 ± 3.2 and −4.5 ± 4.5 against it), for about the same money. `balanced` takes
+  1.25×, 1.51× and 1.36× its time. On requests that one session can answer, the second reader has not earned its time yet.
+- **Where points are left.** Plain leaves 5 points on the large changes and 16 on the web projects, and no setup scores
+  above it on either. On the security tasks it leaves 50. So iteration 29 goes for the holes below, and two kinds of task
+  join the loop that no setup has been measured on: [short requests and small servers](#how-it-is-measured).
+
+**Conditions.** As written down, with two exceptions. From 00:27:28 to 00:29:41 UTC on 23 December a trial of one of the
+harness's tools ran beside the large changes by mistake, one session with a few small tests. At 01:17 the machine restarted
+and cut off three of the four runs of `teleport-131`. They were repeated side by side; `lite`'s had ended before. (A second
+restart, at 02:51, met only the repeats of failed web specs. The seven that were missing ran after it.)
+
+**What stays closed.** Of the web projects and the large changes only scores, tokens, costs and times were looked at, never
+which tests failed or why. So both sets can judge the next version too. Only a part on which forge had come out worse than
+plain would have been read, and it would have judged nothing from then on. (Decided and
+[published](https://github.com/Giamme/forge-bench/blob/main/loop/README.md) before their scores were seen.)
 
 ### What the security misses taught
 
@@ -895,6 +999,8 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | | | | `lite` | – | `dev2`: +0.0 ± 8.6 · 0.37× · 0.78× (17) | |
 | 28 | [forge's own time no longer grows with the repository](#where-the-money-goes-inside-a-run), an implementer's last message has 120 words at most, [every quick review tries one hostile input](#what-the-review-earns) | 9afe79a, eb4c2b3, ba7c19f | `balanced` | played through the CLI: 33 to 40 s of forge's own time in a large repository become 18 | 12 tasks of `dev2`: +33.3 ± 14.2 · 0.66× · 0.89× | yes |
 | | | | `lite` | – | the same 12: +8.3 ± 19.3 · 0.36× · 0.65× | |
+| | | | `balanced` | [second held-out set](#on-a-second-set-of-unseen-tasks): −2.5 ± 1.9 · 0.77× · 0.91× (11) | second held-out set: +9.7 ± 6.7 · 0.69× · 0.90× (31) | |
+| | | | `lite` | [second held-out set](#on-a-second-set-of-unseen-tasks): −4.8 ± 2.5 · 0.31× · 0.58× (11) | second held-out set: +4.8 ± 6.7 · 0.39× · 0.86× (31) | |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
