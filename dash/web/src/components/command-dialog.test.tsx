@@ -5,7 +5,9 @@ import { Toaster } from '@/components/ui/toast'
 import { useAsk, type Ask, type AskFunction } from '@/lib/ask'
 import type { CommandState } from '@/lib/commands'
 import { useLookAgain } from '@/lib/fresh'
+import { useRun } from '@/lib/live'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { runDetail, whole } from '@/test/runs'
 
 function command(over: Partial<CommandState> = {}): CommandState {
   return {
@@ -88,6 +90,39 @@ describe('the confirm dialog', () => {
     expect(onEnd).toHaveBeenCalledTimes(1) // told once
   })
 
+  // Gone at the command's end, it left a page for a moment that still said "The plan waits for your approval".
+  it('goes only once the page behind it has the change, or after a second', async () => {
+    const onDone = vi.fn()
+    const ask: Ask = { ...threshold, closeOnDone: true, onDone }
+    const Behind = () => (
+      <>
+        <p>{useRun('k1').value?.goal}</p>
+        <Asker ask={ask} />
+      </>
+    )
+    const routes = { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) }
+    const h = await renderPanel(<Behind />, { routes })
+    const run = runDetail({ key: 'k1', goal: 'Carts' })
+    h.event('run:k1', whole(run, 1, 1000))
+    const change = async (ended: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+      await press('Apply')
+      await waitFor(() => expect(runs(h)).not.toEqual([]))
+      h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended }))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+      expect(onDone).not.toHaveBeenCalled()
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('Running')
+    }
+    await change(2000)
+    h.event('run:k1', { seq: 1, at: 2001 }) // forge was read again: nothing else changed
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(onDone).toHaveBeenCalledTimes(1)
+    onDone.mockClear()
+    await change(3000) // nothing comes
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 2000 })
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
   it('says in a toast how a command ended when its dialog was closed while it ran', async () => {
     const onDone = vi.fn()
     const onEnd = vi.fn()
@@ -165,6 +200,30 @@ describe('the confirm dialog', () => {
     await open({ ...threshold, destructive: true }, { 'POST /app/commands': command() })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled())
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+  })
+
+  it('gives the keys to Close once the change has run, unless the person is elsewhere in it', async () => {
+    const running = command({ state: 'running', started: 2 })
+    const routes = { 'POST /app/commands': command(), 'POST /app/commands/c1/run': running }
+    const h = await open(threshold, routes)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply' })).toHaveFocus())
+    await press('Apply')
+    h.event('command:c1', running)
+    const close = await screen.findByRole('button', { name: 'Close' })
+    expect(close).not.toHaveFocus() // while it runs, one more Enter does not put it out of sight
+    h.event('command:c1', command({ state: 'failed', exit: 3, started: 2, ended: 3 }))
+    await waitFor(() => expect(close).toHaveFocus())
+    expect(fireEvent.keyDown(close, { key: 'Enter', repeat: true })).toBe(false)
+    cleanup()
+
+    const again = await open(threshold, routes)
+    await press('Apply')
+    again.event('command:c1', running)
+    const copy = await screen.findByRole('button', { name: /^Copy/ })
+    copy.focus()
+    again.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3 }))
+    expect(await screen.findByText('Done')).toBeInTheDocument()
+    expect(copy).toHaveFocus()
   })
 
   it('has what is on screen read again once a change ended, well or not, here or after the dialog was closed', async () => {

@@ -159,13 +159,11 @@ describe('what comes next on a run', () => {
     expect(live({}, [merged('a')])?.text).toBe('Every task is in. The checks run on all of it.')
   })
 
-  it('says that a run starts, from the key to its first sign of life', () => {
+  it('says that a run stopped when what was started for it never came', () => {
     const tasks = [merged('models'), task({ id: 'cart', status: 'PENDING', merged_at: null })]
-    const launch = { command: 'resume', at: NOW - 2, ended: null, exit: null, said: null }
-    expect(nextOf(run(tasks, { launch }), NOW)).toEqual({ lamp: 'amber', text: 'The run starts.', also: [] })
-    expect(nextOf(run([merged('models')], { launch: { ...launch, command: 'verify' } }), NOW)?.text).toBe('The checks run on the whole run.')
-    // One that shows nothing for longer never came.
-    expect(nextOf(run(tasks, { launch: { ...launch, at: NOW - 60 } }), NOW)?.text).toBe('The run stopped with 1 of 2 tasks to go.')
+    const launch = { command: 'resume', at: NOW - 60, ended: null, exit: null, said: null }
+    expect(nextOf(run(tasks, { launch, at_work: { command: 'run', at: NOW - 2 } }), NOW)).toBeNull()
+    expect(nextOf(run(tasks, { launch }), NOW)).toMatchObject({ text: 'The run stopped with 1 of 2 tasks to go.', why: expect.stringContaining('Its process is gone') })
   })
 
   it('names the command that works on the whole run', () => {

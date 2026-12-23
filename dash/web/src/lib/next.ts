@@ -127,11 +127,6 @@ const DOING: Record<string, { text: string; why?: string }> = {
   accept: { text: 'A task is being merged as it is.' },
 }
 
-// startingUp is what a command that this app just started will do, while no process of it shows yet: forge needs a
-// moment before it says that it works on the run.
-const START_TIME = 15 // seconds: one that shows nothing for longer ended before it began
-export const startingUp = (run: Pick<RunDetail, 'at_work' | 'launch'>, now: number) => !run.at_work && !!run.launch && run.launch.ended === null && now - run.launch.at < START_TIME
-
 function asks(run: RunDetail, asking: Task[]): Next {
   const [first] = asking
   const more = asking.length - 1
@@ -392,7 +387,6 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null,
   if (doing) return { lamp: 'amber', ...doing, since: run.at_work?.at, also: [] }
   const asking = run.tasks.filter((task) => ASKS[task.status])
   if (asking.length) return asks(run, asking)
-  if (startingUp(run, now)) return { lamp: 'amber', ...(DOING[run.launch!.command] ?? { text: 'The run starts.' }), also: [] }
   const broken = run.tasks.filter((task) => BROKEN.has(task.status))
   if (broken.length) return broke(run, broken)
   const group = groupStuck(run)

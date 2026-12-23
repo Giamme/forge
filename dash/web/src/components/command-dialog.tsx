@@ -11,7 +11,7 @@
 // how it ended, with a key to what it made. A command of several steps (a harness update: the update, the harness started once,
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import {
   AlertDialog,
@@ -40,7 +40,7 @@ import {
 } from '@/lib/commands'
 import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
 import { lookAgain } from '@/lib/fresh'
-import { useAppStatus } from '@/lib/live'
+import { useAppStatus, useShown } from '@/lib/live'
 import { useOnceQuiet, watchTyping } from '@/lib/unasked'
 import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
@@ -199,7 +199,12 @@ function CommandDialog({
   }, [ask, request])
 
   const dryState = newest(dry, useCommand(dry?.id))
-  const realState = newest(real, useCommand(real?.id))
+  const ran = newest(real, useCommand(real?.id))
+  // A dialog that closes at the end of its command does so once the page behind it has the change too: else that says for a
+  // moment what was before, that a plan waits for the approval just given or that a run stopped.
+  const closes = !!ask.closeOnDone && !!ran && succeeded(ran)
+  const shows = useShown(ran?.run ?? ran?.plan, closes ? ran.ended : undefined)
+  const realState = useMemo<CommandState | undefined>(() => (ran && closes && !shows ? { ...ran, state: 'running' } : ran), [ran, closes, shows])
 
   // After a dry run that ended well, the change it previewed (in read-only mode at once, to be copied).
   const wantReal = !!ask.dryRun && !!dry && !real && (readOnly || succeeded(dryState))
@@ -297,16 +302,18 @@ function CommandDialog({
   }
 
   // What has the focus as it opens: Cancel for what removes something, else the key that does what was asked, once its
-  // command is there. Somebody who sent a message with Enter confirms it with Enter; a key held down confirms nothing.
-  // One that nobody asked for has it on none of its keys (guarded).
+  // command is there. Somebody who sent a message with Enter confirms it with Enter, and closes the dialog with it once
+  // the change has run; a key held down does nothing. One that nobody asked for has it on none of its keys (guarded).
   const cancel = useRef<HTMLButtonElement>(null)
   const action = useRef<HTMLButtonElement>(null)
   const box = () => cancel.current?.closest<HTMLElement>('[role="alertdialog"]') ?? null
   const ready = canRun && !ask.destructive && !ask.unasked
   useEffect(() => {
     const doc = cancel.current?.ownerDocument
-    if (ready && doc && (doc.activeElement === box() || doc.activeElement === doc.body)) action.current?.focus()
-  }, [ready])
+    if (!doc || (doc.activeElement !== box() && doc.activeElement !== doc.body)) return
+    if (isOver) cancel.current?.focus()
+    else if (ready) action.current?.focus()
+  }, [ready, isOver])
 
   const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
   // change changes the choice or the pick while nothing ran or was asked to run: the commands are prepared again with it.
@@ -371,9 +378,9 @@ function CommandDialog({
               />
             ))}
           {!dryState && !realState && !refusal && (
-            <div className="text-[12px] text-muted-foreground" aria-busy="true">
+            <p className="m-0 text-[12px] text-muted-foreground" aria-busy="true">
               Preparing the command…
-            </div>
+            </p>
           )}
           {refusal && (
             <p role="alert" className="m-0 text-[13px] text-alert-ink">
@@ -388,7 +395,7 @@ function CommandDialog({
               variant={ask.destructive && !isDryStep ? 'destructive' : 'default'}
               disabled={!canRun}
               onClick={confirm}
-              onKeyDown={(event) => event.key === 'Enter' && event.repeat && event.preventDefault()}
+              onKeyDown={notHeld}
               data-slot="command-dialog-action"
             >
               {isDryStep ? 'Dry run' : ask.action}
@@ -399,7 +406,7 @@ function CommandDialog({
               Stop waiting
             </Button>
           )}
-          <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)}>
+          <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)} onKeyDown={notHeld}>
             {started ? 'Close' : 'Cancel'}
           </Button>
           <span className="flex-1" />
@@ -409,6 +416,8 @@ function CommandDialog({
     </AlertDialog>
   )
 }
+
+const notHeld = (event: KeyboardEvent) => event.key === 'Enter' && event.repeat && event.preventDefault()
 
 // Command is a command as it will run: the exact line on glass, and what it reads on its input.
 function Command({ state, label, copy = false }: { state: CommandState; label: string; copy?: boolean }) {

@@ -556,15 +556,36 @@ def run_live(reader):
     return holder is not None and holder.get('command') in _DISPATCHING_HOLDERS
 
 
-def _at_work(reader):
+def _at_work(reader, launches):
     """RunSummary.at_work: the forge command that works on this plan now, {command, at}, whether or not a task of it
     runs: the one holding the plan lock (`run` until it ends, `review`, `verify`, `integrate`...), else its
-    scheduler. None when nothing does."""
+    scheduler, else the one that was just started. None when nothing does."""
     holder = _process(reader, 'schedule.holder')
     if holder is not None and isinstance(holder.get('command'), str):
         return dict(command=holder['command'], at=_finite(holder.get('at')))
     live = _process(reader, 'scheduler.live')
-    return None if live is None else dict(command='run', at=_finite(live.get('started')))
+    return _starting(reader, launches) if live is None else dict(command='run', at=_finite(live.get('started')))
+
+
+# How long a command started on its own may take until it holds the plan lock, in seconds: bash and Python begin slowly on
+# a busy machine. One that shows nothing for longer ended before it began.
+_START_S = 15
+
+
+def _starting(reader, launches):
+    """`at_work` of a command that was started on its own a moment ago and does not say yet that it works: without this a
+    plan approved a second ago reads as a run that stopped. `launches` is _launches of the run."""
+    if not launches:
+        return None
+    (at, command), ended = max(launches.items())
+    if ended is not None or not 0 <= time.time() - at < _START_S:
+        return None
+    # It may have begun and be gone already, killed before it could write its exit code.
+    for name, key in (('schedule.holder', 'at'), ('scheduler.live', 'started')):
+        if ((_finite((reader.object(name) or {}).get(key)) or 0) if reader.exists(name) else 0) >= at:
+            return None
+    _unsettled()
+    return dict(command='run' if command == 'resume' else command, at=float(at))
 
 
 def _run_gone(reader):
@@ -612,23 +633,34 @@ def _created(path, names):
     return min(times) if times else None
 
 
-_LAUNCH_DONE = re.compile(r'(?:run|resume|verify|review|integrate)-([0-9]{1,12})\.done')
+# `forge run start`, `verify`, `review` and `integrate`, and `forge handoff resume`, start their command on its own:
+# its output goes to <command>-<epoch>.log and its exit code, once it ended, to <command>-<epoch>.done.
+_LAUNCH = re.compile(r'(run|resume|verify|review|integrate)-([0-9]{1,12})\.(log|done)')
 
 
-def _worked(path):
-    """RunSummary.worked: the seconds of the commands started on their own for this run that have ended (see _launch),
-    without the hours in between: a plan that waited for a yes, a run that stood still, the day it was taken in. None
-    when it has none, as a run in a terminal. Stat'ed outside _Read.track, as _created is."""
-    times = []
+def _launches(path):
+    """{(epoch, command): when it ended, or None} of the commands started on their own for this run. Stat'ed outside
+    _Read.track, as _created is."""
+    found = {}
     try:
         with os.scandir(path) as entries:
             for entry in entries:
-                match = _LAUNCH_DONE.fullmatch(entry.name)
-                info = _look(entry.path) if match else None
-                if info is not None:
-                    times.append(max(0.0, info.st_mtime - int(match[1])))
+                match = _LAUNCH.fullmatch(entry.name)
+                if match is None:
+                    continue
+                info = _look(entry.path) if match[3] == 'done' else None
+                key = (int(match[2]), match[1])
+                found[key] = info.st_mtime if info is not None else found.get(key)
     except (OSError, ValueError):
         pass
+    return found
+
+
+def _worked(launches):
+    """RunSummary.worked: the seconds of the commands started on their own for this run that have ended, without the hours
+    in between: a plan that waited for a yes, a run that stood still, the day it was taken in. None when it has none, as
+    a run in a terminal."""
+    times = [max(0.0, ended - at) for (at, _), ended in launches.items() if ended is not None]
     return sum(times) if times else None
 
 
@@ -1016,7 +1048,8 @@ def _summary(reader, source):
     if waiting_on:
         result['waiting_on'] = waiting_on
     # What forge does with the plan now. Absent on a plan nothing works on, whatever its tasks say.
-    at_work = _at_work(reader)
+    launches = _launches(reader.path)
+    at_work = _at_work(reader, launches)
     if at_work is not None:
         result['at_work'] = at_work
     # The branch `forge integrate` took all of its work into. Absent before, and once the run did more since.
@@ -1027,7 +1060,7 @@ def _summary(reader, source):
     approval = _approval(reader, tasks)
     if approval is not None:
         result['approval'] = approval
-    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(reader.path),
+    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(launches),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
                                       title=_brief(task['title']), accepted=task['accepted']) for task in tasks],
@@ -3262,16 +3295,13 @@ def detail(path, source='plan') -> dict:
     return result
 
 
-# `forge run start`, `verify`, `review` and `integrate`, and `forge handoff resume`, start their command on its own:
-# its output goes to <command>-<epoch>.log and its exit code, once it ended, to <command>-<epoch>.done.
-_LAUNCH = re.compile(r'(run|resume|verify|review|integrate)-([0-9]{1,12})\.log')
 _LAUNCH_LINES = 12
 
 
 def _launch(reader, at_work):
     """RunDetail.launch, the newest command started on its own for this run: {command, at, ended, exit, said}. `said`
     is the end of its log when it failed, or stopped without a word while nothing works on the run; else None."""
-    found = [(int(match[2]), match[1]) for match in (_LAUNCH.fullmatch(path.name) for path in reader.children('')) if match]
+    found = [(int(match[2]), match[1]) for match in (_LAUNCH.fullmatch(path.name) for path in reader.children('')) if match and match[3] == 'log']
     if not found:
         return None
     at, command = max(found)

@@ -454,7 +454,9 @@ nothing when there is none. Every other response keeps
   plan, and on a solo run.
 - `at_work`: `{command, at}` while a forge command works on the run, whether or not a task of it runs: the
   one that holds the plan lock (`schedule.holder`: `run` from its start until its checks ended, `review`,
-  `verify`, `integrate`, `retry`...), else the scheduler in `scheduler.live` (`run`). `at` is when it began.
+  `verify`, `integrate`, `retry`...), else the scheduler in `scheduler.live` (`run`), else a command that was
+  started on its own at most 15 s ago and shows nothing yet (its `<command>-<epoch>.log` with no `.done`; `run`
+  for a `resume`): a plan that was just approved reads as at work, not as stopped. `at` is when it began.
   Absent while nothing works on the run, and on a solo run. A run whose tasks all wait (for a pause to end, for
   an answer) has it and no task `RUNNING`; a run that stopped has not.
 - `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
