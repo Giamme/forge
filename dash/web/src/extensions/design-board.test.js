@@ -132,6 +132,37 @@ describe('following the folder', () => {
     expect(project.text('shop/frames/home.html')).toBe(HOME.replace('Hello', 'Hello there'))
   })
 
+  it('keeps what two pages write in it at the same moment, and every step of both', async () => {
+    const other = await Board.open(project.bridge, 'shop')
+    const at = (id, x) => (draft) => draft.set(id, { x })
+    await Promise.all([board.change('Move Home', 'you', at('home', 10)), other.change('Move the phone', 'Claude', at('phone', 1500)), board.change('Say hi', 'you', say('Hi')), other.change('Rename', 'Claude', (draft) => draft.set(null, { name: 'Shop' }))])
+    await Promise.all([board.follow(), other.follow()])
+    for (const one of [board, other]) {
+      expect(one.frames.map((frame) => frame.x)).toEqual([10, 1500])
+      expect(one.title).toBe('Shop')
+    }
+    expect(project.text('shop/board.json')).toBe(board.text('board.json'))
+    await board.loadSteps()
+    expect(board.steps.list.map((step) => step.title).sort()).toEqual(['Move Home', 'Move the phone', 'Rename', 'Say hi'])
+    for (let n = 0; n < 4; n++) await board.undo()
+    expect([project.text('shop/board.json'), project.text('shop/frames/home.html')]).toEqual([BOARD, HOME])
+  })
+
+  it('keeps what came into it while a change was made ready', async () => {
+    const wait = () => new Promise((done) => setTimeout(done, 5))
+    const slow = (title, work) => board.change(title, 'you', async (draft) => (await wait(), work(draft)))
+    const made = slow('Say hi', say('Hi'))
+    await board.change('Lead', 'you', (draft) => draft.edit('frames/home.html', [{ start: HOME.indexOf('Hello'), end: HOME.indexOf('Hello') + 5, text: 'Good day' }]))
+    await made
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('Home', 'Hi').replace('Hello', 'Good day'))
+    // Its elements are the ones they were.
+    expect(title()).toBe('Hi')
+    const late = slow('Say ho', say('Ho'))
+    await board.change('Say hey', 'you', say('Hey'))
+    await expect(late).rejects.toThrow('frames/home.html was changed at the same place meanwhile: what is there now stays')
+    expect(title()).toBe('Hey')
+  })
+
   it('leaves theirs when it is the same place, and says so', async () => {
     project.put('shop/frames/home.html', HOME.replace('<h1>Home</h1>', '<h2>Our home</h2>'))
     await expect(board.change('Rename', 'person', say('Welcome'))).rejects.toThrow('Somebody else')
@@ -229,6 +260,40 @@ describe('steps', () => {
     await board.change('Three', 'person', say('Three'))
     expect(board.steps.list.map((s) => s.title)).toEqual(['One', 'Three'])
     expect(board.redoes).toBeNull()
+  })
+
+  it('keep their order when another page does something while one is taken back or done again', async () => {
+    const other = await Board.open(project.bridge, 'shop')
+    const moved = (page, title, id, x) => page.change(title, 'you', (draft) => draft.set(id, { x }))
+    const list = async () => {
+      await board.loadSteps()
+      return [board.steps.list.map((step) => step.title).join(), board.steps.at]
+    }
+    await moved(board, 'One', 'home', 10)
+    await moved(board, 'Two', 'phone', 1500)
+    // Another page adds one while this one's undo writes the file: what was undone cannot be done again on top of it.
+    const { write } = project.bridge.files
+    const during = (work) => (project.bridge.files.write = async (what) => {
+      project.bridge.files.write = write
+      const done = await write(what)
+      await work()
+      return done
+    })
+    during(() => other.change('Three', 'Claude', say('Hi')))
+    await board.undo()
+    expect(await list()).toEqual(['One,Three', 2])
+    await board.undo()
+    await board.undo()
+    expect(await list()).toEqual(['One,Three', 0])
+    expect([project.text('shop/board.json'), project.text('shop/frames/home.html')]).toEqual([BOARD, HOME])
+    // And while a redo does: that step is done, so it is on the list.
+    await other.follow()
+    during(() => other.change('Four', 'Claude', say('Ho')))
+    await board.redo()
+    expect(await list()).toEqual(['Four,One', 2])
+    // One that goes on with a step before the last stays where that one is.
+    await board.keep({ ...board.steps.list[0], title: 'Four, longer' })
+    expect(await list()).toEqual(['Four, longer,One', 2])
   })
 
   it('leave when they cannot be taken back, and let those before them', async () => {

@@ -6,6 +6,7 @@ const ROOM = 3_000_000 // characters
 const DAY = 86_400_000 // ms that one which was thrown away can be had back
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+const takesIn = (value) => (Array.isArray(value) ? value : [])
 
 // A take is {id, when, text, title, folder (where it is to go), engine: tracer | model | ai | run, by, from (the picture's
 // path, or its name), about (the words it was made from), request (the id of what was asked for, asks.js), settings (what
@@ -23,22 +24,25 @@ export class Takes {
   }
 
   async load() {
-    const { found, value } = await this.bridge.store.get(PLACE)
-    this.all = found && Array.isArray(value) ? value : []
+    this.all = takesIn((await this.bridge.store.get(PLACE)).value)
     return this.list
   }
 
-  // change has the list as it is now in its hands, whoever changed it last.
+  // change has the list as it is now in its hands, whoever changed it last. When another page was faster, work is done
+  // again on what that one left.
   change(work) {
     const run = this.busy.then(async () => {
-      await this.load()
-      const answer = work()
-      // What was thrown away makes room first, then the oldest.
-      let room = ROOM
-      const recent = this.all.filter((take) => take.gone > Date.now() - DAY)
-      const kept = new Set([...this.list, ...recent].slice(0, MOST).filter((take) => (room -= take.text.length) > 0))
-      this.all = this.all.filter((take) => kept.has(take))
-      await this.bridge.store.set({ ...PLACE, value: this.all })
+      let answer
+      await this.bridge.store.update(PLACE, (value) => {
+        this.all = takesIn(value)
+        answer = work()
+        // What was thrown away makes room first, then the oldest.
+        let room = ROOM
+        const recent = this.all.filter((take) => take.gone > Date.now() - DAY)
+        const kept = new Set([...this.list, ...recent].slice(0, MOST).filter((take) => (room -= take.text.length) > 0))
+        this.all = this.all.filter((take) => kept.has(take))
+        return this.all
+      })
       return answer
     })
     this.busy = run.catch(() => {})

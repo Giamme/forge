@@ -22,7 +22,7 @@ export async function change({ steps }, paths, { title, by }, fn) {
       const next = (await fn(draft, path)) ?? draft
       const now = next instanceof Drawing ? next.text : next.drawing.text
       if (now === text) continue
-      await work.write(path, now)
+      await work.write(path, now, text)
       changed.push(path)
     }
   })

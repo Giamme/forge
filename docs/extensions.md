@@ -1083,8 +1083,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `bus.send` | none | the page | Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message |
 | `state.get` | none | the page | This panel's own small state, kept with the layout |
 | `state.set` | none | the page | Keeps this panel's state: {state}, 64 KB at most |
-| `store.get` | none | the app's server | A stored value: {key, scope}; scope global (the default) or project |
-| `store.set` | none | the app's server | Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed |
+| `store.get` | none | the app's server | A stored value: {key, scope}; scope global (the default) or project. Answers {found, value, version} |
+| `store.set` | none | the app's server | Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed. With the version that store.get answered it is refused as changed once another page wrote the value: store.update of the kit does both |
 | `store.remove` | none | the app's server | Removes a stored value: {key, scope} |
 | `store.keys` | none | the app's server | The stored keys: {scope, prefix} |
 | `settings.get` | none | the app's server | The extension's settings, as the user set them or by default |
@@ -1096,8 +1096,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `local.stream` | local | the page | As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop |
 | `secrets.ask` | secrets, after a click | the page | Opens the app’s dialog where the user types a secret in: {name}; answers {set} |
 | `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those |
-| `files.read` | folders | the app's server | Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most |
-| `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused |
+| `files.read` | folders | the app's server | Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most |
+| `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or "" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both |
 | `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
 | `files.move` | folders | the app's server | Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go |
 | `files.remove` | folders | the app's server | Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes |
@@ -1233,7 +1233,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 
 ### Errors and limits
 
-A refused call answers a JSON-RPC error whose `data.kind` is one of: `busy` (-32007), `cancelled` (-32004), `invalid` (-32602), `permission` (-32003), `timeout` (-32006), `too_large` (-32005), `unavailable` (-32601).
+A refused call answers a JSON-RPC error whose `data.kind` is one of: `busy` (-32007), `cancelled` (-32004), `changed` (-32008), `invalid` (-32602), `permission` (-32003), `timeout` (-32006), `too_large` (-32005), `unavailable` (-32601).
 
 What a page sends, what it keeps, and how many calls wait at once. What the app answers has the limit of its method, named with it above.
 

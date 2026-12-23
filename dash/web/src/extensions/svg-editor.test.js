@@ -2,7 +2,7 @@
 // places line up, and how code is read.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { command, paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
-import { elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
+import { Code, elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
 import { sized } from '../../../internal/extensions/builtin/svg/view/frame.js'
 import { Inspector } from '../../../internal/extensions/builtin/svg/view/inspector.js'
 import { Layers } from '../../../internal/extensions/builtin/svg/view/layers.js'
@@ -298,6 +298,36 @@ describe('code', () => {
       expect(all.every((one, i) => one.from >= (all[i - 1]?.to ?? 0) && one.to > one.from)).toBe(true)
       expect(text.replace(/\s/g, '')).toBe(all.map(({ from, to }) => text.slice(from, to)).join('').replace(/\s/g, ''))
     }
+  })
+
+  it('takes in what an AI changes in the drawing while a person types in it', async () => {
+    await open(page(shapes))
+    const code = new Code(studio, document.createElement('div'))
+    code.field.scrollTo = () => {}
+    code.draw()
+    const type = (from, to) => {
+      code.field.value = code.field.value.replace(from, to)
+      code.type('insertText')
+    }
+    const theirs = (from, to) => studio.doc.commit(new Drawing(studio.doc.text.replace(from, to)), { title: 'Theirs', by: 'Claude' })
+    type('r="2"', 'r="3"')
+    await theirs('M8 20h4', 'M8 20h9')
+    code.draw()
+    code.flush()
+    await studio.doc.saved
+    expect(studio.doc.text).toBe(page(shapes.replace('r="2"', 'r="3"').replace('M8 20h4', 'M8 20h9')))
+    expect(code.field.value).toBe(studio.doc.text)
+    // Also while what is typed does not read, for as long as it takes; at the same place what is typed stays.
+    type('<g id="g">', '<g id="g')
+    code.flush()
+    expect(code.wrong).not.toBeNull()
+    await theirs('M8 20h9', 'M8 20h2')
+    await theirs('<g id="g">', '<g id="h">')
+    type('<g id="g<path', '<g id="all"><path')
+    code.flush()
+    await studio.doc.saved
+    expect(studio.doc.text).toBe(page(shapes.replace('r="2"', 'r="3"').replace('M8 20h4', 'M8 20h2').replace('id="g"', 'id="all"')))
+    expect(code.wrong).toBeNull()
   })
 
   it('knows which element a place is in', () => {

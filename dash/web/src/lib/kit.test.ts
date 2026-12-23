@@ -82,6 +82,49 @@ describe("the kit's client", () => {
     await expect(done).rejects.toMatchObject({ name: 'ForgeError', kind: 'permission' })
   })
 
+  it('changes what is stored, or a file, as it is at that moment, and asks again when somebody else was faster', async () => {
+    // The app's part: a value and a file with their versions, written by somebody else once.
+    const there: Record<string, { said: unknown; version: string } | undefined> = { list: { said: ['a'], version: 'v1' } }
+    const late: Record<string, unknown> = { list: ['a', 'b'], 'today.md': '- tea\n' }
+    const was = app.onmessage
+    app.onmessage = (event) => {
+      const { id, method, params } = event.data as { id: number; method: string; params: { key?: string; path?: string; value?: unknown; text?: string; version?: string } }
+      const name = (params.key ?? params.path)!
+      const refuse = (kind: string) => app.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: kind, data: { kind } } })
+      const now = there[name]
+      if (method === 'store.get') answer(id, now ? { found: true, value: now.said, version: now.version } : { found: false, version: '' })
+      else if (method === 'files.read') now ? answer(id, now.said instanceof Uint8Array ? { data: 'eA==', version: now.version } : { text: now.said, version: now.version }) : refuse('unavailable')
+      else {
+        if (name in late) {
+          there[name] = { said: late[name], version: 'theirs' }
+          delete late[name]
+        }
+        if ((there[name]?.version ?? '') !== params.version) return refuse('changed')
+        there[name] = { said: params.value ?? params.text, version: `${params.version}+` }
+        answer(id, {})
+      }
+    }
+    const { store, files } = kit.forge
+    expect(await store.update({ key: 'list' }, (list: string[] = []) => [...list, 'c'])).toEqual(['a', 'b', 'c'])
+    expect(there.list!.said).toEqual(['a', 'b', 'c'])
+    // What is changed in place is written too, and undefined leaves it.
+    await store.update({ key: 'list' }, (list: string[]) => (list.push('d'), list))
+    expect(there.list!.said).toEqual(['a', 'b', 'c', 'd'])
+    expect(await store.update({ key: 'list' }, () => undefined)).toEqual(['a', 'b', 'c', 'd'])
+    expect(await store.update({ key: 'new' }, (value: unknown) => ({ was: value ?? 'nothing' }))).toEqual({ was: 'nothing' })
+    const today = { folder: 'notes', path: 'today.md' }
+    expect(await files.update(today, (text = '') => `${text}- milk\n`)).toBe('- tea\n- milk\n')
+    expect(there['today.md']!.said).toBe('- tea\n- milk\n')
+    there['cat.png'] = { said: new Uint8Array(1), version: 'v1' }
+    await expect(files.update({ folder: 'notes', path: 'cat.png' }, () => 'words')).rejects.toThrow('cat.png is not a text')
+    await expect(
+      store.update({ key: 'list' }, () => {
+        throw new Error('no more')
+      }),
+    ).rejects.toThrow('no more')
+    app.onmessage = was
+  })
+
   it('hands events to their listeners, and the theme to the page', async () => {
     const heard = vi.fn()
     const off = kit.forge.on('visible.changed', heard)

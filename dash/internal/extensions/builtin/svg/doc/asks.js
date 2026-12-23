@@ -3,6 +3,7 @@
 // words they came from.
 const PLACE = { key: 'asks', scope: 'project' }
 const MOST = 40
+const asksIn = (value) => (Array.isArray(value) ? value : [])
 
 // A request is {id, when, words, many, folder, like (made one of the drawings there), size (px, or null), of ({id, title},
 // the result that is to be drawn again), after (the picture that it is drawn after: {path} of the project's, or {name,
@@ -14,31 +15,29 @@ export class Asks {
   }
 
   async load() {
-    const { found, value } = await this.bridge.store.get(PLACE)
-    this.list = found && Array.isArray(value) ? value : []
+    this.list = asksIn((await this.bridge.store.get(PLACE)).value)
     return this.list
   }
 
-  async keep(list) {
-    this.list = list.slice(0, MOST)
-    await this.bridge.store.set({ ...PLACE, value: this.list })
+  // change has work answer the list that follows the one there is now, whichever page wrote that.
+  async change(work) {
+    this.list = await this.bridge.store.update(PLACE, (value) => work(asksIn(value)).slice(0, MOST))
   }
 
   // add puts a request before all others. Its id is short: the person reads it in the chat.
   async add(ask) {
-    await this.load()
-    let id
-    do id = Math.random().toString(36).slice(2, 6).padEnd(4, 'x')
-    while (this.list.some((one) => one.id === id))
-    const made = { id, when: Date.now(), ...ask }
-    await this.keep([made, ...this.list])
+    let made
+    await this.change((list) => {
+      let id
+      do id = Math.random().toString(36).slice(2, 6).padEnd(4, 'x')
+      while (list.some((one) => one.id === id))
+      made = { id, when: Date.now(), ...ask }
+      return [made, ...list]
+    })
     return made
   }
 
-  async remove(id) {
-    await this.load()
-    await this.keep(this.list.filter((one) => one.id !== id))
-  }
+  remove = (id) => this.change((list) => list.filter((one) => one.id !== id))
 }
 
 // messageOf is a request as the person says it to their AI; more asks for so many ideas on top of those there.

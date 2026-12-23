@@ -204,9 +204,11 @@ type Manager struct {
 	// their frame key: the /ext/ routes serve only these.
 	keys map[string]string
 	live map[string]Extension
-	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time.
+	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time, and filesMu one
+	// files.write, so that none comes between another's look at the version and its write.
 	runtime map[string][]Problem
 	storeMu sync.Mutex
+	filesMu sync.Mutex
 	// reading counts each extension's reads running now (by its Key).
 	reading map[string]int
 	// net is how net.fetch reaches the network; secretMu guards the secrets files.

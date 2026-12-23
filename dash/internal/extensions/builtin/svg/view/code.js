@@ -2,6 +2,7 @@
 // does not read, the last drawing that did stays, and the line that is wrong says why. The caret picks the element it is
 // in, and what is picked on the canvas is marked here.
 import { html, render } from '../~kit/html.js'
+import { diff, patch } from '../~kit/patch.js'
 import { layout } from '../doc/tidy.js'
 import { lineOf } from '../doc/xml.js'
 import { bytes } from './words.js'
@@ -62,6 +63,7 @@ export class Code {
     studio.code = this
     this.el = el
     this.text = null // what the field was last given, or what of it was read
+    this.from = null // what the drawing said when the field last agreed with it
     this.base = null // what the field was last given: until there, it takes back what was typed by itself
     this.undone = false // whether it can do again what it took back
     this.wrong = null // {line, say}: why what is typed does not read
@@ -104,7 +106,10 @@ export class Code {
     }
     field.readOnly = studio.locked
     // What stands in the field and is not read yet, or does not read, stays there.
-    if (!this.waits && !this.wrong && this.text !== doc.text) this.put(doc.text)
+    if (!this.waits && !this.wrong) {
+      if (this.text !== doc.text) this.put(doc.text)
+      this.from = doc.text
+    }
     const { problem } = doc.drawing
     if (problem && this.text === doc.text) this.wrong = { ...lineOf(this.text, problem.at), say: problem.say }
     const picked = studio.picked.join('|')
@@ -153,15 +158,26 @@ export class Code {
     if (!this.waits) return
     clearTimeout(this.waits)
     this.waits = 0
-    const { studio, text } = this
+    const { studio } = this
     const { doc } = studio
     if (!doc || this.path !== doc.path) return
+    if (doc.text !== this.from) this.take(doc.text)
+    const { text } = this
     const next = doc.drawing.follow(text)
     const { problem } = next
     this.wrong = problem ? { ...lineOf(text, problem.at), say: problem.say } : null
     if (!this.wrong && text !== doc.text) studio.attempt(() => studio.commit(next, 'Edit the code', { join: 'code' }))
     else studio.draw()
     if (!this.wrong) this.follow()
+  }
+
+  // take brings into the field what somebody else wrote in the drawing while a person typed here. Where that is the same
+  // place, what is typed stays.
+  take(there) {
+    const theirs = diff(this.from, there)
+    this.from = there
+    const both = patch(this.text, theirs) ?? theirs.reduce((text, one) => patch(text, [one]) ?? text, this.text)
+    if (both !== this.text) this.put(both)
   }
 
   // follow picks the element that the caret is in.

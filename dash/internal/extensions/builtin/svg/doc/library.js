@@ -182,11 +182,13 @@ export class Library {
   }
 
   // problems are what is wrong with a drawing by its facts, and what sets it apart from those beside it. How much of its
-  // page it fills is for a set to say, where it has the size of one: a cross is smaller than a house.
+  // page it fills is for a set to say, where it has the size of one: a cross is smaller than a house. One that cannot be
+  // seen on a dark ground is told so once, and not that the others take the colour of the text too.
   problems(entry, { traits, problems }) {
     const set = this.set(entry.folder)
     const sized = traits && set?.shared.size?.value === traits.size
-    return [...problems.filter((one) => !(sized && one.id === 'room')), ...apart(traits, set).map(told)]
+    const inked = set?.shared.paint?.value === 'currentcolor' && problems.some((one) => one.id === 'ground' && one.title)
+    return [...problems.filter((one) => !(sized && one.id === 'room')), ...apart(traits, set).filter((one) => !(inked && one.id === 'set-paint')).map(told)]
   }
 
   // home is where a new drawing goes: the folder that somebody chose for them, else the one where the project keeps most

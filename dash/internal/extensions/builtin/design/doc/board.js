@@ -90,10 +90,11 @@ const LOST = 'lost'
 // nowhere is what fails when a board's folder is gone, or is no board any more.
 const nowhere = (name) => Object.assign(new Error(`${name} has no board.json`), { kind: 'unavailable' })
 
-// Draft is a change being made: what files will say, on top of the board as it is.
+// Draft is a change being made: what files will say, on top of the board as it was when the draft was begun.
 export class Draft {
   constructor(board) {
     this.board = board
+    this.base = new Map(board.texts)
     this.texts = new Map()
     this.pages = new Map()
     this.assets = [] // the paths of pictures and fonts written along the way
@@ -101,7 +102,7 @@ export class Draft {
   }
 
   text(path) {
-    return this.texts.has(path) ? this.texts.get(path) : (this.board.texts.get(path) ?? null)
+    return this.texts.has(path) ? this.texts.get(path) : (this.base.get(path) ?? null)
   }
 
   has(path) {
@@ -112,7 +113,7 @@ export class Draft {
     const text = this.text(path)
     if (text === null) return null
     const page = this.pages.get(path) ?? this.board.pageOf(path)
-    return page.text === text ? page : page.follow(text)
+    return page?.text === text ? page : (page?.follow(text) ?? Page.of(text))
   }
 
   // write gives a file its whole text; null takes it away.
@@ -307,11 +308,25 @@ export class Board {
 
   // ---- the folder
 
+  // fetch reads a file as it is now: {text, version}, a text of null where there is none.
   async fetch(path) {
     try {
-      return (await this.bridge.files.read(at(this.name, path))).text ?? null
+      const { text = null, version } = await this.bridge.files.read(at(this.name, path))
+      return { text, version }
     } catch (error) {
-      if (error.kind === 'unavailable') return null
+      if (error.kind === 'unavailable') return { text: null, version: '' }
+      throw error
+    }
+  }
+
+  // put writes a file, unless somebody else wrote it after its version was read: then it answers false.
+  async put(path, text, version) {
+    try {
+      await this.bridge.files.write({ ...at(this.name, path), text, version })
+      this.disk.set(path, text)
+      return true
+    } catch (error) {
+      if (error.kind === 'changed') return false
       throw error
     }
   }
@@ -346,7 +361,7 @@ export class Board {
     const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
     const reads = files.filter((file) => TEXT.test(file.path) && wanted(file.path) && this.seen.get(file.path) !== stamp(file))
     const news = []
-    for (let i = 0; i < reads.length; i += AT_ONCE) news.push(...(await Promise.all(reads.slice(i, i + AT_ONCE).map(async (file) => ({ file, text: await this.fetch(file.path) })))))
+    for (let i = 0; i < reads.length; i += AT_ONCE) news.push(...(await Promise.all(reads.slice(i, i + AT_ONCE).map(async (file) => ({ file, text: (await this.fetch(file.path)).text })))))
     return { files, base: known?.href.slice(0, -known.path.length), news }
   }
 
@@ -359,8 +374,8 @@ export class Board {
     if (there === null) this.disk.delete(path)
     else this.disk.set(path, there)
     if (there === mine) return { changed: false, clash: false }
-    const both = mine === was ? there : mine !== null && was !== null && there !== null ? patch(mine, diff(was, there)) : null
-    const clash = both === null && mine !== was
+    const both = mine === was ? there : merged(was, there, mine)
+    const clash = both === undefined
     this.say(path, clash ? there : both)
     return { changed: true, clash }
   }
@@ -378,14 +393,14 @@ export class Board {
 
   // here fails when the folder of the board is gone: part of a board is not to be written where there is none.
   async here() {
-    if (this.disk.has('board.json') && (await this.fetch('board.json')) === null) throw nowhere(this.name)
+    if (this.disk.has('board.json') && (await this.fetch('board.json')).text === null) throw nowhere(this.name)
   }
 
   // putBack writes the board's pages, sheets and notes again after its folder went, and answers the files that it cannot
   // write, for it holds only where they were: its pictures and fonts.
   putBack = () =>
     this.queue(async () => {
-      if ((await this.fetch('board.json')) !== null) return []
+      if ((await this.fetch('board.json')).text !== null) return []
       this.disk.clear()
       this.seen.clear()
       for (const [path, text] of [...this.texts].sort(([a], [b]) => (a === 'board.json') - (b === 'board.json'))) {
@@ -397,25 +412,26 @@ export class Board {
       return lost.filter((path) => !this.assets.some((asset) => asset.path === path))
     })
 
-  // write puts files as the board has them.
+  // write puts files as the board has them. Where somebody else writes one at the same moment, theirs is taken in first.
   async write(paths) {
-    const clashes = []
+    const clashes = new Set()
     for (const path of paths) {
-      let there = await this.fetch(path)
-      if (there !== (this.disk.get(path) ?? null)) there = await this.still(() => this.fetch(path))
-      if (this.meet(path, there).clash) clashes.push(path)
-      const now = this.texts.get(path) ?? null
-      if (now === there) continue
-      this.seen.delete(path)
-      if (now === null) {
-        await this.bridge.files.remove(at(this.name, path))
-        this.disk.delete(path)
-      } else {
-        await this.bridge.files.write({ ...at(this.name, path), text: now })
-        this.disk.set(path, now)
+      for (let written = false; !written; ) {
+        let there = await this.fetch(path)
+        if (there.text !== (this.disk.get(path) ?? null)) there = await this.still(() => this.fetch(path))
+        if (this.meet(path, there.text).clash) clashes.add(path)
+        const now = this.texts.get(path) ?? null
+        if (now === there.text) break
+        this.seen.delete(path)
+        if (now === null) {
+          await this.bridge.files.remove(at(this.name, path))
+          this.disk.delete(path)
+          break
+        }
+        written = await this.put(path, now, there.version)
       }
     }
-    if (clashes.length) throw new Error(`Somebody else changed the same place of ${clashes.join(' and ')} meanwhile: what they wrote stays`)
+    if (clashes.size) throw new Error(`Somebody else changed the same place of ${[...clashes].join(' and ')} meanwhile: what they wrote stays`)
   }
 
   // ---- changing it
@@ -439,15 +455,24 @@ export class Board {
   }
 
   // commit makes a draft what the board says, at once, and has it written: {step, saved}, or null when it
-  // changes nothing. A change of the same thing (join) soon after another is one step with it.
+  // changes nothing. What came into the board since the draft was begun stays, and fails it where that is the same
+  // place. A change of the same thing (join) soon after another is one step with it.
   commit(draft, { title, by, join = null }) {
     this.over = null
     const before = new Map()
-    for (const [path, text] of draft.texts) if ((this.texts.get(path) ?? null) !== text) before.set(path, this.texts.get(path) ?? null)
+    const said = new Map()
+    for (const [path, text] of draft.texts) {
+      const [was, now] = [draft.base.get(path) ?? null, this.texts.get(path) ?? null]
+      const next = now === was || now === text ? text : merged(was, text, now)
+      if (next === undefined) throw new Error(`${path} was changed at the same place meanwhile: what is there now stays`)
+      if (next === now) continue
+      before.set(path, now)
+      said.set(path, next)
+    }
     if (!before.size && !draft.assets.length && !draft.gone.length) return null
     const { last } = this
     const joined = join && last && last.step.join === join && last.step.by === by && Date.now() - last.step.when < JOIN && !draft.assets.length && !draft.gone.length ? last : null
-    for (const path of before.keys()) this.say(path, draft.text(path), draft.pages.get(path))
+    for (const [path, text] of said) this.say(path, text, text === draft.text(path) ? draft.pages.get(path) : draft.pages.get(path)?.follow(text))
     const written = [...before.keys()]
     if (joined) for (const [path, text] of joined.before) before.set(path, text)
     const files = [...before].map(([path, old]) => difference(path, old, this.texts.get(path) ?? null)).filter(Boolean)
@@ -493,29 +518,30 @@ export class Board {
   }
 
   async loadSteps() {
-    const { found, value } = await this.bridge.store.get(this.stepsKey)
-    const list = found && Array.isArray(value?.list) ? value.list : []
-    this.steps = { list, at: Math.min(value?.at ?? list.length, list.length) }
+    this.steps = stepsIn((await this.bridge.store.get(this.stepsKey)).value)
   }
 
-  async saveSteps() {
-    const { list } = this.steps
-    let from = list.length
-    for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(list[from - 1]).length
-    if (from > 0) this.steps = { list: list.slice(from), at: Math.max(0, this.steps.at - from) }
-    await this.bridge.store.set({ ...this.stepsKey, value: this.steps })
+  // changeSteps has work answer the steps that follow those there are by now: the extension's other pages add to them
+  // too, in this window and in others. When one of them was faster, work is asked again about what that one left.
+  changeSteps(work) {
+    return this.bridge.store.update(this.stepsKey, (value) => {
+      const { list, at } = work(stepsIn(value))
+      let from = list.length
+      for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(list[from - 1]).length
+      return (this.steps = from > 0 ? { list: list.slice(from), at: Math.max(0, at - from) } : { list, at })
+    })
   }
 
-  // keep adds a step after the last one done; what was undone is gone with it. The extension's other page
-  // may have added one since.
-  async keep(step) {
-    await this.loadSteps()
-    const list = this.steps.list.slice(0, this.steps.at)
-    if (list.at(-1)?.id === step.id) list.pop()
-    if (step.files.length) list.push(step)
-    this.steps = { list, at: list.length }
-    await this.saveSteps()
-  }
+  // keep adds a step after the last one done; what was undone is gone with it. One that goes on with a step before it
+  // stands where that one did.
+  keep = (step) =>
+    this.changeSteps(({ list, at }) => {
+      const done = list.slice(0, at)
+      const i = done.findIndex((one) => one.id === step.id)
+      const now = step.files.length ? [step] : []
+      const next = i < 0 ? [...done, ...now] : done.toSpliced(i, 1, ...now)
+      return { list: next, at: next.length }
+    })
 
   get undoes() {
     return this.steps.list[this.steps.at - 1] ?? null
@@ -531,9 +557,10 @@ export class Board {
 
   // stuck takes out a step that is in the way of those behind it, and says why it could not be taken.
   async stuck(step, back, why) {
-    const i = this.steps.list.indexOf(step)
-    this.steps = { list: this.steps.list.toSpliced(i, 1), at: back ? i : this.steps.at }
-    await this.saveSteps()
+    await this.changeSteps(({ list, at }) => {
+      const i = list.findIndex((one) => one.id === step.id)
+      return i < 0 ? { list, at } : { list: list.toSpliced(i, 1), at: i < at ? at - 1 : at }
+    })
     throw new Error(`"${step.title}" cannot be ${back ? 'undone' : 'done again'}: ${why}`)
   }
 
@@ -541,7 +568,8 @@ export class Board {
     await this.still(() => this.loadSteps())
     const step = back ? this.undoes : this.redoes
     if (!step) return null
-    await this.here()
+    // The step may be another page's, whose files were not read here yet.
+    await this.load()
     const texts = new Map()
     for (const file of step.files) {
       if (file.asset) continue
@@ -567,11 +595,10 @@ export class Board {
     if (goes.length) this.assets = this.assets.filter(({ path }) => !goes.some((file) => file.path === path))
     this.last = null
     await this.write(texts.keys())
-    this.steps.at += back ? -1 : 1
     try {
       for (const file of goes) await this.toTrash(file)
     } finally {
-      await this.saveSteps()
+      await this.changeSteps((steps) => (back ? withoutStep(steps, step) : withStep(steps, step)))
     }
     return step
   }
@@ -581,6 +608,29 @@ export class Board {
 export const stepsKey = (name) => ({ key: `steps:${name}`, scope: 'project' })
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+// The steps of a board are {list, at}: those before at are done, the others were taken back and can be done again.
+function stepsIn(value) {
+  const list = Array.isArray(value?.list) ? value.list : []
+  return { list, at: Math.min(value?.at ?? list.length, list.length) }
+}
+
+// withoutStep has a step taken back. Where another page did something on top of it meanwhile, it cannot be done again.
+function withoutStep({ list, at }, step) {
+  const i = list.findIndex((one) => one.id === step.id)
+  if (i < 0 || i >= at) return { list, at }
+  return i === at - 1 ? { list: list.with(i, step), at: i } : { list: list.toSpliced(i, 1), at: at - 1 }
+}
+
+// withStep has it done again: it is the last one done, whatever another page did meanwhile.
+function withStep({ list, at }, step) {
+  const i = list.findIndex((one) => one.id === step.id)
+  if (i >= 0 && i < at) return { list, at }
+  return i === at ? { list: list.with(i, step), at: at + 1 } : { list: [...list.slice(0, at), step], at: at + 1 }
+}
+
+// merged is a text with what one draft made of it, on top of what it says by now: undefined where that is the same place.
+const merged = (was, text, now) => (was === null || text === null || now === null ? undefined : (patch(now, diff(was, text)) ?? undefined))
 
 // difference is what a step keeps of one file.
 function difference(path, old, now) {

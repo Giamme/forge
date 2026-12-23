@@ -20,6 +20,11 @@ export function fakeBridge(files = {}) {
   const put = (path, content) => disk.set(path, { ...(typeof content === 'string' ? { text: content } : { data: content }), modified: ++clock })
   for (const [path, content] of Object.entries(files)) put(path, content)
   const size = ({ text, data }) => text?.length ?? data.byteLength
+  // What a file or a value says is its version here; '' where there is none.
+  const versionOf = (said) => (said === undefined ? '' : `=${said}`)
+  const refuse = (what, there, version) => {
+    if (version !== undefined && version !== versionOf(there)) throw Object.assign(new Error(`somebody else changed ${what} meanwhile: read it again`), { kind: 'changed' })
+  }
   const bridge = {
     files: {
       list: async ({ folder, path = '', deep = false, kinds }) => {
@@ -44,12 +49,15 @@ export function fakeBridge(files = {}) {
       read: async ({ path }) => {
         log.push(`read ${path}`)
         if (!disk.has(path)) throw gone(path)
-        return { path, ...disk.get(path) }
+        const { text, data } = disk.get(path)
+        return { path, ...disk.get(path), version: versionOf(text ?? data) }
       },
-      write: async ({ path, text, data }) => {
+      write: async ({ path, text, data, version }) => {
+        const there = disk.get(path)
+        refuse(path, there?.text ?? there?.data, version)
         log.push(`write ${path}`)
         put(path, text ?? data)
-        return { path }
+        return { path, version: versionOf(text ?? data) }
       },
       put: async ({ path, data }) => {
         log.push(`put ${path}`)
@@ -86,9 +94,27 @@ export function fakeBridge(files = {}) {
     store: {
       get: async ({ key, scope = 'global' }) => {
         const value = store.get(`${scope} ${key}`)
-        return value === undefined ? { found: false } : { found: true, value: JSON.parse(value) }
+        return value === undefined ? { found: false, version: '' } : { found: true, value: JSON.parse(value), version: versionOf(value) }
       },
-      set: async ({ key, scope = 'global', value }) => void store.set(`${scope} ${key}`, JSON.stringify(value)),
+      set: async ({ key, scope = 'global', value, version }) => {
+        refuse(key, store.get(`${scope} ${key}`), version)
+        store.set(`${scope} ${key}`, JSON.stringify(value))
+        return { version: versionOf(JSON.stringify(value)) }
+      },
+      // As the kit does it.
+      update: async (place, change) => {
+        for (;;) {
+          const { value, version } = await bridge.store.get(place)
+          const next = await change(value)
+          if (next === undefined) return value
+          try {
+            await bridge.store.set({ ...place, value: next, version })
+            return next
+          } catch (error) {
+            if (error.kind !== 'changed') throw error
+          }
+        }
+      },
       remove: async ({ key, scope = 'global' }) => void store.delete(`${scope} ${key}`),
       keys: async ({ scope = 'global', prefix = '' }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(`${scope} ${prefix}`)).map((k) => k.slice(scope.length + 1)) }),
     },

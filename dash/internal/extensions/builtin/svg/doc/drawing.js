@@ -320,6 +320,7 @@ export class Change {
 // their keys, which outlive them all.
 export class Draft {
   constructor(drawing) {
+    this.base = drawing // as it was when the draft was begun
     this.drawing = drawing
   }
 

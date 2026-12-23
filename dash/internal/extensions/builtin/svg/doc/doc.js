@@ -2,7 +2,7 @@
 // editor and the AI's tools both change a drawing through here, so that it is written and taken back the same way.
 import { diff, patch } from '../~kit/patch.js'
 import { Draft, Drawing } from './drawing.js'
-import { touches } from './steps.js'
+import { CLASH, touches } from './steps.js'
 
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const PAST = 40 // drawings kept as they were
@@ -85,11 +85,17 @@ export class Doc {
   draft = () => new Draft(this.drawing)
 
   // commit makes a drawing what this one says, at once, and has it written: a promise of the step, or null when nothing
-  // changed. A change of the same thing (join) soon after another is one step with it.
+  // changed. What came into the drawing since a draft of it was begun stays, and fails the draft where that is the same
+  // place. A change of the same thing (join) soon after another is one step with it.
   commit(next, { title, by, join = null }) {
     this.over = null
-    const drawing = next instanceof Draft ? next.drawing : next
     const before = this.text
+    let drawing = next instanceof Draft ? next.drawing : next
+    if (next instanceof Draft && next.base.text !== before) {
+      const both = patch(before, diff(next.base.text, drawing.text))
+      if (both === null) throw new Error(CLASH)
+      drawing = drawing.follow(both)
+    }
     if (drawing.text === before) return null
     const { last } = this
     const joined = join && last && last.join === join && last.by === by && Date.now() - last.when < JOIN ? last : null
@@ -99,16 +105,19 @@ export class Doc {
     const now = this.text
     // By the time this one is written, the one before it is, and has its id.
     this.saved = this.steps.run({ title: mine.title, by, join, id: () => joined?.id ?? null }, async (work) => {
-      const there = await this.still(() => work.read(this.path))
-      if (there === null) throw missing(this.path)
-      const { clash } = this.meet(there)
-      // Another change may come while this one is being written: it waits for its own turn.
-      const { text } = this
-      if (text !== there) {
-        await work.put(this.path, text)
-        this.disk = text
+      let clash = false
+      for (let written = false; !written; ) {
+        let there = null
+        await this.still(async () => (there = await work.look(this.path))?.text ?? null)
+        if (!there) throw missing(this.path)
+        clash = this.meet(there.text).clash || clash
+        // Another change may come while this one is being written: it waits for its own turn. Where somebody else wrote
+        // the file at the same moment, it is looked at again.
+        const { text } = this
+        written = text === there.text || (await work.put(this.path, text, there.version))
+        if (written) this.disk = text
       }
-      if (clash) throw new Error('Somebody else changed the same place meanwhile: what they wrote stays')
+      if (clash) throw new Error(CLASH)
       work.notes.push({ path: this.path, hunks: diff(mine.before, now) })
     })
     return this.saved.then((step) => {

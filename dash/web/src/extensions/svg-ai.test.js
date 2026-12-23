@@ -29,6 +29,34 @@ function studio(files = { ...SET, 'art/logo.svg': LOGO }) {
   return { ...lab, call, has, done: () => lab.told.filter((one) => one.topic === 'done').map((one) => one.data) }
 }
 
+describe('an AI and a person at the same drawing', () => {
+  it('both keep what they did, also when they write at the same moment', async () => {
+    const { bridge, call, put, text } = studio()
+    const { read } = bridge.files
+    const BELL = 'src/icons/bell.svg'
+    // The person moves the clapper after the AI's tool read the drawing.
+    const meanwhile = (from, to) => (bridge.files.read = async (what) => {
+      const said = await read(what)
+      if (what.path === BELL) {
+        bridge.files.read = read
+        put(BELL, said.text.replace(from, to))
+      }
+      return said
+    })
+    meanwhile('M10 21h4', 'M9 21h6')
+    await call('change', { drawing: 'bell', changes: [{ element: '#cup', set: { stroke: '#c00' } }] })
+    expect(text(BELL)).toContain('M9 21h6')
+    expect(text(BELL)).toContain('#c00')
+    // What the AI undoes is its own.
+    await call('undo', { drawing: 'bell' })
+    expect(text(BELL)).toBe(SET[BELL].replace('M10 21h4', 'M9 21h6'))
+    // At the same place the person's stays, and the AI is told.
+    meanwhile('id="cup" d="M6 8a', 'id="cup" d="M7 8a')
+    await expect(call('change', { drawing: 'bell', changes: [{ element: '#cup', set: { d: 'M1 1h2' } }] })).rejects.toThrow('Somebody else changed the same place meanwhile')
+    expect(text(BELL)).toContain('M7 8a')
+  })
+})
+
 describe('an AI finds its way', () => {
   it('to the project’s drawings, what each folder has in common, and what stands out', async () => {
     const { call } = studio({ ...SET, 'src/icons/odd.svg': icon('<path d="M4 4h16"/>').replace('width="2"', 'width="1"'), 'art/logo.svg': LOGO, 'art/photo.png': new Uint8Array(9) })

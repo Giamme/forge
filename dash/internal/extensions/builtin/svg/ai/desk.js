@@ -185,7 +185,7 @@ class Bench {
     const keys = ((await work(draft)) ?? []).filter((key) => draft.get(key))
     if (draft.drawing.text === drawing.text) return null
     const { path } = entry
-    await this.steps.run({ title: clip(title, 80), by: this.by }, (step) => step.write(path, draft.drawing.text))
+    await this.steps.run({ title: clip(title, 80), by: this.by }, (step) => step.write(path, draft.drawing.text, drawing.text))
     await this.library.load()
     // The drawing itself is shown as changed only where none of its elements is.
     const inside = keys.filter((key) => key !== draft.drawing.root.key)

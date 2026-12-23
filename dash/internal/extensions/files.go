@@ -78,6 +78,8 @@ type fileParams struct {
 	Text   *string  `json:"text"`
 	Data   *string  `json:"data"`  // base64, for a file that is not text
 	Kinds  []string `json:"kinds"` // files.list across the project: only files of these
+	// files.write: what the file is to say still, by files.read's version, "" for one that is not there yet.
+	Version *string `json:"version"`
 }
 
 // folderOf checks a call's folder and project: the folder is one the manifest lists, the project is the
@@ -176,7 +178,7 @@ func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 	}
 	switch method {
 	case "files.write":
-		return writeProjectFile(root, p)
+		return m.writeProjectFile(root, p)
 	case "files.move":
 		return moveProjectFile(root, p)
 	case "files.remove":
@@ -307,7 +309,7 @@ func readFile(root, href, name string) (any, *CallError) {
 	if len(data) > FileMax {
 		return nil, callError(KindTooLarge, "%s is over 2 MB", clipText(name, 200))
 	}
-	answer := map[string]any{"path": path.Clean(name), "size": len(data), "modified": info.ModTime().UnixMilli(), "href": href + path.Clean(name)}
+	answer := map[string]any{"path": path.Clean(name), "size": len(data), "modified": info.ModTime().UnixMilli(), "href": href + path.Clean(name), "version": versionOf(data)}
 	if utf8.Valid(data) && !bytes.ContainsRune(data, 0) {
 		answer["text"] = string(data)
 	} else {
@@ -316,8 +318,8 @@ func readFile(root, href, name string) (any, *CallError) {
 	return answer, nil
 }
 
-// writeProjectFile writes a file of the folder from text or base64.
-func writeProjectFile(root string, p fileParams) (any, *CallError) {
+// writeProjectFile writes a file of the folder from text or base64: one that names a version only while the file has it.
+func (m *Manager) writeProjectFile(root string, p fileParams) (any, *CallError) {
 	target, dir, cerr := writable(root, "files.write", p.Path)
 	if cerr != nil {
 		return nil, cerr
@@ -338,7 +340,23 @@ func writeProjectFile(root string, p fileParams) (any, *CallError) {
 	if len(data) > FileMax {
 		return nil, callError(KindTooLarge, "files.write writes 2 MB at most").at("", "send the bytes with files.put, and declare the capability large-files")
 	}
-	return place(target, dir, p.Path, bytes.NewReader(data), FileMax)
+	m.filesMu.Lock()
+	defer m.filesMu.Unlock()
+	if p.Version != nil {
+		there, err := os.ReadFile(target)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, callError(KindUnavailable, "%s could not be read: %v", clipText(p.Path, 200), err)
+		}
+		if versionOf(there) != *p.Version {
+			return nil, callError(KindChanged, "somebody else changed %s meanwhile: read it again", clipText(p.Path, 200))
+		}
+	}
+	answer, cerr := place(target, dir, p.Path, bytes.NewReader(data), FileMax)
+	if cerr != nil {
+		return nil, cerr
+	}
+	answer["version"] = versionOf(data)
+	return answer, nil
 }
 
 // writable checks a path files.* may write at and answers it with its folder: relative, no dot file, a
@@ -433,7 +451,7 @@ func weigh(at string) int64 {
 
 // place writes a file, making its folders: in a file beside it first, then renamed into place, so a
 // watcher never reads half of it.
-func place(target, dir, name string, from io.Reader, most int64) (any, *CallError) {
+func place(target, dir, name string, from io.Reader, most int64) (map[string]any, *CallError) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, callError(KindUnavailable, "its folder could not be made: %v", err)
 	}

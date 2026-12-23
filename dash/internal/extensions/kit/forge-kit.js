@@ -60,7 +60,7 @@ export function connect() {
 }
 
 // ForgeError is a call the app refused or could not carry out: kind is one of permission, invalid,
-// unavailable, cancelled, too_large, timeout, busy.
+// unavailable, cancelled, too_large, timeout, busy, changed.
 export class ForgeError extends Error {
   constructor(kind, message) {
     super(message)
@@ -342,7 +342,48 @@ function bridge(send) {
   }
   // forge.local('ollama') is that program, with fetch, json and stream; the methods stay on it.
   out.local = Object.assign((program) => localProgram(send, program), out.local)
+  out.store.update = updating(
+    async (place) => {
+      const { value, version } = await out.store.get(place)
+      return [value, version]
+    },
+    (place, value, version) => out.store.set({ ...place, value, version }),
+  )
+  out.files.update = updating(
+    async (place) => {
+      try {
+        const { text, version } = await out.files.read(place)
+        if (text === undefined) throw new ForgeError('invalid', `${place.path} is not a text`)
+        return [text, version]
+      } catch (error) {
+        if (error.kind !== 'unavailable') throw error
+        return [undefined, ''] // there is none yet
+      }
+    },
+    (place, text, version) => out.files.write({ ...place, text, version }),
+  )
   return out
+}
+
+// updating changes something that other pages and programs change too, as it is at that moment:
+//   await forge.store.update({ key: 'list' }, (list = []) => [...list, item])
+//   await forge.files.update({ folder: 'notes', path: 'today.md' }, (text = '') => `${text}- ${line}\n`)
+// change gets what is there and answers what is to be there, or undefined to leave it. When somebody else was faster it is
+// asked again, about what they left. It answers what is there now.
+function updating(read, write) {
+  return async (place, change) => {
+    for (;;) {
+      const [there, version] = await read(place)
+      const next = await change(there)
+      if (next === undefined || (next === there && typeof next === 'string')) return there
+      try {
+        await write(place, next, version)
+        return next
+      } catch (error) {
+        if (error.kind !== 'changed') throw error
+      }
+    }
+  }
 }
 
 // ---- the programs of this computer

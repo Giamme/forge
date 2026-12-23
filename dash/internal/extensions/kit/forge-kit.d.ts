@@ -3,7 +3,7 @@
 
 export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
 export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
-export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy'
+export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy' | 'changed'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
 
@@ -175,14 +175,16 @@ export interface Forge {
     set(params?: Params, options?: CallOptions): Promise<any>
   }
   store: {
-    /** A stored value: {key, scope}; scope global (the default) or project. */
+    /** A stored value: {key, scope}; scope global (the default) or project. Answers {found, value, version}. */
     get(params?: Params, options?: CallOptions): Promise<any>
-    /** Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed. */
+    /** Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed. With the version that store.get answered it is refused as changed once another page wrote the value: store.update of the kit does both. */
     set(params?: Params, options?: CallOptions): Promise<any>
     /** Removes a stored value: {key, scope}. */
     remove(params?: Params, options?: CallOptions): Promise<any>
     /** The stored keys: {scope, prefix}. */
     keys(params?: Params, options?: CallOptions): Promise<any>
+    /** Changes a stored value as it is at that moment: change gets it, undefined for none, and answers the next one, or undefined to leave it. It is asked again when another page of the extension wrote the value meanwhile. Answers what is stored now. */
+    update<T = any>(place: { key: string; scope?: string }, change: (value: T | undefined) => T | undefined | Promise<T | undefined>): Promise<T | undefined>
   }
   settings: {
     /** The extension's settings, as the user set them or by default. */
@@ -211,9 +213,9 @@ export interface Forge {
   files: {
     /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. Needs the permission folders. */
     list(params?: Params, options?: CallOptions): Promise<any>
-    /** Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most. Needs the permission folders. */
+    /** Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most. Needs the permission folders. */
     read(params?: Params, options?: CallOptions): Promise<any>
-    /** Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused. Needs the permission folders. */
+    /** Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or "" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both. Needs the permission folders. */
     write(params?: Params, options?: CallOptions): Promise<any>
     /** Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files. Needs the permission folders. */
     put(params?: Params, options?: CallOptions): Promise<any>
@@ -225,6 +227,8 @@ export interface Forge {
     restore(params?: Params, options?: CallOptions): Promise<any>
     /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often. Needs the permission folders. */
     watch(params?: Params, options?: CallOptions): Promise<any>
+    /** Changes a text file as it is at that moment, as store.update does a value: change gets its text, undefined where there is no file yet. */
+    update(place: { folder: string; path: string }, change: (text: string | undefined) => string | undefined | Promise<string | undefined>): Promise<string | undefined>
   }
   terminal: {
     /** Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id}. Needs the permission terminal. Only after a click or key in the frame. */
