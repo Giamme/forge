@@ -75,14 +75,14 @@
   window.addEventListener('error', (event) => {
     const { target, error } = event
     if (target instanceof HTMLScriptElement) return void lost([target])
-    if (target !== window) return
+    if (target !== window || error?.kind === 'cancelled') return
     const message = String(event.message ?? '').replace(/^Uncaught (?=\w*Error: )/, '')
     if (/module specifier/.test(message)) return void lost(document.querySelectorAll('script[type="module"]'), message)
     const place = event.filename ? `${nameOf(event.filename)}:${event.lineno}` : ''
     say(message, (place.startsWith('~') && ownPlace(error)) || place, error instanceof SyntaxError)
   }, true)
   window.addEventListener('unhandledrejection', ({ reason }) => {
-    if (reason?.kind === 'cancelled') return // the person said no: nothing is wrong with the page
+    if (reason?.kind === 'cancelled') return // the person said no, or left the page: nothing is wrong with it
     say(`a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}`, ownPlace(reason))
   })
 }

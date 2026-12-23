@@ -166,16 +166,14 @@ describe("the kit's client", () => {
       answer(calls.at(-1)!.id, {})
       await next
       now += 200
-      // What a page that is left asks for in vain need not be caught by it.
-      const caught = () => {
-        const reason = Object.assign(new Error('nobody sees this page any more'), { kind: 'cancelled' })
-        return !window.dispatchEvent(Object.assign(new Event('unhandledrejection', { cancelable: true }), { reason }))
-      }
-      expect(caught()).toBe(false)
+      // What a page that is left asks for in vain need not be caught by it, nor by a script of it that still starts.
+      const reason = Object.assign(new Error('nobody sees this page any more'), { kind: 'cancelled' })
+      const caught = () => [new Event('unhandledrejection', { cancelable: true }), new Event('error', { cancelable: true })].map((event) => !window.dispatchEvent(Object.assign(event, { reason, error: reason })))
+      expect(caught()).toEqual([false, false])
       leave()
       await vi.waitFor(() => expect(told).toEqual([over]))
       expect(left).toHaveBeenCalledTimes(1)
-      expect(caught()).toBe(true)
+      expect(caught()).toEqual([true, true])
 
       // What was typed is written once the hands rest: the field is left, and the page waits for that.
       field.focus()
