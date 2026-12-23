@@ -1,7 +1,7 @@
 // The talk of a chat, for Start a run's Chat panel and an extension's: what each side said, what a message
 // is about and its pictures, what the model did on the way to each answer (folded to a line once it is
 // there), the answer on its way, and a drafted goal as a card to plan at once or to edit.
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
@@ -69,7 +69,8 @@ export function Messages({
           <Message
             key={message.n}
             message={message}
-            chat={chat}
+            chat={chat.key}
+            repo={chat.repo}
             latestGoal={goal?.n === message.n}
             newModel={message.model !== modelBefore(messages, i)}
             onRetry={message === last && !working ? onRetry : undefined}
@@ -88,30 +89,29 @@ function modelBefore(messages: ChatMessage[], i: number): string | undefined {
   return undefined
 }
 
-function Message({
-  message,
-  chat,
-  latestGoal,
-  newModel,
-  onRetry,
-}: {
+interface MessageProps {
   message: ChatMessage
-  chat: Pick<Chat, 'key' | 'repo'>
+  chat: string // its key
+  repo: string | null
   latestGoal: boolean
   newModel: boolean
   onRetry?: () => void
-}) {
+}
+
+// Message is drawn once: the talk is drawn anew at each key pressed below it and each second of an answer, and a long
+// one holds hundreds of them.
+const Message = memo(function Message({ message, chat, repo, latestGoal, newModel, onRetry }: MessageProps) {
   if (message.role === 'user') {
-    return <Said text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat.key, name))} />
+    return <Said text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} />
   }
   switch (message.kind) {
     case 'goal':
-      return <GoalCard message={message} repo={chat.repo ?? ''} latest={latestGoal} />
+      return <GoalCard message={message} repo={repo ?? ''} latest={latestGoal} />
     case 'error':
       return (
         <div className="flex flex-col gap-2">
           <Steps steps={message.steps} seconds={message.seconds} />
-          <Failed message={message} name={chat.key} onRetry={onRetry} />
+          <Failed message={message} name={chat} onRetry={onRetry} />
         </div>
       )
     case 'stopped':
@@ -137,7 +137,7 @@ function Message({
         </div>
       )
   }
-}
+})
 
 function Copy({ text, what, className }: { text: string; what: string; className?: string }) {
   const [done, setDone] = useState(false)
