@@ -3,11 +3,12 @@
 // words they came from.
 const PLACE = { key: 'asks', scope: 'project' }
 const MOST = 40
+const ROOM = 700_000 // characters of the pictures that go with them
 const asksIn = (value) => (Array.isArray(value) ? value : [])
 
 // A request is {id, when, words, many, folder, like (made one of the drawings there), size (px, or null), of ({id, title},
 // the result that is to be drawn again), after (the picture that it is drawn after: {path} of the project's, or {name,
-// address} of a small copy)}.
+// address} of a small copy, which an old one has no more)}.
 export class Asks {
   constructor(bridge) {
     this.bridge = bridge
@@ -21,7 +22,12 @@ export class Asks {
 
   // change has work answer the list that follows the one there is now, whichever page wrote that.
   async change(work) {
-    this.list = await this.bridge.store.update(PLACE, (value) => work(asksIn(value)).slice(0, MOST))
+    this.list = await this.bridge.store.update(PLACE, (value) => {
+      let room = ROOM
+      return work(asksIn(value))
+        .slice(0, MOST)
+        .map((ask) => (ask.after?.address && (room -= ask.after.address.length) < 0 ? { ...ask, after: { name: ask.after.name } } : ask))
+    })
   }
 
   // add puts a request before all others. Its id is short: the person reads it in the chat.

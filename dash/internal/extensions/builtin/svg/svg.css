@@ -114,6 +114,21 @@
   margin: 0 6px 0 8px;
 }
 
+/* How far the pictures are that are drawn one after another. */
+.works {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+}
+.works > fd-progress {
+  width: 72px;
+}
+.works > .more {
+  margin: 0;
+}
+
 /* ---- what there is to do where nothing is yet */
 .first {
   display: grid;
@@ -315,7 +330,7 @@ input.title:focus {
   gap: 6px;
   padding: var(--fd-space-3);
 }
-.keys + .fine {
+.keys ~ .fine {
   padding: 0 var(--fd-space-3) var(--fd-space-3);
 }
 .keys > .fd-key {
@@ -1257,7 +1272,8 @@ svg-compare .says {
   color: var(--fd-ink-strong);
   font: 600 16px / 1.4 var(--fd-font-sans);
 }
-.zone > input {
+.zone > input,
+.picks > input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1266,9 +1282,17 @@ svg-compare .says {
 .zone > .fd-key {
   margin-top: 6px;
 }
-.zone > input:focus-visible + .fd-key {
+.zone > input:focus-visible + .fd-key,
+.picks:has(> input:focus-visible) {
   outline: 2.5px solid var(--fd-route);
   outline-offset: 2px;
+}
+.picks {
+  position: relative;
+}
+.picks[data-off] {
+  pointer-events: none;
+  opacity: 0.5;
 }
 .picking h2 {
   margin: 26px 0 10px;

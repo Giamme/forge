@@ -168,9 +168,9 @@ export class Studio {
   // fileOf is the file that a result became, while it is there.
   fileOf = (take) => (take.kept ? this.library.entry(take.kept) : null)
 
-  // pictureOf is the picture that a result was drawn from: one of the project's, or the copy that was kept of another;
-  // null where there is none, or no more.
-  pictureOf = (take) => (take.from && this.library.pictures.find((one) => one.path === take.from)) || (take.picture ? { name: take.from, address: take.picture } : null)
+  // pictureOf is the picture that a result was drawn from: one of the project's, or {name, take} where a copy was kept of
+  // another; null where there is none, or no more.
+  pictureOf = (take) => (take.from && this.library.pictures.find((one) => one.path === take.from)) || (take.copied || take.picture ? { name: take.from, take } : null)
 
   // folder is where something new goes: the folder that shows, that of what is marked, or the project's own.
   get folder() {

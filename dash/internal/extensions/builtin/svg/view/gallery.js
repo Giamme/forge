@@ -2,6 +2,7 @@
 // sorted, marked and opened.
 import { html, live, nothing, render } from '../~kit/html.js'
 import { said } from '../doc/family.js'
+import { chooser } from './bring.js'
 import './look.js'
 import { SIZES, Wall } from './wall.js'
 
@@ -22,7 +23,8 @@ export const SORTS = [
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })
 
 export class Gallery {
-  // on: {menu(at, item), trace(entry), work(take), make(way, words)}: what is done with a thing, and where new ones begin
+  // on: {menu(at, item), trace(entry), work(take), make(way, words), taken(files)}: what is done with a thing, and where new
+  // ones begin
   constructor(studio, el, on) {
     this.studio = studio
     this.el = el
@@ -75,7 +77,7 @@ export class Gallery {
     if (!project) return html`<fd-empty heading="Pick a project" description="Its drawings show here: every SVG in its files, whichever folder it is in."></fd-empty>`
     if (project.missing) return html`<fd-empty heading="Its folder is not there" description=${`${project.root} cannot be found. Mend its folder in Projects.`}></fd-empty>`
     if (!loaded) return nothing
-    const n = shelf.kind === 'takes' ? studio.takes.list.length : shelf.kind === 'pictures' ? library.pictures.length : shelf.kind === 'folder' ? library.entries.filter((one) => one.folder === shelf.path).length : library.entries.length
+    const n = shelf.kind === 'takes' ? studio.takes.list.length || studio.several?.all : shelf.kind === 'pictures' ? library.pictures.length : shelf.kind === 'folder' ? library.entries.filter((one) => one.folder === shelf.path).length : library.entries.length
     if (!n) return this.none()
     return html`${this.bar(n)}
       ${this.wall.view({ label: this.title, ground: studio.ground, checker: studio.checker })}
@@ -94,7 +96,8 @@ export class Gallery {
     const set = shelf.kind === 'folder' ? said(studio.library.set(shelf.path)) : ''
     const only = FILTERS.find((one) => one.id === filter)
     return html`<header class="bar">
-      <div class="what"><h1 title=${this.title}>${shelf.kind === 'folder' ? this.title.split('/').at(-1) : this.title}</h1><small>${n}${set ? html`<span> · ${set}</span>` : nothing}</small></div>
+      <div class="what"><h1 title=${this.title}>${shelf.kind === 'folder' ? this.title.split('/').at(-1) : this.title}</h1><small>${shelf.kind === 'takes' ? studio.takes.list.length : n}${set ? html`<span> · ${set}</span>` : nothing}</small></div>
+      ${shelf.kind === 'takes' && studio.several?.all ? this.atWork(studio.several) : nothing}
       <fd-search placeholder=${shelf.kind === 'takes' ? 'Find a result' : shelf.kind === 'pictures' ? 'Find a picture' : 'Find a drawing'} .value=${live(find)} @input=${({ detail }) => this.seek(detail.value)}></fd-search>
       ${files
         ? html`<button type="button" class="fd-tool" aria-pressed=${!!only} aria-label=${only ? `Only those ${only.title.toLowerCase()}` : 'Show only some'} data-tip=${only ? `Only: ${only.title.toLowerCase()}` : 'Show only some'} aria-haspopup="menu" @click=${(event) => this.filters(event.currentTarget)}><fd-icon name="funnel" size="16"></fd-icon></button>
@@ -106,6 +109,9 @@ export class Gallery {
       <fd-slider class="size" label="How large they show" min=${SIZES.least} max=${SIZES.most} step="4" .value=${live(size)} @input=${({ detail }) => detail && this.scale(detail.value)}></fd-slider>
     </header>`
   }
+
+  // atWork says how far the pictures are that are drawn one after another.
+  atWork = (several) => html`<div class="works" role="status"><fd-progress value=${several.done / several.all || nothing} label="How far it is"></fd-progress><small>${Math.min(several.done + 1, several.all)} of ${several.all}</small><button type="button" class="more" @click=${() => several.stop()}>Stop</button></div>`
 
   // scale sizes the tiles, and what was in the wall's middle stays there.
   scale(size) {
@@ -166,13 +172,13 @@ export class Gallery {
     const { shelf, project, readOnly } = studio
     if (shelf.kind === 'takes') return html`<div class="first"><fd-icon name="sparkles" size="28"></fd-icon><h1>No results yet</h1><p>What the tracer, the small model or your AI draws waits here until you put it into the project.</p>${this.ways(['picture', 'words'])}</div>`
     if (shelf.kind === 'pictures') return html`<fd-empty heading="No pictures in this project" description="A PNG, JPEG or WebP in its files shows here, to draw it again as an SVG."></fd-empty>`
-    if (shelf.kind === 'folder') return html`<div class="first"><h1>Nothing in ${shelf.path || 'the project’s own folder'}</h1>${this.ways(['words', 'picture', 'icons', 'empty'])}</div>`
+    if (shelf.kind === 'folder') return html`<div class="first"><h1>Nothing in ${shelf.path || 'the project’s own folder'}</h1>${this.ways(['words', 'picture', 'icons', 'empty'])}<div class="ways">${chooser(studio, this.on.taken)}</div></div>`
     return html`<div class="first">
       <div class="drawing" aria-hidden="true">${['shapes', 'pen-tool', 'image', 'smile', 'star'].map((name) => html`<i><fd-icon name=${name} size="22"></fd-icon></i>`)}</div>
       <h1>The drawings of ${project.name}</h1>
       <p>Icons, logos and illustrations as SVG, in one place: drawn from a picture or from words, mended, sized and coloured as one set, and kept as plain files that your AI and git read.</p>
       ${this.ways(['words', 'picture', 'icons', 'empty'])}
-      ${readOnly ? html`<p>The app runs read-only: nothing can be added.</p>` : nothing}
+      ${readOnly ? html`<p>The app runs read-only: nothing can be added.</p>` : html`<div class="ways">${chooser(studio, this.on.taken)}</div>`}
     </div>`
   }
 

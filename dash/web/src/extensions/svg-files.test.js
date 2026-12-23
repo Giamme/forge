@@ -1,6 +1,7 @@
 // What a person does with the project's drawings in SVG Studio, and where the page is then: what is made shows, but an
 // answer that comes late takes nobody away from where they went since.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { bring, pasted, still, textOf } from '../../../internal/extensions/builtin/svg/view/bring.js'
 import { add, keep } from '../../../internal/extensions/builtin/svg/view/files.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
@@ -69,6 +70,62 @@ describe('what is made', () => {
     await late(() => keep(studio, [take]), () => studio.go('make'))
     expect(studio.place).toBe('make')
     expect(studio.takes.get(take.id).kept).toBe('icons/pot.svg')
+  })
+})
+
+describe('what comes from outside', () => {
+  const file = (name, text, { folder = '', type = '' } = {}) => Object.assign(new File([text], name.split('/').at(-1), { type }), folder ? { webkitRelativePath: `${folder}/${name}` } : {})
+  // As the app does it: what does not read as a drawing is refused.
+  const refuses = () => {
+    const { files } = studio.bridge
+    const { write } = files
+    files.write = async (what) => {
+      if (what.text.includes('broken')) throw Object.assign(new Error(`${what.path} does not read as SVG: XML syntax error`), { kind: 'invalid' })
+      return write(what)
+    }
+  }
+  const told = () => toast.mock.calls.map(([{ title, description }]) => [title, description])
+
+  it('goes to the folder that shows, and one that does not read keeps no other out', async () => {
+    refuses()
+    studio.shelf = { kind: 'folder', path: 'icons' }
+    await bring(studio, [file('Cup.svg', LINE), file('cut.svg', 'broken'), file('Leaf.svg', LINE), file('notes.txt', 'x')])
+    expect([...studio.marked]).toEqual(['icons/cup.svg', 'icons/leaf.svg'])
+    expect(told()).toEqual([['cut.svg was left out', 'icons/cut.svg does not read as SVG: XML syntax error.']])
+    // One step, named after what came in.
+    expect(studio.steps.undoes().title).toBe('Add 2 drawings')
+    await studio.back()
+    expect(disk.has('icons/cup.svg')).toBe(false)
+    await expect(bring(studio, [file('cut.svg', 'broken'), file('cut2.svg', 'broken')])).rejects.toThrow('icons/cut.svg does not read')
+    await expect(bring(studio, [file('notes.txt', 'x')])).rejects.toThrow('SVG files go here')
+  })
+
+  it('keeps the folders of a picked one, without what nobody means', async () => {
+    const all = ['up.svg', 'arrows/left.svg', '.git/x.svg', 'node_modules/a/y.svg', '._up.svg', 'shot.png'].map((name) => file(name, LINE, { folder: 'My icons', type: name.endsWith('png') ? 'image/png' : '' }))
+    await bring(studio, all, 'icons')
+    expect([...studio.marked].sort()).toEqual(['icons/arrows/left.svg', 'icons/up.svg'])
+    expect(told()).toEqual([['The picture was left out', 'By themselves, pictures are drawn again as SVG.']])
+  })
+
+  it('comes in without what runs in it, and says so', async () => {
+    await bring(studio, [file('go.svg', page('<script>go()</script><path onclick="go()" d="M2 12h20"/>'))], 'icons')
+    expect(disk.text('icons/go.svg')).toBe(LINE)
+    expect(told()).toEqual([['go.svg came in without its script', 'A drawing of a project runs nothing.']])
+    await pasted(studio, `Here it is: ${page('<path onload="go()" d="M2 12h20"/>')}`)
+    expect(disk.text([...studio.marked][0])).toBe(LINE)
+    expect(still(LINE)).toEqual({ text: LINE })
+  })
+
+  it('is read in the encoding that it names, and has no names of its own for texts', async () => {
+    const latin = `<?xml version="1.0" encoding="iso-8859-1"?>\n<svg xmlns="http://www.w3.org/2000/svg"><title>Th\u00e9</title></svg>\n`
+    const read = await textOf(new File([Uint8Array.from(latin, (c) => c.charCodeAt(0))], 'a.svg'))
+    expect(read).toBe(latin.replace('iso-8859-1', 'UTF-8'))
+    const wide = `\ufeff<?xml version="1.0" encoding="UTF-16"?><svg xmlns="http://www.w3.org/2000/svg"><title>\u8336</title></svg>`
+    const bytes = new Uint8Array(wide.length * 2)
+    for (let i = 0; i < wide.length; i++) new DataView(bytes.buffer).setUint16(i * 2, wide.charCodeAt(i), true)
+    expect(await textOf(new File([bytes], 'a.svg'))).toBe(wide.slice(1).replace('UTF-16', 'UTF-8'))
+    expect(await textOf(new File(['<?xml version="1.0" encoding="what"?><svg/>'], 'a.svg'))).toBe('<?xml version="1.0" encoding="what"?><svg/>')
+    expect(await textOf(new File(['<!DOCTYPE svg [<!ENTITY s "fill:red">]>\n<svg><path style="&s;"/></svg>'], 'a.svg'))).toBe('<svg><path style="fill:red"/></svg>')
   })
 })
 

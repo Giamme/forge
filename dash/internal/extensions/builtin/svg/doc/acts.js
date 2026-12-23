@@ -55,18 +55,28 @@ export const mend = (at, paths, id, by, { set = null } = {}) =>
   change(at, paths, { title: id ? 'Mend a problem' : (changed) => `Mend ${many(changed)}`, by }, (draft, path) => mended(draft, id, { name: nameOf(path), set }))
 
 // create makes files of texts: [{name, text, folder, over}], in a folder unless one has its own, each with a name nobody
-// has, written as the others there are. over is the path of a file that one takes the place of. It answers their paths.
-export async function create({ steps, library }, folder, files, by, title = null) {
+// has, written as the others there are. over is the path of a file that one takes the place of. With some, one that the
+// app refuses, which does not read as a drawing or is too large, does not keep the others out. It answers their paths, and
+// what is left out: {name, error} each.
+export async function create({ steps, library }, folder, files, by, title = null, { some = false } = {}) {
   const paths = []
+  const left = []
   const as = (of) => spelling(library.namesIn(of))
-  const step = await steps.run({ title: title ?? `Add ${files.length === 1 ? as(files[0].folder ?? folder).write(files[0].name) : `${files.length} drawings`}`, by }, async (work) => {
+  const added = () => `Add ${files.length === 1 ? as(files[0].folder ?? folder).write(files[0].name) : many(paths)}`
+  const step = await steps.run({ title: title ?? added, by }, async (work) => {
     for (const { name, text, folder: own = folder, over = null } of files) {
       const path = over ?? free(own, as(own).write(name), (one) => library.has(one) || paths.includes(one), as(own))
-      await (over ? work.write(path, text) : work.create(path, text))
-      paths.push(path)
+      try {
+        await (over ? work.write(path, text) : work.create(path, text))
+        paths.push(path)
+      } catch (error) {
+        if (!some || !/^(invalid|permission|too_large)$/.test(error.kind)) throw error
+        left.push({ name, error })
+      }
     }
+    if (!paths.length) throw left[0].error
   })
-  return { step, paths }
+  return { step, paths, left }
 }
 
 // put makes files of texts and of bytes, {path, content} each, in the place of those that are there.

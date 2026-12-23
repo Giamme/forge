@@ -7,7 +7,7 @@ import { areas, box as extent, flat, transform, write as written } from '../geo/
 import { contrast, fromLab, read, toLab, write } from './color.js'
 import { colorKey, colorsOf, INK, recolor } from './colors.js'
 import { Draft, Drawing } from './drawing.js'
-import { add, asPath, group, setView, thicken } from './edit.js'
+import { add, asPath, group, remove, setView, thicken } from './edit.js'
 import { gradientOf, stopsOf } from './gradient.js'
 import { boxIn, boxOf, common, CUTS, cutterOf, drawnKids, insideOf, isGroup, isShape, ownMatrix, pathOf, shownIn, strokeOf, viewOf } from './measure.js'
 import { dress, stylesOf } from './style.js'
@@ -202,7 +202,7 @@ function inPage(drawing) {
 // itself. Of another the corners are taken away, its own and those that something cuts it to.
 function lifted(drawing, { key, plain, box, cuts }) {
   const draft = new Draft(drawing)
-  if (plain) draft.do((change, now) => change.remove(now.get(key)))
+  if (plain) remove(draft, [key])
   else {
     asPath(draft, key)
     draft.do((change, now) => {
@@ -243,7 +243,7 @@ export class Source {
     if (found) {
       const without = (keys) => {
         const draft = new Draft(found.drawing)
-        draft.do((change) => change.remove(...draft.nodes(keys)))
+        remove(draft, keys)
         return tidy(draft.drawing).drawing
       }
       this.parts = { mark: without(found.words), all: this.whole, name: without(found.mark) }

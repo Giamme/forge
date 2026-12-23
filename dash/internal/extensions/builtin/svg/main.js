@@ -12,7 +12,8 @@ import { Code } from './view/code.js'
 import { COMMANDS, command, copy, paste, press, removePicked } from './view/commands.js'
 import { Details } from './view/details.js'
 import { Engines } from './view/engines.js'
-import { bring, copyFiles, copyText, drop, empty, isDrawing, isPicture, openTake, pasted, remove } from './view/files.js'
+import { bring, isDrawing, isPicture, pasted, Several, textOf } from './view/bring.js'
+import { copyFiles, copyText, drop, empty, openTake, remove } from './view/files.js'
 import { Gallery, WAYS } from './view/gallery.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
@@ -34,6 +35,7 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
 studio.model = new Model(studio)
+studio.several = new Several(studio)
 studio.engines = new Engines(studio, $('engines'), {
   trace: () => studio.attempt(() => making.open('picture')),
   words: () => studio.attempt(() => making.open('words')),
@@ -74,14 +76,14 @@ const menuOf = (item) => {
   if (item.kind === 'picture') return pictureMenu(studio, item.entry, { trace })
   return drawingsMenu(studio, studio.entries, { rename, ask })
 }
-const gallery = new Gallery(studio, $('gallery'), { make, trace, work, menu: (at, item) => forge.menu(at, menuOf(item)) })
+const gallery = new Gallery(studio, $('gallery'), { make, trace, work, taken: (files) => taken(files), menu: (at, item) => forge.menu(at, menuOf(item)) })
 const shelves = new Shelves(studio, $('shelves'), {
   files: (files, folder) => studio.attempt(() => bring(studio, files, folder)),
   engine: (id) => studio.engines.open(id),
   pack: () => make('pack'),
   menu: (at, folder) => forge.menu(at, folderMenu(studio, folder)),
 })
-const details = new Details(studio, $('right'), { trace, work, again, more: (at, entries) => forge.menu(at, drawingsMenu(studio, entries, { rename, ask })) })
+const details = new Details(studio, $('right'), { trace, work, again, taken: (files) => taken(files), more: (at, entries) => forge.menu(at, drawingsMenu(studio, entries, { rename, ask })) })
 
 // pane shows a side pane, or puts one away again that lies over the middle.
 const pane = (side, show) => {
@@ -350,14 +352,16 @@ document.addEventListener('paste', clipped(
   (data) => (studio.readOnly ? undefined : data.files.length ? taken([...data.files]) : paste(studio, data.getData('text/plain'))),
 ))
 
-// taken is what becomes of files that a person let go of over the page or pasted: a drawing goes to the folder that
-// shows, a picture is drawn again.
+// taken is what becomes of files that a person let go of over the page, pasted or picked: drawings go to the folder that
+// shows, a picture is drawn again, and several of them are at once.
 async function taken(files) {
-  const picture = files.find(isPicture)
-  const one = files.find(isDrawing)
-  if (picture && !one) return trace(picture)
-  // Over an open drawing it goes into that.
-  return studio.doc && one ? paste(studio, await one.text()) : bring(studio, files)
+  const mine = files.filter(isDrawing)
+  const pictures = files.filter(isPicture)
+  if (!mine.length && pictures.length) return pictures.length > 1 ? studio.several.draw(pictures) : trace(pictures[0])
+  if (!studio.doc || !mine.length) return bring(studio, files)
+  // Over an open drawing they go into that.
+  for (const one of mine) await paste(studio, await textOf(one))
+  return undefined
 }
 const carries = (event) => event.dataTransfer?.types.includes('Files')
 // A file let go of where nothing takes it would be opened in the page's place.
@@ -369,7 +373,12 @@ document.addEventListener('dragover', (event) => {
 document.addEventListener('drop', (event) => {
   if (!carries(event) || event.defaultPrevented) return
   event.preventDefault()
-  if (studio.loaded && !studio.readOnly) studio.attempt(() => taken([...event.dataTransfer.files]))
+  if (!studio.loaded || studio.readOnly) return
+  const files = [...event.dataTransfer.files]
+  // What a page in a frame gets of a folder is its name.
+  const folder = [...event.dataTransfer.items].some((item) => item.webkitGetAsEntry?.()?.isDirectory)
+  if (folder && !files.some((file) => isDrawing(file) || isPicture(file))) return void studio.fail(new Error('A folder cannot be let go of here: bring it in with “A folder”, in the pane on the right'))
+  studio.attempt(() => taken(files))
 })
 
 // ---- what the page keeps: how it was left

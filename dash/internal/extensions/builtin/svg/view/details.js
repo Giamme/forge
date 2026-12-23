@@ -9,6 +9,7 @@ import { folderOf, nameOf } from '../doc/library.js'
 import { isShape, viewOf } from '../doc/measure.js'
 import { colorList } from './colors.js'
 import { add, drop, keep, openTake, tidyAll } from './files.js'
+import { chooser } from './bring.js'
 import { BY, WAYS } from './gallery.js'
 import { both, inSizes, some } from './looks.js'
 import { exportMenu, homeMenu } from './menu.js'
@@ -21,7 +22,7 @@ const SPARE = { least: 100, share: 0.05 } // characters of a file that a tidy-up
 const WORDS = { size: 'Size', lines: 'Lines', ends: 'Line ends', corners: 'Corners', paint: 'Colour', butt: 'flat', miter: 'sharp', bevel: 'cut', currentcolor: 'that of the text', none: 'none' }
 
 export class Details {
-  // on: {more(at, entries), trace(entry), work(take), again(take, words)}
+  // on: {more(at, entries), trace(entry), work(take), again(take, words), taken(files)}
   constructor(studio, el, on) {
     this.studio = studio
     this.el = el
@@ -34,14 +35,13 @@ export class Details {
     const { studio } = this
     if (!studio.loaded || studio.place !== 'gallery') return render(nothing, this.el)
     const { shelf, marked, takes, library, entries } = studio
-    const one = [...marked]
     if (shelf.kind === 'takes') {
       const mine = takes.list.filter((take) => marked.has(take.id))
       return render(mine.length === 1 ? this.take(mine[0]) : mine.length ? this.someTakes(mine) : this.said('Results', 'What was drawn and is no file yet. Press one to see it, or press it twice to work on it.'), this.el)
     }
     if (shelf.kind === 'pictures') {
-      const picture = one.length === 1 && library.pictures.find((entry) => entry.path === one[0])
-      return render(picture ? this.picture(picture) : this.said('Pictures', 'The project’s own pictures. Press one twice to draw it again as an SVG: it stays sharp at any size then, and is often smaller.'), this.el)
+      const mine = library.pictures.filter((entry) => marked.has(entry.path))
+      return render(mine.length === 1 ? this.picture(mine[0]) : mine.length ? this.somePictures(mine) : this.said('Pictures', 'The project’s own pictures. Press one twice to draw it again as an SVG: it stays sharp at any size then, and is often smaller.'), this.el)
     }
     return render(entries.length === 1 ? this.one(entries[0]) : entries.length ? this.some(entries) : this.folder(), this.el)
   }
@@ -205,7 +205,7 @@ export class Details {
           <dt>Drawings</dt><dd>${entries.length}</dd>
           <dt>Together</dt><dd>${bytes(entries.reduce((sum, entry) => sum + entry.size, 0))}</dd>
           <dt>New ones</dt><dd><button type="button" class="more" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, homeMenu(studio))}>go to ${studio.home || 'the project’s own folder'}</button></dd>
-        </dl></section>
+        </dl><div class="keys">${chooser(studio, this.on.taken)}</div></section>
         ${set ? this.family(entries, set) : nothing}
         <section class="fd-section">
           <h3>Checks</h3>
@@ -321,6 +321,16 @@ export class Details {
         <div class="pair single"><div class="ground" data-checker data-ground="light"><img src=${`${entry.href}?v=${entry.modified}`} alt="" /></div></div>
         <div class="keys"><button type="button" class="fd-key" data-variant="primary" @click=${() => this.on.trace(entry)}><fd-icon name=${WAYS.picture.icon} size="14"></fd-icon>Draw it as an SVG</button></div>
         <section class="fd-section"><dl class="facts"><dt>Folder</dt><dd>${folderOf(entry.path) || 'The project’s own'}</dd><dt>File</dt><dd>${bytes(entry.size)}</dd></dl></section>
+      </div>`
+  }
+
+  somePictures(list) {
+    const { studio } = this
+    return html`<div class="fd-pane-head"><h2>${list.length} pictures</h2></div>
+      <div class="fd-scroll">
+        <p class="fd-caption about">The tracer draws each of them again at once. What comes of it waits under Results.</p>
+        <div class="keys"><button type="button" class="fd-key" data-variant="primary" ?disabled=${studio.readOnly || !!studio.several?.all} @click=${() => studio.attempt(() => studio.several.draw(list))}><fd-icon name=${WAYS.picture.icon} size="14"></fd-icon>Draw them as SVG</button></div>
+        <section class="fd-section"><dl class="facts"><dt>Files</dt><dd>${bytes(list.reduce((sum, entry) => sum + entry.size, 0))}</dd></dl></section>
       </div>`
   }
 

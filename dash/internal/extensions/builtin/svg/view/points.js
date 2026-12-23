@@ -1,7 +1,7 @@
 // points.js: the points of the shape that is picked, and their handles: what the points tool shows and takes hold of. A
 // shape stays what it is until a point of it moves another way than it can say; then it becomes a path.
 import { nothing, svg } from '../~kit/html.js'
-import { asPath } from '../doc/edit.js'
+import { asPath, remove } from '../doc/edit.js'
 import { insideOf, isShape, kindOf, pathOf } from '../doc/measure.js'
 import { decimalsOf } from '../doc/decimals.js'
 import { cubic } from '../geo/fit.js'
@@ -425,7 +425,7 @@ export class Points {
     const { runs: next = all, on } = work(all) ?? {}
     const draft = studio.doc.draft()
     if (next.length) put(draft, key, next)
-    else draft.do((change, drawing) => change.remove(drawing.get(key)))
+    else remove(draft, [key])
     if (on) this.on = new Set(on)
     studio.commit(draft, title, next.length ? {} : { pick: [] })
   }

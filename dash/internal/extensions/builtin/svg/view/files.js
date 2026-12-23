@@ -1,44 +1,28 @@
-// files.js: what a person does with the project's drawings as files: brings them in, copies, moves and saves them, has
-// them tidied, and puts results among them.
-import { svgIn } from '../doc/export.js'
+// files.js: what a person does with the project's drawings as files: makes, copies, moves and saves them, has them tidied,
+// and puts results among them. What comes from outside the project is bring.js.
 import { folderOf, nameOf } from '../doc/library.js'
 import { drawn } from './picture.js'
 import { YOU } from './studio.js'
 import { tidied } from './tidied.js'
 import { bytes, drawings, sizeAt, upper } from './words.js'
 
-export const isDrawing = (file) => /\.svg$/i.test(file.name) || file.type === 'image/svg+xml'
-export const isPicture = (file) => /^image\/(png|jpeg|webp|gif|avif|bmp|x-icon|vnd\.microsoft\.icon)$/.test(file.type)
-
 const pathsOf = (entries) => entries.map((entry) => entry.path)
 const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 
 // add makes files of texts, {name, text}, in a folder or in one of their own, and shows them there: unless the person goes
-// on where they are, or has gone somewhere else before the files were there. Then it says so.
-export async function add(studio, files, { folder = studio.folder, title = null, open = false, stay = false } = {}) {
+// on where they are, or has gone somewhere else before the files were there. Then it says so. With some, those that the
+// app does not take stay out, and it says which.
+export async function add(studio, files, { folder = studio.folder, title = null, open = false, stay = false, some = false } = {}) {
   const { went } = studio
-  const { paths } = await studio.act((at) => studio.acts.create(at, folder, files.map((file) => ({ ...file, text: ended(file.text) })), YOU, title))
+  const { paths, left: out } = await studio.act((at) => studio.acts.create(at, folder, files.map((file) => ({ ...file, text: ended(file.text) })), YOU, title, { some }))
   const left = went !== studio.went
   if (open && !left) await studio.open(paths[0])
   else if (stay || left) {
     const folders = [...new Set(paths.map(folderOf))]
     studio.say(paths.length === 1 ? `${nameOf(paths[0])} added` : `${upper(drawings(paths.length))} added`, folders.length > 1 ? `In ${folders.length} folders.` : `In ${folders[0] || 'the project’s own folder'}.`)
   } else studio.show(paths)
+  if (out.length) studio.say(out.length === 1 ? `${out[0].name} was left out` : `${out.length} files were left out`, `${out.slice(0, 3).map(({ error }) => error.message).join('. ')}.`, 'amber')
   return paths
-}
-
-// bring takes the drawings among files that a person let go of or pasted.
-export async function bring(studio, files, folder) {
-  const mine = files.filter(isDrawing)
-  if (!mine.length) throw new Error('SVG files go here, and a picture that one is drawn from')
-  return add(studio, await Promise.all(mine.map(async (file) => ({ name: file.name, text: await file.text() }))), { folder })
-}
-
-// pasted makes a file of the drawing in a text: an SVG, a component that draws one, or an answer with words around it.
-export async function pasted(studio, text) {
-  const found = svgIn(text)
-  if (!found) throw new Error('There is no SVG in what was copied')
-  return add(studio, [{ name: 'pasted', text: found }], { title: 'Paste a drawing' })
 }
 
 // empty asks for a name and opens a drawing with nothing on it, of the size and the lines that its folder has.

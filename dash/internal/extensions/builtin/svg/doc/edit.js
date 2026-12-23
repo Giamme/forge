@@ -543,7 +543,7 @@ export function copyOf(drawing, nodes) {
         for (const [, a, b] of value.matchAll(/url\(\s*["']?#([^"')\s]+)|^#(.+)$/g)) {
           const target = drawing.byId(a ?? b)
           if (!target || defs.has(target)) continue
-          defs.set(target, drawing.source(target))
+          defs.set(target, drawing.elsewhere(target))
           need(target)
         }
       }
@@ -553,7 +553,7 @@ export function copyOf(drawing, nodes) {
     need(node)
     const alone = new Draft(drawing)
     alone.do((change) => settle(change, node, drawing.root))
-    return alone.drawing.source(alone.get(node.key))
+    return alone.drawing.elsewhere(alone.get(node.key))
   })
   return { markup: texts, defs: [...defs].filter(([target]) => !topmost(nodes).some((node) => node === target || inside(target, node))).map(([, text]) => text) }
 }

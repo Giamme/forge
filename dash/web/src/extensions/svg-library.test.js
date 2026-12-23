@@ -97,7 +97,63 @@ describe('takes', () => {
     for (let i = 0; i < 4; i++) await here.add(...Array.from({ length: 20 }, (_, n) => ({ text: '<svg/>', title: `${i}.${n}` })))
     expect(here.list.length).toBe(60)
     expect(here.get(one.id)).toBeNull()
-    await here.add({ text: 'x'.repeat(2_999_990), title: 'Large' })
-    expect(here.list.length).toBe(2)
+  })
+
+  it('have a value of the store each, so that large ones find room, and take it along when they go', async () => {
+    const { bridge } = fakeBridge()
+    const [here, there] = [new Takes(bridge), new Takes(bridge)]
+    const large = 'x'.repeat(900_000)
+    const picture = `data:image/webp;base64,${'A'.repeat(200_000)}`
+    const made = []
+    for (const title of ['One', 'Two', 'Three']) made.push(...(await here.add({ text: large, title, picture, from: `${title}.png` })))
+    // The list itself stays small, and another page has the texts from it.
+    expect(JSON.stringify((await bridge.store.get({ key: 'takes', scope: 'project' })).value).length).toBeLessThan(1000)
+    expect((await there.load()).map((take) => [take.title, take.text.length, take.copied])).toEqual([['Three', 900_000, true], ['Two', 900_000, true]])
+    // Three of them are more than there is room for: the oldest went, with all that was kept of it.
+    expect(here.list.map((take) => take.title)).toEqual(['Three', 'Two'])
+    expect((await bridge.store.keys({ scope: 'project', prefix: 'takes/' })).keys.sort()).toEqual([made[1], made[2]].flatMap(({ id }) => [`takes/${id}`, `takes/${id}/picture`]).sort())
+    expect(await there.picture(there.get(made[2].id))).toBe(picture)
+    await expect(here.add({ text: 'x'.repeat(1_000_001), title: 'Huge' })).rejects.toThrow('too large to wait among the results')
+    expect(here.list).toHaveLength(2)
+  })
+
+  it('make room themselves where the store of all projects is full', async () => {
+    const { bridge } = fakeBridge()
+    const { set } = bridge.store
+    // The app counts what every value holds, but for the one that is written anew.
+    const others = async (key) => {
+      const { keys } = await bridge.store.keys({ scope: 'project' })
+      const all = await Promise.all(keys.filter((one) => one !== key).map((one) => bridge.store.get({ key: one, scope: 'project' })))
+      return JSON.stringify(all.map(({ value }) => value)).length
+    }
+    bridge.store.set = async (what) => {
+      if ((await others(what.key)) + JSON.stringify(what.value).length > 5000) throw Object.assign(new Error('the extension’s storage is 5 MB at most'), { kind: 'too_large' })
+      return set(what)
+    }
+    const takes = new Takes(bridge)
+    const [first] = await takes.add({ text: 'a'.repeat(1500), title: 'First' })
+    await takes.add({ text: 'b'.repeat(1500), title: 'Second' })
+    await takes.remove(takes.list[0].id)
+    // The one that was thrown away goes before the oldest.
+    await takes.add({ text: 'c'.repeat(2400), title: 'Third' })
+    expect(takes.list.map((take) => take.title)).toEqual(['Third', 'First'])
+    expect(takes.thrown).toBe(0)
+    await takes.add({ text: 'd'.repeat(2600), title: 'Fourth' })
+    expect(takes.list.map((take) => take.title)).toEqual(['Fourth'])
+    expect(takes.get(first.id)).toBeNull()
+    await expect(takes.add({ text: 'e'.repeat(6000), title: 'Fifth' })).rejects.toThrow('no room for more results')
+  })
+
+  it('that were kept in the list itself, as at first, go on as they were', async () => {
+    const { bridge } = fakeBridge()
+    await bridge.store.set({ key: 'takes', scope: 'project', value: [{ id: 'old1', when: 1, title: 'Old', text: icon(), picture: 'data:image/png;base64,AA' }] })
+    const takes = new Takes(bridge)
+    expect((await takes.load()).map((take) => take.text)).toEqual([icon()])
+    await takes.add({ text: '<svg/>', title: 'New' })
+    await takes.set('old1', { title: 'Older' })
+    expect(takes.list.map((take) => [take.title, take.text])).toEqual([['New', '<svg/>'], ['Older', icon()]])
+    expect(await takes.picture(takes.get('old1'))).toBe('data:image/png;base64,AA')
+    const again = new Takes(bridge)
+    expect((await again.load()).map((take) => [take.title, take.text])).toEqual([['New', '<svg/>'], ['Older', icon()]])
   })
 })

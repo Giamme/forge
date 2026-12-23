@@ -10,7 +10,8 @@ import { ByModel } from './by-model.js'
 import { ByTracer } from './by-tracer.js'
 import { colorList } from './colors.js'
 import { Compared } from './compared.js'
-import { add, isPicture } from './files.js'
+import { isPicture } from './bring.js'
+import { add } from './files.js'
 import { both } from './looks.js'
 import { addressOfCopy, forget, read } from './pixels.js'
 import { Where } from './where.js'
@@ -67,12 +68,11 @@ export class FromPicture {
     return this.fitted.text
   }
 
-  // begin takes a picture: a File, one of the project's, or a copy of one. take is a result that was made of it, to go on
-  // from.
+  // begin takes a picture: a File, one of the project's, or that of a result, which is take, to go on from.
   async begin(from, take = null) {
     const { studio, drawers } = this
     if (!from) return
-    const picture = await read(from)
+    const picture = await read(from.take ? { name: from.name, address: await studio.takes.picture(from.take) } : from)
     this.clear()
     Object.assign(this, { picture, name: take?.title ?? stem(picture.name) })
     if (take && drawers[take.engine]) studio.by = take.engine

@@ -1,6 +1,6 @@
 // drawing.js: one version of a drawing: its text, its elements by key, and what a change makes of it. A key stays with
 // its element from one version to the next, also when the file was changed elsewhere; the file knows nothing of it.
-import { attr, isElement, parse, quoted, walk } from './xml.js'
+import { attr, isElement, namesIn, parse, quoted, spelled, walk } from './xml.js'
 
 let last = 0
 const fresh = () => `e${(++last).toString(36)}`
@@ -26,9 +26,13 @@ export class Drawing {
     return this.elements.get(key)
   }
 
-  // source is an element as the file writes it.
+  // source is an element as the file writes it, and elsewhere the same as another file can have it.
   source(node) {
     return this.text.slice(node.from, node.to)
+  }
+  elsewhere(node) {
+    this.names ??= namesIn(this.text.slice(0, this.root.from))
+    return spelled(this.source(node), this.names)
   }
 
   byId(id) {

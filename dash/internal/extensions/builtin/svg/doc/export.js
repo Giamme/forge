@@ -8,7 +8,7 @@ import { Change, Drawing } from './drawing.js'
 import { insideOf, isGroup, isShape, kindOf, pathOf, viewOf } from './measure.js'
 import { stylesOf } from './style.js'
 import { layout, tidy } from './tidy.js'
-import { attr, isElement, quoted, walk } from './xml.js'
+import { attr, isElement, plainly, quoted, walk } from './xml.js'
 
 // nameOf is a file's name as a component is called: ArrowLeft of arrow-left.svg.
 export function nameOf(path) {
@@ -44,9 +44,11 @@ export function own(drawing, before) {
   return change.done()
 }
 
-// plainOf is a drawing as others take it: tidied, with no size of its own where it has a viewBox.
+// plainOf is a drawing as others take it: tidied, with no names of its own for texts, and with no size of its own where it
+// has a viewBox.
 function plainOf(drawing, { size = false } = {}) {
-  const { drawing: next } = tidy(drawing)
+  const text = plainly(drawing.text)
+  const { drawing: next } = tidy(text === drawing.text ? drawing : new Drawing(text))
   if (size || !viewOf(next).said) return next
   const change = new Change(next)
   for (const name of ['width', 'height']) change.set(next.root, name, null)
@@ -243,7 +245,8 @@ function outOfJsx(text) {
 
 // svgIn finds the first drawing in a text, whatever is around it: a page, a component, an answer with words. What JSX
 // writes another way is written back. null when there is none.
-export function svgIn(text) {
+export function svgIn(said) {
+  const text = plainly(said)
   const start = /<svg(?=[\s>])/i.exec(text)
   if (!start) return null
   const rest = text.slice(start.index)

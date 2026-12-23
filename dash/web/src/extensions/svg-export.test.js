@@ -1,8 +1,10 @@
 // The SVG studio's ways out and in: a drawing as code, many as one file, a folder as a set.
 import { describe, expect, it } from 'vitest'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
+import * as edit from '../../../internal/extensions/builtin/svg/doc/edit.js'
 import { address, android, CODES, idOf, nameOf, own, sprite, svgIn } from '../../../internal/extensions/builtin/svg/doc/export.js'
 import { apart, family, said, traits } from '../../../internal/extensions/builtin/svg/doc/family.js'
+import { alone } from '../../../internal/extensions/builtin/svg/view/picture.js'
 
 const of = (inside, more = '') => new Drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${more}>${inside}</svg>`)
 const code = (id, drawing, path = 'icons/arrow-left.svg') => CODES.find((one) => one.id === id).write(drawing, path)
@@ -88,6 +90,38 @@ describe('a drawing in some text', () => {
     expect(text).toContain('stroke-linecap="round" class="b"')
     expect(text).toContain('gradientUnits="userSpaceOnUse"')
     expect(text).not.toMatch(/size|onClick|props|strokeWidth|className/)
+  })
+})
+
+describe('a drawing that gives texts names of its own', () => {
+  // As Illustrator wrote them for years.
+  const OLD = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [
+\t<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+\t<!ENTITY st0 'fill:#8A2432;font-family:"Inter";'>
+]>
+<svg xmlns="&ns_svg;" viewBox="0 0 24 24">
+  <path id="a" style="&st0;" d="M2 2h9v9H2z"/>
+  <text>Tea &amp; &#233;clair</text>
+</svg>
+`
+
+  it('has the texts themselves where it goes elsewhere', () => {
+    const drawing = new Drawing(OLD)
+    for (const text of [sprite([{ path: 'a.svg', drawing }]), code('svg', drawing), code('react', drawing), code('vue', drawing), svgIn(OLD)]) {
+      expect(text).not.toMatch(/&st0;|&ns_svg;|DOCTYPE/)
+      expect(text).toMatch(/8A2432/i)
+    }
+    expect(edit.copyOf(drawing, [drawing.byId('a')]).markup).toEqual(['<path id="a" style="fill:#8A2432;font-family:&quot;Inter&quot;;" d="M2 2h9v9H2z"/>'])
+    const read = new Drawing(svgIn(OLD))
+    expect(read.problem).toBeNull()
+    expect(read.text).toContain('<text>Tea &amp; &#233;clair</text>')
+  })
+
+  it('is a picture with them', () => {
+    expect(alone(OLD)).toMatch(/^<!DOCTYPE svg \[<!ENTITY ns_svg "[^"]+"><!ENTITY st0 '[^']+'>\]><svg color="#\w+" xmlns="&ns_svg;"/)
+    expect(new Drawing(alone(OLD)).problem).toBeNull()
+    expect(alone('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>')).toMatch(/^<svg /)
   })
 })
 

@@ -45,7 +45,11 @@ What holds it together:
 - **What takes long is not done on the page.** Checks, tidying and the tracer have workers of their own (`aside.js`,
   `tracing.js`), and an answer that comes too late is thrown away.
 - **What an engine drew is a result first** (`takes.js`), with what it was made from. It becomes a file when a person or
-  an AI puts it somewhere.
+  an AI puts it somewhere. A value of the store holds 1 MB and all of them 5 MB, for every project together: so the list of
+  the results is one value, the text and the picture of each are values of their own, and the oldest make room.
+- **What comes from outside goes through `bring.js`.** It reads old encodings and entities, takes out what runs (the app
+  refuses that, `bringsCode` in `kinds.go`, and `isCode` in `check.js` goes by the same), and lets one bad file keep no
+  other out.
 - **A tool never restyles by itself.** `draw` writes what it was given. Its answer says what sets the drawing apart from
   its folder and which tool mends that, so what an AI wanted is not lost.
 
