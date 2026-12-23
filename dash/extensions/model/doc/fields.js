@@ -1,0 +1,180 @@
+// fields.js: what a field of a model's document may hold. A field is { kind, of, about, ... }: `of` is what it is when
+// nothing is said, and stays out of the file. read takes what a file, a person or an AI gave and gives it back in the
+// one way it is written, or throws an Error that says what the field takes.
+import { round } from '../geo/vec.js'
+
+const FAR = 100_000 // metres; what is further away than this is a slip
+
+// number reads a number, also one that came as text.
+function number(value, what) {
+  const n = typeof value === 'string' && value.trim() ? Number(value) : value
+  if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error(what)
+  return n
+}
+
+const within = (n, low, high, what) => {
+  if (n < low || n > high) throw new Error(what)
+  return n
+}
+
+const list = (value, least, what) => {
+  if (!Array.isArray(value) || value.length < least) throw new Error(what)
+  return value
+}
+
+const lengths = (value, count, what) => list(value, count, what).slice(0, count).map((n) => round(within(number(n, what), 0, FAR, what), 5))
+
+const places = (value, count, least, most, what) => {
+  const out = list(value, least, what)
+  if (out.length > most) throw new Error(`${out.length} points are too many: ${most} at most`)
+  return out.map((p) => {
+    if (!Array.isArray(p) || p.length < count) throw new Error(what)
+    return p.slice(0, count).map((n) => round(within(number(n, what), -FAR, FAR, what), 5))
+  })
+}
+
+const SPAN = ({ min = -Infinity, max = Infinity }) => (Number.isFinite(min) && Number.isFinite(max) ? ` from ${min} to ${max}` : Number.isFinite(min) ? ` of ${min} or more` : Number.isFinite(max) ? ` up to ${max}` : '')
+
+const KINDS = {
+  length: (value, { some }) => {
+    const what = some ? 'a length in metres above 0' : 'a length in metres, 0 or more'
+    const n = within(number(value, what), 0, FAR, what)
+    if (some && n < 1e-6) throw new Error(what)
+    return round(n, 5)
+  },
+  size: (value) => {
+    const what = 'three lengths in metres above 0, such as [1, 0.5, 2]'
+    const out = lengths(Array.isArray(value) ? value : [value, value, value], 3, what)
+    if (out.some((n) => n < 1e-6)) throw new Error(what)
+    return out
+  },
+  sheet: (value) => {
+    const what = 'two lengths in metres above 0, such as [1, 2]'
+    const out = lengths(Array.isArray(value) ? value : [value, value], 2, what)
+    if (out.some((n) => n < 1e-6)) throw new Error(what)
+    return out
+  },
+  lengths: (value) => {
+    if (!Array.isArray(value)) return KINDS.length(value, {})
+    const what = 'a length in metres, or a list of them'
+    return list(value, 1, what).map((n) => round(within(number(n, what), 0, FAR, what), 5))
+  },
+  count: (value, field) => {
+    const what = `a whole number${SPAN(field)}`
+    const n = number(value, what)
+    if (n === field.none) return n
+    return within(Math.round(n), field.min, field.max, what)
+  },
+  angle: (value, field) => {
+    const what = `an angle in degrees${SPAN(field)}`
+    return round(within(number(value, what), field.min ?? -Infinity, field.max ?? Infinity, what), 3)
+  },
+  part: (value, field) => {
+    const what = `a number from ${field.min ?? 0} to 1`
+    return round(within(number(value, what), field.min ?? 0, 1, what), 4)
+  },
+  factor: (value, field) => {
+    const what = `a number from ${field.min ?? 0} to ${field.max}`
+    return round(within(number(value, what), field.min ?? 0, field.max, what), 4)
+  },
+  flag: (value) => {
+    if (value === 'true' || value === 'false') return value === 'true'
+    if (typeof value !== 'boolean') throw new Error('true or false')
+    return value
+  },
+  detail: (value) => {
+    if (['low', 'normal', 'high'].includes(value)) return value
+    const what = 'low, normal, high, or a number from 0.1 to 4'
+    return round(within(number(value, what), 0.1, 4, what), 2)
+  },
+  choice: (value, { from }) => {
+    if (!from.includes(value)) throw new Error(`one of ${from.join(', ')}`)
+    return value
+  },
+  text: (value, { most = 200 }) => {
+    if (typeof value !== 'string') throw new Error('a text')
+    if (value.length > most) throw new Error(`a text of ${most} letters at most`)
+    return value
+  },
+  profile: (value) => places(value, 2, 2, 400, 'two points or more, each [out from the middle, up], such as [[0.3, 0], [0.4, 0.5]]').map(([out, up]) => [Math.max(out, 0), up]),
+  points: (value, { least = 2 }) => places(value, 3, least, 20_000, `${least} points or more, each [x, y, z]`),
+  path: (value) => {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (Array.isArray(value)) return places(value, 2, 3, 5000, 'SVG path data such as "M0 0H1V1Z", or three points or more, each [x, y]')
+    throw new Error('SVG path data such as "M0 0H1V1Z", or three points or more, each [x, y]')
+  },
+  faces: (value) => {
+    const what = 'a list of faces, each the numbers of three points or more, such as [[0, 1, 2]]'
+    const out = list(value, 1, what)
+    if (out.length > 40_000) throw new Error(`${out.length} faces are too many: 40000 at most`)
+    return out.map((face) => list(face, 3, what).map((n) => within(Math.round(number(n, what)), 0, 1e6, what)))
+  },
+  point: (value) => {
+    const what = 'three numbers, such as [0, 1.5, 0]'
+    return list(value, 3, what).slice(0, 3).map((n) => round(within(number(n, what), -FAR, FAR, what), 5))
+  },
+  turn: (value) => {
+    const what = 'three angles in degrees, such as [0, 90, 0]'
+    return list(value, 3, what).slice(0, 3).map((n) => round(number(n, what), 3))
+  },
+  scale: (value) => {
+    const what = 'a number, or three, such as [1, 2, 1]'
+    const three = Array.isArray(value) ? list(value, 3, what).slice(0, 3) : [value, value, value]
+    const out = three.map((n) => round(within(number(n, what), -10_000, 10_000, what), 5))
+    if (out.some((n) => Math.abs(n) < 1e-5)) throw new Error('a size that is not 0')
+    return out
+  },
+  colour: (value) => colour(value),
+}
+
+export function read(field, value) {
+  return KINDS[field.kind](value, field)
+}
+
+// readAll reads the fields of an object that `fields` names, one after the other. problem(field, message) is told of
+// each that is wrong; what is wrong is left out.
+export function readAll(fields, from, problem) {
+  const out = {}
+  for (const [name, field] of Object.entries(fields)) {
+    if (from[name] === undefined || (from[name] === null && field.of === null)) continue
+    try {
+      const value = read(field, from[name])
+      if (!alike(value, field.of)) out[name] = value
+    } catch (error) {
+      problem(name, `${name} takes ${error.message}`)
+    }
+  }
+  return out
+}
+
+// filled is every field with what it is, said or not.
+export const filled = (fields, from) => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, from[name] ?? field.of]))
+
+export const alike = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b))
+
+// ---- colours -------------------------------------------------------------------------------------------------
+
+const NAMED = {
+  black: '#1a1a1a', white: '#f5f5f4', grey: '#8b8f94', gray: '#8b8f94', silver: '#c5c9ce', red: '#d23f31', orange: '#ee7b2d', amber: '#f3a712',
+  yellow: '#f6ce3c', lime: '#a4d13a', green: '#3f9c4d', teal: '#1f9e93', cyan: '#33bcd6', blue: '#2f6fde', navy: '#1f3a6e', indigo: '#4a4fc4',
+  purple: '#7d4cc2', violet: '#8f5be0', magenta: '#c93b9a', pink: '#ef86ad', brown: '#7a4e2d', tan: '#cfa877', beige: '#e6d6b8', cream: '#f4ead2',
+  gold: '#d9a83a', olive: '#7d7f36', maroon: '#7c2432', coral: '#f2775c', salmon: '#f29582', turquoise: '#40c4b4', crimson: '#c2213f', charcoal: '#34383d',
+} // prettier-ignore
+
+export const colourNames = Object.keys(NAMED)
+
+// colour reads a colour as #rrggbb: from #rgb, #rrggbb, rgb(), a name, or three numbers from 0 to 1 (or to 255).
+export function colour(value) {
+  const what = 'a colour such as #d9a83a or red'
+  const hex = (parts) => `#${parts.map((n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0')).join('')}`
+  if (Array.isArray(value) && value.length >= 3 && value.every((n) => typeof n === 'number')) return hex(value.slice(0, 3).map((n) => (value.every((m) => m <= 1) ? n * 255 : n)))
+  if (typeof value !== 'string') throw new Error(what)
+  const text = value.trim().toLowerCase()
+  if (/^#?[0-9a-f]{6}$/.test(text)) return `#${text.replace('#', '')}`
+  if (/^#[0-9a-f]{8}$/.test(text)) return text.slice(0, 7)
+  if (/^#[0-9a-f]{3}$/.test(text)) return `#${[...text.slice(1)].map((c) => c + c).join('')}`
+  const parts = /^rgba?\(([^)]+)\)$/.exec(text)?.[1].split(/[\s,/]+/).filter(Boolean).map(Number) // prettier-ignore
+  if (parts?.length >= 3 && parts.slice(0, 3).every(Number.isFinite)) return hex(parts.slice(0, 3))
+  if (NAMED[text]) return NAMED[text]
+  throw new Error(what)
+}
