@@ -218,7 +218,9 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   const carried = await texts()
   await pressOn(page, page.getByRole('button', { name: /^Undo/ }).first())
   const back = await until(async () => (await texts()) === 'Welcome,Two,And' && read(file) === expected)
-  if (carried !== 'And,Welcome,Two' || !back) fail(`a line that is dragged: ${carried}, taken back ${await texts()}`)
+  // The page draws its lines a moment after the script has them, and a press before that would meet another's.
+  const drew = await until(() => ask(() => document.querySelectorAll('.item')[2]?.querySelector('.who')?.textContent.trim().startsWith('Owen')))
+  if (carried !== 'And,Welcome,Two' || !back || !drew) fail(`a line that is dragged: ${carried}, taken back ${await texts()}, and shown so ${!!drew}`)
   else step('a line is dragged by its number to where it belongs, and Undo in the app’s header brings it back, in the file too')
 
   // Who speaks: another name and another voice.
