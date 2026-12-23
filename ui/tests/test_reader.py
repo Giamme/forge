@@ -1286,6 +1286,24 @@ class StopRecordTests(unittest.TestCase):
         self.assertEqual(tasks['graph']['decision'], dict(reasons=['split'], text='x' * 20000 + '…'))
         self.assertIn('tasks/graph/decision', data['truncated'])
 
+    def test_a_task_whose_plan_has_to_change_says_which_files_it_needs(self):
+        F.write(self.plan / 'tasks/page/status', 'NEEDS_DECISION\n')
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\nThe review wants a change elsewhere.\n')
+        F.write(self.plan / 'tasks/page/outside.json', json.dumps([
+            {'path': 'docs/page.md', 'owner': None, 'owners': [], 'owner_status': None},
+            {'path': 'src/graph.py', 'owner': 'graph', 'owners': ['graph'], 'owner_status': 'MERGED'}, 'not a file']))
+        _, tasks = self.read()
+        self.assertEqual(tasks['page']['decision']['outside'], [
+            dict(path='docs/page.md', owner=None, owner_status=None), dict(path='src/graph.py', owner='graph', owner_status='MERGED')])
+        # Left from an earlier stop: this one is for another reason.
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: cap\n')
+        self.assertNotIn('outside', self.read()[1]['page']['decision'])
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\n')
+        F.write(self.plan / 'tasks/page/outside.json', '{not json')
+        data, tasks = self.read()
+        self.assertNotIn('outside', tasks['page']['decision'])
+        self.assertIn('tasks/page/outside.json: not JSON', data['warnings'])
+
     def test_the_attempt_cap_without_a_plan_file_zero_and_a_bad_value(self):
         F.write(self.plan / 'tasks/page/decisions.tsv', F.tsv([(1760621000, 2, 'retry=3', '')]))
         for label, text, expected, warning in (('missing', None, 8, None), ('zero', '0\n', None, None),

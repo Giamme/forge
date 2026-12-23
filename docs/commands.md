@@ -109,7 +109,8 @@ for a plan made another way), and by state:
 
 Every state but `started` also gives `planner_events`: the planner's transcript, its last `--planner-events`
 events (30 by default), read the way forge-ui reads one. `discard` prints `{"plan_dir": …, "state": "discarded"}`. A refusal prints the plan's state with `error`
-added. forge-ui's run summary marks a plan in the `waiting` state with `approval: "waiting"`.
+added. forge-ui's run summary marks a plan in the `waiting` state with `approval: "waiting"`, and one in the `failed`
+state that has tasks with `approval: "failed"`.
 
 Exit codes: 0 ok (`plan`: the plan waits for approval) | 2 usage, or a path that is not a plan dir | 3 refused:
 the plan is not in the state the command needs (`start`: it does not wait for approval, or was started

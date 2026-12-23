@@ -800,9 +800,10 @@ def _summary(reader, source):
     landed = _landed(reader)
     if landed is not None:
         result['landed'] = landed
-    # A plan that was planned and never ran waits for its approval (#328). Absent on any other plan.
-    if _waits_for_approval(reader, tasks):
-        result['approval'] = 'waiting'
+    # A plan that never ran waits for its approval (#328), or its planning failed. Absent on any other plan.
+    approval = _approval(reader, tasks)
+    if approval is not None:
+        result['approval'] = approval
     result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
@@ -832,15 +833,15 @@ def _landed(reader):
 _RUN_STARTED_FILES = ('run.flags.json', 'results.tsv', 'run.start')
 
 
-def _waits_for_approval(reader, tasks):
-    """Whether the plan has tasks, every one still PENDING, nothing says it ever ran, and its planning did
-    not fail: `forge run plan` keeps auto's exit code in plan.done, and a refused plan (tasks with no
-    dwarf, say) has its table written all the same."""
+def _approval(reader, tasks):
+    """'waiting' while the plan has tasks, every one still PENDING, and nothing says it ever ran; 'failed' when its
+    planning did: `forge run plan` keeps auto's exit code in plan.done, and a refused plan (tasks with no dwarf, say)
+    has its table written all the same, with nothing to approve. None once it ran."""
     if not tasks or any(task['status'] != 'PENDING' for task in tasks):
-        return False
+        return None
     if any(reader.exists(name) for name in _RUN_STARTED_FILES):
-        return False
-    return reader.line('plan.done') in (None, '0')
+        return None
+    return 'waiting' if reader.line('plan.done') in (None, '0') else 'failed'
 
 
 def _resolved_spec(value):
@@ -1287,7 +1288,8 @@ def _ledger(reader, name):
 
 
 def _decision(reader, prefix, status):
-    """task['decision'] of a NEEDS_DECISION task: `reasons` from decision.md's first line, `text` the markdown after it."""
+    """task['decision'] of a NEEDS_DECISION task: `reasons` from decision.md's first line, `text` the markdown after it.
+    With the reason `plan`, `outside` is the files its last review wants changed that the task does not declare."""
     if status != 'NEEDS_DECISION':
         return None
     text = reader.text(prefix + '/decision.md')
@@ -1296,8 +1298,25 @@ def _decision(reader, prefix, status):
     if text is not None and match is None:
         reader.warn(prefix + '/decision.md', 'no reasons line')
     body = rest if match else text
-    return dict(reasons=_list(match.group(1)) if match else [],
-                text=None if body is None else reader.cap(body, prefix + '/decision'))
+    decision = dict(reasons=_list(match.group(1)) if match else [],
+                    text=None if body is None else reader.cap(body, prefix + '/decision'))
+    outside = _outside(reader, prefix) if 'plan' in decision['reasons'] else []
+    if outside:
+        decision['outside'] = outside
+    return decision
+
+
+def _outside(reader, prefix):
+    """[{path, owner, owner_status}] of tasks/<id>/outside.json (scripts/forge-lib-task.sh writes it): `owner` is the
+    task that declares the path, or None."""
+    try:
+        items = json.loads(reader.text(prefix + '/outside.json') or '[]')
+    except ValueError:
+        reader.warn(prefix + '/outside.json', 'not JSON')
+        return []
+    return [dict(path=item['path'], owner=_str(item.get('owner')), owner_status=_str(item.get('owner_status')))
+            for item in (items if isinstance(items, list) else [])[:20]
+            if isinstance(item, dict) and isinstance(item.get('path'), str)]
 
 
 def _decisions(reader, name):

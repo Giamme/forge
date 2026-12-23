@@ -85,7 +85,7 @@ written), and the reader must never raise because of one.
 | `tasks/<id>/infra.txt` | the stop record of an `INFRA` task: `key=value` lines `class` (the cause: `capacity`, `rate_limit`, `usage_limit`, `budget`, `auth`, `network`, `provider_down`, `empty` or `cancelled`; older runs say `quota`, `rate_limit` or `network`, shown as they are), `stage`, `harness`, `model`, `retry_after` (seconds), `reset_at` (an epoch, when known), `detail`, and `rc`, `role`; returned as `infra` |
 | `tasks/<id>/lateral.tsv` | `epoch<TAB>attempt<TAB>role<TAB>from<TAB>to<TAB>cause` per line, one per move of a stopped dispatch to another model of the same tier (`role` `dwarf` or `qa`); returned as `lateral` |
 | `tasks/<id>/ledger.tsv` | `epoch<TAB>attempt<TAB>review<TAB>verdict<TAB>gate<TAB>worst<TAB>confirmed<TAB>new<TAB>carried<TAB>diff_bytes<TAB>delta_bytes` per line, one per review (no header); `gate`, `worst` and `delta_bytes` may be `-`; returned as `ledger` |
-| `tasks/<id>/decision.md` | written when the task stopped `NEEDS_DECISION`: its first line `reasons: converging, cap` (comma-separated, from `converging`, `split` and `cap`), then markdown for the user; returned as `decision` |
+| `tasks/<id>/decision.md` | written when the task stopped `NEEDS_DECISION`: its first line `reasons: converging, cap` (comma-separated, from `converging`, `split`, `plan` and `cap`), then markdown for the user; returned as `decision` |
 | `tasks/<id>/decisions.tsv` | `epoch<TAB>attempt<TAB>choice<TAB>reason` per line, one per human decision; a `retry=N` choice grants N more attempts; returned as `decisions` |
 | `tasks/<id>/accepted.by` | who accepted a task over a reviewer's FAIL, and why (`key=value`: `task`, `status`, `reason`, `by`, `at`, `epoch`, `attempt`, `reviewed_commit`; older runs are free text; returned as text) |
 | `tasks/<id>/qa.gate` | `threshold<TAB>decision<TAB>worst<TAB>n_confirmed<TAB>n_unlabelled<TAB>n_below` (`decision` is `accept` (the reviewer said FAIL, every CONFIRMED finding was below the threshold), `fail` (the reviewer said PASS, but listed a blocking CONFIRMED finding) or `keep`, `-` for none) |
@@ -449,6 +449,9 @@ nothing when there is none. Every other response keeps
   `accepted.integration` is missing; always `null` for a solo run. RunDetail keeps this field
   (it is not replaced by the newest review's `outdated`).
 
+- `approval`: `"waiting"` while a plan that was made and never ran waits for its approval, `"failed"` when its planning
+  ended badly and left tasks all the same (a task with no dwarf, say): there is nothing to approve. Absent on any other
+  plan, and on a solo run.
 - `at_work`: `{command, at}` while a forge command works on the run, whether or not a task of it runs: the
   one that holds the plan lock (`schedule.holder`: `run` from its start until its checks ended, `review`,
   `verify`, `integrate`, `retry`...), else the scheduler in `scheduler.live` (`run`). `at` is when it began.
@@ -845,7 +848,9 @@ Every RunSummary field, plus:
 - `decision`: for a `NEEDS_DECISION` task, `{reasons, text}`: `reasons` from the first line of
   `tasks/<id>/decision.md` (`[]` when it has none, and that is warned), `text` the rest of the file, capped
   like `needs_input` (`null` when the file is missing). `null` for every other status. Its `text` is blanked
-  by the export unless texts are chosen; `reasons` stay.
+  by the export unless texts are chosen; `reasons` stay. With the reason `plan` it also has
+  `outside: [{path, owner, owner_status}]` (`tasks/<id>/outside.json`, at most 20): the files its last review wants
+  changed that the task does not declare, `owner` the task that declares one, or `null`.
 - `decisions`: the rows of `tasks/<id>/decisions.tsv` as `{at, attempt, choice, reason}`, `reason` `null` when
   empty; `[]` without the file. A human's `retry=N` grants N more attempts (see `attempt_cap`).
 - `attempts_total`: the number of `attempts.tsv` rows whose status is not `INFRA`: an infrastructure stop
