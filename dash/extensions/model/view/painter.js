@@ -648,7 +648,7 @@ export class Painter {
       this.shown = { of, camera, film, image: this.meanOf(film, this.taken - 1).texture }
       this.finish(options, again)
     }
-    if (!soft && this.taken < most) pace.ask(this.taken - taken)
+    if (this.taken < most) pace.ask(this.taken - taken)
     this.card.keep()
     return this.taken
   }

@@ -290,7 +290,7 @@ describe('one as others write them', () => {
     expect(asked).toEqual(['assets/numbers/the rock.bin'])
     expect(partsOf(file).map((one) => one.name)).toEqual(['Big rock.001', 'Big rock.001 2'])
     expect(apart(file, 'assets/rocks/it.gltf').objects.map(({ name, part, position }) => [name, part, position])).toEqual([['Big rock.001', 'Big rock.001', [0, 0, 0]], ['Big rock.001 2', 'Big rock.001 2', [1, 0, 0]]]) // prettier-ignore
-    await expect(readFile(new TextEncoder().encode(JSON.stringify(json)), 'it.gltf', async () => { throw new Error('404') })).rejects.toThrow('it.gltf needs numbers/the rock.bin, which cannot be read (404): save the model as one .glb file') // prettier-ignore
+    await expect(readFile(new TextEncoder().encode(JSON.stringify(json)), 'it.gltf', async () => { throw new Error('404') })).rejects.toThrow('it.gltf needs ../numbers/the rock.bin, which cannot be read (404): mend it, or save the model as one .glb file') // prettier-ignore
   })
 
   it('a body that says neither what it is made of nor how light falls on it is one too', async () => {

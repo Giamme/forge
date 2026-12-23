@@ -567,12 +567,12 @@ func (r *Runner) launch(c *command) error {
 	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return fmt.Errorf("cannot run %s: %w", programName(argv[0]), err)
 	}
 	done, waited := make(chan struct{}), make(chan error, 1)
 	go func() {
-		waited <- cmd.Wait()
+		waited <- proc.Wait(cmd)
 		close(done)
 	}()
 	r.mu.Lock()

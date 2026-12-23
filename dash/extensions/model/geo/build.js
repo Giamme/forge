@@ -43,8 +43,12 @@ export function copiesOf(object) {
 // ---- meshes --------------------------------------------------------------------------------------------------
 
 const KEPT = 400 // meshes kept for what comes back: an undo, a second object of the same form
+const ROOM = 128 * 1024 * 1024 // bytes that they take at the most
+const MORE = 1.25 // times as many before it looks again what can go
 
 export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[object.shape].fields, object), object.modifiers ?? 0, object.origin ?? 0])
+
+const bytesOf = ({ mesh }) => ['positions', 'normals', 'uvs', 'colours', 'index'].reduce((sum, key) => sum + (mesh[key]?.byteLength ?? 0), 0)
 
 const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(), uvs: new Float32Array(), index: new Uint32Array(), runs: [] }, box: NOTHING, open: false }
 
@@ -53,22 +57,45 @@ const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(
 // or none; changed() is called when one arrives.
 export class Builder {
   constructor({ join, load, changed = () => {} } = {}) {
-    this.known = new Map()
-    this.last = new Map() // an object's last good mesh, while the next is made
-    this.waiting = new Map()
+    this.known = new Map() // key -> what was made; that which was asked for last is at the end
+    this.last = new Map() // an object's name -> what it had last, which shows while the next is made
+    this.wanted = new Map() // the same -> the key of the next
+    this.waiting = new Map() // key -> a promise of it
+    this.read = new Set() // the keys of what is read from files
+    this.bytes = 0 // that all that is known takes
+    this.most = { many: KEPT, bytes: ROOM }
     this.join = join
     this.load = load
     this.changed = changed
   }
 
-  keep(key, made) {
-    this.known.delete(key)
+  // keep has something at hand for whoever asks for it next. name is the object that has it now, if any.
+  keep(name, key, made) {
+    if (name !== null) this.last.set(name, made)
+    if (!this.known.delete(key)) this.bytes += bytesOf(made)
     this.known.set(key, made)
-    if (this.known.size > KEPT) this.known.delete(this.known.keys().next().value)
+    if (this.known.size > this.most.many || this.bytes > this.most.bytes) this.tidy()
     return made
   }
 
-  // of is what an object is made of: { mesh, box, open, error, key, waiting }. A group, a light and a camera have none.
+  // tidy lets go of the oldest while there are too many, or they take too much room. What an object has now stays: a model
+  // may have more parts than are kept else.
+  tidy() {
+    const now = new Set(this.last.values())
+    for (const [key, made] of this.known) {
+      if (this.known.size <= KEPT && this.bytes <= ROOM) break
+      if (!now.has(made)) this.drop(key)
+    }
+    this.most = { many: Math.max(KEPT, this.known.size * MORE), bytes: Math.max(ROOM, this.bytes * MORE) }
+  }
+
+  drop(key) {
+    const made = this.known.get(key)
+    if (this.known.delete(key)) this.bytes -= bytesOf(made)
+  }
+
+  // of is what an object is made of: { mesh, box, open, error, note, key, waiting }; error says why it has no body, note what
+  // of a file is left out. A group, a light and a camera have none.
   of(object, scene) {
     const kind = kindOf(object)
     if (kind === 'shape') return this.shape(object)
@@ -80,13 +107,13 @@ export class Builder {
   shape(object) {
     const key = shapeKey(object)
     const known = this.known.get(key)
-    if (known) return this.keep(key, known)
+    if (known) return this.keep(object.name, key, known)
     try {
       let body = shaped(object.shape, filled(SHAPES[object.shape].fields, object))
       if (object.modifiers) body = changed(body, object.modifiers.map((one) => ({ kind: one.kind, ...filled(CHANGES[one.kind].fields, one) })))
-      return this.keep(key, { ...settled(finish(body), object.origin), body, open: !closed(body), key })
+      return this.keep(object.name, key, { ...settled(finish(body), object.origin), body, open: !closed(body), key })
     } catch (error) {
-      return this.keep(key, { ...NONE, key, error: `${object.name}: ${error.message}` })
+      return this.keep(object.name, key, { ...NONE, key, error: `${object.name}: ${error.message}` })
     }
   }
 
@@ -98,20 +125,21 @@ export class Builder {
       return { ...NONE, key: `wrong ${object.name}`, error: error.message }
     }
     const key = typeof what.key === 'string' ? what.key : JSON.stringify(what)
+    if (what.file) this.read.add(key)
     const known = this.known.get(key)
-    if (known) {
-      this.last.set(object.name, known)
-      return this.keep(key, known)
-    }
+    if (known) return this.keep(object.name, key, known)
+    this.wanted.set(object.name, key)
     if (!this.waiting.has(key)) {
       const promise = Promise.resolve()
         .then(() => work(what))
         .then(
-          (mesh) => this.keep(key, { ...settled(mesh, object.origin), open: mesh.open ?? false, looks: mesh.looks, parts: mesh.parts, key }),
-          (error) => (error?.name === 'AbortError' ? null : this.keep(key, { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}` })),
+          (mesh) => ({ ...settled(mesh, object.origin), open: mesh.open ?? false, looks: mesh.looks, parts: mesh.parts, note: mesh.note, key }),
+          (error) => (error?.name === 'AbortError' ? null : { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}` }),
         )
-        .then(() => {
+        .then((made) => {
+          if (this.waiting.get(key) !== promise) return // a file changed meanwhile, and it is read anew
           this.waiting.delete(key)
+          if (made) this.keep(this.wanted.get(object.name) === key ? object.name : null, key, made)
           this.changed(object.name)
         })
       this.waiting.set(key, promise)
@@ -130,9 +158,20 @@ export class Builder {
     return { ...mesh, positions: mesh.positions.map((n) => n * k) }
   }
 
-  // forget lets go of what was read from files, when one of them changed.
+  // forget lets go of what was read from files, or could not be, and of what is just being read, when one of them changed.
   forget() {
-    for (const [key, made] of this.known) if (made.looks) this.known.delete(key)
+    for (const key of this.read) {
+      this.drop(key)
+      this.waiting.delete(key)
+    }
+    this.read.clear()
+  }
+
+  // begin is for another model: what the one before had need not stay, and an object of the same name is another one.
+  begin() {
+    this.last.clear()
+    this.wanted.clear()
+    this.forget()
   }
 
   // ready waits until nothing is being made for a scene, also what is made of what was made.

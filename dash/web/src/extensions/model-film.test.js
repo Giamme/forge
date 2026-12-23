@@ -399,7 +399,7 @@ describe('the dialog', () => {
     const said = []
     const studio = new Studio(lab.bridge, { readOnly })
     const rests = []
-    studio.stage = { painter: new Painter(), pictures, shape: 4 / 3, through: null, goal: { target: [0, 0.2, 0], turn: 34, lift: 22, far: 2, fov: 32, flat: false }, rest: (on) => rests.push(on), focus() {}, begin() {}, end() {}, see() {}, update() {}, changed() {}, world: { nodes: new Map() } } // prettier-ignore
+    studio.stage = { painter: new Painter(), shape: 4 / 3, through: null, goal: { target: [0, 0.2, 0], turn: 34, lift: 22, far: 2, fov: 32, flat: false }, rest: (on) => rests.push(on), focus() {}, begin() {}, end() {}, see() {}, update() {}, changed() {}, world: { nodes: new Map() } } // prettier-ignore
     studio.say = (...words) => said.push(words)
     await studio.start({ id: 'shop', name: 'Shop', root: '/home/ada/shop' })
     await studio.open('models/lamp')

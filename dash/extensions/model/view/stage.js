@@ -11,7 +11,6 @@ import { Eye, START, VIEWS, fitting, nearestView, seenBy, turned, way } from './
 import { Hands } from './hands.js'
 import { Over } from './over.js'
 import { Painter, SAMPLES } from './painter.js'
-import { Pictures } from './pictures.js'
 import { coloursOf } from './room.js'
 import { idle } from './soon.js'
 import { World } from './world.js'
@@ -52,8 +51,7 @@ export class Stage {
       // There is no WebGL: the page says so, and all but the picture works on.
       this.problem = error.message
     }
-    this.pictures = new Pictures((path) => studio.library.bytes(path), () => this.update())
-    this.world = new World(studio.builder, { patch: this.painter?.patch, picture: (map) => this.pictures.texture(map) })
+    this.world = new World(studio.builder, { patch: this.painter?.patch, picture: (map) => studio.pictures.texture(map) })
     this.over = new Over(this, studio)
     this.hands = new Hands(this, studio)
     this.dress()
@@ -114,7 +112,6 @@ export class Stage {
     this.late = 0 // how many pictures in a row were late, on a graphics card
     this.heavy = false // whether the model is too much to draw it ever finer
     this.first = true // whether the card has not been given all of it yet
-    this.pictures?.forget()
     const kept = this.kept.get(doc.folder)
     this.eye.state = kept ?? START
     // One that is opened for the first time fills the view, also while more of it comes: { names, from }, what of it, and
@@ -223,7 +220,7 @@ export class Stage {
         this.draw()
         this.calm = now
       } else {
-        if (this.done > 1 && (painter.soft ? took : painter.pace.each) > SLOW) this.heavy = true
+        if (this.done > 1 && Math.max(painter.soft ? took : 0, painter.pace.each) > SLOW) this.heavy = true
         if (this.heavy || this.done >= most) return
         this.done = painter.settle(this.world, this.eye, this.options(), 10, most)
         if (this.done >= most) return
@@ -549,7 +546,8 @@ export class Stage {
 
   // picture is what the view shows as a canvas, for the chat and for files.
   async picture({ width = 960, height = Math.round(width / this.shape), ...options } = {}) {
-    await Promise.all([this.studio.builder.ready(this.studio.scene), this.pictures.ready(this.studio.scene)])
+    const { builder, pictures, scene } = this.studio
+    await Promise.all([builder.ready(scene), pictures.ready(scene)])
     this.scene = null
     this.bring()
     this.look()
