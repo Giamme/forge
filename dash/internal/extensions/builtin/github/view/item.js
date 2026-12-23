@@ -9,6 +9,7 @@ import { factsPane } from './facts.js'
 import { formPane } from './forms.js'
 import { homePane } from './home.js'
 import { prose } from './prose.js'
+import { missing } from './state.js'
 import { talkPane } from './talk.js'
 
 export function readingPane(page) {
@@ -18,6 +19,10 @@ export function readingPane(page) {
   if (shown.form) return formPane(page, shown)
   const item = desk.item(shown)
   const state = desk.stateOf(shown)
+  if (state.trouble?.kind === 'gone' && !state.whole) {
+    const [name, title, away] = shown.kind === 'milestone' ? ['A milestone', 'There is no such milestone here', ''] : [`#${shown.number}`, `There is no #${shown.number} here`, 'moved to another repository, ']
+    return html`${headRow(page, name)}${missing(page, title, `It was deleted, ${away}or its number is not quite right.`, () => desk.load(shown, { again: true }))}`
+  }
   if (!item) {
     return html`${headRow(page, shown.kind === 'milestone' ? 'A milestone' : `#${shown.number}`)}<div class="alone">${state.trouble ? unread(page, state.trouble, { title: shown.kind === 'milestone' ? 'The milestone could not be read' : `#${shown.number} could not be read`, again: () => desk.load(shown, { again: true }) }) : wait([56, 34, 90, 82, 60])}</div>`
   }

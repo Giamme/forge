@@ -686,6 +686,53 @@ describe('opened from somewhere else', () => {
   })
 })
 
+describe('a number', () => {
+  const shows = () => [window.desk.shown?.kind, window.desk.section, words($('.top h1')), $$('[role=tab][id^=tab-]').length]
+  const said = () => $$('#pane .void :is(h1, p)').map(words)
+
+  it('opens as what it is, though somebody took a pull request for an issue, or an issue for a pull request', async () => {
+    await open()
+    await window.page.open({ kind: 'issue', number: 30 }) // known from the list
+    expect(shows()).toEqual(['pr', 'pr', 'Keep the page asked for after a login', 4])
+    await open({}, { pr: 20, tab: 'changes' }) // known to nobody here
+    await until(() => expect(shows()).toEqual(['issue', 'issue', 'Order mails arrive twice for some customers', 0]))
+    await quiet()
+    expect(words($('.talk'))).toContain('okan2 h ago')
+    expect($('[role=alert]')).toBeNull()
+    await window.page.open({ kind: 'pr', number: 20 })
+    expect(shows()).toEqual(['issue', 'issue', 'Order mails arrive twice for some customers', 0])
+  })
+
+  it('that GitHub does not have says so in plain words, with a way on', async () => {
+    await open()
+    for (const kind of ['pr', 'issue']) {
+      await window.page.open({ kind, number: 99999 })
+      expect(said()).toEqual(['There is no #99999 here', 'It was deleted, moved to another repository, or its number is not quite right.'])
+    }
+    await window.page.open({ kind: 'milestone', number: 77 })
+    expect(said()).toEqual(['There is no such milestone here', 'It was deleted, or its number is not quite right.'])
+    shop.world.data.milestones.push({ ...shop.world.data.milestones[0], number: 77, title: 'It came late' })
+    press('Try again')
+    await until(() => expect(words($('.top h1'))).toBe('It came late'))
+    await window.page.open({ kind: 'pr', number: 99999 })
+    press('Back to the overview')
+    await until(() => expect(words($('.home h2'))).toBe('What waits for you3'))
+  })
+
+  it('that was deleted since the list was read says so too, and what was read of it stays', async () => {
+    await open()
+    const { issues } = shop.world.data
+    await window.page.open({ kind: 'issue', number: 20 })
+    await quiet()
+    issues.splice(issues.findIndex(({ number }) => number === 20), 1)
+    await window.desk.load({ kind: 'issue', number: 20 }, { again: true })
+    expect([words($('.top h1')), words($('[role=alert] b'))]).toEqual(['Order mails arrive twice for some customers', 'It could not be read again.'])
+    issues.splice(issues.findIndex(({ number }) => number === 24), 1)
+    await window.page.open({ kind: 'issue', number: 24 }) // only its row was read
+    expect(said()[0]).toBe('There is no #24 here')
+  })
+})
+
 describe('the way back', () => {
   const back = async () => {
     press('Back', $('.head-row'))

@@ -341,6 +341,17 @@ describe('a run', () => {
     await until(() => expect($$('.stand-why .words').map(words)).toContainEqual(expect.stringMatching(/^mira refused to let it into production ?Release #23/)))
   })
 
+  it('that GitHub does not have, or not any more, says so in plain words, with a way on', async () => {
+    await open()
+    await run(777)
+    expect($$('#pane .void :is(h1, p)').map(words)).toEqual(['There is no such run here', 'It was deleted, or its number is not quite right.'])
+    press('Back to the overview')
+    await drawn()
+    expect($('.home')).toBeTruthy()
+    await show({ kind: 'flow', id: 777 })
+    await until(() => expect(words($('#pane .void h1'))).toBe('This workflow is gone'))
+  })
+
   it('has its jobs on a line of time, what it noted, and what it left behind', async () => {
     await open()
     await run(9011)

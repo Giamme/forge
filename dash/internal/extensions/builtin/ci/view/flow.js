@@ -9,6 +9,7 @@ import { counted, fill, headRow, icon, key, lamp, tool, unread, wait, when } fro
 import { further } from './branch.js'
 import { bars } from './chart.js'
 import { faultRows, fileView } from './file.js'
+import { missing } from './state.js'
 
 export const TABS = [['sum', 'Runs'], ['file', 'File']]
 const MOST = 40 // runs on the chart
@@ -35,8 +36,10 @@ function unlisted(page, id) {
   const { desk } = page
   const { flows, noFlows } = desk
   const [run] = desk.ofFlow(id)
-  if (!run || (!flows && !noFlows)) return html`${headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`)}<div class="alone">${!flows && noFlows ? unread(page, noFlows, { title: 'The workflow could not be read', again: () => desk.refresh() }) : flows && !desk.past('flow', id).busy ? html`<fd-empty heading="This workflow is gone" description="GitHub does not list it any more, nor a run of it."></fd-empty>` : wait()}</div>`
-  return html`${headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`)}
+  const name = headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`)
+  if (!run && flows && !desk.past('flow', id).busy) return html`${name}${missing(page, 'This workflow is gone', 'GitHub does not list it any more, nor a run of it.')}`
+  if (!run || (!flows && !noFlows)) return html`${name}<div class="alone">${!flows && noFlows ? unread(page, noFlows, { title: 'The workflow could not be read', again: () => desk.refresh() }) : wait()}</div>`
+  return html`${name}
     <div class="top"><h1>${run.name}</h1><div class="top-line"><span class="mono">${run.path}</span>${flows ? html`<span class="pill">${icon('trash', 13)}Its file is gone</span>` : nothing}</div></div>
     <div class="alone" id="reading" tabindex="0" role="region" aria-label="Its runs">${goes(page, { id }, null)}</div>`
 }

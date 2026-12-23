@@ -528,7 +528,8 @@ function rootOf(w) {
     issue: ({ number }) => issueNode(w, data.issues.find((one) => one.number === number) ?? gone('an Issue', 'issue', number)),
     issueOrPullRequest: ({ number }) => nodeOf(w, [...data.issues, ...data.pulls].find((one) => one.number === number) ?? gone('an issue or pull request', 'issueOrPullRequest', number)),
     milestone: ({ number }) => {
-      const one = w.milestone(number)
+      const one = data.milestones.find((stone) => stone.number === number)
+      if (!one) return null
       const of = (items) => items.filter(({ milestone }) => milestone === one.number)
       return { number: one.number, title: one.title, description: one.about, state: one.state.toUpperCase(), dueOn: one.due, url: `${w.url}/milestone/${one.number}`, createdAt: one.at, closedAt: one.closed ?? null, issues: (args) => nodesOf(of(data.issues), args, (issue) => issueNode(w, issue)), pullRequests: (args) => nodesOf(of(data.pulls), args, (pull) => pullNode(w, pull)) }
     },

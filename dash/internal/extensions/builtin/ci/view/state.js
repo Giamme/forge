@@ -39,6 +39,14 @@ export function nothingHere(page) {
   </div>`
 }
 
+// missing stands in place of what GitHub does not have, or not any more.
+export const missing = (page, title, text, again = null) => html`<div class="void" role="status">
+  <span class="void-icon">${icon('unlink', 26)}</span>
+  <h1>${title}</h1>
+  <p>${text}</p>
+  <div class="keys">${key('Back to the overview', () => page.open(null), { small: false })}${again ? key('Try again', again, { icon: 'refresh-cw', small: false, variant: 'ghost' }) : nothing}</div>
+</div>`
+
 // broken stands in place of a part of the page that could not be drawn. The app's list of problems has the error.
 export function broken(page, error) {
   const { desk } = page

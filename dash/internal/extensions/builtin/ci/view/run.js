@@ -10,6 +10,7 @@ import { about, ago, exactly, fewOf, inBytes, lasted, listed, on, plural, short,
 import { bare, commit, counted, fill, headRow, icon, key, lamp, part, pill, tool, wait, when } from './bits.js'
 import { faultRows, fileView } from './file.js'
 import { timeLine } from './line.js'
+import { missing } from './state.js'
 import { glass } from './log.js'
 import { logTab } from './logs.js'
 
@@ -22,7 +23,11 @@ const FINDS = 6 // things that went wrong in one job that show at once
 export function runPane(page) {
   const { desk } = page
   const { run, newest, entry } = desk.shownRun()
-  if (!run) return html`${headRow(page, html`<b>${newest ? `${nameOf(newest)}, attempt ${desk.shown.attempt}` : `Run ${desk.shown.id}`}</b>`)}<div class="alone">${part(page, entry, () => nothing, { title: 'The run could not be read' })}</div>`
+  if (!run) {
+    const name = headRow(page, html`<b>${newest ? `${nameOf(newest)}, attempt ${desk.shown.attempt}` : `Run ${desk.shown.id}`}</b>`)
+    if (entry.trouble?.kind === 'gone') return html`${name}${missing(page, 'There is no such run here', 'It was deleted, or its number is not quite right.', () => desk.tryAgain(entry))}`
+    return html`${name}<div class="alone">${part(page, entry, () => nothing, { title: 'The run could not be read' })}</div>`
+  }
   const jobs = desk.jobs(run)
   return html`${headRow(page, html`<button type="button" class="words" data-tip="Show the workflow" @click=${() => page.open({ kind: 'flow', id: run.flow })}>${run.name}</button><span>#${run.n}</span>${attempts(page, run, newest)}`, keys(page, run, newest))}
     ${top(page, run)}

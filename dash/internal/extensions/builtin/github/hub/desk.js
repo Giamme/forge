@@ -6,7 +6,7 @@ import { arrange, awayOf, begun, fits, parseQuery, toSearch } from './filter.js'
 import { Gh, nowhere, Trouble, troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
 import { NO_WAITS, stageOf, STAGES, unsettled, withWaits } from './next.js'
-import { findChoices, findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo, readWaits } from './read.js'
+import { findChoices, findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readKind, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo, readWaits } from './read.js'
 import { runsHere } from './ties.js'
 import { clip } from './words.js'
 
@@ -323,7 +323,10 @@ export class Desk {
 
   // open shows a pull request, an issue or a milestone, a form ({form: 'issue' | 'pull' | 'milestone'}), or with null
   // the overview. The way back leads to what showed until now, unless back is false.
-  async open(one, { tab = 'talk', back = true, list = true } = {}) {
+  async open(asked, { tab = 'talk', back = true, list = true } = {}) {
+    // GitHub counts pull requests and issues together, and whoever leads here may take one for the other.
+    const known = /^(pr|issue)$/.test(asked?.kind) && (this.whole.get(idOf(asked))?.item ?? this.known.get(idOf(asked)))
+    const one = known ? { kind: known.kind, number: known.number } : asked
     if (back && !this.isShown(one)) this.trail = [...this.trail, this.shown && { ...this.shown, tab: this.tab }].slice(-20)
     this.shown = one
     this.tab = tab
@@ -374,7 +377,7 @@ export class Desk {
     return this.fill(entry, async (on) => {
       await (one.kind === 'milestone' ? this.loadMilestone(one, entry, on) : this.loadItem(one, entry, on))
       entry.at = Date.now()
-      if (one.kind === 'pr') this.settle(one, entry)
+      if (entry.item.kind === 'pr') this.settle(one, entry)
     })
   }
 
@@ -395,12 +398,19 @@ export class Desk {
     entry.item = await on(() => readMilestone(this.gh, this.repo, number, { soon: true }))
   }
 
-  // loadItem reads the thing itself first and shows it, then what belongs to it, each part as it comes.
+  // loadItem reads the thing itself first and shows it, then what belongs to it, each part as it comes. What is not
+  // there as an issue may be there as a pull request, or the other way round.
   async loadItem({ kind, number }, entry, on) {
     const { gh, repo } = this
     const itself = (kind === 'pr' ? readPull : readIssue)(gh, repo, number, { soon: 2 })
     const parts = readParts(gh, repo, kind, number, { soon: true })
-    const item = await on(() => itself)
+    const [item, wrong] = await on(() => itself.then((got) => [got, null], (error) => [null, error]))
+    if (wrong) {
+      const is = wrong.kind === 'gone' ? await on(() => readKind(gh, repo, number, { soon: 2 })) : kind
+      if (is === kind) throw wrong
+      if (this.isShown({ kind, number })) Object.assign(this, { shown: { kind: is, number }, section: this.section === kind ? is : this.section })
+      return this.loadItem({ kind: is, number }, entry, on)
+    }
     entry.item = { ...(entry.item ? renewed(entry.item, item) : item), wanted: !!this.row({ kind, number })?.wanted, moving: item.sha === entry.leaves }
     this.draw()
     await Promise.all(Object.entries(parts).map(async ([name, part]) => {
