@@ -71,7 +71,13 @@ describe('what it asks for', () => {
     expect(both.title).toBe('Try tests again with opus:high?')
     expect(both.text).toContain('Its dwarf reads what you wrote first')
     expect(both.request).toEqual({ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high', text: 'Round once.', go_on: true })
-    expect(retryAsk(live, { id: 'tests' }).request).toEqual({ kind: 'control.retry', run: 'k1', task: 'tests' })
+    // A run at work takes it itself; should it end first, it goes on again, unless it was told to stop.
+    const { text, request } = retryAsk(live, { id: 'tests' })
+    expect(text).toMatch(/ as soon as the run has room for it\. If the run ends before that, it goes on again\.$/)
+    expect(request).toEqual({ kind: 'control.retry', run: 'k1', task: 'tests', go_on: true })
+    const stopping = { ...live, scheduler: { live: true, drained: false, stopping: 'after', max_parallel: 3, pauses: [] } }
+    expect(retryAsk(stopping, { id: 'tests' })).toMatchObject({ text: expect.stringMatching(/room for it\.$/), request: { kind: 'control.retry', run: 'k1', task: 'tests' } })
+    expect(retryAsk(stopping, { id: 'tests' }).request).not.toHaveProperty('go_on')
   })
 
   it('is about a part by its path, and says what another try of it does', () => {

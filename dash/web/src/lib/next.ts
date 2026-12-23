@@ -287,7 +287,7 @@ const SIGNALS = [130, 137, 143] // exit codes of one that was told to end: forge
 function stopped(run: RunDetail, now: number): Next {
   const { total, done, pending } = countTasks(run)
   const next = { act: { do: 'go-on', retry: [] as string[] }, also: [] as Act[] } as const
-  const left = `${counted(total - done, 'task')} of ${total} ${total - done === 1 ? 'is' : 'are'} left.`
+  const left = total > 1 && `${counted(total - done, 'task')} of ${total} ${total - done === 1 ? 'is' : 'are'} left.`
   const stops = withParts(run.tasks).flatMap((task) => task.infra ?? [])
   const stop = stops.find((infra) => infra.needs_you) ?? stops[0]
   if (stop) {
@@ -299,15 +299,21 @@ function stopped(run: RunDetail, now: number): Next {
   const { launch, split } = run
   // A planner gave a task its parts, and forge could not start the run for them.
   const parts = split && (split.ended ?? 0) > (launch?.at ?? 0) && split.state === 'split' && splitSaid(split)
-  if (parts) return { ...next, lamp: 'hollow-amber', text: `${parts.title}.`, why: left, words: parts.why || undefined }
+  if (parts) return { ...next, lamp: 'hollow-amber', text: `${parts.title}.`, why: joined(left), words: parts.why || undefined }
   // forge refused to run it (exit 2 or 3), before or after some of its tasks: its repository was moved, say.
   const refused = !!launch && /^(run|resume)$/.test(launch.command) && (launch.exit === 2 || launch.exit === 3)
   const told = !!launch && launch.exit !== null && SIGNALS.includes(launch.exit)
-  if (launch && !told && (refused || (pending === total && launch.exit !== 0))) {
-    return { ...next, lamp: 'red', text: pending === total ? 'The run ended before its first task.' : 'The run could not go on.', words: lastWord(launch.said) ?? undefined }
+  // Tasks that were answered, or are to be tried again, since the run ended, in a terminal, say: what it wrote last is over.
+  const ready = withParts(run.tasks).filter((task) => task.status === 'PENDING' && triesOn(task) > 0)
+  const first = pending === total && !ready.length
+  if (launch && !told && (refused || (first && launch.exit !== 0))) {
+    return { ...next, lamp: 'red', text: first ? 'The run ended before its first task.' : 'The run could not go on.', words: lastWord(launch.said) ?? undefined }
+  }
+  if (ready.length && !told && launch?.exit !== null) {
+    return { ...next, lamp: 'hollow-amber', text: `${some(ready.map((task) => task.id))} ${ready.length === 1 ? 'is' : 'are'} ready for another try.`, why: joined('Nothing works on the run.', left) }
   }
   const gone = launch && launch.ended === null && 'Its process is gone: the computer went to sleep or restarted, or something ended it.'
-  return { ...next, lamp: 'hollow-amber', text: `The run stopped with ${total - done} of ${counted(total, 'task')} to go.`, why: joined(gone) }
+  return { ...next, lamp: 'hollow-amber', text: total === 1 ? 'The run stopped before its task was done.' : `The run stopped with ${total - done} of ${counted(total, 'task')} to go.`, why: joined(gone) }
 }
 
 // What of them was ended while it was at it: by the user, for the most part.

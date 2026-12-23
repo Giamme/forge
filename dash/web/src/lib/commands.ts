@@ -6,9 +6,9 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { api } from './api'
 import { useSocket } from './live'
 
-// GoOn is on a change to a task of a run that nothing works on: go_on starts the run again after it, and take_over
-// does so though another session drives the run. stop_checks is for a run at its checks, which takes no change: they are
-// stopped first.
+// GoOn is on a change to a task of a run that nothing works on, or that may end before it takes the change: go_on starts
+// the run again after it, and take_over does so though another session drives the run. stop_checks is for a run at its
+// checks, which takes no change: they are stopped first.
 export interface GoOn {
   go_on?: boolean
   take_over?: boolean

@@ -18,6 +18,7 @@ const merged = (id: string) => task({ id, status: 'MERGED' })
 const review = (attempt: number, verdict = 'FAIL') => ({ attempt, dwarf: null, verdict, findings: null, worst: null, reason: '', executions: [] })
 const failed = (id: string, over: Partial<Task> = {}) => task({ id, status: 'FAIL', merged_at: null, attempt: 2, attempts_total: 2, trail: [review(1), review(2)], ...over })
 const blocked = (id: string, deps: string[]) => task({ id, status: 'BLOCKED', deps, merged_at: null })
+const pending = (id: string, tries = 0) => task({ id, status: 'PENDING', merged_at: null, attempt: tries || null, attempts_total: tries, executions: [] })
 const landing = (over: Partial<RunLanding> = {}): RunLanding => ({ run: 'k1', gone: false, branch: 'main', has: false, dirty: null, change: { files: 12, added: 340, removed: 25 }, ...over })
 const LIVE = { live: true, drained: false, stopping: null, max_parallel: 4, pauses: [] }
 
@@ -172,9 +173,9 @@ describe('what comes next on a run', () => {
   })
 
   it('says so when the run ended before its first task, or its process is gone', () => {
-    const pending = [task({ id: 'a', status: 'PENDING', merged_at: null }), task({ id: 'b', status: 'PENDING', merged_at: null })]
+    const tasks = [pending('a'), pending('b')]
     const said = 'plan ok\nforge-parallel.sh: the repository has changes that are not committed\nsee run.log'
-    expect(nextOf(run(pending, { launch: { command: 'run', at: NOW - 60, ended: NOW - 59, exit: 3, said } }), NOW)).toMatchObject({
+    expect(nextOf(run(tasks, { launch: { command: 'run', at: NOW - 60, ended: NOW - 59, exit: 3, said } }), NOW)).toMatchObject({
       lamp: 'red',
       text: 'The run ended before its first task.',
       words: 'The repository has changes that are not committed',
@@ -185,8 +186,20 @@ describe('what comes next on a run', () => {
     expect(nextOf(run([merged('a'), blocked('b', ['a'])]), NOW)?.why).toBeUndefined()
   })
 
+  it('says which tasks stand ready for another try, since the run that asked for them has ended', () => {
+    const launch = { command: 'run', at: NOW - 60, ended: NOW - 40, exit: 5, said: 'forge: needs you: prices NEEDS_INPUT (a question to answer)' }
+    const text = (tasks: Task[], over: Partial<NonNullable<RunDetail['launch']>> = {}) => nextOf(run(tasks, { launch: { ...launch, ...over } }), NOW)
+    expect(text([pending('prices', 1)])).toEqual({ lamp: 'hollow-amber', text: 'prices is ready for another try.', why: 'Nothing works on the run.', act: { do: 'go-on', retry: [] }, also: [] })
+    expect(text([merged('a'), pending('cart', 1), pending('prices', 2), pending('docs')])).toMatchObject({ text: 'cart and prices are ready for another try.', why: 'Nothing works on the run. 3 tasks of 4 are left.' })
+    // What forge refused since, or you ended, says more.
+    expect(text([pending('prices', 1)], { exit: 3, said: 'forge: the repository is not there any more.' })).toMatchObject({ lamp: 'red', text: 'The run could not go on.', words: 'The repository is not there any more.' })
+    expect(text([pending('prices', 1)], { exit: 130 })?.text).toBe('The run stopped before its task was done.')
+    expect(text([merged('a'), pending('prices', 1)], { exit: 130 })?.text).toBe('The run stopped with 1 of 2 tasks to go.')
+    expect(text([pending('prices', 1)], { exit: null, ended: null })?.why).toContain('Its process is gone')
+  })
+
   it('says why forge would not go on with a run that had begun', () => {
-    const tasks = [merged('a'), task({ id: 'b', status: 'PENDING', merged_at: null })]
+    const tasks = [merged('a'), pending('b')]
     const launch = { command: 'resume', at: NOW - 60, ended: NOW - 59, exit: 3, said: "forge: the repository '/src/shop' is not there any more." }
     expect(nextOf(run(tasks, { launch }), NOW)).toMatchObject({ lamp: 'red', text: 'The run could not go on.', words: "The repository '/src/shop' is not there any more.", act: { do: 'go-on', retry: [] } })
     // One that did its work and left something is no refusal.
@@ -223,7 +236,7 @@ describe('what comes next on a run', () => {
     expect(ready(40, [merged('models'), task({ id: 'cart', status: 'INTERRUPTED', merged_at: null, executions: [execution({ started: NOW - 30 })] })])).toBeNull()
     // Told to stop there: that is no failure of the run.
     const launch = { command: 'run', at: NOW - 60, ended: NOW - 20, exit: 130, said: 'Terminated' }
-    expect(nextOf(run([task({ id: 'cart', status: 'PENDING', merged_at: null })], { launch }), NOW)).toMatchObject({ lamp: 'hollow-amber', text: 'The run stopped with 1 of 1 task to go.', act: { do: 'go-on', retry: [] } })
+    expect(nextOf(run([task({ id: 'cart', status: 'PENDING', merged_at: null })], { launch }), NOW)).toMatchObject({ lamp: 'hollow-amber', text: 'The run stopped before its task was done.', act: { do: 'go-on', retry: [] } })
   })
 
   it('names the command that works on the whole run, and stops one that takes long', () => {

@@ -271,11 +271,15 @@ function askOfGroup(id: string, run: RunDetail, base: Pick<Ask, 'action' | 'clos
 }
 
 // goingOn is what an answer says of the run, and adds to the request, by who works on it: a run at work takes the answer
-// itself; one that stopped is started again, after its checks were stopped when they run; one that another session drives
-// goes on there, unless you say otherwise.
+// itself, unless it ends before that, as one does whose last task waits for this very answer: then it is started again.
+// One that stopped is started again, after its checks were stopped when they run. One that another session drives goes on
+// there, unless you say otherwise.
 export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn; choice?: Ask['choice'] } {
-  if (takes(run)) return { text: `${then} as soon as the run has room for it.`, go: {} }
   const driver = driverOf(run)
+  if (takes(run)) {
+    const text = `${then} as soon as the run has room for it.`
+    return driver || run.scheduler?.stopping ? { text, go: {} } : { text: `${text} If the run ends before that, it goes on again.`, go: { go_on: true } }
+  }
   const [checks, stop] = atChecks(run) ? [CHECKS_STOP, { stop_checks: true }] : ['', {}]
   if (!driver) return { text: `${then}, and the run goes on.${checks}`, go: { go_on: true, ...stop } }
   return {

@@ -134,7 +134,7 @@ describe('Needs you', () => {
     expect(item('retry-backoff')).not.toBeNull()
   })
 
-  it('leaves a run at work to take the answer itself, and one that another session drives to that session', async () => {
+  it('leaves a run at work to take the answer itself, goes on with it should it end first, and leaves one that another session drives to that session', async () => {
     const { h, bodies } = await panel()
     h.send('runs', { runs: [waitingRun] })
     h.send('run:k1', { ...waitingDetail(), at_work: { command: 'run', at: 1 } })
@@ -144,11 +144,20 @@ describe('Needs you', () => {
       return screen.findByRole('alertdialog')
     }
     let dialog = await send()
-    expect(within(dialog).getByText('payout-day starts again with your answer as soon as the run has room for it.')).toBeInTheDocument()
-    expect(bodies.at(-1)).toEqual({ kind: 'control.answer', run: 'k1', task: 'payout-day', text: 'The value date' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    const words = 'payout-day starts again with your answer as soon as the run has room for it.'
+    expect(within(dialog).getByText(`${words} If the run ends before that, it goes on again.`)).toBeInTheDocument()
+    expect(bodies.at(-1)).toEqual({ kind: 'control.answer', run: 'k1', task: 'payout-day', text: 'The value date', go_on: true })
+    const cancel = async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    }
+    await cancel()
     const driver = { harness: 'claude', run_id: 'k1', session: 's1', last_seen: Date.now() / 1000 - 120, stale: false }
+    h.send('run:k1', { ...waitingDetail(), at_work: { command: 'run', at: 1 }, handoff: { driver, takeovers: 0 } } as never)
+    dialog = await send()
+    expect(within(dialog).getByText(words)).toBeInTheDocument()
+    expect(bodies.at(-1)).not.toHaveProperty('go_on')
+    await cancel()
     h.send('run:k1', { ...waitingDetail(), handoff: { driver, takeovers: 0 } } as never)
     dialog = await send()
     const here = within(dialog).getByRole('checkbox', { name: /Go on with the run from here/ })
