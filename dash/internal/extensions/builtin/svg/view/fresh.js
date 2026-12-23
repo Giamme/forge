@@ -88,7 +88,7 @@ export function askFresh(studio) {
           ${sizes().map((size) => html`<label><input type="radio" name="size" value=${size.id} .checked=${live(size.id === now)} @change=${() => choose(size)} /><span class="shape" style=${shapeOf(size)}></span><b>${size.title}</b><small>${size.width} × ${size.height}</small></label>`)}
         </div>
         <div class="fd-props">${side('width', 'W', 'How wide it is')}${side('height', 'H', 'How high it is')}</div>
-        <label class="tick"><input type="checkbox" .checked=${live(!!said.lines)} @change=${({ target }) => ((said.lines = target.checked ? (said.like.lines ?? LINES) : null), (said.touched = true), show())} /><span>Drawn with lines${said.lines ? html`<small>${said.lines.lines} wide, with ${SAYS[said.lines.ends] ?? said.lines.ends} ends</small>` : html`<small>Else its shapes are filled</small>`}</span></label>
+        <label class="tick"><input type="checkbox" .checked=${live(!!said.lines)} @change=${({ target }) => ((said.lines = target.checked ? (said.like.lines ?? LINES) : null), (said.touched = true), show())} /><span>Drawn with lines${said.lines ? html`<small>${said.lines.lines} wide, with ${SAYS[said.lines.ends] ?? said.lines.ends} ends</small>` : html`<small>Otherwise its shapes are filled</small>`}</span></label>
         <fd-field label="Its folder"><select .value=${live(said.folder)} @change=${({ target }) => ((said.folder = target.value), said.folder === ELSEWHERE || begin(), show())}>
           ${folders.map((path) => html`<option value=${path}>${path || 'The project’s own folder'}</option>`)}
           <option value=${ELSEWHERE}>Another folder</option>

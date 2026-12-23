@@ -114,7 +114,7 @@ export function arrange(bench, draft, { elements, copy, group: grouped, ungroup:
     const [was, are] = [draft.drawing.text, (test) => keys.filter((key) => test(draft.get(key)))]
     const copies = are((node) => kindOf(node) === 'use')
     keys = [...ungroup(draft, are(isGroup)), ...detach(draft, copies)]
-    if (draft.drawing.text === was) throw new Error('There is nothing to ungroup: none of them is a group or a copy (<use>), or it is a group that has to stay, as it is animated or what it holds would look otherwise without it.')
+    if (draft.drawing.text === was) throw new Error('There is nothing to ungroup: none of them is a group or a copy (<use>), or it is a group that has to stay, as it is animated or what it holds would look different without it.')
   }
   if (into) {
     const home = bench.key(draft.drawing, into)

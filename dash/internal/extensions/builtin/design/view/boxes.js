@@ -215,7 +215,7 @@ export function laid(studio) {
   const [one] = studio.ready
   const name = studio.items.length ? studio.called(one) : one.frame.title || one.frame.id
   const way = wayOf(things)
-  if (!way) throw new Error(`What stands in ${name} lies over each other, so there is no line to lay it out in`)
+  if (!way) throw new Error(`The things in ${name} lie over each other, so there is no line to lay them out in`)
   return laidOut(studio, way, `Lay out ${name}`)
 }
 
