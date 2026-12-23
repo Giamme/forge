@@ -148,7 +148,7 @@ export function reviewBox(page, pull) {
   const lost = own.filter((one) => files && placed(files, one).lost).length
   const writing = page.writing?.text.trim() ? page.whereIs(page.writing) : null
   const set = (part) => {
-    desk.drafts.set(String(pull.number), { review: { text, verdict, by, ...part } })
+    desk.drafts.set(String(pull.number), { review: { text: '', verdict: 'COMMENT', by: null, ...desk.draftOf(pull).review, ...part } })
     page.draw()
   }
   const empty = !own.length && !text.trim() && chosen !== 'APPROVE'

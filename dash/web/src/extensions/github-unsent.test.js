@@ -3,7 +3,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, drawn, emit, item, key, last, press, quiet, slowly, stage, type, until, words } from './page-app.js'
+import { $, $$, app, button, drawn, emit, item, key, last, mouse, press, quiet, slowly, stage, type, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -200,7 +200,7 @@ describe('a comment on a line', () => {
     await pull(31, 'changes')
     await writeOn(PAY, 19, 'All of this?')
     const about = () => words($('[data-writes] .fd-caption'))
-    const take = (number) => line(PAY, number).dispatchEvent(new MouseEvent('pointerdown', { button: 0, shiftKey: true, bubbles: true, cancelable: true }))
+    const take = (number) => mouse(line(PAY, number), undefined, { shiftKey: true })
     for (const [number, says] of [[21, 'lines 19 to 21'], [20, 'lines 19 to 20'], [17, 'lines 17 to 20']]) {
       take(number)
       await until(() => expect(about()).toBe(says))

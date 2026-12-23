@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, drawn, emit, forge, item, key, last, nameless, press, quiet, slowly, stage, type, until, words } from './page-app.js'
+import { $, $$, app, button, drawn, emit, forge, item, key, last, mouse, nameless, press, quiet, slowly, stage, type, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -173,14 +173,12 @@ describe('a press on a row', () => {
     const rows = () => $$('[id^="row-issue-"]').map(({ id }) => id)
     const before = rows()
     const row = $('#row-issue-16')
-    const mouse = (what) => row.dispatchEvent(new PointerEvent(what, { bubbles: true, button: 0 }))
-    mouse('pointerdown')
+    mouse(row, ['pointerdown'])
     shop.world.run('gh', ['issue', 'create', '--title', 'A newer one', '--body-file', '-'], 'It came in just now.')
     await window.desk.refresh()
     await quiet()
     expect(rows()).toEqual(before)
-    mouse('pointerup')
-    press(row)
+    mouse(row, ['pointerup', 'click'])
     await until(() => expect(rows()).toHaveLength(before.length + 1))
     expect(words($('.top h1'))).toBe('The size picker cannot be reached with the Tab key')
   })
@@ -402,6 +400,21 @@ describe('the changes', () => {
     expect(words($('#review-key'))).toBe('Review1')
   })
 
+  it('are picked as the pointer goes over their numbers', async () => {
+    await open()
+    await pull(31, 'changes')
+    const [from, to] = [17, 19].map((n) => line('src/checkout/pay.ts', n))
+    document.elementFromPoint = () => to // jsdom has no layout
+    mouse(from, ['pointerdown'])
+    mouse(to, ['pointermove'])
+    await drawn()
+    expect($$('[data-picked]')).toHaveLength(3)
+    mouse(to, ['pointerup'])
+    await until(() => expect(words($('[data-writes] .fd-caption'))).toBe('lines 17 to 19'))
+    delete document.elementFromPoint
+    window.page.write(null)
+  })
+
   it('take other lines for some as a suggestion, which reads as a change', async () => {
     const own = (el) => $$('.suggested .line', el).map((row) => `${words($('.sign', row))}${$('code', row).textContent}`)
     const rank = '// rank puts what begins with the words first, then what holds them, each by how often it is sold.'
@@ -442,6 +455,18 @@ describe('the changes', () => {
     expect(JSON.parse(body)).toMatchObject({ event: 'REQUEST_CHANGES', body: 'One thing before it goes in.', comments: [{ path: 'src/checkout/pay.ts', line: 19, side: 'RIGHT', body: 'With a 502?' }] })
     await until(() => expect(window.desk.hasDraft({ kind: 'pr', number: 31 })).toBe(false))
     expect($('#review-panel').opened).toBe(false)
+  })
+
+  it('keep the verdict of a review when words are typed right after it was picked', async () => {
+    await open()
+    await pull(31, 'changes')
+    press('Review')
+    await until(() => expect($('#review')).not.toBeNull())
+    mouse(button('Ask for changes', $('#review-panel')))
+    await type($('#review'), 'Not yet.')
+    expect(window.desk.draftOf().review).toMatchObject({ text: 'Not yet.', verdict: 'REQUEST_CHANGES' })
+    await window.desk.drafts.drop('31')
+    window.page.closeReview()
   })
 
   it('show a picture before and after, and remember what was seen', async () => {
