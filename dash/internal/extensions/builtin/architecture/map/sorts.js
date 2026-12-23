@@ -46,6 +46,7 @@ export function iconOf(atlas, id) {
   if (id === '') return 'boxes'
   const part = atlas.get(id)
   if (part?.outside) return SYSTEM_ICONS[part.sort] ?? 'cloud'
+  if (part?.group) return 'group'
   if (part?.kind === 'thing') return iconOfThing(part.thing)
   return part?.kind === 'file' ? 'file-code' : (ICONS[sortOf(atlas, id)] ?? 'package')
 }

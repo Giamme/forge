@@ -37,6 +37,7 @@ export class Atlas {
     this.parts = new Map()
     this.inner = new Map() // the links of things that are part of one between two files
     this.things = new Map() // what is in the files one looked into (things.js)
+    this.groups = new Map() // parts of a crowded folder that a map shows together (crowds.js), each with parts of its own
     this.joined = new Map()
     this.kept = new Map()
     this.meets = new WeakMap()
@@ -211,7 +212,7 @@ export class Atlas {
     return this.parts.get('')
   }
   get(id) {
-    return this.parts.get(id) ?? this.things.get(id) ?? null
+    return this.parts.get(id) ?? this.things.get(id) ?? this.groups.get(id) ?? null
   }
   // opens says whether there is something in a part to look into: a folder, a file whose things are known, a class.
   opens(id) {
@@ -220,7 +221,7 @@ export class Atlas {
 
   // at is the part a path stands for: a file, a folder, or the one a folder was joined with; null when it is not shown.
   at(path) {
-    if (path !== '' && (this.parts.has(path) || this.things.has(path))) return path
+    if (path !== '' && this.get(path)) return path
     if (this.joined.has(path)) return this.joined.get(path)
     // What is in a file that is not open stands for its file.
     const file = path?.includes('#') ? fileOf(path) : path
@@ -235,7 +236,11 @@ export class Atlas {
     })
   }
   holds(outer, inner) {
-    return outer === '' || inner === outer || (!!this.get(outer)?.parts.length && this.chain(inner).includes(outer))
+    if (outer === '' || inner === outer) return true
+    const part = this.get(outer)
+    if (!part?.parts.length) return false
+    const chain = this.chain(inner)
+    return chain.includes(outer) || (!!part.group && part.parts.some((one) => chain.includes(one)))
   }
   // closer goes from a shelf into the one folder on it that all of some parts are in.
   closer(id, all) {
@@ -243,9 +248,12 @@ export class Atlas {
     const inner = kind === 'folder' && SHELF.test(path) && parts.find((one) => this.parts.get(one).kind === 'folder' && all.every((end) => this.holds(one, end)))
     return inner ? this.closer(inner, all) : id
   }
-  // standing is where the map shows a part: here in its own place (layered.js moves some).
+  // standing is where the map shows a part: here in its own place (layered.js moves some). Of a group that this one does
+  // not show it is where those in it stand.
   standing(id) {
-    return this.get(id) ? [id] : []
+    const part = this.get(id)
+    if (part?.group && !this.parts.has(id)) return part.parts.flatMap((one) => this.standing(one))
+    return part ? [id] : []
   }
   // under lists the files of a part.
   under(id) {

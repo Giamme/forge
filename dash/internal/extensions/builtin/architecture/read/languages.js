@@ -85,7 +85,7 @@ const THEIRS = /(^|\/)(node_modules|bower_components|jspm_packages|vendor|vendor
 const MADE = /(\.min\.(js|css)|[-.]bundle\.js|\.pb\.(go|cc|h)|_pb2(_grpc)?\.pyi?|\.g\.dart|\.freezed\.dart|\.designer\.cs|\.d\.ts)$/i
 // A program wrote these too, by their names. One of JavaScript is read all the same: it may be the client of a server.
 const WRITTEN = /(^|\/)(generated|gen)\/|[._](generated|gen)\.\w+$/i
-const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|testing|testdata|fixtures?|__fixtures__|__mocks__|mocks?|cypress|playwright|androidTest)\/|[._-](test|tests|spec|specs|stories|cy)\.\w+$|_tests?\.(go|py|rb|exs|dart|cc|cpp|c|rs)$|(^|\/)tests?\.rs$|(^|\/)test_[^/]*\.py$|(^|\/)conftest\.py$|[a-z](Test|Tests|Spec|IT)\.(java|kt|scala|groovy|cs|swift|php)$/
+const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|testing|test[_-]?(data|fixtures?|support)|fixtures?|__fixtures__|__mocks__|mocks?|cypress|playwright|androidTest)\/|[._-](test|tests|spec|specs|stories|cy)\.\w+$|_tests?\.(go|py|rb|exs|dart|cc|cpp|c|rs)$|(^|\/)tests?\.rs$|(^|\/)test_[^/]*\.py$|(^|\/)conftest\.py$|[a-z](Test|Tests|Spec|IT)\.(java|kt|scala|groovy|cs|swift|php)$/
 
 export const isTheirs = (path) => THEIRS.test(path) || MADE.test(path) || (WRITTEN.test(path) && !/\.[cm]?[jt]sx?$/.test(path))
 export const isTest = (path) => TEST.test(path)

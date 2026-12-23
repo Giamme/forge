@@ -105,7 +105,7 @@ export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '',
     ?data-deep=${deep}
     data-way=${way || nothing}
     data-was=${was || nothing}
-    title=${part.outside ? part.name : id}
+    title=${part.outside || part.group ? part.name : id}
     @click=${() => (on ? on() : studio.pick([id], { show: true }))}
     @pointerenter=${() => studio.point(id)}
     @pointerleave=${() => studio.point(null)}

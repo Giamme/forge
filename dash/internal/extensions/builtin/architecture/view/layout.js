@@ -12,12 +12,17 @@ const MOST_SPREAD = { x: 5, y: 2.1 }
 const MOST_PASSED = 260 // of more parts than this the roads are not led around
 
 // place answers {width, height, boxes: Map(id -> {x, y, width, height, row}), roads: Map(id -> {points, up, side}), rows, bands}
-//   items: [{id, width, height, band, last}]   band: the layer it must stand in, from the top; undefined for none
-//                                              last: it stands under all the others
+//   items: [{id, width, height, band, last, base}]   band: the layer it must stand in, from the top; undefined for none
+//                                                    last: it stands under all the others
+//                                                    base: it lies under all of them, as wide as they stand
 //   roads: [{id, from, to, weight}]
 //   aspect: how much wider than high the place is that the picture is made for
 //   air: how much of the usual room is between two rows; a small picture has less
-export function place(items, roads, { aspect = 1.6, air = 1 } = {}) {
+//   aside: roads that do not say where the parts stand: they take the ways that are left between them
+export function place(every, roads, { aspect: shape = 1.6, air = 1, aside = [] } = {}) {
+  const [items, bases] = [every.filter((item) => !item.base), every.filter((item) => item.base)]
+  // What lies under the rest leaves it so much less of the height.
+  const aspect = bases.length ? 1 / Math.max(0.2, 1 / shape - sum(bases.map(({ width, height }) => height / width)) - 0.04) : shape
   const all = new Map(items.map((item) => [item.id, item]))
   const own = roads.filter((road) => road.from !== road.to && all.has(road.from) && all.has(road.to))
   const joined = new Set(own.flatMap((road) => [road.from, road.to]))
@@ -34,7 +39,28 @@ export function place(items, roads, { aspect = 1.6, air = 1 } = {}) {
   sort(lines)
   const { spread, wide } = roomier(lines, aspect, air)
   across(lines, Math.max(room, wide), spread)
-  return finish({ lines, own, alone, room, aspect, air, bands: bands ? rows.map((row) => row.band) : null })
+  const out = finish({ lines, own, alone, room, aspect, air, bands: bands ? rows.map((row) => row.band) : null })
+  for (const item of bases) under(item, out, air)
+  // Those to and from a base go the same way.
+  const joins = [...aside, ...(bases.length ? roads.filter((road) => !out.roads.has(road.id)) : [])]
+  for (const road of joins) if (road.from !== road.to && out.boxes.has(road.from) && out.boxes.has(road.to)) out.roads.set(road.id, through(road, out))
+  return out
+}
+
+// under lays a part as a base under all that stands already, and keeps its shape.
+function under({ id, width, height }, out, air) {
+  const wide = Math.max(width, out.width)
+  const high = (height * wide) / width
+  // What is narrower stands in the middle over it.
+  const off = (wide - out.width) / 2
+  if (off) {
+    for (const box of out.boxes.values()) box.x += off
+    for (const { points } of out.roads.values()) for (const point of points) point[0] += off
+  }
+  const y = out.height + GAP.y * 0.7 * air
+  out.boxes.set(id, { x: 0, y, width: wide, height: high, row: out.rows.length, alone: true })
+  out.rows.push({ y, height: high, band: null })
+  Object.assign(out, { width: wide, height: y + high })
 }
 
 // ---- rows
@@ -376,14 +402,7 @@ function routes({ lines, own, rows, boxes }) {
     if (one.row === two.row) {
       const line = lines[one.row]
       const [i, j] = [line.indexOf(one), line.indexOf(two)].sort((x, y) => x - y)
-      const right = a.x < b.x
-      if (!line.slice(i + 1, j).some((node) => node.item)) {
-        out.set(road.id, { points: [[right ? a.x + a.width : a.x, a.y + a.height / 2], [right ? b.x : b.x + b.width, b.y + b.height / 2]], side: true, up: false })
-        continue
-      }
-      const under = Math.min(22 + (j - i) * 4, 38)
-      const [from, to] = [a.x + a.width * (right ? 0.62 : 0.38), b.x + b.width * (right ? 0.38 : 0.62)]
-      out.set(road.id, { points: [[from, a.y + a.height], [from, Math.max(a.y + a.height, b.y + b.height) + under], [to, Math.max(a.y + a.height, b.y + b.height) + under], [to, b.y + b.height]], under: true, up: false })
+      out.set(road.id, beside(a, b, line.slice(i + 1, j).some((node) => node.item) ? j - i : 0))
       continue
     }
     const up = one.row > two.row
@@ -396,4 +415,43 @@ function routes({ lines, own, rows, boxes }) {
     out.set(road.id, { points, up })
   }
   return out
+}
+
+// beside joins two parts of one row: at their sides, or under those that stand between them, the further down the more
+// there are.
+function beside(a, b, between) {
+  const right = a.x < b.x
+  if (!between) return { points: [[right ? a.x + a.width : a.x, a.y + a.height / 2], [right ? b.x : b.x + b.width, b.y + b.height / 2]], side: true, up: false }
+  const low = Math.max(a.y + a.height, b.y + b.height) + Math.min(22 + between * 4, 38)
+  const [from, to] = [a.x + a.width * (right ? 0.62 : 0.38), b.x + b.width * (right ? 0.38 : 0.62)]
+  return { points: [[from, a.y + a.height], [from, low], [to, low], [to, b.y + b.height]], under: true, up: false }
+}
+
+// through leads a road past the rows between its two ends where there is room, and nothing moves for it.
+const CLEAR = 9 // of a part it passes
+function through({ from, to }, { boxes, rows }) {
+  const [a, b] = [boxes.get(from), boxes.get(to)]
+  const middle = ({ x, width }) => x + width / 2
+  const line = (row) => [...boxes.values()].filter((box) => box.row === row).sort((one, two) => one.x - two.x)
+  if (a.row === b.row) {
+    const [left, right] = [Math.min(a.x, b.x), Math.max(a.x, b.x)]
+    const between = line(a.row).filter(({ x }) => x > left && x < right).length
+    return beside(a, b, between && between + 1)
+  }
+  const up = a.row > b.row
+  const step = up ? -1 : 1
+  const end = middle(b) + (up ? b.width * 0.12 : 0)
+  const points = []
+  let x = middle(a)
+  for (let row = a.row + step; row !== b.row; row += step) {
+    const want = x + (end - x) / (Math.abs(b.row - row) + 1)
+    const own = line(row)
+    const gaps = [...own, null].map((box, i) => [i ? own[i - 1].x + own[i - 1].width + CLEAR : -Infinity, box ? box.x - CLEAR : Infinity])
+    const near = gaps.map(([low, high]) => (low > high ? (low + high) / 2 : Math.min(high, Math.max(low, want))))
+    x = near.reduce((best, one) => (Math.abs(one - want) < Math.abs(best - want) ? one : best))
+    const { y, height } = rows[row]
+    points.push(up ? [x, y + height] : [x, y], up ? [x, y] : [x, y + height])
+  }
+  const lean = Math.max(-0.33, Math.min(0.33, ((points[0]?.[0] ?? end) - middle(a)) / 600)) * a.width
+  return { points: [[middle(a) + lean, up ? a.y : a.y + a.height], ...points, [end, up ? b.y + b.height : b.y]], up }
 }

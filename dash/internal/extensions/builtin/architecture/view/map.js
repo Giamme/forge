@@ -1,12 +1,13 @@
 // map.js: the map as one uses it: it draws the scene where the view stands, says what is under the pointer, and goes
 // where it is told. It holds no knowledge of the project: what is lit, picked or marked the studio says.
+import { nowIn } from '../map/crowds.js'
 import { fileOf } from '../map/things.js'
 import { stage } from '../~kit/stage.js'
 import { between, cameraOf, DEEPEST, LOWEST, standsFor } from './camera.js'
 import { readColours } from './colours.js'
 import { fly } from './fly.js'
 import { Lights } from './lights.js'
-import { opens, Painter } from './paint.js'
+import { Painter, shows } from './paint.js'
 import { ordered, Solid } from './solid.js'
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -136,7 +137,7 @@ export class MapView {
     this.look = this.on.look?.() ?? {}
     const { flow } = this.look
     const t = flow && this.began ? Math.min(1, (performance.now() - this.began) / 900) : 1
-    const painter = this.camera.flat ? this.painter : this.solid
+    const painter = (this.drawn = this.camera.flat ? this.painter : this.solid)
     const scale = window.devicePixelRatio || 1
     painter.draw({ scene: this.scene, at: this.stage.at, camera: this.camera, size, scale, colours: this.colours, free: this.free, lies: flow ? (this.on.lies?.() ?? []) : [], look: { hover: this.hover?.part ?? null, calm: still(), ...this.look, flow: flow && { ...flow, t }, morph: this.morph } })
     if (t < 1 || painter.fading) this.draw()
@@ -163,8 +164,9 @@ export class MapView {
     const box = this.box(id)
     return { id, x: box.x, y: box.y, width: box.width, high: box.height, whole: this.whole }
   }
-  hold({ id, x, y, width, high = 0, whole = null }) {
+  hold({ id: wanted, x, y, width, high = 0, whole = null }) {
     const { atlas } = this.scene
+    const id = nowIn(atlas, wanted) ?? ''
     if (whole !== null && [].concat(whole).some((one) => atlas.get(one))) return this.fit(whole, { smooth: false })
     // A folder that is gone: the nearest over it that is there.
     let at = id
@@ -332,7 +334,7 @@ export class MapView {
     const { atlas } = this.scene
     if (!atlas.opens(id)) return false
     const box = this.scene.at(id)
-    return opens(atlas.get(id), { width: box.width * zoom, height: box.height * zoom }, box.scale * zoom, this.camera.near * (this.look.near ?? 1))
+    return shows(this.scene, atlas.get(id), { width: box.width * zoom, height: box.height * zoom }, box.scale * zoom, this.camera.near, this.look.near)
   }
 
   // childAt is the part of a folder that lies under a place of the view: of blocks the one in front.
@@ -369,16 +371,10 @@ export class MapView {
     const unit = inner.scale * this.stage.at.zoom
     // The roads lie on the folder's floor.
     const [sx, sy] = this.take(px, py, this.camera.flat ? 0 : this.scene.floorOf(id))
-    const roads = this.scene.roadsAt(id, (sx - inner.x) / inner.scale, (sy - inner.y) / inner.scale, 6 / unit).filter(({ road }) => this.isRoadShown(road))
+    const roads = this.scene.roadsAt(id, (sx - inner.x) / inner.scale, (sy - inner.y) / inner.scale, 6 / unit).filter(({ road }) => !this.drawn || this.drawn.draws(this.scene.inside(id), road))
     // Those that run together here are one: all of them are as near as the nearest.
     const together = roads.filter(({ near }) => near <= roads[0].near + 0.5 / unit).map(({ road }) => road)
     return { part: roads.length || id === '' ? null : id, roads: together, over: id }
-  }
-  isRoadShown(road) {
-    const { mode, show, only } = this.look
-    if (mode !== 'changes') return true
-    if (only && road.was !== 'new' && road.was !== 'gone') return false
-    return !(road.was === 'new' && show === 'before') && !(road.was === 'gone' && show === 'after')
   }
   under(event) {
     const box = this.el.getBoundingClientRect()

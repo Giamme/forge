@@ -8,7 +8,11 @@ const shown = (studio) => !!studio.atlas
 const solid = (studio) => shown(studio) && studio.view.solid
 const one = (studio) => studio.picked.length === 1 && studio.picked[0] !== ''
 const written = (studio) => shown(studio) && !studio.readOnly
-const over = (studio) => (one(studio) ? studio.atlas.get(studio.picked[0]).over : studio.map.here === '' ? null : studio.atlas.get(studio.map.here).over)
+// over is what the picked part stands in on the map, or the folder one is in.
+const over = ({ scene, map, picked }) => {
+  const [at] = scene.atlas.standing(picked.length === 1 && picked[0] !== '' ? picked[0] : map.here)
+  return at ? scene.atlas.get(at).over : null
+}
 
 const SHOWS = ['before', 'both', 'after']
 
@@ -33,7 +37,7 @@ export const COMMANDS = [
   { id: 'out', title: 'Go out one level', icon: 'corner-up-left', keys: 'Backspace', group: 'The map', when: (studio) => shown(studio) && over(studio) !== null, run: (studio) => {
     const to = over(studio)
     if (studio.picked.length) studio.pick(to === '' ? [] : [to])
-    studio.map.fit(to === '' ? '' : (studio.atlas.get(to).over ?? ''))
+    studio.map.fit(to === '' ? '' : (studio.scene.atlas.get(to).over ?? ''))
   } },
   { id: 'zoom-in', title: 'Zoom in', icon: 'zoom-in', keys: '+', group: 'The map', when: shown, run: (studio) => studio.map.zoomIn() },
   { id: 'zoom-out', title: 'Zoom out', icon: 'zoom-out', keys: '-', group: 'The map', when: shown, run: (studio) => studio.map.zoomOut() },
@@ -45,6 +49,8 @@ export const COMMANDS = [
   { id: 'layers', title: 'Stand the parts in their layers', icon: 'layers', keys: 'L', group: 'The map', when: shown, on: (studio) => studio.view.layers, run: (studio) => studio.byLayer() },
   { id: 'tests', title: 'Show the tests', icon: 'flask-conical', keys: 'T', group: 'The map', when: shown, on: (studio) => studio.view.tests, run: (studio) => studio.set({ tests: !studio.view.tests }) },
   { id: 'packages', title: 'Show the packages it imports', icon: 'package', keys: 'P', group: 'The map', when: shown, on: (studio) => studio.view.packages, run: (studio) => studio.set({ packages: !studio.view.packages }) },
+  { id: 'groups', title: 'Group the parts of crowded folders', icon: 'group', keys: 'J', group: 'The map', when: shown, on: (studio) => studio.view.groups, run: (studio) => studio.set({ groups: !studio.view.groups }) },
+  { id: 'every', title: 'Show every road, not only the main ones', icon: 'waypoints', keys: 'A', group: 'The map', when: shown, on: (studio) => studio.view.every, run: (studio) => studio.set({ every: !studio.view.every }) },
   { id: 'minimap', title: 'Show the small map', icon: 'map', keys: 'M', group: 'The map', when: shown, on: (studio) => studio.view.minimap, run: (studio) => studio.set({ minimap: !studio.view.minimap }) },
   { id: 'rescan', title: 'Scan the project again', icon: 'refresh-cw', keys: 'R', group: 'The map', when: (studio) => !!studio.desk, run: (studio) => studio.refresh({ said: true }) },
 
@@ -67,8 +73,8 @@ export const COMMANDS = [
 
   { id: 'read', title: 'Read its code', icon: 'file-code', keys: 'Shift Enter', group: 'What is picked', when: (studio) => one(studio) && /file|thing/.test(studio.atlas.get(studio.picked[0]).kind), run: (studio) => studio.read(studio.picked[0]) },
   { id: 'fold', title: 'Close the file', icon: 'chevrons-down-up', group: 'What is picked', when: (studio) => shown(studio) && studio.picked.some((id) => studio.opened.includes(fileOf(id))), run: (studio) => studio.leave(studio.picked.map(fileOf)) },
-  { id: 'copy', title: 'Copy its path', icon: 'copy', keys: 'Ctrl C', group: 'What is picked', when: (studio) => studio.picked.length > 0, run: (studio) => studio.copy(studio.picked.map((id) => studio.atlas.get(id)).map(({ path, thing }) => (thing ? `${path}:${thing.line}` : path || '.')).join('\n')) },
-  { id: 'hide', title: 'Leave it off the map', icon: 'eye-off', group: 'What is picked', when: (studio) => written(studio) && studio.picked.length > 0 && studio.picked.map((id) => studio.atlas.get(id)).every(({ id, kind, outside }) => id !== '' && kind !== 'thing' && !outside), run: (studio) => studio.say('Leave a part off the map', studio.picked.map((id) => [['hidden', studio.atlas.get(id).path], studio.atlas.get(id).path])) },
+  { id: 'copy', title: 'Copy its path', icon: 'copy', keys: 'Ctrl C', group: 'What is picked', when: (studio) => studio.picked.length > 0, run: (studio) => studio.copy(studio.picked.map((id) => studio.atlas.get(id)).flatMap((part) => (part.group ? part.parts.map((id) => studio.atlas.get(id)) : [part])).map(({ path, thing }) => (thing ? `${path}:${thing.line}` : path || '.')).join('\n')) },
+  { id: 'hide', title: 'Leave it off the map', icon: 'eye-off', group: 'What is picked', when: (studio) => written(studio) && studio.picked.length > 0 && studio.picked.map((id) => studio.atlas.get(id)).every(({ id, kind, outside, group }) => id !== '' && kind !== 'thing' && !outside && !group), run: (studio) => studio.say('Leave a part off the map', studio.picked.map((id) => [['hidden', studio.atlas.get(id).path], studio.atlas.get(id).path])) },
 
   { id: 'undo', title: 'Undo', icon: 'undo', keys: 'Ctrl Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canUndo, takes: written, run: async (studio) => studio.tell(await studio.undo(), 'Undone') },
   { id: 'redo', title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canRedo, takes: written, run: async (studio) => studio.tell(await studio.redo(), 'Done again') },

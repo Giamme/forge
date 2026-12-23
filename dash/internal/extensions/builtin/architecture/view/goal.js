@@ -28,6 +28,6 @@ export function goalOf(studio, { text = '', one = null } = {}) {
   }
   if (road) return `In what ${refOf(atlas, road.from)} uses of ${refOf(atlas, road.to)}: `
   const parts = picked.filter((id) => id !== '' && !atlas.get(id).outside)
-  if (parts.length) return `In ${parts.map((id) => (titleOf(atlas, id) === id || atlas.get(id).kind === 'thing' ? refOf(atlas, id) : `${titleOf(atlas, id)} (\`${id}\`)`)).join(' and ')}: `
+  if (parts.length) return `In ${parts.map((id) => (titleOf(atlas, id) === id || atlas.get(id).kind === 'thing' || atlas.get(id).group ? refOf(atlas, id) : `${titleOf(atlas, id)} (\`${id}\`)`)).join(' and ')}: `
   return compare ? `After ${compare.title}: ` : ''
 }

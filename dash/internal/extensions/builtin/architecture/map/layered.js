@@ -41,7 +41,7 @@ export function layered(atlas) {
     }
     put('', null)
     // A folder is shown as what is left of it, and by all that was taken out of it.
-    out.standing = (id) => [...(out.get(id) ? [id] : []), ...(mixed.has(id) ? moved.filter((one) => atlas.holds(id, one)) : [])]
+    out.standing = (id) => [...Atlas.prototype.standing.call(out, id), ...(mixed.has(id) ? moved.filter((one) => atlas.holds(id, one)) : [])]
     return out
   })
 }

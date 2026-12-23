@@ -8,13 +8,14 @@ import { SYSTEM_ICONS } from '../map/sorts.js'
 import { labelOf } from '../map/names.js'
 import { turned } from './camera.js'
 import { mix } from './colours.js'
-import { cut, fitted, font, glyph, widthOf } from './glyphs.js'
+import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { GROUND, HEIGHT, tall } from './heights.js'
-import { bent, bowed, factsOf, opens, Painter, smooth, widthFor } from './paint.js'
+import { bent, bowed, factsOf, Painter, shows, smooth, widthFor } from './paint.js'
 import { pictureOf } from './pictures.js'
 import { ROOM } from './scene.js'
 
 const QUARTER = Math.PI / 2
+const MANY = 48 // bows from what is in an open folder one picked: of more it is the folder they leave from
 const SMALL = 5.5 // the smallest letters: a name that is whole is worth more here than one that is large, as one can go near
 // Where the light comes from, as one looks: from the left, a little from the front. Shadows fall the other way.
 const LIGHT = [-0.62, 0.78]
@@ -165,7 +166,7 @@ export class Solid extends Painter {
     for (const piece of roads) {
       const road = map.own.get(piece.road)
       const paint = this.paintOf(road, map.roads.get(piece.road), '')
-      if (paint) all.push([piece, road, paint])
+      if (paint && !this.hides(map, road, paint)) all.push([piece, road, paint])
     }
     all.sort((a, b) => a[2].over - b[2].over)
     for (const [{ points, falls, last }, road, { colour, alpha, dash, wide }] of all) {
@@ -260,9 +261,9 @@ export class Solid extends Painter {
   glowOf(id, at, unit) {
     const { look, colours } = this
     const part = this.atlas.get(id)
-    if (look.lit?.whole.has(id)) return [colours.uses, 1]
     // Of one that is open the light stands inside.
     const shut = part.parts.length ? 1 - this.share(id, this.opens(part, at, unit)) : 1
+    if (look.lit?.whole.has(id)) return [colours.uses, shut]
     if ((look.mode === 'changes' || look.mode === 'past') && part.was === 'new') return [colours.addInk, shut]
     return [colours.amber, look.lens?.glows?.(id) ? shut : 0]
   }
@@ -275,7 +276,7 @@ export class Solid extends Painter {
   // ---- a block
 
   opens(part, at, unit) {
-    return opens(part, at, unit, this.camera.near * (this.look.near ?? 1))
+    return shows(this.scene, part, at, unit, this.camera.near, this.look.near)
   }
 
   // riseOf is how high a part stands in the units of its folder, now: on the way to where it belongs.
@@ -324,7 +325,8 @@ export class Solid extends Painter {
     // What steps back is nearer to the ground's colour: a block one could look through would show those behind it.
     const quiet = (colour) => (this.dimmed < 1 ? mix(colour, tones.ground, 0.35 + this.dimmed * 0.65) : colour)
     const under = card.under === colours.module ? tones.roof : card.under
-    const roof = quiet(tint ? mix(tint, under, picked ? 0.2 : 0.1) : under)
+    // On the floor of one that is open others stand: there the colour is only a breath.
+    const roof = quiet(tint ? mix(tint, under, picked ? 0.2 - 0.13 * open : 0.1) : under)
     ctx.globalAlpha = alpha * (was === 'gone' ? 0.42 : 1)
     this.wall(at, card.round, low, high, { left: quiet(tint ? mix(tint, tones.wall.left, 0.16) : tones.wall.left), right: quiet(tint ? mix(tint, tones.wall.right, 0.12) : tones.wall.right) })
     this.level(high)
@@ -497,9 +499,11 @@ export class Solid extends Painter {
         const { ctx, colours, atlas } = this
         this.facing(at, (wide, high) => {
           const pad = Math.min(wide, high) * 0.1 + 2
-          const [room, tall] = [wide - pad * 2, high - pad * 2]
+          // On one that is long and low what is in it stands beside its name.
+          const long = part.group && wide > high * 4
+          const [room, tall] = [(long ? wide * 0.42 : wide) - pad * 2, high - pad * 2]
           const most = Math.min(high * 0.34, wide * 0.18, 44)
-          const fit = (foot) => fitted(ctx, colours, labelOf(atlas, id), { width: room, height: tall - foot, most, least: SMALL, lead: 1.12 })
+          const fit = (foot) => fitted(ctx, colours, labelOf(atlas, id), { width: room, height: tall - foot, most, least: SMALL, lead: 1.12, ...(part.group && { short: part.short }) })
           // Its picture and what it counts stand under its name, where that does not make the name much smaller.
           let pic = wide > 70 && high > 40 ? Math.min(high * 0.19, wide * 0.13, 24) : 0
           let name = fit(pic && pic * 1.45)
@@ -507,6 +511,7 @@ export class Solid extends Painter {
           if (alone.size * 0.82 > name.size || (alone.whole && !name.whole)) [pic, name] = [0, alone]
           ctx.fillStyle = colours.strong
           this.name(name.rows, pad, pad + (name.size * (1 + 1.12 * (name.rows.length - 1))) / 2, name, { lead: 1.12 })
+          if (long) this.roster(part, { x: wide * 0.42, y: pad, width: wide * 0.58 - pad, height: tall }, Math.max(6.5, Math.min(14, name.size * 0.56)))
           if (!pic) return
           glyph(ctx, pictureOf(atlas, id), pad, high - pad - pic, pic, this.faint)
           ctx.font = font(colours, Math.max(7.5, Math.min(13, pic * 0.66)))
@@ -617,9 +622,13 @@ export class Solid extends Painter {
         const y = upside + free * Math.min(0.46, Math.max(0.24, (1 - hides) / 2))
         glyph(ctx, pictureOf(atlas, id), free * 0.28 + 6, y - size * 0.55, size * 1.1, colours.muted)
         const left = free * 0.28 + 6 + size * 1.5
+        ctx.font = font(colours, size, { weight: 600 })
+        const long = widthOf(ctx, labelOf(atlas, id))
         ctx.font = font(colours, size * 0.62)
-        const facts = factsOf(part, this.look.mode)
-        const right = wide > 330 ? widthOf(ctx, facts) + 18 : 0
+        const facts = this.factsOn(id, part, at)
+        // The name comes first.
+        const beside = widthOf(ctx, facts) + 18
+        const right = wide > 330 && left + long + 14 + beside <= wide ? beside : 0
         ctx.textBaseline = 'middle'
         if (right) {
           ctx.fillStyle = colours.muted
@@ -692,9 +701,19 @@ export class Solid extends Painter {
     return null
   }
 
+  // roster is what is in a group, as many names as find room.
+  roster({ rest, parts }, { x, y, width, height }, size) {
+    const { ctx, colours, atlas } = this
+    ctx.font = font(colours, size)
+    ctx.fillStyle = colours.ink2
+    ctx.textBaseline = 'middle'
+    const names = rest.filter((id) => parts.includes(id)).map((id) => labelOf(atlas, id))
+    lines(ctx, names.join(', '), width, Math.max(1, Math.floor(height / (size * 1.5)))).forEach((words, i) => ctx.fillText(words, x, y + size * (0.6 + i * 1.5)))
+  }
+
   // aired are the links that go through the air now, as the blocks show them: {from, to, way, weight, wrong}, way being
-  // 'uses', 'used', 'felt', 'new' or 'gone'. They are those one looks at, or in a comparison all that came and went. They are gathered
-  // again only when a folder opens or closes: there may be thousands.
+  // 'uses', 'used', 'felt', 'new' or 'gone'. They are those one looks at, or in a comparison all that came and went.
+  // They are gathered again only when a folder opens or closes: there may be thousands.
   aired() {
     const { look, atlas, opened } = this
     const { lit, show } = look
@@ -702,24 +721,33 @@ export class Solid extends Painter {
     const some = lit?.uses.size || lit?.used.size ? [[lit.tone ?? 'uses', lit.uses], ['used', lit.used]] : changes && !lit?.dims ? [['', atlas.once('news', () => atlas.links.filter((link) => link.was))]] : []
     const key = opened.join('\n')
     if (this.air?.key === key && this.air.lit === lit && this.air.atlas === atlas && this.air.show === show) return this.air.all
-    const all = new Map()
     // Where a file is open, its functions say who of them it is.
     const finer = (link) => {
       const own = atlas.inner.get(link)?.filter((one) => !changes || !link.was || one.was === link.was)
       return own?.length ? own : [link]
     }
-    for (const [said, links] of some) {
-      for (const link of [...links].flatMap(finer)) {
-        const way = (changes && link.was) || said
-        if ((way === 'new' && show === 'before') || (way === 'gone' && show === 'after')) continue
-        const [from, to] = [this.blockOf(link.from), this.blockOf(link.to)]
-        if (!from || !to || from === to || atlas.holds(from, to) || atlas.holds(to, from)) continue
-        const pair = `${way}\n${from}\n${to}`
-        const one = all.get(pair) ?? all.set(pair, { from, to, way, weight: 0, wrong: false }).get(pair)
-        one.weight++
-        one.wrong ||= show !== 'before' && !!look.wrong?.links.has(link)
+    const between = (blockOf) => {
+      const all = new Map()
+      for (const [said, links] of some) {
+        for (const link of [...links].flatMap(finer)) {
+          const way = (changes && link.was) || said
+          if ((way === 'new' && show === 'before') || (way === 'gone' && show === 'after')) continue
+          const [from, to] = [blockOf(link.from), blockOf(link.to)]
+          if (!from || !to || from === to || atlas.holds(from, to) || atlas.holds(to, from)) continue
+          const pair = `${way}\n${from}\n${to}`
+          const one = all.get(pair) ?? all.set(pair, { from, to, way, weight: 0, wrong: false }).get(pair)
+          one.weight++
+          one.wrong ||= show !== 'before' && !!look.wrong?.links.has(link)
+        }
       }
+      return all
     }
+    let all = between((path) => this.blockOf(path))
+    const wide = all.size > MANY ? opened.filter((id) => id !== '' && lit?.whole.has(id)) : []
+    if (wide.length) all = between((path) => {
+      const id = this.blockOf(path)
+      return id && (wide.find((one) => atlas.holds(one, id)) ?? id)
+    })
     // The strongest are drawn last, over the others.
     this.air = { key, lit, atlas, show, all: [...all.values()].sort((a, b) => a.weight - b.weight).slice(-90) }
     return this.air.all

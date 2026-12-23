@@ -128,6 +128,18 @@ describe('other languages', () => {
     ['Swift: the targets of a package', { 'Package.swift': 'Package(name: "Shop", targets: [\n.target(name: "Core"),\n.target(name: "App")\n])', 'Sources/Core/Cart.swift': '', 'Sources/App/Main.swift': 'import Core\nimport SwiftUI\nimport Alamofire' }, ['Sources/App/Main.swift -> Sources/Core'], ['swift:Alamofire']],
     ['Swift: the types of one app, with no import', { 'App/Cart.swift': 'struct Cart {}', 'App/Views/Home.swift': 'import SwiftUI\nstruct Home: View { let cart: Cart }' }, ['App/Views/Home.swift -> App/Cart.swift'], []],
     ['Rust: a crate that begins with a file of its own name, its tests and its programs', { 'cart/Cargo.toml': '[package]\nname = "cart"\n[lib]\npath = "src/cart.rs"', 'cart/src/cart.rs': 'mod line;\nuse line::Line;', 'cart/src/line.rs': 'use crate::Cart;\n#[cfg(test)]\nmod tests {\n    use super::*;\n}', 'cart/examples/show.rs': 'use cart::Cart;\nuse crate::own;', 'shop/Cargo.toml': '[package]\nname = "shop"', 'shop/src/main.rs': 'use cart::line::Line;' }, ['cart/examples/show.rs -> cart/src/cart.rs', 'cart/src/cart.rs -> cart/src/line.rs', 'cart/src/line.rs -> cart/src/cart.rs', 'shop/src/main.rs -> cart/src/line.rs'], []],
+    [
+      'Rust: a crate from elsewhere is not the one that goes by its name among the tests',
+      { 'Cargo.toml': '[workspace.dependencies]\nfar = { git = "https://example.com/far" }', 'crates/app/Cargo.toml': '[package]\nname = "app"', 'crates/app/src/main.rs': 'use far::Thing;\nuse near::Other;\nuse cart::Cart;', 'crates/near/Cargo.toml': '[package]\nname = "near"', 'crates/near/src/lib.rs': '', 'crates/kit/test_fixtures/far/Cargo.toml': '[package]\nname = "far"', 'crates/kit/test_fixtures/far/src/lib.rs': '', 'crates/kit/test_fixtures/cart/Cargo.toml': '[package]\nname = "cart"', 'crates/kit/test_fixtures/cart/src/lib.rs': '', 'crates/kit/test_fixtures/try.rs': 'use cart::Cart;' },
+      ['crates/app/src/main.rs -> crates/near/src/lib.rs', 'crates/kit/test_fixtures/try.rs -> crates/kit/test_fixtures/cart/src/lib.rs'],
+      ['crate:cart', 'crate:far'],
+    ],
+    [
+      'npm: of several packages with one name the nearest, and one among the tests only for tests',
+      { 'one/web/a.js': "import 'kit'", 'one/kit/package.json': '{ "name": "kit", "main": "index.js" }', 'one/kit/index.js': '', 'two/web/b.js': "import 'kit'", 'two/kit/package.json': '{ "name": "kit", "main": "index.js" }', 'two/kit/index.js': '', 'web/c.js': "import 'made-up'", 'web/c.test.js': "import 'made-up'", 'tests/made-up/package.json': '{ "name": "made-up", "main": "index.js" }', 'tests/made-up/index.js': '' },
+      ['one/web/a.js -> one/kit/index.js', 'two/web/b.js -> two/kit/index.js', 'web/c.test.js -> tests/made-up/index.js'],
+      ['npm:made-up'],
+    ],
     ['stylesheets behind a short way', { 'web/tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }', 'web/src/styles/_mixins.scss': '', 'web/src/parts/card.scss': "@use '@/styles/mixins';" }, ['web/src/parts/card.scss -> web/src/styles/_mixins.scss'], []],
     ['Dart', { 'pubspec.yaml': 'name: shop', 'lib/cart.dart': '', 'lib/main.dart': "import 'package:shop/cart.dart';\nimport 'dart:io';\nimport 'package:http/http.dart';" }, ['lib/main.dart -> lib/cart.dart'], ['dart:http']],
     ['Haskell, Perl, Lua and Zig', { 'src/Shop/Cart.hs': 'module Shop.Cart where', 'src/Main.hs': 'module Main where\nimport Shop.Cart', 'lib/Shop/Cart.pm': 'package Shop::Cart;', 'bin/x.pl': 'use Shop::Cart;', 'shop/cart.lua': '', 'main.lua': 'require("shop.cart")', 'a.zig': 'const b = @import("b.zig");', 'b.zig': '' }, ['a.zig -> b.zig', 'bin/x.pl -> lib/Shop/Cart.pm', 'main.lua -> shop/cart.lua', 'src/Main.hs -> src/Shop/Cart.hs'], []],

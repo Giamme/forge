@@ -1737,6 +1737,11 @@ button.where:hover {
 .use {
   isolation: isolate;
 }
+/* Of a long name and how many links there are the name is the one that is cut. */
+.use[data-way] > small {
+  flex: none;
+  max-width: 50%;
+}
 .use > .weight {
   position: absolute;
   z-index: -1;

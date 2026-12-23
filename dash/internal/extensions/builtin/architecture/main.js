@@ -4,7 +4,7 @@
 import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { FOLDER, idFor } from './map/book.js'
-import { nameOfThing } from './map/names.js'
+import { nameOfThing, refOf } from './map/names.js'
 import { layerOf } from './map/rules.js'
 import { THINGS } from './map/sorts.js'
 import { fileOf } from './map/things.js'
@@ -274,9 +274,9 @@ function moved() {
   if (!studio.atlas || !map.size.width) return
   small.draw()
   const { here } = map
-  if (here !== studio.here || studio.atlas !== studio.hereIn) {
+  if (here !== studio.here || studio.scene !== studio.hereIn) {
     studio.here = here
-    studio.hereIn = studio.atlas
+    studio.hereIn = studio.scene
     render(wayOf(studio), $('way'))
   }
   lookSoon()
@@ -293,7 +293,7 @@ function speak() {
       const part = atlas.get(id)
       const thing = part.kind === 'thing'
       const { uses, used } = thing ? studio.ties(id) : { uses: atlas.neighbours(id, 'from'), used: atlas.neighbours(id, 'to') }
-      return `${studio.nameOf(id)}, ${thing ? THINGS[part.sort][0] : part.kind}. Uses ${uses.length}${used ? `, used by ${used.length}` : ''}${part.was ? `, ${part.was}` : ''}.`
+      return `${studio.nameOf(id)}, ${thing ? THINGS[part.sort][0] : part.group ? `${part.parts.length} parts that stand together` : part.kind}. Uses ${uses.length}${used ? `, used by ${used.length}` : ''}${part.was ? `, ${part.was}` : ''}.`
     })
     .join(' ')
   if (words !== told) $('said').textContent = told = words
@@ -442,8 +442,12 @@ const tell = soon(() => {
 const pickedSoon = soon(() => {
   const { project, compare, picked, road, change, finding, step, view, ref, film } = studio
   if (!project || !studio.atlas || !visible) return
+  // Who stands together the map alone knows: the tools hear of the parts themselves.
+  const told = (id) => (studio.atlas.get(id)?.group ? studio.atlas.get(id).parts : [id])
+  const { here } = map
+  const at = studio.atlas.get(here)?.group ? studio.atlas.get(here).over : here
   const two = compare && !film.first && { title: compare.title, from: compare.from, to: compare.to, ...(compare.direct && { direct: true }), ...(compare.run && { run: compare.run }), ...(compare.task && { task: compare.task }) }
-  once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: { ref: film.stop?.commit ?? ref, at: map.here, tab: view.tab, compare: two || null, parts: picked.slice(0, 20), road: road && [road.from, road.to], change, finding, ...(step && { flow: step.flow, step: step.step }) } }, forge.store.set)
+  once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: { ref: film.stop?.commit ?? ref, at, tab: view.tab, compare: two || null, parts: picked.flatMap(told).slice(0, 20), road: road && ![road.from, road.to].some((id) => studio.atlas.get(id)?.group) ? [road.from, road.to] : null, change, finding, ...(step && { flow: step.flow, step: step.step }) } }, forge.store.set)
 }, 300)
 
 // about is what the person has before them, for the Architect to read with their next message.
@@ -466,10 +470,10 @@ function about() {
       items.push({ id, title: studio.nameOf(id), icon: 'code', text: `Picked: the ${THINGS[part.sort][0]} \`${studio.nameOf(id)}\` in ${part.path}, lines ${part.thing.line} to ${part.thing.end}. Uses: ${names(uses)}. Used by: ${names(used)}.` })
       continue
     }
-    items.push({ id, title: studio.nameOf(id), icon: plainPictureOf(atlas, id), text: `Picked: \`${part.path || project.name}\`, a ${part.kind}${part.files > 1 ? ` of ${part.files} files` : ''}${layerOf(atlas, id) ? `, in the layer ${layerOf(atlas, id).title}` : ''}. Uses: ${list(atlas.neighbours(id, 'from')) || 'nothing'}. Used by: ${list(atlas.neighbours(id, 'to')) || 'nothing'}.` })
+    items.push({ id, title: studio.nameOf(id), icon: plainPictureOf(atlas, id), text: `Picked: ${part.group ? `${part.parts.length} parts that the map shows together, as they have most to do with each other: ${part.first.slice(0, 40).join(', ')}` : `\`${part.path || project.name}\`, a ${part.kind}`}${part.files > 1 && !part.group ? ` of ${part.files} files` : ''}${layerOf(atlas, id) ? `, in the layer ${layerOf(atlas, id).title}` : ''}. Uses: ${list(atlas.neighbours(id, 'from')) || 'nothing'}. Used by: ${list(atlas.neighbours(id, 'to')) || 'nothing'}.` })
   }
   const road = studio.openRoad
-  if (road) items.push({ id: 'road', title: `${studio.nameOf(road.from)} → ${studio.nameOf(road.to)}`.slice(0, 80), icon: 'arrow-right', text: `Picked: what \`${road.from}\` uses of \`${road.to}\`:\n${road.links.slice(0, 20).flatMap((link) => (link.after.length ? link.after : link.before).slice(0, 2).map((use) => `${use.from}:${use.line}${use.names ? ` ${use.names.join(', ')}` : ''}`)).join('\n')}` })
+  if (road) items.push({ id: 'road', title: `${studio.nameOf(road.from)} → ${studio.nameOf(road.to)}`.slice(0, 80), icon: 'arrow-right', text: `Picked: what ${refOf(atlas, road.from)} uses of ${refOf(atlas, road.to)}:\n${road.links.slice(0, 20).flatMap((link) => (link.after.length ? link.after : link.before).slice(0, 2).map((use) => `${use.from}:${use.line}${use.names ? ` ${use.names.join(', ')}` : ''}`)).join('\n')}` })
   const one = studio.openChange ?? studio.openFinding
   if (one) items.push({ id: 'line', title: studio.openChange ? 'The open change' : 'The open finding', icon: studio.openChange ? 'git-compare' : 'activity', text: `Open: ${one.say.map((word) => (typeof word === 'string' ? word : (word.part ?? word.name ?? word.file))).join('')}${one.at.length ? `\n${one.at.slice(0, 20).map(({ path, line }) => `${path}:${line}`).join('\n')}` : ''}` })
   return items.slice(0, 7).map((item) => ({ ...item, id: item.id.slice(0, 120), title: item.title.slice(0, 80), text: item.text.slice(0, 1100) }))

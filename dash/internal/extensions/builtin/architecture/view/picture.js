@@ -45,7 +45,7 @@ export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], 
     return { width: Math.round(Math.min(CARD.most, Math.max(CARD.width, widthOf(painter.ctx, labelOf(shown, id)) / 0.84))), height: CARD.height }
   }
   const draw = (letters) => {
-    const scene = new Scene(shown, { layers, shape: size.width / size.height, card: letters && cards(letters) })
+    const scene = new Scene(shown, { layers, groups: !only, shape: size.width / size.height, card: letters && cards(letters) })
     painter.draw({
       scene,
       at: scene.view(of, { x: 0, y: 0, ...size }, camera),

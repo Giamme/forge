@@ -1,8 +1,10 @@
 // scene.js: the atlas laid out on one large sheet. Every folder has a card where it stands among its neighbours, and
 // what is in it lies on that card, small, at the scale that fits: so nothing moves while one zooms, and there is no
 // end to how deep one can go. A folder is laid out when it is first looked into.
+import { crowded } from '../map/crowds.js'
 import { layered } from '../map/layered.js'
 import { layerOf } from '../map/rules.js'
+import { loadOf, trunksOf } from '../map/trunks.js'
 import { cameraOf } from './camera.js'
 import { GROUND, HEIGHT, tall } from './heights.js'
 import { place } from './layout.js'
@@ -11,10 +13,12 @@ import { sizeOf } from './written.js'
 const FLAT = cameraOf()
 
 const FILE = { width: 172, height: 48 }
+const BASE = 640 // the least width of what lies under the rest
 const SYSTEM = { width: 176, height: 52 }
 // What a card keeps free around its inside, as a share of itself: the name stands at the top.
 const FREE = { top: 0.17, file: 0.115, side: 0.03, bottom: 0.045 }
 const HIGH = 0.62 // a folder's card, for each one it is wide
+const LOW = 0.17 // and that of what is used all over in a crowded folder: it lies under the rest, as wide as that stands
 // A class keeps its methods in the size of the functions beside it: what is free around them, in their own units.
 export const ROOM = { top: 40, side: 16, bottom: 16 }
 // A file one looked into takes the room of a small folder, the more the more is in it.
@@ -27,22 +31,25 @@ const READ = 2.75
 const LEGIBLE = 2.1
 const SKIM = 1.7
 const CARDS = 264 // how wide a class is at least: its name has to find room
-// How much wider than high the inside of a card is: what is in it is laid out for that.
-const INSIDE = (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom))
+// insideOf is how much wider than high the inside of a card is: what is in it is laid out for that.
+const insideOf = ({ title }) => (1 - FREE.side * 2) / ((title === 'all' ? LOW : HIGH) * (1 - FREE.top - FREE.bottom))
 
 export class Scene {
-  // layers: stand the parts in their layers, one under the other. shape: how much wider than high the view is that
-  // shows the whole. card: what gives a part's card its size, where how large the part is does not count. apart: how far
-  // the layers lie under each other where the map stands up; 0 is all on one floor. like: a scene that holds all of these
-  // parts and more: each stands where it has it (map/past.js).
-  constructor(atlas, { layers = false, shape = 1.2, card = null, apart = 1, like = null } = {}) {
+  // layers: stand the parts in their layers, one under the other. groups: in a crowded folder those that have most to do
+  // with each other stand together. shape: how much wider than high the view is that shows the whole. card: what gives a
+  // part's card its size, where how large the part is does not count. apart: how far the layers lie under each other
+  // where the map stands up; 0 is all on one floor. like: a scene that holds all of these parts and more: each stands
+  // where it has it (map/past.js).
+  constructor(atlas, { layers = false, groups = true, shape = 1.2, card = null, apart = 1, like = null } = {}) {
     this.like = like
     this.layers = layers && !!atlas.book?.layers.length
     this.shape = shape
     this.card = card
     this.apart = apart
-    // By its layers the project has other folders at the top, so the scene has an atlas of its own.
-    this.atlas = this.layers ? layered(atlas) : atlas
+    // By its layers the project has other folders at the top, and with groups more of them, so the scene has an atlas of
+    // its own.
+    const shown = this.layers ? layered(atlas) : atlas
+    this.atlas = groups ? crowded(shown, like?.atlas) : shown
     this.insides = new Map()
     this.places = new Map()
     this.doors = new Map()
@@ -60,6 +67,7 @@ export class Scene {
     }
     if (kind === 'file') return FILE
     if (kind === 'system' || kind === 'package') return SYSTEM
+    if (part.title === 'all') return { width: BASE, height: Math.round(BASE * LOW), base: true }
     const width = Math.round(196 + 344 * Math.sqrt(share))
     return { width, height: Math.round(width * HIGH) }
   }
@@ -70,7 +78,8 @@ export class Scene {
     return { width: Math.round(Math.max(CARDS, width + ROOM.side * 2)), height: Math.round(height + ROOM.top + ROOM.bottom) }
   }
 
-  // inside lays a folder out: {width, height, boxes, roads, rows, own}, own the roads of the atlas by id.
+  // inside lays a folder out: {width, height, boxes, roads, rows, own, main}, own the roads of the atlas by id, and main
+  // the ids of those that show by themselves where there are too many (trunks.js).
   inside(id) {
     const known = this.insides.get(id)
     if (known) return known
@@ -84,6 +93,8 @@ export class Scene {
     }
     const part = atlas.get(id)
     const all = part.lines || 1
+    // A group is as large as it takes for those in it.
+    const crowd = part.parts.reduce((sum, child) => sum + (atlas.get(child).group ? atlas.get(child).parts.length : 0), 0)
     const banded = this.layers && id === ''
     const count = atlas.book?.layers.length ?? 0
     const items = part.parts.map((child) => {
@@ -91,12 +102,13 @@ export class Scene {
       const outside = one.kind === 'system' || one.kind === 'package'
       const layer = banded && !outside ? layerOf(atlas, child) : null
       // What is outside the project stands under all of it.
-      return { id: child, ...this.size(child, one.lines / all), ...(banded ? { band: outside ? count + 1 : (layer?.place ?? count) } : outside && { last: true }) }
+      return { id: child, ...this.size(child, one.group ? one.parts.length / crowd : one.lines / all), ...(banded ? { band: outside ? count + 1 : (layer?.place ?? count) } : outside && { last: true }) }
     })
     const { roads } = atlas.inside(id)
-    // Who stands over whom is for the code to say: types, addresses and what people wrote down only help.
-    const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'sent' || road.kind === 'said' ? 0.2 : 1) }))
-    const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE, air: this.card ? AIR : part.kind === 'folder' ? 1 : CLOSE }), own: new Map(roads.map((road) => [road.id, road])) }
+    const main = trunksOf(atlas, id)
+    const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: loadOf(road) }))
+    const [ways, aside] = main ? [drawn.filter((road) => main.has(road.id)), drawn.filter((road) => !main.has(road.id))] : [drawn, []]
+    const map = { ...place(items, ways, { aspect: id === '' ? this.shape : insideOf(part), air: this.card ? AIR : part.kind === 'folder' ? 1 : CLOSE, aside }), own: new Map(roads.map((road) => [road.id, road])), main }
     // The narrowest of its folders: what a card shows beside its name is the same for all that stand together.
     map.least = Math.min(...items.filter((item) => atlas.get(item.id).kind === 'folder').map((item) => item.width))
     if (banded) map.bands = new Map(items.map((item) => [item.id, item.band]))

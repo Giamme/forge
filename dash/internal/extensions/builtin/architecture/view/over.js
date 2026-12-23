@@ -15,15 +15,16 @@ import { plural } from './words.js'
 
 // wayOf is the folders one is in, each a key that goes there.
 export function wayOf(studio) {
-  const { atlas, map } = studio
-  if (!atlas) return nothing
+  const { map } = studio
+  if (!studio.atlas) return nothing
+  const { atlas } = studio.scene
   const chain = atlas.chain(map.here)
   // Of a long way the first and the last two are named.
   const shown = chain.length > 4 ? [chain[0], null, ...chain.slice(-2)] : chain
   return html`<ol>${shown.map(
     (id, i) => html`<li>${id === null
       ? html`<button type="button" aria-label="The folders between" @click=${(event) => studio.forge.menu(event.currentTarget, chain.slice(1, -2).map((one) => ({ title: labelOf(atlas, one), icon: pictureOf(atlas, one), run: () => studio.map.fit(one) })))}>…</button>`
-      : html`<button type="button" title=${id || studio.project.root} aria-current=${i === shown.length - 1 ? 'location' : nothing} @click=${() => studio.map.fit(id)}>${labelOf(atlas, id)}</button>`}</li>`,
+      : html`<button type="button" title=${atlas.get(id).group ? nothing : id || studio.project.root} aria-current=${i === shown.length - 1 ? 'location' : nothing} @click=${() => studio.map.fit(id)}>${labelOf(atlas, id)}</button>`}</li>`,
   )}</ol>`
 }
 
@@ -84,7 +85,7 @@ export function tools(studio) {
     ${tool('find')}
     <button type="button" class="fd-tool" aria-haspopup="menu" aria-label=${`Colours: ${lens.title}`} data-tip=${compare ? 'In a comparison the colours say what is new and gone' : 'What the colours say'} ?data-on=${!!view.lens && !compare} ?disabled=${!!compare} @click=${(event) => studio.forge.menu(event.currentTarget, LENSES.map((one) => ({ title: one.title, checked: one.value === view.lens, run: () => studio.set({ lens: one.value }) })))}><fd-icon name="palette" size="16"></fd-icon></button>
     ${tool('layers')}
-    <button type="button" class="fd-tool" aria-haspopup="menu" aria-label="What the map shows" data-tip="What the map shows" ?data-on=${view.tests || view.packages} @click=${(event) => studio.forge.menu(event.currentTarget, [entryOf(studio, 'tests'), entryOf(studio, 'packages'), null, entryOf(studio, 'minimap'), null, ...hidden(studio)])}><fd-icon name="eye" size="16"></fd-icon></button>
+    <button type="button" class="fd-tool" aria-haspopup="menu" aria-label="What the map shows" data-tip="What the map shows" ?data-on=${view.tests || view.packages} @click=${(event) => studio.forge.menu(event.currentTarget, [entryOf(studio, 'tests'), entryOf(studio, 'packages'), null, entryOf(studio, 'groups'), entryOf(studio, 'every'), entryOf(studio, 'minimap'), null, ...hidden(studio)])}><fd-icon name="eye" size="16"></fd-icon></button>
     <i class="split"></i>
     <button type="button" class="fd-tool threed" aria-label=${command('solid').title} data-tip=${view.solid ? 'Lay the map flat' : 'See it in 3D'} data-keys="D" aria-pressed=${view.solid} @click=${() => command('solid').run(studio)}>3D</button>
     ${view.solid ? html`<button type="button" class="fd-tool" aria-haspopup="menu" aria-label="How the map stands" data-tip="How the map stands" @click=${(event) => studio.forge.menu(event.currentTarget, stands(studio))}><fd-icon name="sliders-horizontal" size="16"></fd-icon></button>${tool('spin')}` : nothing}

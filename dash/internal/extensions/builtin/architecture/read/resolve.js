@@ -2,11 +2,12 @@
 // scan can see. Each language has its own way to name a file; what a project's manifests say comes first, then the
 // places where such projects keep their code.
 import { packageOf } from './outside.js'
-import { isTheirs, languageOf } from './languages.js'
+import { isTest, isTheirs, languageOf } from './languages.js'
 
 export const dirOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 export const baseOf = (path) => path.slice(path.lastIndexOf('/') + 1)
 const stemOf = (path) => baseOf(path).replace(/\.[^.]+$/, '')
+const crateOf = (name) => name.replaceAll('-', '_') // as code writes it
 
 // join puts a path to a folder's own, with . and .. worked out; null when it leaves the project.
 export function join(folder, path) {
@@ -79,6 +80,13 @@ export class Finder {
     for (const folder of up(dirOf(path))) if (all.has(folder)) return all.get(folder)
     return null
   }
+  // meant is the project's own package that a file names: [folder, what its manifest says], of several the nearest. One
+  // that stands among the tests often has the name of what it stands in for: only a test means that.
+  meant(kind, name, from) {
+    const all = this.once(`named ${kind}`, () => Map.groupBy(this.kind(kind).filter(([, said]) => said.name), ([, said]) => (kind === 'cargo' ? crateOf(said.lib ?? said.name) : said.name))).get(name)
+    const fits = (all ?? []).filter(([folder]) => isTest(from) || !isTest(`${folder}/`))
+    return fits.sort(([a], [b]) => near(`${b}/x`, from) - near(`${a}/x`, from) || a.length - b.length)[0] ?? null
+  }
   // ending finds the file whose path ends so, nearest to the one that asks.
   ending(path, from, fits = () => true) {
     const found = (this.byName.get(baseOf(path)) ?? []).filter((one) => (one === path || one.endsWith(`/${path}`)) && fits(one) && one !== from)
@@ -146,12 +154,8 @@ export class Finder {
 
   // ---- packages of npm
 
-  // members are the project's own packages by name: a workspace imports them as it would any other.
-  members() {
-    return this.once('members', () => new Map(this.kind('npm').filter(([, said]) => said.name).map(([folder, said]) => [said.name, [folder, said]])))
-  }
-  member(name, rest) {
-    const [folder, said] = this.members().get(name)
+  // member is the file one of the project's own packages is entered by: a workspace imports them as it would any other.
+  member([folder, said], rest) {
     const listed = rest ? this.pattern(said.exports ?? {}, `./${rest}`) : (said.exports?.['.'] ?? [])
     const tries = [...listed, ...(rest ? [rest, `src/${rest}`] : [said.entry, 'src/index', 'index', 'src/main', 'lib/index'])].filter(Boolean)
     for (const one of tries) {
@@ -323,7 +327,8 @@ const WAYS = {
       if (found) return to(found)
     }
     const [, name, rest] = /^((?:@[^/]+\/)?[^/]+)\/?(.*)$/.exec(spec) ?? []
-    if (name && this.members().has(name)) return to(this.member(name, rest))
+    const member = name && this.meant('npm', name, from)
+    if (member) return to(this.member(member, rest))
     const short = /^(@|~|@@|\$lib|\$)\//.exec(spec)
     if (short) {
       const tail = spec.slice(short[0].length)
@@ -393,7 +398,6 @@ const WAYS = {
   rs(from, spec) {
     // The file a crate begins with: what its manifest says, or the usual ones.
     const begins = (folder, said) => this.first([...(said.at ? [join(folder, said.at)] : []), ...['src/lib.rs', 'src/main.rs', 'lib.rs', 'main.rs'].map((path) => join(folder, path)), ...(said.bins ?? []).map((path) => join(folder, path))])
-    const crates = this.once('crates', () => new Map(this.kind('cargo').filter(([, said]) => said.name).map(([folder, said]) => [(said.lib ?? said.name).replaceAll('-', '_'), { folder, root: begins(folder, said) }])))
     const [folder, said] = this.above('cargo', from) ?? []
     // Each test, example and program of a crate is a crate of its own.
     const apart = folder === undefined ? null : /^(?:tests|examples|benches|src\/bin)\/[^/]+/.exec(from.slice(folder ? folder.length + 1 : 0))?.[0]
@@ -430,10 +434,13 @@ const WAYS = {
       const found = module(at, rest) ?? holds(at)
       return found ? to(found) : NOTHING
     }
-    if (crates.has(steps[0])) {
-      const crate = crates.get(steps[0])
-      if (!crate.root) return to(crate.folder)
-      return to(module(dirOf(crate.root), steps.slice(1)) ?? crate.root)
+    // One that comes from another repository is not the one here that goes by its name.
+    const away = this.once('away', () => new Map(this.kind('cargo').filter(([, said]) => said.away).map(([at, said]) => [at, said.away])))
+    const crate = up(dirOf(from)).some((at) => away.get(at)?.includes(steps[0])) ? null : this.meant('cargo', steps[0], from)
+    if (crate) {
+      const [at, its] = crate
+      const first = this.once(`crate ${at}`, () => begins(at, its))
+      return to(first ? (module(dirOf(first), steps.slice(1)) ?? first) : at)
     }
     const beside = module(own, steps)
     return beside && beside !== from ? to(beside) : this.outside('crate', spec, from)

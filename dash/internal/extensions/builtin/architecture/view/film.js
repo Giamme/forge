@@ -218,9 +218,9 @@ export class Film {
   // ---- what the map needs of it
 
   // scene is where all that was ever there stands: a stop's own scene has its places from there.
-  scene({ layers, shape, apart } = this.like) {
+  scene({ layers, groups, shape, apart } = this.like) {
     const atlas = this.past.ever(this.how)
-    if (this.like?.of !== atlas || this.like.layers !== layers || this.like.shape !== shape) this.like = { of: atlas, layers, shape, scene: new Scene(atlas, { layers, shape, apart }) }
+    if (this.like?.of !== atlas || this.like.layers !== layers || this.like.groups !== groups || this.like.shape !== shape) this.like = { of: atlas, layers, groups, shape, scene: new Scene(atlas, { layers, groups, shape, apart }) }
     return this.like.scene
   }
   // heights are how large each part was then, against the largest there ever was beside it.

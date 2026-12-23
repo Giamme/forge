@@ -22,6 +22,13 @@ export const many = (n, one, more = `${one}s`) => `${count(n)} ${n === 1 ? one :
 // does so as soon as one can tell its methods from each other: unit is how large the units of its card are. From the
 // side (camera.js) what is on a card looks smaller, so it has to be nearer.
 export const opens = ({ kind }, { width, height }, unit, near = 1) => (kind === 'thing' ? unit >= 0.3 * near && width >= 120 * near : width >= 284 * near && height >= 172 * near)
+// shows is the same for a part of a scene, seen from the side or not. As a project grows its folders open from further
+// away (near), yet not before one can tell what is in them.
+const APART = 0.11 // of the size that things have in their folder
+export function shows(scene, part, at, unit, side, near = 1) {
+  if (!opens(part, at, unit, side * near)) return false
+  return near >= 1 || part.kind !== 'folder' || opens(part, at, unit, side) || unit * scene.hold(part.id, scene.inside(part.over).boxes.get(part.id)).scale >= APART
+}
 const BAND = 26 // how far a layer reaches over and under its parts
 const LEAST = 9 // the smallest letters of a name
 const SHARES = [0.5, 0.43, 0.57, 0.36, 0.64, 0.29, 0.71, 0.22, 0.78, 0.15, 0.85, 0.08, 0.92] // of a bow, where its number may stand
@@ -71,7 +78,7 @@ export class Painter {
   }
   shade() {}
   opens(part, at, unit) {
-    return opens(part, at, unit, this.look.near ?? 1)
+    return shows(this.scene, part, at, unit, 1, this.look.near)
   }
   // ground is what lies under the parts of an open folder.
   ground() {}
@@ -83,8 +90,9 @@ export class Painter {
     return this.strength(card) * card.open
   }
   // stand draws a card itself, without what is written on it, and answers how to go back from there.
-  stand({ part, at, round, under, edge, dashed }) {
+  stand({ part, at, round, under, edge, dashed, open }) {
     const { ctx } = this
+    if (part.group && open < 1) this.pile(at, round, under, edge, 1 - open)
     ctx.beginPath()
     ctx.roundRect(at.x, at.y, at.width, at.height, part.kind === 'system' ? Math.min(at.height / 2, 14) : round)
     ctx.fillStyle = under
@@ -95,6 +103,16 @@ export class Painter {
     ctx.stroke()
     ctx.setLineDash([])
     return () => {}
+  }
+  // pile has several that stand together look like that: another card shows behind the first.
+  pile(at, round, under, edge, share) {
+    const { ctx } = this
+    const [side, up] = [Math.min(7, at.width * 0.06), Math.min(4, at.height * 0.07) * share]
+    ctx.beginPath()
+    ctx.roundRect(at.x + side, at.y - up, at.width - side * 2, up + round * 2, round)
+    ctx.fillStyle = under
+    ctx.fill()
+    this.edge(edge)
   }
   // ring marks a card that is picked, or under the pointer.
   ring({ at, round }, picked) {
@@ -262,9 +280,26 @@ export class Painter {
     if (look.mode === 'past' && way !== null && (road.was === 'new' || road.was === 'gone')) return { colour: road.was === 'new' ? colours.newLine : colours.goneLine, alpha: 1, dash: road.was === 'gone' ? [5, 4] : dash, wide: 1.5, over: true }
     if (this.isAtFault(road, look.bad)) return { colour: colours.red, alpha: way === null ? 0.3 : 1, dash, wide: 1.4, over: true }
     if (way) return { colour: colours[way], alpha: 1, dash, wide: 1.35, over: true }
-    // One that leads back up is part of a circle, or against the order of things. Layers have an order of their own.
-    const back = line?.up && !soft && !dash.length && !this.scene.layers
+    // One that leads back up is part of a circle, or against the order of things. Layers have an order of their own, and
+    // groups have none: between two of them there is mostly something both ways.
+    const back = line?.up && !soft && !dash.length && !this.scene.layers && !this.grouped(road)
     return { colour: back ? mix(colours.amber, colours.road, 0.75) : colours.road, alpha: way === null ? 0.14 : soft ? 0.5 : 0.85, dash, wide: soft ? 0.7 : 1, over: false }
+  }
+
+  // grouped tells of a road between two that are only shown together (crowds.js).
+  grouped({ from, to }) {
+    return !!(this.atlas.get(from).group || this.atlas.get(to).group)
+  }
+
+  // hides says whether a road leaves the view to the main ones of its folder (trunks.js): it shows when it carries what
+  // is looked at, and when it came or went.
+  hides({ main }, road, { over }) {
+    return !!main && !over && !this.look.every && !main.has(road.id)
+  }
+  // draws says whether a road is to be seen in the picture that stands.
+  draws(map, road) {
+    const paint = this.paintOf(road, map.roads.get(road.id), '')
+    return !!paint && (this.look.road?.id === road.id || !this.hides(map, road, paint))
   }
 
   roads(id, map, x, y, unit, state) {
@@ -272,7 +307,7 @@ export class Painter {
     for (const [name, line] of map.roads) {
       const road = map.own.get(name)
       const paint = this.paintOf(road, line, state)
-      if (!paint) continue
+      if (!paint || this.hides(map, road, paint)) continue
       all.push([line, road, paint])
       if (this.isWrong(road)) this.late(() => this.warn(line, x, y, unit))
     }
@@ -373,13 +408,17 @@ export class Painter {
     const { streets } = atlas.inside(id)
     if (!streets.length || unit < 0.12) return
     const quiet = streets.length > 60 ? 0.35 : 1
+    // In a part that is picked all of them carry what is looked at: many are only a trace of it, and where there are too
+    // many roads none shows.
+    const all = (state === 'full' || state === 'plain') && streets.length > 24
+    const crowd = !!map.main && !look.every
     const drawn = new Set()
     for (const street of streets) {
       const way = this.way(street, state)
       const news = (look.mode === 'changes' || look.mode === 'past') && (street.was === 'new' || street.was === 'gone') ? street.was : null
       if (news && ((news === 'new' && look.show === 'before') || (news === 'gone' && look.show === 'after'))) continue
       const fault = !news && way !== null && this.isAtFault(street, look.bad)
-      if (!way && !news && (way === null || look.only)) continue
+      if (!news && ((!way && (way === null || look.only)) || (crowd && !fault && (!way || all)))) continue
       const box = map.boxes.get(street.part)
       const door = this.scene.door(id, street.road, street.way)
       // It starts where the streets in its part end: at the foot for one to the foot of the folder, at the head for one to
@@ -391,9 +430,9 @@ export class Painter {
       if (!way && !news && !fault && drawn.has(key)) continue
       drawn.add(key)
       ctx.save()
-      ctx.globalAlpha *= way ? 0.95 : news || fault ? 0.9 : 0.5 * quiet
+      ctx.globalAlpha *= way ? (all ? 0.3 : 0.95) : news || fault ? 0.9 : 0.5 * quiet
       ctx.strokeStyle = news ? (news === 'new' ? colours.newLine : colours.goneLine) : fault ? colours.red : way ? colours[way] : colours.street
-      ctx.lineWidth = way || news || fault ? 1.6 : 1
+      ctx.lineWidth = (way && !all) || news || fault ? 1.6 : 1
       if (news === 'gone') ctx.setLineDash([5, 4])
       ctx.beginPath()
       ctx.moveTo(...from)
@@ -529,7 +568,7 @@ export class Painter {
     const left = at.x + pad + (pic ? pic + 7 : 0)
     const rows = at.width > 112 ? Math.min(3, Math.floor((at.height - pad * 2 - foot - most * 1.3 - 6 + 5) / 24)) : 0
     const room = roomy || rows > 0 ? most * 1.3 : at.height - pad * 2 - foot + 2
-    const name = fitted(ctx, colours, labelOf(atlas, id), { width: at.x + at.width - pad - left, height: room, most, least: LEAST })
+    const name = fitted(ctx, colours, labelOf(atlas, id), { width: at.x + at.width - pad - left, height: room, most, least: LEAST, ...(part.group && { short: part.short }) })
     const middle = roomy || rows > 0 ? at.y + pad + most * 0.62 : at.y + (at.height - foot) / 2 + (foot ? 1 : 0)
     if (pic) glyph(ctx, pictureOf(atlas, id), at.x + pad, middle - pic / 2, pic, this.faint)
     ctx.fillStyle = colours.strong
@@ -543,7 +582,13 @@ export class Painter {
       for (const words of lines(ctx, text, at.width - pad * 2, Math.min(3, Math.floor((bottom - y) / 16)))) ctx.fillText(words, at.x + pad, (y += 16) - 4)
       y += 3
     }
-    if (rows > 0) this.contents(part, at.x + pad, y + 1, at.width - pad * 2, bottom - 2, Math.min(11, most))
+    if (rows > 0) this.contents(part, at.x + pad, y + 1, at.width - pad * 2, bottom - 2, Math.min(11, most), name.whole ? part.rest : part.first?.slice(1))
+    else if (at.width > at.height * 4 && at.width > 300) {
+      // On a card that is wide and low they stand beside its name.
+      const from = left + widthOf(ctx, name.rows[0]) + 24
+      const high = Math.min(2, Math.floor((at.height - 14) / 24)) * 24 - 5
+      this.contents(part, from, at.y + (at.height - high) / 2 - 1, at.x + at.width - pad - from, at.y + (at.height + high) / 2 + 1, Math.min(11, most), part.rest)
+    }
     if (foot) {
       ctx.font = font(colours, roomy ? 11 : 10)
       ctx.fillStyle = this.faint
@@ -598,11 +643,15 @@ export class Painter {
     if (this.free.top && y - size < this.free.top - 6) return
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
-    const facts = factsOf(part, this.look.mode)
-    ctx.font = font(colours, 11)
-    const right = at.width > 330 && size > 11 ? widthOf(ctx, facts) + 14 : 0
-    ctx.font = font(colours, size, { weight: 600 })
+    const facts = this.factsOn(id, part, at)
     const pad = close ? Math.min(13, free * 0.4) : 13
+    ctx.font = font(colours, size, { weight: 600 })
+    const long = widthOf(ctx, labelOf(atlas, id))
+    ctx.font = font(colours, 11)
+    // The name comes first.
+    const beside = widthOf(ctx, facts) + 14
+    const right = at.width > 330 && size > 11 && pad + size + 8 + long + 12 + beside <= at.width ? beside : 0
+    ctx.font = font(colours, size, { weight: 600 })
     const words = cut(ctx, labelOf(atlas, id), at.width - pad - size - 8 - 12 - right)
     // Of one that reaches out of the window the name stays in sight, as long as there is room for it.
     const [from, to] = [Math.max(at.x, this.free.left), Math.min(at.x + at.width, this.size.width - (this.free.right ?? 0))]
@@ -626,19 +675,29 @@ export class Painter {
     }
   }
 
+  // factsOn is what stands at the head of an open folder: how large it is, and how many of its roads show where that is
+  // not all of them.
+  factsOn(id, part, at) {
+    const { mode, every } = this.look
+    const facts = factsOf(part, mode)
+    const { main, own } = this.scene.inside(id)
+    return main && !every && mode !== 'changes' && at.width > 460 ? `${facts} · ${count(main.size)} of ${count(own.size)} roads` : facts
+  }
+
   // contents are the names of what a closed folder holds, as many as find room between two heights: the largest first,
   // and in a comparison what is new, gone or changed.
-  contents(part, left, top, width, bottom, size) {
+  contents(part, left, top, width, bottom, size, rest = null) {
     const rows = Math.min(3, Math.floor((bottom - top + 5) / 24))
     if (rows < 1 || !part.parts.length) return
     const { ctx, colours, atlas, look } = this
     const changes = look.mode === 'changes'
     const past = look.mode === 'past'
     const first = ({ was }) => (past && was !== 'changed' && was ? 1 : !changes || !was ? 0 : was === 'changed' ? 1 : 2)
-    const all = part.parts
+    // Of a group the first are its name already: rest are the others, in the order of how much they are used.
+    const all = (part.group && rest ? rest.filter((id) => part.parts.includes(id)) : part.parts)
       .map((id) => atlas.get(id))
       .filter(({ was }) => !changes || !((was === 'new' && look.show === 'before') || (was === 'gone' && look.show === 'after')))
-      .sort((a, b) => first(b) - first(a) || b.lines - a.lines)
+      .sort((a, b) => first(b) - first(a) || (part.group ? 0 : b.lines - a.lines))
     ctx.save()
     ctx.font = font(colours, size)
     ctx.textBaseline = 'middle'
@@ -1094,6 +1153,7 @@ export function factsOf(part, mode, short = false) {
   if (mode === 'changes' && part.changed) {
     const { new: fresh, gone } = part.count
     const other = part.changed - fresh - gone
+    if (short && [fresh, gone, other].filter(Boolean).length > 1) return `${count(part.changed)} changed`
     return [fresh && `${count(fresh)} new`, gone && `${count(gone)} gone`, other && `${count(other)} changed`].filter(Boolean).join(' · ')
   }
   return short ? many(part.files, 'file') : `${many(part.files, 'file')} · ${many(part.lines, 'line')}`

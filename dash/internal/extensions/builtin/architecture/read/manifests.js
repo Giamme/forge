@@ -3,7 +3,7 @@
 //
 // manifestOf(path, text) answers null for a file that is not one, or some of
 //   { kind, name, about, needs: {package: version}, dev: [package] }   and by kind
-//   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at, lib, bins · php: roots
+//   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at, lib, bins, away · php: roots
 //   cs: uses, usings · swift: targets · compose: services · readme, paper: parts, {path: [line, what it says of it]}
 import { bare } from './bare.js'
 import { listed, readme } from './papers.js'
@@ -125,12 +125,15 @@ function cargo(text) {
   const said = toml(text)
   const needs = {}
   const dev = []
+  const away = []
   for (const [section, map] of Object.entries(said)) {
+    const [, own] = /(?:^|[.-])dependencies(?:\.(.+))?$/.exec(section) ?? [null, null]
+    if (own !== null) for (const [name, from] of Object.entries(own ? { [own]: map } : map)) if (from?.git && !from.path) away.push(name.replaceAll('-', '_'))
     if (/(^|\.)(dev|build)-dependencies$/.test(section)) dev.push(...Object.keys(map))
     else if (/(^|\.)dependencies$/.test(section)) Object.assign(needs, versions(map))
     else if (/(^|\.)dependencies\./.test(section)) needs[section.split('dependencies.')[1]] = versions({ it: map }).it
   }
-  return { kind: 'cargo', name: words(said.package?.name), about: words(said.package?.description), needs, dev, ...(said.lib?.path && { at: said.lib.path }), ...(said.lib?.name && { lib: said.lib.name }), ...(said.bin?.path && { bins: [said.bin.path] }) }
+  return { kind: 'cargo', name: words(said.package?.name), about: words(said.package?.description), needs, dev, ...(said.lib?.path && { at: said.lib.path }), ...(said.lib?.name && { lib: said.lib.name }), ...(said.bin?.path && { bins: [said.bin.path] }), ...(away.length && { away }) }
 }
 
 const pyName = (line) => /^\s*([\w][\w.-]*)(?:\[[^\]]*\])?\s*([^;#]*)/.exec(line)

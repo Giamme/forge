@@ -22,6 +22,7 @@ const namesakes = (atlas) =>
 // titleOf is a part's name in a sentence or a list, where nothing else says which folder it is in.
 export function titleOf(atlas, id) {
   if (id === '') return atlas.name || 'the project'
+  if (atlas.get(id)?.group) return atlas.get(id).name
   return atlas.said(id).title || plainTitle(atlas, id)
 }
 // plainTitle is that name while nobody gave it one.
@@ -39,6 +40,8 @@ function plainTitle(atlas, id) {
 // labelOf is what stands on its card, inside its folder: that needs not be said again there.
 export function labelOf(atlas, id) {
   if (id === '') return titleOf(atlas, id)
+  // Those that stand together in a crowded folder have a name of their own (crowds.js).
+  if (atlas.get(id)?.group) return atlas.get(id).name
   // By its layers a folder may show without those of its parts that have one (layered.js).
   if (atlas.get(id)?.rest) return `${labelOf(atlas.base, id)} (rest)`
   return atlas.said(id).title || plainLabel(atlas, id)
@@ -82,9 +85,11 @@ export function nameOfRef(atlas, path) {
   return atlas.opens(id) ? null : path.slice(file.length + 1).replace(/~\d+$/, '')
 }
 
-// refOf names a part to an AI: by its path, and what is in a file by the line where it begins.
+// refOf names a part to an AI: by its path, and what is in a file by the line where it begins. Of a group it is those in
+// it, as only the map knows that they stand together.
 export function refOf(atlas, id) {
   const part = atlas.get(id)
+  if (part?.group) return part.first.length > 6 ? `${part.first.slice(0, 5).map((one) => refOf(atlas, one)).join(', ')} and ${part.first.length - 5} more in \`${part.path || '.'}\` that stand together` : part.first.map((one) => refOf(atlas, one)).join(', ')
   return part?.kind === 'thing' ? `\`${titleOf(atlas, id)}\` in \`${part.path}:${part.thing.line}\`` : `\`${id}\``
 }
 
@@ -93,7 +98,7 @@ export const isCalled = (atlas, id, name) => [titleOf, plainTitle, plainLabel].s
 
 // nameOf is the name of its folder or file alone. Folders that were joined are called like the innermost whose name
 // says something, ui/src is ui; where none does, by all that are more than a place for sources.
-function nameOf(part) {
+export function nameOf(part) {
   const ways = [...(part.through ?? []), part.path]
   if (ways.length === 1) return baseOf(part.path)
   const telling = ways.findLast((path) => !isCommon(path))
@@ -128,7 +133,7 @@ export function aboutOf(atlas, id) {
   const said = id === '' ? atlas.book?.about : atlas.said(id).about
   if (said) return { text: said, from: 'map' }
   const part = atlas.get(id)
-  if (!part || part.outside) return { text: '', from: '' }
+  if (!part || part.outside || part.group) return { text: '', from: '' }
   if (part.kind === 'thing') return { text: part.thing.about ?? '', from: part.thing.about ? part.path : '', line: part.thing.top }
   return atlas.once(`about ${id}`, () => {
     let own = null
@@ -145,7 +150,7 @@ export function aboutOf(atlas, id) {
 export function packOf(atlas, id) {
   return atlas.once(`pack ${id}`, () => {
     const part = atlas.get(id)
-    if (part?.kind !== 'folder') return ''
+    if (part?.kind !== 'folder' || part.group) return ''
     const folders = atlas.foldersOf(id)
     for (const [path, said] of (atlas.after ?? atlas.before).manifests) {
       const name = said.name || (said.kind === 'go' && said.module)

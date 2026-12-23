@@ -8,6 +8,7 @@ import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { languagesOf, OFFERS } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
+import { groupPane, pairs } from './group.js'
 import { pictureOf } from './pictures.js'
 import { reached, reachKey } from './reached.js'
 import { absent, atStop, overTime } from './story.js'
@@ -60,6 +61,7 @@ export class Inspector {
     const part = atlas.get(id)
     if (part.outside) return this.outside(id, part)
     if (part.kind === 'thing') return thingPane(this, id)
+    if (part.group) return groupPane(this, id)
     const said = atlas.said(id)
     const key = atlas.keyOf(id)
     const about = aboutOf(atlas, id)
@@ -165,10 +167,11 @@ export class Inspector {
       ${root.changed ? html`${reached(this, studio.felts.get(''))}${this.section('Changed', this.touched(''), { count: root.changed })}` : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}`
   }
 
-  // uses lists what a part uses, or what uses it, as keys with a bar for how much; a press shows the lines.
-  uses(id, dir, title) {
+  // uses lists what a part uses, or what uses it, as keys with a bar for how much; a press shows the lines. atlas is the
+  // one that says who stands beside it.
+  uses(id, dir, title, atlas = this.studio.atlas) {
     const { studio } = this
-    const all = studio.atlas.neighbours(id, dir)
+    const all = atlas.neighbours(id, dir)
     if (!all.length) return html`<div class="fd-section"><h3>${title}<span class="fd-spacer"></span><small>${dir === 'from' ? 'nothing here' : 'nothing here does'}</small></h3></div>`
     // Bars tell which it leans on the most: of equals they would tell nothing.
     const most = all[0].weight > all.at(-1).weight ? all[0].weight : Infinity
@@ -254,6 +257,9 @@ export class Inspector {
     const side = road.links.some((link) => link.after.length) ? 'after' : 'before'
     const uses = road.links.flatMap((link) => (link[side].length ? link[side] : link[side === 'after' ? 'before' : 'after']).map((use) => ({ path: use.from, line: use.line, kind: use.kind, names: use.names, text: use.text, side: link[side].length ? side : 'before' })))
     const back = atlas.road(to, from)
+    // Of what stands together only on the map one asks who of them it is: to those a rule can be made.
+    const real = ![from, to].some((id) => atlas.get(id).kind === 'thing' || atlas.get(id).group)
+    const grouped = [from, to].some((id) => atlas.get(id).group)
     const ruled = book.rules.find((rule) => rule.never !== undefined && atlas.at(rule.never) === to && atlas.at(rule.from) === from)
     const news = compare ? { new: road.links.filter((link) => link.was === 'new').length, gone: road.links.filter((link) => link.was === 'gone').length } : null
     const names = new Map()
@@ -269,14 +275,15 @@ export class Inspector {
         ${news?.new || news?.gone ? html`<p class="counts">${news.new ? html`<span data-was="new">${plural(news.new, 'new link')}</span>` : nothing}${news.gone ? html`<span data-was="gone">${number(news.gone)} gone</span>` : nothing}</p>` : nothing}
         ${back ? html`<button type="button" class="more" @click=${() => studio.pickRoad(to, from)}>${titleOf(atlas, to)} uses ${titleOf(atlas, from)} too: ${plural(back.links.length, 'link')}</button>` : nothing}
         ${names.size ? html`<p class="names">${[...names].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([name, times]) => html`<code>${name}${times > 1 ? html`<i>${times}</i>` : nothing}</code>`)}${names.size > 14 ? html`<small>and ${names.size - 14} more</small>` : nothing}</p>` : nothing}
-        ${evidence(studio, uses, { side })}
+        ${grouped ? nothing : evidence(studio, uses, { side })}
         <div class="keys">
-          ${readOnly || ruled || [from, to].some((id) => atlas.get(id).kind === 'thing') ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.forbid(from, to)}><fd-icon name="ban" size="13"></fd-icon>Never allow it</button>`}
-          ${mendKey(studio, 'Take it out with a run', `${titleOf(atlas, from)} uses ${titleOf(atlas, to)}`, { kind: 'cut', parts: [from, to], at: uses }, { icon: 'scissors' })}
+          ${readOnly || ruled || !real ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.forbid(from, to)}><fd-icon name="ban" size="13"></fd-icon>Never allow it</button>`}
+          ${grouped ? nothing : mendKey(studio, 'Take it out with a run', `${titleOf(atlas, from)} uses ${titleOf(atlas, to)}`, { kind: 'cut', parts: [from, to], at: uses }, { icon: 'scissors' })}
           ${talkKey(studio, 'Ask why', `Why does ${refOf(atlas, from)} need ${refOf(atlas, to)}? Could it do without?`)}
         </div>
         ${ruled ? html`<p class="ruled"><fd-icon name="shield-alert" size="14"></fd-icon><span>${sentence(studio, ruleWords(atlas, ruled))}${ruled.why ? `: ${ruled.why}` : ''}</span></p>` : nothing}
-      </div>`
+      </div>
+      ${grouped ? pairs(this, road) : nothing}`
   }
 
   // ---- outside the project: a system, or a package
@@ -305,7 +312,7 @@ export class Inspector {
     const { atlas, readOnly } = studio
     const roads = ids.flatMap((from) => ids.filter((to) => to !== from && !atlas.holds(from, to) && !atlas.holds(to, from)).map((to) => atlas.road(from, to))).filter(Boolean)
     const ways = ids.length === 2 && !roads.length ? [wayBetween(atlas, ids[0], ids[1]), wayBetween(atlas, ids[1], ids[0])].filter(Boolean) : []
-    const folders = ids.filter((id) => atlas.get(id).kind === 'folder')
+    const folders = ids.filter((id) => atlas.get(id).kind === 'folder' && !atlas.get(id).group)
     return html`
       <header class="who"><span class="picture"><fd-icon name="boxes" size="18"></fd-icon></span><b class="name">${ids.length} parts</b></header>
       <div class="pad">
@@ -347,7 +354,7 @@ export class Inspector {
       ${this.layers()}
       ${this.rules()}
       ${systems.length ? this.section('Talks to', html`${this.some('systems', systems, (one) => partKey(studio, one.id, { note: plural(new Set(one.at.map(({ path }) => path)).size, 'file') }), 10)}`, { count: systems.length }) : nothing}
-      ${used.length ? this.section('Most used', html`${used.map((one) => partKey(studio, one.id, { note: `by ${one.count}`, weight: one.count, most: used[0].count, way: 'used' }))}`) : nothing}`
+      ${used.length ? this.section('Most used', html`${used.map((one) => partKey(studio, one.id, { note: `by ${one.count}`, weight: one.count, most: used[0].count }))}`) : nothing}`
   }
 
   // mostUsed are the parts the most others lean on: those of the first two levels.

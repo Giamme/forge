@@ -1,6 +1,7 @@
 // studio.js: what the page knows and does: the project, the state of it the map shows, the one that is compared with
 // it, what is picked, and how the map is looked at. The parts of the page draw from it and call it.
 import { changesOf, headline, placeOf } from '../map/compare.js'
+import { nowIn } from '../map/crowds.js'
 import { Felt, startsOf } from '../map/felt.js'
 import { doorsOf, Found } from '../map/found.js'
 import { findingsOf } from '../map/health.js'
@@ -14,11 +15,12 @@ import { learn } from './pictures.js'
 import { Scene } from './scene.js'
 import { againstOf, lensOf, lensOfFelt, marksOf, spotFor, spotOfFelt, spotOfParts, wrongOf } from './spot.js'
 
-// solid: the map stands up. Then height is what the height of a part says (heights.js), and floors has each layer lie on
-// one of its own.
+// groups: in a crowded folder those that have most to do with each other stand together. every: all roads show, not only
+// the main ones where there are too many. solid: the map stands up. Then height is what the height of a part says
+// (heights.js), and floors has each layer lie on one of its own.
 const OPEN = 12 // how many files show what is in them at a time
 const READ = 160 // files of a comparison that are read to name the functions that changed
-const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, minimap: true, solid: false, height: 'lines', floors: true }
+const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, groups: true, every: false, minimap: true, solid: false, height: 'lines', floors: true }
 
 export class Studio {
   // paint draws the page, or with 'map' only what lies on the map
@@ -223,6 +225,7 @@ export class Studio {
     this.atlas = atlas
     this.hinted = null
     const shut = this.unfold()
+    this.lay()
     if (flow?.found && !this.openFlow) this.attempt(() => this.again(flow))
     if (compare) {
       compare.changes = changesOf(this.atlas)
@@ -232,20 +235,30 @@ export class Studio {
     }
     const lost = this.picked.filter((id) => shut.includes(fileOf(id)))
     this.picked = this.picked.filter((id) => this.atlas.get(id))
-    if (this.road && !this.atlas.road(this.road.from, this.road.to)) this.road = null
+    if (this.road && !(this.atlas.get(this.road.from) && this.atlas.road(this.road.from, this.road.to))) this.road = null
     if (this.aimed && !this.felts.has(this.aimed)) this.atlas.get(this.aimed) ? this.attempt(() => this.feel(this.aimed)) : (this.aimed = null)
-    this.arrange(how)
+    this.map?.show(this.scene, how)
+    this.draw()
     if (shut.length) this.attempt(() => this.enter(shut, { pick: lost }))
     // An AI, or another hand on the map's file, may have chosen a picture that was never drawn here.
     learn(desk.book.data).then((news) => news && desk === this.desk && this.draw())
   }
   // arrange lays the same parts out again; by is the one that keeps its place on the screen.
-  arrange({ smooth = true, by, time } = {}) {
-    this.shape ??= this.map?.shape
-    const how = { layers: this.view.layers, shape: this.shape, apart: this.view.floors ? 1 : 0 }
-    this.scene = new Scene(this.atlas, { ...how, like: this.film.shown ? this.film.scene(how) : null })
-    this.map?.show(this.scene, { smooth, by, time })
+  arrange(how) {
+    this.lay()
+    this.map?.show(this.scene, how)
     this.draw()
+  }
+  // lay finds each part its place.
+  lay() {
+    this.shape ??= this.map?.shape
+    const { layers, groups, floors } = this.view
+    const how = { layers, groups, shape: this.shape, apart: floors ? 1 : 0 }
+    this.scene = new Scene(this.atlas, { ...how, like: this.film.shown ? this.film.scene(how) : null })
+    // Of a crowded folder others may stand together now.
+    const now = (id) => (id && nowIn(this.scene.atlas, id)) || null
+    this.picked = [...new Set(this.picked.map((id) => (id === '' ? id : now(id))))].filter((id) => id !== null)
+    if (this.road) this.road = roadNow(now(this.road.from), now(this.road.to))
   }
 
   // ---- what is in a file
@@ -370,6 +383,7 @@ export class Studio {
     if (old.tests !== this.view.tests || old.packages !== this.view.packages) return this.use()
     if (old.solid !== this.view.solid) this.map.rise(this.view.solid)
     if (old.floors !== this.view.floors) this.map.spread(this.view.floors ? 1 : 0)
+    if (old.groups !== this.view.groups) this.arrange()
     if (old.layers === this.view.layers) return this.draw()
     const led = this.film.shown && this.film.leads
     this.shape = this.map.shape
@@ -742,6 +756,7 @@ export class Studio {
       road: road && { over: road.over, id: `${road.from}\n${road.to}` },
       show: compare?.show,
       only: compare?.only,
+      every: view.every,
       wrong: compare?.wrong,
       lens: radius ? this.tintOf(radius) : compare ? null : this.lens,
       ...(mode === 'health' ? this.marks : scene.layers && !compare && { bad: this.against }),
@@ -822,6 +837,8 @@ export class Studio {
     return titleOf(this.atlas, id)
   }
 }
+
+const roadNow = (from, to) => (from !== null && to !== null && from !== to ? { from, to } : null)
 
 // problemOf says why there is no map, and what to do about it.
 function problemOf(error) {
