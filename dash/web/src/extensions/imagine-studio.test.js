@@ -6,6 +6,7 @@ import { shapeById } from '../../../extensions/imagine/pictures/shapes.js'
 import { keep, lighten, tagOf } from '../../../extensions/imagine/view/files.js'
 import { Making } from '../../../extensions/imagine/view/making.js'
 import { pictureMenu, placedMenu } from '../../../extensions/imagine/view/menu.js'
+import { Looks } from '../../../extensions/imagine/looks/looks.js'
 import { Studio } from '../../../extensions/imagine/view/studio.js'
 import { drawing, imagineWorld, later, Painter, until, written } from './imagine-world.js'
 
@@ -185,6 +186,31 @@ describe('what was noted of the pictures', () => {
     expect(keys()).toEqual([one, ...others()])
     expect(studio.looks.own.map(({ title }) => title)).toEqual(['Ink'])
     expect(studio.looks.find('nobody')).toBeNull()
+  })
+})
+
+describe('the looks of one’s own', () => {
+  const titles = async () => (await world.bridge.store.get({ key: 'looks', scope: 'global' })).value.map(({ title }) => title)
+
+  it('are all kept when two windows change them', async () => {
+    const other = new Looks(world.bridge)
+    await Promise.all([other.load(), studio.looks.load()])
+    const paper = await studio.looks.save({ title: 'Shop paper', words: 'Matte paper' })
+    await Promise.all([other.save({ title: 'Fog', words: 'Soft fog' }), studio.looks.save({ title: 'Clay board', words: 'Clay on board' })])
+    expect((await titles()).toSorted()).toEqual(['Clay board', 'Fog', 'Shop paper'])
+    await other.remove(paper.id)
+    await studio.looks.save({ title: 'fog', words: 'Thick fog' })
+    expect((await titles()).toSorted()).toEqual(['Clay board', 'fog'])
+    expect(studio.looks.own).toHaveLength(2)
+  })
+
+  it('stay one when they get another name', async () => {
+    const { looks } = studio
+    const [paper, fog] = [await looks.save({ title: 'Shop paper', words: 'Matte paper' }), await looks.save({ title: 'Fog', words: 'Soft fog' })]
+    expect(await looks.save({ ...paper, title: 'Shop card' })).toEqual({ id: paper.id, title: 'Shop card', words: 'Matte paper' })
+    expect(await titles()).toEqual(['Fog', 'Shop card'])
+    await expect(looks.save({ ...fog, title: 'shop card' })).rejects.toThrow('Shop card is another look of yours. Give this one a name of its own.')
+    expect(await titles()).toEqual(['Fog', 'Shop card'])
   })
 })
 

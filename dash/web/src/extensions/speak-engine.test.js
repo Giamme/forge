@@ -43,6 +43,7 @@ describe('a project’s own words', () => {
     const say = sayAs({ kubectl: 'cube control', API: 'A P I', 'gh pages': 'G H pages', 'c++': 'see plus plus' })
     expect(say('Kubectl, the API and an api; gh pages in C++, not mykubectl')).toBe('cube control, the A P I and an api; G H pages in see plus plus, not mykubectl')
     expect(sayAs({})('**As** it `is`')).toBe('As it is')
+    expect(sayAs({ Constructor: 'con struck tor' })('Constructor, constructor')).toBe('con struck tor, constructor')
     expect(sayAs(USUAL)('src/index.jsx, high-res')).toBe('source/index.J S X, high-res')
   })
 
