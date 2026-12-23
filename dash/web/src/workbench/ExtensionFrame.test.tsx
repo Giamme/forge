@@ -12,6 +12,7 @@ import { renderPanel, type PanelHarness } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
 import { contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
+import { frameChords, type Chord } from './keys'
 import { PANELS } from './panels'
 import { registry } from './registry'
 
@@ -525,6 +526,25 @@ describe('the project a frame is given', () => {
     there = true
     port.postMessage({ jsonrpc: '2.0', id: 2, method: 'project.get', params: {} })
     await vi.waitFor(() => expect(heard.find((m) => m.method === 'project.changed')?.params).toEqual({ id: 'aaaaaaaa', name: 'shop', root: '/src/shop' }))
+    port.close()
+  })
+})
+
+describe('the app’s keys', () => {
+  it('are in the hello, with those of the extensions that are on, and told again when one with keys of its own comes', async () => {
+    await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ke1' }, source: frame.contentWindow })))
+    const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: { keys: Chord[] } }, string, MessagePort[]]
+    expect(hello.params.keys).toEqual(frameChords())
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    const chord = { code: 'KeyH', alt: true, shift: true }
+    const command = { id: 'ext:notes:new', title: 'New note', extension: 'Notes', extensionKey: 'user:notes', icon: 'blocks' } as const
+    act(() => registry.setCommands([command]))
+    act(() => registry.setCommands([{ ...command, chord }]))
+    await vi.waitFor(() => expect(heard).toEqual([expect.objectContaining({ method: 'keys.changed', params: { keys: [...frameChords(), chord] } })]))
     port.close()
   })
 })

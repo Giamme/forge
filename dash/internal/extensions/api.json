@@ -5,7 +5,7 @@
       "name": "hello",
       "permission": "",
       "answers": "page",
-      "about": "The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted"
+      "about": "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted"
     },
     {
       "name": "runs.list",
@@ -454,6 +454,11 @@
       "name": "theme.changed",
       "permission": "",
       "about": "The theme again, after the user changed it or the system went dark or light"
+    },
+    {
+      "name": "keys.changed",
+      "permission": "",
+      "about": "The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser"
     },
     {
       "name": "visible.changed",

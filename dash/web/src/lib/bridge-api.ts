@@ -42,7 +42,7 @@ export interface RequestDef {
 export const BRIDGE_API_VERSION = 1
 
 export const METHODS: MethodDef[] = [
-  { name: 'hello', permission: '', answers: 'page', about: 'The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted' },
+  { name: 'hello', permission: '', answers: 'page', about: "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted" },
   { name: 'runs.list', permission: 'runs', answers: 'page', about: "Forge's runs, as the app's own panels read them" },
   { name: 'runs.get', permission: 'runs', answers: 'page', about: 'One run with its tasks: {run}' },
   { name: 'runs.follow', permission: 'runs', answers: 'page', events: ['runs.changed'], about: 'runs.changed for the list, or for one run with {run}; {on: false} stops it' },
@@ -301,6 +301,7 @@ export const METHODS: MethodDef[] = [
 
 export const EVENTS: EventDef[] = [
   { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
+  { name: 'keys.changed', permission: '', about: "The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser" },
   { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },
   { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
   { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },

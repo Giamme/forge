@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chordFor, describe as describeChord, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, type Command } from './keys'
+import { chordFor, describe as describeChord, frameChords, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, type Command } from './keys'
 
 function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement | null, mac = false) {
   const event = new KeyboardEvent('keydown', {
@@ -132,6 +132,44 @@ describe('match', () => {
     expect(press('KeyK', { ctrl: true }, textarea)).toBeUndefined() // readline's kill-line
     expect(press('KeyK', { meta: true }, textarea)).toBeUndefined()
     expect(press('KeyC', { ctrl: true }, textarea)).toBeUndefined()
+  })
+})
+
+describe('Back and Forward', () => {
+  it('are on the keys that every browser has them on, in a field too', () => {
+    const field = document.createElement('input')
+    for (const at of [null, field]) {
+      expect(press('ArrowLeft', { alt: true }, at)).toEqual({ kind: 'back' })
+      expect(press('ArrowRight', { alt: true }, at)).toEqual({ kind: 'forward' })
+      expect(press('BracketLeft', { meta: true }, at, true)).toEqual({ kind: 'back' })
+      expect(press('BracketRight', { meta: true }, at, true)).toEqual({ kind: 'forward' })
+    }
+    expect(press('ArrowLeft', { alt: true }, null, true)).toBeUndefined() // a word to the left, on a Mac
+    expect(press('BracketLeft', { ctrl: true }, null, true)).toBeUndefined()
+    expect(press('BracketLeft', { ctrl: true })).toBeUndefined()
+  })
+
+  it('leave a terminal its word to the left', () => {
+    const box = document.createElement('div')
+    box.setAttribute('data-terminal', '')
+    expect(press('ArrowLeft', { alt: true }, box)).toBeUndefined()
+    expect(press('BracketLeft', { meta: true }, box, true)).toEqual({ kind: 'back' })
+  })
+})
+
+describe('the keys that an extension’s page hands on', () => {
+  it('are all with Ctrl, Alt or Cmd that the app has a use for there, and no other', () => {
+    for (const mac of [false, true]) {
+      const chords = frameChords(mac)
+      for (const [chord] of [...KEYMAP, ...(mac ? macKeys(false) : [])]) expect(chords.includes(chord), JSON.stringify(chord)).toBe(!chord.key)
+      for (const { code, letter = '', ctrl, alt, shift } of chords) {
+        expect(!!ctrl || !!alt, code).toBe(true)
+        expect(press(code, { ctrl: ctrl && !mac, meta: ctrl && mac, alt, shift, key: letter }, null, mac), code).toBeDefined()
+      }
+    }
+    expect(frameChords(false)).toContainEqual({ code: 'ArrowLeft', alt: true })
+    expect(frameChords(true)).toContainEqual({ code: 'BracketLeft', ctrl: true })
+    expect(frameChords(true)).not.toContainEqual({ code: 'ArrowLeft', alt: true })
   })
 })
 

@@ -4,8 +4,8 @@
 // sign (undo, zoom) by what they type. Alt+Shift is the app's own modifier. The
 // areas are on Ctrl 1 to 7, the user's first two views on Ctrl 8 and 9, the sidebar on Ctrl B and the
 // drawer on Ctrl J (Ayoub, 2026-12-21); a browser tab keeps Ctrl+1..8 for itself, so each also has an
-// Alt Shift chord, which the tooltips show there. Back and Forward are the browser's own (Alt Left and
-// Right, Cmd [ and ] on a Mac, the mouse's side buttons): the history handles them in one place (history.ts).
+// Alt Shift chord, which the tooltips show there. Back and Forward are on the browser's own keys (Alt Left and
+// Right, Cmd [ and ] on a Mac), as are the mouse's side buttons: the history handles them in one place (history.ts).
 import { inDesktop } from '@/lib/desktop'
 
 export interface Chord {
@@ -114,6 +114,19 @@ export const macKeys = (desktop: boolean): [Chord, Command][] =>
     : []
 
 const MAC_KEYS = macKeys(inDesktop())
+
+// HISTORY are Back and Forward where every browser has them; on a Mac, Alt and an arrow go by words. A browser's tab goes
+// back by itself, but not from an extension's page, whose keys come here, and the app's own window does on Windows only.
+const HISTORY: Record<'mac' | 'other', [Chord, Command][]> = {
+  mac: [
+    [{ code: 'BracketLeft', ctrl: true }, { kind: 'back' }],
+    [{ code: 'BracketRight', ctrl: true }, { kind: 'forward' }],
+  ],
+  other: [
+    [{ code: 'ArrowLeft', alt: true }, { kind: 'back' }],
+    [{ code: 'ArrowRight', alt: true }, { kind: 'forward' }],
+  ],
+}
 
 // chordsFor are the keys of a command, the one tooltips show first.
 export function chordsFor(command: Command, mac = isMac()): Chord[] {
@@ -301,7 +314,7 @@ function typed(event: KeyboardEvent, chord: Chord): boolean {
 export function match(event: KeyboardEvent, mac = isMac()): Command | undefined {
   const ctrl = event.ctrlKey || event.metaKey
   const cmd = mac && event.metaKey && !event.ctrlKey
-  const found = [...(cmd ? MAC_KEYS : []), ...KEYMAP, ...ALIASES].find(([chord]) =>
+  const found = [...(cmd ? [...MAC_KEYS, ...HISTORY.mac] : mac ? [] : HISTORY.other), ...KEYMAP, ...ALIASES].find(([chord]) =>
     chord.key
       ? event.key === chord.key && !ctrl && !event.altKey
       : (chord.letter ? typed(event, chord) : chord.code === event.code) &&
@@ -323,6 +336,12 @@ export function match(event: KeyboardEvent, mac = isMac()): Command | undefined 
 // close or switch something, once for each press.
 export function goesOn({ kind }: Command): boolean {
   return ['zoom', 'undo', 'redo', 'focus', 'move', 'next-tab', 'previous-tab'].includes(kind)
+}
+
+// frameChords are the chords the app has a use for while an extension's page has the keyboard. The page hands on these and
+// leaves every other to the browser, which reloads and finds with them and, on a Mac, quits.
+export function frameChords(mac = isMac()): Chord[] {
+  return [...(mac ? [...MAC_KEYS, ...HISTORY.mac] : HISTORY.other), ...KEYMAP, ...ALIASES].map(([chord]) => chord).filter((chord) => !chord.key)
 }
 
 // takenByApp says whether a chord is one of the app's own (or a second chord of one): an extension's

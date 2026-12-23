@@ -677,11 +677,12 @@ A page has the keyboard as soon as somebody opens it with a click, from Ctrl K o
 work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
 field of yours there, and what is typed next lands in it.
 
-Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel. A text field keeps all that
-writes or edits in it, Ctrl and an arrow or Backspace among it, and on a Mac everything with Option or Control. Tab
-goes through a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
-rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and in a dialog Tab goes
-round. When a menu or a question of the app is closed, the focus is back where it was.
+A key that your page does not handle goes to the app when it is one of the app's, so Ctrl K and Alt ← work with the
+focus in a panel. Every other stays with the browser, which finds and reloads with them; only Ctrl S does nothing. A
+text field keeps all that writes or edits in it, Ctrl and an arrow or Backspace among it, and on a Mac everything with
+Option or Control. Tab goes through a panel's page where the panel shows: from its tab into its first control, and on
+past its last one to the rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and
+in a dialog Tab goes round. When a menu or a question of the app is closed, the focus is back where it was.
 
 ## GitHub
 
@@ -1187,7 +1188,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
-| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted |
+| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them |
 | `runs.get` | runs | the page | One run with its tasks: {run} |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
@@ -1257,6 +1258,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | Event | Permission | What it carries |
 |---|---|---|
 | `theme.changed` | none | The theme again, after the user changed it or the system went dark or light |
+| `keys.changed` | none | The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser |
 | `visible.changed` | none | The panel was shown or hidden: {visible} |
 | `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |

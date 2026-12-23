@@ -33,6 +33,7 @@ import { appMethods, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
 import { isPanelId } from './panels'
 import { keysFree } from './panel-focus'
+import { frameChords, type Chord } from './keys'
 import { extensionPanelId, isExtensionPanel, registry, type ExtensionPanelDef } from './registry'
 import { leaveFrame, leaveInline } from './frame-tab'
 import { openFileWith, openPageWith } from './press-piece'
@@ -102,6 +103,7 @@ export interface HelloParams {
   settings: Record<string, unknown>
   capabilities: readonly string[]
   read_only: boolean
+  keys: Chord[]
   context?: unknown
   from?: string
   piece?: Pick<FramePiece, 'id' | 'slot' | 'kind' | 'fit'>
@@ -120,6 +122,9 @@ function panelOf(env: FrameEnv): DockviewPanelApi {
   return env.api
 }
 
+// appKeys are the keys a page hands on: the app's own, and those that extensions have for their commands.
+export const appKeys = (): Chord[] => [...frameChords(), ...registry.commands().flatMap(({ chord }) => chord ?? [])]
+
 // helloParams is the hello: nothing secret, and the picked project and run only with runs granted.
 export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
   const e = env.extension()
@@ -133,6 +138,7 @@ export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
     settings: e?.settings ?? {},
     capabilities: e?.manifest?.capabilities ?? [],
     read_only: env.readOnly?.() ?? false,
+    keys: appKeys(),
   }
   if (nonce) hello.nonce = nonce
   if (env.piece) {

@@ -120,6 +120,7 @@ function receive(message) {
   }
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
+    if (message.method === 'keys.changed') appKeys = message.params.keys
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
@@ -294,6 +295,7 @@ const ready = connect().then(({ hello, port: given }) => {
   port = given
   port.onmessage = (event) => receive(event.data)
   applyTheme(hello.theme)
+  appKeys = hello.keys ?? appKeys
   unseen = hello.panel === 'background'
   pump()
   flushProblems()
@@ -617,25 +619,39 @@ forge.models.device = async () => {
 
 // ---- keys
 
-// A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys); those of the
-// clipboard stay with the page. In a field so does all that writes there, edits or goes through its text, as in the
-// app's own fields.
-const CLIPBOARD = /^([cvx]|Insert)$/i
-const EDITING = /^([acvxyz]|Insert|Backspace|Delete|Home|End|Arrow.+)$/i
+// A chord with Ctrl, Alt or Meta that the page let through goes to the app when that has a use for it (Ctrl K, the layout
+// keys). Every other stays with the browser: it copies, reloads and finds with them and, on a Mac, quits.
+let appKeys = [{ code: 'KeyK', ctrl: true }] // until the hello says which
 
-function staysHere(event) {
-  const { key, code, altKey } = event
-  const name = /^[ -~]/.test(key) ? key : /^Key([A-Z])$/.exec(code)?.[1] // by its place, on a Greek or a Russian keyboard
+// writes says whether a press is of the key of a letter or sign: by its place where the keyboard writes another alphabet.
+const writes = ({ key, code }, letter, place) => (/^[!-~]$/.test(key) ? key.toLowerCase() === letter : code === place)
+
+function isAppKey(event) {
+  const { code, ctrlKey, metaKey, altKey, shiftKey } = event
   const at = event.composedPath()[0]
-  if (!(at instanceof HTMLElement) || !(at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return !altKey && CLIPBOARD.test(name)
-  // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
-  if (/^(Mac|iP)/.test(navigator.platform) && !event.metaKey) return true
-  return !altKey && EDITING.test(name)
+  if (at instanceof HTMLElement && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) {
+    // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
+    if (/^(Mac|iP)/.test(navigator.platform) && !metaKey) return false
+    // Its steps back are its own, and in a text with a format of its own so are all keys but the palette's.
+    if (!altKey && (writes(event, 'z', 'KeyZ') || writes(event, 'y', 'KeyY'))) return false
+    if (at.isContentEditable && code !== 'KeyK') return false
+  }
+  return appKeys.some(
+    (chord) =>
+      (chord.letter ? writes(event, chord.letter, chord.code) : code === chord.code) &&
+      !!chord.ctrl === (ctrlKey || metaKey) &&
+      !!chord.alt === altKey &&
+      (!!chord.shift === shiftKey || chord.letter === '+'),
+  )
 }
 
 window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
-  if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key) || staysHere(event)) return
+  if (!isAppKey(event)) {
+    // With Ctrl S the browser would keep the page as a file, and that is not what one wants to save here.
+    if (!event.altKey && !event.shiftKey && writes(event, 's', 'KeyS')) event.preventDefault()
+    return
+  }
   event.preventDefault()
   const { key, code, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta, repeat } = event
   call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
