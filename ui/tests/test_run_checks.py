@@ -229,9 +229,11 @@ class AtWork(Rows):
             'tasks__t3__dwarf_dot_out': f'role=dwarf\nforge: claude exited 134 \u2014 see {here}/dwarf.log\n',
             'tasks__t3__dwarf_dot_log': '{"type": "system"}\nError: out of memory\n'})
         stopped = {t['id']: t.get('stopped') for t in data['tasks']}
-        self.assertEqual(stopped, {'t1': {'why': 'conflict', 'files': ['src/a.py', 'src/b.py']}, 't2': {'why': 'empty'},
+        self.assertEqual(stopped, {'t1': {'why': 'conflict', 'files': ['src/a.py', 'src/b.py'], 'tried': False}, 't2': {'why': 'empty'},
                                    't3': {'why': 'error', 'said': 'Error: out of memory'}, 't4': None})
         self.assertNotIn('stopped', data['tasks'][3])
+        F.write(plan / 'tasks/t1/remerge.d/dwarf.cmd', 'claude\n')                             # its retry conflicted too
+        self.assertIs(reader.detail(plan)['tasks'][0]['stopped']['tried'], True)
         (plan / 'tasks/t3/dwarf.log').unlink()                                               # the last word that is left
         (plan / 'tasks/t3/dwarf.out').unlink()
         self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], 'forge: t3: dwarf dispatch failed')

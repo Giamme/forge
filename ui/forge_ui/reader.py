@@ -691,7 +691,7 @@ def _decomposition_summary(reader, tasks):
 def _node_tokens(sub, task):
     """What a subtask spent, summed over its executions: {input, cached, output}, or None when none reported any."""
     total, seen = dict(input=0, cached=0, output=0), False
-    for item in _task_execs(sub, task):
+    for item in _task_execs(sub, task) + _merge_execs(sub, task):
         tokens = item.get('tokens')
         if isinstance(tokens, dict):
             for key in total:
@@ -959,11 +959,25 @@ def _nonempty(reader, name):
     return info is not None and stat.S_ISREG(info.st_mode) and info.st_size > 0
 
 
+_REMERGE = 'remerge.d'         # a task's dir of the retry that merges what it conflicted with into it (#271)
+
+
 def _task_execs(reader, task):
     execs = executions.scan(reader, f'tasks/{task["id"]}/attempts', task['status'] == 'RUNNING',
                             ('task', 'dwarf', 'qa', 'script'))
     executions.nest(execs)
     return executions.assign_attempts(execs, task['attempts'], task['attempt'])
+
+
+def _merge_execs(reader, task):
+    """The implementer that resolves a merge conflict of the task, on its retry, and the reviewer of the result: no
+    attempt of the task, so each says what it is for (`purpose`)."""
+    execs = executions.scan(reader, f'tasks/{task["id"]}/{_REMERGE}/attempts', task['status'] == 'RUNNING', ('dwarf', 'qa'))
+    for item in execs:
+        item.update(attempt=task['attempt'], purpose='merge')
+        if item['state'] == 'running' and item is not execs[-1]:
+            item['state'] = 'orphaned'      # the implementer ends before the reviewer starts
+    return execs
 
 
 def _solo_execs(reader, status, attempts):
@@ -1055,6 +1069,11 @@ def _log_path(reader, rel):
 _CALL_CAP = 400                # characters of the running command in RunDetail
 
 
+def _dispatch_dir(owner_dir, item):
+    """The dir a dispatch of this owner writes its log, prompt and records to while it runs."""
+    return posixpath.join(owner_dir, _REMERGE) if item.get('purpose') == 'merge' else owner_dir
+
+
 def _now(reader, owner_dir, execs):
     """Task.now: where a running task (or solo run) is. The dwarf or reviewer running in it, with the call it is
     making and when its log last moved; else the task execution's own phase."""
@@ -1066,7 +1085,7 @@ def _now(reader, owner_dir, execs):
     now = dict(role=item['role'], execution=item['id'], attempt=item['attempt'], phase=item['phase'],
                phase_started=item['phase_started'], started=item['started'], last_output_at=None, call=None)
     if agent is not None:
-        rel = posixpath.join(owner_dir, agent['role'] + '.log')
+        rel = posixpath.join(_dispatch_dir(owner_dir, agent), agent['role'] + '.log')
         reader.stat(rel)                       # the page redraws while the agent writes
         log = _log_path(reader, rel)
         state = transcripts.live(log, (agent['model'] or {}).get('harness')) if log is not None else None
@@ -1237,11 +1256,12 @@ def _last_said(reader, prefix):
 
 def _stopped(reader, prefix, status):
     """task['stopped'], what only the run dir tells of why the task stopped, absent when it has nothing to add:
-    {why: 'conflict', files} for a merge that conflicted, {why: 'empty'} for a last attempt that changed nothing
-    new (forge does not retry it by itself), {why: 'error', said} for the last words of one that broke."""
+    {why: 'conflict', files, tried} for a merge that conflicted (`tried`: its retry could not bring the two
+    together either), {why: 'empty'} for a last attempt that changed nothing new (forge does not retry it by
+    itself), {why: 'error', said} for the last words of one that broke."""
     if status == 'CONFLICT':
         files = [line.strip() for line in (reader.text(prefix + '/conflict.files') or '').splitlines() if line.strip()]
-        return dict(why='conflict', files=files[:50])
+        return dict(why='conflict', files=files[:50], tried=reader.exists(prefix + '/remerge.d/dwarf.cmd'))
     if status == 'FAIL' and reader.exists(prefix + '/noretry'):
         return dict(why='empty')
     if status == 'ERROR':
@@ -2143,13 +2163,13 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     task['explored'] = reader.exists(prefix + '/route.explored') or any(
         item.get('explored') is True for item in task['route'])
     execs = _task_execs(reader, task)
-    task['executions'] = execs
+    task['executions'] = execs + _merge_execs(reader, task)
     task['header'] = _header(reader, task['title'], texts['prompt'], texts['approach'], request, prefix, origin)
     task['trail'] = _trail(reader, logged, execs, prefix + '/retry_sources.tsv', task['escalations'], queues, prefix)
     task['steer_waiting'] = _steer_list(reader, prefix + '/steer.jsonl', with_text=True)
     task['steer_live'] = _steer_live(reader, prefix)
     task['steer_sending'] = _steer_list(reader, prefix + '/steer.inbox.jsonl', with_text=True)
-    task['now'] = _now(reader, prefix, execs) if task['status'] == 'RUNNING' else None
+    task['now'] = _now(reader, prefix, task['executions']) if task['status'] == 'RUNNING' else None
     merged = reader.stat(prefix + '/merged') if task['status'] == 'MERGED' else None
     task['merged_at'] = float(merged.st_mtime) if merged is not None else None
     task['findings'] = executions.summary_of(qa)
@@ -2171,7 +2191,7 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     # A capture after the merge (#267) rewrites this as it starts and ends, so the page asks for the gallery again.
     if task['status'] == 'MERGED':
         reader.stat(prefix + '/screenshots/index.json')
-    return execs + [item for _, items, _ in shadows for item in items]
+    return task['executions'] + [item for _, items, _ in shadows for item in items]
 
 
 # --- the finding sweep (run --sweep): its plan, each fix task's findings and what became of them ------------------
@@ -3280,7 +3300,7 @@ def _execution(reader, name):
         owner = dict(kind='group', id=gid)
     elif parts[0] in ('tasks', 'shadow'):
         task = _plan_task(reader, tasks, parts[1])
-        execs = _task_execs(reader, task)
+        execs = _task_execs(reader, task) + (_merge_execs(reader, task) if parts[2] == _REMERGE else [])
         owner, owner_dir = dict(kind='task', id=parts[1]), f'tasks/{parts[1]}'
         if parts[0] == 'shadow':
             owner_dir = f'shadow/{parts[1]}/{parts[2]}'
@@ -3294,7 +3314,7 @@ def _execution(reader, name):
         execs = _final_review(reader, items[index], index == 0, _published(reader))[1]
         owner, owner_dir = dict(kind='final_review', id=parts[0]), items[index][3]
     item = next((candidate for candidate in execs if candidate['id'] == name), None)
-    return None if item is None else (item, owner, owner_dir)
+    return None if item is None else (item, owner, _dispatch_dir(owner_dir, item))
 
 
 def execution_detail(path, name, source='plan'):

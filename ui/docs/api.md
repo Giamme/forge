@@ -738,7 +738,7 @@ Every RunSummary field, plus:
           "started": 1760621195.0, "last_output_at": 1760621410.2,
           "call": {"kind": "command", "command": "npm test", "tool": null, "started": 1760621390.0, "check": "test"}},
   "waiting": null,
-  "stopped": {"why": "conflict", "files": ["ui/reader.py"]},
+  "stopped": {"why": "conflict", "files": ["ui/reader.py"], "tried": false},
   "sweep": null,
   "swept": [{"id": "S1", "severity": "P2", "confidence": "CONFIRMED", "task": "reader", "location": "ui/reader.py:12",
              "summary": "Status is read twice.", "status": "fixed", "note": null, "by": "sweep-1"}],
@@ -867,9 +867,10 @@ Every RunSummary field, plus:
   `started` comes from the harness's own times, from `<role>.clock`, or, when the call is the log's
   last line, the log's mtime. Every value but the call is `null` when unknown.
 - `stopped`: what only the run dir tells of why the task stopped, absent when it has nothing to add:
-  `{"why": "conflict", "files"}` for `CONFLICT` (at most 50 lines of `conflict.files`), `{"why": "empty"}` for a
-  `FAIL` whose last attempt changed nothing new (`noretry`), `{"why": "error", "said"}` for `ERROR`: the last line of
-  its `task.out`, followed through each `see FILE` to the log of the task that has the reason, or `null`.
+  `{"why": "conflict", "files", "tried"}` for `CONFLICT` (at most 50 lines of `conflict.files`; `tried`: a retry had
+  the implementer resolve it, in `remerge.d/`, and it did not hold), `{"why": "empty"}` for a `FAIL` whose last attempt
+  changed nothing new (`noretry`), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
+  through each `see FILE` to the log of the task that has the reason, or `null`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
   process that is gone left `RUNNING` (#229); else

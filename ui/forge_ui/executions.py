@@ -439,6 +439,7 @@ def locate(run_path, name, task_ids):
         yield 'attempts'
         for ident in task_ids:
             yield f'tasks/{ident}/attempts'
+            yield f'tasks/{ident}/remerge.d/attempts'    # the retry of its merge conflict
         for ident in task_ids:
             for child in listed(f'shadow/{ident}', _SHADOW):
                 yield f'shadow/{ident}/{child}/attempts'
