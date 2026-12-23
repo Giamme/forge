@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
-import { pressOn, runFacts, tabThrough } from './hands.mjs'
+import { comesTo, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
 
@@ -186,8 +186,9 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await row.waitFor({ timeout: 15_000 })
   const file = row.locator('button[data-piece="github/file"]')
   // A row has its keys while the pointer is on it. A list drawn anew under a pointer that rests forgets it: point again.
+  const come = comesTo(row)
   const pointed = await until(async () => {
-    await row.hover({ timeout: 500 }).catch(() => {})
+    await come()
     return file.isVisible()
   }, 20)
   if (!pointed) throw new Error('a finding has no key to file it')

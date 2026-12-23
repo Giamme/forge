@@ -45,6 +45,14 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
   keyboard.type = async (text, ...how) => void (await answered(type(text, ...how), most + 100 * text.length))
 }
 
+// comesTo brings the pointer to something, as often as it is asked to, and gives each try more time than the last: half a
+// second first, then twice as long, 4 seconds at most. Playwright waits until a thing has stood still for two pictures of
+// the screen. Where few are drawn (macOS CI) that takes over a second, and no number of tries of half a second gets there.
+export function comesTo(target, how = {}) {
+  let patience = 250
+  return () => target.hover({ ...how, timeout: (patience = Math.min(2 * patience, 4000)) }).catch(() => {})
+}
+
 // pressOn presses something once the pointer is on it: its own page says so. It is also the way to press what closes
 // the page it stands in (steadyHands).
 //
@@ -62,12 +70,13 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1, meanwhile = null) {
   for (let again = 0; again < 3; again++) {
+    const come = comesTo(target)
     const on = await until(async () => {
-      await target.hover({ timeout: 500 }).catch(() => {})
+      await come()
       if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
       await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
       return false
-    })
+    }, 16)
     if (!on) throw new Error(`the pointer never came to ${target}`)
     const ears = await target.evaluateHandle((el) => {
       const heard = { presses: 0 }
@@ -90,10 +99,11 @@ export async function pressOn(page, target, times = 1, meanwhile = null) {
 export async function onScreen(element) {
   const frame = await (await element.elementHandle?.())?.contentFrame()
   if (!frame) return
+  const come = comesTo(element, { position: { x: 8, y: 8 } })
   await until(async () => {
-    await element.hover({ position: { x: 8, y: 8 }, timeout: 500 }).catch(() => {})
+    await come()
     return frame.evaluate(() => document.documentElement.matches(':hover')).catch(() => true)
-  })
+  }, 16)
 }
 
 // astray presses something in an extension's page as Chrome does it for a moment while another one comes or goes: the
