@@ -52,7 +52,7 @@ describe('what comes next, on the run page', () => {
 
   it('takes a finished run into the branch that is checked out', async () => {
     const { bodies } = await next(done())
-    expect(await screen.findByText('All 2 tasks are in and the checks pass.')).toBeInTheDocument()
+    expect(await screen.findByText('Both tasks are in and the checks pass.')).toBeInTheDocument()
     await userEvent.click(await key('Take it into main'))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Take this run into main?')).toBeInTheDocument()
@@ -81,7 +81,7 @@ describe('what comes next, on the run page', () => {
 
   it('says that a run is in its branch, and offers no way in then', async () => {
     await next(done(), { ...LANDING, has: true })
-    expect(await screen.findByText('All 2 tasks are in main.')).toBeInTheDocument()
+    expect(await screen.findByText('Both tasks are in main.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Take it/ })).toBeNull()
   })
 

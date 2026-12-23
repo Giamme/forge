@@ -302,7 +302,7 @@ function stagesLeft(run: Pick<RunDetail, 'later'>): string | null {
 
 function finished(run: RunDetail, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
   const total = countTasks(run).total
-  const all = total === 1 ? 'The task is in' : `All ${total} tasks are in`
+  const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
   const see: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
   const change = landing?.change
   const size = change && `${counted(change.files, 'file')}, ${counted(change.added, 'line')} added and ${change.removed.toLocaleString('en')} removed.`
@@ -311,7 +311,7 @@ function finished(run: RunDetail, landing: RunLanding | null | undefined, { befo
   const changes = !fails && asksForChanges(run)
   if (landing ? landing.has : run.landed) {
     const branch = landing?.branch ?? run.landed?.branch ?? 'your branch'
-    const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `All ${total} tasks are in ${branch}.` } as const
+    const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `${all} ${branch}.` } as const
     if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: [see] }
     return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: [see] }
   }
