@@ -65,15 +65,34 @@ static NSString *answer(NSString *work, WKFrameInfo *frame, double most) {
   return got;
 }
 
-static void shot(NSString *name) {
-  NSString *png = [NSString stringWithFormat:@"%@/%@.png", folder, name];
+// told prints a picture as text: name.png in the folder, or name.tiff.
+static void told(NSString *name, NSString *from) {
   NSString *jpg = [NSString stringWithFormat:@"%@/%@.jpg", folder, name];
-  NSString *line = [NSString stringWithFormat:@"/usr/sbin/screencapture -x -o -l %ld '%@' 2>/dev/null || /usr/sbin/screencapture -x '%@'; /usr/bin/sips -s format jpeg -s formatOptions 60 -Z 1200 '%@' --out '%@' >/dev/null 2>&1", (long)[window windowNumber], png, png, png, jpg];
-  system([line UTF8String]);
+  system([[NSString stringWithFormat:@"/usr/bin/sips -s format jpeg -s formatOptions 60 -Z 1200 '%@' --out '%@' >/dev/null 2>&1", from, jpg] UTF8String]);
   NSString *text = [[NSData dataWithContentsOfFile:jpg] base64EncodedStringWithOptions:0];
   printf("    a picture, %s: %lu\n", [name UTF8String], (unsigned long)[text length]);
   for (NSUInteger i = 0; i < [text length]; i += 4000) printf("IMG %s %s\n", [name UTF8String], [[text substringWithRange:NSMakeRange(i, MIN((NSUInteger)4000, [text length] - i))] UTF8String]);
   fflush(stdout);
+}
+
+// shot takes the window. With all it takes the whole screen too, and the page as WebKit itself draws it.
+static void shot(NSString *name, BOOL all) {
+  NSString *png = [NSString stringWithFormat:@"%@/%@.png", folder, name];
+  system([[NSString stringWithFormat:@"/usr/sbin/screencapture -x -o -l %ld '%@' || echo 'the window cannot be taken'", (long)[window windowNumber], png] UTF8String]);
+  told(name, png);
+  if (!all) return;
+  NSString *screen = [NSString stringWithFormat:@"%@/%@-screen.png", folder, name];
+  system([[NSString stringWithFormat:@"/usr/sbin/screencapture -x '%@'", screen] UTF8String]);
+  told([name stringByAppendingString:@"-screen"], screen);
+  NSString *tiff = [NSString stringWithFormat:@"%@/%@-page.tiff", folder, name];
+  __block BOOL done = NO;
+  [view takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *error) {
+    if (image) [[image TIFFRepresentation] writeToFile:tiff atomically:YES];
+    else printf("    WebKit takes none: %s\n", [[error localizedDescription] UTF8String]);
+    done = YES;
+  }];
+  for (int i = 0; !done && i < 500; i++) rest(0.02);
+  told([name stringByAppendingString:@"-page"], tiff);
 }
 
 int main(int argc, const char **argv) {
@@ -110,7 +129,7 @@ int main(int argc, const char **argv) {
       printf("  %s: %s  (%.1f s)\n", [[step objectForKey:@"name"] UTF8String], [got UTF8String], -[began timeIntervalSinceNow]);
       fflush(stdout);
       if ([step objectForKey:@"rest"]) rest([[step objectForKey:@"rest"] doubleValue]);
-      if ([step objectForKey:@"shot"]) shot([step objectForKey:@"shot"]);
+      if ([step objectForKey:@"shot"]) shot([step objectForKey:@"shot"], [step objectForKey:@"kinds"] != nil);
     }
     printf("  that was all\n");
   }

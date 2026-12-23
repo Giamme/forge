@@ -40,7 +40,7 @@ try {
   for (const one of (await app('GET', '/app/extensions')).extensions) {
     if (one.id === 'model') console.log('Model is', (await app('POST', '/app/extensions/allow', { key: one.key, digest: one.digest })).state ?? 'on')
   }
-  spawnSync('node', [join(import.meta.dirname, 'steps.mjs'), join(folder, 'steps.json')], { stdio: 'inherit' })
+  spawnSync('node', [join(import.meta.dirname, 'steps.mjs'), join(folder, 'steps.json'), ...(process.env.FEW ? ['few'] : [])], { stdio: 'inherit' })
   if (program !== 'CHROME') spawnSync(resolve(program), [link, join(folder, 'steps.json'), folder], { stdio: 'inherit', timeout: 300_000 })
   else {
     const { chromium } = createRequire(join(root, 'dash/web/package.json'))('playwright-core')
