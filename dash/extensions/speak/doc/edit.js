@@ -1,6 +1,6 @@
 // edit.js: what hands do with the parts of a script, one of which is a line, a part's name or a note. Each of these changes
 // the script it is given, and answers where the hands are then: {id, at}, the letter that the next one comes before.
-import { line, lines, other, read, saidBy } from './script.js'
+import { line, lines, other, read, saidBy, voiceOfName } from './script.js'
 import { spokenLines } from './text.js'
 
 const place = (script, id) => script.items.findIndex((item) => item.id === id)
@@ -116,8 +116,8 @@ export function typed(script, id) {
     Object.assign(item, { who: said.who, text: item.text.slice(gone) })
     return gone
   }
-  const before = script.items[i - 1]
-  const [pause] = isLine(before) ? read(`.\n\n${item.text.trim()}`).items : []
+  const before = script.items.slice(0, i).findLast(isLine)
+  const [pause] = before ? read(`.\n\n${item.text.trim()}`).items : []
   if (/^\[pause/i.test(item.text) && pause && pause.pause !== null) {
     before.pause = pause.pause
     const { length } = item.text
@@ -147,7 +147,8 @@ export function paste(script, id, from, to, text) {
 }
 
 const spokenParts = (script, text, who) => {
-  const { lines: items, cast } = spokenLines(text, { cast: script.cast, who })
+  const taken = lines(script).map((one) => voiceOfName(script, one.who).name)
+  const { lines: items, cast } = spokenLines(text, { cast: script.cast, who, taken })
   return { items, cast }
 }
 

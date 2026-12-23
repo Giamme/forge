@@ -14,8 +14,9 @@ export function paragraphs(text) {
 }
 
 // spokenLines makes lines of a pasted text. Where its paragraphs begin with names ("Ada: …"), each name becomes one of the
-// cast, with a voice that nobody else has. cast is the one that is there; it answers {lines, cast}.
-export function spokenLines(text, { cast = {}, who }) {
+// cast, with a voice that nobody else has. cast is the one that is there, taken the names of the voices that speak already;
+// it answers {lines, cast}.
+export function spokenLines(text, { cast = {}, who, taken: others = [] }) {
   const parts = paragraphs(text)
   const named = parts.map((part) => part.match(NAME))
   const count = new Map()
@@ -30,7 +31,7 @@ export function spokenLines(text, { cast = {}, who }) {
     if (!name || !(isName(name) || dialogue)) return line(part, now)
     now = voiceOf(name)?.name ?? name
     if (!isName(name) && !(now in out)) {
-      const taken = new Set([...Object.values(out), ...[...count.keys()].map((one) => voiceOf(one)?.name)])
+      const taken = new Set([...others, ...Object.values(out), ...[...count.keys()].map((one) => voiceOf(one)?.name)])
       out[now] = (VOICES.find((voice) => !taken.has(voice.name)) ?? VOICES[Object.keys(out).length % VOICES.length]).name
     }
     return line(part.slice(named[i][0].length), now)
@@ -38,7 +39,8 @@ export function spokenLines(text, { cast = {}, who }) {
   return { lines, cast: out }
 }
 
-const stop = (text) => (/[.!?…:;]["”’)]*$/.test(text) ? text : `${text}.`)
+// A heading is said as a sentence: the full stop that it does not have is put to it, and `added` says so.
+const sentence = (text) => (/[.!?…:;]["”’)]*$/.test(text) ? { text } : { text: `${text}.`, added: true })
 
 // listen makes a script of a document, to be listened to: headings and paragraphs are spoken by one voice, each item of a
 // list is a line, and code, tables and pictures stand there as what they are, unspoken.
@@ -48,7 +50,7 @@ export function listen(text, { name = '', who = VOICES[0].name, markdown = true 
   const { items } = script
   const say = (words, kind) => {
     const said = plain(words.replace(/\s*\n\s*/g, ' ')).trim()
-    if (/[\p{L}\p{N}]/u.test(said)) items.push({ ...line(kind ? stop(said) : said, who), ...(kind && { look: kind }) })
+    if (/[\p{L}\p{N}]/u.test(said)) items.push({ ...line(said, who), ...(kind && { ...sentence(said), look: kind }) })
   }
   const rows = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/^---\n[\s\S]*?\n---(\n|$)/, '').replace(/<!--[\s\S]*?-->/g, '').split('\n')
   let some = []
@@ -96,7 +98,7 @@ export function listen(text, { name = '', who = VOICES[0].name, markdown = true 
       some = []
       const before = items.length
       say(words)
-      if (items.length > before) items.at(-1).look = 'item'
+      if (items.length > before) items.at(-1).look = item[1] ? 'step' : 'item' // a step says its number itself
     } else some.push(row.replace(/^\s*>\s?(\[!\w+\]\s*)?/, ''))
   }
   flush()

@@ -20,6 +20,7 @@ export class Page {
   // on: {menu(at, id, word), voice(anchor, id)}
   constructor(studio, el, on) {
     Object.assign(this, { studio, el, on })
+    this.anchor = null // the line that was picked, or written in, last
     this.last = new Map() // id -> the sound that a line had: it stays, dimmer, while the next one is made
     this.over = null // where lines that are dragged would go: {before: id or null}
     this.scrolled = 0
@@ -64,7 +65,9 @@ export class Page {
 
   words(el) {
     const { script } = this.studio
-    return el.classList.contains('title') ? script.title : shown(itemOf(script, idOf(el))?.text ?? '')
+    if (el.classList.contains('title')) return script.title
+    const { text = '', added } = itemOf(script, idOf(el)) ?? {}
+    return shown(added ? text.slice(0, -1) : text)
   }
 
   facts() {
@@ -132,8 +135,7 @@ export class Page {
     const { speaker: heard, model } = studio
     const runs = here && heard.runs
     const press = () => (here ? studio.toggle() : studio.play(item.id))
-    if (item.look === 'item') return html`<span class="dot" aria-hidden="true"></span>`
-    if (!studio.doc) return nothing
+    if (!studio.doc) return item.look === 'item' ? html`<span class="dot" aria-hidden="true"></span>` : nothing
     return html`<button type="button" class="gutter" ?data-on=${here} ?data-can=${model.ready} data-tip=${model.ready ? (runs ? 'Pause' : 'Play from here. Drag to move it') : 'Drag to move it'} aria-label=${runs ? 'Pause' : `Play from line ${i + 1}`} @click=${press}>
       <span>${i + 1}</span><fd-icon name=${runs ? 'pause' : 'play'} size="14"></fd-icon>
     </button>`
@@ -207,7 +209,7 @@ export class Page {
     const ranges = studio.seen.flatMap((one) => {
       const el = this.textEl(one.id)
       const marks = (studio.sounds.of(one)?.pieces ?? []).flatMap(({ marks: words }) => words.filter(({ guess }) => guess))
-      return el && el.textContent.length >= one.text.length ? marks.map((word) => wordOf(el, word)) : []
+      return el ? marks.map((word) => wordOf(el, word)) : []
     })
     return light('guessed', ranges)
   }
@@ -245,7 +247,7 @@ export class Page {
       this.was = studio.script.title // the name that it has until now
       return
     }
-    studio.at = idOf(el)
+    studio.at = this.anchor = idOf(el)
     if (studio.picked.size) studio.picked.clear()
     studio.draw()
   }
@@ -366,6 +368,7 @@ export class Page {
     const { studio } = this
     studio.picked = new Set(ids)
     studio.at = ids.at(-1) ?? studio.at
+    if (ids.length === 1) [this.anchor] = ids // from which Shift goes on
     if (this.el.contains(document.activeElement)) document.activeElement.blur()
     getSelection().removeAllRanges()
     studio.draw()
@@ -391,11 +394,10 @@ export class Page {
     if (event.ctrlKey || event.metaKey || (event.shiftKey && text !== document.activeElement)) {
       event.preventDefault()
       const { picked } = studio
-      if (event.shiftKey) this.pick(this.range(this.anchor ?? studio.at ?? id, id))
+      if (event.shiftKey) this.pick(this.range(this.anchor ?? id, id))
       else this.pick(picked.has(id) ? [...picked].filter((one) => one !== id) : [...picked, id])
       return
     }
-    this.anchor = id
     if (event.target.closest('.gutter')) return void (studio.readOnly || this.drag(event, id))
     if (studio.picked.size) this.pick([])
     if (!text) return
@@ -468,11 +470,7 @@ export class Page {
     const to = (by, more) => {
       const at = ids.indexOf(studio.at)
       const next = ids[Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + by))]
-      if (more) this.pick(this.range(this.anchor ?? studio.at, next))
-      else {
-        this.anchor = next
-        this.pick([next])
-      }
+      this.pick(more ? this.range(this.anchor ?? next, next) : [next])
       studio.at = next
       this.itemEl(next)?.scrollIntoView({ block: 'nearest' })
     }

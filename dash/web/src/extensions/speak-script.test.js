@@ -147,7 +147,7 @@ describe('a document to listen to', () => {
       ['line', 'head', 'What to do.'],
       ['line', 'item', 'Read it'],
       ['line', 'item', 'Write it down'],
-      ['line', 'item', '2: Ship'],
+      ['line', 'step', '2: Ship'],
       ['note', undefined, 'Code in js, 2 rows'],
       ['note', undefined, 'A table, 2 rows'],
       ['line', undefined, 'Nobody waits.'],

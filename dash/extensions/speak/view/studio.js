@@ -13,6 +13,7 @@ import { Model } from './model.js'
 import { rested, soon } from './soon.js'
 import { Speaker } from './speaker.js'
 import { Tape } from './tape.js'
+import { changed } from './text.js'
 import { bytes, clock } from './words.js'
 
 export const YOU = 'You'
@@ -188,7 +189,7 @@ export class Studio {
     const { script } = this.reading
     const items = script.items
       .filter(({ kind, look }) => kind !== 'note' && look !== 'title')
-      .map(({ look, ...item }) => (look === 'head' ? { id: item.id, kind: 'part', text: item.text.replace(/\.$/, '') } : item))
+      .map(({ look, added, ...item }) => (look === 'head' ? { id: item.id, kind: 'part', text: added ? item.text.slice(0, -1) : item.text } : item))
     await this.make({ ...script, items })
   }
 
@@ -389,13 +390,29 @@ export class Studio {
       return this.reload()
     }
     this.stepping = doc // the person knows where its file went, if this takes it away
+    const before = doc?.script.items
     try {
       await (doc ? doc[undo ? 'undo' : 'redo']() : this.steps[undo ? 'undo' : 'redo']())
     } finally {
       await this.reload()
       this.stepping = null
     }
+    if (doc && doc === this.doc) this.toChange(before)
     return undefined
+  }
+
+  // toChange puts the hands where a step that was taken back changed something.
+  toChange(before) {
+    const { items } = this.doc.script
+    const was = new Map(before.map((item, i) => [item.id, { ...item, after: before[i - 1]?.id }]))
+    const other = items.find(({ id, text, who, pause }) => !was.has(id) || was.get(id).text !== text || was.get(id).who !== who || was.get(id).pause !== pause)
+    const gone = before.findIndex(({ id }) => !items.some((item) => item.id === id))
+    const moved = items.find(({ id }, i) => was.get(id)?.after !== items[i - 1]?.id)
+    const to = other ?? (gone >= 0 ? items[Math.min(gone, items.length - 1)] : moved)
+    if (!to) return
+    const { from, text } = changed(was.get(to.id)?.text ?? '', to.text)
+    this.hands = { id: to.id, at: other ? from + text.length : to.text.length }
+    this.draw()
   }
 
   // save makes files of lines that are heard: how is as record.js takes it.

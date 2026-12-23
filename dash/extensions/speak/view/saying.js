@@ -39,9 +39,9 @@ export class Saying {
         <h1>Pronunciations</h1>
         <p class="lead">Names and short forms that the voices would get wrong. Write them as they sound: everybody who works on this project hears them so.</p>
         <form class="saying new" @submit=${this.add}>
-          <input class="fd-input" name="word" aria-label="As it is written" placeholder="kubectl" autocomplete="off" spellcheck="false" ?disabled=${studio.locked}>
+          <input class="fd-input" name="word" aria-label="As it is written" placeholder="zsh" autocomplete="off" spellcheck="false" ?disabled=${studio.locked}>
           <fd-icon name="arrow-right" size="14"></fd-icon>
-          <input class="fd-input" name="said" aria-label="As it is said" placeholder="cube control" autocomplete="off" spellcheck="false" ?disabled=${studio.locked}>
+          <input class="fd-input" name="said" aria-label="As it is said" placeholder="zee shell" autocomplete="off" spellcheck="false" ?disabled=${studio.locked}>
           <button type="button" class="fd-tool" aria-label="Hear it" data-tip="Hear it" ?disabled=${!studio.model.ready} @click=${({ target }) => hear(studio, target.closest('form').said.value || target.closest('form').word.value)}><fd-icon name="play" size="14"></fd-icon></button>
           <button type="submit" class="fd-key" ?disabled=${studio.locked}>Add</button>
         </form>

@@ -549,6 +549,16 @@ speak-wave > .heard {
   border-color: var(--fd-rule-2);
   background: var(--fd-key);
 }
+.item[data-is~="picked"] + .item[data-is~="picked"] {
+  border-top-color: transparent;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.item[data-is~="picked"]:has(+ .item[data-is~="picked"]) {
+  border-bottom-color: transparent;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
 .item[data-is~="theirs"] {
   background: var(--fd-module-2);
   transition: background-color var(--fd-motion-slow, 240ms);
@@ -603,11 +613,17 @@ speak-wave > .heard {
   color: var(--fd-ink-strong);
   font: 600 15px / 1.6 var(--fd-font-sans);
 }
+.paper[data-reading] .item[data-look="step"] {
+  padding: 2px 0;
+}
 .paper[data-reading] .item[data-look="item"] {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr);
+  grid-template-columns: 4px minmax(0, 1fr);
   column-gap: 12px;
   padding: 2px 0;
+}
+.paper[data-reading] .item[data-look="item"] > .text {
+  grid-column: 2;
 }
 .dot {
   width: 4px;

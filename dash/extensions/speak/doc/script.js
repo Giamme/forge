@@ -159,8 +159,14 @@ export function follow(before, text) {
       from = at + 1
     } else open.push(item)
   }
+  // One that says the same somewhere else was moved.
+  const others = open.filter((item) => {
+    const was = were.find((one) => left.has(one) && same(item, one))
+    if (was) keep(item, was)
+    return !was
+  })
   // What changed is the one that stood in its place, after the same neighbour.
-  for (const item of open) {
+  for (const item of others) {
     const i = script.items.indexOf(item)
     const above = script.items[i - 1]
     const next = were[were.findIndex(({ id }) => id === above?.id) + 1]

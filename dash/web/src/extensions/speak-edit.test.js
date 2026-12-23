@@ -77,6 +77,13 @@ describe('what is typed as it stands in the file', () => {
   it('is a text like another otherwise', () => {
     for (const text of ['Note: this', 'Owen:', '#1 of them', '[pause', 'Amy: is her name']) expect(after(text)).toEqual([null, ['Amy: One.', `Amy: ${text}`], null])
   })
+
+  it('have the silence come after what was said last, also where a part begins', () => {
+    const own = script('Amy: One.\n\n## End\n\n[pause 3\n')
+    own.items[2].text = '[pause 3]'
+    expect(typed(own, own.items[2].id)).toBe(9)
+    expect(own.items.map(({ pause }) => pause)).toEqual([3, undefined, null])
+  })
 })
 
 describe('what is pasted', () => {
@@ -99,6 +106,14 @@ describe('what is pasted', () => {
     paste(own, own.items[2].id, 4, 4, '## Two\n\nBen: So\nit goes.\n\n[pause 3]\n\nOn.')
     expect(texts(own).slice(2)).toEqual(['Ada: Bye.', 'part Two', 'Ben: So\nit goes.', 'Ben: On.'])
     expect(own.items[4].pause).toBe(3)
+  })
+
+  it('gives each of its people a voice that nobody has yet', () => {
+    const own = script('Amy: One.\n\nOwen: Two.\n')
+    paste(own, own.items[1].id, 4, 4, 'Ada: Hello.\nBen: Hi.')
+    const voices = Object.values(own.cast)
+    expect(Object.keys(own.cast)).toEqual(['Ada', 'Ben'])
+    expect(new Set([...voices, 'Amy', 'Owen']).size).toBe(4)
   })
 })
 
@@ -137,5 +152,12 @@ describe('what somebody else changed meanwhile', () => {
     own.items[0].text = 'One. '
     const next = follow(own, 'Amy: One.\n\nTwo and three.\n')
     expect([next.items[0].text, next.items[1].text, ids(next)]).toEqual(['One. ', 'Two and three.', ids(own)])
+  })
+
+  it('keeps a line that went elsewhere the line that it was', () => {
+    const own = script('Amy: One.\n\nTwo.\n\nOwen: Three.\n')
+    const [one, two, three] = ids(own)
+    const next = follow(own, 'Owen: Three.\n\nAmy: One.\n\nTwo.\n')
+    expect([texts(next), ids(next)]).toEqual([['Owen: Three.', 'Amy: One.', 'Amy: Two.'], [three, one, two]])
   })
 })
