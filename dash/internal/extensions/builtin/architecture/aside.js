@@ -1,6 +1,7 @@
-// aside.js: the reading of a large project, done by threads of its own (worker.js). The pages of all extensions share
-// one thread: what takes seconds there would hold up the map under the hand, and what somebody draws in another
-// extension too. A small project is read here, before a thread would be up; and so is any where none comes up.
+// aside.js: the reading of a large project, done by threads of its own (worker.js). All pages of an extension share one
+// thread, and in some browsers the app does too: what takes seconds there would hold up the map under the hand, and
+// what somebody draws elsewhere. A small project is read here, before a thread would be up; and so is any where none
+// comes up.
 import { batchesOf } from './read/git.js'
 import { lookAll } from './read/scan.js'
 

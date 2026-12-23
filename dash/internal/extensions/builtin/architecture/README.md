@@ -60,9 +60,10 @@ What holds it together:
   name for that text (`read/keep.js`), and another commit reads only the files that differ. Whoever changes what
   `languages.js`, `manifests.js` or `papers.js` answer raises `FORM` there, else the old answers stay. It is kept among
   the extension's own files (`~own/read/<project>`), not in its store: the 5 MB there are for all projects together.
-- **Nothing may hold up the page.** All extensions and the app share one thread. So a project is read in workers, and
-  what takes longer than a moment on the page stops now and then for the page to draw and to hear its keys
-  (`read/breath.js`). Whoever comes back from an `await` looks first whether the person is still where they were.
+- **Nothing may hold up the page.** All pages of an extension share one thread, and outside Chrome and its kin the app
+  and every other extension are on it too. So a project is read in workers, and what takes longer than a moment on the
+  page stops now and then for the page to draw and to hear its keys (`read/breath.js`). Whoever comes back from an
+  `await` looks first whether the person is still where they were.
 - **Patterns, not compilers.** Any commit can be read, also one that does not build, and nothing of the project runs.
   What the patterns miss is small and shows: an import that leads nowhere is listed under Health. A call whose function
   cannot be told is left out: a missing step is better than one to the wrong place.
