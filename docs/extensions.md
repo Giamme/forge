@@ -1001,8 +1001,9 @@ main lines are drawn, and the others when you look at a part (`A` draws them all
 **The ways through the code.** Wherever something comes in, be it an address that is asked, a page that opens, a command,
 a message or a program that starts, Flows follows it from function to function, down to the tables it reads and the
 services it calls. A page is followed through its components, in React, Vue, Svelte and Astro, and through what Next.js,
-Nuxt, SvelteKit or Remix loads for it. `K` plays it on the map, `N` goes to the next step. Open the code of one with **Read it**, and it goes
-along with you from step to step. Keep a way, and it is a flow of the project that you can put in your own words.
+Nuxt, SvelteKit or Remix loads for it. Where the server draws the page, as with Rails, Laravel or Django, the way ends at
+the template that is shown. `K` plays it on the map, `N` goes to the next step. Open the code of one with **Read it**, and
+it goes along with you from step to step. Keep a way, and it is a flow of the project that you can put in your own words.
 **Follow it** does the same from any function you pick.
 
 **What a change reaches.** `W` on a file or a function shows who would feel a change of it: what calls it, what calls
@@ -1050,11 +1051,14 @@ Any AI you run in a terminal can have the same tools (see [Tools for your AI](#t
 part answers and another calls, messages, tables, and the systems behind the packages. It knows JavaScript and TypeScript
 (in Vue, Svelte and Astro files too), Python, Go, Rust, Java, Kotlin, Scala, Groovy, C#, PHP, Ruby, Elixir, C, C++,
 Objective-C, Swift, Dart, Lua, Zig, Haskell, Perl, shell scripts, CSS, HTML, SQL, Prisma, Protocol Buffers, GraphQL and
-Terraform. Nothing of the project is run and nothing leaves the machine. The folders are on the map at once; a project
-of 1,500 source files takes three to four seconds the first time, and one after that. Of a project with more than 24,000
-source files it reads that many, some of every folder. What a program puts together only while it runs, such as a plugin
-found by its name, no reading of the code shows: write such a link down by hand. Imports that lead nowhere are listed
-under Health, where you say which folder a short name stands for.
+Terraform. The pages a server draws are on the map with the code that shows them: ERB, Haml, Slim, Blade, Twig, Jinja,
+Liquid, Handlebars, EJS, Pug, HEEx, JSP, FreeMarker and Go's templates. Nothing of the project is run and nothing leaves
+the machine. The folders are on the map at once; a project of 1,500 source files takes three to four seconds the first
+time, and one after that. Of a project with more than 24,000 source files it reads that many, some of every folder. Of a
+clone that left its files on the server (`git clone --filter`), git fetches those of the version you look at, many at
+once. What a program puts together only while it runs, such as a plugin found by its name, no reading of the code shows:
+write such a link down by hand. Imports that lead nowhere are listed under Health, where you say which folder a short name
+stands for.
 
 What it has read it keeps on this computer, up to 150 MB for all projects together, so that only what changed is read
 again. The extension's page under Manage says how much that is, and deletes it.

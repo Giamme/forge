@@ -29,6 +29,16 @@ beforeAll(() => {
   at.circle = repo.git('rev-parse', 'HEAD')
   at.end = repo.commit({ 'web/text.go': 'package web\n\nconst Text = "Hi"\n' }, 'A word')
   repo.git('branch', 'forge/r1/later', at.first)
+  // The second task of another run is split: forge gathers its parts on a branch of their own.
+  repo.git('switch', '-q', '-c', 'forge/r5-integration', at.first)
+  repo.git('switch', '-q', '-c', 'forge/r5--shop-integration')
+  repo.git('switch', '-q', '-c', 'forge/r5--shop/door')
+  repo.commit({ 'web/door.go': 'package web\n\nfunc Door() {}\n' }, 'A door')
+  repo.git('switch', '-q', 'forge/r5--shop-integration')
+  repo.git('merge', '-q', '--no-ff', '-m', 'forge: merge door', 'forge/r5--shop/door')
+  at.door = repo.git('rev-parse', 'HEAD')
+  repo.git('switch', '-q', '-c', 'forge/r5--shop/window')
+  at.window = repo.commit({ 'web/window.go': 'package web\n\nfunc Window() {}\n' }, 'A window')
   repo.git('switch', '-q', '-c', 'forge/r2-integration', at.first)
   at.quiet = repo.commit({ 'web/text.go': 'package web\n\nconst Text = "Hi"\n' }, 'A word')
   repo.git('switch', '-q', 'main')
@@ -40,6 +50,7 @@ const RUNS = {
   k2: { key: 'k2', run_id: 'r2', goal: 'Say hi', base: 'main' },
   k3: { key: 'k3', run_id: 'r3', goal: 'Gone', base: 'main', final_review: { tip: 'abcdef1234' } },
   k4: { key: 'k4', run_id: 'r4', goal: 'Early', base: 'main', integration: {} },
+  k5: { key: 'k5', run_id: 'r5', goal: 'A shop to walk into', base: 'main', tasks: [{ id: 'prices', title: 'Prices' }, { id: 'shop', title: 'The shop', decomposition: { sub: { key: 'k5/shop', run_id: 'r5--shop' }, tasks: [{ id: 'door', title: 'A door' }, { id: 'window', title: 'window' }] } }] },
 }
 let project
 let bridge
@@ -63,6 +74,29 @@ describe('what a run changed', () => {
     // It is called by its title, where the run says one.
     expect(await desk.pairFor({ run: 'k1', task: 'circle' })).toMatchObject({ title: 'Let the core show itself', called: ['before it', 'circle'] })
     expect((await desk.pairFor({ run: 'k1', task: 'later' })).title).toBe('later')
+  })
+  it('and one part of a task that was split, by its path, on the branch of the parts or in the task they went into', async () => {
+    expect(await desk.pairFor({ run: 'k5', task: 'shop/door' })).toEqual({ from: at.first, to: at.door, direct: true, title: 'A door', called: ['before it', 'shop/door'] })
+    // One that is not in yet; its title says no more than its id.
+    expect(await desk.pairFor({ run: 'k5', task: 'shop/window' })).toMatchObject({ from: at.door, to: at.window, title: 'shop/window' })
+    expect(await desk.taskPair(RUNS.k5, 'shop/roof')).toBeNull()
+    expect(await desk.taskPair(RUNS.k5, 'prices/tag')).toBeNull()
+    // The task is in, and forge has put the branches away.
+    const branches = ['forge/r5-integration', 'forge/r5--shop-integration', 'forge/r5--shop/door', 'forge/r5--shop/window']
+    const held = branches.map((name) => [name, repo.git('rev-parse', name)])
+    repo.git('switch', '-q', 'forge/r5-integration')
+    repo.git('merge', '-q', '--no-ff', '-m', 'forge: merge shop', 'forge/r5--shop-integration')
+    const tip = repo.git('rev-parse', 'HEAD')
+    repo.git('switch', '-q', 'main')
+    repo.git('branch', '-q', '-D', ...branches)
+    try {
+      const done = { ...RUNS.k5, final_review: { base: at.first, tip } }
+      const later = new Desk(bridge)
+      expect(await later.taskPair(done, 'shop')).toEqual({ from: at.first, to: tip, direct: true })
+      expect(await later.taskPair(done, 'shop/door')).toEqual({ from: at.first, to: at.door, direct: true })
+    } finally {
+      for (const [name, commit] of held) repo.git('branch', '-q', name, commit)
+    }
   })
   it('is known by the commit its review looked at, once its branch is gone', async () => {
     expect(await desk.runPair({ ...RUNS.k3, final_review: { base: at.first, tip: at.end } })).toEqual({ from: at.first, to: at.end })

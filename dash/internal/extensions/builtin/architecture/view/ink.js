@@ -1,6 +1,7 @@
 // ink.js: a program's text with its comments, its strings, its numbers and the words of its language set apart, so that
 // the code reads as in an editor. It goes by patterns, like the scanner: right for the eye, not for a compiler.
 import { found } from '../read/bare.js'
+import { isMarkup } from '../read/languages.js'
 
 const words = (all) => new Set(all.split(' '))
 const script = words('abstract as async await break case catch class const continue declare default delete do else enum export extends false finally for from function if implements import in instanceof interface is keyof let namespace new null of private protected public readonly return satisfies static super switch this throw true try type typeof undefined var void while yield')
@@ -33,7 +34,7 @@ export function inkOf(text, { id = '', comments = '' } = {}) {
       else line.push([part, what])
     })
   }
-  const own = !PLAIN.has(id) && !!comments && text.length < MOST * 60 && (WORDS[id] ?? OTHERS)
+  const own = !PLAIN.has(id) && !(isMarkup(id) && id !== 'razor') && !!comments && text.length < MOST * 60 && (WORDS[id] ?? OTHERS)
   const code = (piece) => {
     if (!own) return put(piece, '')
     // What stands between two tags is said to people.
