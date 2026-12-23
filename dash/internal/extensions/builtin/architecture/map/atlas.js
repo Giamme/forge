@@ -297,7 +297,7 @@ export class Atlas {
       const other = side === 'before' ? 'after' : 'before'
       if (!this[other]) return true
       const [a, b] = [from, to].map((path) => this.files.get(side === 'before' ? this.nowAt(path) : path)?.[other]?.path)
-      return !a || !b || dirOf(a) !== dirOf(b) || !!this[other].mates?.has(dirOf(a))
+      return !a || !b || dirOf(a) !== dirOf(b) || !!this[other].nearKnown?.has(dirOf(a))
     }
     const take = (side, from, to, uses) => {
       const before = side === 'before'

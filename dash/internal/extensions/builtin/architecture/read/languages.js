@@ -14,7 +14,7 @@
 //   offers  [line, kind, text]         kind: route, page, rpc, command, start, call, table, data, setting, send, take
 // and { made } of one a program wrote, 'door' where it only passes on what others give, { starts } of one that is run by
 // itself, { words } of a language whose files know each other's types with no import: 'Order 12 Cart 14', each word that
-// may name one and its first line.
+// may name one and its first line, { types, gives } of Go: what its types have (lang/go.js).
 import { bare, linesOf } from './bare.js'
 import { csharp } from './lang/csharp.js'
 import { clients } from './lang/clients.js'
@@ -40,7 +40,7 @@ export const LANGUAGES = {
   svelte: { title: 'Svelte', ends: 'svelte', comments: 'slashes', read: component },
   astro: { title: 'Astro', ends: 'astro', comments: 'slashes', read: component },
   py: { title: 'Python', ends: 'py pyi', comments: 'hash', read: python },
-  go: { title: 'Go', ends: 'go', comments: 'slashes', read: go },
+  go: { title: 'Go', ends: 'go', comments: 'go', read: go },
   rs: { title: 'Rust', ends: 'rs', comments: 'rust', read: rust },
   java: { title: 'Java', ends: 'java', comments: 'blocks', read: jvm },
   kt: { title: 'Kotlin', ends: 'kt kts', comments: 'blocks', read: jvm },
@@ -151,6 +151,8 @@ export function factsOf(path, whole, { every = false } = {}) {
   if (startsItself(text)) facts.starts = true
   for (const [, name] of out.names) out.words.delete(name)
   if (out.words.size) facts.words = [...out.words].flat().join(' ')
+  if (out.types) facts.types = out.types
+  if (out.gives) facts.gives = out.gives
   return facts
 }
 

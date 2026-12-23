@@ -213,10 +213,10 @@ export class Desk {
       }
       this.keep.save()
     }
-    state.mates ??= new Map()
-    const found = groups.flatMap(({ folder, said: { links, mates } }) => {
+    state.nearKnown ??= new Set()
+    const found = groups.flatMap(({ folder, said: { links } }) => {
       const full = (path) => (folder ? `${folder}/${path}` : path)
-      state.mates.set(folder, new Map(Object.entries(mates).map(([type, names]) => [type, new Map(Object.entries(names).map(([name, path]) => [name, full(path)]))])))
+      state.nearKnown.add(folder)
       return links.map(({ from, to, at }) => ({ from: full(from), to: full(to), at }))
     })
     state.near = [...(state.near ?? []), ...found]

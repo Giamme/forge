@@ -100,7 +100,8 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
           }
           // What answers an address on one of its lines, router.post('/orders', create), is that address, and not all of
           // the function or the file it stands in.
-          const own = (await spotsIn(use.path)).filter(({ id, lines }) => lines && id === use.id && (use.lines ?? [use.line]).some((line) => line >= lines[0] && line <= lines[1]))
+          const on = use.lines.filter((_, i) => !named || use.hows[i] !== 'name')
+          const own = (await spotsIn(use.path)).filter(({ id, lines }) => lines && id === use.id && on.some((line) => line >= lines[0] && line <= lines[1]))
           for (const spot of own) come(spot, node, use.line, node.far + (use.how === 'name' ? 0 : 1))
           // An address that names the function that answers it is that function.
           if (!own.length) put({ path: use.path, id: use.id, far: node.far + (use.how === 'name' && ANSWERS.has(kindOf(deep, use)) ? 0 : 1), to: node, line: use.line, how: use.how })
@@ -136,7 +137,7 @@ const kindOf = (deep, { path, id }) => {
 function besides(one, id) {
   const place = id ? one?.places.get(id) : undefined
   if (place === undefined) return []
-  return one.uses.flatMap((uses, i) => (i === place ? [] : uses.filter(({ own }) => own === place).map(({ line, lines, how }) => ({ path: one.path, id: one.things[i].id, line, lines, how }))))
+  return one.uses.flatMap((uses, i) => (i === place ? [] : uses.filter(({ own }) => own === place).map(({ line, lines, how, hows }) => ({ path: one.path, id: one.things[i].id, line, lines, how, hows }))))
 }
 
 // wayTo is how one gets from a place that was reached to where the change is: [node], the line of each being the one

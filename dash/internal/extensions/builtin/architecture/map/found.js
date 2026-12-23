@@ -8,6 +8,7 @@ import { doorAt, DOORS, walk } from '../read/walk.js'
 import { nameOfThing, titleOf } from './names.js'
 
 const BATCH = 8 // ways that are worked out before the next ones show
+const AT_ONCE = 6 // followed side by side: what they ask git for goes in one question
 const CODE = 160 // letters of a line of code
 const PATIENCE = 1500 // before those that are there show, in a project where the others take longer
 
@@ -176,11 +177,13 @@ export class Found {
   async way(atlas, door) {
     if (this.known.has(door.id)) return this.known.get(door.id)
     const { deep } = this
-    const start = door.at ?? (await doorAt(deep, door))
-    const partOf = (path) => (atlas.at(path) === null ? '' : (atlas.chain(atlas.at(path)).at(-2) ?? ''))
-    const flow = flowOf(atlas, deep, door, await walk(deep, start, { partOf }))
-    this.known.set(door.id, flow)
-    return flow
+    return deep.hold(async () => {
+      const start = door.at ?? (await doorAt(deep, door))
+      const partOf = (path) => (atlas.at(path) === null ? '' : (atlas.chain(atlas.at(path)).at(-2) ?? ''))
+      const flow = flowOf(atlas, deep, door, await walk(deep, start, { partOf }))
+      this.known.set(door.id, flow)
+      return flow
+    })
   }
   // more wants a few more in the list. fill looks into the next ones that were chosen until as many of them lead
   // somewhere; on() says whether to go on, and what was broken off is short until it is filled again. news() tells that
@@ -205,9 +208,12 @@ export class Found {
     let since = performance.now()
     try {
       const doors = (this.doors ??= chosen(doorsOf(atlas), (path) => atlas.from.get(path)?.length ?? 0))
-      while (this.tried < doors.length && this.shown.length + found.length < this.wanted && on()) {
-        const door = doors[this.tried++]
-        const flow = await this.way(atlas, door).catch(() => null)
+      const ahead = []
+      const more = () => this.shown.length + found.length < this.wanted && on()
+      while (this.tried < doors.length && more()) {
+        while (ahead.length < AT_ONCE && this.tried + ahead.length < doors.length) ahead.push(this.way(atlas, doors[this.tried + ahead.length]).catch(() => null))
+        const flow = await ahead.shift()
+        this.tried++
         if (flow && (flow.steps.length > 2 || flow.steps.some(({ data }) => data.length))) found.push(flow)
         await new Promise((next) => setTimeout(next))
         if (!found.length || performance.now() - since < PATIENCE) continue

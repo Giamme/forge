@@ -4,8 +4,9 @@
 import { blank, linesOf } from './bare.js'
 import { WORDS } from './lang/defines.js'
 import { closing } from './lang/each.js'
+import { chainAt, goNames, headOf } from './lang/gotypes.js'
 import { languageOf } from './languages.js'
-import { baseOf } from './resolve.js'
+import { baseOf, dirOf } from './resolve.js'
 import { tableKey } from './wires.js'
 
 // A function calls those of its own class without a word before them.
@@ -15,11 +16,12 @@ const SELF = /^(this|self|cls|super|static|parent|Self|base|\$this|\$self)$/
 // What a language says itself, and may stand before a bracket.
 const THEIRS = new Set([...WORDS, ...'this self cls super static parent Self base nameof sizeof default defer go select range func fn def class struct enum interface public private protected const let var val import export package use mod impl where begin rescue ensure unless until end then yield require include extend raise print echo isset empty unset list array void int string bool true false null nil None True False'.split(' ')])
 const LINES = 20
+const BOXES = new Set(['class', 'type'])
 // order->total asks order for its total in these; elsewhere the arrow begins what a function does, order -> total(order).
 const ARROWS = new Set(['php', 'c', 'cpp', 'objc', 'pl'])
 // What is made only to be handed on is run there: dispatch(new SendReceipt(order)).
 const HANDED = /\b(?:dispatch|enqueue|publish|emit|send|execute|handle|event|schedule|queue|push|run)\w*\(\s*new\s+$/i
-const RANK = { call: 4, new: 4, http: 3, sent: 3, late: 3, name: 1, mark: 0, type: 0 }
+export const RANK = { call: 4, new: 4, http: 3, sent: 3, late: 3, name: 1, mark: 0, type: 0 }
 
 // packageIn is the name that a line of Go's imports gives a package: store in import "shop/internal/store".
 export function packageIn(row) {
@@ -33,6 +35,7 @@ function speechless(text, language) {
   if (language === 'rs') return text.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])'/g, blank)
   if (language === 'sql') return text.replace(/'(?:[^'\n]|'')*'/g, blank)
   if (language === 'hs') return text.replace(/"(?:\\.|[^"\\\n])*"/g, blank)
+  if (language === 'go') return text.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`]*`/g, blank)
   return text.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`/g, (said) => (said[0] === '`' && SCRIPT.has(language) ? said.replace(/\$\{([^{}]*)\}|[^\n]/g, (one, code) => (code === undefined ? ' ' : `  ${code} `)) : blank(said)))
 }
 
@@ -180,15 +183,17 @@ function* wordsOf(text, language, known) {
     // :index is the word for a method, and no call of it.
     const symbol = marks && /(?<!:):$/.test(had)
     const tag = SCRIPT.has(language) && /(?:^|[^\w$)\]])<$/.test(had) && /^[A-Z]/.test(name)
-    const called = next === '(' || tag || (language === 'go' && next === '{' && /^[A-Z]/.test(name)) || (language === 'rs' && next === '{' && /^[A-Z]/.test(name) && !/(?:impl|for|struct|enum|trait|mod|union)\s+$|->\s*$/.test(had))
+    const called = next === '(' || tag
+    // Order{ID: id} makes one, in Go and in Rust.
+    const filled = next === '{' && /^[A-Z]/.test(name) && (language === 'go' || (language === 'rs' && !/(?:impl|for|struct|enum|trait|mod|union)\s+$|->\s*$/.test(had)))
     if (next === '(' && (made || (!sign && /^[A-Z][a-z]/.test(name)))) {
       const to = closing(text, end + rest.indexOf('('))
       const [all, asked] = (to > 0 && /^\)*\s*(?:\?\.|\.|\?->|->)\s*(\w+)\s*\(/.exec(text.slice(to + 1, to + 120))) || []
       if (asked) ofMade.set(to + 1 + all.length - /\w+\s*\($/.exec(all)[0].length, name)
     }
     // orders: list names what is given, not what is used.
-    if (!sign && !called && !made && /^\s*:(?!:)/.test(rest) && /[{,(]\s*$/.test(had)) continue
-    yield { name, index, of, over, sign, how: made ? (HANDED.test(had) ? 'call' : 'new') : called ? 'call' : 'name', tag, symbol, leads: /^[?!]*\s*(?:\.|::|->)\s*[\w$]+\s*(?:<[^<>()\n]*>)?\s*[({]/.test(rest) }
+    if (!sign && !called && !filled && !made && /^\s*:(?!:)/.test(rest) && /[{,(]\s*$/.test(had)) continue
+    yield { name, index, of, over, sign, how: made ? (HANDED.test(had) ? 'call' : 'new') : called ? 'call' : filled ? 'new' : 'name', tag, symbol, leads: /^[?!]*\s*(?:\.|::|->)\s*[\w$]+\s*(?:<[^<>()\n]*>)?\s*[({]/.test(rest) }
   }
 }
 
@@ -219,18 +224,19 @@ export function typesIn(inside, language) {
 const keptOf = (inside, language) => (inside.kept ??= typed(muteOf(inside, language), (one) => /^(?:\w+\.)?[A-Z]/.test(one), language))
 
 // usesOf answers for each thing of a file what it uses: a list for each, in the order of its lines, of
-//   { own }            the place in the list of another thing of the file
+//   { own, name }      the place in the list of another thing of the file, with a name where that class is asked for
+//                      something that is not written in it
 //   { path, name, of } what another file defines, of being the class it belongs to when that is known; with a field, it
 //                      belongs to what that field of the class holds, which the other file says (typeIn); opts.Store is
 //                      a field of what the field opts holds
 //   { system } { table, verb }
-// with { line, lines, times, how }: the first line and up to twenty of them, and call, new, name (it is only named), mark
-// (it stands before it, @Get()), type, late, http, sent; answered and text say where an address or a message is answered
-// and what it is.
+// with { line, lines, times, how, hows }: the first line and up to twenty of them, and call, new, name (it is only named),
+// mark (it stands before it, @Get()), type, late, http, sent, the strongest of all and that of each line; answered and
+// text say where an address or a message is answered and what it is.
 //   links: those of the scan that leave the file, [{to, at: [[line, kind, names]]}]; facts: of all files
 //   wired: what wires.js knows of the file, as wiredOf has it
-//   mates: the methods of the types of its folder that stand in another file than those, Map(type -> Map(name -> path))
-export function usesOf({ path, inside, links, facts, wired = {}, mates: apart }) {
+//   types: those of all Go code (types.js)
+export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) {
   const { things, through } = inside
   const language = languageOf(path)
   const text = muteOf(inside, language)
@@ -322,27 +328,34 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
     // What stands before it, @Authenticated(), says something of it and is not what it does.
     const how = line < things[i].line && !things[i].only ? 'mark' : said
     const had = out[i].get(key)
-    if (!had) out[i].set(key, { ...use, line, times: 1, how, lines: [line] })
+    if (!had) out[i].set(key, { ...use, line, times: 1, how, lines: [line], hows: [how] })
     else {
       had.times++
-      if (had.lines.length < LINES && had.lines.at(-1) !== line) had.lines.push(line)
+      const same = had.lines.at(-1) === line
+      if (same && RANK[how] > RANK[had.hows.at(-1)]) had.hows.splice(-1, 1, how)
+      if (!same && had.lines.length < LINES) {
+        had.lines.push(line)
+        had.hows.push(how)
+      }
       if (RANK[how] > RANK[had.how]) had.how = how
     }
   }
   const toOwn = (i, own, line, how) => own !== undefined && own !== i && things[own].over !== i && take(i, `own ${own}`, { own }, line, how)
   const toFar = (i, found, line, how, name = found.name, of = '') => take(i, `far ${found.path} ${of} ${name}`, { path: found.path, name, ...(of && { of }) }, line, how)
 
-  // toApart leads to a method that stands in another file than its type.
-  const toApart = (i, type, name, line, how) => {
-    const at = apart?.get(type)?.get(name)
-    if (!at || at === path) return false
-    toFar(i, { path: at, name }, line, how, name, type)
-    return true
+  // inGo leads to a method of a type of Go, in whatever file of its folder it stands, and also where it has it of another.
+  const inGo = (i, type, name, line, how) => {
+    const found = gone.all(type).get(name)
+    if (!found?.type) return
+    const at = found.over ? found.over.path : found.path
+    const box = found.type.name
+    if (at !== path) toFar(i, { path: at, name }, line, how, name, box)
+    else if (found.over && box !== whole) take(i, `own ${tops.get(box)} ${name}`, { own: tops.get(box), name }, line, how)
+    else toOwn(i, mates.get(box === whole ? -1 : tops.get(box))?.get(name), line, how)
   }
 
   // member leads a call of something a type has: to the member beside, or to the file of the type.
   const member = (i, type, name, line, how) => {
-    if (toApart(i, type, name, line, how)) return true
     const own = type === whole ? -1 : tops.get(type)
     if (own !== undefined) {
       const found = mates.get(own)?.get(name)
@@ -350,8 +363,16 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
       if (own >= 0) {
         // sut.save(order), where the file says let sut: OrderStore, or const sut = new OrderStore().
         const held = /^values?$/.test(things[own].kind) ? types.get(type) : undefined
-        toOwn(i, own, line, held ? 'name' : how)
-        return held ? member(i, held, name, line, how) : inherit(i, things[own].bases, name, line, how)
+        if (held) {
+          toOwn(i, own, line, 'name')
+          return member(i, held, name, line, how)
+        }
+        const found = inherit(i, things[own].bases, name, line, how)
+        // What a class has from another is that one's; what is not written anywhere is still asked of it.
+        const lacks = !found && how === 'call' && BOXES.has(things[own].kind)
+        if (!lacks) toOwn(i, own, line, found ? 'name' : how)
+        else if (own !== i && things[own].over !== i) take(i, `own ${own} ${name}`, { own, name }, line, how)
+        return found
       }
       return inherit(i, through.bases, name, line, how)
     }
@@ -376,7 +397,7 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
   const field = (i, over, called, line, bases) => {
     const names = []
     for (let one = over; one; one = one.over) names.unshift(one.name)
-    const self = SELF.test(names[0]) || names[0] === selfIn.get(i)
+    const self = SELF.test(names[0])
     if (!self && (tops.has(names[0]) || far.has(names[0]))) {
       // api.orders.place(to), where another file gathers in api what others hold.
       const box = SCRIPT.has(language) && !tops.has(names[0]) && far.get(names[0])
@@ -385,16 +406,10 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
       return
     }
     const known = names.findIndex((name, at) => (at || !self) && far.has(types.get(name)))
-    const type = known >= 0 ? types.get(names[known]) : self ? (awayOf(i) ?? bases?.find((base) => far.has(base))) : null
+    const type = known >= 0 ? types.get(names[known]) : self ? bases?.find((base) => far.has(base)) : null
     const found = type && far.get(type)
     const rest = names.slice(Math.max(known, 0) + 1).join('.')
     if (found && rest) take(i, `far ${found.path} ${rest} ${called}`, { path: found.path, name: called, of: found.name === 'default' ? type : found.name, field: rest }, line, 'call')
-  }
-  // awayOf is the type a method belongs to, where that is written in another file.
-  const awayOf = (i) => {
-    const box = classOf(i)
-    const type = box >= 0 && things[box]?.away ? things[box].name : null
-    return type && far.has(type) ? type : null
   }
 
   // ---- every name in the code, one after the other
@@ -407,13 +422,13 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
     if (!locals.has(i)) locals.set(i, localsOf(things[i], text.slice(starts[things[i].line - 1], starts[things[i].end] ?? text.length)))
     return locals.get(i).has(name)
   }
-  const selfIn = new Map() // Go names what a method belongs to as it likes
-  if (language === 'go') {
-    things.forEach((one, i) => {
-      const [, name] = /^func\s+\(\s*(\w+)\s+\*?\w/.exec(text.slice(starts[one.line - 1], starts[one.line])) ?? []
-      if (name) selfIn.set(i, name)
-    })
+  // Go names what a method belongs to as it likes, and says of the rest where it takes or makes it.
+  const part = (i) => text.slice(starts[things[i].line - 1], starts[things[i].end] ?? text.length)
+  const self = (i) => {
+    const [, name, type] = /^func\s+\(\s*(\w+)\s+\*?(\w+)/.exec(part(i)) ?? []
+    return name && { name, type: gone.at(dirOf(path), type) }
   }
+  const typeIs = language === 'go' && gone ? goNames({ path, types: gone, part, tops, far, spaces, self, isLocal }) : null
 
   for (const { name, index, of, over, sign, how, tag, symbol, leads } of wordsOf(text, language, (one) => tops.has(one) || far.has(one))) {
     const line = lineAt(index)
@@ -423,11 +438,17 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
     const mate = box === null ? undefined : mates.get(box)?.get(name)
     const bases = box === null ? [] : box >= 0 ? things[box].bases : through.bases
     if (sign) {
-      if (SELF.test(of) || of === selfIn.get(i)) {
+      if (typeIs) {
+        const dot = text.lastIndexOf('.', index)
+        const from = headOf(text, dot)
+        const { steps } = from < 0 ? { steps: [] } : chainAt(text, from, dot)
+        const at = steps.length === 1 && spaces.has(of) && !isLocal(i, of) && spaces.get(of)(name)
+        const type = at || !steps.length ? null : typeIs(i, steps)
+        if (at) toFar(i, { path: at, name }, line, how)
+        else if (type) inGo(i, type, name, line, how)
+      } else if (SELF.test(of)) {
         if (mate !== undefined) toOwn(i, mate, line, how)
-        else if (toApart(i, box === null ? '' : box < 0 ? whole : things[box].name, name, line, how) || how !== 'call') continue
-        else if (awayOf(i)) toFar(i, far.get(awayOf(i)), line, how, name, awayOf(i))
-        else inherit(i, bases, name, line, how)
+        else if (how === 'call') inherit(i, bases, name, line, how)
       } else if (spaces.has(of) && !isLocal(i, of)) {
         const at = spaces.get(of)(name)
         if (at) toFar(i, { path: at, name }, line, how)
@@ -439,7 +460,6 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
         // where it is one of order's: its type is known where that class is written.
         else if (!type && how === 'call' && over?.over) field(i, over, name, line, bases)
         // User::name leads to a method, order.city to no more than the type.
-        else if (type && toApart(i, type, name, line, how)) continue
         else if (type && mates.get(type === whole ? -1 : (tops.get(type) ?? -2))?.has(name)) member(i, type, name, line, how)
         else if (type && type !== of) tops.has(type) ? toOwn(i, tops.get(type), line, how) : far.has(type) && toFar(i, far.get(type), line, how)
         // db::insert(..) where the file of insert is known by its own name; a method that is added to a type.
@@ -470,7 +490,7 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
   for (const [line, to, kind, names] of late) {
     const i = on(line)
     if (i < 0 || [...out[i].values()].some((use) => use.path === to)) continue
-    toFar(i, { path: to, name: names?.length === 1 && names[0] !== '*' ? names[0] : '' }, line, kind === 'type' ? 'type' : kind === 'name' ? 'name' : 'late')
+    toFar(i, { path: to, name: names?.length === 1 && names[0] !== '*' ? names[0] : '' }, line, kind === 'type' ? 'type' : kind === 'name' || kind === 'near' ? 'name' : 'late')
   }
   for (const { to, line, answered, text: said, how } of wired.calls ?? []) if (on(line) >= 0) take(on(line), `${how} ${to} ${answered}`, { path: to, answered, text: said }, line, how)
   for (const { id, line, names } of wired.systems ?? []) {

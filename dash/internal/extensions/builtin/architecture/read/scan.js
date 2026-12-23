@@ -10,9 +10,10 @@ import { isShared, sharesOf } from './shares.js'
 import { wiresOf } from './wires.js'
 import { hash, key } from './keep.js'
 
-// A file longer than this is data somebody named like code; a project of more files than are read at once is read in
-// part, and one of more than have a place on the map is shown in part.
-const MOST_SIZE = 500_000
+// A file longer than this is data somebody named like code, and one of JavaScript is packed long before; a project of
+// more files than are read at once is read in part, and one of more than have a place on the map is shown in part.
+const MOST_SIZE = 2_000_000
+const MOST_SCRIPT = 500_000
 const MOST_FILES = 24_000
 const MOST_NAMED = 120_000
 const SKETCH = 1_500 // files to read, from which on the map shows by names alone until they are
@@ -21,6 +22,8 @@ const ENDS = ['', '.ts', '.js', '.tsx', '.mts', '.mjs']
 
 // How deep a README may stand to be read: those of packages say what they are for, the rest is documentation.
 const wanted = (path) => !isTheirs(path) && (languageOf(path) !== null || (isManifest(path) && (!isPaper(path) || path.split('/').length <= 6)))
+
+const fits = ({ path, size }) => size <= (/\.[cm]?js$/.test(path) ? MOST_SCRIPT : MOST_SIZE)
 
 // look is what a file says, by its text.
 function look(path, text) {
@@ -117,7 +120,7 @@ export async function scan({ git, keep, commit, now = null, aliases = {}, plan =
     sign = hash(JSON.stringify([commit, now.files, [...texts].sort(([a], [b]) => (a < b ? -1 : 1))]))
   }
   const asked = [...all.values()].filter((file) => wanted(file.path))
-  const small = asked.filter((file) => file.size <= MOST_SIZE)
+  const small = asked.filter(fits)
   const how = plan(small.map(({ path }) => path))
   const must = ({ path }) => !!texts?.has(path) || !!also?.has(path)
   const [files, others] = [[], []]

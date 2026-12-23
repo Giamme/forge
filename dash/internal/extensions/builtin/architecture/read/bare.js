@@ -9,6 +9,8 @@ const QUOTED = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`
 const COMMENTS = String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`
 const KINDS = {
   slashes: new RegExp(String.raw`${QUOTED}|${'`'}(?:\\[\s\S]|[^${'`'}\\])*${'`'}|${COMMENTS}`, 'g'),
+  // In Go a backslash in backticks is no more than that: `C:\`.
+  go: new RegExp(String.raw`${QUOTED}|${'`'}[^${'`'}]*${'`'}|${COMMENTS}`, 'g'),
   // Java, Kotlin, C# and Swift write a long text between three marks.
   blocks: new RegExp(String.raw`"""[\s\S]*?(?:"""|$)|${QUOTED}|${COMMENTS}`, 'g'),
   // In Rust a single mark also begins a lifetime.
@@ -21,7 +23,7 @@ const KINDS = {
   mixed: new RegExp(String.raw`${QUOTED}|#(?!\[)[^\n]*|${COMMENTS}`, 'g'),
 }
 
-const isComment = { slashes: /^\//, blocks: /^\//, rust: /^\//, hash: /^#/, shell: /^#/, dashes: /^(--|\/\*|\{-)/, markup: /^</, mixed: /^(\/|#)/ }
+const isComment = { slashes: /^\//, go: /^\//, blocks: /^\//, rust: /^\//, hash: /^#/, shell: /^#/, dashes: /^(--|\/\*|\{-)/, markup: /^</, mixed: /^(\/|#)/ }
 
 // found lists the comments and strings of a text, in order: {at, words, comment}.
 export function* found(text, kind) {

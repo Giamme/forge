@@ -10,7 +10,7 @@ import { baseOf } from './resolve.js'
 const MOST = 1200 // things of one file: a longer list is no longer read by anybody
 const LONG = 600 // letters: a line that is longer holds data, and what begins on it is told by its first words
 const SMALL = 2 // lines, of a value that is told together with those beside it
-const DECLARED = /\b(?:const|let|var|val|function|func|fn|fun|def|class|type|interface|struct)\s*\*?\s*$/
+const DECLARED = /\b(?:const|let|var|val|function|func(?:\s*\([^)]*\))?|fn|fun|def|class|type|interface|struct)\s*\*?\s*$/
 // What a file answers or takes, and what of it stands by itself where no function holds it.
 const DOORS = new Set(['route', 'page', 'command', 'rpc', 'take'])
 
@@ -117,9 +117,10 @@ export function insideOf(path, whole) {
     things.push({ of: '', over: -1, more: [], ...thing })
     return things.length - 1
   }
-  // A method that is written outside of its type goes to it; a type that is in another file gets a place here.
+  // A method that is written outside of its type goes to it; a type that is in another file gets a place here, and so
+  // does one that comes after it.
   const holder = (name) => {
-    if (!known.has(name)) known.set(name, add({ name, kind: 'class', line: 0, end: 0 }))
+    if (!known.has(name)) known.set(name, add({ name, kind: 'class', line: 0, end: 0, apart: true }))
     things[known.get(name)].box = true
     return known.get(name)
   }
@@ -207,6 +208,14 @@ export function insideOf(path, whole) {
       stack.push({ end: last, at, name })
       continue
     }
+    const ahead = over < 0 && !ways.apart ? things[known.get(name)] : null
+    if (ahead?.apart && (found.kind === 'type' || found.kind === 'class')) {
+      if (ahead.line) ahead.more.push([ahead.line, ahead.end])
+      Object.assign(ahead, { kind: found.kind, line: n, end: last, apart: false })
+      if (ways.box && ways.box !== 'late') stack.push({ end: last, at: known.get(name), name })
+      else n = last
+      continue
+    }
     const before = things.at(-1)
     if (before?.name === name && before.over === over && (found.kind === 'function' || found.kind === 'method') && before.kind === found.kind && !found.of && (how.joins || n - before.end < 4)) {
       // The same once more: another of its shapes, or the next of its cases.
@@ -216,7 +225,7 @@ export function insideOf(path, whole) {
     }
     let of = found.of ? (known.has(found.of) || found.kind === 'method' ? holder(found.of) : -2) : over
     if (of === -2) [name, of] = [`${found.of}.${name}`, -1]
-    const at = add({ name, kind: found.kind, over: of, line: n, end: last, ...((ways.whole || /^\s*export\s+default\b/.test(lines[n - 1])) && { given: true }) })
+    const at = add({ name, kind: found.kind, over: of, line: n, end: last, ...(ways.apart && { apart: true }), ...((ways.whole || /^\s*export\s+default\b/.test(lines[n - 1])) && { given: true }) })
     if (ways.box || found.kind === 'class' || found.kind === 'type') known.has(name) || known.set(name, at)
     if (found.kind === 'function' && !known.has(name)) known.set(name, at)
     if (ways.box && (ways.box !== 'late' || ways.inner)) stack.push({ end: last, at, name })
@@ -296,7 +305,67 @@ function givesOf(text) {
   return `: ${text.slice(from, i).trim()}`
 }
 
-// saidOf is what a thing is called with, in its first lines, what the words over it say, and what it is made after.
+// isAsked says of a method that it is only asked for, of those made after its class: it has no body, or one that says that
+// there is none. rest is what comes after what it is called with, before what stands before its name.
+function isAsked(rest, id, before) {
+  if (id === 'py') return /^(?:\s*->[^\n]*?)?\s*:\s*(?:("{3}|'{3}|"|')[\s\S]*?\1\s*)?(?:\.{3}|pass|raise\s+NotImplementedError\b[^\n]*)?\s*$/.test(rest)
+  if (id === 'rb') return /^[^\n]*\n\s*raise\s+NotImplementedError\b[^\n]*\n\s*end\s*$/.test(rest)
+  if (id === 'cpp') return /=\s*0\s*;\s*$/.test(rest)
+  if (SCRIPT.has(id)) return /\babstract\b/.test(before)
+  if (id === 'rs') return !rest.includes('{')
+  return ['java', 'kt', 'cs', 'php', 'swift', 'scala', 'groovy', 'dart'].includes(id) && !/[{=]/.test(rest)
+}
+
+// unangled is a text of Rust without what stands in angle brackets, also where some stand in others.
+function unangled(text) {
+  let out = text.replace(/[-=]>/g, '  ')
+  for (let had = ''; had !== out; ) [had, out] = [out, out.replace(/<[^<>]*>/g, ' ')]
+  return out
+}
+// headOf is how a class or a type begins, from its name to its body, without what stands in brackets: : Topics in
+// @Inject constructor(private val dao: TopicDao) : Topics {.
+function headOf(text, from) {
+  let out = ''
+  for (let i = from; i < Math.min(text.length, from + 8000); i++) {
+    const c = text[i]
+    const inner = c === '(' || c === '[' || (c === '{' && /<[^<>]*$/.test(out.replace(/=>/g, ' ')))
+    if (inner) {
+      i = closing(text, i, 8000)
+      if (i < 0) break
+      out += ' '
+      continue
+    }
+    if (c === '{' || c === ';') break
+    // It goes on where a line ends or begins with what says so.
+    if (c === '\n' && !/[,:&|+<]\s*$/.test(out) && !/^\s*(?:[:,{(&|+<>@]|(?:extends|implements|with|where|permits|constructor|private|internal|protected)\b)/.test(text.slice(i + 1, i + 80))) break
+    out += c
+  }
+  return unangled(out)
+}
+// afterOf are the names of what a class or a type is made after: what it extends, the interfaces and traits it answers
+// for, and in Go the types of which it has all.
+function afterOf(thing, from, { text, starts, id }) {
+  const names = (said = '') => [...said.matchAll(/(?:\w+(?:\.|::|\\))*([A-Z]\w+)/g)].map(([, name]) => name)
+  if (id === 'rs') {
+    // What a type is made for stands with each part of what it has: impl<T: Clone> store::Store<T> for Orders<T>.
+    const traits = [thing.line, ...thing.more.map(([line]) => line)].map((line) => /\bimpl\s+!?(?:\w+\s*::\s*)*(\w+)\s+for\b/.exec(unangled(text.slice(starts[line - 1], starts[line - 1] + 600).split('{')[0]))?.[1])
+    const over = /\btrait\s+$/.test(text.slice(from - thing.name.length - 40, from - thing.name.length)) ? /^\s*:([\s\S]*)/.exec(headOf(text, from).split(/\bwhere\b/)[0])?.[1] : ''
+    return [...new Set([...traits.filter(Boolean), ...names(over)])].slice(0, 40)
+  }
+  let after
+  if (id === 'py') {
+    const open = /^\s*\(/.exec(text.slice(from, from + 20))?.[0].length
+    const to = open ? closing(text, from + open - 1) : -1
+    after = to < 0 ? '' : text.slice(from + open, to).replace(/\[[^[\]]*\]/g, ' ').replace(/\w+\s*=\s*[\w.]+/g, ' ')
+  } else if (id === 'rb') after = /^\s*<\s*([\w:]+)/.exec(text.slice(from, from + 200))?.[1]
+  else after = /(?:\bextends\b|\bimplements\b|(?<!:):(?!:))[\s\S]*/.exec(headOf(text, from))?.[0].split(/\b(?:where|permits)\b/)[0]
+  // Go names another type on a line of its own to have all that it has.
+  const held = id === 'go' ? [...text.slice(from, starts[thing.end] ?? text.length).matchAll(/^\t\*?((?:\w+\.)?[A-Za-z]\w+)[ \t]*$/gm)].map(([, name]) => name) : []
+  return [...new Set([...names(after), ...held])].slice(0, 12)
+}
+
+// saidOf is what a thing is called with, in its first lines, what the words over it say, and what it is made after; asks
+// says of a method that it has no body.
 function saidOf(thing, { written, lines, text, starts, id }) {
   // Its name may be the beginning of another word on the line, be its type's too, as in `Order Order(int id)`, or be
   // called there, as in `const format = (one) => FORMAT.format(one)`: it is the first that is given something.
@@ -310,6 +379,7 @@ function saidOf(thing, { written, lines, text, starts, id }) {
   }
   const from = starts[thing.line - 1] + place
   let sign = ''
+  let asks = false
   if (['function', 'method', 'component'].includes(thing.kind)) {
     const ahead = text.slice(from, from + 400)
     const [first] = /^[^(\n{]{0,80}?\(/.exec(ahead) ?? []
@@ -321,16 +391,13 @@ function saidOf(thing, { written, lines, text, starts, id }) {
     if (lone) sign = `(${lone})`
     if (close > 0) {
       const rest = text.slice(close + 1, close + 200)
-      const after = SCRIPT.has(id) ? givesOf(rest) : /^[^\n{;]*/.exec(rest)[0].replace(/\s*(?:=>|=(?!>)).*$|\s*(?::|where\b.*|throws\b.*|do)\s*$/, '')
+      const after = SCRIPT.has(id) ? givesOf(rest) : id === 'py' ? /^(?:\s*->\s*(?:"[^"\n]*"|'[^'\n]*'|[^\n:"'])+)?/.exec(rest)[0] : /^[^\n{;]*/.exec(rest)[0].replace(/\s*(?:=>|=(?!>)).*$|\s*(?::|where\b.*|throws\b.*|do)\s*$/, '')
       const words = `${text.slice(from + open, close + 1)}${after}`
       sign = (id === 'cs' || id === 'razor' ? words.replace(/\[(?:[^[\]"]|"[^"]*")*\]\s*(?=[\w[])/g, '') : words).replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')').trim()
     }
+    asks = thing.kind === 'method' && isAsked(text.slice(close > 0 ? close + 1 : from, starts[thing.end] ?? text.length), id, line.slice(0, place))
   }
-  const head = text.slice(from, from + 500).split(/\{|:\s*\n|\n\s*\n/)[0]
-  const after = thing.kind === 'class' || thing.kind === 'type' ? (id === 'py' ? /^\s*\(([^)]*)/.exec(head)?.[1] : id === 'rb' ? /^\s*<\s*([\w:]+)/.exec(head)?.[1] : /(?:\bextends\b|\bimplements\b|(?<!:):(?!:))([\s\S]*)/.exec(head)?.[0]) : ''
-  // Go names another type on a line of its own to have all that it has.
-  const held = id === 'go' && (thing.kind === 'type' || thing.kind === 'class') ? [...text.slice(from, starts[thing.end] ?? text.length).matchAll(/^\t\*?((?:\w+\.)?[A-Za-z]\w+)[ \t]*$/gm)].map(([, name]) => name) : []
-  const bases = [...new Set([...((after ?? '').match(/\b[A-Z]\w+/g) ?? []), ...held])].slice(0, 12)
+  const bases = thing.kind === 'class' || thing.kind === 'type' ? afterOf(thing, from, { text, starts, id }) : []
   // The words over it, or for Python under it.
   let said = written.slice(thing.top - 1, thing.line - 1).filter((line, i) => !lines[thing.top - 1 + i].trim())
   if (id === 'py') {
@@ -351,7 +418,7 @@ function saidOf(thing, { written, lines, text, starts, id }) {
   const about = words.join(' ').replace(/\s+/g, ' ')
   // The first sentence, or two that are short.
   const [, first] = /^(.{40,}?[.!?])(?:\s|$)/.exec(about) ?? [null, about]
-  return { ...(sign && { sign: sign.length > 200 ? `${sign.slice(0, 199)}…` : sign }), ...(first && { about: first.length > 240 ? `${first.slice(0, 239)}…` : first }), ...(bases.length && { bases }) }
+  return { ...(asks && { asks }), ...(sign && { sign: sign.length > 200 ? `${sign.slice(0, 199)}…` : sign }), ...(first && { about: first.length > 240 ? `${first.slice(0, 239)}…` : first }), ...(bases.length && { bases }) }
 }
 
 // doors gives each thing what it answers; what no function holds, such as router.get('/orders', list), is one itself.
@@ -489,5 +556,6 @@ function name(inside, { id, path }) {
     seen.set(full, count)
     one.id = count > 1 ? `${full}~${count}` : full
     delete one.box
+    delete one.apart
   }
 }

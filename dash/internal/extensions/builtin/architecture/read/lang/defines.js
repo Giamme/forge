@@ -8,6 +8,8 @@
 //   exact  it looks like many other things, so it counts only where the first member of its box begins
 //   flat   it counts only at the edge of the file, or of its space
 //   ask    what is after it decides: a function, a class, an object or a value (inside.js: whatIs)
+//   joins  it goes to the one of its name that stands before it: an extension, or what a type of Rust has
+//   apart  it is written apart from its type, which may also come after it
 
 const NAME = String.raw`[A-Za-z_$][\w$]*`
 const at = (pattern, flags = '') => new RegExp(String.raw`^\s*(?:${pattern})`, flags)
@@ -122,7 +124,7 @@ const FN = String.raw`${PUB}(?:default\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s
 const rust = {
   top: [
     ['function', at(FN)],
-    ['class', at(String.raw`(?:unsafe\s+)?impl\b(?:\s*<(?:[^<>]|<[^<>]*>)*>)?\s+(?:[^{]*?\s+for\s+)?&?(?:mut\s+)?(?:\w+::)*(?<name>\w+)`), { box: true, joins: true }],
+    ['class', at(String.raw`(?:unsafe\s+)?impl\b(?:\s*<(?:[^<>]|<[^<>]*>)*>)?\s+(?:[^{]*?\s+for\s+)?&?(?:mut\s+)?(?:dyn\s+)?(?:\w+::)*(?<name>\w+)`), { box: true, joins: true, apart: true }],
     ['type', at(String.raw`${PUB}(?:struct|enum|union)\s+(?<name>\w+)`), { box: 'late' }],
     ['class', at(String.raw`${PUB}(?:unsafe\s+)?trait\s+(?<name>\w+)`), { box: true }],
     ['space', at(String.raw`${PUB}mod\s+(?<name>\w+)\s*\{`), { space: true }],

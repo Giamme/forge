@@ -1,6 +1,7 @@
 // walk.js: what happens from one place in the code on: an address that is asked, a page that opens, a command, a message
 // that comes in, or any function. It goes from function to function as the program does, in the order of the lines, and
 // keeps the way that says something: the one that leads to other parts, to the data, to a message or to a system outside.
+import { RANK } from './calls.js'
 import { isTest } from './languages.js'
 import { doneBy } from './lang/data.js'
 import { closing } from './lang/each.js'
@@ -107,11 +108,31 @@ export async function doorAt(deep, { path, line = 1, kind = '', text = '', by })
   return { ...all, id: thing.id, lines: whole ? null : [line, spanOf(one.text, line)] }
 }
 
-// asked are the uses of a thing that count for a way, those on some of its lines alone where lines are given.
+// usersOf are the files that use one, also those that have what it holds from a file that hands it on.
+function usersOf(deep, path) {
+  const names = new Set(deep.state.facts.get(path)?.names.map(([, name]) => name))
+  const out = new Set()
+  const doors = [path]
+  for (const door of doors) {
+    for (const { from, at } of deep.linksTo(door)) {
+      if (isTest(from) || (door !== path && !at.some(([, , some]) => some?.some((name) => names.has(name))))) continue
+      out.add(from)
+      const one = deep.all.get(from)
+      if (one && doors.length < 8 && !doors.includes(from) && deep.hands(one, new Set([door]))) doors.push(from)
+    }
+  }
+  return out
+}
+
+// usesFrom are the uses of a thing that count for a way, those on some of its lines alone where lines are given, and as
+// they are there: what is made on one line may only be named on the next.
 function usesFrom(one, place, lines) {
   const uses = one.uses[place] ?? []
-  const some = lines ? uses.filter((use) => use.lines.some((line) => line >= lines[0] && line <= lines[1])) : uses
-  return some.map((use) => ({ ...use, line: lines ? use.lines.find((line) => line >= lines[0] && line <= lines[1]) : use.line }))
+  if (!lines) return uses
+  return uses.flatMap((use) => {
+    const on = use.lines.flatMap((line, i) => (line >= lines[0] && line <= lines[1] ? [{ line, how: use.hows[i] }] : []))
+    return on.length ? [{ ...use, ...on.reduce((best, one) => (RANK[one.how] > RANK[best.how] ? one : best)) }] : []
+  })
 }
 
 // walk answers the way: { start, steps, nodes, left }
@@ -128,7 +149,11 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
     const one = deep.all.get(path)
     return one && { path, id, one, thing: id ? one.things[one.places.get(id)] : (one.through ?? null) }
   }
-  const crowded = (path) => new Set(deep.linksTo(path).filter(({ from }) => !isTest(from)).map(({ from }) => from)).size > CROWD
+  const crowds = new Map()
+  const crowded = (path) => {
+    if (!crowds.has(path)) crowds.set(path, usersOf(deep, path).size > CROWD)
+    return crowds.get(path)
+  }
   const make = ({ path, id, lines = null, made = false, verbs = false }, far) => {
     const found = at(path, id)
     if (!found) return null
@@ -148,30 +173,31 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
     const asked = next.flatMap((node) => [...filters(node), ...placesOf(deep, node).flatMap((place) => usesFrom(node.one, place, node.lines))].map((use) => ({ node, use })))
     const ways = asked.filter(({ use }) => use.path && use.how !== 'mark' && use.how !== 'type')
     await deep.led(ways.map(({ use }) => use))
+    // Where each of them goes on is asked of all at once too.
+    const led = await Promise.all(asked.map(async ({ node, use }) => {
+      if (use.system || use.table || use.how === 'mark' || use.how === 'type' || (node.one.language === 'rb' && use.how === 'name' && !use.filter)) return null
+      const found = use.own !== undefined ? { path: node.path, id: node.one.things[use.own].id, sure: !use.name } : deep.leads(use)
+      if (found.wants || (!found.id && !use.answered && !deep.all.get(found.path)?.through)) return null
+      return { found, to: await landed(deep, found, use, node === first && !!node.lines) }
+    }))
     next = []
-    for (const { node, use } of asked) {
+    for (const [i, { node, use }] of asked.entries()) {
       if (use.system) node.ends.push({ system: use.system, line: use.line })
       else if (use.table) node.ends.push({ table: use.table, verb: use.verb, line: use.line })
-      else if (use.how !== 'mark' && use.how !== 'type' && !(node.one.language === 'rb' && use.how === 'name' && !use.filter)) {
-        const found = use.own !== undefined ? { path: node.path, id: node.one.things[use.own].id, sure: true } : deep.leads(use)
-        if (found.wants || (!found.id && !use.answered && !deep.all.get(found.path)?.through)) continue
-        // Asked for something that is not written there, orders.Context.Orders: that says nothing but where it was asked.
-        const asked = !found.sure && !use.answered && use.how !== 'new'
-        // Who asks a client of something outside, stripe.refunds.create(), talks to that.
-        const outside = found.id ? deep.systemsOf(found.path, found.id) : []
-        if (outside.length) {
-          for (const system of outside) node.ends.push({ system, line: use.line })
-          continue
-        }
-        const to = await landed(deep, found, use, node === first && !!node.lines)
-        if (!to || isTest(to.path) || (to.path === node.path && to.id === node.id) || (asked && !to.keeps && to.path === found.path && to.id === found.id)) continue
-        const known = all.get(key(to))
-        const kid = known ?? (all.size < nodes ? make(to, far + 1) : null)
-        if (!kid) continue
-        node.kids.push({ to: kid, use })
-        if (to.keeps) kid.ends.push(...to.keeps)
-        else if (!known) next.push(kid)
-      }
+      if (!led[i]) continue
+      const { found, to } = led[i]
+      // Who asks a client of something outside, stripe.refunds.create(), talks to that.
+      const outside = found.id ? deep.systemsOf(found.path, found.id) : []
+      for (const system of outside) node.ends.push({ system, line: use.line })
+      // Asked for something that is not written there, orders.Context.Orders: that says nothing but where it was asked.
+      const asks = !found.sure && !use.answered && use.how !== 'new'
+      if (outside.length || !to || isTest(to.path) || (to.path === node.path && to.id === node.id) || (asks && !to.keeps && to.path === found.path && to.id === found.id)) continue
+      const known = all.get(key(to))
+      const kid = known ?? (all.size < nodes ? make(to, far + 1) : null)
+      if (!kid) continue
+      node.kids.push({ to: kid, use })
+      if (to.keeps) kid.ends.push(...to.keeps)
+      else if (!known) next.push(kid)
     }
   }
 
@@ -255,7 +281,8 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
     sets.set(node, seen.size + beyond / 2)
     return seen.size + beyond / 2
   }
-  const breadth = (node, to) => (calls.get(to) > TOOL ? 0 : Math.min(1.8, Math.log2(1 + sizeOf(to)) * 0.45) + (to.path === node.path ? 0 : 0.4) + (LOOPS.test(to.thing?.name ?? '') ? 1.2 : 0))
+  const away = (node, to) => (to.path === node.path ? 0 : crowded(to.path) ? -0.4 : 0.4)
+  const breadth = (node, to) => (calls.get(to) > TOOL ? 0 : Math.min(2.4, Math.log2(1 + sizeOf(to)) * 0.45) + away(node, to) + (LOOPS.test(to.thing?.name ?? '') ? 1.2 : 0))
   if (steps.length < FEW && !reaches(first).size) {
     ;[steps, been, broad] = [[], new Set([first]), true]
     tell(first, 0)
@@ -264,7 +291,9 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
   // Small helpers say nothing where there is more to tell. Of a long way the steps that say least go first, those deep
   // down before those near the start; one that others start from stays with them.
   const strong = steps.filter(({ worth, how }) => worth >= 2 || how === 'name')
-  const kept = new Set(strong.length >= 3 ? strong : steps)
+  const kept = new Set(strong.length >= (broad ? most / 2 : 3) ? strong : steps)
+  const into = new Map(steps.map((step) => [step.to, step]))
+  for (const { from } of kept) if (into.has(from)) kept.add(into.get(from))
   const says = new Map([...kept].map((step) => [step, step.worth * (broad ? 0.5 : 0.75) ** step.far]))
   while (kept.size > most) {
     const from = new Set([...kept].map((step) => step.from))
@@ -337,16 +366,9 @@ async function landed(deep, found, use, door = false) {
     const id = handler(one, thing === one.through ? -1 : one.things.indexOf(thing))
     if (id) return { path: found.path, id }
   }
-  if (type && (TYPES.has(type.kind) || lacks || thing.end - thing.line < 1)) {
-    const makers = await deep.makers(found.path, type.name.split('.').pop())
-    if (makers.length === 1) {
-      const [there] = makers
-      const other = deep.all.get(there.path) ?? (await deep.one(there.path))
-      const place = there.id ? other.places.get(there.id) : -1
-      const wanted = thing === type ? use.name : thing.name
-      const own = other.things.find((of) => of.over === place && of.name === wanted)
-      if (own) return { path: there.path, id: own.id, lines: null }
-    }
+  if (type && (TYPES.has(type.kind) || lacks || thing.asks)) {
+    const other = await deep.answerer(found.path, type.name.split('.').pop(), thing === type ? use.name : thing.name)
+    if (other) return { ...other, lines: null }
     const keeps = use.name && RUNS.has(use.how) ? keepsOf(one, type === one.through ? -1 : one.things.indexOf(type), use.name) : []
     if (keeps.length) {
       const line = thing.line || type.line

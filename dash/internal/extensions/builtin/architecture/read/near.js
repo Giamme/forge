@@ -1,7 +1,8 @@
 // near.js: what files of one folder use of each other in languages that need no import for it: the files of a Go
-// package, the classes of a Java package or of a PHP namespace; and which file holds a method that Go writes apart from
-// its type. It takes the words of all of them at once, so it is read when somebody opens the folder, not with the scan.
+// package, with the methods that stand in another file than their type, the classes of a Java package or of a PHP
+// namespace. It takes the words of all of them at once, so it is read when somebody opens the folder, not with the scan.
 import { bare, linesOf } from './bare.js'
+import { elsewhere } from './lang/go.js'
 import { isTest, languageOf, LANGUAGES } from './languages.js'
 
 // What each defines for the others beside it: the pattern's first group is the name, or a block of lines that each
@@ -16,10 +17,7 @@ const METHOD = /^func\s+\(\s*(?:\w+\s+)?\*?(\w+)(?:\[[^\]\n]*\])?\s*\)\s*(\w+)/g
 
 export const isNear = (path) => languageOf(path) in FAMILY
 
-// nearBy reads some files that stand side by side: { links, mates }
-//   files  [{path, text}]
-//   links  [{from, to, at: [[line, 'near', names]]}]
-//   mates  the methods that stand in another file than their type: {type: {method: path}}
+// nearBy reads some files that stand side by side, [{path, text}]: { links }, [{from, to, at: [[line, 'near', names]]}].
 export function nearBy(files) {
   const known = files
     .filter(({ path }) => isNear(path))
@@ -28,20 +26,23 @@ export function nearBy(files) {
       const blank = (said) => said.replace(/[^\n]/g, ' ')
       return { path, family: FAMILY[language], test: isTest(path), text: bare(text, LANGUAGES[language].comments).replace(language === 'go' ? /"(?:[^"\\\n]|\\.)*"|`[^`]*`/g : /"(?:[^"\\\n]|\\.)*"/g, blank), lines: linesOf(text) }
     })
-  const defined = new Map() // family + name to the path that defines it; null when two do
+  // family + name to the path that defines it; null when two do. Go has a name twice only for two systems.
+  const defined = new Map()
   for (const file of known) {
     for (const pattern of DEFINES[file.family]) {
       for (const [, said] of file.text.matchAll(pattern)) {
         for (const name of said.includes('\n') ? [...said.matchAll(/^\t(\w+)/gm)].map((one) => one[1]) : [said]) {
           if (name === 'init' || name === 'main' || name.length < 3) continue
           const key = `${file.family} ${name}`
-          defined.set(key, defined.has(key) && defined.get(key) !== file.path ? null : file.path)
+          const had = defined.get(key)
+          if (had === undefined || (file.family === 'go' && elsewhere(had))) defined.set(key, file.path)
+          else if (file.family !== 'go' && had !== file.path) defined.set(key, null)
         }
       }
     }
   }
   const goes = known.filter(({ family }) => family === 'go')
-  const mates = {}
+  const mates = {} // the methods that stand in another file than their type: {type: {method: path}}
   for (const { path, text } of goes) {
     for (const [, type, name] of text.matchAll(METHOD)) {
       const at = defined.get(`go ${type}`)
@@ -70,7 +71,7 @@ export function nearBy(files) {
     }
     for (const [path, at] of to) links.push({ from: file.path, to: path, at: at.sort((a, b) => a[0] - b[0]).slice(0, 40) })
   }
-  return { links, mates }
+  return { links }
 }
 
 // asked are the methods a Go file asks for that stand apart from their type, s.newChat: by what s is said to be in the
