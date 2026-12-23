@@ -153,6 +153,42 @@ describe("the kit's client", () => {
     off()
   })
 
+  it('begins what is asked from outside once the page has the keyboard, and Tab lands on its last control', async () => {
+    document.body.innerHTML = '<button id="one">One</button><button id="two">Two</button>'
+    for (const el of document.querySelectorAll('button')) el.getClientRects = () => [{}] as unknown as DOMRectList // jsdom lays nothing out
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const told: string[] = []
+    const heard = vi.fn()
+    const offs = [kit.forge.on('command.run', ({ id }: { id: string }) => told.push(id)), kit.forge.on('visible.changed', heard)]
+    const say = (method: string, params: unknown) => app.postMessage({ jsonrpc: '2.0', method, params })
+
+    say('command.run', { id: 'new' })
+    say('focus.entered', { from: 'end' })
+    say('visible.changed', { visible: true })
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled())
+    expect(told).toEqual([])
+    expect(document.activeElement).toBe(document.body)
+    window.dispatchEvent(new Event('focus'))
+    expect(told).toEqual(['new'])
+    expect(document.activeElement?.id).toBe('two')
+
+    // Another part of the app kept the keys: it is told all the same, a moment later.
+    say('command.run', { id: 'open' })
+    await vi.waitFor(() => expect(told).toEqual(['new', 'open']))
+
+    // With the keys in hand, at once.
+    has.mockReturnValue(true)
+    say('focus.entered', { from: 'start' })
+    say('command.run', { id: 'save' })
+    say('visible.changed', { visible: false })
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2))
+    expect(told).toEqual(['new', 'open', 'save'])
+    expect(document.activeElement?.id).toBe('one')
+    for (const off of offs) off()
+    has.mockRestore()
+    document.body.innerHTML = ''
+  })
+
   it('starts a section’s page again when what it is about changed, unless the page follows it', async () => {
     const reload = vi.fn()
     const own = Object.getOwnPropertyDescriptor(globalThis, 'location')!

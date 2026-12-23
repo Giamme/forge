@@ -218,8 +218,10 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	// The frame's origin is opaque, so its own files are another origin's to it: a module script needs
-	// CORS, and the app's same-origin resource policy would block them.
+	// CORS, and the app's same-origin resource policy would block them. What reads a large file in parts
+	// (a model's engine) asks for the two headers that say that it can, which CORS would keep from it.
 	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Access-Control-Expose-Headers", "Accept-Ranges, Content-Range")
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
 	// Never asked for: what reaches the user's surroundings or devices. Fullscreen and the clipboard
 	// only with their capability.

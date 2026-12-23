@@ -9,6 +9,7 @@
 // address.
 import { useEffect, useSyncExternalStore } from 'react'
 import { useInstalledExtensions } from './extensions'
+import { inChrome } from './frame-input'
 
 const TRIAL = 'forge' // the name, and what it is asked for
 const WORD = '/ext/~names'
@@ -25,8 +26,7 @@ function subscribe(listener: () => void) {
 
 const under = (host: string, path: string) => `http://${host}.localhost${window.location.port && `:${window.location.port}`}${path}`
 
-const mayHaveNames = () =>
-  'userAgentData' in navigator && window.location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname)
+const mayHaveNames = () => inChrome() && window.location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname)
 
 async function comes(word: string): Promise<boolean> {
   try {

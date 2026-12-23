@@ -111,12 +111,14 @@ type Panel struct {
 
 // Command is a palette entry: open a panel, or act an action with fixed fields.
 type Command struct {
-	ID     string            `json:"id"`
-	Title  string            `json:"title"`
-	Open   string            `json:"open,omitempty"`
-	Act    string            `json:"act,omitempty"`
-	Fields map[string]string `json:"fields,omitempty"`
-	Keys   string            `json:"keys,omitempty"`
+	ID      string            `json:"id"`
+	Title   string            `json:"title"`
+	Open    string            `json:"open,omitempty"`
+	Context map[string]any    `json:"context,omitempty"`
+	Needs   string            `json:"needs,omitempty"`
+	Act     string            `json:"act,omitempty"`
+	Fields  map[string]string `json:"fields,omitempty"`
+	Keys    string            `json:"keys,omitempty"`
 }
 
 // Action is a declared command line (Contract 3).
@@ -384,6 +386,9 @@ func (m *Manifest) rules(ask asker) []Problem {
 			add(at+"/id", fmt.Sprintf("another command has the id %q", c.ID), "give each command its own id")
 		}
 		commands[c.ID] = true
+		if len(c.Context) > 0 && c.Open == "" {
+			add(at+"/context", "a context is for the panel that opens", `add "open" with a panel's id, or leave it out`)
+		}
 		switch {
 		case c.Open == "" && c.Act == "":
 			add(at, "it neither opens a panel nor acts an action", `add "open" with a panel's id, or "act" with an action's name`)

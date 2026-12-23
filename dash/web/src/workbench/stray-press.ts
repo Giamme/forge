@@ -4,6 +4,7 @@
 // pressed for nothing. The app says to the page what it heard and where (press.passed), and the kit does the press
 // there (passPress in forge-kit.js). A drag is not passed on.
 import { useEffect, type RefObject } from 'react'
+import { intoFrame } from '@/lib/frame-focus'
 import { inputFor } from '@/lib/frame-input'
 
 const PARTS = ['mousedown', 'click', 'dblclick', 'contextmenu'] as const
@@ -27,7 +28,7 @@ export function strayPresses(frame: HTMLIFrameElement, tell: (press: PassedPress
   const pass = (event: MouseEvent) => {
     event.stopPropagation() // It is no press on what the frame stands in, and opens no menu of the app's page.
     event.preventDefault()
-    if (event.type === 'mousedown') frame.contentWindow?.focus()
+    if (event.type === 'mousedown') intoFrame(frame)
     inputFor(frame)
     const { left, top, width, height } = frame.getBoundingClientRect()
     const { button, detail: times, clientX, clientY, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta } = event

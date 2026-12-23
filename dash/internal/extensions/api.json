@@ -394,6 +394,21 @@
       "about": "It ended: {id}"
     },
     {
+      "name": "sound.play",
+      "permission": "",
+      "answers": "page",
+      "events": [
+        "sound.over"
+      ],
+      "about": "With the capability sound: the app’s own page plays a sound once, for a page nobody sees, which Safari never lets be heard. {data} is a WAV, Ogg or MP3 file as an ArrayBuffer, a typed array or a Blob, 32 MB at most. Answers {id, seconds} when it begins, or {refused: true} as long as nobody has pressed anything in the app"
+    },
+    {
+      "name": "sound.stop",
+      "permission": "",
+      "answers": "page",
+      "about": "Stops one: {id}"
+    },
+    {
       "name": "chat.open",
       "permission": "",
       "answers": "page",
@@ -493,7 +508,7 @@
     {
       "name": "opened",
       "permission": "",
-      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's"
+      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, command for a command of the manifest, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's"
     },
     {
       "name": "context.changed",
@@ -544,6 +559,11 @@
       "name": "jobs.stop",
       "permission": "",
       "about": "The user pressed Stop on the job: {id}"
+    },
+    {
+      "name": "sound.over",
+      "permission": "",
+      "about": "A sound of sound.play has ended, or was stopped: {id}"
     },
     {
       "name": "chat.changed",

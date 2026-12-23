@@ -7,30 +7,34 @@
 // (forge-kit.js posts {forge: 'ready', nonce} to its parent until it is answered); a new page, after a
 // reload or a move to another window, asks with a new nonce and gets a new port, and the old one closes.
 // Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request, what came of
-// its page (whole-page.ts), and what is wrong with a page whose kit does not run ({forge: 'broken'}, the kit's watch.js),
-// and only from this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides what needs a
-// permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings, project and selection changes
-// go to the frame as events, and the frames of an extension reach each other through extension-frames.ts.
+// its page (whole-page.ts), what is wrong with a page whose kit does not run ({forge: 'broken'}, the kit's watch.js), and
+// that somebody pressed something in it (lib/sounds.ts), and only from this frame. Calls on the port go to a BridgeHost
+// (lib/bridge-host.ts): the broker decides what needs a permission, the workbench's methods (extension-methods.ts) do
+// the rest. Theme, settings, project and selection changes go to the frame as events, and the frames of an extension
+// reach each other through extension-frames.ts.
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import type { AskFunction } from '@/lib/ask'
-import { brokenOf, helloFor, readyNonce, type Broken } from '@/lib/bridge'
+import { brokenOf, helloFor, isPress, readyNonce, type Broken } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
-import { lastInputIn, watchInput } from '@/lib/frame-input'
+import { activated, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
 import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
+import { hearPresses, pressedInFrame } from '@/lib/sounds'
 import { useCommands } from './context'
 import { didNotStart, joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
+import { PAGE_HERE } from './frame-tab'
 import { extensionPanelId } from './registry'
 import { FramePlace, Pulse } from './pulse'
 import { useStrayPresses, type PassedPress } from './stray-press'
+import { WatchedFolders } from './watched-folders'
 import { WholePage, type PageLoss } from './whole-page'
 
 // RUN_EVENTS_TOPIC is the app's topic of the run events (internal/notify EventsTopic).
@@ -181,6 +185,10 @@ function useHello(
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
       if (!target || event.source !== target) return
+      if (isPress(event.data)) {
+        pressedIn(element, event)
+        return pressedInFrame()
+      }
       whole.heard(event.data)
       pulse.heard(event.data)
       const problem = brokenOf(event.data)
@@ -190,6 +198,8 @@ function useHello(
       disconnect()
       broke(null)
       const channel = new MessageChannel()
+      const folders = new WatchedFolders(env)
+      if (env.extension()?.manifest?.capabilities?.includes('sound')) hearPresses()
       const host: BridgeHost = new BridgeHost(channel.port1, {
         key,
         broker: async (method, params, signal, scope) => {
@@ -197,6 +207,7 @@ function useHello(
           const root = scope ? scope.project : now.there && now.project ? now.project.root : ''
           const answer = await brokerCall(key, root, method, params, { signal, tool: !!scope })
           if ((method === 'store.set' || method === 'store.remove') && !answer.error) storeChanged(key, host, params)
+          if (method === 'files.watch' && !answer.error) return { result: folders.add(root, answer.result) }
           return answer
         },
         report: (method, kind, problem) => report(key, method, kind, problem),
@@ -204,8 +215,14 @@ function useHello(
         activated: () => !!env.ask && clickedIn(element),
         heard: () => element.hasAttribute('data-dressed') || requestAnimationFrame(() => dress(element)),
       })
+      element.dispatchEvent(new Event(PAGE_HERE))
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
-      connectionRef.current = { host, nonce, leave: joined({ key, panel: env.panel, host }) }
+      const left = joined({ key, panel: env.panel, host })
+      const leave = () => {
+        left()
+        folders.leave()
+      }
+      connectionRef.current = { host, nonce, leave }
       window.setTimeout(dress, QUIET, element)
     }
     view.addEventListener('message', receive)
@@ -470,9 +487,7 @@ function useActEvents(connection: RefObject<Connection | null>, latest: RefObjec
 // The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
 // frame's parents), and the user's last input went to the frame, not somewhere else in the app
 // (lib/frame-input.ts).
-function clickedIn(element: HTMLIFrameElement): boolean {
-  return !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive && element.isConnected && lastInputIn(element)
-}
+const clickedIn = (element: HTMLIFrameElement) => element.isConnected && activated(element) && lastInputIn(element)
 if (typeof window !== 'undefined') watchInput()
 
 // FrameSpec is whose page a frame shows, and what it is there.

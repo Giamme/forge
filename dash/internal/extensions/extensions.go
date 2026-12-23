@@ -175,7 +175,11 @@ type Options struct {
 	// FilesChanged, when set, is told what came, changed or went in a folder an extension watches
 	// (files.watch); nil: files.watch is unavailable.
 	FilesChanged func(FilesChange)
-	Now          func() time.Time
+	// Listeners, when set, is how many of the app's pages listen to each topic: a watched folder that none
+	// listens to is not looked at. Hidden, when set, says whether nobody sees any of the pages.
+	Listeners func() map[string]int
+	Hidden    func() bool
+	Now       func() time.Time
 	// Data is the folder of the extensions' own data (their stores and settings), one folder per id;
 	// "" puts it beside the consent file, in extension-data.
 	Data string

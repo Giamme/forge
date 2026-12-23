@@ -7,12 +7,17 @@
 // control, and Shift+Tab from what follows the group goes into it at its last control. The kit hands a
 // Tab at either end of the frame back (ui.key), and leaveFrame puts the focus where the page goes on.
 
+import { intoFrame } from '@/lib/frame-focus'
 import { tabbables } from '@/lib/tabbables'
 
 // FOCUS_ENTER is the event an extension's frame element is sent to pass the focus on to its page:
 // detail {from: 'start' | 'end'}. The frame's component forwards it to the page as focus.entered.
 export const FOCUS_ENTER = 'forge-focus-enter'
 export type FocusFrom = 'start' | 'end'
+
+// PAGE_HERE is the event an extension's frame element is sent once its page is there: only from then on does
+// the page keep the keys that it is given.
+export const PAGE_HERE = 'forge-page-here'
 
 interface PanelLike {
   id?: string
@@ -66,7 +71,7 @@ function after(doc: Document, el: HTMLElement, skip?: Element): HTMLElement | nu
 
 // enterFrame puts the focus in a frame and asks its page to take it at one end.
 export function enterFrame(frame: HTMLIFrameElement, from: FocusFrom) {
-  frame.contentWindow?.focus()
+  intoFrame(frame)
   frame.dispatchEvent(new CustomEvent(FOCUS_ENTER, { detail: { from } }))
 }
 

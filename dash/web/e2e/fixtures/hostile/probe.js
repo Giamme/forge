@@ -43,14 +43,21 @@ const connected = connect().then(async ({ hello, port }) => {
   await refused('runs without the permission', 'runs.list')
   await refused('the picked run without the permission', 'selection.get')
   await refused('a notification without the permission', 'ui.notify', { key: 'k', title: 'x' })
+  // Its page loads a second time in a window of its own, and its status item says so.
+  const again = (await rpc('store.get', { key: 'seen' })).result?.found
+  // It was opened from the palette, so it has the keyboard. That is no press in it, whatever it says itself.
+  for (let i = 0; i < 100 && !document.hasFocus(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+  record('bridge: the keyboard, as it opens', document.hasFocus() ? 'open' : 'wrong: it does not have it')
+  window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true })
   await refused('a link with no click', 'ui.open_url', { url: 'https://example.com/' })
+  await refused('a copy with no click', 'ui.copy', { text: 'from the probe' })
   await works('bridge: hello again', 'hello', {}, (r) => r.extension?.id === 'hostile' && r.theme?.tokens)
   await works('bridge: store', 'store.set', { key: 'seen', value: { at: 1 } }, () => true)
   await works('bridge: store read back', 'store.get', { key: 'seen' }, (r) => r.found && r.value?.at === 1)
   await works('bridge: panel state', 'state.set', { state: { tab: 'b' } }, () => true)
   await works('bridge: panel state read back', 'state.get', {}, (r) => r.state?.tab === 'b')
   await works('bridge: settings', 'settings.get', {}, (r) => typeof r.settings === 'object')
-  await works('bridge: status item', 'ui.status', { text: 'probe ran', lamp: 'green' }, () => true)
+  await works('bridge: status item', 'ui.status', { text: again ? 'probe ran again' : 'probe ran', lamp: 'green' }, () => true)
   // After a click in the frame, a copy is allowed (the clipboard itself may not be there).
   document.getElementById('copy').addEventListener('click', async () => {
     const answer = await rpc('ui.copy', { text: 'from the probe' })
