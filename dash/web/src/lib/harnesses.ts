@@ -4,6 +4,7 @@
 // forge) is a command the confirm dialog shows first (lib/commands.ts).
 import { useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from 'react'
 import { api } from './api'
+import { useLookAgain } from './fresh'
 import { useTopic } from './live'
 import { useOnScreen } from './onscreen'
 import { usePrefsStore } from './prefs'
@@ -220,6 +221,15 @@ export function useHarnesses(): Report | undefined {
 
 export function scanHarnesses(): Promise<unknown> {
   return api.post('/app/harnesses/scan', {})
+}
+
+// useScanAgain looks at this machine again once the person comes to what shows the harnesses, or back to it from a
+// terminal, where they may have installed one; not when the last look is newer than young, in ms.
+export function useScanAgain(report: Report | undefined, young: number) {
+  useLookAgain(() => {
+    if (!report || report.scanning || Date.now() - report.at < young) return
+    scanHarnesses().catch(() => {}) // the page has a key that scans, and says why it could not
+  }, report !== undefined)
 }
 
 export function checkHarnesses(): Promise<unknown> {

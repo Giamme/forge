@@ -161,8 +161,11 @@ func TestOnWindowsNPMKeepsAnUpdateInTheShimsFolder(t *testing.T) {
 // app runs; on Windows, at least one to run or copy. Each line is the one the harness's page gives.
 func TestEachHarnessCanBeInstalledFromTheMarketplace(t *testing.T) {
 	cat := catalogue(t)
+	bin := t.TempDir()
+	npm, brew := program(t, filepath.Join(bin, "npm"), "10.9.0"), program(t, filepath.Join(bin, "brew"), "Homebrew 4.6.0")
+	program(t, filepath.Join(bin, "npm.cmd"), "10.9.0")
 	for _, goos := range []string{"darwin", "linux", "windows"} {
-		p := planner{sys: System{GOOS: goos, Getenv: environment(nil)}, cat: cat, forge: true}
+		p := planner{sys: System{GOOS: goos, Getenv: environment(nil), Path: bin}, cat: cat, forge: true}
 		for _, entry := range cat.Harnesses {
 			update, installs := p.actions(Found{ID: entry.ID, Binary: entry.Binary, State: Missing})
 			if update != nil || len(installs) != len(entry.ChannelsFor(goos)) {
@@ -183,12 +186,12 @@ func TestEachHarnessCanBeInstalledFromTheMarketplace(t *testing.T) {
 		}
 	}
 
-	p := planner{sys: System{GOOS: "linux", Getenv: environment(nil)}, cat: cat}
+	p := planner{sys: System{GOOS: "linux", Getenv: environment(nil), Path: bin}, cat: cat}
 	entry, _ := cat.Entry("codex")
 	for channel, want := range map[string]command.Step{
 		"installer": {Argv: []string{"/bin/sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"}, Line: "curl -fsSL https://chatgpt.com/codex/install.sh | sh"},
-		"npm":       {Argv: []string{"npm", "install", "-g", "@openai/codex"}, Line: "npm install -g @openai/codex"},
-		"brew":      {Argv: []string{"brew", "install", "--cask", "codex"}, Line: "brew install --cask codex"},
+		"npm":       {Argv: []string{npm, "install", "-g", "@openai/codex"}, Line: "npm install -g @openai/codex"},
+		"brew":      {Argv: []string{brew, "install", "--cask", "codex"}, Line: "brew install --cask codex"},
 	} {
 		plan, manual, err := p.install(entry, channel)
 		if err != nil || manual != nil || !reflect.DeepEqual(plan.Steps, []command.Step{want}) {
@@ -212,6 +215,39 @@ func TestEachHarnessCanBeInstalledFromTheMarketplace(t *testing.T) {
 	plan, _, _ := windows.install(claude, "winget")
 	if !reflect.DeepEqual(plan.Steps[0].Argv, []string{"winget", "install", "Anthropic.ClaudeCode"}) {
 		t.Errorf("claude with WinGet: %+v", plan.Steps)
+	}
+}
+
+// TestAPackageManagerThatIsNotHereIsSaidBeforeItIsRun: npm or Homebrew missing is no install that fails, but one to do
+// later, with what to install first. One that is not on the app's PATH but in its usual folder is used from there.
+func TestAPackageManagerThatIsNotHereIsSaidBeforeItIsRun(t *testing.T) {
+	unixOnly(t)
+	cat := catalogue(t)
+	home := t.TempDir()
+	p := planner{sys: System{GOOS: "linux", Home: home, Getenv: environment(nil), Path: "/usr/bin-of-none"}, cat: cat}
+	openclaude, _ := cat.Entry("openclaude")
+	codex, _ := cat.Entry("codex")
+	plan, manual, err := p.install(openclaude, "npm")
+	if err != nil || len(plan.Steps) != 0 || manual == nil || manual.Copy != "npm install -g @twigpine/openclaude" || !strings.Contains(manual.Note, "Node.js") {
+		t.Errorf("without npm: %+v %+v %v", plan, manual, err)
+	}
+	if _, manual, _ := p.install(codex, "brew"); manual == nil || !strings.Contains(manual.Note, "Homebrew is not on this machine") {
+		t.Errorf("without Homebrew: %+v", manual)
+	}
+	_, installs := p.actions(Found{ID: "codex", Binary: "codex", State: Missing})
+	for _, install := range installs {
+		if runs := install.Manual == nil; runs != (install.Channel == "installer") {
+			t.Errorf("only codex's installer runs on a machine without npm and Homebrew: %+v", install)
+		}
+	}
+
+	node := filepath.Join(home, ".nvm", "versions", "node", "v24.1.0", "bin")
+	npm := program(t, filepath.Join(node, "npm"), "11.0.0")
+	plan, manual, err = p.install(openclaude, "npm")
+	want := command.Step{Argv: []string{npm, "install", "-g", "@twigpine/openclaude"}, Line: npm + " install -g @twigpine/openclaude",
+		Env: []string{"PATH=" + node + string(os.PathListSeparator) + p.sys.Path}}
+	if err != nil || manual != nil || !reflect.DeepEqual(plan.Steps, []command.Step{want}) {
+		t.Errorf("npm under nvm, not on PATH: %+v %+v %v, want %+v", plan.Steps, manual, err, want)
 	}
 }
 

@@ -117,7 +117,7 @@ func (s *Schema) Check(data []byte) Result {
 				continue
 			}
 			if !s.matches("colour", value) {
-				r.Problems = append(r.Problems, fmt.Sprintf("%s.%s: %q is not a colour the app takes (#rrggbb, #rgb, #rrggbbaa, rgb(), rgba(), hsl() or hsla())", mode, key, value))
+				r.Problems = append(r.Problems, fmt.Sprintf("%s.%s: %q is not a colour the app takes (#rgb, #rgba, #rrggbb, #rrggbbaa, rgb(), rgba(), hsl() or hsla())", mode, key, value))
 			}
 		}
 		modes[mode] = values
@@ -151,9 +151,32 @@ func (s *Schema) readMap(file map[string]json.RawMessage, key string, r *Result)
 	return values
 }
 
+// closed says every bracket and quote of a value has its other half: without it, it takes the rules after it
+// along. The page's validValue has the same check.
+func closed(value string) bool {
+	open, quote := 0, rune(0)
+	for _, c := range value {
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '(':
+			open++
+		case c == ')':
+			if open--; open < 0 {
+				return false
+			}
+		}
+	}
+	return open == 0 && quote == 0
+}
+
 func (s *Schema) matches(kind, value string) bool {
 	pattern, ok := s.Patterns[kind]
-	if !ok || forbidden.MatchString(value) {
+	if !ok || forbidden.MatchString(value) || !closed(value) {
 		return false
 	}
 	re, err := regexp.Compile(pattern)

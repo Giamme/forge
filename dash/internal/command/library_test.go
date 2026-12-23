@@ -68,7 +68,7 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"triage.start","project":"1a2b3c4d","spec":"sol:high","max_findings":50}`,
 			`forge findings triage ` + root + ` --spec sol:high --max-findings 50 --detach --actor ui --json`},
 		{`{"kind":"triage.apply","project":"1a2b3c4d","triage":"3","proposal":"p2","hash":"0a1b2c3d4e5f"}`,
-			`forge findings apply ` + root + ` 3 p2 --approve 0a1b2c3d4e5f --actor ui --json`},
+			`forge findings apply ` + root + ` 3 p2 --approve 0a1b2c3d4e5f --prepare --actor ui --json`},
 		{`{"kind":"triage.reject","project":"1a2b3c4d","triage":"3","proposal":"p2","reason":"keep both"}`,
 			`forge findings reject ` + root + ` 3 p2 --reason 'keep both' --actor ui --json`},
 		{`{"kind":"triage.reject","project":"1a2b3c4d","triage":"3","proposal":"p2","reason":"  "}`,

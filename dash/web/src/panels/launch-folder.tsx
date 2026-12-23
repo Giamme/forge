@@ -18,7 +18,7 @@ export function LaunchFolder({ id, labelledBy, size = 'sm', className }: { id?: 
     <>
       <span className={cn('flex min-w-0 items-center gap-1', className)}>
         <span className="min-w-0 flex-1">
-          <NativeSelect id={id} aria-labelledby={labelledBy} wide size={size} value={dir} title={dir || undefined} onChange={(event) => setDir(event.target.value)} className="font-mono">
+          <NativeSelect id={id} aria-labelledby={labelledBy} wide size={size} value={dir} title={dir || undefined} onChange={(event) => setDir(event.target.value)} className={cn(dir && 'font-mono')}>
             <NativeSelectOption value="">home folder</NativeSelectOption>
             {folders.map((folder) => (
               <NativeSelectOption key={folder.path} value={folder.path} title={folder.path}>

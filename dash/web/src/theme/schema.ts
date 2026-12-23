@@ -4,7 +4,7 @@
 // binary embeds the same text (dash/internal/themes/schema.json) for `forge dash theme schema` and
 // `forge dash theme check`; schema.test.ts keeps that file current.
 import { PAIRS } from './contrast'
-import { COLOUR_TOKENS, isThemeDef, newId, PATTERNS, SHARED_TOKENS, validValue, type ThemeDef } from './palettes'
+import { BUILT_IN, COLOUR_TOKENS, newId, newName, PATTERNS, SHARED_TOKENS, validValue, type ThemeDef } from './palettes'
 import tokens from './tokens.json'
 
 export const THEME_FORMAT = 2
@@ -14,7 +14,7 @@ export function themeSchema() {
     format: 'forge_dash_theme',
     version: THEME_FORMAT,
     about:
-      "A Forge dashboard theme: a JSON object. `dark` and `light` set colours for each mode, `shared` sets what both modes share (faces, type, sizes, corners, spacing, shadows, emphasis). Leave out any value to keep Forge's default. No value may contain ; { } < > or a backslash.",
+      "A Forge dashboard theme: a JSON object. `dark` and `light` set colours for each mode, `shared` sets what both modes share (faces, type, sizes, corners, spacing, shadows, emphasis). Leave out any value to keep Forge's default. No value may contain ; { } < > or a backslash, and each bracket and quote in it is closed.",
     file: {
       forge_dash_theme: THEME_FORMAT,
       name: 'A short name, 1 to 60 characters',
@@ -45,37 +45,34 @@ export function schemaText(): string {
   return JSON.stringify(themeSchema(), null, 1) + '\n'
 }
 
-// themeFromFile reads a theme file (an export, a file from the themes folder, a model's answer) into a
-// theme of the user's, under an id no theme has, or says what is wrong with it, key by key.
-export function themeFromFile(
-  data: unknown,
-  taken: string[],
-  source?: string,
-): { theme: ThemeDef; problems?: undefined } | { theme?: undefined; problems: string[] } {
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return { problems: ['it is not a JSON object'] }
+// What came out of a theme file: a theme and the values of it the app does not take, or why there is none.
+export type FromFile = { theme: ThemeDef; left: string[]; problem?: undefined } | { theme?: undefined; problem: string }
+
+// themeFromFile reads a theme file (an export, a file from the themes folder, a model's answer) into a theme of the
+// user's, with a name and an id none of the others has. A file is not refused for a value the app does not take, a
+// colour a newer version has or a mistake of a model's: the theme comes without it, and left says which. called is the
+// name of a file that gives itself none.
+export function themeFromFile(data: unknown, others: ThemeDef[], source?: string, called = 'Imported theme'): FromFile {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return { problem: 'It holds no theme.' }
   const d = data as Record<string, unknown>
-  const problems: string[] = []
-  if (d.forge_dash_theme !== 1 && d.forge_dash_theme !== THEME_FORMAT) problems.push(`"forge_dash_theme" must be 1 or ${THEME_FORMAT}`)
-  const name = typeof d.name === 'string' ? d.name.trim().slice(0, 60) : ''
-  if (!name) problems.push('"name" must be text')
   const maps: Record<'dark' | 'light' | 'shared', Record<string, string>> = { dark: {}, light: {}, shared: {} }
+  const left: string[] = []
+  let good = 0
   for (const key of ['dark', 'light', 'shared'] as const) {
     const value = d[key]
-    if (value === undefined) continue
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      problems.push(`"${key}" must be an object`)
-      continue
-    }
+    if (typeof value !== 'object' || value === null) continue
     for (const [token, v] of Object.entries(value)) {
       const known = key === 'shared' ? SHARED_TOKENS.some((t) => t.name === token) : COLOUR_TOKENS.includes(token)
-      if (!known) problems.push(`${key}.${token}: no such ${key === 'shared' ? 'value' : 'colour'}`)
-      else if (typeof v !== 'string' || !validValue(token, v)) problems.push(`${key}.${token}: ${JSON.stringify(v)} is not a value it takes`)
-      else maps[key][token] = v.trim()
+      if (known && typeof v === 'string' && validValue(token, v)) {
+        maps[key][token] = v.trim()
+        good++
+      } else left.push(`${key}.${token}`)
     }
   }
-  if (problems.length) return { problems }
+  if (!good) return { problem: left.length ? 'None of its values is one a Forge theme takes.' : 'It is not a Forge theme: it sets no colour, face or shape.' }
+  const name = newName((typeof d.name === 'string' && d.name.trim()) || called, [...BUILT_IN, ...others].map((t) => t.name))
   const theme: ThemeDef = {
-    id: newId(name, taken),
+    id: newId(name, others.map((t) => t.id)),
     name,
     ...(typeof d.about === 'string' && d.about.trim() ? { about: d.about.trim().slice(0, 200) } : {}),
     ...(source ? { source } : {}),
@@ -83,15 +80,39 @@ export function themeFromFile(
     light: maps.light,
     shared: maps.shared,
   }
-  return isThemeDef(theme) ? { theme } : { problems: ['a value in it is not one a theme takes'] }
+  return { theme, left }
 }
 
-// parseAnswer finds the theme in a model's answer: the JSON object in it, fenced or not.
-export function parseAnswer(text: string): unknown {
+// themeText reads the text of a theme file or of a model's answer: the JSON object in it, fenced or not, and with the
+// comma too many that models and people leave at the end of a list. What it cannot read it says in plain words.
+export function themeText(text: string): unknown {
+  if (!text.trim()) throw new Error('It is empty.')
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('there is no JSON object in it')
-  return JSON.parse(text.slice(start, end + 1))
+  if (start < 0) throw new Error('There is no theme in it: a theme file is JSON, between { and }.')
+  if (end <= start) throw new Error('It stops halfway: the last } is missing.')
+  const body = text.slice(start, end + 1)
+  try {
+    return JSON.parse(body)
+  } catch (error) {
+    try {
+      return JSON.parse(body.replace(/,(\s*[}\]])/g, '$1'))
+    } catch {
+      const line = lineOf(error, text, start)
+      throw new Error(line ? `It is not good JSON: look at line ${line}.` : 'It is not good JSON.')
+    }
+  }
+}
+
+// lineOf is the line of text a JSON error is about, or null when the browser's message gives no place.
+function lineOf(error: unknown, text: string, start: number): number | null {
+  const message = error instanceof Error ? error.message : ''
+  const before = text.slice(0, start).split('\n').length - 1
+  const line = /line (\d+)/.exec(message)
+  if (line) return before + Number(line[1])
+  const at = /position (\d+)/.exec(message)
+  if (at) return text.slice(0, start + Number(at[1])).split('\n').length
+  return /end of|Unterminated/i.test(message) ? text.trimEnd().split('\n').length : null
 }
 
 // themePrompt is what "Make one with AI" copies: the person's description, the rules and the schema,

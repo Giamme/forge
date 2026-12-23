@@ -110,7 +110,6 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
   const update: Action | null | undefined = report.update[found.id]
   const ready = newest?.state === 'ready'
   const lamp = harnessLamp(found)
-  const readOnly = report.read_only
   const canUpdate = !!update?.lines?.length && !update.manual && newest?.state !== 'current'
   const label = ready ? 'Update ready' : newest?.state === 'current' ? 'Up to date' : lamp.word === 'found' ? 'Installed' : lamp.word
   const models = found.models ?? []
@@ -196,7 +195,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
       </div>
       <Keys>
         {canUpdate && (
-          <Button disabled={readOnly} title={readOnly ? 'Read-only: the app changes nothing' : undefined} onClick={() => ask(updateAsk(found, newest, uses))}>
+          <Button onClick={() => ask(updateAsk(found, newest, uses))}>
             {uses.length ? 'Update when idle' : 'Update'}
           </Button>
         )}
@@ -206,12 +205,12 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           </Button>
         )}
         {skillNeedsLink(found.skill) && report.link && (
-          <Button variant={canUpdate ? 'outline' : 'default'} disabled={readOnly} onClick={() => ask(linkAsk())}>
+          <Button variant={canUpdate ? 'outline' : 'default'} onClick={() => ask(linkAsk())}>
             Link forge
           </Button>
         )}
         {found.state !== 'off-path' && (
-          <OpenSession harness={found.id} variant="outline" disabled={readOnly}>
+          <OpenSession harness={found.id} variant="outline" disabled={report.read_only}>
             Open a session
           </OpenSession>
         )}
@@ -226,7 +225,6 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
   const first = installs.find((action) => !action.manual) ?? installs[0]
   const [channel, setChannel] = useState(first?.channel ?? '')
   const action = installs.find((a) => a.channel === channel) ?? first
-  const readOnly = report.read_only
   const models = found.models ?? []
   const binary = entry?.binary ?? found.binary
   return (
@@ -287,9 +285,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
       </div>
       <Keys>
         {action && !action.manual && (
-          <Button disabled={readOnly} title={readOnly ? 'Read-only: the app changes nothing' : undefined} onClick={() => ask(installAsk(found.id, action))}>
-            Install
-          </Button>
+          <Button onClick={() => ask(installAsk(found.id, action))}>Install</Button>
         )}
       </Keys>
     </>
