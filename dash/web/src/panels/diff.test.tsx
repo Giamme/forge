@@ -357,7 +357,7 @@ describe('Diff', () => {
     const openPanel = vi.spyOn(h.store, 'openPanel')
     h.send('run:k1', runDetail())
     await screen.findByRole('region', { name: /^Diff of/ })
-    expect(screen.getByText('a missing status file raises.')).toBeInTheDocument() // the inspector words it without its head
+    expect(screen.getByText('A missing status file raises.')).toBeInTheDocument() // the inspector words it without its head
     await userEvent.click(await screen.findByRole('button', { name: 'Open ui/reader.py:40 in the diff' }))
     expect(openPanel).toHaveBeenCalledWith('diff')
     await waitFor(() => expect(currentFinding()).toBe('qa-2:0'))

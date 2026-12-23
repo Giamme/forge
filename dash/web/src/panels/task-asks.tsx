@@ -8,13 +8,12 @@ import { Markdown } from '@/components/forge/markdown'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useAsk, type Ask } from '@/lib/ask'
+import { goingOn } from '@/lib/acts'
+import { useAsk } from '@/lib/ask'
 import { askOf, decisionOf, type Way } from '@/lib/asks'
-import type { CommandRequest, GoOn } from '@/lib/commands'
+import type { CommandRequest } from '@/lib/commands'
 import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
-import { driverOf } from '@/lib/next'
-import { ago } from '@/lib/time'
 import { listed } from '@/lib/words'
 
 interface AskProps {
@@ -45,23 +44,6 @@ export function TaskAsk({ small, ...props }: AskProps & { small: ReactNode }) {
       </div>
     </div>
   )
-}
-
-// goingOn is what an answer says of the run, and adds to the request, by who works on it: a run at work takes the answer
-// itself; one that stopped is started again; one that another session drives goes on there, unless you say otherwise.
-function goingOn(run: RunDetail, then: string): { text: string; go: GoOn; choice?: Ask['choice'] } {
-  if (run.at_work) return { text: `${then} as soon as the run has room for it.`, go: {} }
-  const driver = driverOf(run)
-  if (!driver) return { text: `${then}, and the run goes on.`, go: { go_on: true } }
-  return {
-    text: `${then}.`,
-    go: {},
-    choice: {
-      label: 'Go on with the run from here',
-      hint: `${driver.harness} drives this run and was last seen ${ago(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,
-      apply: (request, on) => (on ? ({ ...request, go_on: true, take_over: true } as CommandRequest) : request),
-    },
-  }
 }
 
 function AnswerForm({ run, task, onSent }: AskProps) {

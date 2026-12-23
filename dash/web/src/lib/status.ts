@@ -63,6 +63,9 @@ const DONE = ['MERGED', 'PASS', 'NOCHANGES']
 // What a task stops on by itself; one that is blocked only waits on such a task.
 const BROKEN = ['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT']
 
+export const isBroken = (status: string) => BROKEN.includes(status)
+export const isDone = (status: string) => DONE.includes(status)
+
 // What a run is, for its lamp and the Every run filters.
 export type RunState = 'running' | 'needs-you' | 'planned' | 'finished' | 'failed' | 'stopped'
 

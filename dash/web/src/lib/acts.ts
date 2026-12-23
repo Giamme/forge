@@ -1,7 +1,7 @@
 // What the keys of lib/next.ts say and ask for. One that changes something has a dialog with the exact forge command
 // first; the others only show a page. useLanding is where the work of a run that is done would go.
 import type { Ask } from './ask'
-import type { CommandRequest } from './commands'
+import type { CommandRequest, GoOn } from './commands'
 import { RunLanding, type RunDetail, type Task } from './forge'
 import { useFollow } from './live'
 import { driverOf, type Act } from './next'
@@ -43,7 +43,7 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
 
 // tryText is what another try of these tasks does: it goes on in the task's own copy, and for one that passed its
 // review only the way in is tried again.
-function tryText(ids: readonly string[], run: RunDetail): string {
+export function tryText(ids: readonly string[], run: RunDetail): string {
   const how = new Set(run.tasks.filter((task) => ids.includes(task.id)).map((task) => task.status))
   const [It, its, goes] = ids.length === 1 ? ['It', 'its', 'goes'] : ['They', 'their', 'go']
   if (how.size === 1 && how.has('CONFLICT'))
@@ -105,6 +105,23 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null):
     }
   }
   return null
+}
+
+// goingOn is what an answer says of the run, and adds to the request, by who works on it: a run at work takes the answer
+// itself; one that stopped is started again; one that another session drives goes on there, unless you say otherwise.
+export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn; choice?: Ask['choice'] } {
+  if (run.at_work) return { text: `${then} as soon as the run has room for it.`, go: {} }
+  const driver = driverOf(run)
+  if (!driver) return { text: `${then}, and the run goes on.`, go: { go_on: true } }
+  return {
+    text: `${then}.`,
+    go: {},
+    choice: {
+      label: 'Go on with the run from here',
+      hint: `${driver.harness} drives this run and was last seen ${ago(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,
+      apply: (request, on) => (on ? ({ ...request, go_on: true, take_over: true } as CommandRequest) : request),
+    },
+  }
 }
 
 const LANDING_EVERY = 10_000 // ms: the user's own branch changes under a finished run, with a commit or a checkout

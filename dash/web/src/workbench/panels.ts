@@ -495,11 +495,11 @@ export const PANELS = [
   }),
   panel({
     id: 'task-controls',
-    title: 'This task',
-    icon: 'sliders',
+    title: 'Details',
+    icon: 'target',
     role: 'detail',
     needsRun: true,
-    summary: "The picked task's own controls: its threshold, budget, pin, agents and skills.",
+    summary: 'What happened to the picked task and what to do with it: its review, its tries and how forge runs it.',
     load: () => import('@/panels/task-controls'),
   }),
   panel({

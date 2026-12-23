@@ -100,7 +100,7 @@ describe('Home', () => {
     const agents = screen.getByRole('list', { name: /At work in Add auth/ })
     const agent = within(agents).getByRole('link')
     expect(agent.getAttribute('href')).toBe('#/runs/k1/tasks?task=tests')
-    expect(agent).toHaveTextContent(/tests.*Dwarf is running a test.*pytest -q · 1m2\ds/)
+    expect(agent).toHaveTextContent(/tests.*Runs the tests.*pytest -q · 1m2\ds/)
   })
 
   it('shows a plan being made as work, the very first one too, each a link to New run', async () => {

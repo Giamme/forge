@@ -112,12 +112,14 @@ export const Execution = obj('Execution', {
   tokens: nullable(obj('tokens', { input: nullable(int), cached: nullable(int), output: nullable(int) })),
   verdict: nullable(str),
   findings: nullable(FindingsSummary),
+  purpose: optional(literal('merge')), // it puts a task's finished work together with what merged before it
 })
 export type Execution = Infer<typeof Execution>
 
 // Where a running task is: its agent's phase and the command it is in (the Now column).
 const TaskNow = obj('now', {
   role: nullable(str),
+  purpose: optional(literal('merge')),
   execution: nullable(str),
   attempt: nullable(int),
   phase: nullable(str),
@@ -682,10 +684,12 @@ export function waitingOnYou(run: Pick<RunSummary, 'counts'>): number {
   return (run.counts.NEEDS_INPUT ?? 0) + (run.counts.NEEDS_DECISION ?? 0) + (run.counts.EXTERNAL ?? 0)
 }
 
-// beyondGoal is what a run's request says beyond its goal, which often is the request's first line.
+// beyondGoal is what a run's request says beyond its goal, which often is the request's first line, or its heading.
 export function beyondGoal(run: Pick<RunDetail, 'goal' | 'request'>): string {
   const goal = run.goal?.trim() ?? ''
   const request = run.request?.trim() ?? ''
+  const [first, ...rest] = request.split('\n')
+  if (goal && first.replace(/^#{1,6}\s+/, '').trim() === goal) return rest.join('\n').trim()
   return request.startsWith(goal) ? request.slice(goal.length).trim() : request
 }
 

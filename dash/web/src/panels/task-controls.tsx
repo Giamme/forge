@@ -1,18 +1,25 @@
-// This task (E11, board 12 right): the picked task's own controls, each change asked first. Its review
-// threshold (or the run's), its retry budget, the model its next full retry is pinned to, Retry now for
-// a task that ended without passing, its agent per role and the skills it forces or blocks. A merged
-// task has nothing left to change; a task waiting for you is answered in Needs you.
-import { useState, type FormEvent } from 'react'
+// Details: what the picked task is about and what to do with it, in the order one asks. What happened, in a sentence; the
+// ways on when it stopped; what its last review found, each finding a way into the diff; its tries, with what each agent
+// said. Folded under it are what it was asked to do and how forge runs it, which is changed there: the findings that
+// send it back, its retries, its next model, its agents and skills. Each change asks first. With no task picked it is the
+// one that asks something, broke or is at work, else the run itself.
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Clamp } from '@/components/clamp'
+import { Fold } from '@/components/fold'
 import { Lamp } from '@/components/forge/lamp'
+import { Markdown } from '@/components/forge/markdown'
+import { Severity } from '@/components/forge/severity'
+import { KeyValue } from '@/components/key-value'
+import { Said } from '@/components/said'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
+import { askOf } from '@/lib/asks'
 import type { CommandRequest } from '@/lib/commands'
 import {
   blocking,
-  canRetry,
   countOf,
   LEVELS,
   list,
@@ -30,46 +37,318 @@ import {
   type Level,
   type Role,
 } from '@/lib/controls'
+import { diffURL, said } from '@/lib/diff'
 import { aboutTask } from '@/lib/extension-pieces'
-import { repoOf, SkillNames, type Controls, type RunDetail, type Task } from '@/lib/forge'
+import { beyondGoal, repoOf, SkillNames, TaskDetail, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
-import { taskLook } from '@/lib/status'
-import { usePickToDraw } from '@/workbench/context'
+import { nextOf } from '@/lib/next'
+import { totalsOf } from '@/lib/runtotals'
+import { isDone, taskLook } from '@/lib/status'
+import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-story'
+import { taskTime } from '@/lib/tasknow'
+import { clock, duration, useNow } from '@/lib/time'
+import { atWork } from '@/lib/transcript'
+import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { usePlaced } from '@/workbench/use-pieces'
-import { Bank, ControlsGate, Labelled, Note, SetField, Spec, Why } from './controls-parts'
-import { PickTask } from '@/workbench/PickInPlace'
+import { Bank, Labelled, Note, SetField, Spec, Why } from './controls-parts'
+import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
+import { TaskAsk } from './task-asks'
+import { TaskWays } from './task-ways'
+
+const enc = encodeURIComponent
 
 export default function TaskControlsPanel() {
   const [picked] = usePickToDraw()
   const data = useControls(picked.run)
+  const run = data.run.value
+  if (!run) return <Note busy={data.run.loading}>{data.run.error ? `forge could not read this run: ${data.run.error}.` : 'Reading the run.'}</Note>
+  const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToShow(run)
   return (
-    <div data-slot="task-controls" className="flex h-full min-h-0 flex-col overflow-auto">
-      <ControlsGate data={data}>
-        {(controls, run) => {
-          const task = run.tasks.find((t) => t.id === picked.task)
-          if (!picked.task) return <PickTask run={run} what="This task" />
-          if (!task || !controls.tasks[task.id]) {
-            return <Note>{picked.task} is not a task of this plan: a subtask is changed in its own plan.</Note>
-          }
-          return <TaskControls key={`${run.key}:${task.id}`} controls={controls} run={run} task={task} again={data.again} />
-        }}
-      </ControlsGate>
+    <div data-slot="task-controls" className="h-full min-h-0 overflow-auto">
+      {task ? (
+        <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} controls={data.controls.value} again={data.again} />
+      ) : picked.task ? (
+        <Note>{picked.task} is not a task of this plan: a subtask is changed in its own plan.</Note>
+      ) : (
+        <RunPage run={run} />
+      )}
+    </div>
+  )
+}
+
+// Part is one part of the page: a small title, and what it has to say.
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-1.5">
+      <h4 className="m-0 text-[13px] leading-5 font-medium text-ink">{title}</h4>
+      {children}
+    </section>
+  )
+}
+
+// RunPage is the run itself: what was asked for, its numbers and what came of it.
+function RunPage({ run }: { run: RunDetail }) {
+  const now = useNow(60_000) / 1000
+  const totals = totalsOf(run, now)
+  const more = beyondGoal(run)
+  if (!run.tasks.length) return <Note>This run has no task yet: they come with its plan.</Note>
+  return (
+    <div data-slot="details-run" className="flex flex-col gap-3 p-3">
+      {more && (
+        <Clamp lines={8} className="text-[13px]">
+          <Markdown text={more} className="gap-1.5 leading-[1.55] text-ink-2" />
+        </Clamp>
+      )}
+      <RunStats totals={totals} />
+      <div>
+        <RunVerdicts run={run} />
+        <FindingCounts totals={totals} />
+        <RunModels run={run} />
+      </div>
+      <p className="m-0 text-[12px] text-muted-foreground">Pick a task to see what happened to it.</p>
     </div>
   )
 }
 
 interface Props {
-  controls: Controls
   run: RunDetail
   task: Task
+  controls: Controls | undefined
   again: () => void
 }
 
 type Change = (request: CommandRequest, title: string, text: string, action?: string, done?: () => void) => void
 
-function TaskControls({ controls, run, task, again }: Props) {
+function TaskPage({ run, task, controls, again }: Props) {
+  const busy = atWork(task)
+  const now = useNow(busy ? 1000 : 3_600_000) / 1000
+  const commands = useCommands()
+  const [, selection] = useSelection()
+  const placed = usePlaced('task.actions', aboutTask(repoOf(run) ?? '', run.key, task))
+  const detail = useRead(`/api/runs/${enc(run.key)}/tasks/${enc(task.id)}`, TaskDetail, task)[0].value
+  const state = taskLook(task)
+  const story = storyOf(task, now, run.tasks)
+  const tries = triesOf(task, now)
+  const time = taskTime(task, now)
+  const found = lastReview(detail)
+  const done = isDone(task.status)
+  const removed = controls?.removed
+  const see = (finding: string | null = null, url = diffURL.task(run.key, task.id)) => {
+    selection.pickDiff({ run: run.key, url, finding })
+    commands.openRun(run.key, 'changes')
+  }
+  return (
+    <div className="flex flex-col gap-4 p-3">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <Lamp state={state.lamp} label={state.word} />
+            <h3 className="m-0 min-w-0 flex-1 truncate font-mono text-[15px] leading-5 font-semibold text-ink-strong">{task.id}</h3>
+            {time !== null && (
+              <span title="How long agents worked on it" className="flex-none font-mono text-[12px] text-muted-foreground">
+                {duration(time)}
+              </span>
+            )}
+          </div>
+          {task.title !== task.id && <p className="m-0 text-body text-ink">{task.title}</p>}
+        </div>
+        <Told run={run} task={task} story={story} now={now}>
+          {!done && tries.length > 0 && !(busy && tries.length === 1) && (
+            <button
+              type="button"
+              onClick={() => see()}
+              className="cursor-pointer rounded-small border-0 bg-transparent p-0 text-ink-2 underline decoration-rule-2 underline-offset-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
+            >
+              See its changes
+            </button>
+          )}
+        </Told>
+        <TaskWays run={run} task={task} models={run.models} onDone={again} />
+        <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+          {done && (
+            <Button size="sm" variant="outline" onClick={() => see()}>
+              See its changes
+            </Button>
+          )}
+          {busy && (
+            <Button size="sm" variant="outline" onClick={() => commands.openPanel('session')}>
+              Follow its session
+            </Button>
+          )}
+          <PieceKeys placed={placed} look="words" className="flex flex-wrap" />
+        </div>
+      </div>
+      {task.summary?.text && <p className="m-0 text-body text-ink-2">{task.summary.text}</p>}
+      {found && (
+        <Part title={found.title}>
+          <Findings
+            findings={found.review.findings ?? []}
+            onOpen={(i) => see(`${found.review.execution ?? found.review.kind}:${i}`, found.review.execution ? diffURL.execution(run.key, found.review.execution) : undefined)}
+          />
+        </Part>
+      )}
+      {tries.length > 0 && (
+        <Part title={tries.filter((t) => t.n !== null).length === 1 ? 'Its one try' : 'Its tries'}>
+          <Tries run={run.key} task={task.id} tries={tries} />
+        </Part>
+      )}
+      <div className="flex flex-col gap-1">
+        <Fold name="task-asked" title="What it was asked to do" first={!tries.length}>
+          <Asked task={task} />
+        </Fold>
+        {controls?.tasks[task.id] && !removed && !done && (
+          <Fold name="task-runs" title="How forge runs it">
+            <Settings controls={controls} run={run} task={task} again={again} />
+          </Fold>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Told is what happened, or the form that answers what the task asks. The run page has the first such form under its
+// stages, and one of it is enough.
+function Told({ run, task, story, now, children }: { run: RunDetail; task: Task; story: { text: string; words?: string }; now: number; children: ReactNode }) {
+  const [area, shown] = useAddress().path
+  const [sent, setSent] = useState(false)
+  const asks = task.status === 'NEEDS_INPUT' || task.status === 'NEEDS_DECISION' || task.status === 'EXTERNAL'
+  if (asks && !sent) {
+    const above = area === 'runs' && shown === run.key && nextOf(run, now)?.ask === task.id
+    if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(true)} small={null} />
+    return (
+      <p className="m-0 text-body text-ink-2">
+        {askOf(task).title} <span className="text-muted-foreground">Answer it at the top of the page.</span>
+      </p>
+    )
+  }
+  if (asks) return <p className="m-0 text-body text-ink-2">It has your answer.</p>
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="m-0 text-body text-pretty text-ink-2">
+        {story.text} {children}
+      </p>
+      {story.words && <p className="m-0 font-mono text-[12px] leading-[17px] break-words whitespace-pre-wrap text-ink-2">{story.words}</p>}
+    </div>
+  )
+}
+
+const MOST = 6 // findings shown at once: a review with more has its worst first
+const RANK: Record<string, 0 | 1 | 2 | 3> = { P0: 0, P1: 1, P2: 2, P3: 3 }
+
+function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: number) => void }) {
+  const [all, setAll] = useState(false)
+  const sorted = findings.map((finding, i) => ({ finding, i })).sort((a, b) => RANK[a.finding.severity ?? 'P3'] - RANK[b.finding.severity ?? 'P3'])
+  const shown = all ? sorted : sorted.slice(0, MOST)
+  return (
+    <>
+      <ul className="m-0 -mx-1 flex list-none flex-col p-0">
+        {shown.map(({ finding, i }) => (
+          <li key={i}>
+            <button
+              type="button"
+              onClick={() => onOpen(i)}
+              title="Show it in the diff"
+              className="flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-small border-0 bg-transparent px-1 py-1 text-left outline-none hover:bg-module-2 focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {finding.severity ? <Severity p={RANK[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="line-clamp-3 text-[13px] leading-[18px] text-ink">
+                  <Said text={said(finding)} />
+                </span>
+                {finding.location && <span className="truncate font-mono text-[12px] text-muted-foreground">{finding.location}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {sorted.length > MOST && (
+        <Button size="sm" variant="ghost" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${sorted.length}`}
+        </Button>
+      )}
+    </>
+  )
+}
+
+function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }) {
+  const open = useOpenConversation(run)
+  const read = (name: string, id: string | null, label: string) =>
+    id && (
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => open(task, id)}
+        className="cursor-pointer rounded-small border-0 bg-transparent p-0 text-[12px] text-ink-2 underline decoration-rule-2 underline-offset-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
+      >
+        {name}
+      </button>
+    )
+  return (
+    <ol className="m-0 flex list-none flex-col gap-2 p-0">
+      {tries.map((one) => {
+        const name = one.n === null ? 'the merge' : `try ${one.n}`
+        return (
+          <li key={one.key} data-slot="try" className="flex min-w-0 items-start gap-2">
+            <Lamp state={one.lamp} decorative className="mt-[6px]" />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
+                <span className="min-w-0 truncate text-ink">
+                  {one.n === null ? 'The merge' : `Try ${one.n}`} {one.words}
+                  {one.findings > 0 && <span className="text-muted-foreground">, {one.findings === 1 ? '1 finding' : `${one.findings} findings`}</span>}
+                </span>
+                <span className="ml-auto flex-none font-mono text-[12px] text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                {one.spec && <Spec spec={one.spec} />}
+                {read('Its session', one.dwarf, `The session of ${name}`)}
+                {read('Its review', one.qa, `The review of ${name}`)}
+              </div>
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// Asked is what the plan gave the task: its goal and how to tell that it is met, its files and what it comes after.
+function Asked({ task }: { task: Task }) {
+  const { goal, criteria } = task.header
+  return (
+    <div className="flex flex-col gap-2.5">
+      {goal && goal.trim() !== task.title && <Markdown text={goal} className="gap-1.5 text-[13px] leading-[1.55] text-ink-2" />}
+      {criteria && (
+        <div className="flex flex-col gap-1">
+          <span className="text-[12px] text-muted-foreground">It is done when</span>
+          <Markdown text={criteria} className="gap-1.5 text-[13px] leading-[1.55] text-ink-2" />
+        </div>
+      )}
+      <div>
+        {task.files.length > 0 && (
+          <KeyValue name="Files">
+            <span className="font-mono text-[12px] leading-[17px] wrap-anywhere text-ink-2">{task.files.join(', ')}</span>
+          </KeyValue>
+        )}
+        {task.deps.length > 0 && (
+          <KeyValue name="Comes after">
+            <span className="font-mono text-[12px] wrap-anywhere text-ink-2">{task.deps.join(', ')}</span>
+          </KeyValue>
+        )}
+        {task.difficulty && <KeyValue name="Difficulty">{task.difficulty}</KeyValue>}
+        {task.branch && (
+          <KeyValue name="Branch">
+            <span className="font-mono text-[12px] wrap-anywhere text-ink-2">{task.branch}</span>
+          </KeyValue>
+        )}
+        {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}
+      </div>
+    </div>
+  )
+}
+
+function Settings({ controls, run, task, again }: { controls: Controls; run: RunDetail; task: Task; again: () => void }) {
   const ask = useAsk()
   const change: Change = (request, title, text, action = 'Apply', done) =>
     ask({
@@ -77,42 +356,21 @@ function TaskControls({ controls, run, task, again }: Props) {
       text,
       action,
       request,
+      closeOnDone: true,
       onDone: () => {
         done?.()
         again()
       },
     })
-  const placed = usePlaced('task.actions', aboutTask(repoOf(run) ?? '', run.key, task))
-  const state = taskLook(task)
-  const attempts = task.attempt ? `attempt ${task.attempt}${task.attempt_cap ? ` of ${task.attempt_cap}` : ''}` : 'no attempt yet'
-  const merged = task.status === 'MERGED'
+  const props = { controls, run, task, change }
   return (
-    <>
-      <div className="flex flex-col gap-0.5 px-3 pt-3 pb-2.5">
-        <div className="flex items-center gap-2">
-          <Lamp state={state.lamp} label={state.word} />
-          <h3 className="m-0 min-w-0 truncate font-mono text-[18px] leading-6 font-semibold text-ink-strong">{task.id}</h3>
-        </div>
-        <div className="pl-[17px] mono-meta text-muted-foreground">
-          {state.word} · {attempts}
-        </div>
-        <PieceKeys placed={placed} look="words" className="mt-1.5 flex flex-wrap pl-[17px]" />
-      </div>
-      {merged ? (
-        <div className="border-t border-rule">
-          <Note>Merged: there is nothing left to change for this task.</Note>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3.5 border-t border-rule p-3">
-          <Threshold controls={controls} run={run} task={task} change={change} />
-          <Budget controls={controls} run={run} task={task} change={change} />
-          <Pin controls={controls} run={run} task={task} change={change} />
-          {canRetry(controls, task.id) && <RetryNow run={run} task={task} change={change} />}
-          <Agents controls={controls} run={run} task={task} change={change} />
-          <Skills controls={controls} run={run} task={task} change={change} />
-        </div>
-      )}
-    </>
+    <div className="flex flex-col gap-3.5">
+      <Pin {...props} />
+      <Threshold {...props} />
+      <Budget {...props} />
+      <Agents {...props} />
+      <Skills {...props} />
+    </div>
   )
 }
 
@@ -129,21 +387,21 @@ function Threshold({ controls, run, task, change }: PartProps) {
   const pick = (next: Level | 'inherit') => {
     const request: CommandRequest = { kind: 'control.set', run: run.key, key: 'qa-threshold', value: next, task: task.id }
     if (next === 'inherit') {
-      change(request, `Let ${task.id} follow the run's threshold (${ofRun})?`, `${list(blocking(ofRun))} findings will fail its reviews. Applies at its next attempt.`)
+      change(request, `Let ${task.id} follow the run (${ofRun === 'P0' ? 'only P0' : `${ofRun} and worse`})?`, `${list(blocking(ofRun))} findings send it back. It counts from its next try.`)
       return
     }
-    change(request, `Block ${task.id}'s reviews from ${next}?`, `${list(blocking(next))} findings will fail its reviews, whatever the run sets. Applies at its next attempt.`)
+    change(request, `Send ${task.id} back for ${next === 'P0' ? 'only P0' : `${next} and worse`}?`, `${list(blocking(next))} findings send it back, whatever the run says. It counts from its next try.`)
   }
   return (
-    <Labelled label="Reviews block from">
+    <Labelled label="Findings that send it back">
       <div className="flex flex-wrap items-center gap-2">
         <Bank
-          label={`${task.id}: reviews block from`}
+          label={`Findings that send ${task.id} back`}
           value={own ? level : 'inherit'}
           onPick={pick}
-          choices={[{ value: 'inherit', text: 'Plan', title: `The run's threshold, ${ofRun}` }, ...LEVELS.map((l) => ({ value: l, text: l }))]}
+          choices={[{ value: 'inherit', text: "The run's", title: `${ofRun} and worse` }, ...LEVELS.map((l) => ({ value: l, text: l, title: l === 'P0' ? 'Only P0' : `${l} and worse` }))]}
         />
-        {!own && <span className="mono-meta text-muted-foreground">{ofRun} from the run</span>}
+        <span className="text-[12px] text-muted-foreground">{level === 'P0' ? 'only P0' : `${level} and worse`}</span>
       </div>
     </Labelled>
   )
@@ -155,33 +413,31 @@ function Budget({ controls, run, task, change }: PartProps) {
   const effective = own ?? controls.run.retry_budget
   const notLive = !controls.live
   const set = (value: string, title: string, done?: () => void) =>
-    change({ kind: 'control.set', run: run.key, key: 'retry-budget', value, task: task.id }, title, 'Applies at the next retry decision.', 'Apply', done)
+    change({ kind: 'control.set', run: run.key, key: 'retry-budget', value, task: task.id }, title, 'It counts from the next time forge decides on a retry.', 'Apply', done)
   return (
     <div className="flex flex-col gap-1">
       <SetField
         id={`ctl-${run.key}-${task.id}-budget`}
-        label="Retry budget"
+        label="Retries by itself"
         width="w-12"
         value={own === null ? '' : String(own)}
         placeholder={controls.run.retry_budget === null ? '—' : String(controls.run.retry_budget)}
         disabled={notLive}
-        title={notLive ? 'Only while the run is live' : undefined}
+        title={notLive ? 'Only while the run is at work' : undefined}
         check={countOf}
         onSet={(n, done) => set(n, `Give ${task.id} ${n} ${n === '1' ? 'retry' : 'retries'}?`, done)}
         extra={
           own !== null && !notLive ? (
-            <Button size="sm" variant="ghost" title="Drop this task's own budget and use the run's" onClick={() => set('inherit', `Let ${task.id} use the run's retry budget?`)}>
-              Inherit
+            <Button size="sm" variant="ghost" title="As many as the run gives each task" onClick={() => set('inherit', `Let ${task.id} have the retries the run gives?`)}>
+              Use the run's
             </Button>
           ) : null
         }
       />
-      <span className="mono-meta text-muted-foreground">
-        used {used}
-        {effective === null ? '' : ` of ${effective}`}
-        {own === null ? (effective === null ? '' : ', from the run') : ''}
-      </span>
-      {notLive && <Why>The retry budget changes only while the run is live.</Why>}
+      <Why>
+        {effective === null ? `${used} used, with no limit` : `${used} of ${effective} used`}
+        {own === null && effective !== null ? ', as the run gives each task' : ''}.{notLive ? ' It changes only while the run is at work.' : ''}
+      </Why>
     </div>
   )
 }
@@ -193,7 +449,7 @@ function Pin({ controls, run, task, change }: PartProps) {
   const [error, setError] = useState<string | null>(null)
   if (info?.pin) {
     return (
-      <Labelled label="Model for the next full retry">
+      <Labelled label="Model of its next try">
         <div className="flex flex-wrap items-center gap-2">
           <Spec spec={info.pin} />
           <span className="mono-meta text-muted-foreground">{modelLabel(controls, info.pin) ?? ''}</span>
@@ -202,10 +458,10 @@ function Pin({ controls, run, task, change }: PartProps) {
             size="sm"
             variant="outline"
             onClick={() =>
-              change({ kind: 'control.unpin', run: run.key, task: task.id }, `Remove the pin on ${task.id}?`, 'Its next retry goes back to the escalation policy.', 'Unpin')
+              change({ kind: 'control.unpin', run: run.key, task: task.id }, `Let forge choose ${task.id}'s next model?`, 'It takes a stronger one after failed reviews.', 'Let it choose')
             }
           >
-            Unpin
+            Let forge choose
           </Button>
         </div>
       </Labelled>
@@ -221,15 +477,15 @@ function Pin({ controls, run, task, change }: PartProps) {
     const what = modelLabel(controls, spec.value)
     change(
       { kind: 'control.pin', run: run.key, task: task.id, spec: spec.value },
-      `Pin ${task.id}'s next full retry to ${spec.value}?`,
-      `${what ? `${spec.value} runs ${what}. ` : ''}Applies at the next full retry, not a resume of its review alone.`,
-      'Pin',
+      `Use ${spec.value} for ${task.id}'s next try?`,
+      `${what ? `${spec.value} runs ${what}. ` : ''}A try that only goes on with its review keeps its model.`,
+      'Use it',
       () => setText(''),
     )
   }
   return (
     <form className="flex flex-col gap-1" onSubmit={pin} noValidate>
-      <Labelled label="Model for the next full retry" htmlFor={field}>
+      <Labelled label="Model of its next try" htmlFor={field}>
         <div className="flex gap-1.5">
           <Input
             id={field}
@@ -246,67 +502,20 @@ function Pin({ controls, run, task, change }: PartProps) {
             }}
           />
           <Button type="submit" size="sm" variant="outline" disabled={!typed}>
-            Pin
+            Use it
           </Button>
         </div>
       </Labelled>
       <FieldError>{error}</FieldError>
-      <span className="mono-meta text-muted-foreground">
+      <Why>
         {typed
           ? label
-            ? `runs ${label}`
-            : "forge's registry does not know this alias"
+            ? `It runs ${label}.`
+            : 'forge does not know this model.'
           : info?.escalation_next
-            ? `next by the policy: ${info.escalation_next}`
-            : 'the escalation policy chooses it'}
-      </span>
-    </form>
-  )
-}
-
-function RetryNow({ run, task, change }: Omit<PartProps, 'controls'>) {
-  const field = `ctl-${run.key}-${task.id}-retry`
-  const [text, setText] = useKept(field, '')
-  const [error, setError] = useState<string | null>(null)
-  const retry = (event: FormEvent) => {
-    event.preventDefault()
-    const typed = text.trim()
-    const spec = typed ? specOf(typed) : null
-    if (spec && !spec.ok) return setError(spec.error)
-    setError(null)
-    const dwarf = spec?.ok ? spec.value : undefined
-    change(
-      { kind: 'control.retry', run: run.key, task: task.id, ...(dwarf ? { dwarf } : {}) },
-      dwarf ? `Retry ${task.id} now on ${dwarf}?` : `Retry ${task.id} now?`,
-      `It is queued into the live run: the scheduler starts it, or says why not, at its next pass.${dwarf ? '' : " The escalation policy chooses its model."}`,
-      'Retry',
-      () => setText(''),
-    )
-  }
-  return (
-    <form className="flex flex-col gap-1" onSubmit={retry} noValidate>
-      <Labelled label="Retry now" htmlFor={field}>
-        <div className="flex gap-1.5">
-          <Input
-            id={field}
-            size="sm"
-            className="min-w-0 flex-1 font-mono"
-            placeholder="the policy's model"
-            value={text}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={error ? true : undefined}
-            onChange={(event) => {
-              setText(event.target.value)
-              setError(null)
-            }}
-          />
-          <Button type="submit" size="sm">
-            Retry now
-          </Button>
-        </div>
-      </Labelled>
-      <FieldError>{error}</FieldError>
+            ? `forge would take ${info.escalation_next}.`
+            : 'forge chooses it: a stronger one after failed reviews.'}
+      </Why>
     </form>
   )
 }
@@ -347,10 +556,10 @@ function AgentPicker({
         : next === 'none'
           ? `Run ${who} without an agent?`
           : `Run ${who} with agent ${next}?`
-    change({ kind: 'control.agent', run: run.key, task: task.id, agent: next, role }, title, 'Applies at its next attempt.')
+    change({ kind: 'control.agent', run: run.key, task: task.id, agent: next, role }, title, 'It counts from its next try.')
   }
   return (
-    <Labelled label={role === 'dwarf' ? 'Dwarf agent' : 'QA agent'} htmlFor={field}>
+    <Labelled label={role === 'dwarf' ? 'Agent of its dwarf' : 'Agent of its reviewer'} htmlFor={field}>
       <NativeSelect id={field} size="sm" value={value} onChange={(event) => pick(event.target.value)}>
         <NativeSelectOption value="inherit">the plan's ({state.plan ?? 'none'})</NativeSelectOption>
         <NativeSelectOption value="none">none</NativeSelectOption>
@@ -374,7 +583,7 @@ function AgentPicker({
 const ROLE_CHOICES: { value: '' | Role; text: string }[] = [
   { value: '', text: 'both' },
   { value: 'dwarf', text: 'the dwarf' },
-  { value: 'qa', text: 'the QA' },
+  { value: 'qa', text: 'the reviewer' },
 ]
 
 function Skills({ controls, run, task, change }: PartProps) {
@@ -394,9 +603,9 @@ function Skills({ controls, run, task, change }: PartProps) {
       { kind: 'control.skills', run: run.key, task: task.id, [what]: [skill.value], ...(role ? { role } : {}) },
       what === 'force' ? `Load ${skill.value} for ${who}?` : `Keep ${skill.value} away from ${who}?`,
       what === 'force'
-        ? "Its next attempt loads the skill with its agent's. A block beats a force."
-        : 'Its next attempt does not load it, even where its harness would on its own.',
-      what === 'force' ? 'Force' : 'Block',
+        ? "Its next try loads the skill with its agent's. One that is left out stays out."
+        : 'Its next try does not load it, even where its harness would on its own.',
+      what === 'force' ? 'Load it' : 'Leave it out',
       () => {
         setName('')
         setAdding(false)
@@ -409,7 +618,7 @@ function Skills({ controls, run, task, change }: PartProps) {
   }
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="label-small text-muted-foreground">Skills for this task</span>
+      <span className="label-small text-muted-foreground">Its skills</span>
       <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={`Skills for ${task.id}`}>
         {lines.map((line) => (
           <li
@@ -429,7 +638,7 @@ function Skills({ controls, run, task, change }: PartProps) {
                 change(
                   { kind: 'control.skills', run: run.key, task: task.id, drop: [line.name], ...(line.role ? { role: line.role } : {}) },
                   `Drop the line ${line.text} from ${task.id}?`,
-                  "Its next attempt loads its agent's skills as they are, for this one.",
+                  "Its next try loads its agent's skills as they are, for this one.",
                   'Drop',
                 )
               }
@@ -441,12 +650,12 @@ function Skills({ controls, run, task, change }: PartProps) {
         {!adding && (
           <li>
             <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-              + Skill
+              Add a skill
             </Button>
           </li>
         )}
       </ul>
-      {lines.length === 0 && !adding && <Why>None: each role loads its agent's skills as they are.</Why>}
+      {lines.length === 0 && !adding && <Why>None of its own: each agent loads the skills it has.</Why>}
       {adding && (
         <form className="flex flex-wrap items-end gap-1.5" onSubmit={submit} noValidate aria-label={`A skill for ${task.id}`}>
           <Labelled label="Skill" htmlFor={field}>
@@ -481,10 +690,10 @@ function Skills({ controls, run, task, change }: PartProps) {
             </NativeSelect>
           </Labelled>
           <Button type="submit" size="sm" disabled={!name.trim()}>
-            Force
+            Load it
           </Button>
           <Button size="sm" variant="outline" disabled={!name.trim()} onClick={() => send('block')}>
-            Block
+            Leave it out
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
             Cancel

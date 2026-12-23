@@ -10,6 +10,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Keyboar
 import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
+import { Said } from '@/components/said'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -730,7 +731,9 @@ function FindingBox({ finding, current, loose }: { finding: DiffFinding; current
     >
       <div className="flex items-start gap-2">
         {finding.severity && <Severity p={SEVERITY_INDEX[finding.severity]} className="mt-px flex-none" />}
-        <span className="text-[14px] leading-snug font-semibold text-ink-strong">{words}</span>
+        <span className="text-[14px] leading-snug font-semibold text-ink-strong">
+          <Said text={words} />
+        </span>
       </div>
       {more && more !== finding.summary.trim() && (
         <details>

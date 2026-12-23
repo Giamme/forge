@@ -121,7 +121,7 @@ export const PAGES: readonly PageDef[] = [
       tab('conversation', 'Conversation', 'conversation'),
       tab('controls', 'Controls', 'run-controls', ['controls', 'finish-line']),
     ],
-    detail: ['inspector', 'task-controls', 'change-log'],
+    detail: ['task-controls', 'inspector', 'change-log'],
     drawer: ['session', 'terminals'],
     drawerOpen: true,
   },
