@@ -45,6 +45,7 @@ import { AddPanelFrom, PanelKey } from './AddPanel'
 import { format } from './address'
 import { PanelActions } from './chrome'
 import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
+import { SHORT, useHeadRoom, WORDS } from './head-room'
 import { NewRunSteps } from './NewRunSteps'
 import { PieceKeys } from './Pieces'
 import { TerminalViewTabs } from './TerminalViews'
@@ -81,13 +82,18 @@ export function PageHeader() {
   const placed = usePlaced('app.header', aboutProject(usePickedRoot()))
   const trail = r ? crumbs(r, name) : []
   const strip = r?.page.id === 'runs/run' || r?.page.id === 'projects/project'
+  const { row, width } = useHeadRoom(strip ? 140 : 260) // a strip says the name once more, whole
   if (face?.title) trail.push({ label: face.title, href: null })
   const named = trail.map((crumb) => crumb.label).join('\n')
   useEffect(() => titlePage(named ? named.split('\n') : []), [named])
   return (
     <header data-slot="page-header" className="flex-none bg-desk">
-      {/* Where the row has no room for them, the words of its keys go and the keys stay. */}
-      <div data-window-drag className="@container/head flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border">
+      <div
+        ref={row}
+        data-window-drag
+        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border data-[short~=rows]:flex-wrap"
+      >
+        <span ref={width} aria-hidden="true" className="absolute inset-x-0 top-0 h-0" />
         <span className="flex flex-none">
           <Tip label="Back" shortcut={historyKeys().back}>
             <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={!store.history.canBack()} onClick={() => store.back()}>
@@ -100,11 +106,12 @@ export function PageHeader() {
             </Button>
           </Tip>
         </span>
-        <nav aria-label="Where you are" className="flex min-w-0 flex-[1_1_120px] items-center gap-1.5">
+        <nav aria-label="Where you are" className="flex min-w-24 flex-[1_1_120px] items-center gap-1.5">
           {/* Without the room, the names between the area and what is shown give way. The last one is the page's heading,
               unless a run's or a project's own name stands below. */}
           {trail.map((crumb, index) => {
             const last = index === trail.length - 1
+            const icon = app && index === 0 ? <Icon name={app.icon} size={16} className="text-ink-strong" /> : null
             return (
               <span
                 key={index}
@@ -115,27 +122,33 @@ export function PageHeader() {
                     <Icon name="chev-r" size={12} />
                   </span>
                 )}
-                {app && index === 0 && <Icon name={app.icon} size={16} className="text-ink-strong" />}
                 {last && !strip ? (
-                  <h1 aria-current="page" className="m-0 truncate text-[14px] font-semibold whitespace-nowrap text-ink-strong">
-                    {crumb.label}
-                  </h1>
+                  <>
+                    {icon}
+                    <h1 aria-current="page" className="m-0 truncate text-[14px] font-semibold whitespace-nowrap text-ink-strong">
+                      {crumb.label}
+                    </h1>
+                  </>
                 ) : last || !crumb.href ? (
-                  <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground')}>
-                    {crumb.label}
-                  </span>
+                  <>
+                    {icon}
+                    <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground')}>
+                      {crumb.label}
+                    </span>
+                  </>
                 ) : (
                   <a
                     href={crumb.href}
                     title={index > 0 ? crumb.label : undefined}
-                    className="truncate whitespace-nowrap text-muted-foreground no-underline hover:text-ink-strong"
+                    className="relative flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground no-underline hover:text-ink-strong"
                     onClick={(event) => {
                       if (event.button !== 0 || event.metaKey || event.ctrlKey) return
                       event.preventDefault()
                       store.go(crumb.href!)
                     }}
                   >
-                    {crumb.label}
+                    {icon}
+                    <span className={cn('truncate', icon && 'in-[[data-short~=main]]:sr-only')}>{crumb.label}</span>
                   </a>
                 )}
               </span>
@@ -148,11 +161,13 @@ export function PageHeader() {
         {front && <HeaderKeys panel={front} />}
         {changed && (
           <span data-slot="page-customized" className="flex flex-none items-center gap-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-small border border-warn-rule px-1.5 label-small text-warn-ink">Customized</span>
+            <span className="relative inline-flex items-center gap-1.5 rounded-small border border-warn-rule px-1.5 label-small text-warn-ink in-[[data-short~=keys]]:sr-only">
+              Customized
+            </span>
             <Tip label={`Put ${store.pageName()} back as it comes`}>
-              <Button variant="outline" size="sm" onClick={() => store.resetPage()}>
-                <Icon name="undo" size={13} />
-                Reset
+              <Button variant="outline" size="sm" className={SHORT} onClick={() => store.resetPage()}>
+                <Icon name="undo" size={13} className="in-[[data-short~=keys]]:text-warn-ink" />
+                <span className={WORDS}>Reset</span>
               </Button>
             </Tip>
           </span>
@@ -162,11 +177,11 @@ export function PageHeader() {
             type="button"
             aria-haspopup="dialog"
             onClick={() => store.setPalette(true)}
-            className="relative flex h-7 min-w-0 flex-[0_1_230px] cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route @max-[720px]/head:flex-none @max-[720px]/head:px-1.5"
+            className="relative flex h-7 w-[230px] flex-none cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route in-[[data-short~=search]]:w-auto in-[[data-short~=search]]:px-1.5"
           >
             <Icon name="search" size={14} />
-            <span className="flex-1 truncate text-left @max-[720px]/head:sr-only">Search or go to</span>
-            <Kbd className="@max-[720px]/head:hidden">{shortcut({ kind: 'palette' })}</Kbd>
+            <span className="flex-1 text-left whitespace-nowrap in-[[data-short~=search]]:sr-only">Search or go to</span>
+            <Kbd className="in-[[data-short~=search]]:hidden">{shortcut({ kind: 'palette' })}</Kbd>
           </button>
         </Tip>
         <PieceKeys placed={placed} />

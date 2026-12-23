@@ -328,9 +328,9 @@ The app fits a narrow window. Under 1,100 pixels the sidebar lays over the page 
 from it: Ctrl B or the page header opens it, and it closes once you pick something, press Esc or click
 beside it. Under 900 pixels the detail pane does the same. The bar stays; a larger interface size
 counts as a narrower window. Half of a small screen (640 pixels) is enough: a page's tabs scroll where
-there is no room for all of them, and nothing else runs out of the window. An area with nothing in it
-yet (no runs, no projects, no extension views, an empty workspace) says what goes there, with a way to
-start.
+there is no room for all of them, the header stays one row, whose keys leave out their words, and
+nothing else runs out of the window. An area with nothing in it yet (no runs, no projects, no extension
+views, an empty workspace) says what goes there, with a way to start.
 
 ## Runs
 

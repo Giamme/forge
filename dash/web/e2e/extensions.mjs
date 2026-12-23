@@ -1386,6 +1386,24 @@ async function appStarter(page, axeIn, shots) {
   if (code !== 0 || !listed || !undone || !redone) fail(`the app starter's tool: exit ${code}, listed ${listed} (${await rows()}), undone ${undone}, redone ${redone}: ${answer}`)
   else step('a note an AI writes with its tool shows on the page, which takes it back and writes it again')
 
+  // Without the room for all its words the header stays one row: the words give way, and each key keeps its name.
+  const size = page.viewportSize()
+  const heads = []
+  for (const width of [900, 640, 480]) {
+    await page.setViewportSize({ width, height: size.height })
+    await page.waitForTimeout(300)
+    heads.push(
+      await page.evaluate(() => {
+        const row = document.querySelector('[data-slot=page-header] > [data-window-drag]')
+        return row.scrollWidth <= row.clientWidth + 1 && row.clientHeight < 60
+      }),
+    )
+  }
+  const keyed = await page.getByRole('button', { name: 'New note', exact: true }).isVisible()
+  await page.setViewportSize(size)
+  if (heads.includes(false) || !keyed) fail(`the header of an extension's page in a narrow window: one row ${heads}, its key ${keyed}`)
+  else step('in a window of 900, 640 and 480 pixels the header of an extension stays one row, with its keys')
+
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 10_000, polling: 100 })

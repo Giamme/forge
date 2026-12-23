@@ -9,12 +9,11 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { lands, panelGroups, partShown, type PanelGroup } from './add-panel'
+import { SHORT, WORDS } from './head-room'
 import { describe } from './keys'
 import type { PanelDef } from './panels'
 import { isExtensionPanel } from './registry'
 import type { WorkbenchStore } from './store'
-
-const KEY = 'relative @max-[720px]/head:px-2'
 
 // PanelKey is the page header's key for panels: Add panel, or on a locked page the word that it is locked, which unlocks
 // it. A page that holds no panels has no such key.
@@ -23,9 +22,9 @@ export function PanelKey({ store }: { store: WorkbenchStore }) {
   if (!store.locked()) return <AddPanel store={store} />
   return (
     <Tip label="Nothing on this page moves. Unlock it">
-      <Button variant="ghost" size="sm" className={KEY} aria-label="Locked: unlock this page" onClick={() => store.setLocked(false)}>
+      <Button variant="ghost" size="sm" className={SHORT} aria-label="Locked: unlock this page" onClick={() => store.setLocked(false)}>
         <Icon name="lock" size={13} />
-        <span className="@max-[720px]/head:sr-only">Locked</span>
+        <span className={WORDS}>Locked</span>
       </Button>
     </Tip>
   )
@@ -35,9 +34,9 @@ function AddPanel({ store }: { store: WorkbenchStore }) {
   return (
     <Popover open={store.adding} onOpenChange={(open) => store.setAdding(open)}>
       <Tip label="Add a panel to this page">
-        <PopoverTrigger render={<Button variant="ghost" size="sm" className={KEY} />}>
+        <PopoverTrigger render={<Button variant="ghost" size="sm" className={SHORT} />}>
           <Icon name="plus" size={13} />
-          <span className="@max-[720px]/head:sr-only">Add panel</span>
+          <span className={WORDS}>Add panel</span>
         </PopoverTrigger>
       </Tip>
       <PanelPicker store={store} onDone={() => store.setAdding(false)} />
