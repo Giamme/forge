@@ -12,7 +12,7 @@ import { upper } from '@/lib/words'
 export function TaskLine({ task, all, now, onOpen }: { task: Task; all: readonly Task[]; now: number; onOpen: () => void }) {
   const look = taskLook(task)
   const words = nowText(task, now, all)
-  const since = task.now?.call?.started ?? task.now?.phase_started
+  const since = task.now?.call?.started ?? task.now?.phase_started ?? task.splitting?.at
   return (
     <button
       type="button"

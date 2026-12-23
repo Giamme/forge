@@ -102,8 +102,8 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
 const TONE = { live: 'text-ink-strong', stop: 'text-warn-ink', wait: 'text-ink', done: 'text-ink-2' } as const
 
 function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
-  // Only a running task counts up.
-  const now = useNow(task.now ? 1000 : 3_600_000) / 1000
+  // Only a task that something works on counts up.
+  const now = useNow(task.now || task.splitting ? 1000 : 3_600_000) / 1000
   const words = nowText(task, now, all)
   const { lamp } = taskLook(task)
   const names = words.tasks?.map((t) => ownName(t.id)).join(', ')

@@ -19,7 +19,7 @@ import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
-import { askOf } from '@/lib/asks'
+import { askKey, askOf } from '@/lib/asks'
 import type { CommandRequest } from '@/lib/commands'
 import {
   blocking,
@@ -130,7 +130,7 @@ type Change = (request: CommandRequest, title: string, text: string, action?: st
 
 function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   const busy = atWork(task)
-  const now = useNow(busy ? 1000 : 3_600_000) / 1000
+  const now = useNow(busy || task.splitting ? 1000 : 3_600_000) / 1000
   const commands = useCommands()
   const [, selection] = useSelection()
   const placed = usePlaced('task.actions', aboutTask(repoOf(run) ?? '', run.key, task))
@@ -244,11 +244,12 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
 // stages, and one of it is enough.
 function Told({ run, task, story, now, children }: { run: RunDetail; task: Task; story: { text: string; words?: string }; now: number; children: ReactNode }) {
   const [area, shown] = useAddress().path
-  const [sent, setSent] = useState(false)
+  const [sent, setSent] = useState<string | null>(null)
+  const asked = askKey(run, task)
   const asks = task.status === 'NEEDS_INPUT' || task.status === 'NEEDS_DECISION' || task.status === 'EXTERNAL'
-  if (asks && !sent) {
+  if (asks && sent !== asked) {
     const above = area === 'runs' && shown === run.key && nextOf(run, now)?.ask === task.id
-    if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(true)} small={null} />
+    if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(asked)} small={null} />
     return (
       <p className="m-0 text-body text-ink-2">
         {ended(askOf(task).title)} <span className="text-muted-foreground">Answer it at the top of the page.</span>

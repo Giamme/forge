@@ -1,6 +1,6 @@
 // forge's answers for component tests: whole, valid values (forge.test checks them against their
 // shapes), each changed through overrides.
-import type { ControlTask, Controls, Execution, ExecutionDetail, Finding, RunDetail, RunSummary, Task, TaskChecks, TaskDetail } from '@/lib/forge'
+import type { ControlTask, Controls, Execution, ExecutionDetail, Finding, RunDetail, RunSplit, RunSummary, Task, TaskChecks, TaskDetail } from '@/lib/forge'
 
 const T0 = 1_765_900_000 // seconds, as forge writes times
 
@@ -118,6 +118,25 @@ export function splitTask(parts: Task[], over: Partial<Task> = {}): Task {
 
 export const partTask = (id: string, over: Partial<Task> = {}): Task =>
   task({ id, title: `The ${id}`, status: 'PENDING', verdict: null, merged_at: null, attempt: null, attempts_total: 0, executions: [], ...over })
+
+// splitOver is a planner that was asked to split a task of the run: at work on it, or what came of that. The task says so
+// too while the planner reads it: beingSplit is one.
+export const splitOver = (over: Partial<RunSplit> = {}): RunSplit => ({
+  task: 'cart',
+  planner: 'opus:high',
+  at: T0 + 700,
+  state: 'working',
+  waits: null,
+  ended: over.state && over.state !== 'working' ? T0 + 760 : null,
+  parts: null,
+  text: null,
+  words: null,
+  failure: null,
+  ...over,
+})
+
+export const beingSplit = (id = 'cart', over: Partial<Task> = {}): Task =>
+  task({ id, status: 'SPLITTING', verdict: null, merged_at: null, splitting: { planner: 'opus:high', at: T0 + 700, waits: null }, ...over })
 
 // partsIn is what a run's answer says of the parts of its tasks: {'cart/cart-code': 'NEEDS_INPUT'}.
 export const partsIn = (statuses: Record<string, string>): NonNullable<RunSummary['decomposition']> => ({

@@ -123,7 +123,7 @@ describe('Task', () => {
     it('try it again, and start a run again that nothing works on', async () => {
       const { bodies } = await panel('tests', controlsAnswer({ live: false }), failed())
       const ways = await screen.findByRole('group', { name: 'What to do with tests' })
-      expect(within(ways).getAllByRole('button').map((key) => key.textContent)).toEqual(['Try again', 'Another way', 'Take it as it is'])
+      expect(within(ways).getAllByRole('button').map((key) => key.textContent)).toEqual(['Try again', 'Another way', 'Split it into parts', 'Take it as it is'])
       await userEvent.click(within(ways).getByRole('button', { name: 'Try again' }))
       expect(await dialogTitle('Try tests again?')).toBeInTheDocument()
       expect(await dialogTitle('It goes on from its own work so far, with what its last review found, and the run goes on.')).toBeInTheDocument()

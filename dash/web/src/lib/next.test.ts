@@ -1,8 +1,8 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
-import { execution, finding, partTask, runDetail, splitTask, task } from '@/test/runs'
+import { beingSplit, execution, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
 import type { Chain, Link } from './chain'
-import type { PlanGroup, RunDetail, RunLanding, Task } from './forge'
+import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task } from './forge'
 import { driverOf, heldBy, nextOf, whatHolds } from './next'
 import { lastWord } from './stops'
 
@@ -203,7 +203,7 @@ describe('what comes next on a run', () => {
     expect(live({ pauses: [pause] }, [task({ id: 'a', status: 'RUNNING' }), ...waiting])).toBeNull()
     expect(live({ drained: true })).toMatchObject({ text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' } })
     expect(live({ stopping: 'now', drained: true })?.text).toBe('The run is stopping.')
-    expect(live({}, [merged('a')])?.text).toBe('Every task is in. The checks run on all of it.')
+    expect(live({}, [merged('a')])).toMatchObject({ text: 'The checks run on the whole run.', why: 'Every task is in.' })
   })
 
   it('says that a run stopped when what was started for it never came', () => {
@@ -236,7 +236,7 @@ describe('what comes next on a run', () => {
   it('says that a run is at its checks, whatever became of its tasks', () => {
     const verification = { ...runDetail().verification!, state: 'running', live: { started: NOW - 90, step: null, last_line: null, last_output_at: null, idle_s: null, log: null } } as RunDetail['verification']
     const checks = (tasks: Task[], over: Partial<RunDetail> = {}) => nextOf(run(tasks, { at_work: { command: 'run', at: NOW - 900 }, scheduler: { ...LIVE, live: false }, verification_status: null, verification, ...over }), NOW)
-    expect(checks([merged('a')])).toEqual({ lamp: 'amber', text: 'Every task is in. The checks run on all of it.', since: NOW - 90, also: [{ do: 'stop-work' }] })
+    expect(checks([merged('a')])).toEqual({ lamp: 'amber', text: 'The checks run on the whole run.', why: 'Every task is in.', since: NOW - 90, also: [{ do: 'stop-work' }] })
     expect(checks([merged('a'), task({ id: 'b', status: 'PENDING', merged_at: null })])?.text).toBe('The checks run on what is in.')
     expect(checks([merged('a'), failed('b'), blocked('c', ['b'])])).toMatchObject({
       text: 'b failed its review twice.',
@@ -301,6 +301,18 @@ describe('what comes next on a run', () => {
     // The branch has it already: forge took it in, or somebody merged it.
     expect(done({}, landing({ has: true, branch: 'dev' }))).toMatchObject({ lamp: 'green', text: 'Both tasks are in dev.', also: [{ do: 'see' }] })
     expect(done({}, landing({ has: true }))?.act).toBeUndefined()
+  })
+
+  it('says that it is in the moment forge took it in, before git is asked again', () => {
+    const taken = (ago: number, where: RunLanding | null | undefined = landing()) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', landed: { branch: 'dev', at: NOW - ago } }), NOW, where)
+    expect(taken(1)).toMatchObject({ lamp: 'green', text: 'Both tasks are in dev.' })
+    expect(taken(1)?.act).toBeUndefined()
+    // The clock of the page is a few seconds behind the file's.
+    expect(taken(-3)?.text).toBe('Both tasks are in dev.')
+    // What git says counts from then on: the branch was put back since.
+    expect(taken(60)).toMatchObject({ text: 'Both tasks are in and the checks pass.', act: { do: 'take-in' } })
+    expect(taken(60, landing({ has: true, branch: 'main' }))?.text).toBe('Both tasks are in main.')
+    expect(taken(60, null)?.text).toBe('Both tasks are in dev.')
   })
 
   it('has nothing to take in when the run changed nothing', () => {
@@ -475,6 +487,66 @@ describe('what comes next on a run with a task that was split', () => {
     const words = (over: Partial<Task>) => whatHolds(partTask('cart-code', over))
     expect([words({ status: 'NEEDS_INPUT' }), words({ status: 'NEEDS_DECISION' }), words({ status: 'EXTERNAL' })]).toEqual(['has a question', 'waits for your decision', 'is a step outside forge'])
     expect([words({ status: 'INTERRUPTED' }), words({ status: 'INFRA' }), words({ status: 'TIMEOUT' })]).toEqual(['was cut off', 'was stopped by the provider', 'ran out of time'])
+  })
+})
+
+describe('what comes next on a run with a task that is being split', () => {
+  const waits = task({ id: 'orders', status: 'BLOCKED', deps: ['cart'], merged_at: null })
+  const of = (tasks: Task[], over: Partial<RunDetail> = {}) => nextOf(run(tasks, { split: splitOver({ at: NOW - 30 }), at_work: { command: 'split', at: NOW - 30 }, ...over }), NOW)
+  const stop = [{ do: 'stop-split' }]
+
+  it('is the planner that reads it, with its clock and a key to stop it', () => {
+    expect(of([merged('prices'), beingSplit(), waits])).toEqual({
+      lamp: 'amber',
+      text: 'The planner splits cart into parts.',
+      why: 'It reads the code first. The run goes on by itself then.',
+      since: NOW - 30,
+      also: stop,
+    })
+    const beside = { at_work: { command: 'run', at: NOW - 900 }, scheduler: LIVE }
+    expect(of([task({ id: 'prices', status: 'RUNNING' }), beingSplit(), waits], beside)).toMatchObject({ text: 'The planner splits cart into parts.', why: 'The rest of the run goes on beside it.', also: stop })
+    // One that the run asks for by itself is its own affair: its row says so.
+    expect(of([beingSplit()], { ...beside, split: undefined })).toBeNull()
+  })
+
+  it('comes after another task that needs you, and is said with it', () => {
+    const asks = task({ id: 'prices', status: 'NEEDS_INPUT', merged_at: null })
+    expect(of([asks, beingSplit(), waits])).toEqual({ lamp: 'hollow-red', text: 'prices has a question.', why: 'The planner splits cart into parts.', ask: 'prices', also: [] })
+    expect(of([failed('prices'), beingSplit()])).toMatchObject({ text: 'prices failed its review twice.', why: expect.stringContaining('The planner splits cart into parts.'), act: { do: 'go-on', retry: ['prices'] } })
+  })
+
+  it('goes on with the parts, from their plan to the first of them at work', () => {
+    const parts = [partTask('cart-code'), partTask('cart-tests')]
+    const on = { lamp: 'amber', text: 'The run goes on with the parts of cart.', why: 'Each gets a model and a review of its own.', also: [] }
+    const cut = splitTask(parts, { status: 'BLOCKED' })
+    expect(of([merged('prices'), cut, waits])).toEqual(on)
+    // forge hands them over as it makes a task ready for another try.
+    expect(of([merged('prices'), cut, waits], { at_work: { command: 'retry', at: NOW - 1 } })).toEqual(on)
+    expect(of([merged('prices'), cut, waits], { split: splitOver({ state: 'split', parts: 2 }), at_work: { command: 'run', at: NOW }, scheduler: LIVE })).toBeNull()
+    // Another try that has nothing to do with a planner is said as ever.
+    expect(of([failed('cart')], { split: splitOver({ state: 'whole' }), at_work: { command: 'retry', at: NOW } })?.text).toBe('A task is being made ready for another try.')
+  })
+
+  it('says why the run did not go on with them', () => {
+    const cut = splitTask([partTask('cart-code'), partTask('cart-tests')], { status: 'BLOCKED' })
+    const alone = (split: Partial<RunSplit>, launch?: RunDetail['launch']) => of([merged('prices'), cut, waits], { split: splitOver({ state: 'split', parts: 2, at: NOW - 90, ended: NOW - 30, ...split }), at_work: undefined, launch })
+    const stood = { text: 'The run did not go on by itself.', words: 'Codex drives this run' }
+    expect(alone(stood)).toEqual({
+      lamp: 'hollow-amber',
+      text: 'cart is in 2 parts, but its run did not go on.',
+      why: '2 tasks of 3 are left.',
+      words: 'Codex drives this run',
+      act: { do: 'go-on', retry: [] },
+      also: [],
+    })
+    // It went on since, and stopped for a reason of its own.
+    expect(alone(stood, { command: 'resume', at: NOW - 20, ended: NOW - 5, exit: 130, said: 'Terminated' })?.text).toBe('The run stopped with 2 of 3 tasks to go.')
+    expect(alone({})?.text).toBe('The run stopped with 2 of 3 tasks to go.')
+  })
+
+  it('is the decision again once the planner kept it whole', () => {
+    const cart = task({ id: 'cart', status: 'NEEDS_DECISION', merged_at: null })
+    expect(of([merged('prices'), cart, waits], { split: splitOver({ state: 'whole', text: 'It is one function.' }), at_work: undefined })).toMatchObject({ lamp: 'hollow-red', text: 'cart waits for your decision.', ask: 'cart' })
   })
 })
 

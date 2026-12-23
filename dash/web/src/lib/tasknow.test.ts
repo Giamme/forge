@@ -2,7 +2,7 @@
 // The Tasks panel's State column: what a running task's agent does, what a task that does not run waits for, and how
 // one ended that stopped.
 import { describe, expect, it } from 'vitest'
-import { execution, partTask, splitTask, task } from '@/test/runs'
+import { beingSplit, execution, partTask, splitTask, task } from '@/test/runs'
 import type { Task, TaskWaiting } from './forge'
 import { countGroups, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
 
@@ -127,6 +127,21 @@ describe('nowText', () => {
   })
 })
 
+describe('a task that is being split', () => {
+  const at = (over: object = {}) => beingSplit('cart', { splitting: { planner: 'opus:high', at: NOW - 75, waits: null, ...over } })
+
+  it('has the clock of its planner, then what its parts wait for', () => {
+    expect(nowText(at(), NOW)).toEqual({ text: 'Being split', detail: '1m15s', tone: 'live' })
+    expect(nowText(at({ at: null }), NOW).detail).toBeUndefined()
+    expect(nowText(at({ waits: 'verify' }), NOW).detail).toBe('its parts wait for the checks')
+  })
+
+  it('counts among the tasks at work, and stands with them', () => {
+    expect(nowRank(at())).toBe(0)
+    expect(taskGroup(at())).toBe('work')
+  })
+})
+
 describe('a task that was split', () => {
   const works = { role: 'task', execution: 'e', attempt: 1, phase: 'dispatch', phase_started: NOW - 60, started: NOW - 60 }
   const live = (...parts: Task[]) => nowText(splitTask(parts, { status: 'RUNNING', now: works }), NOW)
@@ -161,6 +176,14 @@ describe('a task that was split', () => {
     expect(live(code('INFRA', { waiting }), tests('RUNNING')).detail).toBe('cart-tests at work')
     // One that was split again is named by its own part.
     expect(ended(splitTask([partTask('add', { status: 'INTERRUPTED' })], { id: 'cart-code', status: 'INTERRUPTED' }), tests('MERGED')).detail).toBe('add was cut off')
+  })
+
+  it('says which part is split in turn, beside those at work', () => {
+    const cut = beingSplit('cart-code', { splitting: { planner: null, at: NOW - 5, waits: null } })
+    expect(ended(cut, tests('PENDING'))).toEqual({ text: '0 of 2 parts done', detail: 'cart-code being split', tone: 'live' })
+    expect(live(cut, tests('RUNNING')).detail).toBe('cart-tests at work, cart-code being split')
+    expect(ended(cut, tests('NEEDS_INPUT', { needs_input: 'The implementer asked:\nKeep the items sorted?' })).text).toBe('Needs your answer')
+    expect(taskGroup(splitTask([cut, tests('MERGED')]))).toBe('work')
   })
 
   it('is any task before its first part begins, and once all of them are in', () => {

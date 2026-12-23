@@ -1,6 +1,6 @@
 // What a person can say to a task, by how it stands, and what each asks for.
 import { describe, expect, it } from 'vitest'
-import { execution, partTask, runDetail, splitTask, task } from '@/test/runs'
+import { beingSplit, execution, partTask, runDetail, splitTask, task } from '@/test/runs'
 import type { Execution, Task } from './forge'
 import { answerAsk, retryAsk, sayAsk, sayLine } from './say'
 
@@ -40,6 +40,12 @@ describe('the line under a session', () => {
     const cart = (status: string) => splitTask([partTask('cart-code', { status })], { status: 'RUNNING' })
     expect(sayLine({ kind: 'plan' }, cart('RUNNING'))).toBeNull()
     expect(sayLine({ kind: 'plan' }, cart('MERGED'))).toMatchObject({ kind: 'next' })
+  })
+})
+
+describe('the line of a task that a planner reads', () => {
+  it('is not there: it goes on as parts, or comes back as it was', () => {
+    expect(sayLine({ kind: 'plan' }, beingSplit())).toBeNull()
   })
 })
 

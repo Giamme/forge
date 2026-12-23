@@ -7,6 +7,7 @@ import { RunLanding, type RunDetail, type Task } from './forge'
 import { useFollow } from './live'
 import { atChecks, driverOf, type Act } from './next'
 import { findTask } from './parts'
+import { atWorkOn } from './splits'
 import { allDone } from './status'
 import { agoSaid } from './time'
 import { listed, quoted } from './words'
@@ -41,6 +42,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return 'Go on'
     case 'stop-work':
       return STOPS[workOf(run)]?.label ?? 'Stop it'
+    case 'stop-split':
+      return 'Stop it'
     case 'settle':
       return groupOf(act.group, run)?.status === 'NEEDS_DECISION' ? 'Say who fixes it' : 'Review it again'
     case 'alone':
@@ -118,6 +121,14 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
       const { title, text } = STOPS[workOf(run)] ?? { title: 'Stop what forge does on this run?', text: 'It is cut off.' }
       return { ...base, title, text, destructive: true, request: { kind: 'control.stop', run: run.key, now: true } }
     }
+    case 'stop-split':
+      return {
+        ...base,
+        title: 'Stop the planner?',
+        text: `It is cut off, and ${atWorkOn(run) ?? 'its task'} stays as it was. You can have it split at any time.`,
+        destructive: true,
+        request: { kind: 'run.split-stop', plan: run.key },
+      }
     case 'carry-on':
       return { ...base, title: 'Let the run go on?', text: 'Tasks that wait start again as there is room for them.', request: { kind: 'control.resume', run: run.key } }
     case 'checks':
@@ -170,13 +181,29 @@ const STOPS: Record<string, { label: string; title: string; text: string }> = {
 
 const CHECKS_STOP = ' The checks that run now stop, and run again at the end.'
 
+// drives says which other session has the run, and when it was last there.
+const drives = ({ harness, last_seen }: NonNullable<ReturnType<typeof driverOf>>) => `${harness} drives this run and was last seen ${agoSaid(Date.now() - last_seen * 1000)}`
+
 // takingOver is what going on says and adds when another session drives the run, or when its checks run.
 function takingOver(run: RunDetail): [string, Pick<GoOn, 'take_over' | 'stop_checks'>] {
   const driver = driverOf(run)
   const [checks, stop] = atChecks(run) ? [CHECKS_STOP, { stop_checks: true }] : ['', {}]
-  return driver
-    ? [`${checks} ${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}: this takes it over.`, { take_over: true, ...stop }]
-    : [checks, stop]
+  return driver ? [`${checks} ${drives(driver)}: this takes it over.`, { take_over: true, ...stop }] : [checks, stop]
+}
+
+// splitAsk has a planner split a task, and the run go on with the parts: the plan's own planner, or another. A run at work
+// goes on meanwhile; what else works on it, its checks say, ends before the parts go in.
+export function splitAsk(run: RunDetail, { id }: Pick<Task, 'id'>, { reason, planner }: { reason: string; planner?: string }): Ask {
+  const live = !!run.scheduler?.live
+  const driver = live ? null : driverOf(run)
+  const reads = `It reads the code and what went wrong so far${live ? ', while the rest of the run goes on' : '. Then the run goes on with the parts'}.`
+  return {
+    title: `Have a planner split ${id} into parts?`,
+    text: `${reads} Each part gets a model and a review of its own, and at the end the whole is reviewed.${driver ? ` ${drives(driver)}: this takes it over.` : ''}`,
+    action: 'Split it',
+    closeOnDone: true,
+    request: { kind: 'run.split', plan: run.key, task: id, reason, ...(planner ? { planner } : {}), ...(driver ? { take_over: true } : {}) },
+  }
 }
 
 // takes: a run at work takes what one asks of its tasks by itself, but for one at its checks.
@@ -256,7 +283,7 @@ export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn;
     go: stop,
     choice: {
       label: 'Go on with the run from here',
-      hint: `${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,
+      hint: `${drives(driver)}. Without this, it is the one to go on.`,
       apply: (request, on) => (on ? ({ ...request, go_on: true, take_over: true } as CommandRequest) : request),
     },
   }

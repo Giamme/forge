@@ -6,6 +6,7 @@ import { decisionOf, questionOf } from './asks'
 import { triesOn, type Task, type TaskNow } from './forge'
 import { whatBroke, whatHolds } from './next'
 import { ownName, partsLeft, partsOf, withParts } from './parts'
+import { splittingNow } from './splits'
 import { INFRA_CAUSES, inTheWay, isBroken, isDone, taskLook, taskThatStopped } from './status'
 import { duration, span } from './time'
 import { listed } from './words'
@@ -71,6 +72,7 @@ export interface Parts {
   done: number
   stuck: Task[] // those that do not go on by themselves, the one to look at first
   busy: Task[] // those at work
+  cut: Task[] // those that a planner reads, to split them again
 }
 
 export function partsNow(task: Task): Parts | null {
@@ -80,13 +82,14 @@ export function partsNow(task: Task): Parts | null {
   // One that was split again was only cut off with its own parts.
   const stuck = inTheWay(withParts(left).filter((part) => !partsLeft(part).length))
   const busy = left.filter((part) => part.status === 'RUNNING')
+  const cut = left.filter((part) => part.splitting)
   // Before the first of them begins, it waits as any task does, and once all are in, it is worked on as any is.
-  const on = left.length ? stuck.length || busy.length || left.length < many || task.status === 'RUNNING' : many && task.status !== 'RUNNING'
-  return on ? { many, done: many - left.length, stuck, busy } : null
+  const on = left.length ? stuck.length || busy.length || cut.length || left.length < many || task.status === 'RUNNING' : many && task.status !== 'RUNNING'
+  return on ? { many, done: many - left.length, stuck, busy, cut } : null
 }
 
 // ofParts says where such a task is: at work with its parts, or held up by one of them.
-function ofParts(task: Task, { many, done, stuck, busy }: Parts, now: number): NowText {
+function ofParts(task: Task, { many, done, stuck, busy, cut }: Parts, now: number): NowText {
   const held = taskThatStopped(stuck)
   if (held && task.status !== 'RUNNING') {
     const name = ownName(held.id)
@@ -94,16 +97,18 @@ function ofParts(task: Task, { many, done, stuck, busy }: Parts, now: number): N
     const { text, detail, tone } = nowText(held, now)
     return { text, detail: detail ? `${name}${/^\p{Ll}/u.test(detail) ? '' : ':'} ${detail}` : name, tone }
   }
-  const [first] = held ? [held] : busy.length ? [] : stuck
+  const [first] = held ? [held] : busy.length || cut.length ? [] : stuck
   const paused = first?.waiting?.kind === 'infra' ? nowText(first, now).detail : undefined
-  const at = first ? `${ownName(first.id)} ${paused ? `is paused: ${paused}` : whatHolds(first)}` : busy.length ? `${listed(busy.map((part) => ownName(part.id)))} at work` : undefined
-  return { text: `${done} of ${many} parts done`, detail: at, tone: task.status === 'RUNNING' ? 'live' : 'wait' }
+  const named = (parts: readonly Task[], what: string) => parts.length > 0 && `${listed(parts.map((part) => ownName(part.id)))} ${what}`
+  const at = first ? `${ownName(first.id)} ${paused ? `is paused: ${paused}` : whatHolds(first)}` : [named(busy, 'at work'), named(cut, 'being split')].filter(Boolean).join(', ')
+  return { text: `${done} of ${many} parts done`, detail: at || undefined, tone: task.status === 'RUNNING' || cut.length ? 'live' : 'wait' }
 }
 
 // nowText says where task is at now (epoch seconds); all are the tasks of its run, when they are at hand.
 export function nowText(task: Task, now: number, all: readonly Task[] = []): NowText {
   const parts = partsNow(task)
   if (parts) return ofParts(task, parts, now)
+  if (task.splitting) return { text: 'Being split', detail: splittingNow(task.splitting, now), tone: 'live' }
   const n = task.now
   if (n) {
     const silent = n.last_output_at ? now - n.last_output_at : null
@@ -183,8 +188,8 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
 // stopped; a task that neither runs nor waits comes last.
 const RANK: Record<string, number> = { next: 1, slot: 2, overlap: 2, brief: 2, deps: 3, infra: 4, drained: 5, stopping: 5, escalation: 6, stale: 6 }
 
-export function nowRank(task: Pick<Task, 'now' | 'waiting'>): number {
-  if (task.now) return 0
+export function nowRank(task: Pick<Task, 'now' | 'waiting' | 'splitting'>): number {
+  if (task.now || task.splitting) return 0
   return task.waiting ? (RANK[task.waiting.kind] ?? 7) : 8
 }
 
@@ -215,7 +220,7 @@ export function countGroups(tasks: readonly Grouped[], keep?: string): { id: Tas
 const HELD = new Set(['infra', 'escalation', 'stale'])
 
 export function taskGroup(task: Grouped): TaskGroup {
-  if (task.now || task.status === 'RUNNING') return 'work'
+  if (task.now || taskLook(task).lamp === 'amber') return 'work'
   const { lamp } = taskLook(task)
   if (lamp === 'green' || lamp === 'hollow-green') return 'done'
   if (lamp === 'hollow-red') return 'you'

@@ -67,7 +67,7 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
   const live = useRun(detailed ? run.key : null)
   const state = runState(run)
   const tag = runTag(run)
-  const busy = workedOn(live.value?.tasks ?? []).filter((task) => task.now)
+  const busy = workedOn(live.value?.tasks ?? []).filter((task) => task.now || task.splitting)
   const more = busy.length - AGENTS
   return (
     <>
@@ -102,7 +102,7 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
   )
 }
 
-// Agent is what a running task does now, and for how long.
+// Agent is what the agent of a task does now, or the planner that splits it, and for how long.
 function Agent({ run, task }: { run: string; task: Task }) {
   const now = useNow(1000) / 1000
   const words = nowText(task, now)

@@ -23,10 +23,10 @@ export interface SayLine {
 }
 
 // sayLine is what a person can say to a task now; null for one that is done, or that forge takes no words for. Nobody
-// reads what is said to one that was split while its parts are worked on: each part takes words of its own.
+// reads what is said to one that is being split, or was, while its parts are worked on: each part takes words of its own.
 export function sayLine(run: Pick<RunDetail, 'kind'>, task: Task): SayLine | null {
   const { id, status } = task
-  if (run.kind !== 'plan' || isDone(status) || partsLeft(task).length) return null
+  if (run.kind !== 'plan' || isDone(status) || task.splitting || partsLeft(task).length) return null
   if (status === 'NEEDS_INPUT') return { kind: 'answer', hint: 'Your answer', action: 'Send' }
   if (status === 'NEEDS_DECISION') return { kind: 'see', hint: `${id} waits for your decision.`, action: 'Decide' }
   if (status === 'EXTERNAL') return { kind: 'see', hint: `${id} is a step outside forge, and yours to do.`, action: 'See it' }

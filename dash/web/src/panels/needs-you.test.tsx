@@ -108,8 +108,8 @@ describe('Needs you', () => {
     expect(within(d).getByText('Decision')).toBeInTheDocument()
     expect(within(d).getByText('retry-backoff used all of its 8 tries')).toBeInTheDocument()
     expect(d).not.toHaveTextContent('forge-parallel.sh') // forge's own words are for a terminal
-    // At the cap only more tries start it again.
-    expect(within(within(d).getByRole('group')).getAllByRole('button').map((key) => key.textContent)).toEqual(['More tries', 'Take it as it is'])
+    // At the cap only more tries start it again, or its parts.
+    expect(within(within(d).getByRole('group')).getAllByRole('button').map((key) => key.textContent)).toEqual(['More tries', 'Split it into parts', 'Take it as it is'])
     const x = item('deploy')
     expect(within(x).getByText('Step outside forge')).toBeInTheDocument()
     expect(within(x).getByRole('button', { name: 'Mark done' })).toBeDisabled()

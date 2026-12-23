@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { lands, useLanding } from '@/lib/acts'
+import { askKey } from '@/lib/asks'
 import { useChain } from '@/lib/chain'
-import type { Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
 import { findTask } from '@/lib/parts'
@@ -13,8 +13,6 @@ import { ago, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { ActKeys } from './run-acts'
 import { TaskAsk } from './task-asks'
-
-const askKey = (task: Task) => `${task.id}:${task.status}:${task.attempts_total}`
 
 // expected: the run list says that there is something to say, so it has its place while the run is read.
 export function RunNext({ runKey, expected = false }: { runKey: string; expected?: boolean }) {
@@ -34,14 +32,15 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   if (!next) return null
   const asking = findTask(run, next.ask ?? null)
   if (asking) {
-    if (sent === `${run.key}:${askKey(asking)}`) return <Place><NextWords next={{ lamp: 'amber', text: `${asking.id} has your answer.`, also: [] }} now={now} /></Place>
+    const asked = `${run.key}:${askKey(run, asking)}`
+    if (sent === asked) return <Place><NextWords next={{ lamp: 'amber', text: `${asking.id} has your answer.`, also: [] }} now={now} /></Place>
     return (
       <Place>
         <TaskAsk
-          key={askKey(asking)}
+          key={asked}
           run={run}
           task={asking}
-          onSent={() => setSent(`${run.key}:${askKey(asking)}`)}
+          onSent={() => setSent(asked)}
           small={<p className="m-0 mono-meta text-muted-foreground">{[next.text, next.why].filter(Boolean).join(' ')}</p>}
         />
       </Place>
