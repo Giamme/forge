@@ -41,6 +41,7 @@ export class Desk {
     this.book = new Book(bridge)
     this.states = new Map()
     this.pairs = new Map()
+    this.steps = new Map()
     this.recent = new Map() // the mark of a file's contents to its text
     this.kept = null
     this.plan = null // which files of a very large project are read (scan.js: planOf), the same in all its states
@@ -448,20 +449,42 @@ export class Desk {
   // runPair is what a run changed: where it began, and where it stands. The branch it gathers its work on goes away
   // once that is merged; then the commit its review looked at says it. null when the repository knows none of them.
   async runPair(run) {
-    const { integration, final_review: review, run_id: id } = run
-    const to = await this.first([id && `forge/${id}-integration`, integration?.accepted, review?.integration, review?.tip])
+    const { integration, final_review: review } = run
+    const to = await this.tipOf(run)
     const from = to && (await this.first([integration?.base, review?.base, run.base]))
     return from ? { from, to } : null
   }
-  // taskPair is what one task of a run changed: the merge that brought it in, or what its own branch holds so far.
-  async taskPair(run, task) {
-    const pair = await this.runPair(run)
-    if (!pair) return null
-    if (this.steps?.of !== pair.to) this.steps = { of: pair.to, all: await this.git.history(pair.to, 0, STEPS) }
-    const merged = this.steps.all.find((one) => one.parent && taskOf(one.about) === task)
+  tipOf({ run_id: id, integration, final_review: review, held = [] }) {
+    return this.first([id && `forge/${id}-integration`, integration?.accepted, review?.integration, review?.tip, ...held])
+  }
+  // taskPair is what one task of a run changed: the merge that brought it in, or what its own branch holds so far. A part
+  // of a task that was split goes by its path, cart/cart-code: forge gathers the parts as a run of their own (sub), and
+  // brings them into the task's branch once all are there.
+  async taskPair(run, path) {
+    const [task, ...part] = path.split('/')
+    const branch = `forge/${run.run_id}/${task}`
+    const tip = await this.tipOf(run)
+    if (!tip) return null
+    const merged = (await this.stepsTo(tip)).find((one) => one.parent && taskOf(one.about) === task)
+    if (part.length) {
+      const { sub, tasks } = run.tasks?.find(({ id }) => id === task)?.decomposition ?? {}
+      return sub ? this.taskPair({ run_id: sub.run_id, tasks, held: [branch, merged && `${merged.commit}^2`] }, part.join('/')) : null
+    }
     if (merged) return { from: merged.parent, to: merged.commit, direct: true }
-    const branch = await this.first([`forge/${run.run_id}/${task}`])
-    return branch && branch !== pair.to ? { from: pair.to, to: branch } : null
+    const own = await this.first([branch])
+    return own && own !== tip ? { from: tip, to: own } : null
+  }
+  // stepsTo are the last commits that led to one, kept while the tasks of a run are asked for one after the other.
+  async stepsTo(commit) {
+    let known = this.steps.get(commit)
+    if (!known) {
+      known = this.git.history(commit, 0, STEPS)
+      known.catch(() => this.steps.delete(commit))
+    }
+    this.steps.delete(commit)
+    this.steps.set(commit, known)
+    if (this.steps.size > 6) this.steps.delete(this.steps.keys().next().value)
+    return known
   }
   // pullPair is what a branch brings to another one, as a pull request does: {branch, base, commit, pull, title}. The
   // commit says which state of it is meant. Where this clone has none of it, or only an older state, the answer has
@@ -499,8 +522,9 @@ export class Desk {
 // plain is a branch's own name, without that of the remote that has it.
 export const plain = ({ kind, name }) => (kind === 'remote' ? name.slice(name.indexOf('/') + 1) : name)
 
-// titlesOf are the titles of a run's tasks, by their ids.
-export const titlesOf = ({ tasks }) => new Map((Array.isArray(tasks) ? tasks : []).map(({ id, title }) => [id, title]))
+// titlesOf are the titles of a run's tasks, by their ids, and of the parts of those that were split, by their paths.
+export const titlesOf = ({ tasks }, over = '') =>
+  new Map((Array.isArray(tasks) ? tasks : []).flatMap(({ id, title, decomposition }) => [[over + id, over && title === id ? over + id : title], ...titlesOf(decomposition ?? {}, `${over}${id}/`)]))
 
 // taskOf is the task, or what else, a merge took in, by the words git or forge gave it; '' for a plain commit.
 export function taskOf(about) {

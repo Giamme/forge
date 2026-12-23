@@ -105,7 +105,7 @@ stranger's words, and these are what others may count on:
 | Context | What shows |
 |---|---|
 | `{branch, base, commit, pull, title}` | What a branch brings to another, as a pull request does. `commit` is its newest; when the clone has it not, the page offers to fetch it, and the app asks first. All but `branch` or `commit` may be left out |
-| `{run, task}` | What a run of forge did, or one task of it |
+| `{run, task}` | What a run of forge did, or one task of it; a part of a task that was split goes by its path, `cart/cart-code` |
 | `{compare: {from, to, title}}` | Two versions of any kind |
 | `{file: 'src/app.ts:12'}`, `{part: 'src/shop'}` | A file and one of its lines, or a folder, on the map |
 | `{parts: ['src/shop', 'src/app.ts#start']}`, `{road: ['web', 'api']}` | Some parts, a function among them, or what joins two |
