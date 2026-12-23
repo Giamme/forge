@@ -126,7 +126,7 @@ function once(what, value, send) {
 }
 
 function actions() {
-  const { loaded, doc, reading, locked } = studio
+  const { loaded, reading, locked } = studio
   if (!loaded) return []
   const { undo, redo } = studio.canBack
   return [

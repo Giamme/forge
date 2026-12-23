@@ -70,7 +70,7 @@ export function toolsOf(desk, { forge, engine, crier }) {
       return await shown(forge, `Making ${how.path.split('/').at(-1)}`, ({ on, signal }) => record(call.files, bench.sounds, some, { ...how, on, signal }), { stop })
     } catch (error) {
       if (error.kind !== 'cancelled') throw error
-      throw new Error(stop.signal.reason === 'late' ? 'It took too long. Make it in parts: some lines at a time, or each: true.' : 'The user stopped it.')
+      throw new Error(stop.signal.reason === 'late' ? 'It took too long. Make it in parts: some lines at a time, or each: true.' : 'The user stopped it.', { cause: error })
     } finally {
       clearTimeout(late)
     }

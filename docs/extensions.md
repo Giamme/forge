@@ -339,6 +339,13 @@ served to its pages.
 Extensions area lists it under **From the index**, with what each extension asks for. To list
 yours, open a pull request there with its `id`, `repo`, `path`, `license` and `tags`.
 
+Some in it are forge's own, too large or too particular for everybody to have. Their sources are in
+`dash/extensions/`:
+
+- [Speak](../dash/extensions/speak/README.md) says things aloud, with ten voices that run on your computer: scripts
+  with several people, sounds with captions for the project, documents read to you, and a word when a run ends or has
+  a question for you.
+
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
 on one whose card you have not accepted.
