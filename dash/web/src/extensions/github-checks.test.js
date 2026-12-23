@@ -106,6 +106,7 @@ describe('the checks of a pull request', () => {
   let n = 0
   async function open(...runs) {
     app.shop = shop = shopBridge('github', { project: { id: `checks${++n}`, name: 'shop', root: '/work/shop' } })
+    shop.world.data.repo.rules = {} // main needs none of them
     const one = shop.world.data.pulls.find(({ number }) => number === 29)
     for (const run of shop.world.data.runs) if (run.sha === one.commits.at(-1).sha) run.sha = 'f'.repeat(40)
     add(shop.world.data, ...runs.map((run, i) => ({ id: 30_000 * n + 1000 * i, branch: one.head, sha: one.commits.at(-1).sha, event: 'pull_request', ...run })))

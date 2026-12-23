@@ -1,6 +1,6 @@
 // item.js: the reading pane: a pull request, an issue or a milestone, with its head and what is under it.
 import { html, live, nothing } from '../~kit/html.js'
-import { asks } from '../hub/next.js'
+import { asks, held, silent } from '../hub/next.js'
 import { due, plural } from '../hub/words.js'
 import { checksLamp, counted, delta, headRow, icon, key, label, mark, people, pill, tool, trouble, unread, wait, when } from './bits.js'
 import { changesPane } from './changes.js'
@@ -70,7 +70,7 @@ function pullKeys(page, pull) {
   if (desk.locked || (ended && !n)) return nothing
   const asked = !ended && asks(pull, desk.me)
   return html`${key(html`Review${counted(n)}`, (event) => page.openReview(event.currentTarget), { id: 'review-key', icon: 'eye', variant: asked || n ? 'primary' : undefined })}
-    ${desk.repo.writes && pull.state === 'open' ? key('Merge', () => page.toMerge(pull), { icon: 'git-merge', variant: !asked && !n && pull.lamp !== 'red' && pull.lamp !== 'amber' && !pull.conflict && pull.decision !== 'changes' && pull.decision !== 'review' ? 'primary' : undefined }) : nothing}`
+    ${desk.repo.writes && pull.state === 'open' ? key('Merge', () => page.toMerge(pull), { icon: 'git-merge', variant: !asked && !n && !held(pull) && pull.lamp !== 'red' && pull.lamp !== 'amber' && !pull.conflict && pull.decision !== 'changes' && pull.decision !== 'review' ? 'primary' : undefined }) : nothing}`
 }
 
 function issueKeys(page, issue) {
@@ -82,10 +82,11 @@ function issueKeys(page, issue) {
 // ---- the tabs
 
 function tabsOf(page, pull) {
+  const quiet = silent(pull).length
   return [
     { id: 'talk', title: 'Conversation', n: pull.talks },
     { id: 'changes', title: 'Changes', n: pull.files, extra: pull.plus + pull.minus ? delta(pull.plus, pull.minus) : nothing },
-    { id: 'checks', title: 'Checks', n: pull.checks?.length, extra: checksLamp(pull.lamp) },
+    { id: 'checks', title: 'Checks', n: pull.checks && pull.checks.length + quiet, extra: checksLamp(quiet && pull.lamp !== 'red' ? 'amber' : pull.lamp) },
     { id: 'commits', title: 'Commits', n: pull.sum },
   ]
 }

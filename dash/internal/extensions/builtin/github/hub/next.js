@@ -1,4 +1,5 @@
 // next.js: what an open pull request waits for, which is how the list groups them.
+import { openThreads } from './talk.js'
 import { listed, plural } from './words.js'
 
 export const STAGES = [
@@ -38,10 +39,32 @@ export function stageOf(pull, me) {
   return pull.decision === 'review' ? 'review' : 'ready'
 }
 
+// ---- one that was read by itself: only then it is known what its base branch wants
+
+// held says that GitHub does not merge it now: its base branch wants something first. One with a queue takes it at once,
+// and waits by itself.
+export const held = ({ state, merge, queue }) => state === 'open' && queue !== 'has' && /^(BLOCKED|BEHIND)$/.test(merge?.state)
+
+// silent are the checks that its base branch wants, and that have not said anything yet.
+export const silent = ({ state, rules, checks, lacks }) => (/^(open|draft)$/.test(state) && rules && checks && !lacks?.checks ? rules.checks.filter((name) => !checks.some((check) => check.name === name)) : [])
+
+// waysInto are the ways to merge it: those of the repository that its base branch takes. wayInto is one of them: the one
+// that was picked, else the one that the repository begins with.
+export function waysInto({ rules }, { methods }) {
+  const ways = methods.filter((how) => rules.ways.includes(how))
+  return ways.length ? ways : methods
+}
+export function wayInto(pull, repo, picked = null) {
+  const ways = waysInto(pull, repo)
+  return [picked, repo.method].find((how) => ways.includes(how)) ?? ways[0]
+}
+
 // whyOf says in a few words what holds a pull request back, for its row and for the overview. asked says that a review
 // by this person is waited for, to them or to somebody else.
 export function whyOf(pull, me, { asked = 'you were asked for a review' } = {}) {
   const failed = (pull.checks ?? []).filter(({ lamp }) => lamp === 'red').length
+  const quiet = silent(pull)
+  const open = pull.rules?.threads ? openThreads(pull).length : 0
   const why = [
     asks(pull, me) && asked,
     pull.conflict && `conflicts with ${pull.base}`,
@@ -49,8 +72,12 @@ export function whyOf(pull, me, { asked = 'you were asked for a review' } = {}) 
     pull.decision === 'changes' && `${pull.verdicts.filter(({ state }) => state === 'changes').map(({ who }) => who).join(' and ') || 'a reviewer'} asked for changes`,
     pull.lamp === 'amber' && 'checks are running',
     pull.decision === 'review' && !asks(pull, me) && (pull.asked.length ? `waits for ${pull.asked.slice(0, 2).join(' and ')}` : 'nobody was asked for a review'),
+    quiet.length && `${listed(quiet)} ${quiet.length === 1 ? 'has' : 'have'} not reported yet`,
+    open && `${plural(open, 'conversation')} on its lines ${open === 1 ? 'has' : 'have'} to be resolved`,
+    pull.merge?.state === 'BEHIND' && `it has to be brought up to date with ${pull.base}`,
   ].filter(Boolean)
   if (why.length) return why
+  if (held(pull)) return [`a rule of ${pull.base} holds it back`]
   if (pull.state === 'draft') return ['a draft']
   return [pull.decision === 'approved' ? 'approved, and nothing holds it back' : 'nothing holds it back']
 }

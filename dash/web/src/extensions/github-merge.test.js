@@ -1,0 +1,169 @@
+// What stands before a merge on the GitHub page: what the base branch wants, and what gh does when it is asked. gh merges
+// at once whatever GitHub would merge now, also with --auto: so a pull request is only told to wait that does wait.
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import '../../../internal/extensions/kit/controls.js'
+import { NOW, shopBridge } from './github-world.js'
+import { $, $$, app, emit, item, last, press, quiet, stage, until, words } from './page-app.js'
+
+vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
+
+let shop
+let n = 0
+// pull opens one of them: rules are what main wants, repo what the repository allows, and about what is changed of it.
+async function pull(number, { rules, repo, about, tab = 'talk' } = {}) {
+  window.page.how = null
+  app.shop = shop = shopBridge('github', { project: { id: `p${++n}`, name: 'shop', root: '/work/shop' } })
+  const { data } = shop.world
+  Object.assign(data.repo, repo)
+  if (rules) data.repo.rules.main = rules
+  Object.assign(shop.world.pull(number), about)
+  await emit('project.changed', shop.project)
+  await quiet()
+  await window.page.open({ kind: 'pr', number }, { tab })
+  await quiet()
+}
+const approved = [{ by: 'june', at: '2026-12-22T10:00:00Z', body: '', state: 'APPROVED', threads: [] }]
+const lines = () => $$('#merge li').map((el) => [$('fd-lamp', el).getAttribute('state'), words($('b', el)), words($('div > span', el)) ?? ''])
+const line = (title) => lines().find((one) => one[1].startsWith(title))
+const own = (name) => $$('#merge > .stand > footer button').find((el) => words(el) === name)
+const primary = () => $$('#merge > .stand > footer [data-variant="primary"]').map(words)
+
+beforeAll(async () => {
+  stage('github')
+  Object.assign(app, { hello: { panel: 'github', settings: { pictures: false, every: 'only when I refresh' } } })
+  app.shop = shop = shopBridge('github', { project: null })
+  await import('../../../internal/extensions/builtin/github/main.js')
+})
+beforeEach(() => document.activeElement?.blur())
+
+describe('a pull request', () => {
+  it('is not told to wait for a check that its branch does not need: gh would merge it at once', async () => {
+    await pull(28, { about: { reviews: approved, asked: [] } })
+    expect(line('1 check of 4 still runs')).toEqual(['amber', '1 check of 4 still runs', 'unit (macos). main does not need it.'])
+    expect(own('Merge when ready')).toBeUndefined()
+    expect([own('Merge').disabled, primary()]).toEqual([false, []])
+    press('Merge', $('.head-row')) // which leads here first: something still runs
+    await until(() => expect(document.activeElement).toBe($('#merge > .stand')))
+    expect(shop.asked).toEqual([])
+  })
+
+  it('waits for what its branch needs, and GitHub merges it then', async () => {
+    await pull(28, { rules: { approvals: 1, checks: ['lint', 'unit (macos)'] }, about: { reviews: approved, asked: [] } })
+    expect(line('1 check of 4 still runs')[2]).toBe('unit (macos). main needs it to pass.')
+    expect([own('Merge').disabled, primary()]).toEqual([true, ['Merge when ready']])
+    press('Merge when ready')
+    await until(() => expect(last()).toMatch(/^gh pr merge 28 --auto --squash --match-head-commit [0-9a-f]{40}$/))
+    await until(() => expect(words($('#merge footer'))).toBe('GitHub merges it once nothing holds it back.Do not'))
+  })
+
+  it('is merged by the person alone where the repository does not let GitHub do it', async () => {
+    await pull(31, { repo: { auto: false } })
+    expect(own('Merge when ready')).toBeUndefined()
+    expect([own('Merge').disabled, primary()]).toEqual([true, []])
+  })
+
+  it('says which of the checks that failed count', async () => {
+    await pull(29)
+    expect(line('2 checks of 4 failed')).toEqual(['red', '2 checks of 4 failed', 'unit (ubuntu) and unit (macos). main needs unit (ubuntu) to pass.'])
+    await pull(29, { rules: {} })
+    expect(line('2 checks of 4 failed')[2]).toBe('unit (ubuntu) and unit (macos). main does not need them.')
+  })
+
+  it('names the checks that its branch needs and that say nothing yet', async () => {
+    const rules = { approvals: 1, checks: ['Tests passed', 'lint'] }
+    await pull(30, { rules })
+    expect(lines()).toEqual([
+      ['green', 'june approved', ''],
+      ['green', 'All 4 checks passed', ''],
+      ['amber', 'Tests passed has not reported yet', 'main needs it to pass.'],
+      ['green', 'No conflicts with main', ''],
+    ])
+    expect($('.head-row [data-variant="primary"]')).toBeNull()
+    press('Merge', $('.head-row'))
+    await until(() => expect(document.activeElement).toBe($('#merge > .stand')))
+    window.page.tab('checks')
+    expect([words($('#tab-checks')), $('#tab-checks fd-lamp').getAttribute('state')]).toEqual(['Checks5', 'amber'])
+    await until(() => expect(words($('.checks > .sum'))).toBe('4 passed, 1 not reported yet of 5 checks'))
+    expect(words($('.checks > section'))).toBe('Not reported yet Tests passedmain waits for itrequired')
+    // Nothing ran at all, as a moment after the push.
+    for (const run of shop.world.data.runs) if (run.sha === shop.world.pull(30).commits.at(-1).sha) run.sha = '0'.repeat(40)
+    await window.desk.refresh()
+    await quiet()
+    expect(words($('.checks > .sum'))).toBe('2 not reported yet of 2 checks')
+    window.page.tab('talk')
+    await until(() => expect(lines()[1]).toEqual(['amber', '2 checks have not reported yet', 'Tests passed and lint. main needs them to pass.']))
+  })
+
+  it('leads to the conversations that have to be resolved first', async () => {
+    await pull(31, { rules: { threads: true } })
+    expect(line('1 conversation')).toEqual(['amber', '1 conversation on its lines is still open', 'main needs it to be resolved.'])
+    press('Go to the first')
+    expect(document.activeElement.closest('.thread').id).toMatch(/^thread-./)
+    await pull(31, { rules: {} })
+    expect(lines()[0][2]).toBe('1 conversation on its lines is still open')
+  })
+
+  it('has to be up to date only where its branch wants that', async () => {
+    await pull(30, { about: { behind: true } })
+    expect(line('main has moved on')).toEqual(['amber', 'main has moved on since', 'main needs it to be up to date.'])
+    expect([own('Merge').disabled, primary()]).toEqual([true, ['Merge when ready']])
+    press('Bring it up to date')
+    await until(() => expect(own('Merge')?.disabled).toBe(false))
+    await pull(30, { rules: { strict: false }, about: { behind: true } })
+    expect(line('main has moved on')).toEqual(['hollow-amber', 'main has moved on since', ''])
+    expect([own('Merge').disabled, primary()]).toEqual([false, ['Merge']])
+  })
+
+  it('says how many have to approve it', async () => {
+    await pull(30, { rules: { approvals: 2 } })
+    expect(lines()[0]).toEqual(['hollow-amber', 'june approved, and main needs 2 approvals', ''])
+    await pull(30, { rules: { approvals: 2 }, about: { asked: ['okan'] } })
+    expect(lines()[0][1]).toBe('june approved, and it waits for okan')
+    await pull(28, { about: { asked: [] } })
+    expect(lines()[0].slice(0, 2)).toEqual(['hollow-amber', 'Needs a review: nobody was asked'])
+  })
+
+  it('shows that a rule holds it back which GitHub does not name', async () => {
+    await pull(30)
+    shop.world.standing = () => 'BLOCKED' // as where commits have to be signed
+    await window.desk.refresh()
+    await quiet()
+    expect(line('A rule of main')).toEqual(['amber', 'A rule of main holds it back', 'GitHub shows which one.'])
+    press('See it on GitHub')
+    expect(shop.bridge.ui.openUrl).toHaveBeenCalledWith({ url: 'https://github.com/lantern/shop/pull/30' })
+  })
+
+  it('has checks that were all left out', async () => {
+    await pull(30, { rules: {} })
+    for (const run of shop.world.data.runs) if (run.sha === shop.world.pull(30).commits.at(-1).sha) run.sha = '0'.repeat(40)
+    shop.world.pull(30).statuses = [{ context: 'docs', state: 'SKIPPED', url: '', at: '2026-12-22T10:00:00Z' }]
+    await window.desk.refresh()
+    await quiet()
+    expect(line('Its checks')).toEqual(['off', 'Its checks were left out', ''])
+  })
+})
+
+describe('a merge', () => {
+  it('goes a way that the branch takes, whatever the repository begins with', async () => {
+    await pull(30, { rules: { ways: ['merge'] } })
+    const ways = $('#merge footer [aria-haspopup]')
+    expect(words(ways)).toBe('Merge commit')
+    press(ways)
+    expect(item('Squash and merge')).toMatchObject({ title: 'Squash and merge: not into main', disabled: true })
+    expect(item('Merge commit: ').checked).toBe(true)
+    press('Merge', $('.head-row'))
+    await until(() => expect(last()).toMatch(/^gh pr merge 30 --merge /))
+  })
+
+  it('goes into the queue of a branch that has one, which merges it in its own way', async () => {
+    await pull(28, { repo: { queue: true }, about: { reviews: approved, asked: [] } })
+    expect(words($('#merge footer'))).toBe('The queue of main says how it is merged. Put it in the queue')
+    press('Put it in the queue')
+    await until(() => expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: '#28 goes into the queue', lamp: 'green' }))
+    await until(() => expect(words($('#merge footer'))).toBe('It is in the queue. GitHub merges it when its turn comes.'))
+    press('Merge', $('.head-row'))
+    await until(() => expect(document.activeElement).toBe($('#merge > .stand')))
+    expect(shop.asked).toHaveLength(1)
+  })
+})

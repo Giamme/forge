@@ -50,12 +50,27 @@ describe('on a run', () => {
 
   it('says in words why GitHub did not merge it, and shows it as it is now', async () => {
     await begin(section, { run: 'a', branch: 'forge/a-integration', base: 'fix/login' })
+    shop.world.data.repo.rules = {} // which wants no checks of the commit that nobody ran any on
     const one = shop.world.pull(30)
     one.commits.push({ ...one.commits.at(-1), sha: 'f'.repeat(40), title: 'One more' })
     button('Merge').click()
     await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalledWith({ title: 'It was not merged', description: 'Head branch was modified. Review and try the merge again. (mergePullRequest)', lamp: 'red' }))
     await until(() => button('Merge').click()) // the commit that is there now
     await until(() => expect(shop.asked.at(-1)).toContain('f'.repeat(40)))
+  })
+
+  it('does not offer a merge that GitHub holds back, and merges in a way that the branch takes', async () => {
+    await begin(section, { run: 'a', branch: 'forge/a-integration', base: 'fix/login' })
+    const wants = async (rules) => {
+      shop.world.data.repo.rules.main = rules
+      await heard['action.ended']({ action: 'pr-comment', code: 0 })
+    }
+    await wants({ checks: ['Tests passed'] })
+    await until(() => expect(words($('p'))).toContain('Tests passed has not reported yet'))
+    expect(button('Merge')).toBeUndefined()
+    await wants({ ways: ['merge'] })
+    await until(() => button('Merge').click())
+    await until(() => expect(shop.asked.at(-1)).toMatch(/^gh pr merge 30 --merge /))
   })
 
   it('names the checks that failed, and follows the run that is picked', async () => {

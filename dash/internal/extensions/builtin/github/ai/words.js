@@ -2,7 +2,7 @@
 // thing by in the next tool call.
 import { WRITTEN } from '../hub/diff.js'
 import { wrongAt } from '../hub/failed.js'
-import { whyOf } from '../hub/next.js'
+import { wayInto, waysInto, whyOf } from '../hub/next.js'
 import { stateWord } from '../hub/shapes.js'
 import { openThreads, talkOf } from '../hub/talk.js'
 import { runState } from '../hub/ties.js'
@@ -46,13 +46,25 @@ export const runOf = (run) => {
 
 // ---- one of them, whole
 
+// takes is what the base branch wants before it takes a pull request in, and the ways to merge it.
+function takes(pull, repo) {
+  const { base, rules } = pull
+  const wants = [
+    rules.approvals && `with ${plural(rules.approvals, 'approval')}`,
+    rules.checks.length && `once ${listed(rules.checks)} ${rules.checks.length === 1 ? 'has' : 'have'} passed`,
+    rules.threads && 'once every conversation on its lines is resolved',
+  ].filter(Boolean)
+  const ways = waysInto(pull, repo)
+  return said([wants.length && `${base} takes it ${listed(wants)}.`, ways.length > 1 ? `Ways to merge it: ${listed(ways)}, usually ${wayInto(pull, repo)}.` : `The only way to merge it is ${ways[0]}.`])
+}
+
 function headOf(item, me, repo) {
   const pull = item.kind === 'pr'
   return [
     `# #${item.number} ${item.title}`,
     said([`${pull ? 'A pull request' : 'An issue'} by ${item.author}, ${stateWord(item)}, opened ${ago(item.created)}.`, item.mergedBy && `Merged by ${item.mergedBy} ${ago(item.merged)}.`, item.url]),
     pull && `Branch ${item.head} into ${item.base}, last commit ${item.sha}. +${item.plus} −${item.minus} in ${plural(item.files, 'file')}, ${plural(item.sum, 'commit')}.`,
-    pull && (item.state === 'open' || item.state === 'draft') && `Where it stands: ${why(item, me)}.`,
+    pull && (item.state === 'open' || item.state === 'draft') && `Where it stands: ${why(item, me)}. ${takes(item, repo)}`,
     said([
       `Assigned to ${item.people.length ? listed(item.people) : 'nobody'}.`,
       `Labels: ${item.labels.length ? names(item.labels) : 'none'}.`,

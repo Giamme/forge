@@ -1,5 +1,6 @@
 // checks.js: the checks of a pull request, those that failed first, each with what it wrote and what to do about it.
 import { html, nothing } from '../~kit/html.js'
+import { silent } from '../hub/next.js'
 import { lasted, on, plural, short } from '../hub/words.js'
 import { icon, key, tool, unread, wait, when, who } from './bits.js'
 
@@ -15,14 +16,15 @@ export function checksPane(page, pull) {
   const { checks, lacks } = pull
   if (lacks.checks) return unread(page, lacks.checks, { title: 'The checks could not be read', again: () => page.desk.load(pull, { again: true }) })
   if (!checks) return wait([50, 70, 62], 'Reading the checks')
-  if (!checks.length) return html`<fd-empty heading="No checks ran on it" description="Checks come from the repository’s workflows, or from services that watch it."></fd-empty>`
-  const all = [...checks].sort((a, b) => RANK[a.lamp] - RANK[b.lamp] || !!b.needed - !!a.needed)
+  const quiet = silent(pull)
+  if (!checks.length && !quiet.length) return html`<fd-empty heading="No checks ran on it" description="Checks come from the repository’s workflows, or from services that watch it."></fd-empty>`
+  const all = [...checks, ...quiet.map((name) => ({ name, group: 'Not reported yet', lamp: 'amber', word: `${pull.base} waits for it`, needed: true }))].sort((a, b) => RANK[a.lamp] - RANK[b.lamp] || !!b.needed - !!a.needed)
   const groups = Map.groupBy(all, ({ group }) => group)
   const n = (lamp) => checks.filter((check) => check.lamp === lamp).length
-  const parts = [[n('red'), 'failed'], [n('amber'), n('amber') === 1 ? 'runs' : 'run'], [n('green'), 'passed'], [n('off'), 'left out']].filter(([count]) => count)
+  const parts = [[n('red'), 'failed'], [n('amber'), n('amber') === 1 ? 'runs' : 'run'], [n('green'), 'passed'], [n('off'), 'left out'], [quiet.length, 'not reported yet']].filter(([count]) => count)
   const seen = { first: firstOf(all), said: new Map() }
   return html`<div class="checks">
-    <p class="sum" role="status">${parts.map(([count, word], i) => html`${i ? ', ' : ''}<b>${count}</b> ${word}`)} of ${plural(checks.length, 'check')}</p>
+    <p class="sum" role="status">${parts.map(([count, word], i) => html`${i ? ', ' : ''}<b>${count}</b> ${word}`)} of ${plural(all.length, 'check')}</p>
     ${[...groups].map(([name, own]) => html`<section class="fd-section"><h3>${name}<span class="fd-spacer"></span>${own[0].run && page.others.ci ? tool('workflow', 'Open the run in CI', () => page.inCI(own[0]), { size: 14 }) : nothing}</h3>
       ${[...Map.groupBy(own, ({ lamp }) => lamp)].map(([lamp, kin]) => some(page, `every ${pull.number} ${name} ${lamp}`, kin, lamp, (check) => row(page, pull, check, seen)))}
     </section>`)}

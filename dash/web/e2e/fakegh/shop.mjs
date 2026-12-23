@@ -50,7 +50,7 @@ export function shop(now, { diffs = {}, pictures = {}, flows = {} } = {}) {
 
   return {
     me: 'mira',
-    repo: { owner: 'lantern', name: 'shop', about: 'The shop of Lantern, a small maker of lamps', base: 'main', role: 'ADMIN', hidden: true, methods: ['squash', 'merge'], method: 'squash', cleans: false },
+    repo: { owner: 'lantern', name: 'shop', about: 'The shop of Lantern, a small maker of lamps', base: 'main', role: 'ADMIN', hidden: true, methods: ['squash', 'merge'], method: 'squash', cleans: false, rules: { main: { approvals: 1, checks: ['build', 'lint', 'unit (ubuntu)'] } } },
     people: [
       { login: 'mira', name: 'Mira Kask' },
       { login: 'tobias', name: 'Tobias Rehn' },

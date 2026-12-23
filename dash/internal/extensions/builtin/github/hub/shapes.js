@@ -33,6 +33,22 @@ export function repoOf(raw) {
   }
 }
 
+// rulesOf is what a branch wants before it takes a pull request: the ways to merge that it takes, the checks that have to
+// pass, how many people have to approve, and whether the conversations on its lines have to be resolved. A repository
+// says that in rules, in the older protection of a branch, or in both.
+export function rulesOf(ref) {
+  const old = ref?.refUpdateRule ?? {}
+  const rules = nodes(ref?.rules)
+  const says = rules.map(({ parameters }) => parameters ?? {})
+  const straight = old.requiresLinearHistory || rules.some(({ type }) => type === 'REQUIRED_LINEAR_HISTORY') // no commit joins two
+  return {
+    ways: ['merge', 'squash', 'rebase'].filter((how) => !(straight && how === 'merge') && says.every(({ allowedMergeMethods: only }) => !only || only.includes(how.toUpperCase()))),
+    checks: [...new Set([...(old.requiredStatusCheckContexts ?? []), ...says.flatMap((one) => (one.requiredStatusChecks ?? []).map(({ context }) => context))])].filter(Boolean),
+    approvals: Math.max(old.requiredApprovingReviewCount ?? 0, ...says.map((one) => one.requiredApprovingReviewCount ?? 0)),
+    threads: !!old.requiresConversationResolution || says.some((one) => one.requiredReviewThreadResolution),
+  }
+}
+
 // ---- checks
 
 const FAILED = /^(FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED|STARTUP_FAILURE|STALE)$/
@@ -211,6 +227,7 @@ export function wholePull(raw) {
     said: raw.comments?.totalCount ?? 0, // comments, of which the last hundred are here at first
     locked: !!raw.locked,
     merge: { able: raw.mergeable ?? 'UNKNOWN', state: raw.mergeStateStatus ?? 'UNKNOWN' },
+    rules: rulesOf(raw.baseRef),
     mergedBy: raw.mergedBy ? loginOf(raw.mergedBy) : null,
     merged: raw.mergedAt ?? null,
     from: raw.headRepositoryOwner?.login ?? null,
@@ -224,7 +241,7 @@ export function wholePull(raw) {
       who: commit.author?.user?.login ?? loginOf(commit.author),
     })),
     likes: likesOf(raw.reactionGroups),
-    can: { write: !!raw.viewerCanUpdate, update: false },
+    can: { write: !!raw.viewerCanUpdate, update: false, later: !!raw.viewerCanEnableAutoMerge },
     threads: null,
     checks: null,
     events: null,

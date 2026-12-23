@@ -57,6 +57,9 @@ describe('reading', () => {
     const pull = await call('read', { number: 31 })
     expect(pull).toMatch(/^# (Pull request )?#31/)
     for (const part of ['feat/checkout', 'src/checkout/pay.ts', 'tobias', 'june']) expect(pull).toContain(part)
+    expect(pull).toContain('Where it stands: waits for a review by mira. main takes it with 1 approval and once build, lint and unit (ubuntu) have passed. Ways to merge it: merge and squash, usually squash.')
+    shop.world.data.repo.rules.main = { ways: ['merge'], checks: ['Tests passed'], threads: true }
+    expect(await call('read', { number: 30 })).toContain('Where it stands: Tests passed has not reported yet. main takes it once Tests passed has passed and once every conversation on its lines is resolved. The only way to merge it is merge.')
     expect(await call('read', { number: 27 })).toContain('okan')
     expect(await call('read', { milestone: 4 })).toContain('1.4 Checkout')
     await expect(call('read', {})).rejects.toThrow('Say which: a number, or a milestone')

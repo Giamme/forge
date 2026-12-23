@@ -304,6 +304,12 @@ export class Page {
     })
     return undefined
   }
+  // toThread leads to a conversation on the lines, where it stands in the talk.
+  toThread({ id }) {
+    const fold = document.getElementById(`thread-${id}`)?.querySelector('.fold')
+    fold?.scrollIntoView({ block: 'center' })
+    fold?.focus({ preventScroll: true })
+  }
   choose(part) {
     Object.assign(this, part)
     this.draw()

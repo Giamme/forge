@@ -43,6 +43,10 @@ What holds it together:
 - **Nobody is offered what GitHub would refuse.** `desk.locked` says why nothing can be written (an archived repository,
   an app that was started to look only), and `repo.writes` who may only read. A key that cannot work is not there, or
   says why.
+- **To merge later is for what GitHub holds back now** (`held` in `next.js`). `gh pr merge --auto` merges anything else at
+  once, also while checks run that the base branch does not need. What the branch wants comes with the pull request
+  (`rulesOf`): the ways to merge, the checks that have to pass, also those that have not said anything yet, the approvals
+  and the conversations.
 - **What could not be read says so in its own place,** in one quiet line with its key. What was read before stays.
 - **The app refuses words that are longer than it takes,** the whole menu, question or notice with them, and then nothing
   happens at all. So a name of GitHub's is cut on its way there (`clip`, `cutTo`), and a list that may be long is a

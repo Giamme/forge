@@ -235,13 +235,27 @@ export class World {
     const last = new Map()
     for (const run of this.data.runs) if (run.sha === sha && run.event === 'pull_request' && !last.has(run.flow)) last.set(run.flow, run)
     const jobs = [...last.values()].flatMap((run) => this.jobsOf(run))
+    const needs = (name) => this.rulesOf(pull).checks.includes(name)
     return [
-      ...jobs.map((job) => ({ __typename: 'CheckRun', name: job.name, status: job.status.toUpperCase(), conclusion: job.conclusion?.toUpperCase() ?? null, startedAt: this.iso(job.from), completedAt: this.iso(job.to), detailsUrl: `${this.runUrl(job.run)}/job/${job.id}`, isRequired: this.needs(job.name), checkSuite: { workflowRun: { workflow: { name: job.run.flow } } } })),
-      ...(pull.statuses ?? []).map(({ context, state, url, at }) => ({ __typename: 'StatusContext', context, state, targetUrl: url, createdAt: at, isRequired: this.needs(context) })),
+      ...jobs.map((job) => ({ __typename: 'CheckRun', name: job.name, status: job.status.toUpperCase(), conclusion: job.conclusion?.toUpperCase() ?? null, startedAt: this.iso(job.from), completedAt: this.iso(job.to), detailsUrl: `${this.runUrl(job.run)}/job/${job.id}`, isRequired: needs(job.name), checkSuite: { workflowRun: { workflow: { name: job.run.flow } } } })),
+      ...(pull.statuses ?? []).map(({ context, state, url, at }) => ({ __typename: 'StatusContext', context, state, targetUrl: url, createdAt: at, isRequired: needs(context) })),
     ]
   }
-  // needs says whether the main branch takes nothing in before this check has passed.
-  needs = (name) => !!this.data.repo.needs?.includes(name)
+  // rules are what a branch wants before it takes a pull request: {approvals, checks, threads, ways, strict}.
+  rules = (base) => ({ approvals: 0, checks: [], threads: false, ways: null, strict: true, ...this.data.repo.rules?.[base] })
+  rulesOf = (pull) => this.rules(pull.base ?? this.data.repo.base)
+
+  // standing says whether GitHub would merge a pull request now, in its own words.
+  standing(pull) {
+    if (pull.state) return 'UNKNOWN'
+    if (pull.draft) return 'DRAFT'
+    if (pull.conflict) return 'DIRTY'
+    const { checks, threads, strict } = this.rulesOf(pull)
+    if (pull.behind && strict) return 'BEHIND'
+    const passed = this.checksOf(pull).filter((check) => /SUCCESS|SKIPPED|NEUTRAL/.test(check.conclusion ?? check.state)).map((check) => check.name ?? check.context)
+    if (/REVIEW_REQUIRED|CHANGES_REQUESTED/.test(this.decision(pull)) || !checks.every((name) => passed.includes(name)) || (threads && pull.reviews.some((review) => review.threads?.some(({ done }) => !done)))) return 'BLOCKED'
+    return /FAILURE|PENDING/.test(this.rollup(pull)?.state) ? 'UNSTABLE' : 'CLEAN'
+  }
 
   rollup(pull) {
     const states = this.checksOf(pull).map((check) => check.conclusion || check.state || check.status)
@@ -258,7 +272,10 @@ export class World {
 
   decision(pull) {
     const states = this.verdicts(pull).map(({ state }) => state)
-    return states.includes('CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : states.includes('APPROVED') ? 'APPROVED' : 'REVIEW_REQUIRED'
+    if (states.includes('CHANGES_REQUESTED')) return 'CHANGES_REQUESTED'
+    const { approvals } = this.rulesOf(pull)
+    if (states.filter((state) => state === 'APPROVED').length < approvals) return 'REVIEW_REQUIRED'
+    return states.length ? 'APPROVED' : null
   }
 
   // ---- changing
@@ -274,9 +291,9 @@ export class World {
     this.change()
   }
 
-  // tick moves the world on: what merges by itself does so once its checks have passed.
+  // tick moves the world on: what merges by itself does so once nothing holds it back.
   tick() {
-    for (const pull of this.data.pulls) if (pull.auto && !pull.state && this.rollup(pull)?.state !== 'PENDING' && this.rollup(pull)?.state !== 'FAILURE') this.merge(pull)
+    for (const pull of this.data.pulls) if (pull.auto && AT_ONCE.test(this.standing(pull))) this.merge(pull)
   }
 
   merge(pull) {
@@ -429,7 +446,9 @@ function pullNode(w, pull) {
     deletions: sum('deletions'),
     changedFiles: files.length,
     mergedBy: personOf(w, pull.mergedBy),
-    mergeStateStatus: pull.state ? 'UNKNOWN' : pull.draft ? 'DRAFT' : pull.conflict ? 'DIRTY' : pull.behind ? 'BEHIND' : w.decision(pull) !== 'APPROVED' ? 'BLOCKED' : /FAILURE|PENDING/.test(w.rollup(pull)?.state) ? 'UNSTABLE' : 'CLEAN',
+    mergeStateStatus: w.standing(pull),
+    viewerCanEnableAutoMerge: mine && !pull.state && w.data.repo.auto !== false,
+    baseRef: { refUpdateRule: null, rules: (args) => nodesOf(ruleNodes(w.rulesOf(pull)), args) },
     mergeable: pull.state ? 'UNKNOWN' : pull.conflict ? 'CONFLICTING' : 'MERGEABLE',
     reviewDecision: w.decision(pull),
     reviewThreads: (args) => (args.first ? nodesOf(threadsOf(pull), args, (thread) => threadNode(w, thread, pull)) : { totalCount: threadsOf(pull).length }),
@@ -440,12 +459,19 @@ function pullNode(w, pull) {
     commits: (args) => nodesOf(pull.commits, args, ({ sha, title, text, at, by }) => ({ commit: { oid: sha, messageHeadline: title, messageBody: text, committedDate: at, author: { name: personOf(w, by)?.name ?? by, user: personOf(w, by) }, statusCheckRollup: sha === pull.commits.at(-1).sha ? rollupNode(w, pull) : null } })),
     autoMergeRequest: pull.auto ? { enabledAt: pull.at } : null,
     viewerCanUpdateBranch: mine && !!pull.behind,
-    isInMergeQueue: false,
-    isMergeQueueEnabled: false,
+    isInMergeQueue: !!pull.queued,
+    isMergeQueueEnabled: !!w.data.repo.queue,
     viewerMergeHeadlineText: `${pull.title} (#${pull.number})`,
     viewerMergeBodyText: pull.commits.map(({ title }) => `* ${title}`).join('\n'),
   }
 }
+
+// ruleNodes are the rules of a branch, those among them that have something to say of themselves.
+const ruleNodes = ({ approvals, checks, threads, ways }) => [
+  { type: 'DELETION', parameters: null },
+  { type: 'PULL_REQUEST', parameters: { __typename: 'PullRequestParameters', allowedMergeMethods: (ways ?? ['merge', 'squash', 'rebase']).map((how) => how.toUpperCase()), requiredApprovingReviewCount: approvals, requiredReviewThreadResolution: threads } },
+  ...(checks.length ? [{ type: 'REQUIRED_STATUS_CHECKS', parameters: { __typename: 'RequiredStatusChecksParameters', requiredStatusChecks: checks.map((context) => ({ context })) } }] : []),
+]
 
 const rollupNode = (w, pull) => {
   const state = w.rollup(pull)
@@ -705,6 +731,10 @@ function close(w, { what, flags, isPull }) {
   return ''
 }
 
+// AT_ONCE are the ways a pull request stands in which gh merges it, and HELD why it does not in the others.
+const AT_ONCE = /^(CLEAN|UNSTABLE)$/
+const HELD = { BLOCKED: 'the base branch policy prohibits the merge', BEHIND: 'the head branch is not up to date with the base branch', DIRTY: 'the merge commit cannot be cleanly created' }
+
 const COMMANDS = {
   'repo view': (w, { flags }) => pickOf(repoView(w), flags.json),
   'pr diff': (w, { what }) => {
@@ -726,9 +756,18 @@ const COMMANDS = {
     const pull = w.pull(what)
     if (flags['disable-auto']) return ((pull.auto = false), w.change(), '')
     if (flags['match-head-commit'] !== pull.commits.at(-1).sha) throw new Failed(`GraphQL: Head branch was modified. Review and try the merge again. (${flags.auto ? 'enablePullRequestAutoMerge' : 'mergePullRequest'})`)
-    if (flags.auto) return ((pull.auto = true), w.change(), '')
-    if (pull.conflict) throw new Failed(`X Pull request ${signOf(w, pull)} is not mergeable: the merge commit cannot be cleanly created.\nTo have the pull request merged after all the requirements have been met, add the \`--auto\` flag.`)
-    w.merge(pull)
+    if (w.data.repo.queue) return ((pull.queued = true), w.change(), '')
+    const standing = w.standing(pull)
+    const how = ['squash', 'merge', 'rebase'].find((one) => flags[one])
+    if (standing === 'DRAFT') throw new Failed('GraphQL: Pull Request is still a draft (mergePullRequest)')
+    if (!w.data.repo.methods.includes(how) || !(w.rulesOf(pull).ways ?? [how]).includes(how)) throw new Failed(`GraphQL: ${{ squash: 'Squash merges', merge: 'Merge commits', rebase: 'Rebase merges' }[how]} are not allowed on this repository. (mergePullRequest)`)
+    if (AT_ONCE.test(standing)) w.merge(pull) // with --auto too: gh asks for later only where GitHub would not do it now
+    else if (!flags.auto) throw new Failed(`X Pull request ${signOf(w, pull)} is not mergeable: ${HELD[standing] ?? HELD.BLOCKED}.\nTo have the pull request merged after all the requirements have been met, add the \`--auto\` flag.`)
+    else if (w.data.repo.auto === false) throw new Failed('GraphQL: Auto merge is not allowed for this repository (enablePullRequestAutoMerge)')
+    else {
+      pull.auto = true
+      w.change()
+    }
     return ''
   },
   'pr ready': (w, { what, flags }) => {

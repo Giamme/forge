@@ -129,9 +129,11 @@ export function readParts(gh, repo, kind, number, options) {
   return parts
 }
 
-// laid is a pull request or an issue with such a part laid over it, or with why it lacks it.
+// laid is a pull request or an issue with such a part laid over it, or with why it lacks it. A check is needed where it
+// says so of itself, and where a rule of the base branch names it.
 export function laid(item, name, part, wrong = null) {
   const { update = item.can.update, ...rest } = part ?? {}
+  if (rest.checks) rest.checks = rest.checks.map((check) => ({ ...check, needed: check.needed || item.rules.checks.includes(check.name) }))
   return { ...item, [name]: item[name] ?? [], ...rest, can: { ...item.can, update }, lacks: { ...item.lacks, [name]: wrong } }
 }
 
