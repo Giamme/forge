@@ -45,15 +45,16 @@ export class ByModel {
     return model.ready && !locked && !this.id
   }
 
-  // now is what the model is at for this page; other is what it is at for somebody else.
+  // now is what the model is at for this page; other is what it is at for somebody else: an AI, or another window.
   get now() {
     const { now } = this.page.studio.model
     return this.id && now?.id === this.id ? now : null
   }
   get other() {
-    const { now } = this.page.studio.model
-    return now && now.id !== this.id ? now : null
+    return this.now ? null : this.page.studio.model.now
   }
+
+  stop = () => this.page.studio.attempt(() => this.page.studio.model.stop(this.id))
 
   // live is the drawing as far as it is written.
   get live() {
@@ -98,7 +99,7 @@ export class ByModel {
           ? html`<div class="rows-of">
               <div class="dial" data-tip="None keeps to the picture: for logos, charts and icons. Photos may need some, or it goes round in circles."><span aria-hidden="true">Freedom</span><fd-slider label="Freedom: how far it may go from the likeliest line" min="0" max="80" step="10" .value=${live(freedom * 100)} @input=${({ detail }) => ((this.freedom = detail.value / 100), studio.draw())}></fd-slider></div>
               ${id
-                ? html`<button type="button" class="fd-key" @click=${model.stop}><fd-icon name="circle-stop" size="14"></fd-icon>Stop</button>`
+                ? html`<button type="button" class="fd-key" @click=${this.stop}><fd-icon name="circle-stop" size="14"></fd-icon>Stop</button>`
                 : html`<button type="button" class="fd-key" data-variant="primary" data-keys="Enter" ?disabled=${!this.can} @click=${this.draw}><fd-icon name="cpu" size="14"></fd-icon>${before.length ? 'Draw it again' : 'Draw it'}</button>`}
             </div>
             <p class="fd-caption">${other ? `It is at ${other.name} now. This one comes after that.` : `It runs on this computer, on ${model.card}. Nothing is sent anywhere.`}</p>`
@@ -112,9 +113,8 @@ export class ByModel {
   }
 
   strip() {
-    const { now, wrong, result, id, page } = this
-    const { model } = page.studio
-    const say = (words, share) => html`<div class="strip" role="status"><fd-progress value=${share ?? nothing} label="How far it is"></fd-progress><span>${words}</span><button type="button" class="fd-key" data-size="small" @click=${model.stop}>Stop</button></div>`
+    const { now, wrong, result, id } = this
+    const say = (words, share) => html`<div class="strip" role="status"><fd-progress value=${share ?? nothing} label="How far it is"></fd-progress><span>${words}</span><button type="button" class="fd-key" data-size="small" @click=${this.stop}>Stop</button></div>`
     if (now?.stage === 'reads') return say(now.share < 1 ? 'Reading the model' : 'Making the model ready', now.share < 1 ? now.share : undefined)
     if (now?.stage === 'looks') return say('Looking at the picture')
     if (now) return say(`${many(now.tokens)} tokens${now.speed ? `, ${many(now.speed)} a second` : ''}`)

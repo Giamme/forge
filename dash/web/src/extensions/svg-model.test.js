@@ -8,7 +8,7 @@ import { Desk } from '../../../internal/extensions/builtin/svg/ai/desk.js'
 import { toolsOf } from '../../../internal/extensions/builtin/svg/ai/tools.js'
 import { Aside } from '../../../internal/extensions/builtin/svg/doc/aside.js'
 import { ASKED, END, FILES, MODEL, PIECE, PIECES, ROOM, SIDE, WEIGHTS, whyNot } from '../../../internal/extensions/builtin/svg/model/about.js'
-import { Door } from '../../../internal/extensions/builtin/svg/model/door.js'
+import { Door, OWN } from '../../../internal/extensions/builtin/svg/model/door.js'
 import { Room } from '../../../internal/extensions/builtin/svg/model/room.js'
 import { placeOf, planesOf } from '../../../internal/extensions/builtin/svg/model/see.js'
 import { Spelling } from '../../../internal/extensions/builtin/svg/model/spell.js'
@@ -332,40 +332,56 @@ describe('the room where the model works', () => {
 
 // ---- what the studio's page has of it
 
-// A window of the app has two pages of the studio: the one that a person sees, and the one that runs unseen. What one says
-// for this window alone, the other hears.
-function windowOf(model, { files = {}, file: state = file } = {}) {
+// The app has pages of the studio in several windows: those that a person sees, and the one that runs unseen. What one of
+// them says to all windows the others hear, as a copy; the files that the extension keeps for itself are there for each.
+function windows({ files = {}, file: state = file } = {}) {
   const lab = app(files, { model: state })
-  const pages = []
+  const own = fakeBridge({}, { now: Date.now })
+  const both = Object.fromEntries(Object.entries(lab.bridge.files).map(([name, does]) => [name, (asked) => (asked.folder === OWN ? own.bridge.files[name](asked) : does(asked))]))
+  const pages = new Set()
   const page = () => {
-    const heard = new Map()
-    const me = { heard }
-    pages.push(me)
+    const heard = []
+    const me = { say: (event, data) => heard.forEach(([one, listener]) => one === event && listener(data)), close: () => pages.delete(me) }
+    pages.add(me)
     const send = async ({ topic, data, here: near }) => {
-      if (!near) throw new Error('A picture is for this window alone')
-      for (const other of pages) if (other !== me) await other.heard.get('bus.message')?.({ topic, data })
+      if (near) throw new Error('Another window does not hear that')
+      const copy = JSON.stringify(data)
+      if (pages.has(me)) for (const other of pages) if (other !== me) setTimeout(() => other.say('bus.message', { topic, data: JSON.parse(copy) }))
     }
-    return { ...lab.bridge, bus: { send }, on: (event, listener) => (heard.set(event, listener), () => heard.delete(event)), say: (event, data) => heard.get(event)?.(data) }
+    return Object.assign(me, { ...lab.bridge, files: both, bus: { send }, project: { get: lab.bridge.project.get }, on: (event, listener) => (heard.push([event, listener]), () => {}) })
   }
-  const unseen = page()
-  const room = new Room(unseen, { open: model.open, look: () => null, tell: (now) => door.say('model.now', now) })
-  const door = new Door(unseen, room, async () => ({ ...PICTURE, bitmap: { close: vi.fn() } }))
-  return { ...lab, unseen, room, door, page }
+  // unseen opens the page that runs unseen, in a window of its own, with that graphics card.
+  const unseen = (model, card = device) => {
+    const bridge = page()
+    bridge.models = { ...bridge.models, device: async () => card }
+    const read = async (path) => {
+      if (!own.has(path)) throw new Error('The picture is gone.')
+      return { ...PICTURE, bitmap: { close: vi.fn() } }
+    }
+    const room = new Room(bridge, { open: model.open, look: () => null, tell: (now) => door.tell({ now }) })
+    const door = new Door(bridge, room, read)
+    return { bridge, room, door }
+  }
+  return { ...lab, own, page, unseen }
 }
 
 describe('the small model on the studio’s page', () => {
   let studio
   let lab
+  let unseen
+  const visit = async () => {
+    const page = studioOn({ ...lab.page(), ui: { toast: vi.fn(async () => {}), openUrl: vi.fn(async () => {}) } })
+    page.model = new Model(page)
+    await page.start({ id: 'shop', name: 'Shop', root: '/home/ada/shop' })
+    return page
+  }
   const start = async (model, how) => {
-    lab = windowOf(model, how)
-    const bridge = lab.page()
-    studio = studioOn({ ...bridge, ui: { toast: vi.fn(async () => {}), openUrl: vi.fn(async () => {}) } })
-    studio.model = new Model(studio)
-    bridge.on('bus.message', ({ topic, data }) => studio.model.heard(topic, data))
-    await studio.start({ id: 'shop', name: 'Shop', root: '/home/ada/shop' })
+    lab = windows(how)
+    unseen = lab.unseen(model)
+    studio = await visit()
     await studio.model.load()
   }
-  const PHOTO = { name: 'cup.png', path: 'art/cup.png', blob: 'the picture', size: 9, ...PICTURE }
+  const PHOTO = { name: 'cup.png', path: 'art/cup.png', blob: new Blob(['the picture'], { type: 'image/png' }), size: 9, ...PICTURE }
   const pageOf = (picture = PHOTO) => ({ studio, picture, name: 'cup', where: { folder: 'art' }, finish: vi.fn() })
   beforeEach(() => vi.stubGlobal('Float16Array', Float32Array))
   afterEach(() => vi.unstubAllGlobals())
@@ -380,8 +396,25 @@ describe('the small model on the studio’s page', () => {
     expect(now('paused', { have: 625_000_000 })).toMatchObject({ state: 'Paused at 25 %', lamp: 'off' })
     expect(now('failed', { problem: 'It is another file.' })).toMatchObject({ lamp: 'red' })
     model.why = 'This window draws without a graphics card, and the model needs one.'
-    expect(model.stands.state).toBe('Not in this window')
+    expect(model.stands.state).toBe('It cannot run here')
     expect(model.ready).toBe(false)
+  })
+
+  it('is asked for in the window that has it, as soon as that is there', async () => {
+    lab = windows()
+    studio = await visit()
+    const { model } = studio
+    const loads = model.load()
+    await vi.waitFor(() => expect(model.stands.state).toBe('Starting'))
+    expect(model.ready).toBe(false)
+    unseen = lab.unseen(says(CUP), { gpu: false, reason: 'This browser has no WebGPU.' })
+    await loads
+    // This window could, the one that was opened first cannot.
+    await vi.waitFor(() => expect(model.why).toMatch(/^This browser has no WebGPU\. That is so in the window of the app that was opened first/))
+    unseen.bridge.close()
+    lab.unseen(says(CUP))
+    await vi.waitFor(() => expect(model.ready).toBe(true))
+    expect(model.card).toBe('A card')
   })
 
   it('draws the picture, shows it as it grows, and keeps what it drew among the results', async () => {
@@ -402,11 +435,15 @@ describe('the small model on the studio’s page', () => {
     expect(drawer.result).toMatchObject({ take: studio.takes.list[0].id })
     expect(page.finish).toHaveBeenCalled()
     expect(drawer.can).toBe(true)
+    // The picture went there as a file, which is gone for good.
+    expect(lab.own.log).toEqual([expect.stringMatching(/^put asked\/\w+\.png$/), expect.stringMatching(/^remove asked\//)])
+    await vi.waitFor(() => expect([lab.own.paths(), lab.own.trash.size]).toEqual([[], 0]))
   })
 
   it('stops at a press, says what went wrong, and lets another page of the window see what it is at', async () => {
-    await start(says(CUP, { hold: async (i) => i === 13 && studio.model.stop() }))
-    const drawer = new ByModel(pageOf())
+    let drawer
+    await start(says(CUP, { hold: async (i) => i === 13 && (await drawer.stop()) }))
+    drawer = new ByModel(pageOf())
     await drawer.draw()
     expect(studio.takes.list[0].why).toBe('stopped')
     await start(says('I cannot'))
@@ -414,20 +451,65 @@ describe('the small model on the studio’s page', () => {
     await other.draw()
     expect(other.wrong).toContain('The model drew nothing of this picture')
     expect(studio.takes.list).toEqual([])
-    lab.room.now = { id: 'theirs', name: 'boat', stage: 'draws', text: '', tokens: 3 }
+    // An AI's has no name that a page gave it.
+    unseen.room.now = { id: null, name: 'boat', stage: 'draws', text: '', tokens: 3 }
     await studio.model.load()
     await vi.waitFor(() => expect(other.other?.name).toBe('boat'))
     expect(studio.model.stands).toMatchObject({ state: 'Draws boat', lamp: 'amber' })
   })
 
+  it('draws for a second window after the first, and what is stopped before its turn ends at once', async () => {
+    let go
+    const model = says(CUP, { hold: (i) => (i === 3 && !go ? new Promise((then) => (go = then)) : undefined) })
+    await start(model)
+    const second = await visit()
+    await second.model.load()
+    const [mine, theirs] = [new ByModel(pageOf()), new ByModel({ ...pageOf({ ...PHOTO, name: 'mug.png', path: 'art/mug.png' }), studio: second, name: 'mug' })]
+    const first = mine.draw()
+    await vi.waitFor(() => expect(go).toBeTruthy())
+    const waits = theirs.draw()
+    await vi.waitFor(() => expect(theirs.other?.name).toBe('cup'))
+    await theirs.stop()
+    await waits
+    expect([theirs.id, theirs.result, mine.now?.name]).toEqual([null, null, 'cup'])
+    const again = theirs.draw()
+    go()
+    await Promise.all([first, again])
+    expect([mine.result.title, theirs.result.title]).toEqual(['cup', 'mug'])
+    expect(model.asked).toHaveLength(2)
+  })
+
+  it('goes on in another window when the one that drew is closed', async () => {
+    await start(says(CUP, { hold: () => new Promise(() => {}) }))
+    const drawer = new ByModel(pageOf())
+    const work = drawer.draw()
+    await vi.waitFor(() => expect(drawer.now?.stage).toBe('looks'))
+    unseen.bridge.close()
+    lab.unseen(says(CUP))
+    await work
+    expect(studio.takes.list).toMatchObject([{ title: 'cup', text: finished(CUP, PICTURE) }])
+  })
+
+  it('forgets a picture that nobody waits for any more', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    lab = windows()
+    lab.own.put('asked/old.png', 'x')
+    vi.setSystemTime(Date.now() + 25 * 60 * 60_000)
+    lab.own.put('asked/new.png', 'x')
+    lab.unseen(says(CUP))
+    await vi.waitFor(() => expect(lab.own.paths()).toEqual(['asked/new.png']))
+    vi.useRealTimers()
+  })
+
   it('keeps a drawing for its project while the window shows another', async () => {
     await start(says(CUP))
-    lab.unseen.project.get = vi.fn(async () => ({ id: 'other' }))
-    const draws = studio.model.draw({ id: 'x', picture: 'the picture', take: { title: 'cup' }, freedom: 0 })
-    await vi.waitFor(() => expect(lab.door.waits).toHaveLength(1))
+    const { bridge, door } = unseen
+    bridge.project.get = async () => ({ id: 'other' })
+    const draws = studio.model.draw({ id: 'x', picture: PHOTO.blob, take: { title: 'cup' }, freedom: 0 })
+    await vi.waitFor(() => expect(door.waits).toHaveLength(1))
     expect((await lab.bridge.store.get({ key: 'takes', scope: 'project' })).found).toBe(false)
-    lab.unseen.project.get = vi.fn(async () => ({ id: 'shop' }))
-    await lab.unseen.say('project.changed')
+    bridge.project.get = async () => ({ id: 'shop' })
+    bridge.say('project.changed')
     expect(await draws).toMatchObject({ title: 'cup', engine: 'model' })
   })
 })
