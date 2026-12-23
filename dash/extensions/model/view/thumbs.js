@@ -1,18 +1,16 @@
 // thumbs.js: a small picture of every model on the wall, and of every 3D file. They are drawn one after the other when
 // the page has nothing else to do.
-import { Album, asImage, keyFor } from './album.js'
+import { namesOf } from '../doc/scene.js'
+import { Album, asImage, keyFor, leftOf } from './album.js'
 import { small } from './small.js'
 import { idle } from './soon.js'
-
-// leftOf says what of a file does not read.
-const leftOf = ([{ where, message }, ...more]) => `${where}: ${message}${more.length ? `, and ${more.length} more` : ''}`
 
 export class Thumbs {
   // draw is called when more are there.
   constructor(studio, draw) {
     this.studio = studio
     this.changed = draw
-    this.known = new Map() // key -> { src, wrong, count }, or null while it is wanted
+    this.known = new Map() // key -> { src, wrong, none, count, clips }, or null while it is wanted
     this.queue = []
     this.album = new Album(studio.bridge, 'thumbs')
     this.album.there = (path) => !!studio.library && (studio.library.model(path) ?? studio.library.file(path)) !== null
@@ -25,8 +23,8 @@ export class Thumbs {
     await this.album.begin()
   }
 
-  // of is the picture of a model or a file: { src, wrong, left }, or null until it is there. left is what of it does not
-  // read, wrong why there is no picture.
+  // of is the picture of a model or a file: { src, wrong, none, left }, or null until it is there. left is what of it does
+  // not read, wrong why there is no picture, and none says that this browser draws none.
   of(one) {
     const key = keyFor(one, this.studio.stage?.painter?.colours.back)
     if (this.known.has(key)) return this.known.get(key)
@@ -45,13 +43,13 @@ export class Thumbs {
   async work() {
     const { studio } = this
     const { stage, library } = studio
-    if (!stage?.painter || stage.lost || !this.queue.length) return
+    if (!stage || stage.lost || !this.queue.length) return
     if (studio.place !== 'wall') return void setTimeout(() => this.work(), 700)
     const { key, one } = this.queue[0]
     let made
     try {
       const { scene, problems } = await library.whole(one)
-      made = { ...(await this.picture(scene)), ...(problems.length ? { left: leftOf(problems) } : {}) }
+      made = { ...(await this.picture(scene)), ...leftOf(problems) }
     } catch (error) {
       made = { wrong: error.message }
     }
@@ -65,6 +63,7 @@ export class Thumbs {
 
   async picture(scene) {
     const { bench, shelf, stage } = this.studio
+    if (stage.problem) return { none: true, count: namesOf(scene).size, clips: Object.keys(scene.clips).length }
     return asImage(await small({ painter: stage.painter, pictures: stage.pictures, join: (tree, of) => bench.join(tree, of.materials), load: (...of) => shelf.load(...of) }, scene))
   }
 }

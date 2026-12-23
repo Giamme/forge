@@ -356,7 +356,7 @@
         "rename(id)": "starts to rename it"
       },
       "events": {
-        "select": "detail {id, add, range}",
+        "select": "detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id",
         "toggle": "detail {id, all}: open or close it",
         "open": "detail {id}: Enter or a double click",
         "rename": "detail {id, title}",

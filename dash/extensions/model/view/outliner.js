@@ -110,13 +110,12 @@ export class Outliner {
 
   // ---- what a person does
 
-  pick({ id, add, range }, rows) {
+  pick({ id, add, range, from }, rows) {
     const { studio } = this
-    const { picked } = studio
-    if (range && picked.length) {
+    if (range) {
       const ids = rows.map((row) => row.id)
-      const [a, b] = [ids.indexOf(picked[0]), ids.indexOf(id)].sort((x, y) => x - y)
-      studio.pick(ids.slice(a, b + 1))
+      const [a, b] = [ids.indexOf(from), ids.indexOf(id)].sort((x, y) => x - y)
+      studio.pick(a < 0 ? [id] : ids.slice(a, b + 1))
     } else studio.pick([id], { add })
     this.told = studio.picked.join('|')
   }

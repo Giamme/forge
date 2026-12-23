@@ -144,14 +144,19 @@ async function inViewer(page, bytes, name, times) {
 
 // ---- the pass
 
-// model runs the parts one after the other: all of them, or `only` those that somebody works on.
+// model runs the parts one after the other: all of them, or `only` those that somebody works on. The interface's size is
+// 100 % while they run: a place in the frame is then the same place in the window, which Playwright's pointer needs too
+// (extensions.mjs). What they set in the app is put back for the steps after them.
 export async function model(given, only = Object.keys(PARTS)) {
+  const { app, projectDir } = given
+  await app('PUT', '/app/prefs/app.ui-scale', 100)
   const stand = await begin(given)
   if (!stand) return
   for (const name of only) await PARTS[name](stand)
-  await given.app('POST', '/app/extensions/disable', { key: stand.key })
-  const before = ((await given.app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === given.projectDir)
-  if (before) await given.app('PUT', '/app/prefs/projects.picked', before.id)
+  await app('POST', '/app/extensions/disable', { key: stand.key })
+  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  if (before) await app('PUT', '/app/prefs/projects.picked', before.id)
+  await app('PUT', '/app/prefs/app.ui-scale', 90)
 }
 
 // begin makes the project, adds the extension and opens it on its wall.
@@ -221,8 +226,7 @@ async function begin(given) {
   const keys = async (...all) => {
     for (const one of all) await page.keyboard.press(one)
   }
-  // drag goes from a place in the window by so many pixels, and spot is the middle of something in the page there. The
-  // interface's size is 100 % here.
+  // drag goes from a place in the window by so many pixels, and spot is the middle of something in the page there.
   const drag = async ([x, y], [dx, dy], steps = 8) => {
     await page.mouse.move(x, y)
     await page.mouse.down()
@@ -244,12 +248,44 @@ async function begin(given) {
   return { ...given, key: entry.key, project, dir, at, read, write, picture, goTo, element, frame, studio, wall, card, view: frame.locator('#view'), keys, drag, corner, spot }
 }
 
+// byKeys goes about with the keyboard alone: a model gets another name in the app's own question and has it taken back, and
+// menus open and close, on the wall and in a model. The keyboard is each time where it was, on the model or in the list.
+async function byKeys({ page, step, fail, frame, studio, wall, view, keys }) {
+  const here = (wanted) => until(() => frame.evaluate((wanted) => [document.activeElement.dataset.path, document.activeElement.getAttribute('aria-label')].includes(wanted), wanted))
+  const menu = page.getByRole('menu')
+  const opensAndCloses = async (line, wanted) => {
+    await keys('Shift+F10')
+    await menu.getByRole('menuitem', { name: line }).first().waitFor()
+    await keys('Escape')
+    await menu.waitFor({ state: 'detached' })
+    return here(wanted)
+  }
+  await wall.locator('[data-path="models/buoy"]').focus()
+  await keys('Space', 'F2')
+  await page.getByRole('alertdialog').filter({ hasText: 'Rename Buoy' }).getByRole('textbox').fill('Red buoy')
+  await keys('Enter')
+  const named = await here('models/red-buoy')
+  const asked = await opensAndCloses(/^Rename/, 'models/red-buoy')
+  await keys('Control+KeyZ')
+  const back = await here('models/buoy')
+  await keys('Enter')
+  await frame.waitForFunction(() => window.model.studio.doc?.name === 'buoy', null, { polling: 50 })
+  await frame.getByRole('tree', { name: 'Objects', exact: true }).focus()
+  await keys('ArrowDown', 'ArrowDown', 'Shift+ArrowUp') // one right after the other
+  const picked = await until(() => studio(() => window.model.studio.picked.join() === 'Body,Mast'))
+  const listed = await opensAndCloses(/^Duplicate/, 'Objects')
+  await view.focus()
+  const seen = await opensAndCloses(/^Duplicate/, 'The model')
+  if (!named || !asked || !back || !picked || !listed || !seen) fail(`by keyboard alone: ${JSON.stringify({ named: !!named, asked: !!asked, back: !!back, picked: !!picked, listed: !!listed, seen: !!seen })}`)
+  else step('by keyboard alone a model gets another name and has it taken back, and menus open and close: the keyboard is each time where it was')
+}
+
 // byHand begins with an empty model: a cylinder, moved with the keys, turned by its ring, sized by its cube, given a
 // material, in a group that moves. Each is a change of one file; undo takes all of them back, to the byte.
 async function byHand({ page, step, fail, picture, at, read, frame, studio, view, keys, drag, corner, spot }) {
   await page.getByRole('button', { name: 'New model', exact: true }).click()
   await pressOn(page, page.getByRole('menuitem', { name: 'Empty', exact: true }))
-  await frame.waitForFunction(() => window.model.studio.doc, null, { polling: 50 })
+  await frame.waitForFunction(() => window.model.studio.doc?.folder === 'models/untitled', null, { polling: 50 }) // another was open
   const mine = 'models/untitled/scene.json'
   const empty = await until(() => existsSync(at(mine)) && read(mine))
   const now = () => JSON.parse(read(mine))
@@ -483,7 +519,7 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   await wall.locator('[data-path="assets/crate.obj"]').click()
   await frame.getByRole('button', { name: 'Make a model of it', exact: true }).click()
   const crate = await named('crate', 'crate')
-  await frame.waitForFunction(() => window.model.studio.doc?.name === 'crate' && window.model.stage.world.count().triangles === 12, null, { polling: 50 })
+  await frame.waitForFunction(() => window.model.studio.doc?.folder === 'models/crate' && window.model.stage.world.count().triangles === 12, null, { polling: 50 }) // the file that was looked at is called crate as well
   // drop lets go of files over the view, as a hand does that carries them in from a folder: in the middle of the top of
   // something, or on the ground so far to its side.
   const drop = async (files, name, aside = 0) => {
@@ -616,13 +652,13 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
     const paint = doc.scene.materials.paint?.color
     return { path: doc.one?.path, side: doc.side, says: doc.says, marks: [...marks].sort().join(), paint, mast: doc.scene.objects.find((one) => one.name === 'Mast')?.height }
   })
-  const after = await now()
+  const after = await until(async () => (await now()).says && now())
   await drawn(ofChange)
   await picture('model-run')
   await ofChange.getByRole('radio', { name: 'Before', exact: true }).click()
   const before = await until(async () => (await now()).side === 'before' && now())
   const axed = [...ofRun.axed, ...(await serious(ofChange, axe))]
-  if (ofRun.names.join() !== 'Crane Changed,Lighthouse New,Old boat Gone' || after.path !== 'models/crane' || after.paint !== '#2b7bd9' || before?.paint !== '#d9862b' || axed.length) fail(`what a run changed: ${JSON.stringify({ names: ofRun.names, after, before, axed })}`)
+  if (ofRun.names.join() !== 'Crane Changed,Lighthouse New,Old boat Gone' || after?.path !== 'models/crane' || after.paint !== '#2b7bd9' || before?.paint !== '#d9862b' || axed.length) fail(`what a run changed: ${JSON.stringify({ names: ofRun.names, after, before, axed })}`)
   else step(`a run shows the three models it changed, before and after; a press on one opens it as the run left it and as it was: ${after.says}`)
 
   await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
@@ -630,8 +666,10 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
   await picture('model-project')
   const [first] = ofProject.names
   await pressOn(page, ofProject.inner.getByRole('button', { name: first, exact: true }))
-  const shown = await (await opened()).evaluate(() => window.model.studio.doc.folder)
-  if (!first || shown !== `models/${first.toLowerCase().replaceAll(' ', '-')}` || ofProject.axed.length) fail(`a project's models: ${JSON.stringify({ names: ofProject.names, axed: ofProject.axed })}, opened ${shown}`)
+  const its = await opened()
+  const folder = () => its.evaluate(() => window.model.studio.doc?.folder)
+  const shown = await until(async () => (await folder()) === `models/${first.toLowerCase().replaceAll(' ', '-')}` && folder())
+  if (!first || !shown || ofProject.axed.length) fail(`a project's models: ${JSON.stringify({ names: ofProject.names, axed: ofProject.axed })}, opened ${shown}`)
   else step(`a project shows its ${ofProject.names.length} models, the one that changed last first, and a press opens it`)
 
   await goTo('#/new')
@@ -651,7 +689,7 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
   await goes.getByRole('button', { name: /^Leave out Crane/ }).first().click()
 }
 
-const PARTS = { byHand, fromWords, fromTerminal, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
+const PARTS = { byKeys, byHand, fromWords, fromTerminal, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
 
 // ---- at the end of the pass, when the app was started anew
 

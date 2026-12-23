@@ -165,7 +165,7 @@ export async function copyModels(studio, models) {
 export async function removeModels(studio, models) {
   await studio.act((on) => remove(on, models.map((model) => model.path), YOU))
   studio.mark([])
-  studio.say(models.length === 1 ? `${models[0].name} is gone` : `${models.length} models are gone`, 'Undo brings back what was there.')
+  studio.say(models.length === 1 ? `${wordsOf(models[0].name)} is gone` : `${models.length} models are gone`, 'Undo brings back what was there.')
 }
 
 // ---- out

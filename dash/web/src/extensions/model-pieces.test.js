@@ -124,6 +124,17 @@ describe('on a project', () => {
     expect(stand.forge.ui.open).toHaveBeenLastCalledWith({ panel: 'studio', context: { make: 'empty' } })
   })
 
+  it('leaves its pictures to the first page of Model, with what of a file does not read', async () => {
+    const quay = JSON.stringify({ forge_model: 1, objects: [{ name: 'Wall', shape: 'bix' }, { name: 'Post', shape: 'cylinder' }] })
+    await begin(piece, { files: { ...some('cup'), 'models/quay/scene.json': quay } })
+    await done(2)
+    const kept = async () => (await lab.bridge.store.get({ key: 'thumbs', scope: 'project' })).value ?? {}
+    await until(async () => expect(Object.keys(await kept())).toHaveLength(2))
+    const all = await kept()
+    expect(all['models/cup']).toEqual({ src: 'data:image/webp;base64,cup', count: 1, clips: 0, key: expect.stringMatching(/^models\/cup \d+ #101412$/) })
+    expect(all['models/quay'].left).toMatch(/Wall.*bix/)
+  })
+
   it('offers nothing to make where nothing may be changed', async () => {
     await begin(piece, { files: some('cup'), read_only: true })
     expect(stand.forge.panel.actions).not.toHaveBeenCalled()

@@ -141,6 +141,9 @@
   background: var(--fd-stage-bg);
   place-content: center;
 }
+#wrong > fd-empty {
+  max-width: 420px;
+}
 
 /* ---- a model whose file does not read: there is nothing to work on, so the page is all for the way out of it */
 #app[data-broken] > :not(main),

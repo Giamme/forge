@@ -15,6 +15,7 @@ import { COMMANDS, command, copied, press, removePicked } from './view/commands.
 import * as files from './view/files.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
+import { comesBack, openMenuOf } from './view/keyboard.js'
 import { Materials, takeMaterials } from './view/materials.js'
 import { exportMenu, fileMenu, modelMenu, objectMenu, wallMenu } from './view/menu.js'
 import { Outliner } from './view/outliner.js'
@@ -27,7 +28,7 @@ import { Thumbs } from './view/thumbs.js'
 import { Timeline } from './view/timeline.js'
 import { openRun } from './view/versions.js'
 import { viewFile } from './view/viewed.js'
-import { Wall } from './view/wall.js'
+import { NO_WEBGL, Wall } from './view/wall.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -76,7 +77,7 @@ stage.ontime = timeline.tick
 // What is told about an AI's work stands over the timeline, however high that is.
 new ResizeObserver(() => $('middle').style.setProperty('--below', `${$('time').offsetHeight}px`)).observe($('time'))
 takeMaterials(studio)
-if (stage.hands) stage.hands.onmenu = (point) => menuHere(point)
+if (stage.hands) stage.hands.onmenu = (point) => menuHere(point ?? middleOfView())
 
 // called gives a model another name; the one that is open stays so (studio.follow).
 async function called(path, name) {
@@ -186,7 +187,7 @@ const broken = new Broken(studio, send)
 // wrong is what shows in the view's place of a model whose file does not read, or where there is no WebGL to draw it with.
 function wrong() {
   if (studio.doc.problem) return broken.page()
-  if (stage.problem) return html`<fd-empty heading="No 3D picture here" description="This browser has no WebGL. Turn its hardware acceleration on, or open forge in another one. The lists beside this and your AI work all the same."></fd-empty>`
+  if (stage.problem) return html`<fd-empty heading="No 3D picture here" description=${`${NO_WEBGL} The lists beside this and your AI work all the same.`}></fd-empty>`
   return nothing
 }
 
@@ -272,6 +273,7 @@ const ON_WALL = {
   Delete: away,
   Backspace: away,
   Escape: () => studio.mark([]),
+  'Shift F10': () => openMenuOf(document.activeElement, $('wall').firstElementChild),
   '/': () => $('wall').querySelector('fd-search input')?.focus(),
 }
 const IN_MODEL = {
@@ -281,6 +283,7 @@ const IN_MODEL = {
   'Shift A': () => !studio.readOnly && studio.openAdd(),
   '?': openHelp,
 }
+comesBack()
 // What a control that has the focus does by itself.
 const THEIRS = /^(Shift )?(Tab|Enter|Escape| |Home|End|PageUp|PageDown|Arrow\w+)$/
 const busy = () => !studio.loaded || !!document.querySelector('dialog[open]') || adding.opened
@@ -295,6 +298,7 @@ document.addEventListener('keydown', (event) => {
   if (studio.gesture) return press(studio, event) && event.preventDefault()
   const here = event.target === stage.el || event.target === document.body
   if (!here && keys === 'Escape') return stage.focus()
+  if (keys === 'Shift F10') return run(() => openMenuOf(event.target, stage.el))
   if (!here && THEIRS.test(keys)) return undefined
   if (keys === 'F2' && !studio.readOnly) return run(rename)
   if (IN_MODEL[keys]) return run(IN_MODEL[keys])

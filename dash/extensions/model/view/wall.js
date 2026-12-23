@@ -6,6 +6,8 @@ import { sized } from './files.js'
 
 const IDEAS = ['A desk lamp that nods', 'A small robot that waves', 'A coffee cup with steam', 'A low-poly island with three palms', 'A chess knight in walnut', 'Our logo as a sign that turns']
 
+export const NO_WEBGL = 'This browser has no WebGL. Turn its hardware acceleration on, or open forge in another one.'
+
 // ago says how long since a time, in short words.
 export function ago(seconds, now = Date.now() / 1000) {
   const gone = Math.max(0, now - seconds)
@@ -21,6 +23,8 @@ export class Wall {
     this.thumbs = thumbs
     this.on = on
     this.words = ''
+    this.stop = null // the model on which the keyboard comes in
+    this.known = new Set() // the models that were marked when the wall was drawn last, or by the person's own hand
     // Only what is near the window gets its picture.
     this.seen = new Set()
     this.watch = new IntersectionObserver((entries) => {
@@ -36,8 +40,24 @@ export class Wall {
 
   draw() {
     const { studio } = this
+    const at = this.cards().indexOf(document.activeElement)
     render(studio.place === 'wall' || !studio.doc ? this.page() : nothing, this.el)
     for (const card of this.el.querySelectorAll('[data-path]')) this.watch.observe(card)
+    const { marked } = studio
+    const { known } = this
+    this.known = marked
+    if (at < 0) return
+    // The keyboard stays among the cards. It goes beside one that is gone, and to one that was marked by something else
+    // than a hand here: one with a new name, a copy, one that is back.
+    const now = this.cards()
+    const here = now.find((card) => card === document.activeElement)
+    const led = marked.has(here?.dataset.path) ? null : now.find(({ dataset: { path } }) => marked.has(path) && !known.has(path))
+    const to = led ?? (here ? null : now[Math.min(at, now.length - 1)])
+    to?.focus()
+  }
+
+  cards() {
+    return [...this.el.querySelectorAll('.cards [role="option"]')]
   }
 
   page() {
@@ -53,11 +73,13 @@ export class Wall {
     const models = library.models.filter(fits)
     const files = library.others.filter(fits)
     const many = library.models.length + library.others.length
+    const stop = [this.stop, ...studio.marked].find((path) => models.some((one) => one.path === path)) ?? models[0]?.path
     return html`<div class="wall" @pointerdown=${(event) => event.button === 0 && !event.target.closest('button, input, textarea, fd-search') && studio.marked.size && studio.mark([])} @contextmenu=${(event) => this.menu(event)}>
       ${readOnly ? nothing : this.begin(!library.models.length)}
       ${many
         ? html`<header class="wall-head"><h2>Models</h2><small>${library.models.length || ''}</small><span class="fd-spacer"></span>${many > 6 || studio.find ? html`<fd-search placeholder="Find a model" .value=${live(studio.find)} @input=${({ detail }) => ((studio.find = detail.value), studio.draw())}></fd-search>` : nothing}</header>
-            ${models.length ? html`<div class="cards" role="listbox" aria-multiselectable="true" aria-label="Models" tabindex="-1">${repeat(models, (one) => one.path, (one) => this.model(one))}</div>` : html`<p class="quiet">${studio.find ? `No model is called “${studio.find}”.` : 'None yet: the ones you make stand here.'}</p>`}
+            ${studio.stage.problem ? html`<p class="quiet">There are no pictures of them here. ${NO_WEBGL}</p>` : nothing}
+            ${models.length ? html`<div class="cards" role="listbox" aria-multiselectable="true" aria-label="Models" tabindex="-1" @focusin=${(event) => this.stand(event.target.dataset.path)}>${repeat(models, (one) => one.path, (one) => this.model(one, one.path === stop))}</div>` : html`<p class="quiet">${studio.find ? `No model is called “${studio.find}”.` : 'None yet: the ones you make stand here.'}</p>`}
             ${files.length ? html`<header class="wall-head"><h2>3D files in the project</h2><small>${files.length}</small></header><div class="cards small" role="group" aria-label="3D files">${repeat(files.slice(0, 200), (one) => one.path, (one) => this.file(one))}</div>` : nothing}`
         : nothing}
     </div>`
@@ -89,7 +111,7 @@ export class Wall {
       ${first && !this.words ? html`<div class="ideas">${IDEAS.slice(1, 5).map((idea) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => ((this.words = idea), studio.draw(), this.el.querySelector('.ask textarea').focus())}>${idea}</button>`)}</div>` : nothing}
       <div class="starters" role="group" aria-label="Start from">
         <button type="button" class="starter" @click=${() => this.on.fresh('empty')}><i><fd-icon name="plus" size="20"></fd-icon></i><span>Empty</span></button>
-        ${this.on.starters.map(({ id, title, src }) => html`<button type="button" class="starter" @click=${() => this.on.fresh(id)}><i>${src ? html`<img src=${src} alt="" draggable="false" />` : nothing}</i><span>${title}</span></button>`)}
+        ${this.on.starters.map(({ id, title, src }) => html`<button type="button" class="starter" @click=${() => this.on.fresh(id)}><i>${src ? html`<img src=${src} alt="" draggable="false" />` : studio.stage.problem ? html`<fd-icon name="box" size="20"></fd-icon>` : nothing}</i><span>${title}</span></button>`)}
         <button type="button" class="starter" @click=${() => this.on.fresh('file')}><i><fd-icon name="folder-input" size="20"></fd-icon></i><span>A file</span></button>
       </div>
     </section>`
@@ -99,15 +121,15 @@ export class Wall {
 
   look(one) {
     const got = this.seen.has(one.path) ? this.thumbs.of(one) : null
-    return html`<span class="shot">${got?.src ? html`<img src=${got.src} alt="" draggable="false" />` : got?.wrong ? html`<i class="wrong-look" data-tip=${got.wrong}><fd-icon name="warning" size="18"></fd-icon></i>` : html`<i class="waits"></i>`}${got?.left ? html`<span class="left" data-tip=${`Not all of it reads. ${got.left}`}><fd-icon name="warning" size="14"></fd-icon></span>` : nothing}${got?.clips ? html`<span class="moves" data-tip="It moves"><fd-icon name="play" size="10"></fd-icon></span>` : nothing}</span>`
+    return html`<span class="shot">${got?.src ? html`<img src=${got.src} alt="" draggable="false" />` : got?.wrong ? html`<i class="wrong-look" data-tip=${got.wrong}><fd-icon name="warning" size="18"></fd-icon></i>` : got?.none ? html`<i class="wrong-look"><fd-icon name="box" size="20"></fd-icon></i>` : html`<i class="waits"></i>`}${got?.left ? html`<span class="left" data-tip=${`Not all of it reads. ${got.left}`}><fd-icon name="warning" size="14"></fd-icon></span>` : nothing}${got?.clips ? html`<span class="moves" data-tip="It moves"><fd-icon name="play" size="10"></fd-icon></span>` : nothing}</span>`
   }
 
-  model(one) {
+  model(one, stop) {
     const { studio } = this
     const { theirs } = studio
     const got = this.seen.has(one.path) ? this.thumbs.of(one) : null
     const says = [got?.wrong ? 'does not read' : '', got?.left ? 'not all of it reads' : '', got?.count ? `${got.count} ${got.count === 1 ? 'object' : 'objects'}` : '', ago(one.modified)].filter(Boolean).join(', ')
-    return html`<div class="card" id=${`card-${one.name}`} role="option" tabindex="0" data-path=${one.path} aria-selected=${studio.marked.has(one.path)} ?data-theirs=${theirs?.told?.path === one.path} @click=${(event) => this.press(event, one)} @dblclick=${() => this.on.open(one)} @keydown=${(event) => this.key(event, one)}>
+    return html`<div class="card" id=${`card-${one.name}`} role="option" tabindex=${stop ? 0 : -1} data-path=${one.path} aria-selected=${studio.marked.has(one.path)} ?data-theirs=${theirs?.told?.path === one.path} @click=${(event) => this.press(event, one)} @dblclick=${() => this.on.open(one)} @keydown=${(event) => this.key(event, one)}>
       ${this.look(one)}<b>${wordsOf(one.name)}</b> <small>${says}</small>
     </div>`
   }
@@ -118,25 +140,36 @@ export class Wall {
 
   // ---- a person's hand
 
+  // stand is where the keyboard is, and comes back to: the arrows go on from there.
+  stand(path) {
+    if (!path || path === this.stop) return
+    this.stop = path
+    this.draw()
+  }
+
+  mark(paths) {
+    this.known = new Set(paths)
+    this.studio.mark(paths)
+  }
+
   press(event, one) {
-    const { studio } = this
-    const { marked } = studio
-    if (event.ctrlKey || event.metaKey || event.shiftKey) studio.mark(marked.has(one.path) ? [...marked].filter((path) => path !== one.path) : [...marked, one.path])
+    const { marked } = this.studio
+    if (event.ctrlKey || event.metaKey || event.shiftKey) this.mark(marked.has(one.path) ? [...marked].filter((path) => path !== one.path) : [...marked, one.path])
     // A second press on the one that is marked opens it, as a double click does: nobody has to know which.
     else if (marked.size === 1 && marked.has(one.path) && event.detail === 1) this.on.open(one)
-    else studio.mark([one.path])
+    else this.mark([one.path])
   }
 
   key(event, one) {
-    const cards = [...this.el.querySelectorAll('.cards [role="option"]')]
+    const cards = this.cards()
     const at = cards.indexOf(event.currentTarget)
     const per = cards.filter((card) => card.offsetTop === cards[0].offsetTop).length
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, ArrowUp: at - per, ArrowDown: at + per, Home: 0, End: cards.length - 1 }[event.key]
     if (event.key === 'Enter') this.on.open(one)
-    else if (event.key === ' ') this.studio.mark(event.ctrlKey ? [...this.studio.marked, one.path] : [one.path])
+    else if (event.key === ' ') this.mark(event.ctrlKey ? [...this.studio.marked, one.path] : [one.path])
     else if (to !== undefined && cards[to]) {
       cards[to].focus()
-      this.studio.mark(event.shiftKey ? [...this.studio.marked, cards[to].dataset.path] : [cards[to].dataset.path])
+      this.mark(event.shiftKey ? [...this.studio.marked, cards[to].dataset.path] : [cards[to].dataset.path])
     } else return
     event.preventDefault()
     event.stopPropagation()

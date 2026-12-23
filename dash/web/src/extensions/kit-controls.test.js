@@ -223,6 +223,52 @@ describe('a tree', () => {
     expect(row(el, 'a').getAttribute('aria-selected')).toBe('true')
   })
 
+  it('has its rows in the page in the order that they show in, whichever of them changes, and leaves the others alone', () => {
+    const el = tree()
+    const ids = () => [...el.querySelectorAll('[role=treeitem]')].map((one) => one.dataset.id).join()
+    const [a, b] = [row(el, 'a'), row(el, 'b')]
+    el.rows = [{ id: 'a', depth: 0, title: 'Card', note: 'moves' }, { id: 'b', depth: 0, title: 'Leaf' }]
+    expect([ids(), row(el, 'a') === a, row(el, 'b') === b]).toEqual(['a,b', false, true])
+    el.rows = [el.rows[1], { id: 'c', depth: 0, title: 'Stem' }, el.rows[0]]
+    expect(ids()).toBe('b,c,a')
+    el.hovered = 'c'
+    expect(ids()).toBe('b,c,a')
+  })
+
+  it.each([['ContextMenu', false], ['F10', true]])('asks for the menu of the picked row at %s', (key, shiftKey) => {
+    const el = tree()
+    const told = vi.fn()
+    el.addEventListener('menu', ({ detail }) => told(detail.id))
+    el.selected = ['b']
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', bubbles: true }))
+    expect(told).not.toHaveBeenCalled()
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }))
+    expect(told.mock.calls).toEqual([['b']])
+  })
+
+  it('goes on from the row that a key went to, drawn as picked or not, and keeps where a range begins', () => {
+    const el = tree()
+    el.rows = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, depth: 0, title: id }))
+    const told = []
+    el.addEventListener('select', ({ detail: { id, range, from } }) => told.push(range ? `${from}-${id}` : id))
+    const press = (...keys) => {
+      told.length = 0
+      for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key: key.replace('Shift ', ''), shiftKey: key.startsWith('Shift '), bubbles: true }))
+      return told.join(' ')
+    }
+    expect(press('ArrowDown', 'ArrowDown', 'ArrowDown')).toBe('a b c')
+    el.selected = ['c']
+    expect(press('Shift ArrowUp')).toBe('c-b')
+    el.selected = ['b', 'c'] // as an app gives a range back: from the top
+    expect(document.getElementById(el.getAttribute('aria-activedescendant')).dataset.id).toBe('b')
+    expect(press('Shift ArrowUp')).toBe('c-a')
+    el.selected = ['a', 'b', 'c']
+    expect(press('Shift ArrowDown', 'Shift ArrowDown', 'Shift ArrowDown')).toBe('c-b c-c c-d')
+    // Something else is picked, not from here: the keys go on from that.
+    el.selected = ['e']
+    expect(press('Shift ArrowUp', 'ArrowUp')).toBe('e-d c')
+  })
+
   it('tells of a picked row, and not of the text that is picked in a name', () => {
     const el = tree()
     const told = vi.fn()

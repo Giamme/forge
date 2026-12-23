@@ -443,7 +443,8 @@ export class Studio {
 
   say = (title, description, lamp = 'green') => this.bridge.ui.toast({ title, description, lamp }).catch(() => {})
 
-  // back takes the last step back, or does it again: that of the open model, or of any on the wall.
+  // back takes the last step back, or does it again: that of the open model, or of any on the wall, where the models that
+  // it was about are marked then. One that got another name has the one before again, and the other way round.
   async back(undo = true) {
     const { doc } = this
     this.gesture?.cancel()
@@ -451,7 +452,7 @@ export class Studio {
     const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
     await this.reload()
     this.stepping = null
-    if (step && !doc) this.mark(step.files.map((file) => file.path.replace(/\/scene\.json$/, '')).filter((path) => this.library.model(path)))
+    if (step && !doc) this.mark(step.files.flatMap(({ path, from }) => [path.replace(/\/scene\.json$/, ''), from]).filter((path) => path && this.library.model(path)))
     this.draw()
     return step
   }

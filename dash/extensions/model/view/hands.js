@@ -23,7 +23,11 @@ export class Hands {
     el.addEventListener('pointerleave', () => this.point(null))
     el.addEventListener('dblclick', (event) => this.enter(event))
     el.addEventListener('wheel', (event) => this.wheel(event), { passive: false })
-    el.addEventListener('contextmenu', (event) => event.preventDefault())
+    // The pointer's menu opens when its button comes up and nothing was turned with it, and this one with the menu key.
+    el.addEventListener('contextmenu', (event) => {
+      event.preventDefault()
+      if (event.button !== 2 && !event.ctrlKey) this.onmenu?.(null)
+    })
   }
 
   // place is where an event is in the view.

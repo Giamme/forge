@@ -9,7 +9,7 @@ import { count, headOf } from '../ai/words.js'
 import { Library, wordsOf } from '../doc/library.js'
 import { HOW, changesOf, textsOf } from '../doc/run.js'
 import { readScene } from '../doc/scene.js'
-import { Album, asImage, keyFor } from './album.js'
+import { Album, asImage, keyFor, leftOf } from './album.js'
 import { coloursOf } from './room.js'
 import { soon } from './soon.js'
 
@@ -44,7 +44,7 @@ class Shots {
     this.line = Promise.resolve()
   }
 
-  // of answers a picture, or the one before it until it is there; read gives the scene.
+  // of answers a picture, or the one before it until it is there; read gives { scene, problems }, as readScene does.
   of(id, key, read, size) {
     if (this.known.has(key)) return this.known.get(key) ?? this.album.of(id)
     const kept = this.album.of(id)
@@ -55,7 +55,8 @@ class Shots {
 
   async take(id, key, read, size) {
     try {
-      const made = { ...asImage(await (await brushes()).small(await read(), size)), key }
+      const { scene, problems } = await read()
+      const made = { ...asImage(await (await brushes()).small(scene, size)), ...leftOf(problems), key }
       this.known.set(key, made)
       if (made.src) this.album.put(id, made)
     } catch (error) {
@@ -116,7 +117,7 @@ const ofRun = {
     const id = which === 'before' ? `${one.from}:${one.was}` : `${one.to}:${one.path}`
     const read = async () => {
       if (!one.read) await textsOf(forge, [one])
-      return readScene(one[which]).scene
+      return readScene(one[which])
     }
     return versions.of(id, `${id} ${ground()}`, read, one.how === 'changed' ? undefined : PAIR)
   },
@@ -135,10 +136,10 @@ const ofRun = {
   },
 }
 
-// ---- on a project: its models, those that changed last. The wall in Model has the same pictures.
+// ---- on a project: its models, those that changed last. The wall in Model takes the pictures from here, and gives its own.
 
 const thumbs = new Shots(new Album(forge, 'thumbs'))
-const faceOf = (model) => face(thumbs.of(model.path, keyFor(model, ground()), () => library.scene(model)))
+const faceOf = (model) => face(thumbs.of(model.path, keyFor(model, ground()), () => library.whole(model)))
 
 const ofProject = {
   begin: () => thumbs.album.begin(),

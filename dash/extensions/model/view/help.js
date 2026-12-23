@@ -35,7 +35,7 @@ export function openHelp() {
       <div class="fd-scroll" role="group" tabindex="0" aria-label="Every key and what it does"><div class="columns">
         <section><h3>The pointer</h3><dl>${POINTER.map(([keys, title]) => row(keys, title))}</dl></section>
         <section><h3>Tools</h3><dl>${Object.values(TOOLS).map((tool) => row(tool.keys, tool.title))}${row('Shift A', 'Add')}</dl><h3>While something moves</h3><dl>${MOVING.map(([keys, title]) => row(keys, title))}</dl></section>
-        <section><h3>What is picked</h3><dl>${list((one) => !one.view && !one.time)}${row('F2', 'Rename')}</dl></section>
+        <section><h3>What is picked</h3><dl>${list((one) => !one.view && !one.time)}${row('F2', 'Rename')}${row('Shift F10', 'All that can be done with it')}</dl></section>
         <section><h3>The view</h3><dl>${list((one) => one.view)}</dl><h3>Movement</h3><dl>${list((one) => one.time)}</dl></section>
       </div></div>`,
     dialog,

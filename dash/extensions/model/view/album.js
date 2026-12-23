@@ -8,6 +8,9 @@ export const keyFor = (one, back = '') => `${one.path} ${one.modified} ${back}`
 // asImage is a small picture (small.js) as it is kept and shown.
 export const asImage = ({ canvas, wrong, ...rest }) => ({ src: canvas.toDataURL('image/webp', 0.86), ...rest, ...(wrong ? { wrong } : {}) })
 
+// leftOf goes with a picture of which not all is seen: what of its file does not read.
+export const leftOf = ([first, ...more]) => (first ? { left: `${first.where}: ${first.message}${more.length ? `, and ${more.length} more` : ''}` } : {})
+
 const ROOM = 900_000 // letters that the pictures of one album take
 
 export class Album {

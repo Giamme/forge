@@ -90,6 +90,20 @@
   font: 12px / 16px var(--fd-font-sans);
   cursor: pointer;
 }
+/* Beside a chat they stay in one row, each a little narrower. */
+@media (min-width: 680px) and (max-width: 840px) {
+  .begin {
+    width: 100%;
+  }
+  .starters {
+    flex-wrap: nowrap;
+  }
+  .starter {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+}
 .starter > i {
   display: grid;
   height: 72px;
