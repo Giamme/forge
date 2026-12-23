@@ -260,6 +260,12 @@ export function describe(chord: Chord, mac = isMac()): string {
   return [chord.ctrl && 'Ctrl', chord.alt && 'Alt', chord.shift && 'Shift', key].filter(Boolean).join(' ')
 }
 
+// written is a chord as an extension's page writes it, "Ctrl Shift G", in the way of describe: "⌘⇧G" on a Mac.
+export function written(keys: string, mac = isMac()): string {
+  if (!mac) return keys
+  return keys.replace(/\bCtrl /, '⌘').replace(/\bAlt /, '⌥').replace(/\bShift /, '⇧').replace(/\b(Delete|Del|Backspace)$/, '⌫')
+}
+
 // available says whether command works where the page is: a panel opens in a window of its own only
 // in a browser (the desktop window opens no second window: lib/desktop.ts).
 export function available(command: Command): boolean {

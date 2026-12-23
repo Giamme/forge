@@ -130,14 +130,16 @@ export class Layers {
 
   // ---- what a person does
 
-  pick({ id, add, range }, rows) {
+  pick({ id, add, range, from }, rows) {
     const { studio } = this
     if (id === LESS) return studio.openCode(studio.doc.drawing.root.kids.find((kid) => isElement(kid) && !drawnKids(studio.doc.drawing.root).includes(kid)))
     const { picked } = studio
     if (add) studio.pick(picked.includes(id) ? picked.filter((key) => key !== id) : [...picked, id])
     else if (range && picked.length) {
       const ids = rows.map((row) => row.id).filter((key) => key !== LESS)
-      const [a, b] = [ids.indexOf(picked[0]), ids.indexOf(id)].sort((x, y) => x - y)
+      // It begins at the row that was picked last on its own, where that still shows.
+      const start = [from, picked[0], id].map((one) => ids.indexOf(one)).find((at) => at >= 0)
+      const [a, b] = [start, ids.indexOf(id)].sort((x, y) => x - y)
       studio.pick(ids.slice(a, b + 1))
     } else studio.pick([id])
     this.told = this.where

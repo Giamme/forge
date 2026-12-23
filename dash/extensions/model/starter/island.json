@@ -1,0 +1,163 @@
+{
+  "forge_model": 1,
+  "title": "Island",
+  "about": "An island with three palms. The palms sway and the boat bobs in the movement breeze.",
+  "world": { "light": "day", "strength": 0.9, "ground": "none", "background": "sky" },
+  "materials": {
+    "sand": { "color": "#e9cf9b", "roughness": 0.95 },
+    "grass": { "color": "#6fa544", "roughness": 0.95 },
+    "rock": { "color": "#8b8d8c", "roughness": 0.9 },
+    "trunk": { "color": "#9a6b43", "roughness": 0.9 },
+    "leaf": { "color": "#3f8f46", "roughness": 0.8 },
+    "nut": { "color": "#5a3a22", "roughness": 0.7 },
+    "sea": { "color": "#2f9fb8", "roughness": 0.12, "clearcoat": 0.6 },
+    "shallows": { "color": "#79d3cf", "roughness": 0.2 },
+    "wood": { "color": "#a5552f", "roughness": 0.7 },
+    "sail": { "color": "#f7f2e6", "roughness": 0.9 }
+  },
+  "objects": [
+    {
+      "name": "Sea", "shape": "cylinder", "radius": 1.15, "height": 0.12, "sides": 48, "bevel": 0.03, "bevelSteps": 1,
+      "flat": true,
+      "position": [0, -0.065, 0], "modifiers": [{ "kind": "noise", "amount": 0.014, "size": 0.3, "seed": 3 }],
+      "material": "sea"
+    },
+    {
+      "name": "Shallows", "shape": "cylinder", "radius": 0.68, "height": 0.02, "sides": 14, "position": [0, 0.006, 0],
+      "flat": true,
+      "scale": [1, 0.4, 0.9], "modifiers": [{ "kind": "noise", "size": 0.35, "seed": 5 }], "material": "shallows"
+    },
+    {
+      "name": "Beach", "shape": "icosphere", "radius": 0.58, "steps": 3, "flat": true, "position": [0, -0.02, 0],
+      "scale": [1, 0.26, 0.86],
+      "modifiers": [{ "kind": "noise", "amount": 0.06, "size": 0.38, "seed": 7 }], "material": "sand"
+    },
+    {
+      "name": "Hill", "shape": "icosphere", "radius": 0.4, "steps": 3, "flat": true, "position": [-0.05, 0.04, -0.03],
+      "scale": [1, 0.42, 0.88],
+      "modifiers": [{ "kind": "noise", "size": 0.27, "seed": 11 }], "material": "grass"
+    },
+    {
+      "name": "Rocks", "shape": "icosphere", "radius": 0.075, "steps": 1, "flat": true, "position": [0.36, 0.09, 0.2],
+      "rotation": [20, 40, 0],
+      "repeat": { "count": 3, "offset": [0.075, -0.035, -0.09], "turn": [30, 50, 10], "grow": 0.68 },
+      "modifiers": [{ "kind": "noise", "amount": 0.03, "size": 0.09, "seed": 2 }],
+      "material": "rock"
+    },
+    {
+      "name": "Tall palm", "position": [-0.06, 0.18, -0.06], "rotation": [0, 20, 0],
+      "children": [
+        {
+          "name": "Tall palm trunk", "shape": "tube",
+          "points": [[0, -0.04, 0], [0.0156, 0.17, 0], [0.0598, 0.35, 0], [0.13, 0.5, 0]],
+          "radius": [0.03, 0.021, 0.017, 0.015], "sides": 7, "flat": true, "material": "trunk"
+        },
+        {
+          "name": "Tall palm crown", "position": [0.13, 0.5, 0], "rotation": [0, 20, -8],
+          "children": [
+            {
+              "name": "Tall palm leaf", "shape": "extrude",
+              "path": "M0 -0.006 C0.05 -0.05 0.16 -0.045 0.27 0 C0.16 0.045 0.05 0.05 0 0.006 Z",
+              "depth": 0.006, "detail": 0.25, "flat": true, "rotation": [-68, 0, 0],
+              "repeat": { "count": 7, "around": "y" },
+              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }], "material": "leaf"
+            },
+            {
+              "name": "Tall palm nut", "shape": "icosphere", "radius": 0.019, "steps": 1, "flat": true,
+              "position": [0.022, -0.02, 0],
+              "repeat": { "count": 3, "around": "y" }, "material": "nut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Leaning palm", "position": [0.12, 0.13, 0.08], "rotation": [0, -35, 0],
+      "children": [
+        {
+          "name": "Leaning palm trunk", "shape": "tube",
+          "points": [[0, -0.04, 0], [0.024, 0.1156, 0], [0.092, 0.238, 0], [0.2, 0.34, 0]],
+          "radius": [0.03, 0.021, 0.017, 0.015], "sides": 7, "flat": true, "material": "trunk"
+        },
+        {
+          "name": "Leaning palm crown", "position": [0.2, 0.34, 0], "rotation": [0, 40, -8],
+          "children": [
+            {
+              "name": "Leaning palm leaf", "shape": "extrude",
+              "path": "M0 -0.006 C0.05 -0.05 0.16 -0.045 0.27 0 C0.16 0.045 0.05 0.05 0 0.006 Z",
+              "depth": 0.006, "detail": 0.25, "flat": true, "rotation": [-68, 0, 0],
+              "repeat": { "count": 7, "around": "y" },
+              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }], "material": "leaf"
+            },
+            {
+              "name": "Leaning palm nut", "shape": "icosphere", "radius": 0.019, "steps": 1, "flat": true,
+              "position": [0.022, -0.02, 0],
+              "repeat": { "count": 3, "around": "y" }, "material": "nut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Small palm", "position": [-0.24, 0.13, 0.08], "rotation": [0, 160, 0],
+      "children": [
+        {
+          "name": "Small palm trunk", "shape": "tube",
+          "points": [[0, -0.04, 0], [0.0108, 0.0952, 0], [0.0414, 0.196, 0], [0.09, 0.28, 0]],
+          "radius": [0.03, 0.021, 0.017, 0.015], "sides": 7, "flat": true, "material": "trunk"
+        },
+        {
+          "name": "Small palm crown", "position": [0.09, 0.28, 0], "rotation": [0, 60, -8],
+          "children": [
+            {
+              "name": "Small palm leaf", "shape": "extrude",
+              "path": "M0 -0.006 C0.05 -0.05 0.16 -0.045 0.27 0 C0.16 0.045 0.05 0.05 0 0.006 Z",
+              "depth": 0.006, "detail": 0.25, "flat": true, "rotation": [-68, 0, 0],
+              "repeat": { "count": 7, "around": "y" },
+              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }], "material": "leaf"
+            },
+            {
+              "name": "Small palm nut", "shape": "icosphere", "radius": 0.019, "steps": 1, "flat": true,
+              "position": [0.022, -0.02, 0],
+              "repeat": { "count": 3, "around": "y" }, "material": "nut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Boat", "position": [0.62, 0.008, 0.52], "rotation": [0, 38, 0],
+      "children": [
+        {
+          "name": "Boat hull", "shape": "sphere", "radius": 0.1, "part": 0.5, "sides": 10, "flat": true,
+          "position": [0, 0.042, 0],
+          "rotation": [180, 0, 0], "scale": [1.35, 0.62, 0.6], "material": "wood"
+        },
+        {
+          "name": "Mast", "shape": "cylinder", "radius": 0.0055, "height": 0.25, "sides": 6, "position": [0, 0.035, 0],
+          "origin": "bottom",
+          "material": "trunk"
+        },
+        {
+          "name": "Sail", "shape": "extrude", "path": "M0.004 0 L0.13 0.012 L0.004 0.19 Z", "depth": 0.004,
+          "position": [0, 0.075, 0],
+          "material": "sail"
+        }
+      ]
+    }
+  ],
+  "clips": {
+    "breeze": {
+      "length": 4,
+      "tracks": {
+        "Tall palm crown": { "rotation": [[0, [0, 20, -8]], [2, [5, 26, -14]], [4, [0, 20, -8]]] },
+        "Leaning palm crown": { "rotation": [[0, [0, 40, -8]], [1.6, [4, 46, -13]], [4, [0, 40, -8]]] },
+        "Small palm crown": { "rotation": [[0, [0, 60, -8]], [2.4, [5, 66, -13]], [4, [0, 60, -8]]] },
+        "Boat": {
+          "position": [[0, [0.62, 0.008, 0.52]], [2, [0.62, 0.02, 0.52]], [4, [0.62, 0.008, 0.52]]],
+          "rotation": [[0, [0, 38, -3]], [1, [3, 38, 0]], [2, [0, 38, 4]], [3, [-3, 38, 0]], [4, [0, 38, -3]]]
+        }
+      }
+    }
+  }
+}
