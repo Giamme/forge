@@ -228,8 +228,7 @@ export function migrate(
 // own gives a panel what is the app's to say, not the arrangement's: how its body is kept, and what draws its tab. With
 // a name dockview cannot read there, the panel stays empty, or the window hangs.
 function own(state: SerializedDockview['panels'][string], component: string) {
-  if (rendererOf(component) === 'always') state.renderer = 'always'
-  else delete state.renderer
+  state.renderer = rendererOf(component)
   delete state.tabComponent
 }
 

@@ -44,7 +44,7 @@ describe('migrate', () => {
       edgeGroups: { left: { group: { views: string[]; activeView?: string } } }
     }
     expect(Object.keys(json.panels).sort()).toEqual(['diff', 'run-map', 'tasks'])
-    expect(json.panels['run-map']).toEqual({ id: 'run-map', contentComponent: 'run-map', title: 'Run map' })
+    expect(json.panels['run-map']).toEqual({ id: 'run-map', contentComponent: 'run-map', title: 'Run map', renderer: 'onlyWhenVisible' })
     expect(json.grid.root.data[0].data).toEqual({ id: '1', views: ['tasks', 'run-map'], activeView: 'run-map' })
     expect(json.grid.root.data[1].data).toEqual({ id: '2', views: [] }) // emptied: the store drops it
     expect(json.floatingGroups[0].data.views).toEqual(['diff'])
@@ -64,7 +64,7 @@ describe('migrate', () => {
     const odd = arrangement()
     for (const state of Object.values(odd.panels)) Object.assign(state, { renderer: { a: null }, tabComponent: 'constructor' })
     for (const state of Object.values(migrate(odd, 1, {}, undefined, true)!.arrangement.panels)) {
-      expect(state).not.toHaveProperty('renderer')
+      expect(state.renderer).toBe('onlyWhenVisible')
       expect(state).not.toHaveProperty('tabComponent')
     }
   })
