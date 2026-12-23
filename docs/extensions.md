@@ -671,8 +671,9 @@ A page has the keyboard as soon as somebody opens it with a click, from Ctrl K o
 work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
 field of yours there, and what is typed next lands in it.
 
-Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab goes through
-a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
+Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel. A text field keeps all that
+writes or edits in it, Ctrl and an arrow or Backspace among it, and on a Mac everything with Option or Control. Tab
+goes through a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
 rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and in a dialog Tab goes
 round. When a menu or a question of the app is closed, the focus is back where it was.
 
@@ -1362,7 +1363,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl), caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
 
 ### Errors and limits
 

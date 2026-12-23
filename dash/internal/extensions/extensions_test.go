@@ -320,6 +320,7 @@ func newLab(t *testing.T, builtIn fstest.MapFS) *lab {
 	if note != "" {
 		t.Fatal(note)
 	}
+	t.Cleanup(m.Close)
 	l.m = m
 	return l
 }
