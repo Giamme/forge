@@ -7,8 +7,7 @@ import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Severity } from '@/components/forge/severity'
-import { Icon } from '@/components/icons'
-import { Tip } from '@/components/tooltip-button'
+import { AgainKey } from '@/components/again-key'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -144,11 +143,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
             </label>
           )}
           <GridColumnsMenu table={table} id={GRID} />
-          <Tip label="Read the findings again">
-            <Button variant="ghost" size="icon-sm" aria-label="Read the findings again" onClick={changed}>
-              <Icon name="refresh" size={14} />
-            </Button>
-          </Tip>
+          <AgainKey label="Read the findings again" onAgain={changed} />
         </span>
       </Bar>
       {ticked.length > 0 && (

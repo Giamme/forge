@@ -584,7 +584,8 @@ to that very setting.
   updates (daily checks or none; when to update).
 - **Storage**: what takes the space, by kind, by project and by run, with the models that extensions keep.
   **Compact** packs what finished runs keep of their reviews and their logs, after a dry run that says how
-  much each gives back.
+  much each gives back. A run that is at work, or changed in the last hour, is left for later, and the page says
+  how much it holds.
 
 Each group and each setting has an address: `#/settings/terminals`, `#/settings/terminals?setting=text-size`.
 The app keeps its settings in `<config home>/forge/dash/prefs.json`, where a setting has the key that shows when
