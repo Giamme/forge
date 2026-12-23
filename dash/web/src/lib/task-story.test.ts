@@ -13,12 +13,13 @@ const step = (role: string, attempt: number, from: number, over: Partial<Task['e
 describe('the task a run is about', () => {
   const of = (...tasks: Task[]) => taskToShow(runDetail({ tasks }))?.id ?? null
 
-  it('is the one that asks, then the one that broke, then the one at work', () => {
+  it('is the one that asks, then the one that broke, then the one at work, then the one that starts again', () => {
     const [done, works, broke, asks] = [task({ id: 'done' }), task({ id: 'works', status: 'RUNNING' }), task({ id: 'broke', status: 'ERROR' }), task({ id: 'asks', status: 'NEEDS_DECISION' })]
     expect(of(done, works, broke, asks)).toBe('asks')
     expect(of(done, works, broke)).toBe('broke')
     expect(of(done, works)).toBe('works')
-    expect(of(done, task({ id: 'waits', status: 'PENDING' }))).toBeNull()
+    expect(of(done, task({ id: 'again', status: 'PENDING', attempts_total: 1 }))).toBe('again')
+    expect(of(done, task({ id: 'waits', status: 'PENDING', attempt: null, attempts_total: 0 }))).toBeNull()
   })
 })
 
@@ -68,7 +69,7 @@ describe('the tries of a task', () => {
     const one = (over: Partial<Task>, ...steps: Task['executions']) => triesOf(task({ trail: [trail(1, null)], executions: steps, ...over }), NOW)[0]
     expect(one({ status: 'RUNNING' }, step('dwarf', 1, 90, { state: 'running', ended: null }))).toMatchObject({ lamp: 'amber', words: 'is at work', time: 90 })
     expect(one({ status: 'RUNNING' }, step('dwarf', 1, 90), step('qa', 1, 20, { state: 'running', ended: null })).words).toBe('is in review')
-    expect(one({ status: 'INFRA' }, step('dwarf', 1, 90, { infra_class: 'usage_limit', exit_code: 1 }))).toMatchObject({ lamp: 'hollow-amber', words: 'stopped by the provider' })
+    expect(one({ status: 'INFRA' }, step('dwarf', 1, 90, { infra_class: 'usage_limit', exit_code: 1 }))).toMatchObject({ lamp: 'hollow-amber', words: 'was stopped by the provider' })
     expect(one({ status: 'NEEDS_INPUT' }, step('dwarf', 1, 90))).toMatchObject({ lamp: 'hollow-red', words: 'asked a question' })
     expect(one({ status: 'INTERRUPTED' }, step('dwarf', 1, 90, { state: 'orphaned', ended: null, exit_code: null })).words).toBe('was cut off')
   })
@@ -112,8 +113,8 @@ describe('what the last review found', () => {
   const detail = (...reviews: ReturnType<typeof review>[]) => ({ reviews }) as unknown as TaskDetail
 
   it('is the newest review with a verdict, whatever came after it', () => {
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3), review(3, null, 0)))).toMatchObject({ title: 'Its last review found 3 things', review: { attempt: 2 } })
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 1), review(2, 'FAIL', 5, 'shadow')))).toMatchObject({ title: 'Its review noted 1 thing' })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3), review(3, null, 0)))).toMatchObject({ title: 'What its last review found', review: { attempt: 2 } })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 1), review(2, 'FAIL', 5, 'shadow')))).toMatchObject({ title: 'What its review noted' })
     expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 0)))).toBeNull()
     expect(lastReview(undefined)).toBeNull()
   })

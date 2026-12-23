@@ -283,7 +283,7 @@ function NotStarted({ controls, run, change }: Part) {
   return (
     <SettingsGroup id="run-models" title="Models of the tasks not started" about={`${pending} of ${total} ${pending === 1 ? 'has' : 'have'} not started. A task that has keeps its model.`}>
       {tiers.map(({ name, tier }) => {
-        const names = [...new Set([...tier.agents.dwarf, ...tier.agents.qa])]
+        const names = [...new Set([...tier.agents.dwarf, ...tier.agents.qa])].filter((n) => n !== 'none')
         const editing = open === name
         return (
           <div key={name} className="border-b border-rule last:border-b-0">
@@ -297,7 +297,7 @@ function NotStarted({ controls, run, change }: Part) {
             </SettingRow>
             {editing && (
               <div className="px-4 pb-3">
-                <TierEditor controls={controls} run={run} tier={name} pending={tier.pending} agents={agents} change={change} current={{ dwarf: tier.dwarf.join(','), qa: tier.qa.join(',') }} />
+                <TierEditor controls={controls} run={run} tier={name} pending={tier.pending} agents={agents} change={change} current={{ dwarf: tier.dwarf, qa: tier.qa }} />
               </div>
             )}
           </div>

@@ -79,9 +79,9 @@ same `request` id, as actor `scheduler`. A request never outlives the scheduler 
 was queued. With no run live, retry and accept act at once, through forge-parallel.sh, and
 control.log has one line with `live` false. A task-level change or a pin on a MERGED task is refused.
 
-`models` rewrites the dwarf and qa columns of tasks.tsv for the PENDING tasks of that tier that have
-never started an attempt (a running, finished, merged or retried task keeps its model: a pin or a retry
-changes that one), and leaves a scripted task's dwarf column alone. It needs no live run, so a plan can
+`models` rewrites the dwarf and qa columns of tasks.tsv for the tasks of that tier that have never
+started an attempt: PENDING, or BLOCKED behind one that failed (a running, finished, merged or retried
+task keeps its model: a pin or a retry changes that one), and leaves a scripted task's dwarf column alone. It needs no live run, so a plan can
 be adjusted before `run`. The file is replaced atomically, and only if no other writer changed it in
 between (an escalation rewrites a started task's row). `show --json` lists each tier's pending tasks
 and their specs (`tiers`), the model each spec of the plan resolves to (`models`) and the registry
@@ -596,8 +596,8 @@ def spec_models(tasks):
 
 
 def not_started(plan, task):
-    """A task `models` may change: PENDING and no attempt ever started."""
-    return task_status(plan, task) == 'PENDING' and not has(plan, f'tasks/{task}/attempt')
+    """A task `models` may change: no attempt ever started. A BLOCKED one starts when what it waits for passes."""
+    return task_status(plan, task) in ('PENDING', 'BLOCKED') and not has(plan, f'tasks/{task}/attempt')
 
 
 def tier_summary(plan, rows, agents=None):

@@ -1,28 +1,23 @@
 // What a task's page tells first: which task to show while none is picked, what happened to it in a sentence, each of
 // its tries, and the ways on that forge takes for one that stopped.
 import type { LampState } from '@/components/forge/states'
-import type { Execution, Review, RunDetail, Task, TaskDetail } from './forge'
+import { cutOff, triesOn, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
 import { whatBroke } from './next'
-import { isBroken, isDone } from './status'
+import { isBroken, isDone, taskThatStopped } from './status'
 import { nowText, taskTime } from './tasknow'
-import { atWork, sessionSteps } from './transcript'
+import { atWork, sessionSteps, startsAgain } from './transcript'
 import { listed } from './words'
 
-const ASKS = ['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL']
-
 // taskToShow is the task a run's page is about while the user has picked none: one that asks something, one that broke,
-// else the first at work. A run that simply waits or is done is about itself.
+// else the first at work or about to start again. A run that simply waits or is done is about itself.
 export function taskToShow(run: Pick<RunDetail, 'tasks'>): Task | null {
-  const first = (is: (task: Task) => boolean) => run.tasks.find(is) ?? null
-  return first((task) => ASKS.includes(task.status)) ?? first((task) => isBroken(task.status)) ?? first(atWork)
+  return taskThatStopped(run.tasks) ?? run.tasks.find(atWork) ?? run.tasks.find(startsAgain) ?? null
 }
 
 export interface Story {
   text: string // whole sentences
   words?: string // the last words of what broke, as it said them
 }
-
-const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
 // storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended.
 export function storyOf(task: Task, now: number, all: readonly Task[] = []): Story {
@@ -31,7 +26,7 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = []): Sto
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
   }
   if (isDone(task.status)) {
-    const tries = Math.max(task.attempts_total, task.attempt ?? 0)
+    const tries = triesOn(task)
     if (task.accepted) return { text: 'It is merged as it was, over what its review found.' }
     if (task.status === 'NOCHANGES') return { text: 'It found nothing to change.' }
     if (task.status === 'PASS') return { text: 'It passed its review, and forge merges it next.' }
@@ -62,7 +57,7 @@ export interface Try {
 // ENDED is what a try came to that no review judged, as forge wrote it down when the try ended.
 const ENDED: Record<string, { lamp: LampState; words: string }> = {
   NEEDS_INPUT: { lamp: 'off', words: 'asked a question' },
-  INFRA: { lamp: 'hollow-amber', words: 'stopped by the provider' },
+  INFRA: { lamp: 'hollow-amber', words: 'was stopped by the provider' },
   INTERRUPTED: { lamp: 'hollow-amber', words: 'was cut off' },
   TIMEOUT: { lamp: 'red', words: 'ran out of time' },
   ERROR: { lamp: 'red', words: 'stopped with an error' },
@@ -79,11 +74,11 @@ function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): {
   if (last && task.status === 'NEEDS_INPUT') return { ...ENDED.NEEDS_INPUT, lamp: 'hollow-red' }
   const ended = ENDED[task.attempts?.findLast((one) => one.attempt === n)?.status ?? '']
   if (ended) return ended
+  if (steps.some(cutOff)) return ENDED.INTERRUPTED
   const broke = steps.find((step) => step.timed_out || step.infra_class || (step.exit_code !== null && step.exit_code !== 0 && step.role !== 'task'))
   if (broke?.timed_out) return ENDED.TIMEOUT
   if (broke?.infra_class) return ENDED.INFRA
   if (broke) return ENDED.ERROR
-  if (steps.some((step) => step.state === 'orphaned')) return ENDED.INTERRUPTED
   return { lamp: 'off', words: last ? 'has no review yet' : 'changed nothing' }
 }
 
@@ -149,7 +144,7 @@ export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped' | 'atte
   if (task.status === 'CONFLICT') return ['retry']
   // forge takes the work over a reviewer's verdict, and only when there is some.
   const judged = task.status === 'FAIL' || task.status === 'UNKNOWN'
-  const nothing = task.stopped?.why === 'empty' && Math.max(task.attempts_total, task.attempt ?? 0) < 2
+  const nothing = task.stopped?.why === 'empty' && triesOn(task) < 2
   return ['retry', 'dwarf', ...(judged && !nothing ? (['accept'] as const) : [])]
 }
 
@@ -164,6 +159,5 @@ export function lastReview(detail: TaskDetail | undefined): LastReview | null {
   const reviews = (detail?.reviews ?? []).filter((review) => review.kind !== 'shadow' && review.verdict)
   const review = reviews.reduce<Review | null>((last, one) => (!last || (one.attempt ?? 0) >= (last.attempt ?? 0) ? one : last), null)
   if (!review?.findings?.length) return null
-  const n = review.findings.length
-  return { review, title: review.verdict === 'PASS' ? `Its review noted ${plural(n, 'thing')}` : `Its last review found ${plural(n, 'thing')}` }
+  return { review, title: review.verdict === 'PASS' ? 'What its review noted' : 'What its last review found' }
 }

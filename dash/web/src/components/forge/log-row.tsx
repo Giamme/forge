@@ -13,7 +13,7 @@ const TONE: Record<Tone, string> = {
 
 export function LogRow({ line }: { line: Pick<Line, 'label' | 'labelTone' | 'text' | 'tone'> }) {
   return (
-    <div className="grid grid-cols-[7ch_minmax(0,1fr)] gap-x-2">
+    <div className="grid grid-cols-[8ch_minmax(0,1fr)] gap-x-2">
       <span className={TONE[line.labelTone]}>{line.label}</span>
       <span className={cn('break-words whitespace-pre-wrap', TONE[line.tone])}>{line.text}</span>
     </div>

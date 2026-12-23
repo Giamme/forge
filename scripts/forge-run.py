@@ -48,17 +48,19 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
         "failed"    auto ended without a plan  plan: {exit, log}, log: [its last lines], failure: why, below
         "stopped"   auto was stopped before it ended (it wrote no exit code)   failure
         "waiting"   planned; nothing has run   run_id, planner (its spec), tasks: [{id, title, difficulty,
-                    deps, files, dwarf, qa, wave}], waves, start: {argv, line} (this command's start),
+                    deps, files, dwarf, qa, wave}], groups: [{id, title, goal, members, review}], waves,
+                    start: {argv, line} (this command's start),
                     run_command: {argv, line} (what start runs)
         "started"   the run was started        run: {pid, log, done, exit, alive, at} (null when the plan
                     was run some other way); after: {verify|review|integrate: {pid, log, done, exit, alive,
                     at}}, the last of each this command started
   failure is {text, code, cause?, harness?, model?, reset_at?, hint?, words?, said?, log?}: text says in a sentence why
   there is no plan; code is auto's exit code (null: it wrote none); cause is a cause of forge_infra.py, or `timeout`,
-  `not_installed` (the planner's harness), `unknown_model`, `no_planner` (nothing names one), `not_git`, `no_plan` (the
-  planner answered without one), `refused` (its plan has a mistake), `sent_back` (the plan gates sent it back twice)
-  or `unassigned` (no model is set for some of its tasks); words is the line that says why, said what the planner
-  answered instead of a plan or what the gates want, log the last lines a person can read.
+  `not_installed` (the planner's harness), `unknown_model`, `no_planner` (nothing names one), `not_git`, `no_commit`
+  (the repository has none), `no_plan` (the planner answered without one), `refused` (its plan has a mistake),
+  `sent_back` (the plan gates sent it back twice) or `unassigned` (no model is set for some of its tasks); words is the
+  line that says why, said what the planner answered instead of a plan or what the gates want, log the last lines a
+  person can read.
   show also gives request (the whole goal) and log (the last --log-lines lines of plan.log, 40 by default) while
   planning, failed or stopped, and planner_events (the planner's transcript, its last --planner-events events, 30 by
   default, read the way forge-ui reads one) in every state but started. A refusal (exit 3) adds error.
@@ -209,6 +211,16 @@ def tasks_of(plan: Path) -> list[dict]:
     return out
 
 
+def groups_of(plan: Path) -> list[dict]:
+    """The groups the plan's tasks are in, each with its members, its name and what it makes; [] for none."""
+    from forge_groups import GroupError, load
+    try:
+        return [dict(id=group.id, title=None if group.title == '-' else group.title, goal=None if group.goal == '-' else group.goal,
+                     members=list(group.members), review=group.review) for group in load(plan)]
+    except (GroupError, OSError, UnicodeDecodeError):
+        return []       # start refuses a table forge cannot read, and says what is wrong with it
+
+
 def ran(plan: Path) -> bool:
     """Whether the plan was ever run: what `run` writes when it starts, or any task that left PENDING."""
     if (plan / 'run.flags.json').exists() or (plan / 'results.tsv').exists() or (plan / START_MARK).exists():
@@ -259,7 +271,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
     if has_tasks and (code in (None, 0)) and not (planning.get('pid') and code is None and alive(planning.get('pid'))):
         out['state'] = 'waiting'
         out.update(run_id=first_line(plan / 'run_id'), planner=planned_by(plan))
-        out['tasks'] = tasks_of(plan)
+        out['tasks'], out['groups'] = tasks_of(plan), groups_of(plan)
         out['waves'] = len({task['wave'] for task in out['tasks'] if task['wave'] is not None})
         start = ['forge', 'run', 'start', str(plan)]
         out['start'] = dict(argv=start, line=quoted(start))

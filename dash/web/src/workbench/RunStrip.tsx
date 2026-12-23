@@ -7,7 +7,6 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
-import { Clock } from '@/components/forge/readout'
 import { useLanding } from '@/lib/acts'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
@@ -18,19 +17,19 @@ import { RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { NextToCome, RunNext } from '@/panels/run-next'
+import { WorkClock } from '@/panels/run-parts'
 import { useCommands } from './context'
 import { useKeptHeight } from './kept-height'
 import { PieceKeys, PieceMarks } from './Pieces'
 import { StripToCome } from './StripToCome'
 import { usePlaced } from './use-pieces'
 
-export function RunStrip({ runKey: asked }: { runKey: string }) {
+export function RunStrip({ runKey: picked }: { runKey: string }) {
   // From one run to the next the strip changes when the panels under it do, all at once.
-  const runKey = useSteady(asked, asked)
+  const runKey = useSteady(picked, picked)
   const commands = useCommands()
   const runs = useRuns()
   const live = useRun(runKey)
-  const now = useNow(30_000)
   // The list's answer has what the strip needs; the run's own answer comes when the list has not.
   const detail = live.value
   const landing = useLanding(detail)
@@ -41,6 +40,7 @@ export function RunStrip({ runKey: asked }: { runKey: string }) {
     if (gone) commands.runGone(runKey)
   }, [gone, commands, runKey])
   const summary: RunSummary | undefined = listed ?? (detail ? { ...detail, final_review: detail.final_review?.published ? detail.final_review.verdict : null } : undefined)
+  const now = useNow(30_000)
   const placed = usePlaced('run.header', summary ? aboutRun(summary) : null)
   const [kept, keep] = useKeptHeight(runKey)
   if (!summary) {
@@ -58,7 +58,10 @@ export function RunStrip({ runKey: asked }: { runKey: string }) {
   const at = stageOf(landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary)
   const branch = summary.repo_branch
   const atWork = working(summary)
-  const age = runAge(summary, atWork, now)
+  // A run held by a person is still up. What they asked for stands in place of its state.
+  const asked = detail?.scheduler?.live ? detail.scheduler : null
+  const paused = !!asked?.drained && !summary.counts.RUNNING
+  const word = asked?.stopping ? 'Stopping' : paused ? 'Paused' : look.word
   return (
     <section
       ref={keep}
@@ -78,13 +81,13 @@ export function RunStrip({ runKey: asked }: { runKey: string }) {
             <PieceMarks placed={placed} />
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pl-5 mono-meta text-muted-foreground">
-            <span className="text-ink-2">{look.word}</span>
+            <span className="text-ink-2">{word}</span>
             <span>{repoName(repoOf(summary))}</span>
             {branch && <span className="mono-code">{branch}</span>}
             {summary.run_id && <span className="mono-code">{summary.run_id}</span>}
           </div>
         </div>
-        {atWork ? <Clock className="px-2 py-0.5">{age}</Clock> : <span className="mono-meta text-muted-foreground">{age}</span>}
+        {atWork ? <WorkClock run={summary} className="px-2 py-0.5" /> : <span className="mono-meta text-muted-foreground">{runAge(summary, false, now)}</span>}
         <PieceKeys placed={placed} look="words" />
         {/* In a run that has finished no task will work again: there is nothing to follow. */}
         {state !== 'finished' && (
@@ -96,7 +99,7 @@ export function RunStrip({ runKey: asked }: { runKey: string }) {
           </Tip>
         )}
       </div>
-      <Stages at={at} atWork={atWork} />
+      <Stages at={at} atWork={atWork && !paused} />
       <RunNext key={runKey} runKey={runKey} expected={!atWork && summary.kind === 'plan' && !summary.parent} />
     </section>
   )

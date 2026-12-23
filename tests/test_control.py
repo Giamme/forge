@@ -563,6 +563,18 @@ class ControlTests(unittest.TestCase):
         calls = Path(str(self.stub) + '.calls').read_text().splitlines()
         self.assertEqual(calls, ['--spec astra:xhigh --role dwarf', '--spec haiku --role dwarf', '--spec sonnet --role qa'])
 
+    def test_a_task_blocked_behind_a_failed_one_has_not_started_either(self):
+        self.tiered()
+        self.put('tasks/m1/status', 'FAIL\n')
+        self.put('tasks/m1/attempt', '1\n')
+        self.put('tasks/l1/status', 'BLOCKED\n')
+        self.assertEqual(self.show()['tiers']['low']['pending'], 2)
+        self.ok('models', self.plan, 'low', '--dwarf', 'haiku')
+        self.assertEqual(self.columns()['l1'], ('haiku', 'opus'))
+        self.put('tasks/l1/attempt', '1\n')
+        self.ok('models', self.plan, 'low', '--dwarf', 'astra')
+        self.assertEqual(self.columns()['l1'], ('haiku', 'opus'))
+
     def test_a_pool_alternates_across_the_tier(self):
         self.tiered()
         self.ok('models', self.plan, 'low', '--dwarf', 'astra,haiku')

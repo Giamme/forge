@@ -270,8 +270,7 @@ const LATEST = 5
 function Working({ turn, word }: { turn: Chat['turn']; word: string }) {
   const now = useNow(1000)
   const text = turn?.text?.trim() ?? ''
-  // What the model writes now is the text above, not a line here.
-  const steps = (turn?.steps ?? []).filter((s, i, all) => !(text && s.kind === 'say' && i === all.length - 1))
+  const steps = turn?.steps ?? []
   return (
     <div className="flex flex-col gap-2">
       {steps.length > 0 && (

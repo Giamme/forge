@@ -118,7 +118,7 @@ describe('Chat', () => {
       events: [],
       steps: [
         { kind: 'read', title: 'Read', text: 'api/search.py' },
-        { kind: 'say', title: '', text: 'Use a **cursor**', running: true },
+        { kind: 'say', title: '', text: 'It counts the pages.' },
       ],
       text: 'Use a **cursor**',
     }
@@ -128,9 +128,9 @@ describe('Chat', () => {
     expect(writing).toHaveTextContent('Use a cursor')
     expect(writing).toHaveAttribute('aria-hidden', 'true')
     expect(writing.querySelector('strong')).toHaveTextContent('cursor')
-    // The text is not repeated in the lines of what the model did.
-    expect(screen.getAllByText(/Use a/)).toHaveLength(1)
-    expect(within(screen.getByRole('list', { name: 'What it does' })).getByRole('listitem')).toHaveTextContent('Readapi/search.py')
+    // What it said before stays in the lines of what it did.
+    const did = within(screen.getByRole('list', { name: 'What it does' })).getAllByRole('listitem')
+    expect(did.map((line) => line.textContent)).toEqual(['Readapi/search.py', 'It counts the pages.'])
   })
 
   it('drafts the goal with the model picked for the next message', async () => {

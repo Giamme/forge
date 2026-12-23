@@ -100,9 +100,9 @@ def of_call(folder: Path, role: str, code: int, log: str, spec: str, limit=None)
 def of_planning(plan: Path, code: int, log: str) -> dict:
     """Why `forge-parallel.sh auto` ended with no plan, in of_call's shape: code is auto's exit code, log its plan.log.
     cause can also be `no_plan` (the planner answered without one), `refused` (its plan has a mistake), `sent_back` (the
-    plan gates sent it back twice), `unassigned` (tasks that no model is set for), `no_planner` (nothing names one) and
-    `not_git` (the folder is no repository). said is what the planner answered instead of a plan, or what the gates
-    want."""
+    plan gates sent it back twice), `unassigned` (tasks that no model is set for), `no_planner` (nothing names one),
+    `not_git` (the folder is no repository) and `no_commit` (the repository has none). said is what the planner answered
+    instead of a plan, or what the gates want."""
     lines = log_lines(log)
     specs = re.findall(r'auto: (checking|dispatching) the planner \(([^)\s]*)\)', log or '')
     spec, asked = specs[-1][1] if specs else '', any(what == 'dispatching' for what, _ in specs)
@@ -140,6 +140,9 @@ def of_planning(plan: Path, code: int, log: str) -> dict:
     folder = re.search(r"forge: '(.+)' is not a git repository", log or '')
     if folder:
         return _told(f'{Path(folder.group(1)).name} is not a git repository.', cause='not_git', **known)
+    folder = re.search(r"forge: '(.+)' has no commit yet", log or '')
+    if folder:
+        return _told(f'{Path(folder.group(1)).name} has no commit yet.', cause='no_commit', **known)
     return _told('forge could not start the planning.', words=forge_said(lines), **known)
 
 

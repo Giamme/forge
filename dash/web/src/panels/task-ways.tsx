@@ -1,30 +1,27 @@
 // The ways on for one task that stopped (lib/task-story.ts): another try, one with another model or a word to it, or its
 // work as it stands. Each asks first, with the exact forge command; while nothing works on the run, it also starts the
 // run again.
-import { useId, type FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { MessageLine } from '@/components/message-line'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { goingOn } from '@/lib/acts'
 import { useAsk, type Ask } from '@/lib/ask'
-import { specOf } from '@/lib/controls'
 import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { retryAsk, STEER_MAX } from '@/lib/say'
 import { waysOn } from '@/lib/task-story'
+import { OneModel } from './one-model'
 
 type Form = 'another' | 'accept'
 
-// TaskWays: models are the ones to offer while another one is typed.
-export function TaskWays({ run, task, models, onDone }: { run: RunDetail; task: Task; models: readonly string[]; onDone?: () => void }) {
+export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; onDone?: () => void }) {
   const ask = useAsk()
   const key = `way:${run.key}:${task.id}`
   const [form, setForm] = useKept<Form | null>(key, null)
   const [spec, setSpec] = useKept(`${key}:dwarf`, '')
   const [words, setWords] = useKept(`say:${run.key}:${task.id}`, '') // the line under its session has the same
   const [reason, setReason] = useKept(`${key}:why`, '')
-  const known = useId()
   const ways = waysOn(task)
   if (!ways.length || run.kind !== 'plan') return null
   const send = (made: Ask) =>
@@ -42,13 +39,11 @@ export function TaskWays({ run, task, models, onDone }: { run: RunDetail; task: 
     const { go, ...text } = goingOn(run, 'forge merges it with the findings its review has, and keeps your reason with it')
     send({ title: `Take ${task.id} as it is?`, ...text, action: 'Take it', closeOnDone: true, request: { kind: 'control.accept', run: run.key, task: task.id, reason: why, ...go } })
   }
-  const model = specOf(spec)
-  const named = spec.trim() !== ''
   const said = words.trim()
-  const ready = named ? model.ok : said !== ''
+  const ready = spec !== '' || said !== ''
   const another = (event: FormEvent) => {
     event.preventDefault()
-    if (ready) send(retryAsk(run, task, { dwarf: named && model.ok ? model.value : undefined, text: said || undefined }))
+    if (ready) send(retryAsk(run, task, { dwarf: spec || undefined, text: said || undefined }))
   }
   const toggle = (next: Form) => setForm(form === next ? null : next)
   return (
@@ -79,25 +74,10 @@ export function TaskWays({ run, task, models, onDone }: { run: RunDetail; task: 
             value={words}
             onChange={(event) => setWords(event.target.value)}
           />
-          <div className="flex gap-1.5">
-            <Input
-              size="sm"
-              aria-label={`The model for ${task.id}`}
-              className="min-w-0 flex-1 font-mono placeholder:font-sans"
-              placeholder="Model, else forge chooses"
-              list={known}
-              value={spec}
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={(named && !model.ok) || undefined}
-              title={named && !model.ok ? model.error : undefined}
-              onChange={(event) => setSpec(event.target.value)}
-            />
-            <datalist id={known}>
-              {models.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <OneModel what={task.id} value={spec} onChange={setSpec}>
+              forge chooses the model
+            </OneModel>
             <Button type="submit" size="sm" disabled={!ready}>
               Try it
             </Button>

@@ -80,6 +80,9 @@ describe('the steps of a task', () => {
     expect(stepOption(execution({ exit_code: 2 }))).toBe('Try 1, stopped with an error')
     expect(stepOption(execution({ timed_out: true, exit_code: 124 }))).toBe('Try 1, out of time')
     expect(stepOption(execution({ purpose: 'merge', attempt: 1 }))).toBe('The merge')
+    // What a stop ended did not fail: it was cut off.
+    expect(stepOption(execution({ role: 'dwarf', attempt: 1, exit_code: 143 }))).toBe('Try 1, cut off')
+    expect(stepOption(execution({ role: 'dwarf', attempt: 1, exit_code: 143, timed_out: true }))).toBe('Try 1, out of time')
     expect(stepOption(execution({ role: 'qa', purpose: 'merge', attempt: 1, verdict: 'PASS' }))).toBe('Review of the merge, passed')
   })
 
@@ -106,6 +109,15 @@ describe('the task whose agent is read while none is picked', () => {
 
   it('is the one whose agent ended last when nothing is at work', () => {
     expect(taskToRead({ tasks: [done('one', 900), done('two', 400), task({ id: 'three', status: 'PENDING', executions: [] })] })?.id).toBe('one')
+  })
+
+  it('is the one the run stopped on, as on the rest of its page, when it kept a session', () => {
+    const failed = { ...done('two', 400), status: 'FAIL' }
+    expect(taskToRead({ tasks: [done('one', 900), failed] })?.id).toBe('two')
+    expect(taskToRead({ tasks: [done('one', 900), failed, { ...done('three', 300), status: 'NEEDS_INPUT' }] })?.id).toBe('three')
+    expect(taskToRead({ tasks: [done('one', 900), { ...failed, executions: [] }] })?.id).toBe('one')
+    // And stays on it in the seconds before its next try starts.
+    expect(taskToRead({ tasks: [done('one', 900), { ...failed, status: 'PENDING', attempts_total: 1 }] })?.id).toBe('two')
   })
 
   it('is none before any agent ran', () => {

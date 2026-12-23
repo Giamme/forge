@@ -21,20 +21,11 @@ const RETRYABLE = new Set(['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED',
 // A task that waits for a person is answered or decided in Needs you, never retried from here.
 const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL'])
 
-const MAX_FIELD = 256 // an argument the app sends forge (internal/command maxField)
 const AGENT_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/ // scripts/forge-control.py AGENT_NAME
 const SKILL_REF = /^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$/ // internal/command skillRef
 
 export type Checked = { ok: true; value: string } | { ok: false; error: string }
 
-// hasControl: a text holds a control character (C0 or DEL), which forge refuses in an argument.
-function hasControl(text: string): boolean {
-  for (const c of text) {
-    const n = c.charCodeAt(0)
-    if (n < 32 || n === 127) return true
-  }
-  return false
-}
 const bad = (error: string) => ({ ok: false, error }) as const
 
 // countOf: a whole number, as `forge control set` takes one (up to 9 digits).
@@ -59,32 +50,6 @@ export function minutesOf(seconds: number | null): string {
 export function parallelOf(text: string): Checked {
   const t = text.trim()
   return /^[0-9]{1,2}$/.test(t) && Number(t) >= 1 && Number(t) <= 64 ? { ok: true, value: String(Number(t)) } : bad('a whole number from 1 to 64')
-}
-
-// specOf: one model spec, alias[:effort[:harness]].
-export function specOf(text: string): Checked {
-  const t = text.trim()
-  if (!t) return bad('a model spec, such as sonnet:high')
-  if (/[\s,]/.test(t) || hasControl(t)) return bad('one spec, with no spaces or commas')
-  if (t.startsWith('-')) return bad('a spec cannot start with "-"')
-  return t.length > MAX_FIELD ? bad(`at most ${MAX_FIELD} characters`) : { ok: true, value: t }
-}
-
-export type Pool = { ok: true; value: string; specs: string[] } | { ok: false; error: string }
-
-// poolOf: one spec or a pool of specs separated by commas, as `forge control models` takes them. An
-// empty text is no change.
-export function poolOf(text: string): Pool {
-  const t = text.trim()
-  if (!t) return { ok: true, value: '', specs: [] }
-  const specs = t.split(',').map((s) => s.trim())
-  if (specs.some((s) => !s)) return bad('specs separated by commas, such as haiku:xhigh,sonnet')
-  for (const spec of specs) {
-    const checked = specOf(spec)
-    if (!checked.ok) return checked
-  }
-  const value = specs.join(',')
-  return value.length > MAX_FIELD ? bad(`at most ${MAX_FIELD} characters`) : { ok: true, value, specs }
 }
 
 // agentNameOf: an agent's name, or inherit (the plan's) or none.

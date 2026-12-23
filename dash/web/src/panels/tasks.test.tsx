@@ -67,6 +67,22 @@ describe('Tasks', () => {
     expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
   })
 
+  it('stands the tasks under what their planner calls their groups, which fold', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    const detail = threeTasks()
+    const groups = [
+      { id: 'login', title: 'Who may come in', goal: 'A token opens the door.', members: ['tests', 'token-model'], review: 'task' },
+      { id: 'words', title: null, goal: null, members: ['docs'], review: 'task' },
+    ]
+    m.send('run:k1', { ...detail, groups, tasks: detail.tasks.map((t) => ({ ...t, group: t.id === 'docs' ? 'words' : 'login' })) })
+    const heads = () => [...grid().querySelectorAll('[data-group]')].map((head) => head.textContent)
+    expect(heads()).toEqual(['Who may come in 21 at work1 done', 'words 1'])
+    expect(screen.getByText('Who may come in')).toHaveAttribute('title', 'A token opens the door.')
+    expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
+    await userEvent.click(screen.getByRole('button', { name: /Who may come in/ }))
+    expect(rowIds()).toEqual(['docs'])
+  })
+
   it('counts the tasks of a run that has them all in one state, with nothing to choose', async () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     m.send('run:k1', runDetail({ tasks: [task(), task({ id: 'docs' })] }))

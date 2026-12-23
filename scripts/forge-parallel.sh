@@ -240,6 +240,10 @@ OUTPUT=summary
 
 die()  { printf 'forge: %s\n' "$1" >&2; exit "${2:-2}"; }
 note() { printf 'forge: %s\n' "$*" >&2; }
+has_a_commit() { # has_a_commit <repo>: every task branches off a commit, so a repository without one is refused
+  git -C "$1" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null 2>&1 \
+    || die "'$1' has no commit yet. Every task starts from the last commit: make the first one, then try again." 3
+}
 
 # --- tsv helpers --------------------------------------------------------------
 # awk rather than `read`, because tab is IFS-whitespace: `IFS=$'\t' read` collapses
@@ -4095,6 +4099,7 @@ do_run() {
     # A chained plan starts where the plan it follows ended, not at HEAD, even when its branch is gone.
     local int_start=HEAD
     [ ! -s "$PLAN/after" ] || [ ! -s "$PLAN/integration.base" ] || int_start="$(head -1 "$PLAN/integration.base")"
+    [ "$int_start" != HEAD ] || has_a_commit "$REPO"
     (cd "$REPO" && git branch "$int_br" "$int_start") || die "could not create $int_br" 3
     # Where the integration branch started, so a whole-run review can diff exactly what
     # this run added. Plans created before this file existed fall back to a merge-base.
@@ -4616,6 +4621,7 @@ do_auto() {
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
   (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
     || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+  has_a_commit "$REPO"          # before the planner is paid for
   plans_name_check "$PLAN"
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
   PLAN="$(cd "$PLAN" && pwd)"

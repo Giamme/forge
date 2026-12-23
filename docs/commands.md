@@ -107,7 +107,7 @@ for a plan made another way), and by state:
 | `planning` | `auto` is at work | `plan: {pid, log, started}`, `request` (the whole goal) and `log` (the last `--log-lines` lines of `plan.log`, 40 by default) |
 | `failed` | `auto` ended without a plan | `plan: {exit, log}`, `failure`, `request` and `log` |
 | `stopped` | `auto` was stopped before it ended | `plan: {log}`, `failure`, `request` and `log` |
-| `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec; `null` when forge took the goal for one task and asked no planner), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
+| `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec; `null` when forge took the goal for one task and asked no planner), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `groups: [{id, title, goal, members, review}]` (`[]` for a plan without), `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
 | `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way, and `after: {verify, review, integrate}`, the last of each that `forge run` started, with the same keys |
 
 `failure` says why there is no plan: `text`, a sentence; `code`, `auto`'s exit code (`null`: it wrote none); and
@@ -115,8 +115,9 @@ what is known of `cause`, `harness`, `model`, `reset_at` (epoch seconds: when a 
 to do), `words` (the line that says why), `said` (what the planner answered instead of a plan, or what the plan gates
 still miss) and `log` (the last lines a person can read). `cause` is one of the [provider's](#scriptsforge-dispatchsh),
 or `timeout`, `not_installed` (the planner's harness), `unknown_model`, `no_planner` (neither a flag nor a profile
-names one), `not_git`, `no_plan` (the planner answered without one), `refused` (its plan has a mistake), `sent_back`
-(the plan gates sent it back twice) or `unassigned` (no model is set for the difficulty of some of its tasks).
+names one), `not_git`, `no_commit` (the repository has none), `no_plan` (the planner answered without one), `refused`
+(its plan has a mistake), `sent_back` (the plan gates sent it back twice) or `unassigned` (no model is set for the
+difficulty of some of its tasks).
 
 Every state but `started` also gives `planner_events`: the planner's transcript, its last `--planner-events`
 events (30 by default), read the way forge-ui reads one. `discard` prints `{"plan_dir": …, "state": "discarded"}`. A refusal prints the plan's state with `error`

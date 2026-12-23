@@ -281,7 +281,7 @@ func repoOf(path string) (string, error) {
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
-		return "", invalid("repo is not a folder on this machine: %s", path)
+		return "", invalid("there is no folder at %s", path)
 	}
 	return filepath.Clean(path), nil
 }

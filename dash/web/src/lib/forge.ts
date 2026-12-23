@@ -71,6 +71,7 @@ const runFields = {
   approval: optional(literal('waiting', 'failed')), // a plan nothing ran yet: at its approval table, or its planning failed
   // The forge command that works on the run now (run, review, verify, integrate…), also while every task of it waits.
   at_work: optional(obj('at work', { command: str, at: nullable(num) })),
+  worked: optional(nullable(num)), // seconds, of the commands on it that have ended
   landed: optional(obj('landed', { branch: nullable(str), at: nullable(num) })), // forge took all of its work into this branch
 }
 
@@ -419,9 +420,23 @@ const Integration = obj('integration', {
   ),
 })
 
+// PlanGroup is some of a plan's tasks that belong together: their name, and what they make. review is `group` when one
+// review covers them all: status is that review's, and decision what it asks a person.
+export const PlanGroup = obj('PlanGroup', {
+  id: str,
+  title: nullable(str),
+  goal: nullable(str),
+  members: nullable(arr(str)),
+  review: nullable(str),
+  status: optional(nullable(str)),
+  decision: optional(nullable(str)),
+})
+export type PlanGroup = Infer<typeof PlanGroup>
+
 export const RunDetail = obj('RunDetail', {
   ...runFields,
   request: nullable(str),
+  groups: optional(arr(PlanGroup)), // absent when the plan has none
   launch: optional(nullable(Launch)),
   integration: optional(nullable(Integration)),
   retro: optional(nullable(Retro)),
@@ -673,6 +688,17 @@ export type SkillNames = Infer<typeof SkillNames>
 // provider's limit, one at its last checks, one under its final review.
 export function working(run: Pick<RunSummary, 'counts' | 'verification_status' | 'at_work'>): boolean {
   return (run.counts.RUNNING ?? 0) > 0 || run.verification_status === 'RUNNING' || !!run.at_work
+}
+
+// cutOff: a step was ended from outside before it was done: its run was stopped, or its machine went. A program that is
+// interrupted ends with 130, one that is terminated with 143.
+export function cutOff(step: Pick<Execution, 'state' | 'exit_code' | 'timed_out' | 'infra_class'>): boolean {
+  return step.state === 'orphaned' || (!step.timed_out && !step.infra_class && (step.exit_code === 130 || step.exit_code === 143))
+}
+
+// triesOn is how many tries a task has had, the one at work too.
+export function triesOn(task: Pick<Task, 'attempts_total' | 'attempt'>): number {
+  return Math.max(task.attempts_total, task.attempt ?? 0)
 }
 
 // finalVerdict is what the published final review said of a run: the list's answer has its verdict, a run's own the review.

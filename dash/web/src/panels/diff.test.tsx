@@ -65,7 +65,7 @@ describe('Diff', () => {
     expect(before).toHaveAttribute('data-line', '40')
     expect(before).toHaveAttribute('data-sign', '+')
     expect(before).toHaveTextContent('40+added: # A task without a status file has not started.')
-    expect(within(pinned).getByText('review, attempt 2 · opus:xhigh · confirmed')).toBeInTheDocument()
+    expect(within(pinned).getByText('review, try 2 · opus:xhigh · confirmed')).toBeInTheDocument()
     expect(within(pinned).getByText(/The read is not wrapped/)).toBeInTheDocument() // its details
     // On a file of the diff, outside its changed lines: under the file's header, with why.
     const outside = screen.getByRole('note', { name: /a huge wave number/ })
@@ -208,7 +208,7 @@ describe('Diff', () => {
     await userEvent.click(within(source).getByRole('button', { name: 'By task' }))
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('token-model')
     const which = screen.getByRole('combobox', { name: 'Which diff' })
-    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual(['Latest attempt', 'The attempt before', 'Attempt 1 as reviewed · failed'])
+    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual(['Latest try', 'The try before', 'Try 1 as reviewed · failed'])
     await userEvent.selectOptions(which, 'qa-1')
     expect(await screen.findByRole('region', { name: 'Diff of 1 file' })).toBeInTheDocument()
     expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/executions/qa-1/diff' })

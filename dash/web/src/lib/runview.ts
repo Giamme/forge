@@ -1,23 +1,28 @@
 // A run as the run panels word it: its title, age and tag.
 import { repoName, repoOf, working, type RunSummary } from './forge'
 import { allDone, asksForChanges, countTasks, runState, runWaitingWord, type RunState } from './status'
-import { ago, span } from './time'
+import { ago, duration } from './time'
 
 // runTitle is what a run is called: its goal, or its id when it has none.
 export function runTitle(run: Pick<RunSummary, 'goal' | 'run_id' | 'key'>): string {
   return run.goal?.trim() || run.run_id || run.key
 }
 
-// runAge: how long a working run has worked, or how long ago another last changed.
-export function runAge(run: Pick<RunSummary, 'created' | 'updated'>, working: boolean, now: number): string {
-  if (working && run.created) return span(now / 1000 - run.created)
-  return run.updated ? ago(now - run.updated * 1000) : ''
+// tookOf is how long forge has worked on a run, or worked on it so far, in seconds; now is in epoch seconds. The hours
+// its plan waited for a yes, or the run stood still, are not work: only of a run in a terminal they are not known.
+export function tookOf(run: Pick<RunSummary, 'approval' | 'created' | 'updated' | 'worked' | 'at_work' | 'counts' | 'verification_status'>, now: number): number | null {
+  if (run.approval) return null // nothing ran yet
+  const at = working(run) ? (run.at_work?.at ?? run.created) : null
+  if (at) return (run.worked ?? 0) + Math.max(0, now - at)
+  if (run.worked !== null && run.worked !== undefined) return run.worked
+  return run.created ? Math.max(0, (run.updated ?? run.created) - run.created) : null
 }
 
-// tookOf is how long a run took, or has worked so far, in seconds; now is in epoch seconds.
-export function tookOf(run: RunSummary, now: number): number | null {
-  if (!run.created) return null
-  return Math.max(0, (working(run) ? now : (run.updated ?? run.created)) - run.created)
+// runAge: how long a working run has worked, or how long ago another last changed.
+export function runAge(run: Parameters<typeof tookOf>[0], working: boolean, now: number): string {
+  const took = working ? tookOf(run, now / 1000) : null
+  if (took !== null) return duration(took)
+  return run.updated ? ago(now - run.updated * 1000) : ''
 }
 
 // The tag a run's row carries: what it waits for, or how it ended.

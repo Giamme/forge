@@ -5,12 +5,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import type { Controls, RunDetail } from '@/lib/forge'
+import { forgetSharedScan } from '@/lib/model-scan'
 import { FakeWebSocket } from '@/test/fakes'
+import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
+import { pickModel } from '@/test/pick-model'
 import { controlsAnswer, controlTask, execution, runDetail, task } from '@/test/runs'
 import TaskControlsPanel from './task-controls'
 
 afterEach(() => {
+  forgetSharedScan()
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })
@@ -31,6 +35,7 @@ async function panel(pick: string | null, controls: Controls = controlsAnswer(),
       ...Object.fromEntries(run.tasks.map((t) => [`/api/runs/k1/tasks/${t.id}`, { run: 'k1', id: t.id, texts: TEXTS, reviews, truncated: [], warnings: [] }])),
       '/api/agents?run=k1': { agents: [{ name: 'backend', roles: ['dwarf'] }, { name: 'strict', roles: ['qa'] }] },
       '/api/skills': { skills: [{ name: 'pdf' }, { name: 'tdd' }] },
+      '/app/models': SCAN,
       'POST /app/commands': (body: { kind: string }) => {
         bodies.push(body)
         return prepared(body)
@@ -42,7 +47,7 @@ async function panel(pick: string | null, controls: Controls = controlsAnswer(),
 }
 const TEXTS = { prompt: null, approach: null, retry_findings: null, accepted_by: null, known_issues: null, dwarf_input: null, qa_input: null }
 
-const dialogTitle = async (text: string) => within(await screen.findByRole('alertdialog')).getByText(text)
+const dialogTitle = async (text: string | RegExp) => within(await screen.findByRole('alertdialog')).getByText(text)
 const settings = async () => userEvent.click(await screen.findByText('How forge runs it'))
 const with_ = (one: ReturnType<typeof task>, over: Partial<RunDetail> = {}) => runDetail({ tasks: [task(), one], ...over })
 
@@ -71,7 +76,7 @@ describe('Task', () => {
   it('shows what the last review found, the worst first, each in the diff that review read', async () => {
     const reviews = [review({ findings: [finding('P3', 'the error could name `x`', 'a.py:8'), finding('P1', 'a total can fall below zero', 'a.py:44')] })]
     const { h } = await panel('tests', controlsAnswer(), with_(task({ id: 'tests', status: 'FAIL' })), { reviews })
-    const part = await screen.findByRole('region', { name: 'Its last review found 2 things' })
+    const part = await screen.findByRole('region', { name: 'What its last review found' })
     const found = within(part).getAllByRole('listitem')
     expect(found.map((item) => item.textContent)).toEqual(['severity P1A total can fall below zeroa.py:44', 'severity P3The error could name xa.py:8'])
     await userEvent.click(within(found[0]).getByRole('button'))
@@ -106,11 +111,12 @@ describe('Task', () => {
       expect(screen.getByRole('button', { name: 'Try it' })).toBeDisabled()
       await userEvent.type(screen.getByLabelText('What tests should do differently'), 'Read the spec first')
       expect(screen.getByRole('button', { name: 'Try it' })).toBeEnabled()
-      await userEvent.type(screen.getByLabelText('The model for tests'), 'opus high')
-      expect(screen.getByRole('button', { name: 'Try it' })).toBeDisabled()
-      expect(screen.getByLabelText('The model for tests')).toHaveAttribute('title', 'one spec, with no spaces or commas')
-      await userEvent.clear(screen.getByLabelText('The model for tests'))
-      await userEvent.type(screen.getByLabelText('The model for tests'), 'opus:high{Enter}')
+      expect(screen.getByRole('button', { name: 'The model for tests' })).toHaveTextContent('forge chooses the model')
+      await pickModel(screen.getByRole('button', { name: 'The model for tests' }), 'opus')
+      // The effort is a press away.
+      await userEvent.click(await screen.findByRole('button', { name: 'Effort of opus for tests: medium' }))
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Try it' }))
       expect(await dialogTitle('Try tests again with opus:high?')).toBeInTheDocument()
       expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high', text: 'Read the spec first' }])
     })
@@ -175,24 +181,23 @@ describe('Task', () => {
   it('sets the model of its next try, says what it runs, and gives the choice back', async () => {
     const { bodies } = await panel('tests')
     await settings()
-    const pin = await screen.findByLabelText('Model of its next try')
-    expect(pin).toHaveAttribute('placeholder', 'sol:xhigh')
-    expect(screen.getByText('forge would take sol:xhigh.')).toBeInTheDocument()
-    await userEvent.type(pin, 'opus:max')
-    expect(screen.getByText('It runs claude-opus-5-5 on claude.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Use it' }))
-    expect(await dialogTitle("Use opus:max for tests's next try?")).toBeInTheDocument()
-    expect(bodies).toEqual([{ kind: 'control.pin', run: 'k1', task: 'tests', spec: 'opus:max' }])
+    const pin = await screen.findByRole('button', { name: "The model for tests's next try" })
+    expect(pin).toHaveTextContent('sol xhigh') // the one forge would take
+    await pickModel(pin, 'opus')
+    await userEvent.click(await screen.findByRole('button', { name: 'Use it' }))
+    expect(await dialogTitle("Use opus:medium for tests's next try?")).toBeInTheDocument()
+    expect(await dialogTitle(/^opus:medium runs claude-opus-5-5 on claude\./)).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.pin', run: 'k1', task: 'tests', spec: 'opus:medium' }])
   })
 
   it('keeps a model and a skill you are writing while another page shows', async () => {
     const { h } = await panel('tests')
     await settings()
-    await userEvent.type(await screen.findByLabelText('Model of its next try'), 'opus:m')
+    await pickModel(await screen.findByRole('button', { name: "The model for tests's next try" }), 'opus')
     await userEvent.click(screen.getByRole('button', { name: 'Add a skill' }))
     await userEvent.type(screen.getByLabelText('Skill'), 'td')
     h.comeBack()
-    expect(await screen.findByLabelText('Model of its next try')).toHaveValue('opus:m')
+    expect(await screen.findByRole('button', { name: "Another model than opus for tests's next try" })).toBeInTheDocument()
     expect(screen.getByLabelText('Skill')).toHaveValue('td')
   })
 

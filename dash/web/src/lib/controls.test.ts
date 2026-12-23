@@ -16,13 +16,11 @@ import {
   modelLabel,
   parallelOf,
   planAgent,
-  poolOf,
   roleAgent,
   runLevel,
   secondsOf,
   skillLines,
   skillOf,
-  specOf,
   taskLevel,
 } from './controls'
 
@@ -45,18 +43,7 @@ describe('the values a control takes', () => {
     expect(parallelOf('65').ok).toBe(false)
   })
 
-  it('a spec, a pool of specs, an agent and a skill', () => {
-    expect(specOf(' sol:xhigh ')).toEqual({ ok: true, value: 'sol:xhigh' })
-    expect(specOf('opus:high:claude')).toEqual({ ok: true, value: 'opus:high:claude' })
-    expect(specOf('').ok).toBe(false)
-    expect(specOf('sol xhigh').ok).toBe(false)
-    expect(specOf('a,b').ok).toBe(false)
-    expect(specOf('--yes').ok).toBe(false)
-    expect(specOf('sol\u0007').ok).toBe(false)
-    expect(poolOf('haiku:xhigh, sonnet')).toEqual({ ok: true, value: 'haiku:xhigh,sonnet', specs: ['haiku:xhigh', 'sonnet'] })
-    expect(poolOf('  ')).toEqual({ ok: true, value: '', specs: [] })
-    expect(poolOf('haiku,,sonnet').ok).toBe(false)
-    expect(poolOf('haiku,-x').ok).toBe(false)
+  it('an agent and a skill', () => {
     expect(agentNameOf('backend')).toEqual({ ok: true, value: 'backend' })
     expect(agentNameOf('inherit').ok).toBe(true)
     expect(agentNameOf('none').ok).toBe(true)

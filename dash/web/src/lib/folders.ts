@@ -3,6 +3,7 @@
 // and home are. It names folders only, never files, and a read-only app answers too.
 import { useEffect, useState } from 'react'
 import { api, RequestError } from './api'
+import { repoName } from './forge'
 
 export interface FolderEntry {
   name: string
@@ -15,6 +16,7 @@ export interface FolderListing {
   parent: string // '' at a root
   home: string
   repo: boolean
+  top: string // the repository the folder is in, itself or one above it; '' for none
   folders: FolderEntry[]
   more: boolean // the folder has more than the app lists
   roots: string[]
@@ -26,6 +28,18 @@ export function folderURL(path: string, hidden: boolean): string {
   if (hidden) query.set('hidden', '1')
   const text = query.toString()
   return text ? `/app/folders?${text}` : '/app/folders'
+}
+
+// repoAt is the repository a typed folder is in, or what is wrong with the folder.
+export async function repoAt(typed: string): Promise<{ repo: string } | { problem: string }> {
+  if (!/^(~|[A-Za-z]:[\\/]|\/|\\\\)/.test(typed)) return { problem: 'Write the whole path of the folder, as in /home/you/src/shop.' }
+  try {
+    const { path, top } = await api.get<FolderListing>(folderURL(typed, false))
+    return top ? { repo: top } : { problem: `${repoName(path)} is not a git repository, and a run needs one. Run git init in it first.` }
+  } catch (error) {
+    if (!(error instanceof RequestError)) return { problem: 'The app did not answer. Try again.' }
+    return { problem: error.status === 404 ? `There is no folder at ${typed}.` : `This folder cannot be used: ${error.message}.` }
+  }
 }
 
 export type FolderState = { listing: FolderListing | null; error: string | null; loading: boolean }

@@ -2,7 +2,8 @@
 // did, a label in the left column (as a terminal session would read) and the text beside it. Also which
 // step the panel shows (lib/say.ts: what one can say to its task).
 import { relPath } from './conversation'
-import type { Execution, RunDetail, Task, Transcript, TranscriptEvent } from './forge'
+import { cutOff, triesOn, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
+import { taskThatStopped } from './status'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
 
@@ -98,19 +99,24 @@ export const SHOWN_EVENTS = 400 // the newest events the view prints; the inspec
 export function transcriptLines(transcript: Transcript): { lines: Line[]; earlier: number } {
   const events = transcript.events
   const from = Math.max(0, events.length - SHOWN_EVENTS)
-  const role = transcript.role === 'qa' ? 'qa' : transcript.role
+  const role = transcript.role === 'qa' ? 'reviewer' : transcript.role
   const lines = events.slice(from).flatMap((event, i) => eventLines(event, from + i, role, [transcript.repo]))
   return { lines, earlier: from }
 }
 
 // ---- the steps of a task
 
+// tryName is a try by its number, inside a sentence: null is the merge. What a provider stopped before it got anywhere
+// has the number 0, for forge does not count it.
+export const tryName = (n: number | null) => (n === null ? 'the merge' : n ? `try ${n}` : 'its first start')
+
+export const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
+
 // stepWords says which step of its task one is: "Try 2", "Review of try 2", "The merge".
 export function stepWords(step: Pick<Execution, 'role' | 'attempt' | 'shadow' | 'purpose'>): string {
-  const what = step.purpose === 'merge' ? 'the merge' : step.attempt ? `try ${step.attempt}` : ''
+  const what = step.purpose === 'merge' ? tryName(null) : step.attempt !== null ? tryName(step.attempt) : ''
   const review = step.shadow ? 'second review' : 'review'
-  const words = step.role !== 'qa' ? what || 'its work' : what ? `${review} of ${what}` : review
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  return capital(step.role !== 'qa' ? what || 'its work' : what ? `${review} of ${what}` : review)
 }
 
 // sessionSteps are the steps of a task the panel can show, newest first: its dwarfs and its reviewers.
@@ -125,16 +131,22 @@ export function atWork(task: Pick<Task, 'status' | 'executions'>): boolean {
   return task.status === 'RUNNING' || task.executions.some((step) => step.state === 'running')
 }
 
+// startsAgain is a task that was tried and waits for its next try, as in the seconds after Try again.
+export const startsAgain = (task: Pick<Task, 'status' | 'attempts_total' | 'attempt'>) => task.status === 'PENDING' && triesOn(task) > 0
+
 const endOf = (step: Pick<Execution, 'ended' | 'started'>) => step.ended ?? step.started ?? 0
 
-// taskToRead is the task whose agent a panel reads while the user has picked none: the first at work, in the
-// plan's order so that it does not jump about, else the one whose agent ended last.
+// taskToRead is the task whose agent a panel reads while the user has picked none: the first at work, in the plan's order
+// so that it does not jump about, else the one the run stopped on or starts again, else the one whose agent ended last.
 export function taskToRead(run: Pick<RunDetail, 'tasks'>): Task | null {
-  const busy = run.tasks.find(atWork)
-  if (busy) return busy
+  const first = run.tasks.find(atWork) ?? taskThatStopped(run.tasks) ?? run.tasks.find(startsAgain)
+  return first && sessionSteps(first).length ? first : lastToEnd(run.tasks)
+}
+
+function lastToEnd(tasks: readonly Task[]): Task | null {
   let last: Task | null = null
   let latest = 0
-  for (const task of run.tasks) {
+  for (const task of tasks) {
     for (const step of sessionSteps(task)) {
       if (endOf(step) > latest) {
         latest = endOf(step)
@@ -178,7 +190,7 @@ export function reviewsToRead(run: Pick<RunDetail, 'tasks' | 'final_reviews'>): 
   steps.sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
   const [last] = steps
   if (!last || run.tasks.some(atWork)) return []
-  const task = taskToRead(run)
+  const task = lastToEnd(run.tasks)
   const before = task ? Math.max(0, ...sessionSteps(task).map(endOf)) : 0
   return last.state === 'running' || endOf(last) > before ? steps : []
 }
@@ -191,8 +203,9 @@ export function currentStep(task: Task | null, steps: Execution[]): Execution | 
 // stepEnd is how a step ended, in a word; '' for one that simply did.
 export function stepEnd(step: Execution): string {
   if (step.state === 'running') return 'at work'
-  if (step.state === 'orphaned') return 'cut off'
+  if (cutOff(step)) return 'cut off'
   if (step.timed_out) return 'out of time'
+  if (step.infra_class) return 'stopped by the provider'
   if (step.verdict) return step.verdict === 'PASS' ? 'passed' : step.verdict === 'FAIL' ? 'asks for changes' : 'no verdict'
   return step.exit_code ? 'stopped with an error' : ''
 }

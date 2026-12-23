@@ -66,6 +66,13 @@ const BROKEN = ['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT']
 export const isBroken = (status: string) => BROKEN.includes(status)
 export const isDone = (status: string) => DONE.includes(status)
 
+const ASKS = ['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL']
+
+// taskThatStopped is the one to look at first in a run: a task that asks something, else one that broke.
+export function taskThatStopped<T extends { status: string }>(tasks: readonly T[]): T | null {
+  return tasks.find((task) => ASKS.includes(task.status)) ?? tasks.find((task) => isBroken(task.status)) ?? null
+}
+
 // What a run is, for its lamp and the Every run filters.
 export type RunState = 'running' | 'needs-you' | 'planned' | 'finished' | 'failed' | 'stopped'
 

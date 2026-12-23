@@ -1,8 +1,8 @@
 // The Tasks panel: the selected run's tasks, one line each. A row has the task's lamp, id and title (or what it did in a
 // sentence, when the run has summaries), its state in words (what its agent does now, what it waits for, how it ended),
 // its model, its tries, its findings and the time agents worked on it. A column with nothing to say is not there; the
-// reviewer and the wave are shown from Columns. The bank above keeps the tasks of one state. A split task opens into
-// its subtasks, through every level. Picking a row shows it beside the table; Session opens what its dwarf says.
+// reviewer and the wave are shown from Columns. Tasks their planner put in groups stand under its words for them. The
+// bank above keeps the tasks of one state. A split task opens into its subtasks, through every level. Picking a row shows it beside the table; Session opens what its dwarf says.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
@@ -15,12 +15,14 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { aboutTask } from '@/lib/extension-pieces'
-import { repoOf, type DecompositionNode, type RunDetail, type Task } from '@/lib/forge'
+import { repoOf, triesOn, type DecompositionNode, type RunDetail, type Task } from '@/lib/forge'
+import { useKept } from '@/lib/kept'
 import { useRun } from '@/lib/live'
+import { inGroups } from '@/lib/plan-groups'
 import { usePref } from '@/lib/prefs'
 import { foundIn } from '@/lib/results'
 import { look, taskLook } from '@/lib/status'
-import { nowRank, nowText, TASK_GROUPS, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
+import { countGroups, nowRank, nowText, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw } from '@/workbench/context'
@@ -37,17 +39,19 @@ export interface TaskRow {
   task?: Task
   all?: readonly Task[] // the run's tasks: what this one waits for is among them
   node?: DecompositionNode
+  group: string // of the plan's groups, '' for none; a subtask is in its task's
   subRows?: TaskRow[]
 }
 
 function taskRows(tasks: Task[], all: readonly Task[]): TaskRow[] {
   return tasks.map((task) => {
     const nodes = task.decomposition?.nodes ?? []
+    const group = task.group ?? ''
     const below = (parent: string): TaskRow[] | undefined => {
       const children = nodes.filter((node) => node.parent === parent)
-      return children.length ? children.map((node) => ({ id: node.id, node, subRows: below(node.id) })) : undefined
+      return children.length ? children.map((node) => ({ id: node.id, node, group, subRows: below(node.id) })) : undefined
     }
-    return { id: task.id, task, all, subRows: below(task.id) }
+    return { id: task.id, task, all, group, subRows: below(task.id) }
   })
 }
 
@@ -202,10 +206,10 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
     says.tries && {
       id: 'tries',
       header: 'Tries',
-      accessorFn: (row) => row.task?.attempts_total ?? row.node?.attempts ?? 0,
-      cell: ({ row }) => {
+      accessorFn: (row) => (row.task ? triesOn(row.task) : (row.node?.attempts ?? 0)),
+      cell: ({ row, getValue }) => {
         const task = row.original.task
-        const tries = task?.attempts_total ?? row.original.node?.attempts ?? 0
+        const tries = getValue() as number
         return (
           <span className="text-[13px] tabular-nums text-ink" title={task?.attempt_cap ? `${tries} of ${task.attempt_cap} at most` : undefined}>
             {tries || ''}
@@ -258,6 +262,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
 
 const getRowId = (row: TaskRow) => row.id
 const getSubRows = (row: TaskRow) => row.subRows
+const NONE: string[] = []
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 
 const MANY = 12 // tasks: a shorter table is read, not filtered
@@ -267,9 +272,8 @@ type Which = TaskGroup | 'all'
 // TaskBank keeps the tasks of one state, or all of them, with how many each has. A run whose tasks are all
 // in one state has nothing to choose: it says how many there are.
 function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onChange: (which: Which) => void }) {
-  const counts = new Map<TaskGroup, number>()
-  for (const task of tasks) counts.set(taskGroup(task), (counts.get(taskGroup(task)) ?? 0) + 1)
-  if (counts.size < 2 && which === 'all') {
+  const groups = countGroups(tasks, which)
+  if (groups.length < 2 && which === 'all') {
     return <span className="mono-meta text-muted-foreground">{`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}</span>
   }
   return (
@@ -277,14 +281,26 @@ function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onC
       <ToggleGroupItem value="all">
         All <Count n={tasks.length} />
       </ToggleGroupItem>
-      {TASK_GROUPS.filter(({ id }) => counts.has(id) || which === id).map(({ id, word, lamp }) => (
+      {groups.map(({ id, word, lamp, n }) => (
         <ToggleGroupItem key={id} value={id}>
           <Lamp state={lamp} decorative pulse={false} />
-          {word} <Count n={counts.get(id) ?? 0} />
+          {word} <Count n={n} />
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
   )
+}
+
+// GroupNote says how a group of the plan is doing: its tasks at work, those that stopped or need somebody, and the done.
+function GroupNote({ tasks }: { tasks: Task[] }) {
+  return countGroups(tasks)
+    .filter(({ id }) => id !== 'waiting')
+    .map(({ id, word, lamp, n }) => (
+      <span key={id} className="inline-flex items-center gap-1.5">
+        <Lamp state={lamp} decorative pulse={false} />
+        {id === 'done' && n === tasks.length ? 'all done' : `${n} ${word.toLowerCase()}`}
+      </span>
+    ))
 }
 
 const Count = ({ n }: { n: number }) => <span className="mono-meta text-muted-foreground">{n}</span>
@@ -301,9 +317,25 @@ export default function TasksPanel() {
   const rows = useMemo(() => taskRows((tasks ?? []).filter((task) => which === 'all' || taskGroup(task) === which), tasks ?? []), [tasks, which])
   const key = run?.key ?? ''
   const project = (run && repoOf(run)) ?? ''
-  const tries = tasks?.some((task) => task.attempts_total > 1) ?? false
+  const tries = tasks?.some((task) => triesOn(task) > 1) ?? false
   const findings = tasks?.some((task) => foundIn(task)?.confirmed) ?? false
   const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
+  // The groups of its plan, for a run that has some. A folded one stays folded while the window lives.
+  const parts = useMemo(() => inGroups(tasks ?? [], run?.groups), [tasks, run?.groups])
+  const [folded, setFolded] = useKept(`tasks-folded:${key}`, NONE)
+  const groups = parts
+    ? {
+        of: (row: TaskRow) => row.group,
+        order: parts.map((part) => part.id),
+        head: (id: string) => {
+          const part = parts.find((one) => one.id === id)
+          return <span title={part?.goal ?? undefined}>{part?.title ?? 'The other tasks'}</span>
+        },
+        note: (_: string, held: TaskRow[]) => <GroupNote tasks={held.flatMap((row) => row.task ?? [])} />,
+        closed: folded,
+        onFold: (id: string, closed: boolean) => setFolded((now) => (closed ? [...now, id] : now.filter((one) => one !== id))),
+      }
+    : undefined
   const table = useDataGrid({ id: 'tasks', columns, data: rows, getRowId, getSubRows, hidden: HIDDEN })
   const onSelect = useCallback((id: string) => selection.pickTask(id), [selection])
   const onActivate = useCallback(() => commands.openPanel('task-controls'), [commands])
@@ -350,6 +382,7 @@ export default function TasksPanel() {
             onActivate={onActivate}
             onContextMenu={row.onContextMenu}
             filters={filters}
+            groups={groups}
             rowHeight={36}
             empty={
               which === 'all' ? (

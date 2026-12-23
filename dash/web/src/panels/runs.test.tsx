@@ -297,7 +297,7 @@ describe('Selected run', () => {
     expect(screen.getByRole('heading', { name: 'Add auth: middleware, token model, login route, and docs' })).toBeInTheDocument()
     const totals = screen.getByLabelText('Run totals')
     expect(within(totals).getByText('tasks').nextElementSibling).toHaveTextContent('2')
-    expect(within(totals).getByText('attempts').nextElementSibling).toHaveTextContent('4')
+    expect(within(totals).getByText('tries').nextElementSibling).toHaveTextContent('4')
     expect(within(totals).getByText('findings').nextElementSibling).toHaveTextContent('3')
     expect(screen.getByText('Kind').parentElement).toHaveTextContent('Plan')
     // Its tasks, each with what it does now, open it at that task.
