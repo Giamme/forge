@@ -4,6 +4,7 @@
 // project, which need not be the picked one; it hears when the slot is about something else. It shows once it has
 // something to show: when the page said how high it is, or was there for a moment without a word of that.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import type { ContextItem } from '@/lib/chat-desk'
@@ -81,7 +82,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
     [id, slot, open, fit, picks, about],
   )
   const src = piece.src ?? ''
-  const { frame, connection, listen } = useFrameBridge({
+  const { frame, connection, listen, lost, again } = useFrameBridge({
     extension,
     key: piece.extensionKey,
     id: piece.extension,
@@ -102,10 +103,19 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
 
   return (
     <>
-      {!drawn && (
-        <p aria-busy="true" className="absolute inset-x-3 top-1 m-0 text-body text-muted-foreground">
-          Loading.
+      {lost ? (
+        <p className="absolute inset-x-3 top-1 m-0 text-body text-muted-foreground">
+          {piece.title} did not load.{' '}
+          <Button variant="link" size="sm" onClick={again}>
+            Try again
+          </Button>
         </p>
+      ) : (
+        !drawn && (
+          <p aria-busy="true" className="absolute inset-x-3 top-1 m-0 text-body text-muted-foreground">
+            Loading.
+          </p>
+        )
       )}
       <iframe
         ref={frame}
