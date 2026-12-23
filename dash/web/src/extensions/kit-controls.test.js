@@ -53,6 +53,21 @@ describe('a number field', () => {
   })
 })
 
+describe('a control that cannot be used', () => {
+  it.each(['fd-number', 'fd-slider', 'fd-switch', 'fd-select', 'fd-segmented', 'fd-color'])('%s is so by its attribute and by its property', (tag) => {
+    const one = document.createElement(tag)
+    one.setAttribute('disabled', '')
+    one.options = [{ value: 'a', title: 'A' }]
+    document.body.replaceChildren(one)
+    const usable = () => [...one.querySelectorAll('button, input, select')].some((part) => !part.disabled)
+    expect([one.disabled, usable()]).toEqual([true, false])
+    one.disabled = false
+    expect([one.hasAttribute('disabled'), usable()]).toEqual([false, true])
+    one.disabled = true
+    expect([one.hasAttribute('disabled'), usable()]).toEqual([true, false])
+  })
+})
+
 describe('a colour field', () => {
   it('says that it has none, or that several have not the same', () => {
     document.body.innerHTML = '<fd-color label="Fill"></fd-color>'

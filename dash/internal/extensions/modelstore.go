@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 // The model store: every file the app fetched for an extension's model, named by its SHA-256, so two
@@ -336,7 +338,7 @@ func (s *modelStore) fetchFile(ctx context.Context, f ModelFile, meter *modelMet
 	if err := os.MkdirAll(filepath.Dir(s.path(f.SHA256)), 0o700); err != nil {
 		return err
 	}
-	return os.Rename(s.part(f.SHA256), s.path(f.SHA256))
+	return paths.Replace(s.part(f.SHA256), s.path(f.SHA256))
 }
 
 // fetchRange asks for what is missing of a file and appends it. restart says the server sent the file

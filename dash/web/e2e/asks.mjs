@@ -1,7 +1,7 @@
 // What the steps of the extensions that work with gh share (github.mjs, ci.mjs): waiting without a locator that waits by itself,
 // the app's dialog before a command, an AI's call of a tool, and what axe finds in a frame.
 import { spawn } from 'node:child_process'
-import { onScreen, pressOn, until as tries } from './hands.mjs'
+import { onScreen, pressOn, still, until as tries } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -27,6 +27,7 @@ export async function pageOf(page, extension, title, ready) {
 
 // serious is what axe finds in a frame, in the app's look of now.
 export async function serious(frame, axe) {
+  await still(frame)
   await frame.evaluate(axe.source)
   return frame.evaluate(async (tags) => {
     const { violations } = await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })

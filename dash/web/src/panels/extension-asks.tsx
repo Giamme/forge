@@ -5,7 +5,7 @@
 // named under Where it shows, on the same page.
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { askGroups, commandsOf, shortLine, toolsOf, type AskGroup } from '@/lib/extension-asks'
+import { askGroups, commandsOf, shortLine, talksOf, toolsOf, type AskGroup } from '@/lib/extension-asks'
 import type { CardLine } from '@/lib/extension-card'
 import { cn } from '@/lib/utils'
 
@@ -28,6 +28,8 @@ function Group({ group, open }: { group: AskGroup; open: boolean }) {
   switch (group.id) {
     case 'programs':
       return <Programs lines={group.lines} open={open} />
+    case 'local':
+      return <Talks lines={group.lines} open={open} />
     case 'tools':
       return (
         <>
@@ -74,6 +76,19 @@ function Programs({ lines, open }: { lines: readonly CardLine[]; open: boolean }
     </>
   )
 }
+
+// Talks are the local programs it talks to, each with every call it may make.
+function Talks({ lines, open }: { lines: readonly CardLine[]; open: boolean }) {
+  return talksOf(lines).map(({ program, changes, others }) => (
+    <div key={program.key} className="flex flex-col gap-1.5">
+      <p className="m-0 text-body text-pretty text-ink">{program.text}</p>
+      <Commands title="Asks you first, each time" lines={changes} programs={NO_PROGRAMS} open={open} />
+      <Commands title="Goes at once" lines={others} programs={NO_PROGRAMS} open={open} />
+    </div>
+  ))
+}
+
+const NO_PROGRAMS: readonly CardLine[] = []
 
 function Commands({ title, lines, programs, open }: { title: string; lines: readonly CardLine[]; programs: readonly CardLine[]; open: boolean }) {
   if (!lines.length) return null

@@ -86,6 +86,7 @@ export function applyTheme(theme) {
 
 const listeners = new Map()
 const pending = new Map()
+const heard = new Map() // the calls that hear of something before their answer, by id
 const queue = []
 let port = null
 let next = 0
@@ -110,6 +111,7 @@ function receive(message) {
   if (message.id !== undefined && pending.has(message.id)) {
     const { resolve, reject } = pending.get(message.id)
     pending.delete(message.id)
+    heard.delete(message.id)
     running--
     pump()
     if (message.error) reject(new ForgeError(message.error.data?.kind ?? 'unavailable', message.error.message))
@@ -123,6 +125,7 @@ function receive(message) {
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
     if (message.method === 'context.changed' && !listeners.get('context.changed')?.size) location.reload()
+    heard.get(message.params?.call)?.(message.method, message.params)
     emit(message.method, message.params)
   }
 }
@@ -278,16 +281,21 @@ function fitSection() {
   tell()
 }
 
-function call(method, params = {}, { signal, within, transfer } = {}) {
+// call asks one method of the app. signal ends it, transfer is what of params the app takes over, and parts hears
+// the events that come before its answer (local.stream).
+function call(method, params = {}, { signal, within, transfer, parts } = {}) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new ForgeError('cancelled', 'the call was cancelled'))
     const id = ++next
     pending.set(id, { resolve, reject })
+    if (parts) heard.set(id, parts)
     queue.push({ id, method, params, within, transfer })
     signal?.addEventListener('abort', () => {
       const queued = queue.findIndex((q) => q.id === id)
       if (queued >= 0) {
         queue.splice(queued, 1)
         pending.delete(id)
+        heard.delete(id)
         reject(new ForgeError('cancelled', 'the call was cancelled'))
       } else if (pending.has(id)) port?.postMessage({ jsonrpc: '2.0', method: 'cancel', params: { id } })
     })
@@ -319,7 +327,118 @@ function bridge(send) {
     out[group][member] = (params, options) => send(name, params, options)
     out[group][camel(member)] = out[group][member]
   }
+  // forge.local('ollama') is that program, with fetch, json and stream; the methods stay on it.
+  out.local = Object.assign((program) => localProgram(send, program), out.local)
   return out
+}
+
+// ---- the programs of this computer
+
+// localProgram is one program of the manifest's local, to talk to as with fetch:
+//   const ollama = forge.local('ollama')
+//   const { models } = await ollama.json('/api/tags')
+//   for await (const part of ollama.stream('/api/chat', { body: { model, messages } })) add(part.message.content)
+function localProgram(send, program) {
+  const ask = async (path, init) => {
+    const { params, options } = await localAsk(program, path, init)
+    const { status, headers, body } = await send('local.fetch', params, options)
+    // A Response holds no body with these.
+    return new Response([204, 205, 304].includes(status) ? null : body, { status, headers })
+  }
+  return {
+    status: () => send('local.status', { program }),
+    fetch: ask,
+    async json(path, init) {
+      const response = await ask(path, init)
+      const text = await response.text()
+      if (!response.ok) throw localError(text, response.status)
+      try {
+        return JSON.parse(text)
+      } catch (cause) {
+        throw Object.assign(new ForgeError('invalid', `the program answered no JSON to ${path}`), { cause })
+      }
+    },
+    stream: (path, init) => localStream(send, program, path, init),
+  }
+}
+
+// localAsk is a call as the bridge takes it: a plain object goes as JSON, any other body as fetch sends it.
+async function localAsk(program, path, { method, query, headers, body, signal } = {}) {
+  const [at, asked] = path.split(/\?(.*)/s)
+  const given = Object.fromEntries(new Headers(headers))
+  const params = { program, method: method ?? (body === undefined || body === null ? 'GET' : 'POST'), path: at, query: asked ?? new URLSearchParams(query).toString(), headers: given }
+  if (body === undefined || body === null) return { params, options: { signal } }
+  const plain = Array.isArray(body) || [Object.prototype, null].includes(Object.getPrototypeOf(body))
+  const packed = new Response(plain ? JSON.stringify(body) : body)
+  const type = plain ? 'application/json' : packed.headers.get('content-type')
+  if (type && !given['content-type']) given['content-type'] = type
+  params.body = await packed.arrayBuffer()
+  return { params, options: { signal, transfer: [params.body] } }
+}
+
+// localError is what a program says went wrong, in the words it has for it: {error: '…'} or {error: {message}}.
+function localError(text, status) {
+  let said = text.trim().slice(0, 2000)
+  try {
+    const { error, message } = JSON.parse(text)
+    said = [error?.message, error, message].find((one) => typeof one === 'string') ?? said
+  } catch {
+    // Its words are plain.
+  }
+  return Object.assign(new ForgeError('unavailable', said || `the program answered ${status}`), { status })
+}
+
+// localStream yields what a program says as it says it. Leaving the loop, or the signal, ends the call.
+async function* localStream(send, program, path, init = {}) {
+  const over = new AbortController()
+  const { params, options } = await localAsk(program, path, init)
+  const signal = init.signal ? AbortSignal.any([init.signal, over.signal]) : over.signal
+  const came = [] // what the loop has not taken yet
+  let wake
+  const ended = { done: false, error: null }
+  const tell = () => wake?.()
+  send('local.stream', params, { ...options, signal, parts: (name, part) => (came.push([name, part]), tell()) })
+    .catch((error) => (ended.error = error))
+    .then(() => ((ended.done = true), tell()))
+  let status = 200
+  let type = ''
+  let refused = '' // what it says to a call that it does not take
+  try {
+    for (;;) {
+      while (!came.length && !ended.done) await new Promise((resolve) => (wake = resolve))
+      if (!came.length) break
+      const [name, part] = came.shift()
+      if (name === 'local.answer') {
+        status = part.status
+        type = (part.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+      } else if (status < 200 || status > 299) refused += part.text ?? ''
+      else yield* localPart(part, type)
+    }
+    if (ended.error) throw ended.error
+    if (status < 200 || status > 299) throw localError(refused, status)
+  } finally {
+    over.abort()
+  }
+}
+
+// localPart is a part as a page wants it: JSON read, bytes as numbers. One that says only that it went wrong is thrown.
+function* localPart({ text, bytes, event, id }, type) {
+  if (bytes) {
+    yield new Uint8Array(bytes)
+    return
+  }
+  const events = type === 'text/event-stream'
+  if (events && text === '[DONE]') return // the last word of an OpenAI-like stream
+  let data = text
+  if (events || type.includes('json')) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      // It stays a text.
+    }
+  }
+  if (event === 'error' || (data?.error && Object.keys(data).every((name) => name === 'error' || name === 'type'))) throw localError(text, 200)
+  yield events ? { event: event || 'message', data, ...(id ? { id } : {}) } : data
 }
 
 // forge is the bridge, and what the kit adds to it.
