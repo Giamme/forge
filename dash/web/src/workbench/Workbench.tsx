@@ -1,7 +1,7 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
 import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
-import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { DockviewReact, type DockviewApi, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
@@ -117,8 +117,13 @@ export function Workbench() {
   const store = useWorkbench()
   useEdgesFollowThePointer()
   // Let go of the dock before dockview disposes it (a parent's cleanup runs before its children's), so
-  // the store saves the layout while it can still be read and never uses a disposed dock.
-  useLayoutEffect(() => () => store.detach(), [store])
+  // the store saves the layout while it can still be read and never uses a disposed dock. React in development
+  // runs each effect twice over the one dock (StrictMode), so the store takes it again.
+  const dock = useRef<DockviewApi | null>(null)
+  useLayoutEffect(() => {
+    if (dock.current && !store.api) store.attach(dock.current)
+    return () => store.detach()
+  }, [store])
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
   // A narrow window's detail pane lays over the main area (Z28).
@@ -144,7 +149,10 @@ export function Workbench() {
         defaultTabComponent={Tab}
         rightHeaderActionsComponent={HeaderActions}
         watermarkComponent={Watermark}
-        onReady={(event) => store.attach(event.api)}
+        onReady={({ api }) => {
+          dock.current = api
+          store.attach(api)
+        }}
         popoutUrl="/popout.html"
         floatingGroupBounds="boundedWithinViewport"
         floatingGroupDragHandle="tabbar"
