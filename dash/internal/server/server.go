@@ -175,6 +175,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/probe", s.probeExtension)
 		s.mux.HandleFunc("POST /app/extensions/new", s.newExtension)
 		s.mux.HandleFunc("POST /app/extensions/call", s.callExtension)
+		s.mux.HandleFunc("GET /app/extensions/call", s.callExtensionLong)
 		s.mux.HandleFunc("GET /app/extensions/tools", s.listTools)
 		s.mux.HandleFunc("POST /app/extensions/tool", s.callTool)
 		s.mux.HandleFunc("POST /app/extensions/tool/answer", s.answerTool)
