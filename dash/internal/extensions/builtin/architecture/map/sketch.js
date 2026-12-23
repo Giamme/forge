@@ -6,7 +6,7 @@ import { titleOf } from './names.js'
 // sketch answers an atlas that holds only these parts, with the roads that join them, whatever their levels.
 export function sketch(atlas, ids) {
   const parts = [...new Set(ids)].filter((id) => id !== '' && atlas.get(id))
-  const out = Object.assign(Object.create(Atlas.prototype), atlas, { parts: new Map(), kept: new Map(), meets: new Map(), base: atlas })
+  const out = Object.assign(Object.create(Atlas.prototype), atlas, { parts: new Map(), things: new Map(), kept: new Map(), meets: new WeakMap(), base: atlas })
   out.parts.set('', { ...atlas.root, parts })
   for (const id of parts) {
     out.parts.set(id, { ...atlas.get(id), over: '', deep: 1, parts: [] })

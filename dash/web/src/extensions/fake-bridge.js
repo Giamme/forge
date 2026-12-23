@@ -11,8 +11,9 @@ const addressed = (path) => path.split('/').map(encodeURIComponent).join('/')
 // A project's folder and an extension's store in memory, answering as the bridge does (lib/bridge-api.ts), for
 // the tests of the built-in extensions' own modules. With rooted, a declared folder is where it is in the project: the
 // file a.md of the folder notes is notes/a.md among all files; without it, the folder's paths are the only ones there are.
-// now is the time that a file which is written gets: 1001, 1002 and so on, unless a test has it otherwise.
-export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
+// now is the time that a file which is written gets: 1001, 1002 and so on, unless a test has it otherwise. A test reads
+// the very bytes that were put; with base64 they come as the app hands them over.
+export function fakeBridge(files = {}, { rooted = false, now = null, base64 = false } = {}) {
   const disk = new Map() // path -> {text | data, modified}
   const store = new Map()
   const trash = new Map()
@@ -57,7 +58,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
         log.push(`read ${path}`)
         const file = disk.get(root(folder) + path)
         if (!file) throw gone(path)
-        return { path, ...file, version: versionOf(file.text ?? file.data) }
+        return { path, ...file, version: versionOf(file.text ?? file.data), ...(base64 && file.data && { data: Buffer.from(file.data).toString('base64') }) }
       },
       write: async ({ folder, path, text, data, version }) => {
         const there = disk.get(root(folder) + path)

@@ -1,51 +1,138 @@
-// wires.js: how parts talk where no import shows it. One part calls an address that another answers; a compose file
-// says which containers run side by side; an address or a package stands for a system outside, such as a database.
-import { isTest } from './languages.js'
+// wires.js: how parts talk where no import shows it. One part calls an address that another answers, or sends a message
+// that another takes; two read and write the same table; a compose file says which containers run side by side; an
+// address or a package stands for a system outside, such as a database.
+import { controllerOf } from './lang/rails.js'
+import { isTest, languageOf } from './languages.js'
 import { dirOf, join } from './resolve.js'
 import { SQL, systemOf, systemOfImage } from './outside.js'
 
-// steps cuts an address into its steps, what is filled in while it runs as a star.
-//   'https://x.test/api/orders/${id}?all=1' -> {host: 'x.test', steps: ['api', 'orders', '*']}
+// steps cuts an address into its steps, what is filled in while it runs as a star. It is open when it is put after a base
+// that is not written there: 'orders/1', '${base}/orders'.
+//   'https://x.test/api/orders/${id}?all=1' -> {host: 'x.test', steps: ['api', 'orders', '*'], open: false}
 export function steps(address) {
-  const [, host = '', path] = /^(?:https?:\/\/([^/]*))?(.*)$/.exec(address.replace(/^(\$\{[^}]*\}|\{[^}]*\})/, ''))
+  const rest = address.replace(/^(\$?\{[^}]*\}|\$\w+|%s|\\\([^)]*\))/, '')
+  const [, host = '', path] = /^(?:https?:\/\/([^/]*))?(.*)$/.exec(rest)
   return {
     host: /[${}]/.test(host) ? '' : host.toLowerCase().replace(/:\d+$/, ''),
     steps: path
       .replace(/[?#].*$/, '')
       .split('/')
       .filter(Boolean)
-      .map((step) => (/[${}<>:*]/.test(step) || /^\[.*\]$/.test(step) || /^\d+$/.test(step) ? '*' : step.toLowerCase())),
+      .map((step) => (/[${}<>:*\\]|^%\w$/.test(step) || /^\[.*\]$/.test(step) || /^\d+$/.test(step) ? '*' : step.toLowerCase())),
+    open: !host && (rest !== address || !path.startsWith('/')),
   }
 }
 
 // fits counts the words an answered address has in common with a called one: the answered one may be only the end of
-// it, as its router is mounted somewhere. 0 when they differ.
-export function fits(called, answered) {
-  if (answered.length > called.length || !answered.length) return 0
+// it, as its router is mounted somewhere, and a called one that is open the end of the answered one. 0 when they differ.
+export function fits(called, answered, open = false) {
+  if ((answered.length > called.length && !open) || !answered.length || !called.length) return 0
   let same = 0
+  let score = 0
   const from = called.length - answered.length
-  for (let i = 0; i < answered.length; i++) {
+  for (let i = Math.max(0, -from); i < answered.length; i++) {
     const [a, b] = [called[from + i], answered[i]]
-    if (b === '*' || a === '*') continue
-    if (a !== b) return 0
-    same++
+    if (a === '*' && b === '*') score += 3
+    // What is filled in is a number or a name: /orders/${id} is not answered by /orders/new.
+    else if (a === '*') {
+      if (i === answered.length - 1) return 0
+      score -= 4
+    } else if (b !== '*') {
+      if (a !== b) return 0
+      same++
+      score += 10
+    }
   }
   // What stands before it must not be an address of its own kind: /users/:id is not answered by /:id alone.
-  return same ? same * 10 - from : 0
+  return same ? Math.max(1, score - Math.abs(from)) : 0
+}
+
+// tableKey is one word for a table and for all that its users call it: orders, public.orders, Order; order_items and
+// OrderItem; statuses and Status. It is no name to be shown: that is the table's own.
+const ODD = { people: 'person', children: 'child' }
+export const tableKey = (name) =>
+  name
+    .replace(/^.*\./, '')
+    .replace(/_/g, '')
+    .toLowerCase()
+    .replace(/(people|children)$/, (many) => ODD[many])
+    .replace(/ies$/, 'y')
+    .replace(/([^s])s$/, '$1')
+    .replace(/(s|x|z|sh|ch)e$/, '$1')
+    .replace(/([^s])s$/, '$1')
+
+// tablesOf answers the tables the project keeps: Map(key -> {name, at: [[path, line]], by: [[path, line, verb]]}), where
+// each is made and who reads and writes it.
+export function tablesOf(facts) {
+  const tables = new Map()
+  const aka = new Map() // another name it is used by: the class or the constant that stands for it
+  const all = [...facts].filter(([path]) => !isTest(path))
+  // The steps a database went through make its tables; they are not among those who use them.
+  const step = /(^|\/)(migrat\w*|versions|alembic|seeds?)\/|\.sql$/i
+  for (const [path, said] of all) {
+    for (const [line, kind, name] of said.offers) {
+      if (kind !== 'table') continue
+      const key = tableKey(name)
+      if (!tables.has(key)) tables.set(key, { name: name.replace(/^.*\./, ''), at: [], by: [] })
+      tables.get(key).at.push([path, line])
+      if (languageOf(path) === 'sql') continue
+      const beside = said.names.find(([on]) => on === line) ?? said.names.findLast(([on]) => on < line && on >= line - 4) ?? said.names.find(([on]) => on > line && on <= line + 6)
+      if (beside && !aka.has(tableKey(beside[1]))) aka.set(tableKey(beside[1]), key)
+    }
+  }
+  for (const [path, said] of all) {
+    if (step.test(path)) continue
+    for (const [line, kind, text] of said.offers) {
+      if (kind !== 'data') continue
+      const [, verb, name, guess] = /^(\w+) (.+?)(\??)$/.exec(text)
+      const named = tableKey(name.replace(/^.*::/, ''))
+      const key = tables.has(named) ? named : aka.get(named)
+      if (key) tables.get(key).by.push([path, line, verb])
+      // A table an SQL text names is there, though nothing here makes it.
+      else if (!guess && !/^(pg_|sqlite_|information_schema|sys\.)/i.test(name)) tables.set(named, { name: name.replace(/^.*\./, ''), at: [], by: [[path, line, verb]] })
+    }
+  }
+  return tables
+}
+
+// sentOf joins what one file sends with those that take it: [{from, to, line, answered, text}].
+export function sentOf(facts) {
+  const sent = new Map()
+  for (const [path, said] of facts) {
+    if (isTest(path)) continue
+    for (const [line, kind, name] of said.offers) {
+      if (kind !== 'send' && kind !== 'take') continue
+      if (!sent.has(name)) sent.set(name, { send: [], take: [] })
+      sent.get(name)[kind].push([path, line])
+    }
+  }
+  const out = []
+  for (const [text, { send, take }] of sent) {
+    // What very many send or take is a word of a library, not a message of the project.
+    if (send.length > 12 || take.length > 12) continue
+    for (const [from, line] of send) for (const [to, answered] of take) if (from !== to) out.push({ from, to, line, answered, text })
+  }
+  return out
 }
 
 // wiresOf answers
 //   calls: [{from, to, line, answered, text}]          a call and the file and line that answer it
+//   sent: [{from, to, line, answered, text}]           a message and the file and line that take it
+//   tables: Map(key -> {name, at, by})                 the tables, where each is made, and who reads and writes it
 //   systems: Map(id -> {id, title, sort, at: [[path, line, text]]})   what the project talks to outside
-// A compose file tells of a whole folder, so what it says has the folder for its path, no line, and a text.
-export function wiresOf({ facts, manifests, finder }) {
+// A compose file tells of a whole folder, so what it says has the folder for its path, no line, and a text. outside are
+// the packages the files import, as linksOf has them.
+export function wiresOf({ facts, manifests, finder, outside }) {
   const answers = []
   for (const [path, said] of facts) {
     if (isTest(path)) continue
-    for (const [line, kind, text] of said.offers) {
+    for (const [line, kind, text, by] of said.offers) {
       if (kind !== 'route') continue
       const [, verb, address] = /^(\S+) (.*)$/.exec(text)
-      answers.push({ path, line, verb, steps: steps(address).steps, text })
+      // Rails and Laravel write their addresses in one file, and each says which controller answers it.
+      const other = by && (controllerOf(path, by) ?? finder.find(path, [line, by.replace(/#.*$/, '')])?.to)
+      const place = other && facts.has(other) ? { path: other, line: facts.get(other).offers.find(([, kind, name]) => kind === 'action' && by.endsWith(`#${name}`))?.[0] ?? 0 } : { path, line }
+      answers.push({ ...place, verb, steps: steps(address).steps, text })
     }
   }
   const systems = new Map()
@@ -53,6 +140,10 @@ export function wiresOf({ facts, manifests, finder }) {
     if (!systems.has(system.id)) systems.set(system.id, { ...system, at: [] })
     systems.get(system.id).at.push(text ? [path, line, text] : [path, line])
   }
+  // Two addresses are held against each other from their ends on: one that ends in a word is answered by those that do so
+  // too, or in what is filled in.
+  const ends = new Map()
+  const near = (end) => ends.get(end) ?? ends.set(end, answers.filter(({ steps }) => ['*', end].includes(steps.at(-1)))).get(end)
   const calls = []
   for (const [path, said] of facts) {
     if (isTest(path)) continue
@@ -67,9 +158,9 @@ export function wiresOf({ facts, manifests, finder }) {
       }
       let best = null
       let tie = false
-      for (const one of answers) {
+      for (const one of near(called.steps.at(-1))) {
         if (one.path === path || (one.verb !== verb && one.verb !== 'ANY' && verb !== 'ANY')) continue
-        const score = fits(called.steps, one.steps)
+        const score = fits(called.steps, one.steps, called.open)
         if (!score || (best && score < best.score)) continue
         tie = best !== null && score === best.score && best.one.path !== one.path
         best = { one, score }
@@ -77,12 +168,10 @@ export function wiresOf({ facts, manifests, finder }) {
       // Two files that answer alike leave it open which is meant, so nothing is said.
       if (best && !tie) calls.push({ from: path, to: best.one.path, line, answered: best.one.line, text: best.one.text })
     }
-    for (const use of said.uses) {
-      if (use[2] === 'type') continue
-      const found = finder.find(path, use)
-      const system = found.out && systemOf(found.out.kind, found.out.name)
-      if (system) talk(system, path, use[0])
-    }
+  }
+  for (const { kind, name, at } of outside.values()) {
+    const system = systemOf(kind, name)
+    if (system) for (const [path, line, as] of at) if (as !== 'type' && !isTest(path)) talk(system, path, line)
   }
   for (const [path, said] of manifests) {
     if (said.kind !== 'compose' || isTest(path)) continue
@@ -106,5 +195,5 @@ export function wiresOf({ facts, manifests, finder }) {
     systems.get(known[0]).at.push(...systems.get('sql').at)
     systems.delete('sql')
   }
-  return { calls, systems }
+  return { calls, sent: sentOf(facts), systems, tables: tablesOf(facts) }
 }

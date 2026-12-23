@@ -95,7 +95,8 @@ describe('reading', () => {
     const said = await use('part', { path: 'website' })
     expect(said).toContain('## Website')
     expect(said).toContain('web/pages/cart.js:1 price')
-    expect(await use('part', { path: './core/price.js:2' })).toContain('- price :2')
+    expect(await use('part', { path: './core/price.js' })).toContain('- price :2')
+    expect(await use('part', { path: './core/price.js:2' })).toContain('## price')
     expect(await use('part', { path: 'PostgreSQL' })).toContain('Outside the project: database.')
   })
   it('tells how two are joined, or by which way one comes to the other', async () => {
@@ -108,6 +109,8 @@ describe('reading', () => {
     expect(await use('find', { text: 'price' })).toContain('core/price.js')
     expect(await use('find', { text: 'zebra' })).toContain('Nothing on the map is called "zebra"')
     await expect(use('part', { path: 'core/prise.js' })).rejects.toThrow('The map has no part core/prise.js. Near it are core/price.js')
+    // Nothing in core is called so: what is in it, and only then what is called so elsewhere.
+    await expect(use('part', { path: 'core/web' })).rejects.toThrow(/Near it are core\/[^,]+(, core\/[^,]+)*, web\b/)
   })
   it('compares a run, one of its tasks, a branch and two commits', async () => {
     const said = await use('changes', { run: 'r1' })
@@ -251,7 +254,7 @@ describe('with the open map', () => {
     expect(await use('show', { parts: ['core', 'store'] })).toBe('The map is not open: the user has a key in the app that opens it there.')
     expect(call.ui.open).toHaveBeenCalledWith({ panel: 'map', context: { parts: ['core', 'store'] } })
     open = true
-    expect(await use('show', { link: { from: 'web', to: 'core' }, say: 'here' })).toBe('It is on the user’s map now.')
+    expect(await use('show', { link: { from: 'web', to: 'core' }, say: 'here' })).toBe('On the user’s map is now Website → core.')
     expect(sent.at(-1).data).toMatchObject({ title: 'here', where: { road: ['web', 'core'] } })
     await use('show', { flow: 'Buying', step: 9 })
     expect(sent.at(-1).data).toMatchObject({ title: 'shows step 2 of "Buying"', where: { flow: 'buy', step: 1 } })
@@ -284,7 +287,7 @@ describe('a project that has nothing to read', () => {
     const empty = tinyRepo()
     try {
       Object.assign(call, gitBridge(empty.folder, manifest), { project: { get: async () => ({ id: 'p2', name: 'new', root: '/new' }) } })
-      await expect(use('overview')).rejects.toThrow('Nothing is committed in this project yet.')
+      for (const tool of ['overview', 'changes', 'grew']) await expect(use(tool)).rejects.toThrow('Nothing is committed in this project yet.')
       empty.commit({ 'README.md': '# Hi' })
       expect(await use('overview')).toContain('There is no code to map here yet.')
       call.project.get = async () => null

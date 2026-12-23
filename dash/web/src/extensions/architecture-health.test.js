@@ -95,6 +95,11 @@ describe('other findings', () => {
     const atlas = atlasOf({ 'web/a.js': '' }, { parts: { web: { title: 'Pages' }, old: { title: 'Old' } }, flows: [{ id: 'x', title: 'X', steps: [{ from: 'person:Buyer', to: 'web' }, { from: 'web', to: 'gone.js' }] }] })
     expect(found(atlas)).toEqual(['low stale: The map still speaks of 2 parts that are gone: old, gone.js'])
   })
+  it('and nothing of parts with words that somebody left off the map', () => {
+    const atlas = atlasOf({ 'web/a.js': '', 'scripts/dev/start.js': '' }, { hidden: ['scripts'], parts: { scripts: { title: 'Scripts' }, 'scripts/dev': { about: 'Starts it.' } } })
+    expect(atlas.at('scripts')).toBe(null)
+    expect(found(atlas)).toEqual([])
+  })
   it('have a title for each kind and level', () => {
     expect(Object.keys(KIND_TITLES)).toHaveLength(11)
     expect(LEVEL_TITLES.high).toBe('Mend these first')
