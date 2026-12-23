@@ -115,6 +115,22 @@ describe('an extension’s frame', () => {
     expect(load).toHaveBeenCalledWith('/ext/github/KEY/prs.html')
   })
 
+  it('says what its page asks for and the app does not have, and tries again', async () => {
+    const h = await renderFrame(undefined, { [`HEAD ${window.location.origin}/ext/github/KEY/view/list.js`]: new Response(null, { status: 404 }) })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'here' }, source: frame.contentWindow })))
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'lost', file: `${window.location.origin}/ext/github/KEY/view/list.js` }, source: frame.contentWindow })))
+    expect(await screen.findByText('Pull requests did not load')).toBeInTheDocument()
+    expect(screen.getByText('view/list.js')).toBeInTheDocument()
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { key: 'user:github', method: 'script', kind: 'script', problem: 'view/list.js is not in its folder, and a page of it asks for it' },
+    ])
+    const load = vi.spyOn(frame, 'src', 'set')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(load).toHaveBeenCalledWith('/ext/github/KEY/prs.html')
+    expect(screen.queryByText('Pull requests did not load')).toBeNull()
+  })
+
   it('gets its hello and a port when its kit asks, and nothing for anyone else', async () => {
     await renderFrame()
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
@@ -166,7 +182,12 @@ describe('a page that loads', () => {
     await renderFrame()
     vi.useFakeTimers()
     onTestFinished(() => void vi.useRealTimers())
-    fireEvent.load(screen.getByTitle('Pull requests, GitHub'))
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    fireEvent.load(frame) // the browser's own page, when this one got lost: never seen
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(dressed()).toBe(false)
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'here' }, source: frame.contentWindow })))
+    fireEvent.load(frame)
     act(() => void vi.advanceTimersByTime(500))
     expect(dressed()).toBe(false)
     act(() => void vi.advanceTimersByTime(200))

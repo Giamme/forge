@@ -462,7 +462,9 @@ its API and not its page. The dashboard app starts its data server this way, and
 
 ## Layout of the code
 
-- `forge_ui/reader.py`: discover runs, parse their files and produce summaries and details.
+- `forge_ui/reader.py`: discover runs, parse their files and produce summaries and details. A run's
+  summary is kept with the signature of every path it was read from, and made again when one of them
+  changes; one with a task at work is made each time, because it also depends on a process.
 - `forge_ui/executions.py`: the per-dispatch records (`attempts/<role>-<uuid>/`), nested and
   matched to attempts, through a cache keyed by each file's identity and mtime.
 - `forge_ui/findings.py`: P0–P3 findings and the gate, parsed by forge's own `scripts/forge-contract.py`.

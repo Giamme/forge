@@ -4,13 +4,13 @@
 // and its panel's own state. The broker has allowed each call that needs a permission before it gets
 // here (lib/bridge-host.ts). What makes a page an app of its own is extension-app-methods.ts.
 import type { DockviewPanelApi } from 'dockview-react'
-import { toast } from '@/components/ui/toast'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { BRIDGE_VERSION } from '@/lib/bridge'
 import { LIMITS } from '@/lib/bridge-api'
 import { BridgeError, flag, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
+import { extensionNotice } from '@/lib/extension-notices'
 import { openersOf } from '@/lib/extension-openers'
 import { setStatus } from '@/lib/extension-status'
 import { listedExtensions, secretPlace, type Extension } from '@/lib/extensions'
@@ -196,7 +196,7 @@ function openFile(env: FrameEnv, params: Params, unseen: boolean, from: string):
   const opener = wanted ? openers.find((o) => o.extension === wanted) : openers[0]
   if (!opener) throw new BridgeError('unavailable', wanted ? `${wanted} is not on, or does not open such a file` : `no other extension that is on opens ${file}`)
   const show = () => void openFileWith(env.store, opener, { file, project: env.piece ? env.project()?.root : undefined })
-  if (unseen) toast.add({ title: `${file.split('/').pop()} opens in ${opener.title}`, description: from, actionProps: { children: 'Show', onClick: show } })
+  if (unseen) extensionNotice(env.id, { title: `${file.split('/').pop()} opens in ${opener.title}`, description: from, actionProps: { children: 'Show', onClick: show } })
   else show()
   return unseen ? { offered: opener.panel } : { opened: opener.panel }
 }
@@ -217,7 +217,7 @@ function openAcross(env: FrameEnv, params: Params, unseen: boolean, from: string
   if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
   const at = { key: page.extensionKey!, page: panel, panel: page.id }
   const show = () => void openPageWith(env.store, at, params.context, `${env.id}/${env.piece?.id ?? env.panel}`, env.piece ? env.project()?.root : undefined)
-  if (unseen) toast.add({ title: `${page.extensionName ?? page.title} has something to show`, description: from, actionProps: { children: 'Show', onClick: show } })
+  if (unseen) extensionNotice(env.id, { title: `${page.extensionName ?? page.title} has something to show`, description: from, actionProps: { children: 'Show', onClick: show } })
   else show()
   return unseen ? { offered: page.id } : { opened: page.id }
 }
@@ -354,7 +354,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
           tell()
           env.store.openPanel(def.id)
         }
-        toast.add({ title: `${def.title} has something to show`, description: name(), actionProps: { children: 'Show', onClick: show } })
+        extensionNotice(env.id, { title: `${def.title} has something to show`, description: name(), actionProps: { children: 'Show', onClick: show } })
         return { offered: def.id }
       }
       // Its own panel opens beside the one that asked, on the same page; an app panel, and what a piece in
@@ -370,7 +370,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
     'ui.toast': (params) => {
       const title = text(params, 'title', 200)
       const description = text(params, 'description', 400, false)
-      toast.add({ title, description: description ? `${description} · ${name()}` : name(), data: { lamp: lamp(params) } })
+      extensionNotice(env.id, { title, description: description ? `${description} · ${name()}` : name(), data: { lamp: lamp(params) } })
       return {}
     },
 
@@ -399,6 +399,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
           action,
           project,
           fields,
+          unasked: true,
           onEnd: (state) => {
             if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
             else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))

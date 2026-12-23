@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/command"
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // Topic says when the plans the app started changed: one was made, started or discarded. The page
@@ -93,8 +94,8 @@ type shown struct {
 	err   error
 }
 
-// New reads the list from its file.
-func New(opts Options) *Manager {
+// New reads the list from its file. A broken one is moved aside, and the note says so.
+func New(opts Options) (*Manager, string) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
@@ -102,19 +103,24 @@ func New(opts Options) *Manager {
 		opts.Publish = func(string, any) {}
 	}
 	m := &Manager{opts: opts}
-	if opts.File != "" {
-		if data, err := os.ReadFile(opts.File); err == nil {
-			var list []Entry
-			if json.Unmarshal(data, &list) == nil {
-				for _, e := range list {
-					if e.Key != "" && filepath.IsAbs(e.Dir) {
-						m.list = append(m.list, e)
-					}
-				}
-			}
+	if opts.File == "" {
+		return m, ""
+	}
+	var list []Entry
+	note := m.file().Load(func(data []byte) error { return json.Unmarshal(data, &list) }, opts.Now())
+	if note != "" {
+		return m, note
+	}
+	for _, e := range list {
+		if e.Key != "" && filepath.IsAbs(e.Dir) {
+			m.list = append(m.list, e)
 		}
 	}
-	return m
+	return m, ""
+}
+
+func (m *Manager) file() *userfile.File {
+	return &userfile.File{Path: m.opts.File, Name: "the list of plans", Most: 16 << 20}
 }
 
 // Key is forge-ui's key for a run folder: the first 12 hex digits of the SHA-1 of its real path.
@@ -189,13 +195,7 @@ func (m *Manager) saveLocked() {
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(m.opts.File), 0o700); err != nil {
-		return
-	}
-	tmp := m.opts.File + ".tmp"
-	if os.WriteFile(tmp, append(data, '\n'), 0o600) == nil {
-		_ = os.Rename(tmp, m.opts.File)
-	}
+	_ = m.file().Replace(append(data, '\n'))
 }
 
 // started keeps that a plan's run has started.

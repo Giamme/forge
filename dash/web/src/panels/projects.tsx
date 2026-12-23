@@ -209,6 +209,10 @@ const COLUMNS: GridColumn<Row>[] = [
           <AddressLink href={projectHref(p.id, 'findings')} title="See them">
             {number(p.open_findings)}
           </AddressLink>
+        ) : p.open_findings === null ? (
+          <span className="text-muted-foreground" title="forge still counts them">
+            …
+          </span>
         ) : (
           number(0)
         )}

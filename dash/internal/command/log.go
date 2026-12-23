@@ -1,12 +1,11 @@
 package command
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"slices"
 	"sync"
+
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // Entry is one command run from the app, as the command log keeps it. The log keeps the command line,
@@ -72,17 +71,7 @@ func (l *Log) Add(e Entry) {
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
-		return
-	}
-	file, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	_, _ = file.Write(append(line, '\n'))
-	info, statErr := file.Stat()
-	file.Close()
-	if statErr == nil && info.Size() > logMax {
+	if size, err := userfile.AddLine(l.path, line); err == nil && size > logMax {
 		l.rewrite()
 	}
 }
@@ -98,26 +87,24 @@ func (l *Log) Recent() []Entry {
 	return out
 }
 
-// rewrite keeps the newest logKeep entries of the file, through a temporary file and a rename.
+// rewrite keeps the newest entries of the file: logKeep of them, and half of what it may grow to at most.
 func (l *Log) rewrite() {
 	entries := readEntries(l.path)
-	if len(entries) > logKeep {
-		entries = entries[len(entries)-logKeep:]
-	}
-	var out bytes.Buffer
-	for _, e := range entries {
+	var lines [][]byte // newest first
+	size := 0
+	for _, e := range slices.Backward(entries) {
 		line, err := json.Marshal(e)
-		if err == nil {
-			out.Write(append(line, '\n'))
+		if err != nil {
+			continue
 		}
+		if size += len(line) + 1; len(lines) == logKeep || size > logMax/2 {
+			break
+		}
+		lines = append(lines, append(line, '\n'))
 	}
-	temp := l.path + ".tmp"
-	if err := os.WriteFile(temp, out.Bytes(), 0o600); err != nil {
-		return
-	}
-	if err := os.Rename(temp, l.path); err != nil {
-		os.Remove(temp)
-	}
+	slices.Reverse(lines)
+	file := userfile.File{Path: l.path, Name: "the command log"}
+	_ = file.Replace(slices.Concat(lines...))
 }
 
 // readEntries reads the log's entries, oldest first, skipping lines that are not entries.
@@ -125,19 +112,12 @@ func readEntries(path string) []Entry {
 	if path == "" {
 		return nil
 	}
-	file, err := os.Open(path)
-	if err != nil {
-		return nil
-	}
-	defer file.Close()
 	var entries []Entry
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64<<10), 1<<20)
-	for scanner.Scan() {
+	_ = userfile.EachLine(path, func(line []byte) {
 		var e Entry
-		if json.Unmarshal(scanner.Bytes(), &e) == nil && e.ID != "" {
+		if json.Unmarshal(line, &e) == nil && e.ID != "" {
 			entries = append(entries, e)
 		}
-	}
+	})
 	return entries
 }
