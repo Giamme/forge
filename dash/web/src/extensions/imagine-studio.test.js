@@ -69,6 +69,14 @@ describe('the page’s state', () => {
     expect(studio.takes).toBeGreaterThan(0)
   })
 
+  it('has a picture on the wall as soon as its drawing ends, before the app says that there is a new file', async () => {
+    const shown = []
+    Object.assign(studio, { reload: async () => {}, draw: () => shown.push(studio.orders.length + keys().length) })
+    const [kettle] = await drawn()
+    expect(keys()).toEqual([kettle])
+    expect(shown.slice(shown.indexOf(1))).not.toContain(0)
+  })
+
   it('goes where one says, and looks for words there', async () => {
     const [cup] = await drawn('A blue cup')
     const [kettle] = await drawn('A red kettle')

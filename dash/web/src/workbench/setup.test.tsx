@@ -243,16 +243,17 @@ describe('the models step', () => {
 
   it('says that the default is not here and which profile forge cannot use, and offers neither', async () => {
     const odd = { name: 'odd', level: 'user', default: false, problems: ['routing.dwarf: not an object'], body: { routing: { dwarf: 'opus' } } }
+    const forges = { ...odd, name: 'shipped', level: 'builtin' } // no file of the user's to mend
     const file = '/home/u/.config/forge/decide.json'
     const m = await render({
-      '/app/setup': { ...SETUP, profiles: { default: { name: 'gone', level: 'user' }, profiles: [...SETUP.profiles.profiles, odd], errors: [`${file}: gates is not an object`] } },
+      '/app/setup': { ...SETUP, profiles: { default: { name: 'gone', level: 'user' }, profiles: [...SETUP.profiles.profiles, odd, forges], errors: [`${file}: gates is not an object`] } },
     })
     at('Models')
     const list = within(await screen.findByRole('list', { name: 'Model profiles' }))
     expect(list.getByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
-    expect(list.getByText('routing.dwarf: not an object')).toBeInTheDocument()
+    expect(list.getAllByText('routing.dwarf: not an object')).toHaveLength(2)
     expect(list.queryByRole('button', { name: 'Use odd' })).toBeNull()
-    expect(list.getByRole('button', { name: 'Mend odd' })).toBeInTheDocument()
+    expect(list.getAllByRole('button', { name: /^Mend/ }).map((key) => key.getAttribute('aria-label'))).toEqual(['Mend odd'])
     expect(list.getByRole('button', { name: 'Use lite' })).toBeInTheDocument()
     expect(within(screen.getByRole('note', { name: 'What forge could not read' })).getByText('gates is not an object')).toBeInTheDocument()
     fireEvent.click(list.getByRole('button', { name: 'Go without a default' }))

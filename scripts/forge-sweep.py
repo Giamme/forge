@@ -267,14 +267,16 @@ class Context:
         self.tip = tip.decode().strip() if not rc else ''
         self.roots = [self.integration, self.repo] + [os.path.join(wt_root, r[0]) for r in rows(plan)] if wt_root \
             else [self.repo]
-        self.ident, self.slug, self.record = None, '', {}
+        self.ident, self.slug, self.names, self.record = None, '', [''], {}
         if self.repo:
             try:
                 import forge_identity
                 from forge_findings import store
                 self.ident = forge_identity.identity(plan)
                 self.slug = forge_identity.github_slug(self.ident) or ''
-                self.record = store.load(self.ident)       # an unreadable record leaves every finding in
+                # an unreadable record leaves every finding in
+                self.record, earlier = store.carried(self.ident, self.slug, [], keep=False)
+                self.names = [self.slug, *earlier]
             except Exception:
                 self.record = {}
         self.attempted = attempted_keys(plan)
@@ -283,7 +285,8 @@ class Context:
         """The record's status for a finding: open when it says nothing or cannot be read."""
         try:
             from forge_findings import fingerprint
-            entry = self.record.get(fingerprint(self.slug, f['file'], f['text']))
+            keys = [fingerprint(name, f['file'], f['text']) for name in self.names]
+            entry = next((self.record[key] for key in keys if key in self.record), None)
             return entry['status'] if isinstance(entry, dict) and isinstance(entry.get('status'), str) else 'open'
         except Exception:
             return 'open'
@@ -622,12 +625,14 @@ def record_fixed(plan: Path, task: str, findings: list) -> None:
         except (ValueError, KeyError, TypeError):
             return
         by_id = {e['id']: e for e in entries if isinstance(e, dict) and 'id' in e}
-        fps = [fingerprint(ctx.slug, by_id[f['id']]['file'], by_id[f['id']]['text']) for f in fixed if f['id'] in by_id]
+        swept = [(by_id[f['id']]['file'], by_id[f['id']]['text']) for f in fixed if f['id'] in by_id]
+        fps = [fingerprint(ctx.slug, *finding) for finding in swept]
         fields = dict(reason='sweep ' + task)
         commit = read(plan / 'accepted.integration')
         if store.COMMIT_RE.fullmatch(commit):
             fields['commit'] = commit
         if fps:
+            store.carried(ctx.ident, ctx.slug, swept)
             store.set_status(ctx.ident, fps, 'fixed', 'sweep', **fields)
     except Exception:
         pass

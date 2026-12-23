@@ -46,7 +46,8 @@ export default function ForgeConfigPanel() {
   const [version, setVersion] = useState(0)
   const [projects] = useProjects()
   const choices = (projects.value?.projects ?? []).filter((p) => p.exists)
-  const known = !project || choices.some((p) => p.id === project) || !projects.value
+  // The repository of the last time is asked about at once, and shown when the list says that it is still there.
+  const known = choices.some((p) => p.id === project) || (!projects.value && !projects.error)
   const asked = known ? project : ''
   const [show, again] = useConfig(asked, version)
   const [which, setWhich] = useKept<Which>('config.which', 'all')
@@ -62,10 +63,8 @@ export default function ForgeConfigPanel() {
     again()
   }
 
-  if (!show.value) {
-    if (show.error) return <Say alert>Could not read forge's configuration: {show.error}</Say>
-    return <Say busy>Reading forge's configuration.</Say>
-  }
+  if (!show.value && show.error) return <Say alert>Could not read forge's configuration: {show.error}</Say>
+  if (!show.value || (asked && !root)) return <Say busy>Reading forge's configuration.</Say>
   const change = { project: root, known: knownOf(show.value), onChanged: changed }
   const own = shown.filter((row) => row.group === 'repo')
   return (
