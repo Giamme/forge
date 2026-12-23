@@ -41,6 +41,7 @@ describe('tabbables', () => {
     document.body.innerHTML = `
       <button id="a">a</button><button disabled>b</button><div tabindex="-1">c</div>
       <div aria-hidden="true"><button>d</button></div><button style="display: none">e</button>
+      <div style="visibility: hidden"><button>in a closed dock</button></div>
       <a href="#x" id="f">f</a><span>g</span><input type="hidden"><input id="h">`
     expect(tabbables(document).map((el) => el.id)).toEqual(['a', 'f', 'h'])
   })
