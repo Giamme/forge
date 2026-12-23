@@ -376,6 +376,10 @@ def load_cache(env=None) -> dict | None:
         return None
     if not isinstance(data, dict) or data.get('version') != CACHE_VERSION or not isinstance(data.get('harnesses'), dict):
         return None
+    for answer in data['harnesses'].values():
+        models = answer.get('models') if isinstance(answer, dict) else None
+        if not isinstance(models, list) or not all(isinstance(m, dict) and isinstance(m.get('id'), str) for m in models):
+            return None  # not as save_cache() writes one: the harnesses can be asked again
     return data
 
 

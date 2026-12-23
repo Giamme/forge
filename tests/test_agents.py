@@ -224,6 +224,28 @@ class JsonTests(AgentHome):
         self.assertEqual(sorted((a['name'], a['level']) for a in mine['agents']), [('ghost', 'user'), ('ui', 'user')])
         self.assertNotIn('check', mine['agents'][0], 'only with --check')
 
+    def test_one_file_that_cannot_be_read_hides_no_other_agent(self):
+        self.assertEqual(self.cli('create', 'ui', '--skill', 'impeccable').returncode, 0)
+        agents = self.config / 'forge' / 'agents'
+        (agents / 'latin.md').write_bytes('---\nname: latin\ndescription: caf\u00e9\n---\n'.encode('latin-1'))
+        (agents / 'plain.md').write_text('no header here\n')
+        done = self.cli('list', '--json', '--check', '--no-project')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        listed = {a['name']: a for a in json.loads(done.stdout)['agents']}
+        self.assertEqual(listed['ui']['check']['errors'], [])
+        self.assertIn('it is not UTF-8 text', listed['latin']['error'])
+        self.assertIn('no frontmatter', listed['plain']['error'])
+        self.assertEqual(self.cli('remove', 'latin', '--json').returncode, 0)
+        self.assertFalse((agents / 'latin.md').exists())
+
+    def test_instructions_that_are_not_utf_8_are_refused_in_words(self):
+        notes = self.root / 'notes.txt'
+        notes.write_bytes('caf\u00e9'.encode('latin-1'))
+        done = self.cli('create', 'ui', '--skill', 'impeccable', '--instructions-file', str(notes))
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn('it is not UTF-8 text', done.stderr)
+        self.assertNotIn('Traceback', done.stderr)
+
     def test_remove_with_json_says_which_agent_is_in_use_now(self):
         self.cli('create', 'ui', '--skill', 'impeccable')
         self.cli('create', 'ui', '--skill', 'make-interfaces-feel-better', '--level', 'repo')
