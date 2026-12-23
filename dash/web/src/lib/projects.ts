@@ -151,7 +151,8 @@ export const TriageState = obj('triage state', {
   finished: optional(nullable(str)),
   findings: optional(nullable(num)),
   proposals: optional(nullable(num)),
-  reason: optional(nullable(str)),
+  reason: optional(nullable(str)), // why it failed, in forge's word for it (triageWhy says it)
+  detail: optional(nullable(str)), // what the model or its harness said last, of one that failed
 })
 export type TriageState = Infer<typeof TriageState>
 
@@ -169,6 +170,8 @@ export const Proposal = obj('proposal', {
   evidence: optional(nullable(str)), // of one that is fixed
   body: optional(nullable(str)), // an issue's text
   request: optional(nullable(str)), // what a plan would be asked for
+  plan_dir: optional(nullable(str)), // where forge wrote a plan that was approved
+  run: optional(nullable(str)), // and its key among the runs
   decided: optional(unknown),
   state: optional(nullable(str)),
 })
@@ -472,23 +475,40 @@ export function proposalFps(p: Proposal): string[] {
   return [...new Set(raw.filter((fp): fp is string => typeof fp === 'string' && fp !== ''))]
 }
 
-const noun = (n: number) => `${n} finding${n === 1 ? '' : 's'}`
-
-export function proposalLine(p: Proposal): string {
-  const n = proposalFps(p).length
-  switch (p.kind) {
-    case 'duplicate':
-      return `${p.fp ?? '?'} repeats ${p.of ?? '?'}`
-    case 'fixed':
-      return `${p.fp ?? '?'} is fixed${p.commit ? ` by ${p.commit.slice(0, 12)}` : ''}`
-    case 'tag':
-      return `Tag ${noun(n)}: ${(p.tags ?? []).join(', ')}`
-    case 'issue':
-      return `An issue for ${noun(n)}: ${p.title ?? ''}`
-    case 'plan':
-      return `A plan for ${noun(n)}: ${p.title ?? ''}`
+// findingsByFp finds the findings a proposal names. forge names them by their record's fingerprint, which counts the
+// repository's name in, so a row's own is not the same one in a project with a GitHub address; that one is known too,
+// for a triage made before the project had it. Of the runs that found it, one where it is open comes first, then the newest.
+export function findingsByFp(rows: readonly Finding[]): Map<string, Finding> {
+  const found = new Map<string, Finding>()
+  for (const row of [...rows].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)))) {
+    for (const fp of [row.record_fp, row.fp]) if (fp && !found.has(fp)) found.set(fp, row)
   }
-  return p.kind
+  return found
+}
+
+// triageable is how many findings a triage reads: those forge can file or mark, and one that came back in several runs
+// once. The list shows more as open: each run's own, those of work that goes on, those of runs whose folder is gone.
+export function triageable(rows: readonly Finding[]): number {
+  return new Set(rows.flatMap((row) => (row.fileable && isOpen(row) ? [row.record_fp ?? row.fp ?? findingKey(row)] : []))).size
+}
+
+// WHY says why a triage failed, from the word forge keeps for it (forge_findings/triage.py and forge_side in scripts/).
+const WHY: Record<string, string> = {
+  error: 'The model could not be asked, or stopped before it was done.',
+  timeout: 'The model took too long, so forge stopped it.',
+  lost: 'It was stopped before it ended: this computer slept or restarted, or its process was ended.',
+  'no-proposals-block': 'The model answered twice, and not in the form forge can read.',
+  env: 'Triage is switched off on this computer, with FORGE_TRIAGE.',
+  'never-send': 'This project is set never to be sent to a model.',
+  missing: 'A part of forge is missing on this computer. Installing it again brings it back.',
+}
+
+// triageWhy is why a triage failed, in words, and what the model or its harness said last, where that tells more.
+export function triageWhy(state: TriageState): { why: string; said: string | null } {
+  const reason = state.reason?.trim() ?? ''
+  if (reason.startsWith('invalid: ')) return { why: `The model answered twice, and forge could not take it: ${reason.slice(9)}`, said: null }
+  const why = WHY[reason] ?? (reason.startsWith('error: ') ? WHY.error : reason)
+  return { why: why || 'forge gave no reason.', said: state.detail?.trim() || null }
 }
 
 export function decided(p: Proposal): string | null {
@@ -512,4 +532,10 @@ export function sameFolder(a: string | null | undefined, b: string | null | unde
 
 export function runsIn(runs: readonly RunSummary[], root: string): RunSummary[] {
   return runs.filter((run) => sameFolder(repoOf(run), root)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+}
+
+// decidedAt is when a proposal was approved or rejected, in milliseconds; 0 when nobody wrote it down.
+export function decidedAt(p: Proposal): number {
+  const at = p.decided && typeof p.decided === 'object' ? (p.decided as { at?: unknown }).at : undefined
+  return typeof at === 'string' ? Date.parse(at) || 0 : 0
 }

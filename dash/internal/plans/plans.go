@@ -356,8 +356,9 @@ func (m *Manager) List(ctx context.Context) []json.RawMessage {
 	return kept
 }
 
-// Ended is told the end of every run.* command (command.Plans): a plan that `forge run plan` made
-// joins the list, a discarded one leaves it. It answers the key of the plan the command made or acted on.
+// Ended is told the end of every run.* command and of a triage's approvals (command.Plans): a plan that
+// `forge run plan` made joins the list, and so does one an approval made; a discarded one leaves it. It
+// answers the key of the plan the command made or acted on.
 func (m *Manager) Ended(kind, key string, state command.State) string {
 	if state.State != command.Done {
 		return key
@@ -371,12 +372,32 @@ func (m *Manager) Ended(kind, key string, state command.State) string {
 			return key
 		}
 		return m.Remember(printed.PlanDir)
+	case "triage.apply":
+		if dir := planDirOf(stdout(state)); dir != "" {
+			return m.Remember(dir)
+		}
 	case "run.discard":
 		m.Forget(key)
 	case "run.start", "run.resume", "run.verify", "run.review", "run.integrate":
 		m.changed() // its state changed: the pages read it again
 	}
 	return key
+}
+
+// planDirOf is the folder of the plan an approval made, from what `forge findings apply --json` printed; ""
+// for a proposal of another kind. It reads the line and not the whole answer, which holds the plan itself: of a
+// long one the command kept only the end (command.MaxOutput), and the folder comes last.
+func planDirOf(printed string) string {
+	at := strings.LastIndex(printed, "\n  \"plan_dir\": ")
+	if at < 0 {
+		return ""
+	}
+	line, _, _ := strings.Cut(printed[at+len("\n  \"plan_dir\": "):], "\n")
+	var dir string
+	if json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimSpace(line), ",")), &dir) != nil || !filepath.IsAbs(dir) {
+		return ""
+	}
+	return dir
 }
 
 // stdout is what a command printed on its standard output.
