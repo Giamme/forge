@@ -47,6 +47,16 @@ export class Desk {
     this.made = {} // lists made of the pool, until it changes
   }
 
+  // may says whether the person can run, cancel, start and delete something here.
+  get may() {
+    return !this.readOnly && !!this.repo?.writes
+  }
+  // bound is why not, where the repository is the reason: {word, says}.
+  get bound() {
+    if (!this.repo || this.repo.writes) return null
+    return this.repo.archived ? { word: 'Archived', says: 'The repository is archived: its workflows do not run any more.' } : { word: 'Read only', says: 'You may read this repository and not write to it, so its runs are only to look at.' }
+  }
+
   // on runs work for the project of this moment: when another one is picked meanwhile, what it brings is dropped.
   async on(work) {
     const { turn } = this

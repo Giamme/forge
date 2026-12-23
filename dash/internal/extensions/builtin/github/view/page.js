@@ -8,7 +8,7 @@ import { keep, keptOf } from '../hub/kept.js'
 import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
 import { goalOf, workOf } from '../hub/ties.js'
 import { firstLine, listed, short } from '../hub/words.js'
-import { delta, stateOf } from './bits.js'
+import { delta } from './bits.js'
 import { fileId, named, printOf } from './changes.js'
 import { change } from './facts.js'
 import { unfold } from './keys.js'
@@ -601,24 +601,23 @@ export class Page {
   newMenu(at) {
     const { repo } = this.desk
     this.forge.menu(at, [
-      { title: 'New issue', icon: 'circle-dot', keys: 'C', disabled: !repo?.issues, run: () => this.open({ form: 'issue' }) },
-      { title: 'New pull request', icon: 'git-pull-request-create', disabled: !repo?.writes, run: () => this.open({ form: 'pull' }) },
-      { title: 'New milestone', icon: 'milestone', disabled: !repo?.writes, run: () => this.open({ form: 'milestone' }) },
+      repo.issues && { title: 'New issue', icon: 'circle-dot', keys: 'C', run: () => this.open({ form: 'issue' }) },
+      repo.writes && { title: 'New pull request', icon: 'git-pull-request-create', run: () => this.open({ form: 'pull' }) },
+      repo.writes && { title: 'New milestone', icon: 'milestone', run: () => this.open({ form: 'milestone' }) },
     ])
   }
 
   itemMenu(at, item) {
     const { desk } = this
     const { repo } = desk
-    const number = String(item.number)
-    const may = !desk.readOnly && (item.can?.write || item.mine || repo.helps)
+    const { number } = item
+    const may = !desk.locked && (item.can?.write || item.mine || repo.helps)
     const live = item.state === 'open' || item.state === 'draft'
     const links = [
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(item.url) },
       { title: 'Copy the link', icon: 'link', run: () => this.copy(item.url) },
     ]
     if (item.kind === 'milestone') return this.forge.menu(at, links)
-    const { word } = stateOf(item)
     return this.forge.menu(at, [
       ...links,
       { title: `Copy "#${number} ${item.title.slice(0, 40)}"`, icon: 'copy', run: () => this.copy(`#${number} ${item.title}`) },
@@ -626,18 +625,32 @@ export class Page {
       null,
       { title: 'Ask the maintainer about it', icon: 'bot', run: () => this.ask(`Look at #${number} (${item.title}): what is it about, and what does it wait for?`) },
       this.hasMap(item) ? { title: 'What it does to the architecture', icon: 'waypoints', run: () => this.onMap(item) } : false,
-      item.kind === 'issue' ? { title: 'Start a run on it', icon: 'rocket', disabled: desk.readOnly || !live, run: () => this.startRun(item) } : { title: 'Check it out in a terminal', icon: 'terminal', disabled: desk.readOnly, run: () => this.checkout(item) },
-      null,
-      { title: 'Edit the title', icon: 'pencil', disabled: !may, run: () => this.open(item, { back: !desk.isShown(item) }) && this.name(item) },
-      item.kind === 'pr' && live ? { title: 'Change the branch it goes into', icon: 'git-branch', disabled: !may, run: () => this.rebase(item, at) } : false,
-      item.kind === 'pr' && live ? (item.state === 'draft' ? { title: 'Ready for review', icon: 'git-pull-request', disabled: !may, run: () => this.act('pr-ready', { number }, `#${number} is ready for review`) } : { title: 'Make it a draft', icon: 'git-pull-request-draft', disabled: !may, run: () => this.act('pr-draft', { number }, `#${number} is a draft`) }) : false,
-      item.kind === 'issue' ? { title: item.pinned ? 'Unpin it' : 'Pin it', icon: item.pinned ? 'pin-off' : 'pin', disabled: !may || !repo.writes, run: () => this.act(item.pinned ? 'issue-unpin' : 'issue-pin', { number }, item.pinned ? 'It is no longer pinned' : 'It is pinned') } : false,
-      live
-        ? item.kind === 'pr'
-          ? { title: 'Close', icon: 'git-pull-request-closed', disabled: !may, run: () => this.act('pr-close', { number, comment: '' }, `#${number} is closed`) }
-          : { title: 'Close', icon: 'circle-check', disabled: !may, items: [{ title: 'As done', icon: 'circle-check', run: () => this.act('issue-close', { number, reason: 'completed', comment: '' }, `#${number} is done`) }, { title: 'As not planned', icon: 'circle-slash', run: () => this.act('issue-close', { number, reason: 'not planned', comment: '' }, `#${number} is closed`) }] }
-        : word === 'Merged' ? false : { title: 'Reopen', icon: 'circle-dot', disabled: !may, run: () => this.act('reopen', { noun: item.kind, number }, `#${number} is open again`) },
+      desk.readOnly ? false : item.kind === 'pr' ? { title: 'Check it out in a terminal', icon: 'terminal', run: () => this.checkout(item) } : live && { title: 'Start a run on it', icon: 'rocket', run: () => this.startRun(item) },
+      ...(may ? [null, ...this.changesOf(item, at)] : []),
     ])
+  }
+
+  // changesOf are the entries that change something of a pull request or an issue on GitHub.
+  changesOf(item, at) {
+    const { desk } = this
+    const number = String(item.number)
+    const live = item.state === 'open' || item.state === 'draft'
+    const title = { title: 'Edit the title', icon: 'pencil', run: () => this.open(item, { back: !desk.isShown(item) }) && this.name(item) }
+    const reopen = !live && item.state !== 'merged' && { title: 'Reopen', icon: 'circle-dot', run: () => this.act('reopen', { noun: item.kind, number }, `#${number} is open again`) }
+    if (item.kind === 'issue') {
+      const close = (reason, said) => () => this.act('issue-close', { number, reason, comment: '' }, `#${number} is ${said}`)
+      return [
+        title,
+        desk.repo.writes && { title: item.pinned ? 'Unpin it' : 'Pin it', icon: item.pinned ? 'pin-off' : 'pin', run: () => this.act(item.pinned ? 'issue-unpin' : 'issue-pin', { number }, item.pinned ? 'It is no longer pinned' : 'It is pinned') },
+        live ? { title: 'Close', icon: 'circle-check', items: [{ title: 'As done', icon: 'circle-check', run: close('completed', 'done') }, { title: 'As not planned', icon: 'circle-slash', run: close('not planned', 'closed') }] } : reopen,
+      ]
+    }
+    return [
+      title,
+      live && { title: 'Change the branch it goes into', icon: 'git-branch', run: () => this.rebase(item, at) },
+      live && (item.state === 'draft' ? { title: 'Ready for review', icon: 'git-pull-request', run: () => this.act('pr-ready', { number }, `#${number} is ready for review`) } : { title: 'Make it a draft', icon: 'git-pull-request-draft', run: () => this.act('pr-draft', { number }, `#${number} is a draft`) }),
+      live ? { title: 'Close', icon: 'git-pull-request-closed', run: () => this.act('pr-close', { number, comment: '' }, `#${number} is closed`) } : reopen,
+    ]
   }
 
   // rebase asks for another branch a pull request goes into.

@@ -42,6 +42,7 @@ export function toolsOf(readers, screen) {
 
   // left keeps a draft and brings it before the person: it opens where they are to read it.
   async function left(reader, call, id, part, where, what) {
+    if ((await reader.repo()).archived) throw new Error('The repository is archived: GitHub takes nothing new in it. Give the person your words in the chat')
     const drafts = new Drafts(call.store, { wait: 0 })
     await drafts.load()
     drafts.set(id, part)

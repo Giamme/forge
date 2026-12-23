@@ -74,7 +74,7 @@ function logOf(page, pull, check, said) {
     <pre tabindex="0" aria-label=${`What ${check.name} wrote when it failed`}>${log.told.slice(0, SHOWN).map((line) => html`<span ?data-bad=${/^Error: |\b(error|failed|FAIL|✗|×)\b/i.test(line)} ?data-points=${POINTS.test(line)}>${line || ' '}</span>`)}</pre>
     <div class="keys">
       ${key('Ask why it failed', () => page.askWhy(pull, check, log), { icon: 'bot' })}
-      ${key('Start a run that mends it', () => page.mend(pull, check, log), { icon: 'rocket', disabled: page.desk.readOnly })}
+      ${page.desk.readOnly ? nothing : key('Start a run that mends it', () => page.mend(pull, check, log), { icon: 'rocket' })}
       ${key('Copy the log', () => page.copy(log.lines.join('\n')), { icon: 'copy', variant: 'ghost' })}
     </div>
   </div>`

@@ -30,9 +30,10 @@ function head(page) {
   const { repo } = desk
   return html`<div class="fd-pane-head">
     <button type="button" class="repo" aria-haspopup="menu" @click=${(event) => page.repoMenu(event.currentTarget)}>${icon(repo?.hidden ? 'lock' : 'folder-git-2', 14)}<b>${repo ? repo.name : desk.project?.name ?? 'GitHub'}</b>${icon('chevrons-up-down', 13)}</button>
+    ${repo?.archived ? html`<span class="pill" title=${desk.locked}>Archived</span>` : nothing}
     <span class="fd-spacer"></span>
     ${desk.busy ? html`<span class="turning" role="status" aria-label="Reading from GitHub">${icon('refresh-cw', 14)}</span>` : tool('refresh-cw', desk.at ? `Refresh (${agoOf(desk.at)})` : 'Refresh', () => desk.refresh(), { keys: 'R', size: 14, disabled: !desk.project })}
-    ${tool('plus', 'New', (event) => page.newMenu(event.currentTarget), { size: 16, disabled: !repo || desk.readOnly })}
+    ${desk.locked ? nothing : tool('plus', 'New', (event) => page.newMenu(event.currentTarget), { size: 16, disabled: !repo })}
   </div>`
 }
 const agoOf = (at) => (Date.now() - at < 60_000 ? 'read just now' : `read ${Math.round((Date.now() - at) / 60_000)} min ago`)

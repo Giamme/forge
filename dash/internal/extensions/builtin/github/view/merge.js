@@ -37,7 +37,7 @@ function standing(page, pull) {
       : pull.merge.able === 'UNKNOWN'
         ? { lamp: 'amber', title: 'GitHub is still looking for conflicts' }
         : pull.merge.state === 'BEHIND' || pull.can.update
-          ? { lamp: 'hollow-amber', title: `${pull.base} has moved on since`, does: pull.can.update && !desk.readOnly ? ['Bring it up to date', () => page.act('pr-update', { number: String(pull.number) }, 'The branch is up to date')] : null }
+          ? { lamp: 'hollow-amber', title: `${pull.base} has moved on since`, does: pull.can.update && !desk.locked ? ['Bring it up to date', () => page.act('pr-update', { number: String(pull.number) }, 'The branch is up to date')] : null }
           : { lamp: 'green', title: `No conflicts with ${pull.base}` },
   ]
 }
@@ -66,7 +66,7 @@ export function mergeBox(page, pull) {
   const later = () => page.act('pr-merge-later', { number, how }, `GitHub merges #${number} when it is ready`)
   return html`<div class="say" id="merge"><span class="spot">${icon('git-merge', 15)}</span><section class="stand" tabindex="-1" aria-label="Where it stands">
     <ul>${lines.map(({ lamp, title, about, does }) => html`<li><fd-lamp state=${lamp} decorative></fd-lamp><div><b>${title}</b>${about ? html`<span>${about}</span>` : nothing}</div>${does ? key(does[0], does[1], { variant: 'ghost' }) : nothing}</li>`)}</ul>
-    ${!may ? html`<footer class="fd-caption">${desk.readOnly ? 'The app was started to look only.' : 'Someone who may write to the repository merges it.'}</footer>` : pull.state === 'draft' ? html`<footer><span class="fd-caption">It is a draft: nobody is asked to review it yet.</span><span class="fd-spacer"></span>${key('Ready for review', () => page.act('pr-ready', { number }, 'It is ready for review'), { variant: 'primary' })}</footer>` : pull.auto ? html`<footer><span class="fd-caption">GitHub merges it when the checks have passed and the reviews are there.</span><span class="fd-spacer"></span>${key('Do not', () => page.act('pr-merge-not', { number }, `#${number} waits for you again`))}</footer>` : html`
+    ${!may ? html`<footer class="fd-caption">${desk.locked ?? 'Someone who may write to the repository merges it.'}</footer>` : pull.state === 'draft' ? html`<footer><span class="fd-caption">It is a draft: nobody is asked to review it yet.</span><span class="fd-spacer"></span>${key('Ready for review', () => page.act('pr-ready', { number }, 'It is ready for review'), { variant: 'primary' })}</footer>` : pull.auto ? html`<footer><span class="fd-caption">GitHub merges it when the checks have passed and the reviews are there.</span><span class="fd-spacer"></span>${key('Do not', () => page.act('pr-merge-not', { number }, `#${number} waits for you again`))}</footer>` : html`
       ${words ? html`<div class="reword"><input id="reword" aria-label="The title of the commit" .value=${live(words.title)} @input=${(event) => page.reword({ ...words, title: event.target.value })} /><textarea aria-label="The text of the commit" rows="4" .value=${live(words.body)} @input=${(event) => page.reword({ ...words, body: event.target.value })}></textarea></div>` : nothing}
       <footer>
         <button type="button" class="fd-key" data-size="small" data-variant="ghost" aria-haspopup="menu" @click=${(event) => methods(page, pull, how, event.currentTarget)}>${HOW[how][0]}${icon('chevron-down', 13)}</button>

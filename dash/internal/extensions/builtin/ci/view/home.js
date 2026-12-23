@@ -20,7 +20,7 @@ export function homePane(page) {
   const waiting = waitingOf(desk.runs)
   const going = mineFirst(desk.runs.filter((run) => run.state.live && !waitsForYes(run)), (run) => isMine(desk, run))
   const broken = mineFirst(desk.branches.filter(({ bad, main, gone }) => bad.length && !main && !gone), ({ head, runs }) => [head?.by, head?.pull?.by].includes(desk.me) || runs.some((run) => isMine(desk, run)))
-  return html`${headRow(page, html`<b>${repo.slug}</b><span class="about">GitHub Actions</span>`, tool('external-link', 'Open it on GitHub', () => page.visit(`${repo.url}/actions`), { keys: 'O', size: 14 }))}
+  return html`${headRow(page, html`<b>${repo.slug}</b><span class="about">${desk.bound?.says ?? 'GitHub Actions'}</span>`, tool('external-link', 'Open it on GitHub', () => page.visit(`${repo.url}/actions`), { keys: 'O', size: 14 }))}
   <div class="home" tabindex="0" role="region" aria-label="Overview">
     ${read && !desk.unsure ? mainStands(page) : html`<section class="stand">${wait([40, 62])}</section>`}
     <div class="grid">
@@ -87,7 +87,7 @@ function wrongRow(page, run, { top }) {
   const jobs = desk.jobs(run).value?.filter(({ state }) => state.bad) ?? []
   const { first, whole, n } = desk.story(run)
   return html`<div class="todo">${lamp(run.state)}<button type="button" class="words" @click=${() => page.open({ kind: 'run', id: run.id })}><b>${reason?.title ?? `${run.name} ${run.state.word}`}</b><span>${nameOf(run)}${jobs.length ? ` · ${fewOf(jobs.map(({ name }) => name), 1)}` : ''} · ${when(run.made)}${n > 1 ? ` · ${n.toLocaleString('en')}${whole ? '' : ' or more'} times since ${ago(first.made)}` : ''}</span></button>
-    ${reason && !reason.unbegun ? html`${key('Ask why', () => page.askWhy(run, reason.job, jobs), { icon: 'bot', variant: 'ghost' })}${key('Mend it in a run', () => page.mend(run, jobs), { icon: 'rocket', variant: top ? 'primary' : 'ghost', disabled: desk.readOnly || !desk.why(reason.job).value })}` : nothing}</div>`
+    ${reason && !reason.unbegun ? html`${key('Ask why', () => page.askWhy(run, reason.job, jobs), { icon: 'bot', variant: 'ghost' })}${desk.readOnly ? nothing : key('Mend it in a run', () => page.mend(run, jobs), { icon: 'rocket', variant: top ? 'primary' : 'ghost', disabled: !desk.why(reason.job).value })}` : nothing}</div>`
 }
 
 // ---- what waits, runs or is broken
@@ -101,7 +101,7 @@ function waitingRow(page, { runs, older }) {
   const says = run.held
     ? `${run.by} is new here: ${runs.length > 1 ? `${runs.length} workflows wait` : `${nameOf(run)} waits`} to be let in`
     : `${nameOf(run)} · ${gates?.length ? `waits for ${fewOf(gates.map(({ name }) => name))}${mine.length ? '' : `, which ${fewOf([...new Set(gates.flatMap(({ who }) => who))]) || 'somebody else'} may approve`}` : run.state.word}`
-  const may = !desk.readOnly && (run.held ? desk.repo.writes : mine.length > 0)
+  const may = run.held ? desk.may : !desk.readOnly && mine.length > 0
   return html`<div class="todo">${lamp(run.state)}<button type="button" class="words" @click=${() => page.open({ kind: 'run', id: run.id })}><b>${run.title}</b><span>${says}${older ? ` · ${older === 1 ? 'an older one waits' : `${older} older ones wait`} too` : ''}</span></button>
     ${may ? (run.held ? key(runs.length > 1 ? `Let all ${runs.length} in` : 'Let it in', () => page.letIn(runs), { icon: 'check', variant: 'ghost' }) : key('Approve', () => page.answer(run, mine, true), { icon: 'check', variant: 'ghost' })) : nothing}</div>`
 }

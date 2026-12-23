@@ -430,6 +430,57 @@ describe('a workflow', () => {
 
 // ---- when something is missing
 
+describe('who may only look', () => {
+  const offered = () => app.menu.filter(Boolean).map(({ title }) => title)
+  const CHANGES = /^(Run|Cancel|Start|Delete|Let|Approve|Refuse|Turn|Mend)/
+  const changes = () => $$('#left button, #pane button').map((el) => el.getAttribute('aria-label') ?? words(el)).filter((name) => CHANGES.test(name) && name !== 'Runs')
+  // everywhere looks at each kind of page, and at each menu, for what would change something on GitHub.
+  async function everywhere() {
+    const found = []
+    for (const one of [null, { kind: 'run', id: '9012' }, { kind: 'run', id: '9010' }, { kind: 'run', id: '9013' }, { kind: 'flow', id: window.desk.flows[0].id }, { kind: 'caches' }]) {
+      await show(one)
+      found.push(...changes())
+      if (one?.kind === 'caches' || !one) continue
+      press('More', $('.head-row'))
+      expect(app.menu.at(-1)).not.toBeNull() // no line with nothing under it
+      found.push(...offered().filter((title) => CHANGES.test(title)))
+    }
+    return found
+  }
+
+  it('sees why at the top, and no key that GitHub would refuse', async () => {
+    await open({ before: ({ world }) => (world.data.repo.role = 'READ') })
+    expect(words($('#left .fd-pane-head .pill'))).toBe('Read only')
+    expect(words($('#pane .about'))).toBe('You may read this repository and not write to it, so its runs are only to look at.')
+    await until(() => expect(app.actions.map(({ id }) => id)).toEqual(['home', 'chat']))
+    expect(app.commands.map(({ id }) => id)).not.toContain('start')
+    // Whom an environment names may approve without writing to the repository, and a run of forge works in the project only.
+    expect([...new Set(await everywhere())].sort()).toEqual(['Approve', 'Mend it in a run', 'Refuse'])
+    await run(9010)
+    press('More', $('.head-row'))
+    expect(offered()).toContain('Ask the Mechanic about it')
+    expect(shop.asked).toEqual([])
+  })
+
+  it('is everybody once the repository is archived', async () => {
+    await open({ before: ({ world }) => (world.data.repo.archived = true) })
+    expect(words($('#left .fd-pane-head .pill'))).toBe('Archived')
+    expect(words($('#pane .about'))).toBe('The repository is archived: its workflows do not run any more.')
+    expect(button('Start a workflow')).toBeUndefined()
+  })
+
+  it('is everybody in an app that was started to look only', async () => {
+    await open()
+    expect(await everywhere()).toEqual(expect.arrayContaining(['Cancel', 'Run again', 'Start', 'Mend it in a run']))
+    window.desk.readOnly = true
+    try {
+      expect(await everywhere()).toEqual([])
+    } finally {
+      window.desk.readOnly = false
+    }
+  })
+})
+
 describe('with nothing to show it says why, and what helps', () => {
   const says = async (options) => {
     await open(options)

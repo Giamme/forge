@@ -11,7 +11,7 @@ const FORMS = { issue: issueForm, pull: pullForm, milestone: milestoneForm }
 export const formPane = (page, shown) => FORMS[shown.form](page, shown)
 
 const frame = (page, title, body, foot) => html`${headRow(page, html`<b>${title}</b>`)}
-  <div class="reading"><form class="column form" @submit=${(event) => event.preventDefault()}>${body}<footer>${foot}</footer></form></div>`
+  <div class="reading"><form class="column form" @submit=${(event) => event.preventDefault()}>${body}<footer>${page.desk.locked ? html`<p class="fd-caption">${page.desk.locked}</p>` : foot}</footer></form></div>`
 
 const written = (by) => (by ? html`<p class="notice">${icon('bot', 14)}<span>Written by ${by}. Read it before you send it.</span></p>` : nothing)
 

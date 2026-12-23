@@ -172,7 +172,7 @@ function linesOf(page, pull, file, { wide, notes, own, writing, sha }) {
   const more = page.between.get(`${sha ?? pull.sha} ${file.path}`)
   const changing = notes.map((one) => [one.id, one.done, one.comments.map(({ body }) => body), page.on(`thread ${one.id}`), page.on(`reply ${one.id}`), page.on(`look reply-${one.id}`), page.desk.drafts.get(`thread ${one.id}`).text])
   const mark = JSON.stringify([changing, own, writing, page.editing, page.on('look line'), page.on('look editing'), more?.open, !!more?.lines, page.mark, page.picks])
-  return guard([file, wide, mark, page.desk.readOnly], () => {
+  return guard([file, wide, mark, page.desk.locked], () => {
     const lang = langOf(file.path)
     return html`<div class="lines" data-wide=${wide ? '' : nothing} role="table" aria-label=${`The changes of ${file.path}`}>${file.hunks.map((hunk, i) => {
       const before = i ? file.hunks[i - 1] : null
@@ -197,7 +197,7 @@ function number(page, file, line, side, { sha }) {
   const n = line[side]
   if (n === null) return html`<span class="no" role="cell"></span>`
   const counts = line.kind === ' ' ? side === 'new' : true
-  const may = counts && !sha && !page.desk.readOnly
+  const may = counts && !sha && !page.desk.locked
   const picked = page.picks?.path === file.path && page.picks.side === side && n >= page.picks.from && n <= page.picks.to
   return html`<span class="no" role="cell" ?data-picked=${picked}>${may ? html`<button type="button" tabindex=${line === file.hunks[0].lines[0] ? 0 : -1} data-side=${side} aria-label=${`Write on line ${n}${side === 'old' ? ' as it was' : ''}`} @pointerdown=${(event) => page.pick(event, file, side, n)} @click=${(event) => event.detail === 0 && page.write({ ...(picked ? { ...page.picks, line: page.picks.to } : { line: n }), path: file.path, side })}>${n}</button>` : n}</span>`
 }

@@ -64,6 +64,21 @@ describe('the overview', () => {
     expect($('#title').value).toBe('Speak French')
     await until(() => expect(words($('.form'))).toContain('forge/r7-integration is only on this computer. Put it on GitHub first.'))
   })
+
+  it('shows the first of each of its lists, and the others of that one at a press', async () => {
+    const run = (i) => ({ key: `r${i}`, run_id: `r${i}`, repo_root: '/work/shop', repo_branch: 'main', goal: `Run ${i}`, updated: NOW / 1000 - i * 600, task_count: 1, counts: { MERGED: 1 } })
+    const runs = Array.from({ length: 9 }, (_, i) => run(i + 1))
+    await open({ runs, before: ({ world }) => world.data.local.push(...runs.map(({ key: id }) => ({ ...world.data.local[0], here: false, name: `forge/${id}-integration` }))) })
+    const part = () => $$('.home section').find((el) => words($('h2', el)).startsWith('Runs without a pull request'))
+    await until(() => expect(words($('h2', part()))).toBe('Runs without a pull request9'))
+    expect($$('.todo', part())).toHaveLength(6)
+    const others = $$('.home .todo').length
+    press('Show all 9', part())
+    await until(() => expect($$('.todo', part())).toHaveLength(9))
+    expect($$('.home .todo')).toHaveLength(others + 3)
+    press('Show fewer', part())
+    await until(() => expect($$('.todo', part())).toHaveLength(6))
+  })
 })
 
 describe('the list', () => {
@@ -783,6 +798,50 @@ describe('another window', () => {
     expect(Object.keys(window.page.seenOf({ number: 31 }))).toHaveLength(2)
     // One that holds something else by now is to be seen again.
     await until(() => expect(ticks().filter(Boolean)).toHaveLength(1))
+  })
+})
+
+describe('who may only look', () => {
+  const offered = () => app.menu.filter(Boolean).map(({ title }) => title)
+
+  it('an archived repository says that it is one, and nothing is offered that GitHub would refuse', async () => {
+    await open({ before: ({ world }) => (world.data.repo.archived = true) })
+    expect(words($('#left .fd-pane-head .pill'))).toBe('Archived')
+    expect(button('New', $('#left'))).toBeUndefined()
+    await until(() => expect(app.actions.map(({ id }) => id)).toEqual(['home', 'chat']))
+    expect(app.commands.map(({ id }) => id)).not.toContain('issue')
+    await pull(31)
+    expect(words($('#reading .locked'))).toBe('The repository is archived: nothing can be written in it any more.')
+    expect(words($('#merge footer'))).toBe(words($('#reading .locked')))
+    for (const name of ['Review', 'Merge', 'Answer', 'Resolve', 'Close', 'Change the labels', 'Comment']) expect([name, button(name, $('#pane'))]).toEqual([name, undefined])
+    press('More', $('.head-row'))
+    expect(offered().filter((title) => /^(Edit|Change|Close|Make|Ready|Reopen)/.test(title))).toEqual([])
+    expect(app.menu.at(-1).title).toBe('Check it out in a terminal') // and no line with nothing under it
+    press('More', $('article.say'))
+    expect(offered()).toEqual(['Copy its words', 'Copy the link', 'Open on GitHub', 'Ask the maintainer about it'])
+    await pull(31, 'changes')
+    expect(button('Write on line', $('#pane'))).toBeUndefined()
+    // A form that something else opened says it too.
+    window.page.open({ form: 'issue' })
+    await quiet()
+    expect(words($('.form footer'))).toContain('The repository is archived')
+    expect(shop.asked).toEqual([])
+  })
+
+  it('who may only read can write what is their own, and not in a locked conversation', async () => {
+    await open({ before: ({ world }) => (world.data.repo.role = 'READ') })
+    press('New', $('#left'))
+    expect(offered()).toEqual(['New issue'])
+    await until(() => expect(app.actions.at(-1).menu.map(({ id }) => id)).toEqual(['issue']))
+    await pull(31)
+    expect(words($('#merge footer'))).toBe('Someone who may write to the repository merges it.')
+    expect($('#comment')).not.toBeNull()
+    press('More', $('.head-row'))
+    expect(offered()).not.toContain('Close')
+    await open({ before: ({ world }) => ((world.data.repo.role = 'READ'), (world.data.pulls.find(({ number }) => number === 31).locked = true)) })
+    await pull(31)
+    expect(words($('#reading .locked'))).toBe('Its conversation is locked: only those who may write to the repository can answer.')
+    expect($('#comment')).toBeNull()
   })
 })
 

@@ -21,24 +21,31 @@ export function homePane(page) {
   return html`${headRow(page, html`<b>${repo.slug}</b>${repo.about ? html`<span class="about">${repo.about}</span>` : nothing}`, tool('external-link', 'Open it on GitHub', () => page.visit(repo.url), { size: 14 }))}
   <div class="home" tabindex="0" role="region" aria-label="Overview"><div class="grid">
     <div>
-      ${part('What waits for you', yours.length && `${yours.length}${desk.waits.more ? '+' : ''}`, !read ? wait([70, 50, 62]) : yours.length ? rows(page, yours) : html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>`, yours.length > MOST + 1 ? [page.on('home all') ? 'Show fewer' : `Show all ${yours.length}`, (event) => page.unfold(event, 'home all', !page.on('home all'))] : null)}
-      ${others.length ? part('Ready to merge', `${others.length}${lists.pr.open?.next ? '+' : ''}`, rows(page, others.map((item) => ({ item, why: listed(whyOf(item, me)) })))) : nothing}
-      ${lone.length ? part('Runs without a pull request', lone.length, lone.slice(0, MOST).map((run) => finished(page, run))) : nothing}
+      ${read && yours.length ? some(page, 'yours', 'What waits for you', yours, (one) => row(page, one), desk.waits.more) : part('What waits for you', 0, read ? html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>` : wait([70, 50, 62]))}
+      ${others.length ? some(page, 'ready', 'Ready to merge', others, (item) => row(page, { item, why: listed(whyOf(item, me)) }), lists.pr.open?.next) : nothing}
+      ${lone.length ? some(page, 'lone', 'Runs without a pull request', lone, (run) => finished(page, run)) : nothing}
     </div>
     <div>
       ${stones.length ? part('Milestones', 0, stones.map((one) => stone(page, one))) : nothing}
-      ${fresh.length ? part('Just changed', 0, rows(page, fresh.map((item) => ({ item, why: null })))) : read ? nothing : part('Just changed', 0, wait([64, 48, 70]))}
+      ${fresh.length ? part('Just changed', 0, fresh.map((item) => row(page, { item, why: null }))) : read ? nothing : part('Just changed', 0, wait([64, 48, 70]))}
     </div>
   </div></div>`
 }
 
 const part = (title, n, body, more = null) => html`<section><h2>${title}${n ? html`<span class="n">${n}</span>` : nothing}</h2>${body}${more ? html`<button type="button" class="words more" @click=${more[1]}>${more[0]}</button>` : nothing}</section>`
 
-const rows = (page, all) => (page.on('home all') ? all : all.slice(0, MOST + 1)).map(({ item, why }) => html`<button type="button" class="todo" @click=${() => page.open(item)}>${mark(item)}<span class="words">${titled(item.title)}<span>#${item.number} · ${item.author} · ${why ?? when(item.at)}</span></span>${page.looked.isNews(item) ? news() : nothing}${item.kind === 'pr' ? checksLamp(item.lamp) : nothing}</button>`)
+// some is a part with the first rows of a list, and a key for the others. further: there may be more than were read.
+function some(page, id, title, all, draw, further = false) {
+  const whole = page.on(`home ${id}`)
+  const folds = all.length > MOST + 1
+  return part(title, `${all.length}${further ? '+' : ''}`, (folds && !whole ? all.slice(0, MOST + 1) : all).map(draw), folds ? [whole ? 'Show fewer' : `Show all ${all.length}`, (event) => page.unfold(event, `home ${id}`, !whole)] : null)
+}
+
+const row = (page, { item, why }) => html`<button type="button" class="todo" @click=${() => page.open(item)}>${mark(item)}<span class="words">${titled(item.title)}<span>#${item.number} · ${item.author} · ${why ?? when(item.at)}</span></span>${page.looked.isNews(item) ? news() : nothing}${item.kind === 'pr' ? checksLamp(item.lamp) : nothing}</button>`
 
 function finished(page, run) {
   const { title, done, all } = runState(run)
-  return html`<div class="todo"><fd-lamp state="green" decorative></fd-lamp><button type="button" class="words" title=${`Its work is on ${workOf(run)}`} @click=${() => page.showRun(run)}><b>${title}</b><span>finished ${when(new Date((run.updated ?? 0) * 1000).toISOString())}, ${done} of ${all} tasks done</span></button>${page.desk.readOnly ? nothing : key('Open one', () => page.fromRun(run), { icon: 'git-pull-request-create' })}</div>`
+  return html`<div class="todo"><fd-lamp state="green" decorative></fd-lamp><button type="button" class="words" title=${`Its work is on ${workOf(run)}`} @click=${() => page.showRun(run)}><b>${title}</b><span>finished ${when(new Date((run.updated ?? 0) * 1000).toISOString())}, ${done} of ${all} tasks done</span></button>${page.desk.locked || !page.desk.repo.writes ? nothing : key('Open one', () => page.fromRun(run), { icon: 'git-pull-request-create' })}</div>`
 }
 
 function stone(page, one) {

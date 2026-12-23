@@ -189,7 +189,7 @@ export function overviewText({ repo, me, local, branches, waiting, more, going, 
   const failed = (run) => rowOf(run, reasons.get(run))
   return cut([
     `# The workflows of ${repo.slug}`,
-    said([`${repo.url}/actions.`, me && `The person is signed in as ${me} and ${repo.writes ? 'may run, cancel and start them' : 'may only look'}.`, `The main branch is ${repo.base}.`, local?.here && `The project is on the branch ${local.here}.`]),
+    said([`${repo.url}/actions.`, me && `The person is signed in as ${me} and ${repo.writes ? 'may run, cancel and start them' : 'may only look'}.`, repo.archived && 'The repository is archived: its workflows do not run any more.', `The main branch is ${repo.base}.`, local?.here && `The project is on the branch ${local.here}.`]),
     `## The main branch, ${repo.base}\n\n${!main?.last.length ? 'Nothing ran on it yet.' : main.last.map((run) => (run.state.bad ? failed(run) : rowOf(run))).join('\n')}`,
     waiting.length && `## Waits for somebody\n\n${waiting.map(({ runs: own, older, says }) => `${own.map((run) => rowOf(run)).join('\n')}${says ? `\n${says.replace(/^/gm, '  ')}` : ''}${older ? `\n  - ${older} older of the same ${older === 1 ? 'waits' : 'wait'} too.` : ''}`).join('\n')}${more ? `\n- and ${more} more` : ''}`,
     going.length && `## Runs now\n\n${going.slice(0, 20).map((run) => rowOf(run)).join('\n')}${going.length > 20 ? `\n- and ${going.length - 20} more` : ''}`,

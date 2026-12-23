@@ -29,9 +29,10 @@ function head(page) {
   const { repo } = desk
   return html`<div class="fd-pane-head">
     <button type="button" class="repo" aria-haspopup="menu" @click=${(event) => page.repoMenu(event.currentTarget)}>${icon('workflow', 14)}<b>${repo ? repo.name : desk.project?.name ?? 'CI'}</b>${icon('chevrons-up-down', 13)}</button>
+    ${desk.bound ? html`<span class="pill" title=${desk.bound.says}>${desk.bound.word}</span>` : nothing}
     <span class="fd-spacer"></span>
     ${desk.busy ? html`<span class="turning" role="status" aria-label="Reading from GitHub">${icon('refresh-cw', 14)}</span>` : tool('refresh-cw', desk.at ? `Refresh (read ${ago(desk.at) === 'now' ? 'just now' : ago(desk.at)})` : 'Refresh', () => desk.refresh(), { keys: 'R', size: 14, disabled: !desk.project })}
-    ${tool('play', 'Start a workflow', (event) => page.startMenu(event.currentTarget), { size: 14, menu: true, disabled: !repo?.writes || desk.readOnly })}
+    ${repo && !desk.may ? nothing : tool('play', 'Start a workflow', (event) => page.startMenu(event.currentTarget), { size: 14, menu: true, disabled: !repo })}
   </div>`
 }
 

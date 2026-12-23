@@ -541,8 +541,7 @@ export class Page {
   }
 
   again = (run) => {
-    const may = !this.desk.readOnly && this.desk.repo.writes && !run.held
-    const act = (action, title, name, say) => ({ title, icon: name, disabled: !may, run: () => this.act(action, { run: run.id }, say) })
+    const act = (action, title, name, say) => ({ title, icon: name, run: () => this.act(action, { run: run.id }, say) })
     return [
       run.state.bad || run.state.word === 'cancelled' ? act('rerun-failed', 'The jobs that failed', 'rotate-ccw', `${nameOf(run)} tries the failed jobs again`) : false,
       act('rerun', 'All jobs', 'refresh-cw', `${nameOf(run)} runs again`),
@@ -557,7 +556,6 @@ export class Page {
     at.preventDefault?.()
     const { desk } = this
     const { host, slug } = desk.repo
-    const may = !desk.readOnly && desk.repo.writes
     const { live, bad } = run.state
     const failed = bad && this.desk.jobs(run).value?.filter(({ state }) => state.bad)
     const mendable = failed && failed.filter((job) => !neverBegan(job))
@@ -571,13 +569,20 @@ export class Page {
       { title: `Show the workflow ${clip(run.name, 40)}`, icon: 'workflow', run: () => this.open({ kind: 'flow', id: run.flow }) },
       null,
       { title: 'Ask the Mechanic about it', icon: 'bot', run: () => (failed?.length ? this.askWhy(run, failed[0], failed) : unstarted ? this.askFile(run) : this.ask(`Look at ${nameOf(run)} on ${whereOf(run)} (run ${run.id}): how did it go, and is there something to do?`)) },
-      mendable?.length || unstarted ? { title: 'Mend it in a run', icon: 'rocket', disabled: desk.readOnly, run: () => (unstarted ? this.mendFile(run) : this.mend(run, mendable)) } : false,
-      null,
-      run.held ? { title: 'Let it in', icon: 'check', disabled: !may, run: () => this.letIn([run]) } : false,
-      live ? { title: desk.followed[run.id] ? 'Do not tell me when it ends' : 'Tell me when it ends', icon: desk.followed[run.id] ? 'bell-off' : 'bell', run: () => this.follow(run) } : run.held ? false : { title: 'Run again', icon: 'rotate-ccw', disabled: !may, items: this.again(run) },
-      live ? { title: 'Cancel', icon: 'circle-x', disabled: !may, run: () => this.act('cancel', { run: run.id }, `${nameOf(run)} is being cancelled`) } : false,
-      live ? { title: 'Cancel without waiting for its steps', icon: 'circle-x', disabled: !may, danger: true, run: () => this.act('cancel-force', { host, repo: slug, run: run.id }, `${nameOf(run)} is cancelled`) } : false,
-      live ? false : { title: 'Delete it with its logs', icon: 'trash', disabled: !may, danger: true, run: () => this.remove(run) },
+      (mendable?.length || unstarted) && !desk.readOnly ? { title: 'Mend it in a run', icon: 'rocket', run: () => (unstarted ? this.mendFile(run) : this.mend(run, mendable)) } : false,
+      live || desk.may ? null : false,
+      live ? { title: desk.followed[run.id] ? 'Do not tell me when it ends' : 'Tell me when it ends', icon: desk.followed[run.id] ? 'bell-off' : 'bell', run: () => this.follow(run) } : false,
+      ...(!desk.may
+        ? []
+        : live
+          ? [
+              { title: 'Cancel', icon: 'circle-x', run: () => this.act('cancel', { run: run.id }, `${nameOf(run)} is being cancelled`) },
+              { title: 'Cancel without waiting for its steps', icon: 'circle-x', danger: true, run: () => this.act('cancel-force', { host, repo: slug, run: run.id }, `${nameOf(run)} is cancelled`) },
+            ]
+          : [
+              run.held ? { title: 'Let it in', icon: 'check', run: () => this.letIn([run]) } : { title: 'Run again', icon: 'rotate-ccw', items: this.again(run) },
+              { title: 'Delete it with its logs', icon: 'trash', danger: true, run: () => this.remove(run) },
+            ]),
     ])
   }
   async remove(run) {
@@ -604,21 +609,22 @@ export class Page {
   jobMenu(at, run, job) {
     at.preventDefault?.()
     const { desk } = this
-    const may = !desk.readOnly && desk.repo.writes && !run.state.live && desk.run(run.id)?.attempt === run.attempt
+    const may = desk.may && !run.state.live && desk.run(run.id)?.attempt === run.attempt
     this.forge.menu(at, [
       { title: 'Show its log', icon: 'text-search', run: () => this.toLog(run, job) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(job.url) },
       { title: 'Copy the link', icon: 'link', run: () => this.copy(job.url) },
-      null,
+      job.state.bad || may ? null : false,
       job.state.bad ? { title: 'Ask why it failed', icon: 'bot', run: () => this.askWhy(run, job) } : false,
-      job.state.bad && !neverBegan(job) ? { title: 'Mend it in a run', icon: 'rocket', disabled: desk.readOnly, run: () => this.mend(run, [job]) } : false,
-      { title: 'Run it again', icon: 'rotate-ccw', disabled: !may, run: () => this.act('rerun-job', { job: job.id }, `${job.name} runs again`) },
+      job.state.bad && !neverBegan(job) && !desk.readOnly ? { title: 'Mend it in a run', icon: 'rocket', run: () => this.mend(run, [job]) } : false,
+      may ? { title: 'Run it again', icon: 'rotate-ccw', run: () => this.act('rerun-job', { job: job.id }, `${job.name} runs again`) } : false,
     ])
   }
 
   logMenu(at, run, job, given) {
     const long = !!given && given.lines.reduce((sum, { raw }) => sum + raw.length + 1, 0) > COPIED
     const whole = !given?.missing
+    const may = this.desk.may && !run.state.live
     this.forge.menu(at, [
       { title: 'Where it went wrong next', icon: 'circle-x', keys: 'N', disabled: !given, run: () => this.view?.toWrong(1) },
       { title: 'The first line', icon: 'arrow-up', disabled: !given, run: () => this.view?.toEnd(-1) },
@@ -628,22 +634,21 @@ export class Page {
       { title: whole ? 'Save it as a file' : 'Save what was read as a file', icon: 'download', disabled: !given, run: () => this.saveLog(run, job, given.lines) },
       job.state.live || !job.from ? false : { title: 'Open all of it in the browser', icon: 'file-text', run: () => this.visit(this.rawOf(run, job)) },
       { title: 'Open the job on GitHub', icon: 'external-link', run: () => this.visit(job.url) },
-      null,
-      ...(job.state.bad ? [{ title: 'Ask why it failed', icon: 'bot', run: () => this.askWhy(run, job) }] : []),
-      { title: 'Run this job again', icon: 'rotate-ccw', disabled: this.desk.readOnly || !this.desk.repo.writes || run.state.live, run: () => this.act('rerun-job', { job: job.id }, `${job.name} runs again`) },
+      job.state.bad || may ? null : false,
+      job.state.bad ? { title: 'Ask why it failed', icon: 'bot', run: () => this.askWhy(run, job) } : false,
+      may ? { title: 'Run this job again', icon: 'rotate-ccw', run: () => this.act('rerun-job', { job: job.id }, `${job.name} runs again`) } : false,
     ])
   }
 
   flowMenu(at, flow) {
     const { desk } = this
-    const may = !desk.readOnly && desk.repo.writes
     this.forge.menu(at, [
       desk.isShown({ kind: 'flow', id: flow.id }) ? false : { title: 'Open it', icon: 'arrow-right', run: () => this.open({ kind: 'flow', id: flow.id }) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(flow.own ? `${desk.repo.url}/actions/workflows/${flow.file}` : flow.url) },
       { title: 'Copy the path of its file', icon: 'copy', run: () => this.copy(flow.path) },
       null,
       { title: 'Ask the Mechanic about it', icon: 'bot', run: () => this.ask(`Read the workflow ${flow.name} (${flow.path}): what does it do, what makes it slow, and is something wrong in it?`) },
-      flow.own ? (flow.on ? { title: 'Turn it off', icon: 'circle-pause', disabled: !may, run: () => this.act('disable', { workflow: flow.id }, `${flow.name} is off`) } : { title: 'Turn it on', icon: 'play', disabled: !may, run: () => this.act('enable', { workflow: flow.id }, `${flow.name} is on again`) }) : false,
+      flow.own && desk.may ? (flow.on ? { title: 'Turn it off', icon: 'circle-pause', run: () => this.act('disable', { workflow: flow.id }, `${flow.name} is off`) } : { title: 'Turn it on', icon: 'play', run: () => this.act('enable', { workflow: flow.id }, `${flow.name} is on again`) }) : false,
     ])
   }
 

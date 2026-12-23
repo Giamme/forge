@@ -19,13 +19,13 @@ export function flowPane(page, id) {
   const { desk } = page
   const flow = desk.flow(id)
   if (!flow) return unlisted(page, id)
-  const may = !desk.readOnly && desk.repo.writes
   const file = flow.own && !flow.gone ? desk.file(flow.path, desk.repo.base) : null
+  const cannot = !flow.on ? 'It is turned off' : file?.value && !file.value.inputs ? 'Its file does not let it be started by hand' : null
   return html`${headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`, html`
-      ${key('Start', (event) => page.startMenu(event.currentTarget, flow), { icon: 'play', disabled: !may || !flow.on || (file?.value && !file.value.inputs), tip: file?.value && !file.value.inputs ? 'Its file does not let it be started by hand' : undefined })}
+      ${desk.may && !flow.gone ? key('Start', (event) => page.startMenu(event.currentTarget, flow), { icon: 'play', disabled: !!cannot, tip: cannot ?? undefined }) : nothing}
       ${tool('external-link', 'Open it on GitHub', () => page.visit(flowUrl(desk, flow)), { size: 14 })}
       ${tool('ellipsis', 'More', (event) => page.flowMenu(event.currentTarget, flow), { menu: true })}`)}
-    <div class="top"><h1>${flow.name}</h1><div class="top-line"><span class="mono">${flow.path}</span>${flow.on ? nothing : flow.gone ? html`<span class="pill">${icon('trash', 13)}Its file is gone</span>` : html`<span class="pill">${icon('circle-pause', 13)}${flow.idle ? 'Turned off by GitHub, as nothing happened for 60 days' : 'Turned off'}</span>${key('Turn it on', () => page.act('enable', { workflow: flow.id }, `${flow.name} is on again`), { icon: 'play', disabled: !may })}`}</div></div>
+    <div class="top"><h1>${flow.name}</h1><div class="top-line"><span class="mono">${flow.path}</span>${flow.on ? nothing : flow.gone ? html`<span class="pill">${icon('trash', 13)}Its file is gone</span>` : html`<span class="pill">${icon('circle-pause', 13)}${flow.idle ? 'Turned off by GitHub, as nothing happened for 60 days' : 'Turned off'}</span>${desk.may ? key('Turn it on', () => page.act('enable', { workflow: flow.id }, `${flow.name} is on again`), { icon: 'play' }) : nothing}`}</div></div>
     <div class="tabs" role="tablist" aria-label="What of the workflow to show" @keydown=${(event) => page.alongTabs(event, TABS)}>${TABS.map(([one, title]) => html`<button type="button" role="tab" id=${`tab-${one}`} aria-selected=${desk.tab === one} tabindex=${desk.tab === one ? 0 : -1} @click=${() => page.tab(one)}>${title}</button>`)}</div>
     <div class="alone" id="reading" tabindex="0" role="tabpanel" aria-labelledby=${`tab-${desk.tab}`}>${desk.tab === 'file' ? fileView(page, { path: flow.path, ref: desk.repo.base, says: html`on ${desk.repo.base}`, mark: page.mark }) : goes(page, flow, file)}</div>`
 }

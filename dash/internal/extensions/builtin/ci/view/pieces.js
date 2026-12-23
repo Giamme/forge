@@ -104,7 +104,7 @@ function stands() {
   return html`<article class="checks">
     <header><button type="button" class="words" @click=${() => open({ branch: name })}>${icon('git-branch', 14)}<b class="mono">${name}</b></button>${ofMain ? html`<span>${upper(saysOf(checks))}</span>` : html`${commit(newest.sha)}<span>${newest.said || newest.title}</span>`}</header>
     <ul>${repeat(last, ({ flow }) => flow, checkRow)}</ul>
-    <footer>${group && !group.why?.unbegun ? html`${key(bad.length > 1 ? `Mend ${run.name} in a run` : 'Mend it in a run', () => mend(run, group), { icon: 'rocket', variant: 'primary', disabled: hello.read_only })}${key('Ask why', () => ask(run, group), { icon: 'bot' })}<span class="fd-spacer"></span>${tool('text-search', 'Show it in the log', () => toLog(run, group), { size: 14 })}` : html`${key('Open them', () => open({ branch: name }), { icon: 'workflow' })}<span class="fd-spacer"></span>`}${tool('external-link', 'Open it on GitHub', () => forge.ui.openUrl({ url: (run ?? newest).url }).catch(tell), { size: 14 })}</footer>
+    <footer>${group && !group.why?.unbegun ? html`${hello.read_only ? nothing : key(bad.length > 1 ? `Mend ${run.name} in a run` : 'Mend it in a run', () => mend(run, group), { icon: 'rocket', variant: 'primary' })}${key('Ask why', () => ask(run, group), { icon: 'bot' })}<span class="fd-spacer"></span>${tool('text-search', 'Show it in the log', () => toLog(run, group), { size: 14 })}` : html`${key('Open them', () => open({ branch: name }), { icon: 'workflow' })}<span class="fd-spacer"></span>`}${tool('external-link', 'Open it on GitHub', () => forge.ui.openUrl({ url: (run ?? newest).url }).catch(tell), { size: 14 })}</footer>
   </article>`
 }
 

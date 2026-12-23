@@ -142,9 +142,9 @@ const keepSoon = soon(() => {
 
 const COMMANDS = {
   refresh: { title: 'Refresh', icon: 'refresh-cw', when: () => !!desk.project, run: () => desk.refresh() },
-  issue: { title: 'New issue', icon: 'circle-dot', when: () => !!desk.repo?.issues && !desk.readOnly, run: () => page.open({ form: 'issue' }) },
-  pull: { title: 'New pull request', icon: 'git-pull-request-create', when: () => !!desk.repo?.writes && !desk.readOnly, run: () => page.open({ form: 'pull' }) },
-  milestone: { title: 'New milestone', icon: 'milestone', when: () => !!desk.repo?.writes && !desk.readOnly, run: () => page.open({ form: 'milestone' }) },
+  issue: { title: 'New issue', icon: 'circle-dot', when: () => !!desk.repo?.issues && !desk.locked, run: () => page.open({ form: 'issue' }) },
+  pull: { title: 'New pull request', icon: 'git-pull-request-create', when: () => !!desk.repo?.writes && !desk.locked, run: () => page.open({ form: 'pull' }) },
+  milestone: { title: 'New milestone', icon: 'milestone', when: () => !!desk.repo?.writes && !desk.locked, run: () => page.open({ form: 'milestone' }) },
   home: { title: 'Show the overview', icon: 'layout-dashboard', when: () => !!desk.repo && !!desk.shown, run: () => page.open(null) },
   prs: { title: 'Show the pull requests', when: () => !!desk.repo, run: () => page.show('pr') },
   issues: { title: 'Show the issues', when: () => !!desk.repo?.issues, run: () => page.show('issue') },
@@ -160,7 +160,8 @@ const tell = soon(() => {
   const item = desk.item()
   once('title', { title: item ? (item.kind === 'milestone' ? item.title : `#${item.number} ${item.title}`) : (FORMS[desk.shown?.form] ?? null) }, forge.panel.set)
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
-  once('actions', { actions: desk.repo ? [key('home', { on: !desk.shown, disabled: false }), key('chat', { label: 'Ask' }), { id: 'new', title: 'New', icon: 'plus', label: 'New', disabled: desk.readOnly, primary: true, menu: ['issue', 'pull', 'milestone'].map((id) => key(id)) }] : [] }, forge.panel.actions)
+  const anew = ['issue', 'pull', 'milestone'].filter((id) => COMMANDS[id].when()).map((id) => key(id))
+  once('actions', { actions: desk.repo ? [key('home', { on: !desk.shown, disabled: false }), key('chat', { label: 'Ask' }), ...(anew.length ? [{ id: 'new', title: 'New', icon: 'plus', label: 'New', primary: true, menu: anew }] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, { title }]) => ({ id, title })) }, forge.commands.set)
   once('chat', { chat: CHAT, items: about(item) }, forge.chat.context)
   keepSoon()

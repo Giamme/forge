@@ -140,7 +140,7 @@ function shownAt() {
 }
 const COMMANDS = {
   refresh: { title: 'Refresh', icon: 'refresh-cw', when: () => !!desk.project, does: () => desk.refresh() },
-  start: { title: 'Start a workflow', icon: 'play', when: () => !!desk.repo?.writes && !desk.readOnly, does: () => page.startMenu($('left').querySelector('.fd-pane-head'), flow()) },
+  start: { title: 'Start a workflow', icon: 'play', when: () => desk.may, does: () => page.startMenu($('left').querySelector('.fd-pane-head'), flow()) },
   home: { title: 'Show the overview', icon: 'layout-dashboard', when: () => !!desk.repo && !!desk.shown, does: () => page.open(null) },
   branches: { title: 'Show the branches', when: () => !!desk.repo, does: () => page.show('branches') },
   runs: { title: 'Show the runs', when: () => !!desk.repo, does: () => page.show('runs') },
@@ -159,7 +159,7 @@ const tell = soon(() => {
   const title = !shown || (onRun && isIts(shown)) ? null : shown.kind === 'branch' ? calledOf(shown.name) : shown.kind === 'caches' ? 'Caches' : run() ? nameOf(run()) : (flow()?.name ?? null)
   once('title', { title: title && clip(title, 40), badge: bad && !title ? String(bad) : null }, forge.panel.set)
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
-  once('actions', { actions: desk.repo ? [key('home', { on: !shown, disabled: false }), key('chat', { label: 'Ask' }), key('start', { label: 'Start' })] : [] }, forge.panel.actions)
+  once('actions', { actions: desk.repo ? [key('home', { on: !shown, disabled: false }), key('chat', { label: 'Ask' }), ...(desk.may ? [key('start', { label: 'Start' })] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, one]) => ({ id, title: one.title })) }, forge.commands.set)
   once('chat', { chat: CHAT, items: saysNow(page) }, forge.chat.context)
   keepSoon()

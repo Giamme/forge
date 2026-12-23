@@ -37,7 +37,7 @@ export function readingPane(page) {
 
 function head(page, item) {
   const { desk } = page
-  const may = (item.can?.write || item.mine) && !desk.readOnly
+  const may = (item.can?.write || item.mine) && !desk.locked
   const naming = page.naming?.number === item.number && page.naming.kind === item.kind ? page.naming : null
   return html`${headRow(page, html`${mark(item)}<button type="button" class="words" data-tip="Copy the link" @click=${() => page.copy(item.url)}>#${item.number}</button>`, html`${item.kind === 'pr' ? pullKeys(page, item) : issueKeys(page, item)}${page.hasMap(item) ? tool('waypoints', 'What it does to the architecture', () => page.onMap(item), { size: 14 }) : nothing}${tool('external-link', 'Open it on GitHub', () => page.visit(item.url), { size: 14 })}${tool('ellipsis', 'More', (event) => page.itemMenu(event.currentTarget, item), { size: 16 })}`)}
   <header class="top">
@@ -64,7 +64,7 @@ function way(page, pull) {
 
 function pullKeys(page, pull) {
   const { desk } = page
-  if (desk.readOnly || (pull.state !== 'open' && pull.state !== 'draft')) return nothing
+  if (desk.locked || (pull.state !== 'open' && pull.state !== 'draft')) return nothing
   const { lines = [], review } = desk.draftOf(pull)
   const asked = asks(pull, desk.me)
   const n = lines.length + (review?.text?.trim() ? 1 : 0)

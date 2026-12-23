@@ -110,6 +110,12 @@ export class Desk {
 
   // ---- the repository and its lists
 
+  // locked says why nothing at all can be written, where that is so.
+  get locked() {
+    if (this.repo?.archived) return 'The repository is archived: nothing can be written in it any more.'
+    return this.readOnly ? 'The app was started to look only: nothing can be written.' : null
+  }
+
   async begin(project) {
     this.clear(project ?? null)
     this.trouble = nowhere(project)

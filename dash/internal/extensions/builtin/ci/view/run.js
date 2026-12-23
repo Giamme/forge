@@ -38,11 +38,10 @@ function attempts(page, run, newest) {
 
 function keys(page, run, newest) {
   const { desk } = page
-  const may = !desk.readOnly && desk.repo.writes
   const followed = !!desk.followed[run.id]
   return html`${newest.state.live
-    ? html`${tool(followed ? 'bell-off' : 'bell', followed ? 'Do not tell me when it ends' : 'Tell me when it ends', () => page.follow(newest), { on: followed, size: 14 })}${key('Cancel', () => page.act('cancel', { run: run.id }, `${nameOf(run)} is being cancelled`), { icon: 'circle-x', disabled: !may })}`
-    : newest.held ? nothing : key('Run again', (event) => page.againMenu(event.currentTarget, newest), { icon: 'rotate-ccw', menu: true, disabled: !may })}
+    ? html`${tool(followed ? 'bell-off' : 'bell', followed ? 'Do not tell me when it ends' : 'Tell me when it ends', () => page.follow(newest), { on: followed, size: 14 })}${desk.may ? key('Cancel', () => page.act('cancel', { run: run.id }, `${nameOf(run)} is being cancelled`), { icon: 'circle-x' }) : nothing}`
+    : newest.held || !desk.may ? nothing : key('Run again', (event) => page.againMenu(event.currentTarget, newest), { icon: 'rotate-ccw', menu: true })}
     ${tool('external-link', 'Open it on GitHub', () => page.visit(run.url), { keys: 'O', size: 14 })}
     ${tool('ellipsis', 'More', (event) => page.runMenu(event.currentTarget, newest), { menu: true })}`
 }
@@ -93,25 +92,24 @@ function summary(page, run, newest, jobs) {
 // gates are the environments that hold it until somebody says yes, and the run of a newcomer that waits to begin.
 function gates(page, run) {
   const { desk } = page
-  const may = !desk.readOnly && desk.repo.writes
   if (run.held) {
     const all = page.heldWith(run)
     return html`<section class="gate"><h2>${lamp(run.state)}It waits to be let in</h2><p>${run.by} is new to this repository. Look at what the change does first: its workflows run as soon as somebody says yes.</p>
-      <footer>${key(all.length > 1 ? `Let all ${all.length} in` : 'Let it in', () => page.letIn(all), { icon: 'check', variant: 'primary', disabled: !may })}${all.length > 1 ? key('Only this one', () => page.letIn([run]), { disabled: !may }) : nothing}${key('See the change', () => page.toChange(run), { icon: 'git-commit-horizontal' })}</footer></section>`
+      <footer>${desk.may ? key(all.length > 1 ? `Let all ${all.length} in` : 'Let it in', () => page.letIn(all), { icon: 'check', variant: 'primary' }) : nothing}${desk.may && all.length > 1 ? key('Only this one', () => page.letIn([run])) : nothing}${key('See the change', () => page.toChange(run), { icon: 'git-commit-horizontal' })}</footer></section>`
   }
   if (run.state.word !== 'waiting for approval') return nothing
   return part(page, desk.waits(run), (all) => {
     if (!all.length) return nothing
-    const own = all.filter((gate) => gate.may)
+    const own = desk.readOnly ? [] : all.filter((gate) => gate.may)
     const sayNo = (some) => () => page.answer(run, some, false)
     const sayYes = (some) => () => page.answer(run, some, true)
     if (all.length === 1) {
       return html`<section class="gate"><h2>${lamp(run.state)}It waits before it goes to ${all[0].name}</h2><p>${gateSays(desk, all[0])}</p>
-        ${own.length ? html`<footer>${key('Approve', sayYes(own), { icon: 'check', variant: 'primary', disabled: desk.readOnly })}${key('Refuse', sayNo(own), { icon: 'x', disabled: desk.readOnly })}</footer>` : nothing}</section>`
+        ${own.length ? html`<footer>${key('Approve', sayYes(own), { icon: 'check', variant: 'primary' })}${key('Refuse', sayNo(own), { icon: 'x' })}</footer>` : nothing}</section>`
     }
     return html`<section class="gate"><h2>${lamp(run.state)}It waits for ${plural(all.length, 'environment')}</h2>
-      <ul class="gate-rows">${all.map((gate) => html`<li><b>${gate.name}</b><span>${gateSays(desk, gate)}</span>${gate.may ? html`${key('Approve', sayYes([gate]), { variant: 'ghost', disabled: desk.readOnly })}${key('Refuse', sayNo([gate]), { variant: 'ghost', disabled: desk.readOnly })}` : nothing}</li>`)}</ul>
-      ${own.length > 1 ? html`<footer>${key(own.length === 2 ? 'Approve both' : `Approve all ${own.length}`, sayYes(own), { icon: 'check', variant: 'primary', disabled: desk.readOnly })}</footer>` : nothing}</section>`
+      <ul class="gate-rows">${all.map((gate) => html`<li><b>${gate.name}</b><span>${gateSays(desk, gate)}</span>${own.includes(gate) ? html`${key('Approve', sayYes([gate]), { variant: 'ghost' })}${key('Refuse', sayNo([gate]), { variant: 'ghost' })}` : nothing}</li>`)}</ul>
+      ${own.length > 1 ? html`<footer>${key(own.length === 2 ? 'Approve both' : `Approve all ${own.length}`, sayYes(own), { icon: 'check', variant: 'primary' })}</footer>` : nothing}</section>`
   }, { title: 'What it waits for could not be read', lines: [60, 44] })
 }
 
@@ -148,7 +146,7 @@ function unstarted(page, run) {
     <p>${faults.length ? html`${faults.length > 1 ? plural(faults.length, 'mistake') : 'There is a mistake'} in <span class="mono">${run.path}</span>` : 'As a rule there is a mistake in the workflow file then. GitHub names it on its own page of the run.'}</p>
     ${faults.length ? faultRows(page, faults, (line) => page.toFault(line)) : nothing}
     <footer>
-      ${key('Mend it in a run', () => page.mendFile(run), { icon: 'rocket', variant: 'primary', disabled: desk.readOnly, keys: 'M' })}
+      ${desk.readOnly ? nothing : key('Mend it in a run', () => page.mendFile(run), { icon: 'rocket', variant: 'primary', keys: 'M' })}
       ${key('Ask why', () => page.askFile(run), { icon: 'bot', keys: 'A' })}
       ${key('Read the file', () => page.toFault(faults[0]?.line), { icon: 'file-code' })}
       ${faults.length ? nothing : key('Open it on GitHub', () => page.visit(run.url), { icon: 'external-link' })}
@@ -187,7 +185,7 @@ function reason(page, run, { jobs, title, why, log, trouble: wrong, entry }, { f
         : html`<p class="says" role="alert">${wrong.whole && desk.trouble ? 'Its log was not read yet. It shows once gh can read GitHub again.' : html`Its log could not be read: ${wrong.whole ? wrong.message : wrong.detail} ${key('Try again', () => desk.tryAgain(entry), { icon: 'refresh-cw', variant: 'ghost' })}`}</p>`}
     ${cause ? found(page, job, cause) : nothing}
     <footer>
-      ${key('Mend it in a run', () => page.mend(run, jobs), { icon: 'rocket', variant: first ? 'primary' : undefined, disabled: desk.readOnly, keys: first ? 'M' : undefined })}
+      ${desk.readOnly ? nothing : key('Mend it in a run', () => page.mend(run, jobs), { icon: 'rocket', variant: first ? 'primary' : undefined, keys: first ? 'M' : undefined })}
       ${key('Ask why', () => page.askWhy(run, job, jobs), { icon: 'bot', keys: first ? 'A' : undefined })}
       ${wrong?.kind === 'gone' ? nothing : key('Show in the log', () => page.toLog(run, job, { step: why?.step?.number, line: find ? find.at + 1 : why?.from + 1 || undefined }), { icon: 'text-search' })}
       ${first ? elsewhere(page, run) : nothing}
