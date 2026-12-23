@@ -245,8 +245,8 @@ let focusStops = 0
 // atFocus names the element with the focus, where it is inside `scope`, and says whether it shows the app's ring: an
 // outline of two pixels of the screen, a shadow or an edge in the ring's colour, on it, on the box that draws it for it
 // (data-focus-ring="within", the chat composer: the text and its keys in one box), on the thumb or card around a native
-// control, or on the card that a name opens (data-opens). The line and the shadow of a tile that is on are no ring: it
-// shows one as well.
+// control, on the card that a name opens (data-opens), or over the box that a table is seen through. The line and the
+// shadow of a tile that is on are no ring: it shows one as well.
 const atFocus = (scope) =>
   page.evaluate((scope) => {
     const node = document.activeElement
@@ -259,15 +259,16 @@ const atFocus = (scope) =>
     probe.remove()
     const inRoute = (value) => colours.some((colour) => value.includes(colour))
     const zoom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fd-zoom')) || 1
-    const shows = (element) => {
-      const style = getComputedStyle(element)
+    const shows = (element, part) => {
+      const style = getComputedStyle(element, part)
       const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) * zoom > 1.5 && inRoute(style.outlineColor)
       return outline || inRoute(style.boxShadow) || (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0 && inRoute(style.borderTopColor)) || (element.matches('[role=separator]') && inRoute(style.backgroundColor))
     }
     const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : []), ...(node.matches('[data-opens]') ? [node.closest('li')] : [])]
+    const grid = node.closest('[data-slot="data-grid"]')
     const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
     const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
-    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) }
+    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('table') && !!grid && shows(grid, '::after')) }
   }, scope)
 
 // walkRings presses Tab from where the focus is and fails for each stop that shows no ring: a keyboard user must see
@@ -670,7 +671,12 @@ try {
   if (!keyed) fail(`Tab, the filter, ↓ and Enter did not open the run from the Runs sidebar: at ${await hash()}`)
   else {
     // A split: the drawer hidden (Alt Shift J), the active tab moves below (Ctrl Alt Shift ↓) into a group
-    // of its own; the page menu's Undo puts it back.
+    // of its own; the page menu's Undo puts it back. From the sidebar into the page first (Alt Shift →): a run comes
+    // back with the panel that had the keys last, and one of the detail pane has nothing below it to go to.
+    const keysAt = () => page.evaluate(() => (document.activeElement?.closest('[data-slot=page-tabs]') ? 'page' : document.activeElement?.closest('.dv-groupview') ? 'dock' : null))
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    if ((await until(keysAt)) === 'dock') await page.keyboard.press('Alt+Shift+ArrowLeft')
+    if (!(await until(async () => (await keysAt()) === 'page'))) fail(`Alt Shift → from the sidebar did not go to the page's tabs: ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
     if ((await page.getByRole('button', { name: 'Show the drawer', exact: true }).getAttribute('aria-pressed')) === 'true') {
       await page.keyboard.press('Alt+Shift+KeyJ')
       await pause(300)
@@ -679,7 +685,7 @@ try {
     await page.keyboard.press('Control+Alt+Shift+ArrowDown')
     await pause(400)
     const split = await arrangement()
-    if (split.split(' ').length <= before.split(' ').length) fail(`Ctrl Alt Shift ↓ made no new group: ${before} became ${split}`)
+    if (split.split(' ').length <= before.split(' ').length) fail(`Ctrl Alt Shift ↓ made no new group: ${before} became ${split}, with the keys at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
     else if (!(await tabTo('button[aria-label="More for this page"]', 120))) fail('Tab did not reach the page menu')
     else {
       await page.keyboard.press('Enter')
@@ -744,7 +750,7 @@ try {
   const zoneAt = () =>
     page.evaluate(() => {
       const zone = document.querySelector('.dv-drop-target-anchor')
-      const pane = [...document.querySelectorAll('.dv-groupview')].find((group) => group.querySelector('.dv-tab')?.textContent.includes('Inspector'))
+      const pane = [...document.querySelectorAll('.dv-groupview')].find((group) => [...group.querySelectorAll('.dv-tab')].some((tab) => tab.textContent.includes('Inspector')))
       const [at, over] = [zone, pane].map((element) => element?.getBoundingClientRect())
       if (!zone || zone.style.visibility === 'hidden' || !over) return { words: null }
       const beside = Math.max(...['left', 'top', 'right', 'bottom'].map((side) => Math.abs(at[side] - over[side])))
@@ -763,7 +769,7 @@ try {
   }
   const boxOf = (name) =>
     page.evaluate((name) => {
-      const group = [...document.querySelectorAll('.dv-groupview')].find((g) => (g.querySelector('.dv-tab.dv-active-tab')?.textContent ?? '').includes(name))
+      const group = [...document.querySelectorAll('.dv-groupview')].find((g) => [...g.querySelectorAll('.dv-tab')].some((tab) => tab.textContent.includes(name)))
       const r = group?.getBoundingClientRect()
       return r && { x: r.x, y: r.y, width: r.width, height: r.height }
     }, name)
