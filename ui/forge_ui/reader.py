@@ -65,8 +65,15 @@ _TRACE = _Trace()
 _SETTLE_S = 3
 
 
+_WINDOWS = os.name == 'nt'
+
+
 def _sign(info):
-    return info.st_mtime_ns, info.st_ctime_ns, info.st_size, info.st_ino
+    """What tells a file from another and from what it was: the same for a path and for its open file.
+
+    On Windows st_ctime is no part of it. Since Python 3.12 a path answers there when the file was made, and the
+    open file when it was last changed."""
+    return info.st_mtime_ns, 0 if _WINDOWS else info.st_ctime_ns, info.st_size, info.st_ino
 
 
 def _saw(path, info):
@@ -107,8 +114,7 @@ class _Kept:
         """Whether every path it was read from is as it was."""
         try:
             for path, sign in self.there:
-                info = os.stat(path)
-                if (info.st_mtime_ns, info.st_ctime_ns, info.st_size, info.st_ino) != sign:
+                if _sign(os.stat(path)) != sign:
                     return False
             for path in self.missing:
                 if os.access(path, os.F_OK):    # no exception for each of the many files a run does not have
