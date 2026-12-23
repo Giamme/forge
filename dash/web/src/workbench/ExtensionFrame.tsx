@@ -1,17 +1,18 @@
 // An extension's panel: its page in a sandboxed frame, served by frame-bridge.ts, which hears when the
 // panel shows or hides and takes the focus when Tab comes to it. A page that is not there says why in its place
 // (NotStarted.tsx).
-import { useCallback, useEffect, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { DockviewApi, DockviewPanelApi } from 'dockview-react'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
+import { intoFrame } from '@/lib/frame-focus'
 import { cn } from '@/lib/utils'
-import { useCommands } from './context'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
-import { FOCUS_ENTER } from './frame-tab'
+import { FOCUS_ENTER, PAGE_HERE } from './frame-tab'
 import { NotStarted } from './NotStarted'
+import { onPanelFocus } from './panel-focus'
 import type { ExtensionPanelDef } from './registry'
 
 // The frames open now, per extension: its status item goes when the last one closes.
@@ -25,31 +26,6 @@ function useLocation(api: DockviewPanelApi): string {
     },
     () => api.location.type,
   )
-}
-
-// useKeysOnItsPage gives the page of an extension that is an app the keys once it shows, as any program has them that one
-// opens: R draws a box right after one went to Design. Who went elsewhere meanwhile, or writes in a field, keeps them.
-function useKeysOnItsPage(frame: RefObject<HTMLIFrameElement | null>, panel: string) {
-  const store = useCommands()
-  useEffect(() => {
-    const element = frame.current
-    if (!element || !store.appShown()?.tabs.includes(panel)) return
-    const from = document.activeElement
-    const take = () => {
-      const at = document.activeElement
-      if (at === document.body || (at === from && !at?.matches('input, textarea, select, [contenteditable]'))) element.focus({ preventScroll: true })
-    }
-    if (element.hasAttribute('data-dressed')) {
-      take()
-      return
-    }
-    const watch = new MutationObserver(() => {
-      watch.disconnect()
-      take()
-    })
-    watch.observe(element, { attributeFilter: ['data-dressed'] })
-    return () => watch.disconnect()
-  }, [frame, panel, store])
 }
 
 export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi; dock: DockviewApi }) {
@@ -93,7 +69,39 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
     return () => element.removeEventListener(FOCUS_ENTER, entered)
   }, [frame, connection])
 
-  useKeysOnItsPage(frame, def.id)
+  // The keys go into its page: at the page's first word, or once it has loaded where it says none. In a window of its
+  // own, where it loads anew, it has them at once, and again when they come to that window with nothing chosen in it:
+  // a browser may give a new window the keys only after its page got them, and dockview gives them to the window alone.
+  useEffect(() => {
+    const element = frame.current
+    if (!element) return
+    let stop: (() => void) | undefined
+    let own: Window | null = null
+    // Once the window has told everybody of them: until then Chrome does not pass them on.
+    const pass = () =>
+      own?.setTimeout(() => {
+        const doc = element.ownerDocument
+        if (api.isActive && doc.activeElement === doc.body) intoFrame(element)
+      })
+    const follow = (next: Window | null) => {
+      if (next === own) return
+      own?.removeEventListener('focus', pass)
+      own = next
+      own?.addEventListener('focus', pass)
+    }
+    const here = () => {
+      stop ??= onPanelFocus(api.id, () => intoFrame(element))
+      const away = element.ownerDocument !== document
+      follow(away ? element.ownerDocument.defaultView : null)
+      if (away) intoFrame(element)
+    }
+    for (const name of [PAGE_HERE, 'load']) element.addEventListener(name, here)
+    return () => {
+      for (const name of [PAGE_HERE, 'load']) element.removeEventListener(name, here)
+      follow(null)
+      stop?.()
+    }
+  }, [api, frame])
 
   const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
   return (

@@ -112,13 +112,13 @@ place, with a card of its own; once `dev` ends, the installed one is there again
 ### Where a panel shows
 
 A panel's `role` says what it is, and the app places it: `main` is a tab of a page (the extension's
-own page, `#/extensions/<id>/<panel>`), `detail` opens in the detail pane, `stream` in the drawer and
-`tool` in the detail pane beside the page. A main panel with a `scope` of `project` or `run` is also a
-tab on every project page or run page, after the app's own tabs; `forge.scope.get()` gives it the
-project or run that page shows, and `scope.changed` tells it when the page shows another. Role and
-scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
-about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and
-workspaces with where it shows, and a switch hides any one of them.
+own page, `#/extensions/<id>/<panel>`; `#/extensions/<id>` leads to its first), `detail` opens in the
+detail pane, `stream` in the drawer and `tool` in the detail pane beside the page. A main panel with a
+`scope` of `project` or `run` is also a tab on every project page or run page, after the app's own tabs;
+`forge.scope.get()` gives it the project or run that page shows, and `scope.changed` tells it when the
+page shows another. Role and scope are on the consent card. The older `home` still works and is read as a
+role; `ext check` warns about it. Under Extensions, Manage, an extension's page lists each of its panels,
+commands and workspaces with where it shows, and a switch hides any one of them.
 
 ### With your AI
 
@@ -152,6 +152,20 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 | `forge.commands.set({ commands })` | commands in Ctrl K while the page is open |
 | `forge.ui.save({ name, data })` | a file among your downloads |
 | `forge.jobs.start({ title })` | something long in the status bar, with how far it is and a Stop key |
+
+What the manifest lists as `commands` is in Ctrl K at all times, also while no page of the extension is
+open:
+
+```json
+"commands": [
+  { "id": "open", "title": "Open Notes", "open": "notes" },
+  { "id": "new", "title": "New note", "open": "notes", "context": { "new": true }, "needs": "project" }
+]
+```
+
+`context` is what to begin there: the page gets it as `opened` with `{ context, from: "command" }`, or as
+`hello.context` when it opens for it. One that `needs` a project is left out while none is picked. When the
+open page offers a command of the same `id` itself, that one stands there alone.
 
 Its pages, and the background page that runs while none is open, tell one another things with
 `forge.bus.send({ topic, data })`, in every window of the app. With `here: true` it stays in this window
@@ -343,7 +357,9 @@ and each is on the card:
 | `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
 
 A browser lets no page be heard before you have clicked in the app once, so right after a start a page may have to
-wait: an `AudioContext` is `suspended` then.
+wait: an `AudioContext` is `suspended` then. Safari, and forge's own window on Linux, ask for more: a click in that very
+page, and an `<audio>` element that was loaded at the click. `~kit/sound.js` has such elements ready. Nobody can click in
+a background page, so there the app's own page plays the sound: `new AppPlayers(forge)` of the same module.
 
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
 `forge.state` 64 KB with each panel, and `own-files` whole files.
@@ -651,8 +667,13 @@ html`<input .value=${typing(note.title, note.id)} @change=${({ target }) => rena
 
 Enter keeps the words, Escape takes them back, and leaving the field keeps them too.
 
-Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab goes through
-a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
+A page has the keyboard as soon as somebody opens it with a click, from Ctrl K or from the bell, so your keys
+work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
+field of yours there, and what is typed next lands in it.
+
+Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel. A text field keeps all that
+writes or edits in it, Ctrl and an arrow or Backspace among it, and on a Mac everything with Option or Control. Tab
+goes through a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
 rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and in a dialog Tab goes
 round. When a menu or a question of the app is closed, the focus is back where it was.
 
@@ -1000,9 +1021,11 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `commands` | list |  | at most 64 |  |
 | `commands[]` | object |  |  |  |
 | `commands[].act` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension to act, with fixed fields. |
+| `commands[].context` | object |  | at most 16 | With open: what to begin there, such as {"new": true}. The panel's page gets it as opened {context, from: "command"}, or in its hello. |
 | `commands[].fields` | object |  | at most 16 |  |
 | `commands[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
 | `commands[].keys` | string |  | at most 32 characters | A key chord; it never overrides an app shortcut. |
+| `commands[].needs` | one of the values |  | `project` | Offered only while a project is picked. |
 | `commands[].open` | string |  | `^[a-z][a-z0-9-]{0,31}$` | A panel of this extension to open. |
 | `commands[].title` | string | yes | not empty; at most 80 characters |  |
 | `layouts` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.json$`; at most 16 | Files in the app's layout export format (forge_dash_layout: 1). |
@@ -1154,7 +1177,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 ### The bridge's methods
 
-`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before.
+`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet.
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
@@ -1214,6 +1237,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `jobs.start` | none | the page | Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id} |
 | `jobs.progress` | none | the page | How far it is: {id, done, text}; done from 0 to 1, left out when it is not known |
 | `jobs.end` | none | the page | It ended: {id} |
+| `sound.play` | none | the page | With the capability sound: the app’s own page plays a sound once, for a page nobody sees, which Safari never lets be heard. {data} is a WAV, Ogg or MP3 file as an ArrayBuffer, a typed array or a Blob, 32 MB at most. Answers {id, seconds} when it begins, or {refused: true} as long as nobody has pressed anything in the app |
+| `sound.stop` | none | the page | Stops one: {id} |
 | `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text} |
 | `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer |
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
@@ -1235,7 +1260,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them |
-| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
+| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, command for a command of the manifest, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
 | `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
 | `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
 | `action.ended` | none | An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. The page that asked hears it before its act answers. Show anew what it may have changed |
@@ -1246,6 +1271,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `local.part` | local | The next part of that answer: {call, text} for a line, with event and id for an event of a text/event-stream, or {call, bytes}, an ArrayBuffer, for anything that is not text |
 | `models.changed` | none | A model started, came on, ended or went: {models}, as models.list |
 | `jobs.stop` | none | The user pressed Stop on the job: {id} |
+| `sound.over` | none | A sound of sound.play has ended, or was stopped: {id} |
 | `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in |
 | `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
 | `task.status` | runs | A task's status changed: data {run, project, task, status, before} |
@@ -1331,12 +1357,13 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change). |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). With from, the text that was read, a write keeps what others wrote meanwhile. An undo takes back what the step did, not what others wrote since. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
+| `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read; inside(said, project) is a path as an AI says it, as one of the project. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G') on every keyboard, isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
 
 ### Errors and limits
 

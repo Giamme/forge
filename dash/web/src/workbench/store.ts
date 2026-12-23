@@ -61,7 +61,7 @@ import {
 import { build as buildTemplate, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
 import type { PanelDef } from './panels'
-import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, registry, type ExtensionApp } from './registry'
+import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, isExtensionPanelId, registry, type ExtensionApp } from './registry'
 import {
   cleanName,
   exportText,
@@ -632,7 +632,13 @@ export class WorkbenchStore {
     this.nameExtensions()
     const r = this.resolved
     if (r && this.api && !this.loading && !this.showing) {
-      const now = resolve(this.history.current())
+      const at = this.history.current()
+      // The bare address of an extension waited for this list to say which page it is.
+      if (canonical(at) !== at) {
+        this.key = ''
+        return this.show(at)
+      }
+      const now = resolve(at)
       const again = now?.page.id === r.page.id ? now : null
       if (r.page.id === 'extensions/panel') {
         if (again) this.extensionChanged(again)
@@ -3203,10 +3209,10 @@ export class WorkbenchStore {
   private focusActiveTab() {
     const group = this.api?.activeGroup
     if (!group) return focusEmptyView()
-    // A panel that takes the keys its own way: there. Terminals that are only being drawn have them on their tab till
-    // then.
+    // A panel that takes the keys its own way: there. Terminals that are only being drawn, and an extension's page that
+    // is only being loaded, have them on their tab till then.
     const active = group.activePanel
-    if (active && (takesFocus(active.id) || isTile(active.id) || active.id === 'terminals') && focusPanel(active.id)) return
+    if (active && (takesFocus(active.id) || isTile(active.id) || active.id === 'terminals' || isExtensionPanelId(active.id)) && focusPanel(active.id)) return
     focusGroup(group.element, group.id === this.tabsGroup ? document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]') : null)
   }
 

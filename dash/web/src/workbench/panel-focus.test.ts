@@ -81,6 +81,25 @@ describe('focusPanel', () => {
     await soon()
     expect(focus).not.toHaveBeenCalled()
   })
+
+  // A question of the page before, or a menu, may be open by the time that an extension's page is there.
+  it('takes nothing from a dialog or a menu that is open by then, and all from one that closes', async () => {
+    const focus = vi.fn()
+    const popup = document.body.appendChild(document.createElement('div'))
+    popup.dataset.baseUiPortal = ''
+    popup.innerHTML = '<div role="alertdialog" data-open=""><button>Send</button></div>'
+    focusPanel('p1')
+    popup.querySelector('button')!.focus()
+    leave.push(onPanelFocus('p1', focus))
+    await soon()
+    expect(focus).not.toHaveBeenCalled()
+    focusPanel('p2')
+    popup.innerHTML = '<div role="menu" data-ending-style=""><button role="menuitem">End it</button></div>'
+    popup.querySelector('button')!.focus()
+    leave.push(onPanelFocus('p2', focus))
+    await soon()
+    expect(focus).toHaveBeenCalledOnce()
+  })
 })
 
 describe('focusEmptyView', () => {

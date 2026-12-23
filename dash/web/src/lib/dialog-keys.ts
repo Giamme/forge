@@ -5,7 +5,7 @@
 import { createContext, useContext, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import { usePopupHome } from '@/components/ui/popup-home'
 import { returnFocus } from './frame-focus'
-import { pageNow } from './keys-home'
+import { inPopup, pageNow } from './keys-home'
 import { tabbables } from './tabbables'
 
 // As Base UI's initialFocus and finalFocus are given.
@@ -56,5 +56,5 @@ export function takeKeys<How>(box: HTMLElement | null, initialFocus: Target<How>
 // taken says whether something else has the keys by now: something in the page or in a popup that is open, not the one
 // that closes, whose they were, nor what had them before.
 function taken({ activeElement: at, body }: Document, opener: Element | null): boolean {
-  return !!at && at !== body && at !== opener && (!at.closest('[data-base-ui-portal]') || !!at.closest('[data-open]'))
+  return !!at && at !== body && at !== opener && (!at.closest('[data-base-ui-portal]') || inPopup(at))
 }

@@ -46,10 +46,13 @@ export class Left {
     const { studio } = this
     const on = studio.place === place && studio.folder === folder && studio.heavy === heavy
     return html`<button type="button" class="entry" title=${path ? title : nothing} aria-current=${on ? 'page' : 'false'} @click=${() => (studio.go(place, { folder, heavy }), this.went())}>
-      <fd-icon name=${icon} size="16"></fd-icon><b ?data-path=${path}>${path ? shorted(title) : title}</b><small>${count || ''}</small>
+      <fd-icon name=${icon} size="16"></fd-icon>${path ? pathWords(title) : html`<b>${title}</b>`}<small>${count || ''}</small>
     </button>`
   }
 }
 
-// shorted keeps the end of a long path, which tells folders apart.
-const shorted = (path) => (path.length > 30 ? `…${path.slice(path.indexOf('/', path.length - 30))}` : path)
+// pathWords shows a folder's own name whole, which tells it from the others: what is before it gives way first.
+function pathWords(path) {
+  const at = Math.max(0, path.lastIndexOf('/'))
+  return html`<b data-path><i>${path.slice(0, at)}</i><span>${path.slice(at)}</span></b>`
+}

@@ -5,6 +5,8 @@ import { connect } from './~kit/forge-kit.js'
 
 // Set once per load of the page: the pass checks that moving the panel does not reload it.
 window.loadedAt = Math.random()
+window.heard = [] // the keys pressed in this page
+window.addEventListener('keydown', ({ key }) => window.heard.push(key))
 const results = {}
 window.probe = results
 const origin = location.origin // http://127.0.0.1:<port>: the frame's address, not its origin
@@ -43,14 +45,21 @@ const connected = connect().then(async ({ hello, port }) => {
   await refused('runs without the permission', 'runs.list')
   await refused('the picked run without the permission', 'selection.get')
   await refused('a notification without the permission', 'ui.notify', { key: 'k', title: 'x' })
+  // Its page loads a second time in a window of its own, and its status item says so.
+  const again = (await rpc('store.get', { key: 'seen' })).result?.found
+  // It was opened from the palette, so it has the keyboard. That is no press in it, whatever it says itself. In a window
+  // that the browser does not put in front it never says so: the pass types into it afterwards, and sees who hears it.
+  for (let i = 0; i < 40 && !document.hasFocus(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+  window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true })
   await refused('a link with no click', 'ui.open_url', { url: 'https://example.com/' })
+  await refused('a copy with no click', 'ui.copy', { text: 'from the probe' })
   await works('bridge: hello again', 'hello', {}, (r) => r.extension?.id === 'hostile' && r.theme?.tokens)
   await works('bridge: store', 'store.set', { key: 'seen', value: { at: 1 } }, () => true)
   await works('bridge: store read back', 'store.get', { key: 'seen' }, (r) => r.found && r.value?.at === 1)
   await works('bridge: panel state', 'state.set', { state: { tab: 'b' } }, () => true)
   await works('bridge: panel state read back', 'state.get', {}, (r) => r.state?.tab === 'b')
   await works('bridge: settings', 'settings.get', {}, (r) => typeof r.settings === 'object')
-  await works('bridge: status item', 'ui.status', { text: 'probe ran', lamp: 'green' }, () => true)
+  await works('bridge: status item', 'ui.status', { text: again ? 'probe ran again' : 'probe ran', lamp: 'green' }, () => true)
   // After a click in the frame, a copy is allowed (the clipboard itself may not be there).
   document.getElementById('copy').addEventListener('click', async () => {
     const answer = await rpc('ui.copy', { text: 'from the probe' })

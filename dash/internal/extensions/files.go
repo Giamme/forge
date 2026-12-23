@@ -47,8 +47,9 @@ const (
 	ListMax = 2000
 	// WatchMax is the most folders one extension watches at once; the oldest is dropped past it.
 	WatchMax = 16
-	// WatchEvery is how often a watched folder is looked at.
-	WatchEvery = 400 * time.Millisecond
+	// WatchEvery is how often a watched folder is looked at, and WatchHidden while nobody sees any page of the app.
+	WatchEvery  = 400 * time.Millisecond
+	WatchHidden = 3 * time.Second
 )
 
 // FileEntry is one entry of a listing: its path from the folder, '/' between parts.
@@ -61,7 +62,9 @@ type FileEntry struct {
 	Href string `json:"href,omitempty"`
 }
 
-// FilesTopic carries each FilesChange to the app's pages, which hand it to the extension's frames.
+// FilesTopic carries each FilesChange to the app's pages, which hand it to the extension's frames. Below it each
+// watched folder has a topic of its own (files.watch answers it) that carries nothing: the folder is looked at while
+// a page listens to it.
 const FilesTopic = "extension-files"
 
 // FilesChange is what files.changed tells the frames of an extension that watch a folder.
@@ -254,8 +257,10 @@ func addressed(name string) string {
 }
 
 // projectID names a project's root in an address of an extension's frame.
-func projectID(root string) string {
-	sum := sha256.Sum256([]byte(root))
+func projectID(root string) string { return shortHash(root) }
+
+func shortHash(text string) string {
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -882,18 +887,21 @@ func (m *Manager) sawProject(key, project string, shown bool) {
 // A watched folder: what it held at the last look. root is "" while the project has no such folder yet.
 type folderWatch struct {
 	change  FilesChange
+	topic   string // that a page listens to for as long as it wants to be told
 	root    string
 	kinds   []string          // of the whole project (Everywhere)
 	seen    map[string]string // path -> size and time
 	since   time.Time         // when it was asked for
-	next    time.Time         // of the whole project: when it is looked at again
+	last    time.Time         // when it was looked at last
+	next    time.Time         // of the whole project: when it is looked at again, at the earliest
 	looking bool              // it is being looked at
 }
 
 func watchKey(key, project, folder string) string { return key + "\x00" + project + "\x00" + folder }
 
 // watch starts looking at a folder for the extension, if it does not yet: files.changed tells its
-// frames, through Options.FilesChanged, what came, changed or went.
+// frames, through Options.FilesChanged, what came, changed or went. The answer has the topic that the page
+// listens to for the frame.
 func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	var p fileParams
 	if err := params(c.Params, &p); err != nil {
@@ -920,6 +928,8 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		return nil, callError(KindUnavailable, "this app tells no file changes")
 	}
 	k := watchKey(e.Key, c.Project, p.Folder)
+	w.topic = FilesTopic + "/" + shortHash(k)
+	answer := map[string]any{"watching": true, "topic": w.topic}
 	again := func() bool {
 		if old, ok := m.watches[k]; ok {
 			old.since = w.since
@@ -931,13 +941,13 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	watched := again()
 	m.mu.Unlock()
 	if watched {
-		return map[string]bool{"watching": true}, nil
+		return answer, nil
 	}
-	w.look() // before the lock: a project may be large
+	w.look(m.ended) // before the lock: a project may be large
 	m.mu.Lock()
 	if again() {
 		m.mu.Unlock()
-		return map[string]bool{"watching": true}, nil
+		return answer, nil
 	}
 	if m.watches == nil {
 		m.watches = map[string]*folderWatch{}
@@ -954,22 +964,24 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		delete(m.watches, mine[0])
 	}
 	m.watches[k] = w
-	start := !m.watching
-	m.watching = true
-	m.mu.Unlock()
-	if start {
-		go m.lookAtFolders()
+	if !m.watching && m.ended.Err() == nil {
+		m.watching = true
+		m.looks.Go(m.lookAtFolders)
 	}
-	return map[string]bool{"watching": true}, nil
+	m.mu.Unlock()
+	return answer, nil
 }
 
 // look reads what the watched folder holds now, and answers the paths that came, changed or went since the last
-// look. Only one goroutine at a time looks.
-func (w *folderWatch) look() []string {
+// look. Only one goroutine at a time looks. Once ctx is done it tells nothing.
+func (w *folderWatch) look(ctx context.Context) []string {
 	var now map[string]string
 	if w.kinds != nil {
 		began := time.Now()
-		entries, _ := listKinds(context.Background(), w.root, "", "", w.kinds)
+		entries, _ := listKinds(ctx, w.root, "", "", w.kinds)
+		if ctx.Err() != nil {
+			return nil
+		}
 		now = make(map[string]string, len(entries))
 		for _, f := range entries {
 			now[f.Path] = strconv.FormatInt(f.Modified, 10) + "/" + strconv.FormatInt(f.Size, 10)
@@ -992,7 +1004,7 @@ func (w *folderWatch) look() []string {
 			paths = append(paths, p)
 		}
 	}
-	w.seen = now
+	w.seen, w.last = now, time.Now()
 	slices.Sort(paths)
 	return paths[:min(len(paths), 200)]
 }
@@ -1028,11 +1040,24 @@ func snapshot(root string) map[string]string {
 }
 
 // lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
-// is on. A whole project is looked at less often, beside the others.
+// is on, until the app stops. A whole project is looked at less often, beside the others. One that no page listens to
+// rests: what changes there meanwhile is told with the first look after a page listens again.
 func (m *Manager) lookAtFolders() {
 	ticker := time.NewTicker(WatchEvery)
 	defer ticker.Stop()
-	for range ticker.C {
+	for {
+		select {
+		case <-m.ended.Done():
+			return
+		case <-ticker.C:
+		}
+		heard := func(string) bool { return true }
+		if m.opts.Listeners != nil {
+			listeners := m.opts.Listeners()
+			heard = func(topic string) bool { return listeners[topic] > 0 }
+		}
+		hidden := m.opts.Hidden != nil && m.opts.Hidden()
+		now := time.Now()
 		m.mu.Lock()
 		watches := make([]*folderWatch, 0, len(m.watches))
 		for k, w := range m.watches {
@@ -1040,7 +1065,10 @@ func (m *Manager) lookAtFolders() {
 				delete(m.watches, k)
 				continue
 			}
-			if w.looking || time.Now().Before(w.next) {
+			if w.looking || now.Before(w.next) || !heard(w.topic) {
+				continue
+			}
+			if hidden && now.Sub(w.last) < WatchHidden {
 				continue
 			}
 			w.looking = true
@@ -1054,7 +1082,7 @@ func (m *Manager) lookAtFolders() {
 		m.mu.Unlock()
 		for _, w := range watches {
 			tell := func() {
-				paths := w.look()
+				paths := w.look(m.ended)
 				m.mu.Lock()
 				w.looking = false
 				m.mu.Unlock()
@@ -1065,7 +1093,7 @@ func (m *Manager) lookAtFolders() {
 				}
 			}
 			if w.kinds != nil {
-				go tell()
+				m.looks.Go(tell)
 			} else {
 				tell()
 			}

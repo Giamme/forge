@@ -36,4 +36,7 @@ if (typeof window !== 'undefined') {
     removeEventListener() {},
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
+  // Chrome says of a message whether somebody pressed in the page that sent it, and the app asks for that first
+  // (lib/frame-input.ts). A test for another browser takes it away.
+  Object.defineProperty(MessageEvent.prototype, 'userActivation', { configurable: true, get: () => null })
 }

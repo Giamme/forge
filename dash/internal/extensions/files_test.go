@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -315,6 +316,77 @@ func TestAWatchedFolderTellsWhatChangedAndFramesSeeItsFiles(t *testing.T) {
 			f.Close()
 			t.Errorf("served %s", bad)
 		}
+	}
+}
+
+// A watched folder rests while no page listens to its topic: what changed meanwhile is told once one does.
+func TestAWatchedFolderRestsWhileNoPageListens(t *testing.T) {
+	var mu sync.Mutex
+	listening := map[string]int{}
+	changes := make(chan FilesChange, 16)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(c FilesChange) { changes <- c }
+	l.m.opts.Listeners = func() map[string]int {
+		mu.Lock()
+		defer mu.Unlock()
+		return maps.Clone(listening)
+	}
+	e := l.on("filing", filing, "index.html")
+	watch := func(folder string) string {
+		answer, err := l.call(e.Key, "files.watch", `{"folder": "`+folder+`"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer.Result.(map[string]any)["topic"].(string)
+	}
+	design, notes := watch("design"), watch("docs/notes")
+	if again := watch("design"); again != design || design == notes {
+		t.Fatalf("asked again: %s; the first time %s, and %s for the other folder", again, design, notes)
+	}
+
+	put(t, filepath.Join(l.project, "design", "home.html"), "<h1>Home</h1>")
+	put(t, filepath.Join(l.project, "docs", "notes", "a.md"), "a")
+	select {
+	case c := <-changes:
+		t.Fatalf("told %+v, and no page listens", c)
+	case <-time.After(3 * WatchEvery):
+	}
+	mu.Lock()
+	listening[design] = 1
+	mu.Unlock()
+	select {
+	case c := <-changes:
+		if c.Folder != "design" || strings.Join(c.Paths, ",") != "home.html" {
+			t.Fatalf("told %+v", c)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("nothing was told to the page that listens")
+	}
+	select {
+	case c := <-changes:
+		t.Fatalf("told %+v, which no page listens to", c)
+	case <-time.After(3 * WatchEvery):
+	}
+}
+
+func TestAWatchedFolderIsLookedAtLessOftenWhileNobodySeesThePages(t *testing.T) {
+	changes := make(chan time.Time, 16)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(FilesChange) { changes <- time.Now() }
+	l.m.opts.Hidden = func() bool { return true }
+	e := l.on("filing", filing, "index.html")
+	asked := time.Now()
+	if _, err := l.call(e.Key, "files.watch", `{"folder": "design"}`); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(l.project, "design", "home.html"), "<h1>Home</h1>")
+	select {
+	case told := <-changes:
+		if after := told.Sub(asked); after < WatchHidden {
+			t.Fatalf("told after %v", after)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("nothing was told")
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -93,6 +94,7 @@ type Manager struct {
 	mu   sync.Mutex
 	at   time.Time         // when list was read
 	list []json.RawMessage // forge's list, each with its key
+	told int               // how often the list was forgotten, for a change
 	dirs map[string]string // key -> folder, from the latest list
 	busy map[string]bool   // keys with a command on its way
 	gate chan struct{}     // one list read at a time
@@ -122,12 +124,16 @@ func Key(dir string) string {
 	return hex.EncodeToString(sum[:])[:12]
 }
 
-// List is every chat forge keeps, newest first, without their messages.
+// List is every chat forge keeps, newest first, without their messages. All who ask at once share one reading.
 func (m *Manager) List(ctx context.Context) ([]json.RawMessage, error) {
 	if m.opts.Forge == nil {
 		return nil, ErrUnavailable
 	}
-	m.gate <- struct{}{}
+	select {
+	case m.gate <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	defer func() { <-m.gate }()
 	m.mu.Lock()
 	if m.list != nil && m.opts.Now().Sub(m.at) < Fresh {
@@ -135,6 +141,7 @@ func (m *Manager) List(ctx context.Context) ([]json.RawMessage, error) {
 		m.mu.Unlock()
 		return list, nil
 	}
+	told := m.told
 	m.mu.Unlock()
 	out, err := m.run(ctx, "", "list")
 	if err != nil {
@@ -162,8 +169,12 @@ func (m *Manager) List(ctx context.Context) ([]json.RawMessage, error) {
 		}
 	}
 	m.mu.Lock()
-	m.list, m.dirs, m.at = list, dirs, m.opts.Now()
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	if m.told == told {
+		m.list, m.dirs, m.at = list, dirs, m.opts.Now()
+	} else {
+		maps.Copy(m.dirs, dirs) // a chat changed meanwhile: whoever asks next reads the list again
+	}
 	return list, nil
 }
 
@@ -187,10 +198,11 @@ func (m *Manager) dir(ctx context.Context, key string) (string, error) {
 	return "", ErrUnknown
 }
 
-// drop forgets the list, so the next List reads it again.
+// drop forgets the list, and the one that is being read: the next List reads it again.
 func (m *Manager) drop() {
 	m.mu.Lock()
 	m.list = nil
+	m.told++
 	m.mu.Unlock()
 }
 
@@ -240,9 +252,9 @@ func (m *Manager) New(ctx context.Context, repo, model string, first Message) (j
 		return nil, &Failed{Detail: "forge run chat new: its answer names no chat"}
 	}
 	key := Key(made.Dir)
+	m.drop()
 	m.mu.Lock()
 	m.dirs[key] = made.Dir
-	m.list = nil
 	m.mu.Unlock()
 	if first.Text == "" {
 		m.changed(key)
@@ -330,12 +342,13 @@ func (m *Manager) act(ctx context.Context, key, stdin, verb string, flags ...str
 	return withKey(out, key), nil
 }
 
-// run runs `forge run chat ARGS...` and answers its JSON.
+// run runs `forge run chat ARGS...` and answers its JSON. Each takes a moment, and comes to its end when the page that
+// asked no longer waits: a message is not half sent then, and a list serves whoever asks next.
 func (m *Manager) run(ctx context.Context, stdin string, args ...string) (json.RawMessage, error) {
 	if m.opts.Forge == nil {
 		return nil, ErrUnavailable
 	}
-	out, errs, code, err := m.opts.Forge(ctx, Wait, stdin, append([]string{"run", "chat"}, args...)...)
+	out, errs, code, err := m.opts.Forge(context.WithoutCancel(ctx), Wait, stdin, append([]string{"run", "chat"}, args...)...)
 	said := lastLine(errs)
 	switch {
 	case err != nil:
