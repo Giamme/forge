@@ -111,7 +111,7 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
     for (const [spot, node] of given) come(spot, node, spot.door.line)
     const some = over
     over = []
-    await deep.read(some.filter(({ path }) => !isTest(path)).map(({ path }) => path))
+    await deep.worked(await deep.read(some.filter(({ path }) => !isTest(path)).map(({ path }) => path)))
     for (const { path, line, how, fits, to } of some) {
       const one = deep.all.get(path)
       if (isTest(path)) notice(path, line, to)

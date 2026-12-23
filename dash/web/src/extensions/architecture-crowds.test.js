@@ -33,10 +33,11 @@ const WORDS = ['lamp', 'stone', 'river', 'cloud', 'bridge', 'garden', 'winter', 
 const ring = (names, common, more = {}) => Object.fromEntries(names.map((name, i) => [`core/${name}.js`, `${[...[0, 1, 2].map((n) => names[(i + n) % 4]), ...common, ...(more[name] ?? [])].filter((one) => one !== name).map((one, n) => `import { a${n} } from './${one}.js'`).join('\n')}\n${'let a\n'.repeat(i ? 3 : 90)}`]))
 const mail = WORDS.map((word) => `mail-${word}`)
 const all = ['log', 'text', 'time']
+const sends = (files) => ({ ...files, 'core/mail-lamp.js': `${files['core/mail-lamp.js']}export function send(to) {\n  return post(to)\n}\n\nfunction post(to) {\n  return to\n}\n` })
 // Two kinds of work, three files all use, and four that have nothing to do with the rest; beside them a small folder.
 const crowd = () => ({
   ...ring(WORDS, all),
-  ...ring(mail, all),
+  ...sends(ring(mail, all)),
   ...ring(['alpha', 'beta', 'gamma', 'delta', 'omega', 'sigma', 'kappa', 'theta', 'zeta', 'iota', 'rho', 'tau'], all, { alpha: ['mail-stone'], rho: ['mail-stone', 'mail-lamp'] }),
   ...Object.fromEntries(all.map((name) => [`core/${name}.js`, 'export const a = 1\n'])),
   ...Object.fromEntries(['east', 'west', 'north', 'south'].map((name) => [`core/${name}.js`, 'export const a = 1\n'])),
@@ -425,6 +426,18 @@ describe('the page over a crowded folder', () => {
     studio.pickRoad('core/rho.js', 'core/mail-lamp.js')
     groups.run(studio)
     expect(studio.road).toEqual({ from: 'core/rho.js', to: 'core/mail-lamp.js' })
+  })
+  it('closes the files that fill the view, and stays where they are', async () => {
+    const [lamp, stone] = ['core/mail-lamp.js', 'core/mail-stone.js']
+    for (const solid of [false, true]) {
+      studio.set({ solid })
+      await studio.enter([lamp, stone])
+      expect(studio.scene.atlas.get(lamp).parts).toEqual(['When it loads', 'send', 'post'].map((id) => `${lamp}#${id}`))
+      studio.map.fit(`${lamp}#send`)
+      expect(studio.map.here).toBe(lamp)
+      studio.leave([lamp, stone])
+      expect([studio.opened, studio.scene.atlas.get(lamp).parts, studio.map.here]).toEqual([[], [], group(lamp)])
+    }
   })
   it('draws every road when one asks for it', () => {
     const every = command('every')

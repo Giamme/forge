@@ -245,7 +245,7 @@ export class Studio {
     const flow = this.atlas && this.openFlow
     this.atlas = atlas
     this.hinted = null
-    const shut = this.unfold()
+    const shut = this.unfold(how.by)
     // An open flow of the state before stays until it is worked out of this one.
     const late = flow?.found && this.found !== ways ? flow : null
     if (late) this.ways.late.set(late.id, late)
@@ -305,7 +305,7 @@ export class Studio {
     await desk.insides(this.atlas, some)
     if (desk !== this.desk || !this.atlas) return
     this.opened = [...this.opened.filter((path) => !some.includes(path)), ...some].slice(-OPEN)
-    this.unfold()
+    this.unfold(by)
     if (pick?.length && !this.subject.length) this.picked = pick.filter((id) => this.atlas.get(id))
     this.arrange({ by, smooth })
     if (users) this.attempt(() => this.follow(some))
@@ -329,9 +329,11 @@ export class Studio {
     const late = files.filter((path) => Object.values(desk.sides(atlas, path) ?? {}).some(({ one, deep }) => !deep.found.has(one.path)))
     if (late.length) this.attempt(() => atlas.once(`users ${late}`, () => this.follow(late)))
   }
-  // unfold puts what is in the opened files on the map, and answers those that are not read yet.
-  unfold() {
+  // unfold puts what is in the opened files on the map, and answers those that are not read yet. by is the part that keeps
+  // its place on the screen when all is laid out anew.
+  unfold(by) {
     const { atlas, desk } = this
+    this.map?.keep(by)
     this.opened = this.opened.filter((path) => atlas.parts.get(path)?.kind === 'file')
     const known = desk.insidesNow(atlas, this.opened)
     enter(atlas, known)
@@ -390,10 +392,11 @@ export class Studio {
   }
   // leave makes cards of opened files again.
   leave(paths) {
+    const by = paths.length === 1 ? paths[0] : undefined
     this.opened = this.opened.filter((path) => !paths.includes(path))
-    this.unfold()
+    this.unfold(by)
     this.picked = this.picked.map((id) => (this.atlas.get(id) ? id : fileOf(id))).filter((id, i, all) => this.atlas.get(id) && all.indexOf(id) === i)
-    this.arrange({ by: paths.length === 1 ? paths[0] : undefined })
+    this.arrange({ by })
   }
   // whole shows all of the project, laid out for the shape the window has now, from where one looks at first.
   whole() {

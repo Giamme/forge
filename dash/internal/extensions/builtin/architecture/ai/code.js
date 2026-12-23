@@ -6,6 +6,7 @@ import { chosen, doorOfThing, doorsOf, titleOfDoor } from '../map/found.js'
 import { many, nameOfThing } from '../map/names.js'
 import { countsOf, storyOf } from '../map/past.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
+import { breath } from '../read/breath.js'
 import { namedOf, nearIn, partOf } from './ask.js'
 
 const READ = 160 // files of a comparison that are read to name what changed in them
@@ -196,7 +197,7 @@ export async function lifeOf(desk, project, { tell = true } = {}) {
     const atlas = await past.at(i, how)
     life.told.push({ say: storyOf(past, i, atlas), ...countsOf(atlas) })
     // Others want to do something meanwhile.
-    await new Promise((next) => setTimeout(next))
+    await breath()
   }
   return life
 }

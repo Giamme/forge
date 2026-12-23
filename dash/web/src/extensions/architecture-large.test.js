@@ -189,23 +189,61 @@ describe('the map of it', () => {
 })
 
 describe('what is kept of it', () => {
-  it('is as much as there is room for, and the same each time', async () => {
-    const { bridge } = fakeBridge({}, { base64: true })
-    const words = (i) => ({ lines: i, says: [`${Math.sin(i)}${Math.cos(i)}`.repeat(3)] })
-    const kept = async () => {
-      const later = new Keep(bridge, { most: 3_000 })
-      await later.load()
-      return [...later.all.keys()]
-    }
-    const keep = new Keep(bridge, { most: 3_000 })
-    for (let i = 0; i < 400; i++) keep.set(`one${i}`, words(i))
+  const words = (i) => ({ lines: i, says: [`${Math.sin(i)}${Math.cos(i)}`.repeat(3)] })
+  // Files of some eight each.
+  const small = { share: 1_000 }
+  const writing = async (bridge, keep, names) => {
+    const put = vi.spyOn(bridge.files, 'put')
+    names.forEach((name, i) => keep.set(name, words(i)))
     await keep.save()
-    const first = await kept()
+    const paths = put.mock.calls.map(([{ path }]) => path.split('/').at(-1))
+    put.mockRestore()
+    return paths
+  }
+  const line = (count, from = 0) => Array.from({ length: count }, (_, i) => `one${from + i}`)
+  const later = async (bridge, more) => {
+    const keep = new Keep(bridge, { ...small, ...more })
+    await keep.load()
+    return keep
+  }
+
+  it('is as much as there is room for, the same each time, and what one asked for goes before the rest', async () => {
+    const { bridge } = fakeBridge({}, { base64: true })
+    const room = { most: 3_000 }
+    const keep = new Keep(bridge, { ...small, ...room })
+    await writing(bridge, keep, line(400))
+    const first = [...(await later(bridge, room)).all.keys()]
     expect(first.length).toBeGreaterThan(20)
     expect(first.length).toBeLessThan(400)
-    keep.changed = true
-    await keep.save()
-    expect(await kept()).toEqual(first)
+    await writing(bridge, keep, line(60, 400))
+    const second = await later(bridge, room)
+    expect([...second.all.keys()].slice(0, first.length)).toEqual(first)
+    // Another day only two of them are asked for, and many others.
+    for (const name of ['one3', 'one5']) expect(second.get(name).lines).toBe(Number(name.slice(3)))
+    await writing(bridge, second, line(400, 1000))
+    expect([...(await later(bridge, room)).all.keys()].slice(0, 4)).toEqual(['one3', 'one5', 'one1000', 'one1001'])
+    const { entries } = await bridge.files.list({ folder: '~own', path: 'read', deep: true })
+    expect(entries.filter(({ dir }) => !dir).reduce((sum, { size }) => sum + size, 0)).toBeLessThanOrEqual(room.most)
+  })
+  it('takes no more writing than there is new, and loses no more than the one file that cannot be read', async () => {
+    const { bridge, put } = fakeBridge({}, { base64: true })
+    const keep = new Keep(bridge, small)
+    const all = await writing(bridge, keep, line(50))
+    expect(all).toEqual(all.map((_, i) => `facts-${i}.bin`))
+    expect(all.length).toBeGreaterThan(5)
+    const last = all.length - 1
+    // The last file has room for another, and the next begins a new one.
+    expect(await writing(bridge, keep, ['a'])).toEqual([`facts-${last}.bin`])
+    expect(await writing(bridge, keep, line(8, 100))).toEqual([`facts-${last}.bin`, `facts-${last + 1}.bin`])
+    const names = [...line(50), 'a', ...line(8, 100)]
+    expect([...(await later(bridge)).all.keys()].sort()).toEqual(names.toSorted())
+    put(`${await keep.place()}/facts-2.bin`, new Uint8Array([1, 2, 3]))
+    const next = await later(bridge)
+    const lost = names.filter((name) => !next.all.has(name))
+    expect(lost).toEqual(keep.pieces[2].names)
+    // Its number is the next that is taken.
+    expect(await writing(bridge, next, line(8, 200))).toContain('facts-2.bin')
+    expect((await later(bridge)).all.size).toBe(names.length - lost.length + 8)
   })
 })
 

@@ -2,6 +2,7 @@
 // command, a message, or the program starts. From there it goes from function to function down to the data
 // (read/walk.js). Here those places are listed, the ones that say most are chosen, and the way of each is written as a
 // flow, as people and the Architect write them: steps from one to the next, each with what happens there.
+import { breath } from '../read/breath.js'
 import { isTest } from '../read/languages.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { doorAt, DOORS, walk } from '../read/walk.js'
@@ -224,7 +225,7 @@ export class Found {
         clearTimeout(late)
         this.tried++
         if (flow && (flow.steps.length > 2 || flow.steps.some(({ data }) => data.length))) found.push(flow)
-        await new Promise((next) => setTimeout(next))
+        await breath()
         tell()
       }
     } finally {

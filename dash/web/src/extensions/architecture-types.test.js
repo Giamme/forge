@@ -1,6 +1,6 @@
 // What a type has and who answers for it: how one gets from a call to the code that runs, over fields, interfaces and the
 // classes made after them, in the languages that say it in as many ways; and who uses such a class without naming it.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { insideOf } from '../../../internal/extensions/builtin/architecture/read/inside.js'
 import { factsOf } from '../../../internal/extensions/builtin/architecture/read/languages.js'
 import { standsIn } from '../../../internal/extensions/builtin/architecture/read/types.js'
@@ -295,6 +295,24 @@ describe('reading what is in the files', () => {
       expect(deep.all.size).toBe(960)
     })
     expect(deep.all.size).toBe(900)
+  })
+  it('lets the page draw while it works out who uses what is in one', async () => {
+    const files = { 'till.js': 'export const count = (n) => n\n' }
+    for (let i = 0; i < 40; i++) files[`page${i}.js`] = `import { count } from './till.js'\n\nexport const show${i} = () => count(${i})\n`
+    const deep = deepOf(files)
+    await deep.read(Object.keys(files))
+    let turns = 0
+    let on = true
+    const page = () => ++turns && on && setTimeout(page)
+    // A slow computer: 5 ms go by each time it looks at the clock.
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 5))
+    page()
+    const { by } = await deep.users('till.js')
+    on = false
+    clock.mockRestore()
+    expect(by.get('count')).toHaveLength(40)
+    expect(turns).toBeGreaterThan(8)
   })
   it('asks once for all that is wanted at one time, and names what may be wanted next', async () => {
     const files = {

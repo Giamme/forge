@@ -2,6 +2,7 @@
 // say, and where every import leads. It is read through git, so any commit can be looked at while another is checked
 // out, and only what was not read before. Of a very large project each folder has its share read (shares.js), and the
 // other files are there by their names and sizes alone, until somebody looks closer.
+import { breath } from './breath.js'
 import { factsOf, isTest, isTheirs, languageOf } from './languages.js'
 import { isManifest, isPaper, manifestOf } from './manifests.js'
 import { pagesOf } from './pages.js'
@@ -36,8 +37,6 @@ export async function lookAll({ git, files, say, signal }) {
   const paths = new Map(files.map((one) => [one.blob, one.paths]))
   await git.blobs(files, (blob, text) => say(blob, paths.get(blob).map((path) => look(path, text))), { signal })
 }
-// breath lets what waits have its turn, between two steps that take a while.
-const breath = () => new Promise((resolve) => setTimeout(resolve))
 
 // read answers the facts of some files, from what is kept, or from git: work(done, all) hears how far it is. looks is
 // who looks into them: this thread, or others (aside.js).

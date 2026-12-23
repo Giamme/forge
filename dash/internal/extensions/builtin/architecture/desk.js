@@ -295,6 +295,7 @@ export class Desk {
       await deep.read(own)
       if (!users) continue
       for (const path of own) {
+        await deep.worked([deep.all.get(path)])
         await deep.led((deep.all.get(path)?.uses ?? []).flat().filter((use) => use.path))
         await deep.users(path)
         await deep.offspring(path)

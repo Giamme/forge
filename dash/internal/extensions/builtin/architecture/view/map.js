@@ -95,7 +95,8 @@ export class MapView {
   show(scene, { smooth = true, by = null, time = 360 } = {}) {
     const old = this.scene
     // Two stops of one life have their parts in the same places.
-    const at = old && !(scene.like && scene.like === old.like) ? this.anchor(by) : null
+    const at = old && !(scene.like && scene.like === old.like) ? (this.stood ?? this.anchor(by)) : null
+    this.stood = null
     this.scene = scene
     // What was fitted into the view may be gone, also while it flies there.
     if (this.whole !== null && ![].concat(this.whole).some((id) => scene.atlas.standing(id).length)) this.whole = null
@@ -166,6 +167,10 @@ export class MapView {
     const id = by !== null && this.scene.atlas.get(by) ? by : this.folderAt(...this.middle)
     const box = this.box(id)
     return { id, x: box.x, y: box.y, width: box.width, high: box.height, whole: this.whole }
+  }
+  // keep notes that before files are opened or closed, for the scene that comes then: this one has them as they were.
+  keep(by = null) {
+    this.stood = this.scene ? this.anchor(by) : null
   }
   hold({ id: wanted, x, y, width, high = 0, whole = null }) {
     const { atlas } = this.scene

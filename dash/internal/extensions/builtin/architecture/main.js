@@ -90,6 +90,8 @@ Object.assign(studio, {
   },
   // go shows a part so that it fills the view, and what is in it: also a file's functions, and the code of one.
   async go(id) {
+    // It may have gone from the project while its menu was open.
+    if (!studio.atlas?.get(id)) return
     if (!studio.picked.includes(id)) studio.pick([id])
     if (studio.atlas.get(id).kind === 'file' && !studio.atlas.opens(id)) await studio.enter([id], { by: id })
     if (studio.atlas?.get(id)) map.fit(id)

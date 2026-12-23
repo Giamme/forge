@@ -1,6 +1,7 @@
 // deep.js: the insides of a state's files, each read when somebody looks into it, and where what a function uses is
 // written in the other files. The scan says which file uses which; from here on one gets from a function to the next,
 // also through a file that only passes names on, a field of another class, and a type to the class made after it.
+import { breath, pace } from './breath.js'
 import { broughtAs, packageIn, spread, typeIn, typesIn, usesOf, wiredOf } from './calls.js'
 import { insideOf } from './inside.js'
 import { factsOf, isTest, languageOf } from './languages.js'
@@ -17,8 +18,6 @@ const CHAIN = 4 // interfaces made one after the other, up to the class that ans
 const NEXT = 150 // files that may be asked for after some others
 const SELF = 'default'
 const BOXES = new Set(['class', 'type'])
-const BREATH = 14 // ms of work after which the page may draw
-const breath = () => new Promise((go) => setTimeout(go))
 
 // What is asked of a path again and again is worked out once.
 const kept = (make) => {
@@ -92,12 +91,10 @@ export class Deep {
   async take(paths) {
     await this.near(this.state, [...new Set(paths.map(dirOf))])
     const texts = await this.texts(this.state, paths, this.next(paths))
-    let last = performance.now()
+    const rest = pace()
     for (const path of paths) {
       this.all.set(path, texts.has(path) ? this.taken(path, texts.get(path)) : null)
-      if (performance.now() - last < BREATH) continue
-      await breath()
-      last = performance.now()
+      await rest()
     }
     if (!this.held) this.letGo(paths)
   }
@@ -147,6 +144,18 @@ export class Deep {
     // The one class of a file is no thing of it: what it stands for is kept beside them.
     const keeps = inside.through ? (wired.tables ?? []).filter(({ line }) => !inside.things.some(({ top, end }) => line >= top && line <= end)) : []
     return { path, language: languageOf(path), raw, ...inside, uses, keeps, places: new Map(inside.things.map((one, i) => [one.id, i])) }
+  }
+
+  // worked has all that some files use worked out, with breaks for the page: what reads it after that is told at once. In
+  // a file of 6,000 lines it takes 100 ms.
+  async worked(ones) {
+    const rest = pace()
+    for (const one of ones) {
+      for (const i of one?.uses.keys() ?? []) {
+        one.uses.at(i)
+        await rest()
+      }
+    }
   }
 
   // ---- the scan's links, by the file at either end
@@ -352,12 +361,19 @@ export class Deep {
   }
   // led reads all that some uses take together, so that leads() answers each of them.
   async led(uses) {
+    const rest = pace()
     for (let turn = 0, some = uses; turn < 12 && some.length; turn++) {
       const wants = new Set()
-      some = some.filter((use) => {
+      const left = []
+      for (const use of some) {
         const { wants: path } = this.leads(use)
-        return path && wants.add(path)
-      })
+        if (path) {
+          left.push(use)
+          wants.add(path)
+        }
+        await rest()
+      }
+      some = left
       if (wants.size) await this.read([...wants])
     }
   }
@@ -633,6 +649,7 @@ export class Deep {
       // What a class has is asked of those that are made after it too; in Go the type says whose it is.
       const heirs = gone ? [] : [...(await this.heirs(own))].filter((one) => !through.has(one) && through.add(one))
       await look(heirs, CALLERS / 2)
+      await this.worked(looked.values())
       const some = [...looked].flatMap(([from, one]) => {
         return (one?.uses ?? []).flatMap((uses, i) => uses.filter((use) => through.has(use.path) || (use.field && keepers.has(use.path))).map((use) => [from, one.things[i].id, use]))
       })
