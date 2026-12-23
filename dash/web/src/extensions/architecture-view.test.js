@@ -554,17 +554,19 @@ describe('keys', () => {
     const told = []
     const studio = { atlas: atlasOf(), desk: { book }, picked: [], view: {}, attempt: (work) => work(), undo: () => book.undo(), redo: () => book.redo(), tell: (step, word) => told.push(step && `${word} ${step.title}`) }
     const [undo, redo] = [key('z', { ctrlKey: true }), key('Z', { ctrlKey: true, shiftKey: true })]
+    // All that waits is written, and told.
+    const done = () => book.next(() => {}).then(() => new Promise((next) => setTimeout(next)))
     for (const name of ['A', 'B', 'C', 'D']) void book.change({ title: name, edits: [[['parts', 'web', 'title'], name]] })
     // None of them is written yet, so there is nothing to take back as far as the keys in the header know.
     expect(command('undo').when(studio)).toBe(false)
     expect([undo, undo, redo].map((one) => press(studio, one))).toEqual([true, true, true])
     // The same key again while the last is still at work, because it is held.
     for (let i = 0; i < 20; i++) expect(press(studio, { ...redo, repeat: true })).toBe(true)
-    while (book.waiting) await book.busy
+    await done()
     expect(told).toEqual(['Undone D', 'Undone C', 'Done again C'])
     expect(book.data.parts.web.title).toBe('C')
     press(studio, { ...redo, repeat: true })
-    while (book.waiting) await book.busy
+    await done()
     expect([told.at(-1), book.data.parts.web.title]).toEqual(['Done again D', 'D'])
   })
 })

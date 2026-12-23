@@ -389,12 +389,11 @@ export class Desk {
     return this.said.all
   }
   async keepHeadline(name, said) {
-    const { store } = this.bridge
-    // The extension's other pages keep some too.
-    const { value } = await store.get({ key: 'headlines', scope: 'project' })
-    const all = { ...(value?.sign === this.said.sign && value.all), ...this.said.all, [name]: said }
-    this.said = { sign: this.said.sign, all: Object.fromEntries(Object.entries(all).slice(-HEADLINES)) }
-    await store.set({ key: 'headlines', scope: 'project', value: this.said }).catch(() => {}) // a full store keeps none
+    const { sign, all } = this.said
+    this.said = { sign, all: { ...all, [name]: said } }
+    // The extension's other pages keep some too. A full store keeps none.
+    const kept = (value) => ({ sign, all: Object.fromEntries(Object.entries({ ...(value?.sign === sign && value.all), ...this.said.all }).slice(-HEADLINES)) })
+    await this.bridge.store.update({ key: 'headlines', scope: 'project' }, kept).catch(() => {})
   }
 
   // run is all that forge knows of a run, by its key.

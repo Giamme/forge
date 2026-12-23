@@ -14,14 +14,18 @@
 
 export const FOLDER = 'docs/architecture'
 export const FILE = 'map.json'
+const AT = { folder: FOLDER, path: FILE }
+const STEPS = { key: 'steps', scope: 'project' }
 const MOST_STEPS = 60
 
 const isMap = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const text = (value, most = 2000) => (typeof value === 'string' ? value.trim().slice(0, most) : '')
 const clean = (map) => Object.fromEntries(Object.entries(map).filter(([, value]) => value !== undefined && value !== '' && !(Array.isArray(value) && !value.length) && !(isMap(value) && !Object.keys(value).length)))
 const listed = (value, make) => (Array.isArray(value) ? value.map((one) => (isMap(one) ? make(one) : null)).filter(Boolean) : [])
-// without are steps without the oldest of them, so many.
+// stepsIn are those the store has, without those without the oldest of them, so many, and isStep says whether one is another.
+const stepsIn = (value) => (value?.list ? value : { list: [], at: 0 })
 const without = ({ list, at }, count) => ({ list: list.slice(count), at: Math.max(0, at - count) })
+const isStep = (one, other) => one?.when === other.when && one.title === other.title
 const mapped = (value, make) => (isMap(value) ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, make(one)]).filter(([, one]) => one !== null)) : {})
 
 // tidy reads what the file holds and keeps what makes sense: somebody may have written it by hand.
@@ -111,11 +115,11 @@ export class Book {
     this.bridge = bridge
     this.data = tidy({})
     this.there = false // whether the project has the file
+    this.version = '' // of the file as it was read last, '' where there is none
     this.broken = '' // why it can't be read, when it is there
     this.text = null
     this.steps = { list: [], at: 0 }
     this.busy = Promise.resolve()
-    this.waiting = 0 // changes that are not written yet
   }
 
   static async open(bridge) {
@@ -131,13 +135,15 @@ export class Book {
   }
   async take() {
     let said = null
+    this.version = ''
     try {
-      said = (await this.bridge.files.read({ folder: FOLDER, path: FILE })).text ?? null
+      const { text = null, version } = await this.bridge.files.read(AT)
+      said = text
+      this.version = version
     } catch (error) {
       if (error.kind !== 'unavailable') throw error
     }
-    const { value } = await this.bridge.store.get({ key: 'steps', scope: 'project' })
-    this.steps = value?.list ? value : { list: [], at: 0 }
+    this.steps = stepsIn((await this.bridge.store.get(STEPS)).value)
     if (said === this.text) return false
     this.text = said
     this.there = said !== null
@@ -153,48 +159,65 @@ export class Book {
     return true
   }
 
-  // one after the other: each change reads the file first, so what another page or a person wrote stays.
+  // next has one work wait for the other.
   next(work) {
-    this.waiting++
-    const run = this.busy.then(work).finally(() => this.waiting--)
+    const run = this.busy.then(work)
     this.busy = run.catch(() => {})
     return run
+  }
+  // write does so with work that writes the file. It begins with what the file says by then, and does it again where
+  // somebody else was faster, the background page for an AI or another window: so what they wrote stays.
+  write(work) {
+    return this.next(async () => {
+      for (;;) {
+        await this.take()
+        try {
+          return await work()
+        } catch (error) {
+          if (error.kind !== 'changed') throw error
+        }
+      }
+    })
   }
 
   async save(data) {
     if (this.broken) throw Object.assign(new Error(`${FOLDER}/${FILE} is not valid JSON: ${this.broken}. Mend it first, so nothing is lost`), { kind: 'invalid' })
     const text = written(data)
-    const was = this.there
     // A project of which nothing is said has no file: with the first word taken back it is as it was before.
-    this.there = text !== written(tidy({}))
-    Object.assign(this, { data, text: this.there ? text : null })
-    if (this.there) await this.bridge.files.write({ folder: FOLDER, path: FILE, text })
-    else if (was) await this.bridge.files.remove({ folder: FOLDER, path: FILE })
+    const there = text !== written(tidy({}))
+    if (there) this.version = (await this.bridge.files.write({ ...AT, text, version: this.version })).version
+    else if (this.there) await this.bridge.files.remove(AT)
+    Object.assign(this, { data, there, text: there ? text : null })
   }
 
   // change carries out edits as one step: {title, by, edits}.
   change({ title, by = 'You', edits }) {
-    return this.next(async () => {
-      await this.take()
+    return this.write(async () => {
       const { book, back } = put(this.data, edits)
       if (written(book) === written(this.data)) return false
       await this.save(tidy(book))
-      const list = [...this.steps.list.slice(0, this.steps.at), { title, by, when: Date.now(), edits, back }].slice(-MOST_STEPS)
-      await this.keep({ list, at: list.length })
+      const step = { title, by, when: Date.now(), edits, back }
+      await this.keep((steps) => {
+        const list = [...steps.list.slice(0, steps.at), step].slice(-MOST_STEPS)
+        return { list, at: list.length }
+      })
       return true
     })
   }
-  // keep has the steps outlive the page. The oldest go where they are too many: a step may set much text, the store takes
-  // under 1 MB a call, and its 5 MB are for all projects.
-  async keep(steps) {
-    while (JSON.stringify(steps).length > 600_000 && steps.list.length > 1) steps = without(steps, 1)
-    for (;;) {
-      this.steps = steps
+  // keep changes the steps as they are by then, and has them outlive the page. The oldest go where they are too many: a
+  // step may set much text, the store takes under 1 MB a call, and its 5 MB are for all projects.
+  async keep(change) {
+    for (let less = 0, all = 0; ; less += Math.ceil((all - less) / 2)) {
       try {
-        return await this.bridge.store.set({ key: 'steps', scope: 'project', value: steps })
+        this.steps = await this.bridge.store.update(STEPS, (value) => {
+          let steps = change(stepsIn(value))
+          while (JSON.stringify(steps).length > 600_000 && steps.list.length > 1) steps = without(steps, 1)
+          all = steps.list.length
+          return without(steps, less)
+        })
+        return
       } catch (error) {
-        if (error.kind !== 'too_large' || !steps.list.length) throw error
-        steps = without(steps, Math.ceil(steps.list.length / 2))
+        if (error.kind !== 'too_large' || less >= all) throw error
       }
     }
   }
@@ -207,22 +230,21 @@ export class Book {
   }
   // undo takes the last step back; with by, only when that one made it. It answers the step, or null.
   undo(by = null) {
-    return this.next(async () => {
-      await this.take()
+    return this.write(async () => {
       const step = this.steps.list[this.steps.at - 1]
       if (!step || (by && step.by !== by)) return null
       await this.save(tidy(put(this.data, step.back).book))
-      await this.keep({ ...this.steps, at: this.steps.at - 1 })
+      // Another page may have taken back the same one.
+      await this.keep((steps) => (isStep(steps.list[steps.at - 1], step) ? { ...steps, at: steps.at - 1 } : steps))
       return step
     })
   }
   redo() {
-    return this.next(async () => {
-      await this.take()
+    return this.write(async () => {
       const step = this.steps.list[this.steps.at]
       if (!step) return null
       await this.save(tidy(put(this.data, step.edits).book))
-      await this.keep({ ...this.steps, at: this.steps.at + 1 })
+      await this.keep((steps) => (isStep(steps.list[steps.at], step) ? { ...steps, at: steps.at + 1 } : steps))
       return step
     })
   }

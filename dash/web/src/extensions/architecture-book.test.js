@@ -12,6 +12,22 @@ beforeEach(() => {
   bridge = { ...project.bridge }
 })
 const text = () => JSON.parse(project.text(PATH))
+// storeOf is the store with some of its ways done otherwise: a value is changed over them too, as the kit does it.
+const storeOf = (how) => {
+  const store = { ...bridge.store, ...how }
+  const update = async (place, change) => {
+    const { value, version } = await store.get(place)
+    const next = await change(value)
+    try {
+      await store.set({ ...place, value: next, version })
+      return next
+    } catch (error) {
+      if (error.kind !== 'changed') throw error
+      return update(place, change)
+    }
+  }
+  return { ...store, update }
+}
 
 describe('the file', () => {
   it('is read with what makes sense of it', () => {
@@ -107,6 +123,25 @@ describe('steps', () => {
     expect(text().parts).toEqual({ core: { title: 'C' }, store: { title: 'S' }, web: { title: 'A' } })
     expect(two.steps.list.map((step) => step.title)).toEqual(['One', 'Two', 'Three'])
   })
+  it('of two pages at the same moment keep what both wrote, and are taken back once', async () => {
+    // Whoever asks waits a while, and never as long as the other.
+    let turn = 0
+    const slow = (of) => Object.fromEntries(Object.entries(of).map(([name, ask]) => [name, async (asked) => {
+      await new Promise((done) => setTimeout(done, (turn++ * 7) % 5))
+      return ask(asked)
+    }]))
+    const late = { ...bridge, files: slow(bridge.files), store: storeOf(slow({ get: bridge.store.get, set: bridge.store.set })) }
+    const pages = [await Book.open(late), await Book.open(late)]
+    const names = [...'ABCDEFGH']
+    await Promise.all(names.map((name, i) => pages[i % 2].change({ title: name, edits: [[['parts', name, 'title'], name]] })))
+    expect(Object.keys(text().parts)).toEqual(names)
+    const { list, at } = (await Book.open(bridge)).steps
+    expect([list.map(({ title }) => title).sort(), at]).toEqual([names, 8])
+    await Promise.all([pages[0].undo(), pages[1].undo()])
+    const left = (await Book.open(bridge)).steps
+    expect(left.at).toBeLessThan(8)
+    expect(Object.keys(text().parts)).toEqual(left.list.slice(0, left.at).map(({ title }) => title).sort())
+  })
   it('stay in their order on a slow disk, and a look at the file in between takes no word back', async () => {
     let wait = 40 // each answer comes sooner than the one before: what was read first is heard last
     const late = (of) => Object.fromEntries(Object.entries(of).map(([name, ask]) => [name, async (asked) => {
@@ -114,19 +149,19 @@ describe('steps', () => {
       await new Promise((done) => setTimeout(done, (wait = Math.max(0, wait - 4))))
       return said
     }]))
-    const book = await Book.open({ ...bridge, files: late(bridge.files), store: late(bridge.store) })
+    const { get, set } = late(bridge.store)
+    const book = await Book.open({ ...bridge, files: late(bridge.files), store: storeOf({ get, set }) })
     const looks = [book.read()]
     const named = book.change({ title: 'One', edits: title('A') })
     looks.push(book.read())
     const steps = [named, book.change({ title: 'Two', edits: title('B') }), book.undo(), book.redo(), book.undo()]
-    expect(book.waiting).toBe(7)
     expect((await Promise.all(steps)).map((one) => one.title ?? one)).toEqual([true, true, 'Two', 'Two', 'Two'])
     // Nobody but this page wrote the file.
     expect(await Promise.all(looks)).toEqual([false, false])
-    expect([book.data.parts.web.title, text().parts.web.title, book.steps.at, book.waiting]).toEqual(['A', 'A', 1, 0])
+    expect([book.data.parts.web.title, text().parts.web.title, book.steps.at]).toEqual(['A', 'A', 1])
   })
   it('are as many as the store has room for, the last ones', async () => {
-    const full = (room) => ({ ...bridge.store, set: async (said) => {
+    const full = (room) => storeOf({ set: async (said) => {
       if (JSON.stringify(said.value).length > room) throw Object.assign(new Error('5 MB at most'), { kind: 'too_large' })
       return bridge.store.set(said)
     } })

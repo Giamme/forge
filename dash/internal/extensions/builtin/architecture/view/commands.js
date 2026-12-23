@@ -1,6 +1,7 @@
 // commands.js: what one can do on the page, by a key, a menu, the palette or a control: each once, with its words,
 // its keys and when it is there.
 import { fileOf } from '../map/things.js'
+import { steady } from '../~kit/controls.js'
 import { toExplain } from './goal.js'
 
 const compared = (studio) => !!studio.compare && !studio.film.on
@@ -111,11 +112,9 @@ export function press(studio, event) {
   const said = chord(event)
   const found = COMMANDS.find((one) => one.keys === (ALSO[said] ?? said))
   if (found) {
-    // Undo and redo wait for their turn: what there is to take back is known once the step before is over. A key that is
-    // held goes on as fast as that is written, and ends when it is let go.
+    // Undo and redo wait for their turn: what there is to take back is known once the step before is over.
     if (!(found.takes ?? found.when)(studio)) return false
-    if (found.takes && event.repeat && studio.desk.book.waiting) return true
-    studio.attempt(() => found.run(studio))
+    studio.attempt(() => (found.takes ? steady(event, () => found.run(studio)) : found.run(studio)))
     return true
   }
   if (!studio.atlas) return false
