@@ -26,6 +26,7 @@ import { Shelves } from './view/shelves.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
 import { Theirs } from './view/theirs.js'
+import { goBack, remembered } from './view/left.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -157,7 +158,7 @@ function draw(part) {
     canvas.draw()
     bar.draw()
     if (studio.gesture) inspector.draw()
-    return undefined
+    return keepSoon()
   }
   widen()
   canvas.draw()
@@ -237,7 +238,7 @@ const tell = soon(() => {
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? fresh() : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   tellChat()
-  keepSoon()
+  keep()
 }, 200)
 
 // answers is told whether the agent of the chat is at work.
@@ -385,7 +386,14 @@ document.addEventListener('drop', (event) => {
 
 const KEPT = ['size', 'iconSize', 'many', 'by', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker', 'follows']
 const themes = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') // the ground that goes with the app
-const keepSoon = soon(() => once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])), ground: studio.ground === themes() ? null : studio.ground } }, forge.state.set), 500)
+let beginning = 0 // how many times begin is under way: until it is done, nobody is anywhere yet
+const keep = () => {
+  if (studio.loaded && !beginning) kept.at = remembered(kept.at, studio)
+  once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])), ground: studio.ground === themes() ? null : studio.ground } }, forge.state.set)
+}
+const keepSoon = soon(keep, 500)
+// Who presses something of the app next leaves the page with the pointer, and the page may go with that press.
+document.documentElement.addEventListener('pointerleave', keep)
 const handles = { left: document.querySelector('fd-handle[for="left"]'), right: document.querySelector('fd-handle[for="right"]') }
 const WIDTHS = { left: 228, make: 268, code: 400 } // of the left pane at first
 // widen gives the left pane the width it was given for what it shows: code needs more of it than names.
@@ -423,18 +431,25 @@ for (const name of KEPT) if (kept[name] !== undefined) studio[name] = kept[name]
 // ---- which project
 
 async function begin(project, context = null) {
-  if (project?.id !== studio.project?.id || studio.project === undefined) {
-    await studio.start(project ?? null)
-    if (project && !project.missing) await forge.files.watch({ folder: '.' })
+  beginning++
+  try {
+    const fresh = project?.id !== studio.project?.id || studio.project === undefined
+    if (fresh) {
+      await studio.start(project ?? null)
+      if (project && !project.missing) await forge.files.watch({ folder: '.' })
+    }
+    if (context?.run && studio.loaded) await making.open('run', context)
+    else if (context?.file) await studio.open(context.file)
+    else if (context?.make && studio.loaded) await make(context.make)
+    else if (context?.folder !== undefined && studio.loaded) {
+      studio.go('gallery')
+      studio.shelf = context.folder ? { kind: 'folder', path: context.folder } : { kind: 'all' }
+      studio.draw()
+    } else if (fresh && studio.loaded) await goBack(studio, kept.at?.[project.id])
+  } finally {
+    beginning--
   }
-  if (context?.run && studio.loaded) await making.open('run', context)
-  else if (context?.file) await studio.open(context.file)
-  else if (context?.make && studio.loaded) await make(context.make)
-  else if (context?.folder !== undefined && studio.loaded) {
-    studio.go('gallery')
-    studio.shelf = context.folder ? { kind: 'folder', path: context.folder } : { kind: 'all' }
-    studio.draw()
-  }
+  keepSoon()
 }
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))

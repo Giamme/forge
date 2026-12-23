@@ -52,6 +52,15 @@ const FILES = {
 </svg>
 `,
 }
+// A sign whose word is lost on a dark ground, with a leaf that goes from one colour to another.
+const SIGN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30">
+  <defs>
+    <linearGradient id="tint" gradientUnits="userSpaceOnUse" x1="2" y1="15" x2="28" y2="15"><stop stop-color="#1f7a5c" /><stop offset="1" stop-color="#f2b33d" /></linearGradient>
+  </defs>
+  <path id="leaf" fill="url(#tint)" d="M2 2h26v26H2z" />
+  <path id="word" fill="#1d2b26" d="M38 6h48v12H38z" />
+</svg>
+`
 const SETS = ['black', 'fruit', 'green', 'herbs', 'white']
 const TINTS = ['#1f7a5c', '#f2b33d', '#c4552d', '#5b6fb5', '#8a5a83']
 for (const [s, set] of SETS.entries()) {
@@ -285,6 +294,49 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   else if (!back || !again) fail(`undo: back ${!!back}, again ${!!again}`)
   else step('an icon worked on by hand: a part moved and its line made thinner change one line of the file; undo takes both back, to the byte')
 
+  // ---- A sign that comes while the studio is open: its gradient turned on the drawing, a word that Escape keeps, and one
+  // of it for a dark ground. All of it goes back.
+  write('art/sign.svg', SIGN)
+  await frame.getByRole('button', { name: 'All drawings', exact: true }).click()
+  await openOne('sign')
+  await page.mouse.click(...(await spot(15, 20)))
+  await page.keyboard.press('KeyG')
+  await until(() => frame.evaluate(() => window.studio.tool === 'gradient'))
+  await drawn(frame)
+  await drag([28, 15], [15, 28])
+  const tinted = (await written('art/sign.svg', SIGN)) ?? SIGN
+  const ends = changed(tinted, SIGN)
+  if (ends.length !== 1 || !/x1="2" y1="15" x2="15" y2="28"/.test(ends[0])) fail(`a gradient turned on the drawing: ${JSON.stringify(ends)}`)
+  await page.keyboard.press('KeyT')
+  await page.mouse.click(...(await spot(42, 27)))
+  await until(() => frame.evaluate(() => document.activeElement?.closest?.('#canvas') || document.activeElement?.isContentEditable || document.activeElement?.matches('input, textarea')))
+  await page.keyboard.type('Tea')
+  await page.keyboard.press('Escape')
+  const worded = (await written('art/sign.svg', tinted)) ?? tinted
+  await picture('svg-sign')
+  if (!/<text [^>]*>Tea<\/text>/.test(changed(worded, tinted).join('\n'))) fail(`a word that Escape keeps: ${JSON.stringify(changed(worded, tinted))}`)
+  await frame.locator('#canvas').focus()
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Control+KeyZ')
+  const signed = await until(() => read('art/sign.svg') === SIGN)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  const night = at('art/sign-on-dark.svg')
+  await pressOn(page, right.getByRole('button', { name: 'Make one for it', exact: true }))
+  const other = await until(() => existsSync(night) && readFileSync(night, 'utf8'))
+  const opens = await until(() => frame.evaluate(() => window.studio.doc?.path === 'art/sign-on-dark.svg'))
+  await drawn(frame)
+  await picture('svg-dark')
+  const nightly = other ? changed(other, SIGN) : []
+  await frame.locator('#canvas').focus()
+  await page.keyboard.press('Control+KeyZ')
+  const without = await until(() => !existsSync(night))
+  if (!signed || nightly.length !== 1 || !/id="word" fill="#[c-f]/.test(nightly[0]) || !opens || !without) fail(`a sign for a dark ground: back ${!!signed}, ${JSON.stringify(nightly)}, open ${!!opens}, taken back ${!!without}`)
+  else step('a gradient turned on the drawing, a word that Escape keeps, and one of the drawing for a dark ground: each a step that goes back')
+  rmSync(at('art'), { recursive: true })
+  await until(() => frame.evaluate(() => !window.studio.library.entries.some((one) => one.path.startsWith('art/'))))
+  await frame.evaluate(() => window.studio.go('gallery'))
+  await openOne('kettle')
+
   // ---- An AI with the tools, from a terminal: it draws an icon, changes it, looks at it and checks the folder. Each
   // change shows in the studio, says whose it is, and can be taken back.
   const call = caller({ bin, env, projectDir: dir, extension: 'svg' })
@@ -466,9 +518,10 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const ofProject = await sectionOf('drawings')
   await picture('svg-project')
   const first = ofProject.names[0]?.match(/^Open (.+) in SVG Studio$/)?.[1]
+  const more = ofProject.inner.getByRole('button', { name: /^All \d+ drawings$/ }).count() // whole rows, and a key to the rest
   await pressOn(page, ofProject.inner.getByRole('button', { name: ofProject.names[0], exact: true }))
   const opened = await (await pageOf(page, 'svg', 'SVG Studio', () => !!window.studio?.doc)).evaluate(() => window.studio.doc.path)
-  if (first !== 'teapot-hot' || ofProject.names.length !== 12 || !opened.endsWith(`/${first}.svg`) || ofProject.serious.length) fail(`a project's drawings: ${JSON.stringify(ofProject)}, opened ${opened}`)
+  if (first !== 'teapot-hot' || ofProject.names.length < 8 || !(await more) || !opened.endsWith(`/${first}.svg`) || ofProject.serious.length) fail(`a project's drawings: ${JSON.stringify(ofProject)}, opened ${opened}`)
   else step('a project shows the drawings that changed last, and a press opens one')
 
   await goTo('#/new')
@@ -485,6 +538,31 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (!attached) fail('a drawing picked over the message is not on it')
   else step('a drawing of the project, picked over a message, goes with it')
   await goes.getByRole('button', { name: 'Leave out kettle' }).click()
+
+  // ---- With Design, while that is on: a drawing goes from the wall onto the project's board.
+  const design = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((one) => one.key === 'built-in:design')
+  await app('POST', '/app/extensions/allow', { key: design.key, digest: design.digest })
+  const board = spawnSync(bin, ['board', 'new', 'Label'], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 })
+  await goTo('#/extensions/svg/studio')
+  const wallAgain = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded && window.studio.design)
+  // It opens where it was left: on the drawing that was pressed on the project's page.
+  const stands = await until(() => wallAgain.evaluate((name) => window.studio.doc?.path.endsWith(`/${name}.svg`), first))
+  await wallAgain.evaluate(() => window.studio.go('gallery'))
+  const logo = wallAgain.locator('#gallery').getByRole('option', { name: /^logo(,|$)/ })
+  await wallAgain.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill('logo')
+  await logo.waitFor()
+  await drawn(wallAgain)
+  await logo.click({ button: 'right' })
+  await pressOn(page, page.getByRole('menuitem', { name: 'Put it on a board in Design' }))
+  const onBoard = await pageOf(page, 'design', 'Design', () => window.studio?.board?.name === 'label')
+  const boardDir = at('design/boards/label')
+  const lies = await until(() => existsSync(join(boardDir, 'assets', 'logo.svg')) && readFileSync(join(boardDir, 'frames', 'home.html'), 'utf8').includes('assets/logo.svg'))
+  await drawn(onBoard)
+  await picture('svg-on-board')
+  if (!stands || board.status !== 0 || !lies) fail(`the studio opens where it was left ${!!stands}; a drawing put on a board: ${board.status} ${board.stderr}, there ${!!lies}`)
+  else step('the studio opens on the drawing it was left on; from the wall one goes onto the board in Design, in its folder and on its page')
+  await app('POST', '/app/extensions/disable', { key: design.key })
+  rmSync(at('design'), { recursive: true, force: true })
 
   const out = await left()
   page.off('request', listen)

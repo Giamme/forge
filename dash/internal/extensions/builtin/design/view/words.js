@@ -95,6 +95,10 @@ export function editWords(canvas, item, at = null, { all = !at } = {}) {
       document.execCommand('insertLineBreak')
     } else if (event.key === 'Tab') {
       event.preventDefault()
+    } else if (event.key === ' ' && !chord && !event.isComposing && el.closest('button, summary')) {
+      // To a browser it presses the button, and no space is written.
+      event.preventDefault()
+      document.execCommand('insertText', false, ' ')
     } else if ((chord || event.altKey) && !CHORDS.has(event.key.toLowerCase())) {
       return // it is not for the words: the page or the app takes it
     }

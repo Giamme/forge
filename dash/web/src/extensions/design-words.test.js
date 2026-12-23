@@ -110,6 +110,24 @@ describe('words written on the canvas', () => {
     expect(studio.canvas.viewOf('home').root.querySelector('#buy').innerHTML).not.toContain('design-words')
   })
 
+  it('have their spaces in a button too, which a browser would press with one', async () => {
+    const wrote = []
+    document.execCommand = (...how) => wrote.push(how)
+    const space = (el) => {
+      const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+      el.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const plain = await write('buy', '<button id="buy">Add</button>')
+    const inside = await write('say', '<button><span id="say">Add</span></button>')
+    const icon = await write('buy', BUTTON)
+    expect([space(plain.el), space(inside.el), space(icon.el.querySelector('design-words'))]).toEqual([true, true, true])
+    expect(wrote).toEqual(Array(3).fill(['insertText', false, ' ']))
+    // Elsewhere the browser writes them itself.
+    expect([space((await write('bag')).el), wrote.length]).toEqual([false, 3])
+    delete document.execCommand
+  })
+
   it('leave the icon alone when they are deleted, or written in bold', async () => {
     const one = await write('buy', BUTTON)
     one.el.querySelector('design-words').textContent = ''

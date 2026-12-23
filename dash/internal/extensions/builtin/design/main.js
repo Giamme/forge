@@ -193,7 +193,7 @@ const tell = soon(() => {
   const can = board ? COMMANDS.filter((c) => c.icon && c.when(studio)).slice(0, 40) : studio.boards && !studio.readOnly ? [{ id: 'new', title: 'New board' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   once('chat', { chat: 'designer', items: about() }, forge.chat.context)
-  keepSoon()
+  keep()
 }, 200)
 
 // about is what the person has before them, for the Designer to read with their next message.
@@ -311,14 +311,17 @@ $('left').addEventListener('drop', (event) => {
 // ---- what the page keeps: the board that is open, where the person was on each, and the panes
 
 let beginning = 0 // how many times begin is under way: until it is done, no board is open yet, not none
-const keepSoon = soon(() => {
+const keep = () => {
   const { board, project, tab, scheme, rulers, follows } = studio
   if (!project || beginning) return
   kept.boards[project.id] = board?.name ?? null
   if (board) kept.picks = { board: `${project.id}/${board.name}`, items: studio.words().slice(0, 20).map(({ frame, element }) => ({ frame, element })) }
   if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.at], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
   once('state', { state: { ...kept, tab, scheme, rulers, follows } }, forge.state.set)
-}, 500)
+}
+const keepSoon = soon(keep, 500)
+// Who presses something of the app next leaves the page with the pointer, and the page may go with that press.
+document.documentElement.addEventListener('pointerleave', keep)
 for (const id of ['left', 'right']) {
   const handle = document.querySelector(`fd-handle[for="${id}"]`)
   handle.value = kept[id]

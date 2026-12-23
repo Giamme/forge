@@ -340,6 +340,12 @@ const HELD = /^(Ctrl|Alt) /
 // board's also while it can do nothing: it would open a terminal in the app then, or a bookmark in the browser.
 export function press(studio, event) {
   const keys = chord(event)
+  const hold = (tool) => {
+    studio.tool = tool
+    studio.draw()
+    return true
+  }
+  if (keys === 'Escape' && studio.tool !== 'move') return hold('move')
   const found = byKeys.get(keys)
   if (found && (found.pressed ?? found.when)(studio)) {
     studio.attempt(() => (undoes(event) ? steady(event, () => found.run(studio)) : found.run(studio)))
@@ -347,11 +353,7 @@ export function press(studio, event) {
   }
   if (found && HELD.test(keys)) return true
   const tool = TOOLS.find((t) => t.keys === keys)
-  if (tool && (!studio.readOnly || /^(move|hand)$/.test(tool.id))) {
-    studio.tool = tool.id
-    studio.draw()
-    return true
-  }
+  if (tool && (!studio.readOnly || /^(move|hand)$/.test(tool.id))) return hold(tool.id)
   if (/^\d$/.test(keys) && studio.items.length && !studio.readOnly) {
     studio.attempt(() => faint(studio, keys))
     return true

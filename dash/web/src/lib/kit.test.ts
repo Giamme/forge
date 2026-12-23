@@ -93,8 +93,10 @@ describe("the kit's client", () => {
       const refuse = (kind: string) => app.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: kind, data: { kind } } })
       const now = there[name]
       if (method === 'store.get') answer(id, now ? { found: true, value: now.said, version: now.version } : { found: false, version: '' })
-      else if (method === 'files.read') now ? answer(id, now.said instanceof Uint8Array ? { data: 'eA==', version: now.version } : { text: now.said, version: now.version }) : refuse('unavailable')
-      else {
+      else if (method === 'files.read') {
+        if (!now) refuse('unavailable')
+        else answer(id, now.said instanceof Uint8Array ? { data: 'eA==', version: now.version } : { text: now.said, version: now.version })
+      } else {
         if (name in late) {
           there[name] = { said: late[name], version: 'theirs' }
           delete late[name]

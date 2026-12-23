@@ -26,6 +26,7 @@ import { architecture, architectureAgain } from './architecture.mjs'
 import { pageOf } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
+import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
@@ -674,6 +675,8 @@ try {
   // ---- Design (design.mjs): a board of 32 frames on its canvas, worked on by hand and by an AI, played, and
   // shown in the app's own pages.
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
+  // ---- Design by hand (design-hands.mjs): what a designer does all day, on a small board of its own.
+  await designHands({ page, app, step, fail, shots, bin, env, projectDir, openFromPalette })
   // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
   // by an AI, and what a run does to it.
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
@@ -712,7 +715,7 @@ try {
   // Started, the app is on the page of the draft, with the terminal beside it.
   await extensionPage.getByText(/Being built in/).waitFor({ timeout: 10_000 })
   await extensionPage.getByRole('button', { name: 'Allow and turn on' }).click()
-  await extensionPage.getByRole('button', { name: 'Open Build board' }).click()
+  await extensionPage.getByRole('button', { name: 'Open Build board' }).first().click() // the page's own key, and its row's
   const boardElement = page.locator('iframe[title="Build board"]')
   await boardElement.waitFor({ timeout: 10_000 })
   const boardFrame = await (await boardElement.elementHandle()).contentFrame()

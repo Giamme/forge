@@ -269,6 +269,13 @@ describe('the keys', () => {
     expect(attempt).toHaveBeenCalledOnce()
     expect(press(on.studio, event('t'))).toBe(true)
     expect(on.studio.tool).toBe('text')
+    // Escape puts the tool down, and only then goes to what the picked things stand in.
+    const picked = JSON.stringify(on.studio.picked)
+    expect(press(on.studio, event('Escape'))).toBe(true)
+    expect([on.studio.tool, JSON.stringify(on.studio.picked)]).toEqual(['move', picked])
+    expect(press(on.studio, event('Escape'))).toBe(true)
+    expect(JSON.stringify(on.studio.picked)).not.toBe(picked)
+    on.pick(['a'])
     expect(press(on.studio, event('c', { ctrlKey: true }))).toBe(false)
     expect(press(on.studio, event('q'))).toBe(false)
     // With one thing picked there is nothing to space evenly, and the key is still not the app's.
