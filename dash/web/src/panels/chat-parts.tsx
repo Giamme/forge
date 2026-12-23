@@ -12,7 +12,8 @@ import { MAX_MESSAGE, validSpec } from '@/lib/chats'
 import { repoAt } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
 import { messageBox } from '@/lib/message-boxes'
-import { specWords, useProfiles, useRepos } from '@/lib/plans'
+import { specWords, useProfiles } from '@/lib/plans'
+import { useRepos } from '@/lib/repos'
 import { cn } from '@/lib/utils'
 
 const MAX_HEIGHT = 240 // px: past this the box scrolls

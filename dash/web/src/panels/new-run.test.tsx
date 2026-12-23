@@ -157,6 +157,20 @@ describe('Start a run', () => {
     await waitFor(() => expect(h.saved.get('newrun.goals')).toEqual([{ plan: 'p1', goal: 'Paginate the product search' }]))
   })
 
+  it('offers every project that is there, and starts in the picked one where no run was yet', async () => {
+    const project = (id: string, over = {}) => ({ id: id.repeat(8), name: id, root: `/src/${id}`, exists: true, runs: 0, live: 0, last: null, ...over })
+    const projects = [project('a', { runs: 1, last: 9 }), project('b'), project('c'), project('d', { exists: false, runs: 1, last: 8 })]
+    const { h } = await panel(<StartRunPanel />, { values: { 'projects.picked': 'cccccccc' }, routes: { '/api/projects': { projects } } })
+    expect(screen.getByRole('button', { name: 'Pick a repository' })).toBeInTheDocument() // the runs are still read
+    h.send('runs', { runs: [] })
+    await userEvent.click(await screen.findByRole('button', { name: /^Repository\s*c$/ }))
+    const offered = () => within(screen.getByText('In the repository').closest('[data-slot="popover-content"]') as HTMLElement).getAllByRole('button', { pressed: false }).map((b) => b.textContent)
+    expect(offered()).toEqual(['a', 'b'])
+    // The ones that runs worked in come first; a folder that is gone is not among them.
+    h.send('runs', { runs: [runSummary({ repo_root: '/src/b', repo: '/src/b', updated: 5 }), runSummary({ key: 'k2', repo_root: '/src/d', repo: '/src/d', repo_branch: null, updated: 8 })] })
+    await waitFor(() => expect(offered()).toEqual(['b', 'a']))
+  })
+
   it('talks it over first: Enter starts a chat with the goal as its first message and opens it', async () => {
     const made: unknown[] = []
     const { h } = await panel(<StartRunPanel />, {

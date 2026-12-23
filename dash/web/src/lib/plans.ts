@@ -3,10 +3,10 @@
 // outlives the page: closing the app while the planner works loses nothing, and the plan is still there
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
 // (run.plan, run.start, run.discard in lib/commands.ts).
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
-import { PlanGroup, PlanStage, repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
+import { PlanGroup, PlanStage, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { usePrefsStore, type PrefsStore } from './prefs'
@@ -372,18 +372,9 @@ export function useDraft(): [Draft, (change: Partial<Draft>) => void] {
   return [useSyncExternalStore(store.subscribe, store.get), store.change]
 }
 
-// useRepoToStart puts a draft that has no repository in the one forge worked in last, of those it still finds. It does
-// so once: a run that starts elsewhere afterwards does not move what is being written.
-export function useRepoToStart() {
-  const prefs = usePrefsStore()
-  const runs = useRuns().value?.runs
-  const last = useMemo(() => {
-    const there = (runs ?? []).filter((run) => run.repo_branch && repoOf(run))
-    return there.length ? repoOf(there.reduce((a, b) => ((b.updated ?? 0) > (a.updated ?? 0) ? b : a))) : null
-  }, [runs])
-  useLayoutEffect(() => {
-    if (last) draftStore(prefs).lean(last)
-  }, [prefs, last])
+// leanOn puts Start a run's draft in a repository while nobody picked one.
+export function leanOn(prefs: PrefsStore, repo: string) {
+  draftStore(prefs).lean(repo)
 }
 
 // ---- the goals of the plans made here
@@ -549,19 +540,4 @@ export function useProfiles(): Profiles {
     if (profiles) keepProfiles(profiles)
   }, [profiles])
   return profiles ?? (error ? { error, routed: false } : (lastProfiles() ?? { routed: false }))
-}
-
-// useRepos are the repositories runs worked in, the most recent first, and the draft's own.
-export function useRepos(current: string): { path: string; label: string }[] {
-  const runs = useRuns()
-  const latest = new Map<string, number>()
-  for (const run of runs.value?.runs ?? []) {
-    const path = repoOf(run)
-    if (path) latest.set(path, Math.max(latest.get(path) ?? 0, run.updated ?? 0))
-  }
-  if (current && !latest.has(current)) latest.set(current, Infinity)
-  const paths = [...latest.entries()].sort((a, b) => b[1] - a[1]).map(([path]) => path)
-  const names = new Map<string, number>()
-  for (const path of paths) names.set(repoName(path), (names.get(repoName(path)) ?? 0) + 1)
-  return paths.map((path) => ({ path, label: (names.get(repoName(path)) ?? 0) > 1 ? path : repoName(path) }))
 }
