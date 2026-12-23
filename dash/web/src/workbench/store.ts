@@ -2198,19 +2198,20 @@ export class WorkbenchStore {
     focusPanel(panel)
   }
 
-  // showSession shows a terminal on the Terminals page: its tile here, else the view that holds it,
-  // else a new tile here beside the one in focus.
+  // showSession shows a terminal on the Terminals page: its tile, else a new one here beside the one in focus.
   showSession(info: TerminalInfo) {
-    const r = this.resolved
-    if (!r?.page.tiles) return
-    const id = tileId(info.id)
-    if (this.api?.getPanel(id)) return this.focusTile(id)
-    const other = this.viewHolding(info.id)
-    if (other) {
-      this.go(pageAddress(r.page, { view: other.id }))
-      if (this.api?.getPanel(id)) return this.focusTile(id)
-    }
-    this.openTile(info)
+    if (this.resolved?.page.tiles && !this.showTile(info.id)) this.openTile(info)
+  }
+
+  // showTile brings up the tile of a terminal, here or on the view of the Terminals page that has it; false when none
+  // has.
+  showTile(terminal: string): boolean {
+    const id = tileId(terminal)
+    const view = this.api?.getPanel(id) ? null : this.viewHolding(terminal)
+    if (view) this.go(pageAddress(PAGE_BY_ID.terminals, { view: view.id }))
+    if (!this.api?.getPanel(id)) return false
+    this.focusTile(id)
+    return true
   }
 
   // viewHolding is another view whose tiles show a terminal, by its kept arrangement.
@@ -2274,6 +2275,15 @@ export class WorkbenchStore {
 
   renameTerminalView(id: string, name: string) {
     this.setViews(this.terminalViews().map((view) => (view.id === id ? { ...view, name: name.trim() } : view)))
+  }
+
+  // moveTerminalView puts a view one place further along the row (by 1), or back (-1).
+  moveTerminalView(id: string, by: 1 | -1) {
+    const views = [...this.terminalViews()]
+    const at = views.findIndex((view) => view.id === id)
+    if (at < 0 || !views[at + by]) return
+    views.splice(at + by, 0, ...views.splice(at, 1))
+    this.setViews(views)
   }
 
   // duplicateTerminalView makes a copy of a view, its tiles where they are, and shows it.
@@ -2906,6 +2916,12 @@ export class WorkbenchStore {
     return r.tab && r.tabs.length > 1 ? `${r.page.title} ${r.tab.title}` : r.page.title
   }
 
+  // goesToWaiting takes what goes to the next thing that waits for the person: the bell knows them (Bell.tsx).
+  private nextWaiting: (() => void) | null = null
+  goesToWaiting(next: (() => void) | null) {
+    this.nextWaiting = next
+  }
+
   setMoved(open: boolean) {
     if (this.movedOpen === open) return
     this.movedOpen = open
@@ -2949,6 +2965,8 @@ export class WorkbenchStore {
         return this.forward()
       case 'terminal':
         return this.newTerminal()
+      case 'waiting':
+        return this.nextWaiting?.()
       case 'undo':
         return this.undo()
       case 'redo':

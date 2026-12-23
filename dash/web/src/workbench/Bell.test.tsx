@@ -1,13 +1,16 @@
-// The bell (board 21): the list of what needs the user or ended, read once opened; what a note opens;
-// a toast for a note that is new while the page looks, told once; and no system notification before
-// the user ticked them on and the browser allowed them.
+// The bell (board 21): what waits for the user, from the runs and the terminals, then what happened, read once
+// opened; what a note opens; the key that goes to what waits, one after the other; a toast for a note that is new
+// while the page looks, told once and gone once read; and no system notification before the user ticked them on and
+// the browser allowed them.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { syncPanels } from '@/lib/extensions'
 import type { Note, NoteList } from '@/lib/notifications'
+import { wantedTerminal, terminalShown, type TerminalInfo } from '@/lib/terminals'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { runSummary } from '@/test/runs'
 import { Bell } from './Bell'
 import { contextOf } from './extension-frames'
 
@@ -66,42 +69,142 @@ function posted(h: PanelHarness, path: string): unknown[] {
   return h.fetch.mock.calls.filter(([p, init]) => p === path && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
 }
 
+const claude = (id: string, over: Partial<TerminalInfo> = {}): TerminalInfo => ({
+  id,
+  title: 'claude · shop',
+  command: ['claude'],
+  dir: '/src/shop',
+  harness: 'claude',
+  opener: 'you',
+  cols: 80,
+  rows: 24,
+  pid: 1,
+  started: new Date(NOW).toISOString(),
+  running: true,
+  attached: 0,
+  turn: 'asks',
+  turn_since: new Date(NOW - 3 * MINUTE).toISOString(),
+  ...over,
+})
+
+const terminals = (...sessions: TerminalInfo[]) => ({ sessions, max: 16, read_only: false })
+
+const rowsOf = (pop: HTMLElement, name: string) => within(within(pop).getByRole('list', { name })).getAllByRole('button').map((row) => row.textContent)
+
 async function openBell() {
   fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }))
   return await screen.findByRole('dialog', { name: 'Notifications' })
 }
 
 describe('the bell', () => {
-  it("shows board 21's list, newest first, and reads it once opened", async () => {
+  it('shows what waits first, then what happened, newest first, and reads it once opened', async () => {
     document.title = 'forge'
     const h = await renderBell()
-    h.event(
-      'notifications',
-      listOf([
-        question('n3'),
-        note('n2', { kind: 'plan-ready', title: 'Plan ready: Paginate the product search', meta: '6 tasks · catalog-service', lamp: 'off', at: NOW - 41 * MINUTE }),
-        note('n1', { read: true }),
-      ]),
-    )
+    h.event('notifications', listOf([question('n3'), note('n2', { title: 'Paginate the product search failed', meta: 'catalog-service', lamp: 'red', at: NOW - 41 * MINUTE }), note('n1', { read: true })]))
     expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
     expect(document.title).toBe('(2) forge')
     const pop = await openBell()
-    const rows = within(within(pop).getByRole('list', { name: 'All notifications' })).getAllByRole('button')
-    expect(rows.map((row) => row.textContent)).toEqual([
-      'Unread: Which date column decides the payout day?ledger-import · Reconcile payouts12m',
-      'Unread: Plan ready: Paginate the product search6 tasks · catalog-service41m',
+    expect(rowsOf(pop, 'Needs you')).toEqual(['Unread: Which date column decides the payout day?ledger-import · Reconcile payouts12m'])
+    expect(rowsOf(pop, 'What happened')).toEqual([
+      'Unread: Paginate the product search failedcatalog-service41m',
       'Remove the legacy XML exporter finishedcatalog-service · 2 tasks merged · final review passed1h',
     ])
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toEqual([{ all: true }]))
 
-    fireEvent.click(within(pop).getByRole('button', { name: 'Needs you 1' }))
-    const needs = within(pop).getByRole('list', { name: 'What needs you' })
-    expect(within(needs).getAllByRole('button')).toHaveLength(1)
+    // The keys stand on the first row, not on Clear, and the arrows go on from there.
+    const rows = within(pop).getAllByRole('button').filter((button) => button.dataset.note)
+    await waitFor(() => expect(rows[0]).toHaveFocus())
+    fireEvent.keyDown(rows[0], { key: 'ArrowDown' })
+    expect(rows[1]).toHaveFocus()
+    fireEvent.keyDown(rows[1], { key: 'End' })
+    expect(rows[2]).toHaveFocus()
 
     // Once read, the list says so: the count goes, and so does the tab title's.
     h.event('notifications', listOf([question('n3', { read: true }), note('n1', { read: true })]))
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
     expect(document.title).toBe('forge')
+  })
+
+  it('has what waits also when no note tells of it, as Home counts it, and Clear leaves it there', async () => {
+    const h = await renderBell()
+    const asking = { id: 'reconcile', status: 'NEEDS_INPUT', difficulty: null, title: 'Reconcile payouts', accepted: false }
+    h.send('runs', {
+      runs: [
+        runSummary({ key: 'k2', goal: 'Import the ledger', repo_root: '/src/ledger', counts: { NEEDS_INPUT: 2 }, task_statuses: [asking, { ...asking, id: 'dates', title: 'Read the dates' }] }),
+        runSummary({ key: 'k4', goal: 'Paginate the search', repo_root: '/src/shop', approval: 'waiting', updated: NOW / 1000 - 41 * 60, counts: {}, task_count: 6, task_statuses: [] }),
+      ],
+    })
+    h.event('terminals', terminals(claude('t1'), claude('t2', { turn: 'work' })))
+    h.event('notifications', listOf([question('n3', { run: 'k2', task: 'reconcile' }), note('n1')]))
+    const pop = await openBell()
+    expect(rowsOf(pop, 'Needs you')).toEqual([
+      'claude asks you somethingshop3m',
+      'Unread: Which date column decides the payout day?ledger-import · Reconcile payouts12m',
+      'Plan ready: Paginate the search6 tasks · shop41m',
+      'Read the dates needs your answerledger', // since when, nobody knows
+    ])
+    fireEvent.click(within(pop).getByRole('button', { name: 'Clear' }))
+    await waitFor(() => expect(posted(h, '/app/notifications/clear')).toEqual([{ keep: expect.arrayContaining(['n3']) }]))
+    expect((posted(h, '/app/notifications/clear')[0] as { keep: string[] }).keep).not.toContain('n1')
+  })
+
+  it('shows the first five of what waits, and all of it when asked', async () => {
+    const h = await renderBell()
+    h.event('terminals', terminals(...['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => claude(id, { name: `Session ${i + 1}`, turn_since: new Date(NOW - (i + 1) * MINUTE).toISOString() }))))
+    h.event('notifications', listOf([]))
+    const pop = await openBell()
+    expect(rowsOf(pop, 'Needs you')).toHaveLength(6) // five, and the key for the others
+    fireEvent.click(within(pop).getByRole('button', { name: '2 more' }))
+    expect(rowsOf(pop, 'Needs you').map((row) => row!.replace(/ asks.*/, ''))).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `Session ${n}`))
+  })
+
+  it('leads to the terminal a note is of: its tile, else the drawer, and nowhere once it is closed', async () => {
+    const h = await renderBell()
+    const tile = vi.spyOn(h.store, 'showTile').mockReturnValue(false)
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    h.event('terminals', terminals(claude('t1')))
+    h.event('notifications', listOf([note('n9', { kind: 'terminal', title: 'claude asks you something', terminal: 't1', waiting: true, run: undefined }), note('n8', { kind: 'terminal', title: 'npm run build is done', terminal: 't0', run: undefined })]))
+    let pop = await openBell()
+    expect(within(pop).queryByRole('button', { name: /npm run build/ })).toBeNull()
+    expect(within(pop).getByText('npm run build is done')).toBeInTheDocument()
+    fireEvent.click(within(pop).getByRole('button', { name: /claude asks you something/ }))
+    expect(tile).toHaveBeenLastCalledWith('t1')
+    expect(open).toHaveBeenLastCalledWith('terminals')
+    expect(wantedTerminal()).toEqual({ id: 't1', keys: true })
+    act(() => terminalShown('t1'))
+    await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n9'] }))
+
+    open.mockClear()
+    tile.mockReturnValue(true)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull())
+    pop = await openBell()
+    fireEvent.click(within(pop).getByRole('button', { name: /claude asks you something/ }))
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('goes to what waits, one after the other, with one key', async () => {
+    const h = await renderBell()
+    vi.spyOn(h.store, 'go').mockImplementation(() => {})
+    const tile = vi.spyOn(h.store, 'showTile').mockReturnValue(true)
+    const next = () => act(() => h.store.run({ kind: 'waiting' }))
+    next()
+    expect(await screen.findByText('Nothing waits for you')).toBeInTheDocument()
+
+    h.event('terminals', terminals(claude('t1'), claude('t2', { turn_since: new Date(NOW - 9 * MINUTE).toISOString() })))
+    h.event('notifications', listOf([question('n3', { read: true })])) // 12 minutes ago
+    next()
+    expect(tile).toHaveBeenLastCalledWith('t1')
+    next()
+    expect(tile).toHaveBeenLastCalledWith('t2')
+    next()
+    expect(h.store.selection.get()).toMatchObject({ run: 'k2', task: 'reconcile' })
+    next()
+    expect(tile).toHaveBeenLastCalledWith('t1')
+    expect(tile).toHaveBeenCalledTimes(3)
+    // One that was answered is no longer in the list, which starts at its head again.
+    h.event('terminals', terminals(claude('t2', { turn_since: new Date(NOW - 9 * MINUTE).toISOString() })))
+    next()
+    expect(tile).toHaveBeenLastCalledWith('t2')
   })
 
   it('opens what a note is about, and reads it', async () => {
@@ -197,6 +300,24 @@ describe('the bell', () => {
     expect(await screen.findByText('2 more in the bell')).toBeInTheDocument()
     expect(screen.getByText('Run 3 finished')).toBeInTheDocument()
     expect(screen.queryByText('Run 4 finished')).toBeNull()
+
+    // Read in the list, a note has no toast any more.
+    h.event('notifications', listOf(burst.map((n) => ({ ...n, read: true }))))
+    await waitFor(() => expect(screen.queryByText('Run 3 finished')).toBeNull())
+  })
+
+  it('has one toast for a terminal, with what it says now, which goes once the person looked', async () => {
+    const h = await renderBell()
+    const said = (id: string, over: Partial<Note>) => note(id, { kind: 'terminal', terminal: 't5', run: undefined, meta: 'shop', at: NOW, waiting: true, ...over })
+    h.event('notifications', listOf([said('n30', { title: 'claude waits for you' })], ['n30']))
+    expect(await screen.findByText('claude waits for you')).toBeInTheDocument()
+    h.event('notifications', listOf([said('n31', { title: 'claude asks you something' })], ['n31']))
+    expect(await screen.findByText('claude asks you something')).toBeInTheDocument()
+    expect(screen.queryByText('claude waits for you')).toBeNull()
+    expect(document.querySelectorAll('[data-slot=toast]')).toHaveLength(1)
+    // They went there: the app forgets a note that it waits.
+    h.event('notifications', listOf([]))
+    await waitFor(() => expect(document.querySelectorAll('[data-slot=toast]:not([data-ending-style])')).toHaveLength(0))
   })
 
   it('shows no system notification before the user allowed them', async () => {
@@ -239,7 +360,7 @@ describe('the bell', () => {
     expect(shown[0]).toEqual({ title: 'Paginate the product search finished', options: { body: 'catalog-service', tag: 'n21', icon: '/favicon.svg' } })
   })
 
-  it('says when the browser blocks system notifications', async () => {
+  it('does not offer system notifications where the browser blocks them: Settings says why', async () => {
     vi.stubGlobal(
       'Notification',
       class {
@@ -247,10 +368,13 @@ describe('the bell', () => {
         static requestPermission = vi.fn()
       },
     )
-    await renderBell()
+    const h = await renderBell()
+    h.event('notifications', listOf([]))
     const pop = await openBell()
-    expect(within(pop).getByRole('checkbox', { name: 'Also as system notifications' })).toBeDisabled()
-    expect(within(pop).getByText(/The browser blocks them for this page/)).toBeInTheDocument()
-    expect(within(pop).getByText('Nothing yet. Runs are watched while the app is open.')).toBeInTheDocument()
+    expect(within(pop).queryByRole('checkbox')).toBeNull()
+    expect(within(pop).getByText('Nothing yet. Runs and terminals are watched while the app is open.')).toBeInTheDocument()
+    const go = vi.spyOn(h.store, 'go').mockImplementation(() => {})
+    fireEvent.click(within(pop).getByRole('button', { name: 'What the bell tells you' }))
+    expect(go).toHaveBeenCalledWith('#/settings/notifications')
   })
 })

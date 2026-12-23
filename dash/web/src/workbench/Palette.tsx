@@ -521,6 +521,8 @@ function commandIcon(command: Command): PaletteItem['icon'] {
       return 'close'
     case 'new-run':
       return 'plus'
+    case 'waiting':
+      return 'bell'
     case 'keys':
       return 'list'
     case 'move':

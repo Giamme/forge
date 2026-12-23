@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -133,8 +134,8 @@ type Note struct {
 	// Terminal: the id of the terminal whose note it is (kind terminal). It leads there while that is open.
 	Terminal string `json:"terminal,omitempty"`
 	Read     bool   `json:"read"`
-	// Waiting: a needs-you note whose task still waits, or a terminal's that waits for the user; it turns
-	// false once the task moves on, or the user looked.
+	// Waiting: a needs-you note whose task still waits (it turns false once the task moves on), or a terminal's
+	// that waits for the user (it goes once they looked).
 	Waiting bool `json:"waiting,omitempty"`
 }
 
@@ -266,11 +267,8 @@ func Open(opts Options) (*Center, string) {
 	if kept.Notes == nil {
 		kept.Notes = []Note{}
 	}
-	for i := range kept.Notes {
-		if kept.Notes[i].Kind == Terminal { // the terminals ended with the app
-			kept.Notes[i].Waiting = false
-		}
-	}
+	// The terminals ended with the app: none of them waits.
+	kept.Notes = slices.DeleteFunc(kept.Notes, func(n Note) bool { return n.Kind == Terminal && n.Waiting })
 	c.state = kept
 	if kept.Version > Version {
 		c.newer = true
@@ -401,12 +399,14 @@ func (c *Center) MarkRead(ids []string, all bool) List {
 	return c.list(nil)
 }
 
-// Clear forgets every note. What the center saw of the runs stays: nothing is told again.
-func (c *Center) Clear() List {
+// Clear forgets every note but those named in keep: the page keeps what still waits for the user. What the
+// center saw of the runs stays: nothing is told again.
+func (c *Center) Clear(keep []string) List {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.state.Notes) > 0 {
-		c.state.Notes = []Note{}
+	had := len(c.state.Notes)
+	c.state.Notes = slices.DeleteFunc(c.state.Notes, func(n Note) bool { return !slices.Contains(keep, n.ID) })
+	if len(c.state.Notes) != had {
 		c.changed(nil)
 	}
 	return c.list(nil)

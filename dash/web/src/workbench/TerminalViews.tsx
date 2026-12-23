@@ -1,6 +1,7 @@
 // The Terminals page's row under the page header (Z21): its views as tabs, "Scratch", "Deploys", each
-// an address of its own (#/terminals/<view>); New view; the view's menu (Rename, Duplicate, Delete);
-// and the six tilings, each a change with Undo.
+// an address of its own (#/terminals/<view>), which scroll when there are more than fit; New view; the view's menu
+// (Rename, Duplicate, its place in the row, Delete), which a right click on its tab opens too, as a double click
+// renames it; and the six tilings, each a change with Undo.
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/icons'
 import { NameForm } from '@/components/name-form'
@@ -57,6 +58,12 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
     <>
       <DropdownMenuItem onClick={() => setAsking({ kind: 'rename', view })}>Rename…</DropdownMenuItem>
       <DropdownMenuItem onClick={() => store.duplicateTerminalView(view.id)}>Duplicate</DropdownMenuItem>
+      <DropdownMenuItem disabled={view.id === views[0]?.id} onClick={() => store.moveTerminalView(view.id, -1)}>
+        Move left
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={view.id === views.at(-1)?.id} onClick={() => store.moveTerminalView(view.id, 1)}>
+        Move right
+      </DropdownMenuItem>
       <DropdownMenuItem disabled={views.length === 1} onClick={() => setAsking({ kind: 'delete', view })}>
         Delete…
       </DropdownMenuItem>

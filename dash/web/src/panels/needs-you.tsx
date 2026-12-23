@@ -237,7 +237,7 @@ function Item({ run, task, onSent }: { run: RunSummary; task: Task; onSent: () =
     </a>
   )
   return (
-    <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-task={task.id}>
+    <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-task={task.id} data-needs={`${run.key}:${task.id}`}>
       <Kind status={task.status} since={since} about={aboutItem(run, task.id, task.status)} where={where} />
       {task.status === 'NEEDS_INPUT' && <QuestionItem run={run} task={task} onSent={onSent} />}
       {task.status === 'NEEDS_DECISION' && <DecisionItem run={run} task={task} onSent={onSent} />}

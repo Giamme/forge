@@ -343,4 +343,29 @@ describe('the views row', () => {
     await userEvent.click(within(del).getByRole('button', { name: 'Delete the view' }))
     await waitFor(() => expect(window.location.hash).toBe('#/terminals/deploys'))
   })
+
+  it('renames a view by a double click on its tab, and has its menu at a right click', async () => {
+    await renderTerminals([], { [VIEWS_KEY]: VIEWS })
+    const names = () => within(screen.getByRole('tablist', { name: 'Views' })).getAllByRole('tab').map((t) => t.textContent)
+    const choose = async (view: string, entry: string) => {
+      fireEvent.contextMenu(screen.getByRole('tab', { name: view }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: entry }))
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    }
+    await choose('Deploys', 'Move left')
+    expect(names()).toEqual(['Deploys', 'Scratch'])
+    expect(window.location.hash).toBe('#/terminals/scratch') // the view shown stays
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Deploys' }))
+    expect(await screen.findByRole('menuitem', { name: 'Move left' })).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await choose('Deploys', 'Move right')
+    expect(names()).toEqual(['Scratch', 'Deploys'])
+
+    await userEvent.dblClick(screen.getByRole('tab', { name: 'Deploys' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Rename Deploys' })
+    await waitFor(() => expect(within(ask).getByLabelText('Name')).toHaveFocus())
+    await userEvent.keyboard('Releases{Enter}')
+    await waitFor(() => expect(names()).toEqual(['Scratch', 'Releases']))
+  })
 })

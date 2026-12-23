@@ -23,19 +23,21 @@ func (c *Center) TerminalNote(news TerminalNews) {
 	c.changed(c.add([]Note{{Kind: Terminal, Title: news.Title, Meta: news.Meta, Lamp: news.Lamp, Terminal: news.ID, Waiting: news.Waits}}))
 }
 
-// TerminalSeen is for a user who looks at a terminal, or whose terminal went on without them: its note is read,
-// and waits no more.
+// TerminalSeen is for a user who looks at a terminal, or whose terminal went on without them: its note is read. One
+// that said it waits for them has nothing left to say, and goes.
 func (c *Center) TerminalSeen(id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	touched := false
-	for i := range c.state.Notes {
-		if n := &c.state.Notes[i]; n.Terminal == id && (!n.Read || n.Waiting) {
-			n.Read, n.Waiting = true, false
-			touched = true
-		}
+	i := slices.IndexFunc(c.state.Notes, func(n Note) bool { return n.Terminal == id })
+	switch {
+	case i < 0:
+		return
+	case c.state.Notes[i].Waiting:
+		c.state.Notes = slices.Delete(c.state.Notes, i, i+1)
+	case !c.state.Notes[i].Read:
+		c.state.Notes[i].Read = true
+	default:
+		return
 	}
-	if touched {
-		c.changed(nil)
-	}
+	c.changed(nil)
 }

@@ -407,8 +407,15 @@ func (m *Manager) Close(id string) bool {
 	if !ok {
 		return false
 	}
+	s.mu.Lock()
+	noted := s.noted
+	s.noted = false
+	s.mu.Unlock()
 	m.sweep(s)
 	m.changed()
+	if noted && m.opts.OnSeen != nil { // whoever ends it knows what it had to say
+		m.opts.OnSeen(id)
+	}
 	return true
 }
 
@@ -517,6 +524,7 @@ type Session struct {
 	turns    int       // how often that changed
 	unseen   bool      // it had something to say since the person was last in it
 	noted    bool      // OnNews was told of it, and OnSeen was not since
+	spoke    int       // the turn in which its program last sent the person a message that was told
 	told     time.Time // when a message or the bell was last told
 	looking  bool      // a look at what runs is on its way
 	front    int       // the process group in front, and since when

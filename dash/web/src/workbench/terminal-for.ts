@@ -31,6 +31,14 @@ export async function tileFor(store: WorkbenchStore, launch: TerminalLaunch) {
   })
 }
 
+// showWhereItIs brings a terminal up where it is: its tile, on whichever view of Terminals has it, else the drawer of
+// the page shown.
+export function showWhereItIs(store: WorkbenchStore, id: string) {
+  if (store.showTile(id)) return
+  showTerminal(id) // before the panel opens: on the Terminals page it becomes a tile (store.ts openPanel)
+  store.openPanel('terminals')
+}
+
 async function starting(open: () => Promise<void>) {
   try {
     await open()
