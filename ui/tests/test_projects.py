@@ -194,6 +194,14 @@ class CountingTests(unittest.TestCase):
         screen, server.busy = P.Screen(server), 1
         self.assertNotIn('counting', screen.listing(self.catalog, patience=20))
         self.assertEqual(screen.waiting, 0)
+        # Nor is one that comes to wait for it while it gives way already.
+        step = threading.Thread(target=screen._give_way, daemon=True)
+        step.start()
+        step.join(0.2)
+        self.assertTrue(step.is_alive())
+        screen.waiting = 1
+        step.join(20)
+        self.assertFalse(step.is_alive())
 
     def test_a_run_that_is_gone_is_forgotten(self):
         self.screen.listing(self.catalog)

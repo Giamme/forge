@@ -484,9 +484,10 @@ class _Server(ThreadingHTTPServer):
 
     def give_way(self, waiting, seconds=0.1):
         """Work that takes long is in nobody's way: called between its steps, it waits while a request is in hand
-        that waits for something else, though not for long. `waiting` is how many requests wait for the work itself."""
+        that waits for something else, though not for long. `waiting()` is how many requests wait for the work
+        itself, asked anew each time: one may come to wait for it meanwhile."""
         until = time.monotonic() + seconds
-        while self.busy > waiting and time.monotonic() < until:
+        while self.busy > waiting() and time.monotonic() < until:
             time.sleep(0.005)
 
 

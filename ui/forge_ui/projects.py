@@ -570,7 +570,7 @@ class Screen:
     def _give_way(self):
         """The count is in nobody's way: it waits while a page waits for something else, though not for long."""
         if self.server is not None:
-            self.server.give_way(self.waiting)
+            self.server.give_way(lambda: self.waiting)
 
     def _count(self, runs):
         """Read the findings of these runs, one at a time and without the lock, so that the pages are answered."""
