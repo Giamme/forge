@@ -19,6 +19,10 @@ export function colorKey(text) {
 }
 const long = (hex) => (hex.length === 4 ? `#${[...hex.slice(1)].map((c) => c + c).join('')}` : hex)
 
+// isPaint says whether a browser takes a text as a paint: a colour that reads, one that only a page knows, none, or a link
+// to a gradient.
+export const isPaint = (text) => colorKey(text) !== null || /^(none|transparent|inherit|initial|unset|context-(fill|stroke)|url\(.+|(var|light-dark|color-mix|color|lab|lch)\(.+\))$/i.test(String(text).trim())
+
 // colorsOf lists a drawing's colours, the one used most first: {key, value (as it is written first), uses, count}. A use
 // is {node, name, where: 'attribute' | 'style' | 'rule', from, to}, in a rule with its place in the file. Black that
 // nobody wrote, on a shape with no fill, is one too: {node, name: 'fill', where: 'nowhere'}.

@@ -43,6 +43,19 @@ describe('words', () => {
   it('are not judged on a picture, or where a control is off', async () => {
     expect(await check('<section style="background-image: url(a.png)"><p id="a">One</p></section><button disabled id="b">Two</button>', { styles: { a: grey, b: grey } })).toEqual([])
   })
+  it('are fainter where they, or what holds them, are not solid, and not judged where they do not show', async () => {
+    const dark = { color: 'rgb(60, 60, 60)' }
+    const body = (style) => `<section style="background-color: rgb(255, 255, 255)"><ul style="background-color: rgb(255, 255, 255)"><li style="${style}"><p id="a">One</p></li></ul></section>`
+    expect(await check(body(''), { styles: { a: dark } })).toEqual([])
+    expect(await check(body('opacity: 0.5'), { styles: { a: dark } })).toMatchObject([{ title: 'Hard to read', text: 'The contrast with its ground is 2.7 to 1; 4.5 to 1 is the least.' }])
+    expect(await check(body('opacity: 0'), { styles: { a: dark } })).toEqual([])
+  })
+  it('of a hint are judged while the field is empty', async () => {
+    const said = { styles: { mail: { hint: { color: 'rgb(170, 170, 170)' } } } }
+    const field = (more) => `<section style="background-color: rgb(255, 255, 255)"><input id="mail" aria-label="Mail" placeholder="you@example.com"${more} /></section>`
+    expect(await check(field(''), said)).toMatchObject([{ title: 'Hard to read', text: 'The hint in it: the contrast with its ground is 2.3 to 1; 4.5 to 1 is the least.' }])
+    expect(await check(field(' value="ada@example.com"'), said)).toEqual([])
+  })
   it('are too small under 11 px, and cut off where they do not fit', async () => {
     expect(titles(await check('<p id="a">One</p>', { styles: { a: { fontSize: '10px' } } }))).toEqual(['Type of 10 px'])
   })
@@ -72,6 +85,7 @@ describe('things', () => {
   })
   it('want words: a picture its alt, a field its label', async () => {
     expect(titles(await check('<img src="data:," width="40" height="40" /><input placeholder="Mail" /><img src="data:," alt="" /><input aria-label="Name" /><input type="hidden" />', { boxes: { input: [0, 0, 200, 40] } }))).toEqual(['A picture without words', 'A field without a label'])
+    expect(titles(await check('<label><svg></svg><input /></label><label>Mail <input /></label>', { boxes: { input: [0, 0, 200, 40] } }))).toEqual(['A field without a label'])
   })
 })
 
@@ -104,4 +118,29 @@ it('a board is told of colours without a name, frames over each other and a star
     'Frames lie over each other: Move F0 apart from the ones it covers.',
     'The prototype starts nowhere: start says gone, which is no frame of the board.',
   ])
+})
+
+it('a board is told of a typeface that nobody has, and what shows instead', async () => {
+  const tokens = ':root { --font-display: "Fraunces", Recoleta, Georgia, serif; --font-sans: Inter, sans-serif; }'
+  const { board } = await boardOf({ home: ['<p>One</p>', ''] }, { 'shop/tokens.css': tokens })
+  // This computer knows Inter and Georgia: words in them are wider than in what stands in for a typeface.
+  let font = ''
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ set font(value) { font = value }, measureText: () => ({ width: /^72px "(Inter|Georgia)"/.test(font) ? 12 : 10 }) })
+  vi.resetModules()
+  const { checkBoard: check } = await import('../../../internal/extensions/builtin/design/view/check.js')
+  const said = () => check(board).filter((one) => one.tab === 'assets').map((one) => `${one.title}: ${one.text}`)
+  expect(said()).toEqual(['Fraunces is not here: Neither the board nor this computer has this typeface: its words show in Georgia instead. The board needs its font file.'])
+  const face = `${tokens} @font-face { font-family: "Fraunces"; src: url("assets/f.woff2") }`
+  await board.change('Name it', 'You', (draft) => draft.write('tokens.css', face))
+  expect(said()).toEqual(['Fraunces is not here: assets/f.woff2 is not in the board’s folder: its words show in Georgia instead. The board needs its font file.'])
+  board.assets.push({ path: 'assets/f.woff2', size: 3 })
+  expect(said()).toEqual([])
+})
+
+it('a board is told of what a merge left to settle', async () => {
+  const torn = (mine, theirs) => `<<<<<<< HEAD\n${mine}\n=======\n${theirs}\n>>>>>>> prices\n`
+  const { board } = await boardOf({ home: ['<p>One</p>', ''] }, { 'shop/tokens.css': `:root {\n${torn('  --ink: #111;', '  --ink: #222;')}}\n` })
+  expect(checkBoard(board).filter((one) => one.grave).map((one) => `${one.title}: ${one.text}`)).toEqual(['A merge conflict: Git left both versions of a place in tokens.css, between <<<<<<< and >>>>>>>. Keep one of them.'])
+  await board.change('Merge', 'You', (draft) => draft.write('board.json', `{\n${torn('"name": "Shop"', '"name": "Store"')}}`))
+  expect(board.problem).toBe('board.json has a merge conflict in it: once it is settled, the board shows again')
 })

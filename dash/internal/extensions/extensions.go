@@ -57,6 +57,7 @@ const (
 	StateConsent  = "consent"  // never allowed: off until the user accepts its card
 	StateChanged  = "changed"  // what it asks for changed since it was allowed: off until the new card is accepted
 	StateProblems = "problems" // it does not pass the check, so it cannot run
+	StateReplaced = "replaced" // it stands back while the same extension is being written in another folder
 )
 
 // The trust marks the consent card shows.
@@ -79,6 +80,7 @@ var ProjectFolder = filepath.Join(".forge", "extensions")
 var (
 	ErrNotFound   = errors.New("there is no such extension")
 	ErrProblems   = errors.New("the extension has problems, so it cannot be turned on")
+	ErrReplaced   = errors.New("the extension stands back while a copy of it is being written")
 	ErrStale      = errors.New("the extension changed what it asks for since its card was shown; read the card again")
 	ErrNoConsent  = errors.New("the extension has not been allowed; accept its card first")
 	ErrNotRemoved = errors.New("only an extension in the extensions folder can be removed")
@@ -99,6 +101,8 @@ type Extension struct {
 	Dir     string `json:"dir,omitempty"`
 	Project string `json:"project,omitempty"`
 	State   string `json:"state"`
+	// ReplacedBy is the key of the one being written that runs in its place (StateReplaced).
+	ReplacedBy string `json:"replaced_by,omitempty"`
 	// Hash is the hash of its files now; FilesChanged says it differs from the hash when it was allowed.
 	Hash         string `json:"hash"`
 	FilesChanged bool   `json:"files_changed,omitempty"`
@@ -123,8 +127,8 @@ type Extension struct {
 	// Frame is the address its panels' pages are under while it is on: /ext/<id>/<key>/, where the key
 	// is 32 random bytes, new at each start of the app, that open this extension's files and nothing else.
 	Frame string `json:"frame,omitempty"`
-	// Settings are its settings in effect, while it is on; Runtime the calls the broker refused since
-	// the app started, newest first.
+	// Settings are its settings in effect, while it is on; Runtime what went wrong since its files last changed or the
+	// app started: the calls the broker refused, and its pages' script errors, newest first.
 	Settings map[string]any `json:"settings,omitempty"`
 	Runtime  []Problem      `json:"runtime,omitempty"`
 	// Programs are the programs it may run, each with the full path PATH gives it now ("" when PATH
@@ -203,9 +207,11 @@ type Manager struct {
 	// their frame key: the /ext/ routes serve only these.
 	keys map[string]string
 	live map[string]Extension
-	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time.
+	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time, and filesMu one
+	// files.write, so that none comes between another's look at the version and its write.
 	runtime map[string][]Problem
 	storeMu sync.Mutex
+	filesMu sync.Mutex
 	// reading counts each extension's reads running now (by its Key), and reads all of them; ended is done
 	// once the app stops (Close), and end makes it so.
 	reading map[string]int
@@ -386,6 +392,8 @@ func (m *Manager) allow(key, project, digest string) (Extension, error) {
 		return Extension{}, ErrNotFound
 	case e.State == StateProblems:
 		return e, ErrProblems
+	case e.State == StateReplaced:
+		return e, ErrReplaced
 	case digest != e.Digest:
 		return e, ErrStale
 	}
@@ -419,6 +427,8 @@ func (m *Manager) setOn(key, project string, on bool) (Extension, error) {
 		switch {
 		case e.State == StateProblems:
 			return e, ErrProblems
+		case e.State == StateReplaced:
+			return e, ErrReplaced
 		case !allowed:
 			return e, ErrNoConsent
 		case r.Digest != e.Digest:
@@ -626,6 +636,11 @@ func (m *Manager) scan(project string) []Extension {
 			continue
 		}
 		if other, taken := first[e.ID]; taken {
+			if other.Source == SourceDev && e.Source != SourceDev && e.State != StateProblems {
+				// Working on a copy of an installed one is no mistake: the copy being written is the one that runs.
+				e.State, e.ReplacedBy = StateReplaced, other.Key
+				continue
+			}
 			e.Problems = append(e.Problems, Problem{File: ManifestName, Field: "/id",
 				Problem: fmt.Sprintf("another extension has the id %q (%s)", e.ID, describe(other)), Fix: "give this one another id, or remove one of them"})
 			e.State = StateProblems
@@ -802,7 +817,7 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 		e.State = StateOn
 	}
 	e.FilesChanged = allowed && r.Hash != e.Hash
-	e.Runtime = m.runtimeOf(key)
+	e.Runtime = m.runtimeOf(key, e.Hash)
 	if e.State == StateOn || e.State == StateOff {
 		e.Settings = m.settingsOf(e)
 	}

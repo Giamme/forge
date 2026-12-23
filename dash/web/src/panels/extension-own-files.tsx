@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { sizeText } from '@/lib/extension-models'
 import { removeOwnFiles, useOwnFiles, type OwnFiles, type OwnFilesList } from '@/lib/extension-own-files'
 import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
+import { repoName } from '@/lib/forge'
 import { Failure, Section } from './extension-parts'
 import { AddressLink } from './home-parts'
 import { SettingsGroup } from './setting-parts'
@@ -25,7 +26,7 @@ const count = (files: number) => `${files.toLocaleString('en')} ${files === 1 ? 
 
 export function ExtensionOwnFiles({ extension: e, off }: { extension: Extension; off?: string }) {
   const [list, setList] = useOwnFiles()
-  const own = list?.own.find((one) => one.id === e.id)
+  const own = list?.own.find((one) => one.extension === e.key)
   if (!list || !(own || e.manifest?.capabilities?.includes('own-files'))) return null
   return (
     <Section title="Its own files" slot="extension-own-files" about="What it made or fetched and none of your projects has. It keeps them on this computer.">
@@ -61,6 +62,7 @@ export function KeptOwnFiles() {
               <span className="truncate text-[13px] text-ink-strong">{from ? <AddressLink href={manageAddress(from, extensions)}>{from.name}</AddressLink> : nameOf(own)}</span>
               <span className="truncate text-[12px] text-muted-foreground">
                 {count(own.files)}
+                {own.project && ` · of the project ${repoName(own.project)}`}
                 {!own.extension && ' · the extension was removed'}
               </span>
             </span>

@@ -1,6 +1,6 @@
 // The inspector (boards 5 and 10, right): the evidence for the picked task and its run, as forge-ui's
-// inspector keeps it. Task: every attempt with its dwarf, its reviewer and any shadow review; each
-// step's model, phases, tokens and verdict; every finding of every review; each attempt's checks
+// inspector keeps it. Task: every try with its dwarf, its reviewer and any second review, each a press from its
+// conversation, with its model, time and tokens; every finding of every review; each try's checks
 // against the commands its criteria name. Run: the goal, the totals, the critical path, the final review,
 // what the extensions add and the settings. Prompts: the exact prompt of each step, to copy. With no task
 // picked it shows the run, so it never opens on an empty tab. Details load when their tab opens.
@@ -10,12 +10,15 @@ import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
+import { Said } from '@/components/said'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import {
+  cutOff,
   beyondGoal,
   ExecutionDetail,
+  filesText,
   FinalReviewDetail,
   TaskChecks,
   TaskDetail,
@@ -26,23 +29,30 @@ import {
   type RunDetail,
   type Task,
 } from '@/lib/forge'
-import { diffURL, said } from '@/lib/diff'
+import { diffURL } from '@/lib/diff'
 import { aboutRun } from '@/lib/extension-pieces'
+import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { said } from '@/lib/results'
 import { useRunModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
-import { look, taskLook } from '@/lib/status'
+import { isDone, look, taskLook } from '@/lib/status'
+import { providerOf, stopText } from '@/lib/stops'
 import { taskTime } from '@/lib/tasknow'
+import { capital, tryName } from '@/lib/transcript'
+import { triesOf, type Try } from '@/lib/task-story'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
+import { listed } from '@/lib/words'
 import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
+import { RunChain } from './chain-parts'
 import { FindingCounts as RunFindings, RunModels, RunStats } from './run-facts'
 
 type Tab = 'task' | 'run' | 'prompts'
@@ -160,29 +170,28 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
   const time = taskTime(task, now)
   const detail = useRead(`/api/runs/${run.key}/tasks/${enc(task.id)}`, TaskDetail, task)[0]
   const openConversation = useOpenConversation(run.key)
-  const attempts = [...new Set([...task.trail.map((t) => t.attempt), ...task.executions.map((e) => e.attempt ?? 0)])]
-    .filter((n) => n > 0)
-    .sort((a, b) => a - b)
+  const tries = triesOf(task, now)
+  const read = (execution: string) => openConversation(task.id, execution)
   return (
     <div data-slot="inspector-task">
       <div className="flex flex-col gap-0.5 px-3 pt-3 pb-2.5">
         <div className="flex items-center gap-2">
           <Lamp state={state.lamp} label={state.word} />
-          <span className="min-w-0 flex-1 truncate font-mono text-[18px] font-semibold text-ink-strong">{task.id}</span>
-          {time !== null && <Clock>{duration(time)}</Clock>}
+          <h2 className="m-0 min-w-0 flex-1 truncate font-mono text-panel text-ink-strong">{task.id}</h2>
+          {time !== null && (task.status === 'RUNNING' ? <Clock>{duration(time)}</Clock> : <span className="flex-none mono-meta text-muted-foreground">{duration(time)}</span>)}
         </div>
         <div className="pl-[17px] mono-meta text-muted-foreground">
-          {state.word}
-          {task.attempt ? ` · attempt ${task.attempt}${task.attempt_cap ? ` of ${task.attempt_cap}` : ''}` : ''}
-          {task.wave !== null ? ` · wave ${task.wave}` : ''}
+          {[state.word, tryOf(task), task.wave !== null && `wave ${task.wave}`].filter(Boolean).join(' · ')}
         </div>
         <p className="m-0 mt-1 pl-[17px] text-body text-ink">{task.summary?.text ?? task.title}</p>
       </div>
-      <Section title="Attempts">
-        {attempts.length === 0 && <span className="mono-meta text-muted-foreground">No attempt yet.</span>}
-        {attempts.map((n) => (
-          <Attempt key={n} task={task} n={n} now={now} onConversation={(execution) => openConversation(task.id, execution)} />
-        ))}
+      <Section title="Tries">
+        {tries.length === 0 && <span className="mono-meta text-muted-foreground">No try yet.</span>}
+        <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+          {tries.map((one) => (
+            <OneTry key={one.key} task={task} one={one} now={now} onRead={read} />
+          ))}
+        </ol>
       </Section>
       <Section title="Findings">
         <Findings run={run.key} task={task.id} detail={detail.value} error={detail.error} loading={detail.loading} />
@@ -193,7 +202,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="Task">
         <KeyValue name="Difficulty">{task.difficulty ?? '—'}</KeyValue>
         <KeyValue name="Files">
-          <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
+          {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>}
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">
@@ -220,55 +229,55 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
   )
 }
 
-const VERDICT: Record<string, string> = { PASS: 'Review passed', FAIL: 'Review failed' }
+// tryOf is how far a task is in its tries: the one it is at, or how many it took once it is in.
+function tryOf(task: Task): string | null {
+  if (!task.attempt) return null
+  if (isDone(task.status)) return task.attempt === 1 ? 'in one try' : `in ${task.attempt} tries`
+  return `try ${task.attempt}${task.attempt_cap ? ` of ${task.attempt_cap}` : ''}`
+}
 
-// Attempt is one try at the task: its verdict, and each step it took (the dwarf, the reviewer, shadow
-// reviews), with the model, the phases, the tokens and what came of it.
-function Attempt({ task, n, now, onConversation }: { task: Task; n: number; now: number; onConversation: (execution: string) => void }) {
-  const trail = task.trail.find((t) => t.attempt === n)
-  const all = task.executions.filter((e) => (e.attempt ?? 0) === n)
-  // The runner's own process around an attempt has nothing to say beside the dwarf and the reviewer in it.
-  const whole = all.find((e) => e.role === 'task')
-  const steps = all.length > 1 ? all.filter((e) => e !== whole) : all
-  const shadows = task.shadow.filter((s) => s.attempt === n)
-  const running = steps.some((e) => e.state === 'running')
-  const verdict = trail?.verdict ?? null
-  const lamp = running ? 'amber' : verdict === 'PASS' ? 'green' : verdict ? look(verdict).lamp : 'off'
-  const words = running ? 'Running' : verdict ? (VERDICT[verdict] ?? look(verdict).word) : trail?.reason || 'No verdict'
-  const took = (e: Execution) => e.duration_s ?? (e.state === 'running' && e.started ? now - e.started : 0)
-  const time = whole ? took(whole) : steps.reduce((sum, e) => sum + took(e), 0)
+const ROLE: Record<string, string> = { dwarf: 'Dwarf', qa: 'Reviewer', solo: 'Solo', verify: 'Checks', task: 'forge' }
+
+// OneTry is a try at the task in the words of the Task panel (lib/task-story.ts), and under it each step it took: the
+// dwarf, the reviewer, second reviews.
+function OneTry({ task, one, now, onRead }: { task: Task; one: Try; now: number; onRead: (execution: string) => void }) {
+  const all = task.executions.filter((step) => (one.n === null ? step.purpose === 'merge' : step.attempt === one.n && !step.purpose))
+  // forge's own process around a try has nothing to say beside the agents in it.
+  const agents = all.filter((step) => step.role !== 'task')
+  const trail = task.trail.find((t) => t.attempt === one.n)
+  const name = tryName(one.n)
   return (
-    <div data-slot="attempt" className="flex gap-2 border-b border-rule py-2 last:border-b-0">
-      <Lamp state={lamp} label={words} className="mt-[5px]" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <span className="text-[13px] tabular-nums text-ink-strong">{n}</span>
-          <Model spec={trail?.dwarf ?? steps.find((e) => e.role === 'dwarf')?.model?.spec} />
-          <span className="flex-1" />
-          <span className="mono-meta text-muted-foreground">{time ? duration(time) : ''}</span>
-        </div>
-        <div className={cn('label-small', verdict && verdict !== 'PASS' ? 'text-alert-ink' : running ? 'text-warn-ink' : 'text-ink-2')}>{words}</div>
+    <li data-slot="try" className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
+        <Lamp state={one.lamp} decorative />
+        <span className="min-w-0 truncate text-ink">
+          {capital(name)} {one.words}
+        </span>
         {trail && <FindingCounts findings={trail.findings} />}
-        {steps.map((step) => (
-          <Step key={step.id} step={step} now={now} onConversation={step.role === 'dwarf' || step.role === 'qa' ? () => onConversation(step.id) : undefined} />
-        ))}
-        {shadows.map((shadow) => (
-          <div key={`${shadow.attempt}-${shadow.k}`} className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
-            <span className="label-small text-muted-foreground">Shadow</span>
-            <Model spec={shadow.spec} />
-            <span>{shadow.verdict ?? shadow.status ?? 'running'}</span>
-            <span className="text-muted-foreground">{shadow.agreement === 'agree' ? 'agrees' : shadow.agreement === 'disagree' ? 'disagrees' : ''}</span>
-            <FindingCounts findings={shadow.findings} />
-          </div>
-        ))}
+        <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
       </div>
-    </div>
+      <ul aria-label={`Steps of ${name}`} className="m-0 flex list-none flex-col gap-1 p-0 pl-[17px]">
+        {(agents.length ? agents : all).map((step) => (
+          <Step key={step.id} step={step} now={now} judged={trail?.verdict ?? null} onRead={step.role === 'task' ? undefined : () => onRead(step.id)} />
+        ))}
+        {task.shadow
+          .filter((shadow) => shadow.attempt === one.n)
+          .map((shadow) => (
+            <li key={`${shadow.attempt}-${shadow.k}`} title="A second review: it checks the first, and holds nothing back" className="flex flex-wrap items-center gap-1.5 px-2 text-[12.5px] text-ink-2">
+              Second review
+              <Model spec={shadow.spec} />
+              <span className="text-muted-foreground">
+                {shadow.agreement === 'agree' ? 'agrees' : shadow.agreement === 'disagree' ? 'disagrees' : shadow.verdict ? look(shadow.verdict).word : 'at work'}
+              </span>
+              <FindingCounts findings={shadow.findings} />
+            </li>
+          ))}
+      </ul>
+    </li>
   )
 }
 
-const ROLE: Record<string, string> = { dwarf: 'Dwarf', qa: 'QA', solo: 'Solo', verify: 'Verify', task: 'Runner' }
-
-// A link in the inspector's small print: a step's conversation, a check's place in it.
+// A link in the inspector's small print: a check's place in its conversation, a task on the critical path.
 function SmallLink({ children, label, onClick }: { children: ReactNode; label?: string; onClick: () => void }) {
   return (
     <button
@@ -282,79 +291,61 @@ function SmallLink({ children, label, onClick }: { children: ReactNode; label?: 
   )
 }
 
-// PHASE_WORD shortens the runner's phase names for the step's one line of times.
-const PHASE_WORD: Record<string, string> = { preparation: 'prep', finalization: 'final', verification: 'verify' }
+// The runner's names for the phases of a step, as a person says them.
+const PHASE: Record<string, string> = { preparation: 'getting ready', finalization: 'wrapping up', verification: 'checks', model: 'the model' }
 
-function Step({ step, now, onConversation }: { step: Execution; now: number; onConversation?: () => void }) {
+// Step is one agent's part in a try: its model, its time, its tokens and how it ended. A press reads its conversation.
+// judged is the try's verdict, which the reviewer's own is said beside only when the two differ.
+function Step({ step, now, judged, onRead }: { step: Execution; now: number; judged: string | null; onRead?: () => void }) {
   const model = step.model
-  // The phases that took a second or more, longest first; all of them on hover.
-  const phases = step.phases ? Object.entries(step.phases) : []
-  const timed = phases.filter(([, seconds]) => seconds >= 1).sort((a, b) => b[1] - a[1])
+  const phases = Object.entries(step.phases ?? {}).sort((a, b) => b[1] - a[1])
+  const long = phases.filter(([, seconds]) => seconds >= 1)
+  const phase = ([name, seconds]: [string, number]) => `${PHASE[name] ?? name} ${duration(seconds)}`
   const time = step.duration_s ?? (step.started && step.state === 'running' ? now - step.started : null)
-  // The model's own name, when it says more than its alias does.
-  const modelName = model?.model && model.model.toLowerCase() !== model.alias?.toLowerCase() ? model.model : null
   const tokens = step.tokens
-  return (
-    <div data-slot="step" className="flex flex-col gap-0.5 rounded-small bg-module-2 px-2 py-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="label-small text-muted-foreground">{ROLE[step.role] ?? step.role}</span>
+  const count = (n: number | null | undefined, what: string, say: (n: number) => string = compact) => n !== null && n !== undefined && `${say(n)} ${what}`
+  const all = (n: number) => n.toLocaleString('en')
+  const facts = [
+    // The model's own name, when it says more than its alias does.
+    model?.model && model.model.toLowerCase() !== model.alias?.toLowerCase() && model.model,
+    model?.clamped && `asked for ${model.clamped}`,
+    [count(tokens?.input, 'in'), count(tokens?.output, 'out')].filter(Boolean).join(', '),
+    long.length > 1 && long.slice(0, 2).map(phase).join(', '),
+  ].filter(Boolean)
+  const about = [
+    model?.harness && `on ${model.harness}`,
+    ...phases.map(phase),
+    [count(tokens?.input, 'tokens in', all), count(tokens?.cached, 'of them cached', all), count(tokens?.output, 'out', all)].filter(Boolean).join(', '),
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const cut = cutOff(step)
+  const broke = cut ? 'It was cut off.' : step.timed_out ? 'It ran out of time.' : step.infra_class ? stopText(step.infra_class, providerOf({ harness: model?.harness ?? null, model: model?.alias ?? null })) : step.exit_code ? `It ended with an error (exit ${step.exit_code}).` : null
+  const row = (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex-none text-[12.5px] text-ink-2">{step.shadow ? 'Second review' : (ROLE[step.role] ?? step.role)}</span>
         {model?.alias && <ModelPlate model={model.alias} effort={model.effort ?? undefined} />}
-        {model?.harness && <span className="mono-meta text-muted-foreground">{model.harness}</span>}
-        <span className="flex-1" />
-        {step.verdict && <span className={cn('label-small', step.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{look(step.verdict).word}</span>}
-        <span className="mono-meta text-muted-foreground">{time !== null ? duration(time) : ''}</span>
-      </div>
-      {(modelName || model?.clamped) && (
-        <div className="mono-meta text-muted-foreground">
-          {modelName ?? model?.alias}
-          {model?.clamped ? ` · effort clamped from ${model.clamped}` : ''}
+        {step.verdict && step.verdict !== judged && <span className={cn('truncate text-[12.5px]', step.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{look(step.verdict).word}</span>}
+        <span className="ml-auto flex-none mono-meta text-muted-foreground">{time !== null ? duration(time) : ''}</span>
+      </span>
+      {facts.length > 0 && <span className="mono-meta wrap-anywhere text-muted-foreground">{facts.join(' · ')}</span>}
+      {broke && <span className={cn('text-[12.5px]', cut ? 'text-ink-2' : 'text-alert-ink')}>{broke}</span>}
+    </>
+  )
+  const box = 'flex w-full min-w-0 flex-col gap-0.5 rounded-small bg-module-2 px-2 py-1.5 text-left'
+  return (
+    <li data-slot="step">
+      {onRead ? (
+        <button type="button" title={['Read its conversation', about].filter(Boolean).join('\n')} onClick={onRead} className={cn(box, 'cursor-pointer border-0 hover:bg-key-hover')}>
+          {row}
+        </button>
+      ) : (
+        <div title={about || undefined} className={box}>
+          {row}
         </div>
       )}
-      {(timed.length > 0 || tokens) && (
-        <div className="flex flex-wrap gap-x-3 mono-meta text-muted-foreground">
-          {timed.length > 0 && (
-            <span title={phases.map(([phase, seconds]) => `${phase} ${duration(seconds)}`).join('\n')}>
-              {timed
-                .slice(0, 2)
-                .map(([phase, seconds]) => `${PHASE_WORD[phase] ?? phase} ${duration(seconds)}`)
-                .join(' · ')}
-              {timed.length > 2 && ` · ${timed.length - 2} more`}
-            </span>
-          )}
-          {tokens && (
-            <span
-              title={[
-                tokens.input !== null && `${tokens.input.toLocaleString()} in`,
-                tokens.cached !== null && `${tokens.cached.toLocaleString()} cached`,
-                tokens.output !== null && `${tokens.output.toLocaleString()} out`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            >
-              {[
-                tokens.input !== null && `${compact(tokens.input)} in`,
-                tokens.cached !== null && `${compact(tokens.cached)} cached`,
-                tokens.output !== null && `${compact(tokens.output)} out`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          )}
-        </div>
-      )}
-      {onConversation && (
-        <span>
-          <SmallLink onClick={onConversation} label={`Conversation of attempt ${step.attempt ?? '?'}'s ${step.role === 'qa' ? 'reviewer' : 'dwarf'}`}>
-            Conversation
-          </SmallLink>
-        </span>
-      )}
-      {(step.exit_code !== null && step.exit_code !== 0) || step.timed_out || step.infra_class ? (
-        <div className="label-small text-alert-ink">
-          {step.timed_out ? 'timed out' : step.infra_class ? `stopped by the provider: ${step.infra_class}` : `exit ${step.exit_code}`}
-        </div>
-      ) : null}
-    </div>
+    </li>
   )
 }
 
@@ -370,7 +361,9 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
         <li key={i} className="flex items-start gap-2">
           {finding.severity ? <Severity p={SEVERITY_INDEX[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
           <span className="flex min-w-0 flex-col">
-            <span className="text-[13px] text-ink-strong">{said(finding)}</span>
+            <span className="text-[13px] text-ink-strong">
+              <Said text={said(finding)} />
+            </span>
             <span className="mono-meta text-muted-foreground">
               {finding.status.toLowerCase()}
               {onOpen ? (
@@ -415,10 +408,12 @@ function Findings({ run, task, detail, error, loading }: { run: string; task: st
       {detail.reviews.map((review, i) => (
         <div key={`${review.execution ?? review.kind}-${i}`} className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
-            <span className="label-small text-muted-foreground">{review.kind === 'shadow' ? 'Shadow review' : 'Review'}</span>
-            {review.attempt !== null && <span className="mono-meta">attempt {review.attempt}</span>}
+            <span>
+              {review.kind === 'shadow' ? 'Second review' : 'Review'}
+              {review.attempt !== null && ` of try ${review.attempt}`}
+            </span>
             <Model spec={review.spec} />
-            {review.verdict && <span className={cn('label-small', review.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{look(review.verdict).word}</span>}
+            {review.verdict && <span className={review.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink'}>{look(review.verdict).word}</span>}
             {review.tests && <span className="mono-meta text-muted-foreground">tests {review.tests.status.replace(/_/g, ' ')}</span>}
           </div>
           {review.findings ? (
@@ -442,12 +437,13 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
   const openConversation = useOpenConversation(run.key)
   const value = checks.value
   if (!value) return <span className="mono-meta text-muted-foreground">{checks.error ? `Could not read them: ${checks.error}.` : 'Reading.'}</span>
-  if (!value.attempts.length) return <span className="mono-meta text-muted-foreground">No checks ran yet.</span>
+  const tries = value.attempts.filter((attempt) => attempt.criteria.length || attempt.executions.some((execution) => execution.checks.length))
+  if (!tries.length) return <span className="mono-meta text-muted-foreground">No checks ran yet.</span>
   return (
     <div className="flex flex-col gap-3">
-      {value.attempts.map((attempt, i) => (
+      {tries.map((attempt, i) => (
         <div key={attempt.attempt ?? `a${i}`} className="flex flex-col gap-1">
-          <span className="label-small text-muted-foreground">{attempt.attempt ? `Attempt ${attempt.attempt}` : 'Checks'}</span>
+          <span className="label-small text-muted-foreground">{attempt.attempt ? `Try ${attempt.attempt}` : 'Checks'}</span>
           {attempt.executions.flatMap((execution) =>
             execution.checks.map((check) => (
               <div key={`${execution.execution}-${check.index}`} className="flex gap-2">
@@ -484,7 +480,7 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
               <Lamp state={criterion.status === 'ran' ? 'green' : criterion.status === 'similar' ? 'hollow-green' : 'hollow-red'} decorative />
               <span className="mono-code min-w-0 flex-1 wrap-anywhere text-ink">{criterion.command}</span>
               <span className="label-small text-muted-foreground">
-                {criterion.status === 'ran' ? 'ran' : criterion.status === 'similar' ? 'similar ran' : 'not run'}
+                {criterion.status === 'ran' ? 'ran' : criterion.status === 'similar' ? 'one like it ran' : 'not run'}
               </span>
             </div>
           ))}
@@ -500,20 +496,20 @@ function SubtaskTab({ node, onOpen }: { node: DecompositionNode; onOpen: () => v
     <div className="flex flex-col gap-2 p-3">
       <div className="flex items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
-        <span className="font-mono text-[18px] font-semibold text-ink-strong">{node.task}</span>
+        <h2 className="m-0 font-mono text-panel text-ink-strong">{node.task}</h2>
       </div>
       <p className="m-0 text-body text-ink">{node.title}</p>
       <div>
-        <KeyValue name="Status">{state.word}</KeyValue>
+        <KeyValue name="State">{state.word}</KeyValue>
         <KeyValue name="Level">{node.level}</KeyValue>
         <KeyValue name="Model">
           <Model spec={node.model} />
         </KeyValue>
-        <KeyValue name="Attempts">{node.attempts ?? 0}</KeyValue>
+        <KeyValue name="Tries">{node.attempts ?? 0}</KeyValue>
       </div>
       <div>
         <Button variant="outline" size="sm" onClick={onOpen}>
-          Open its sub-plan
+          Open its own plan
         </Button>
       </div>
     </div>
@@ -532,10 +528,11 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
   return (
     <div data-slot="inspector-run">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2.5">
-        <p className="m-0 text-[14px] leading-5 font-semibold text-ink-strong">{runTitle(run)}</p>
+        <h2 className="m-0 text-panel text-ink-strong">{runTitle(run)}</h2>
         {more && <p className="m-0 text-body whitespace-pre-wrap text-ink-2">{more}</p>}
         <RunStats totals={totals} />
         <div>
+          <RunChain run={run} />
           <RunFindings totals={totals} />
           <RunModels run={run} />
           {verification?.status && (
@@ -565,16 +562,19 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
         </Section>
       )}
       <PieceSections slot="run.sections" context={aboutRun(run)} />
-      <Section title="Settings">
-        <KeyValue name="Timeout">{settings.timeout ? duration(settings.timeout) : "each model's own"}</KeyValue>
-        <KeyValue name="At once">{settings.max_parallel ? `${settings.max_parallel} ${settings.max_parallel === 1 ? 'task' : 'tasks'}` : '—'}</KeyValue>
-        <KeyValue name="Gate">{settings.qa_threshold ? `${settings.qa_threshold} blocks` : '—'}</KeyValue>
-        <KeyValue name="Final QA">{settings.final_qa ?? '—'}</KeyValue>
-        <KeyValue name="Explore">{settings.explore ?? '—'}</KeyValue>
+      <Section title="How it runs">
         {settings.profile && (
           <KeyValue name="Profile">
             {settings.profile.name}
-            <span className="mono-meta text-muted-foreground">{settings.profile.level}</span>
+            {settings.profile.overridden.length > 0 && <span className="mono-meta text-muted-foreground">with its own {listed(settings.profile.overridden)}</span>}
+          </KeyValue>
+        )}
+        <KeyValue name="Time limit">{settings.timeout ? `${minutesOf(settings.timeout)} min` : "each model's own"}</KeyValue>
+        {settings.max_parallel !== null && <KeyValue name="At once">{settings.max_parallel === 1 ? 'one task' : `${settings.max_parallel} tasks`}</KeyValue>}
+        {settings.qa_threshold && <KeyValue name="Sent back">for findings from {settings.qa_threshold} up</KeyValue>}
+        {settings.final_qa && (
+          <KeyValue name="Final review">
+            <Model spec={settings.final_qa} />
           </KeyValue>
         )}
       </Section>
@@ -653,16 +653,18 @@ function PromptsTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="The task's prompt">
         {detail.value?.texts.prompt ? <PromptText text={detail.value.texts.prompt} /> : <span className="mono-meta text-muted-foreground">{detail.loading ? 'Reading.' : 'None.'}</span>}
       </Section>
-      {task.executions.map((step) => (
-        <StepPrompt key={step.id} run={run} step={step} />
-      ))}
+      {task.executions
+        .filter((step) => step.role !== 'task')
+        .map((step) => (
+          <StepPrompt key={step.id} run={run} step={step} />
+        ))}
     </div>
   )
 }
 
 function StepPrompt({ run, step }: { run: RunDetail; step: Execution }) {
   const [open, setOpen] = useState(false)
-  const title = `${ROLE[step.role] ?? step.role}${step.attempt ? ` · attempt ${step.attempt}` : ''}${step.shadow ? ' · shadow' : ''}`
+  const title = `${step.shadow ? 'Second review' : (ROLE[step.role] ?? step.role)}${step.attempt ? ` of try ${step.attempt}` : ''}`
   return (
     <Section
       title={title}

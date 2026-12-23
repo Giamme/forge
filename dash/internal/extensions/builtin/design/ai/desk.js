@@ -1,10 +1,12 @@
 // desk.js: the boards an AI works on. The background page has no canvas: a frame that a tool measures, checks or
 // photographs is drawn out of sight, just as the canvas draws it for a person.
-import { Board, boardsOf, FOLDER } from '../doc/board.js'
+import { at, Board, boardsOf, FOLDER } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
 import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
-import { inOrder, lockIn, locksOf, refOf, setHeight } from '../doc/edit.js'
+import { addressOf, inOrder, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
+import { libraryOf, meant, pathIn } from '../doc/library.js'
 import { find } from '../doc/markup.js'
+import { takeIn } from '../view/files.js'
 import { FrameView } from '../view/frame.js'
 import { loaded } from './look.js'
 
@@ -49,6 +51,7 @@ export class Desk {
         if (!sheet.board) this.sheets.delete(key)
         throw error
       } finally {
+        await sheet.leave()
         sheet.idle = setTimeout(() => {
           sheet.clear()
           this.sheets.delete(key)
@@ -66,6 +69,7 @@ class Sheet {
     this.board = null
     this.views = new Map() // a frame's id -> FrameView, the one drawn last at the end
     this.busy = Promise.resolve()
+    this.come = [] // the files of the project that were copied into the board for the change that is being made
   }
 
   turn(work) {
@@ -102,6 +106,12 @@ class Sheet {
   }
 
   // ---- finding things
+
+  // component is the name of the component that a frame's name means, or null.
+  component(name) {
+    const own = COMPONENT.test(name) ? name.replace(COMPONENT, '') : null
+    return own && componentsOf(this.board).some((one) => one.name === own) ? own : null
+  }
 
   // frame is a frame by its id, its title or its file; component:<name> is that component's own page, which need
   // not be on the board unless placed says so.
@@ -163,6 +173,49 @@ class Sheet {
     throw new Error(`${selector} fits ${keys.length} elements of ${frame.id}. Say which one: ${keys.slice(0, 6).map((key) => refOf(view.page, view.page.node(key))).join(', ')}${keys.length > 6 ? ' …' : '.'}`)
   }
 
+  // ---- the project's own pictures and typefaces
+
+  // take copies files of the project into the board, which shows only what is in its folder: by what an AI calls them. It
+  // answers the paths they have there, and says which it took and which it could not tell apart.
+  async take(names) {
+    const { board, call, project } = this
+    const [paths, says] = [new Map(), []]
+    const asked = new Map([...names].map((name) => [name, pathIn(name, project.root)]).filter(([, path]) => path))
+    if (!asked.size) return { paths, says }
+    const library = await libraryOf(call)
+    const files = new Map() // what it is called -> the file
+    for (const [name, path] of asked) {
+      const found = meant(library, path)
+      if (found.length === 1) files.set(name, found[0])
+      else if (found.length) says.push(`${name} may be ${list(found.map((one) => one.path), '', '').trim()} Say which one, by its path.`)
+    }
+    const { names: here, added } = await takeIn({ board, bridge: call, follow: () => board.follow() }, [...new Set(files.values())])
+    this.come.push(...added)
+    for (const [name, { path }] of files) if (here.has(path)) paths.set(name, here.get(path))
+    const told = new Map([...files.values()].filter(({ path }) => here.has(path)).map(({ path }) => [path, here.get(path)]))
+    if (told.size) says.unshift(`In the board's folder now: ${[...told].map(([path, own]) => `${path} as ${own}`).join(', ')}.`)
+    return { paths, says }
+  }
+
+  // bring has a page show pictures and typefaces of the project that some HTML or CSS names: they are copied into the
+  // board. say(lead) gives the HTML and CSS with each address as lead(address) says it; bring answers that, and says.
+  async bring(file, say) {
+    const strange = new Set()
+    const said = say((address) => {
+      if (!this.board.assets.some(({ path }) => path === within(file, address))) strange.add(address)
+      return address
+    })
+    const { paths, says } = await this.take(strange)
+    return { said: paths.size ? say((address) => (paths.has(address) ? addressOf(file, paths.get(address)) : address)) : said, says }
+  }
+
+  // leave takes away what was copied for a change that came to nothing.
+  async leave() {
+    const files = this.come.splice(0)
+    for (const path of files) await this.call.files.remove(at(this.board.name, path)).catch(() => {}) // it stays among the pictures
+    if (files.length) await this.board.follow().catch(() => {})
+  }
+
   // ---- changing things
 
   // mind refuses a change of elements of a page that the user locked; whole, also of one that holds a locked one,
@@ -202,10 +255,12 @@ class Sheet {
   // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown},
   // or null when nothing changed.
   async commit(draft, title, touched = [], all = false) {
+    draft.assets.push(...this.come)
     refreshAll(draft)
     const grown = await this.grow(draft, new Set(touched.map(({ frame }) => frame.file)))
     const done = this.board.commit(draft, { title: title.slice(0, 80), by: this.by })
     if (!done) return null
+    this.come = []
     await done.saved
     const marks = touched.flatMap(({ frame: { id }, keys = [] }) => {
       const frame = this.board.frame(id)
@@ -235,7 +290,7 @@ function near(page, selector) {
     return false
   })
   const asked = [...selector.matchAll(/[.#]?([a-zA-Z][\w-]*)/g)].map((m) => m[1].toLowerCase())
-  const alike = (name) => asked.some((word) => word.length > 2 && (name.includes(word) || word.includes(name) || apart(name, word) < 3))
+  const alike = (name) => asked.some((word) => Math.min(name.length, word.length) > 2 && (name.includes(word) || word.includes(name) || apart(name, word) < Math.min(3, word.length / 2)))
   return [...names].filter((name) => alike(name.slice(1).toLowerCase())).slice(0, 8)
 }
 

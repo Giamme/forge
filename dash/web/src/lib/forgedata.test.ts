@@ -166,6 +166,37 @@ describe('ForgeData streams', () => {
     expect(socket.stopped).toEqual(['runs'])
     expect(data.stream('runs').loading).toBe(true)
   })
+
+  it('starts from what a topic had last, for a page one comes back to', () => {
+    const data = store({ linger: 100, last: 2 })
+    const visit = (topic: string, answer?: unknown) => {
+      const stop = data.watch(topic, Run, () => {})
+      if (answer) socket.deliver(topic, answer)
+      stop()
+      vi.advanceTimersByTime(150)
+    }
+    visit('run:k1', { seq: 7, at: 1, full: RUN })
+    const before = data.stream('run:k1')
+    expect(before).toEqual({ value: RUN, loading: false })
+    const seen = vi.fn()
+    data.watch('run:k1', Run, seen)
+    expect(data.stream('run:k1')).toBe(before)
+    expect(data.answer('run:k1')).toBeUndefined() // forge has not answered yet
+    // A change to an answer it did not see has nothing to stand on: only a whole answer does.
+    socket.deliver('run:k1', { seq: 9, at: 2, ops: [{ op: 'replace', path: '/n', value: 9 }] })
+    expect(socket.again).toEqual(['run:k1'])
+    expect(seen).not.toHaveBeenCalled()
+    socket.deliver('run:k1', { seq: 9, at: 3, full: { ...RUN, n: 9 } })
+    expect((data.stream('run:k1').value as typeof RUN).n).toBe(9)
+    expect(data.answer('run:k1')).toBe(data.stream('run:k1'))
+
+    // One that is gone by now says so, and has nothing to come back to. The oldest are forgotten.
+    visit('run:k2', { seq: 1, at: 1, full: RUN })
+    visit('run:k2', { seq: 1, at: 2, error: 'not found' })
+    expect(data.stream('run:k2').loading).toBe(true)
+    for (const key of ['run:k3', 'run:k4', 'run:k5']) visit(key, { seq: 1, at: 1, full: RUN })
+    expect(['run:k3', 'run:k4', 'run:k5'].map((key) => data.stream(key).loading)).toEqual([true, false, false])
+  })
 })
 
 describe('ForgeData reads', () => {

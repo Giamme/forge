@@ -50,6 +50,57 @@ describe('steps', () => {
     expect(other.undoes(touches('icons/b.svg')).title).toBe('Theirs')
   })
 
+  it('are all kept when two pages write them at the same moment', async () => {
+    const { bridge, steps, paths } = await start({})
+    const other = await Steps.open(bridge)
+    const names = ['a', 'b', 'c', 'd']
+    const many = (page, by) => Promise.all(names.map((name) => page.run({ title: `${by} ${name}`, by }, (work) => work.create(`${by}/${name}.svg`, '<svg/>'))))
+    await Promise.all([many(steps, 'you'), many(other, 'Claude')])
+    const titles = async () => {
+      await steps.load()
+      return steps.list.map((step) => `${step.title}${step.undone ? ' undone' : ''}`).sort()
+    }
+    expect(await titles()).toEqual(['Claude a', 'Claude b', 'Claude c', 'Claude d', 'you a', 'you b', 'you c', 'you d'])
+    // So are the marks of those that both take back at once, and each takes back its own.
+    const own = (by) => (step) => step.by === by
+    await Promise.all([steps.undo(own('you')), other.undo(own('Claude'))])
+    await Promise.all([steps.undo(own('you')), other.run({ title: 'Claude e', by: 'Claude' }, (work) => work.create('Claude/e.svg', '<svg/>'))])
+    expect(await titles()).toEqual(['Claude a', 'Claude b', 'Claude c', 'Claude d undone', 'Claude e', 'you a', 'you b', 'you c undone', 'you d undone'])
+    expect(paths()).toEqual(['Claude/a.svg', 'Claude/b.svg', 'Claude/c.svg', 'Claude/e.svg', 'you/a.svg', 'you/b.svg'])
+  })
+
+  it('change a text that others write in at the same moment, or since it was read', async () => {
+    const { bridge, steps, put, text } = await start()
+    const { read } = bridge.files
+    // Somebody writes in the file right after it was read, once.
+    const after = (line) => (bridge.files.read = async (what) => {
+      const said = await read(what)
+      bridge.files.read = read
+      put('icons/a.svg', said.text.replace('</svg>', `${line}\n</svg>`))
+      return said
+    })
+    after('  <path id="c"/>')
+    await steps.run({ title: 'Edit', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5'), A))
+    const [mine, theirs] = [A.replace('4', '5').replace('</svg>', '  <path id="c"/>\n</svg>'), A.replace('</svg>', '  <path id="c"/>\n</svg>')]
+    expect(text('icons/a.svg')).toBe(mine)
+    after('  <path id="d"/>')
+    await steps.undo()
+    expect(text('icons/a.svg')).toBe(theirs.replace('</svg>', '  <path id="d"/>\n</svg>'))
+    // A text that was made from what is at the same place no more is not written.
+    put('icons/a.svg', A.replace('width="4"', 'width="77"'))
+    await expect(steps.run({ title: 'Late', by: 'Claude' }, (work) => work.write('icons/a.svg', A.replace('width="4"', 'width="5"'), A))).rejects.toThrow('what they wrote stays')
+    expect(text('icons/a.svg')).toContain('width="77"')
+    // One that somebody deleted meanwhile does not come back.
+    bridge.files.read = async (what) => {
+      const said = await read(what)
+      bridge.files.read = read
+      await bridge.files.remove(what)
+      return said
+    }
+    await expect(steps.run({ title: 'Gone', by: 'Claude' }, (work) => work.write('icons/a.svg', '<svg/>'))).rejects.toThrow('is not there any more')
+    expect(text('icons/a.svg')).toBeNull()
+  })
+
   it('know a file by the name it has now', async () => {
     const { steps, text } = await start()
     await steps.run({ title: 'Edit', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5')))
@@ -117,6 +168,101 @@ describe('an open drawing', () => {
     await doc.undo()
     await doc.undo()
     expect(text('icons/a.svg')).toBe(A)
+  })
+
+  it('writes a change too that comes while the one before it is being written', async () => {
+    const { bridge, steps, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    const { write } = bridge.files
+    let late = null
+    bridge.files.write = async (what) => {
+      if (what.path === 'icons/a.svg') late ??= nudge(doc, 'b', 2)
+      return write(what)
+    }
+    await nudge(doc, 'a', 1)
+    await late
+    expect(text('icons/a.svg')).toBe(doc.text)
+    expect(text('icons/a.svg')).toContain(' x="1"')
+    expect(text('icons/a.svg')).toContain(' cx="2"')
+  })
+
+  it('has what two pages change in it at the same moment', async () => {
+    const { bridge, steps, text } = await start()
+    const mine = await Doc.open(steps, 'icons/a.svg')
+    const theirs = await Doc.open(await Steps.open(bridge), 'icons/a.svg')
+    await Promise.all([nudge(mine, 'a', 1), nudge(theirs, 'b', 2)])
+    await Promise.all([mine.follow(), theirs.follow()])
+    expect(text('icons/a.svg')).toContain('<rect id="a" width="4" height="4" x="1"/>')
+    expect(text('icons/a.svg')).toContain('<circle id="b" r="3" cx="2"/>')
+    expect([mine.text, theirs.text]).toEqual([text('icons/a.svg'), text('icons/a.svg')])
+    await mine.undo()
+    await theirs.undo()
+    expect(text('icons/a.svg')).toBe(A)
+  })
+
+  it('can have all of it taken back and done again, whichever page asks', async () => {
+    const { bridge, steps, text } = await start()
+    const mine = await Doc.open(steps, 'icons/a.svg')
+    const theirs = await Doc.open(await Steps.open(bridge), 'icons/a.svg')
+    const add = (doc, id) => doc.change(`Add ${id}`, 'you', (draft) => draft.do((change, { root }) => change.insert(root, root.kids.length, `<path id="${id}"/>`)))
+    // Both add at the end, where each has not seen yet what the other did.
+    for (const n of [1, 2, 3]) await Promise.all([add(mine, `m${n}`), add(theirs, `t${n}`), nudge(mine, 'b', n)])
+    const all = text('icons/a.svg')
+    for (const id of ['m1', 'm2', 'm3', 't1', 't2', 't3']) expect(all.split(`"${id}"`), id).toHaveLength(2)
+    for (let n = 0; n < 9; n++) expect(await theirs.undo()).not.toBeNull()
+    expect(await theirs.undo()).toBeNull()
+    expect(text('icons/a.svg')).toBe(A)
+    for (let n = 0; n < 9; n++) expect(await mine.redo()).not.toBeNull()
+    expect(text('icons/a.svg')).toBe(all)
+  })
+
+  it('has a step that goes on hold only what was done here, whatever others wrote in between', async () => {
+    const { steps, put, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    await nudge(doc, 'b', 1, { join: 'arrows' })
+    put('icons/a.svg', text('icons/a.svg').replace('<rect id="a"', '<rect id="a" fill="red"'))
+    await doc.follow()
+    await nudge(doc, 'b', 1, { join: 'arrows' })
+    expect(steps.list).toHaveLength(1)
+    await doc.undo()
+    expect(text('icons/a.svg')).toBe(A.replace('<rect id="a"', '<rect id="a" fill="red"'))
+    // Nothing goes on with a step whose place somebody else changed since.
+    await nudge(doc, 'b', 1, { join: 'arrows' })
+    put('icons/a.svg', text('icons/a.svg').replace('cx="1"', 'cx="20"'))
+    await doc.follow()
+    await nudge(doc, 'b', 1, { join: 'arrows' })
+    await doc.undo()
+    expect(text('icons/a.svg')).toContain('cx="20"')
+  })
+
+  it('loses only the change that is at the same place as theirs, and not those after it', async () => {
+    const { steps, put, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    const first = nudge(doc, 'b', 1)
+    const second = doc.change('Paint', 'you', (draft) => draft.do((change, drawing) => change.set(drawing.byId('a'), 'fill', 'red')))
+    put('icons/a.svg', A.replace('r="3"', 'r="3" cx="7"'))
+    await expect(first).rejects.toThrow('what they wrote stays')
+    expect((await second).title).toBe('Paint')
+    expect(text('icons/a.svg')).toBe(A.replace('r="3"', 'r="3" cx="7"').replace('height="4"', 'height="4" fill="red"'))
+    expect(doc.text).toBe(text('icons/a.svg'))
+    await doc.undo()
+    expect(text('icons/a.svg')).toBe(A.replace('r="3"', 'r="3" cx="7"'))
+  })
+
+  it('keeps what came into it while a change was made ready', async () => {
+    const { steps, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    const later = (work) => doc.change('Slow', 'you', (draft) => new Promise((done) => setTimeout(() => done(work(draft)), 5)))
+    const made = later((draft) => draft.do((change, drawing) => change.insert(drawing.root, 1, '<path id="c"/>')))
+    await nudge(doc, 'b', 2)
+    await made
+    expect(text('icons/a.svg')).toContain(' cx="2"')
+    expect(text('icons/a.svg')).toContain('<path id="c"/>')
+    expect(doc.text).toBe(text('icons/a.svg'))
+    const late = later((draft) => draft.do((change, drawing) => change.set(drawing.byId('b'), 'cx', '50')))
+    await nudge(doc, 'b', 1)
+    await expect(late).rejects.toThrow('what they wrote stays')
+    expect(text('icons/a.svg')).toContain(' cx="3"')
   })
 
   it('takes in what somebody else writes, and keeps its own', async () => {

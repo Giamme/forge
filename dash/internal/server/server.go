@@ -218,6 +218,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/terminals", s.openTerminal)
 		s.mux.HandleFunc("DELETE /app/terminals/{id}", s.closeTerminal)
 		s.mux.HandleFunc("POST /app/terminals/{id}/type", s.typeTerminal)
+		s.mux.HandleFunc("POST /app/terminals/{id}/name", s.nameTerminal)
 		s.mux.HandleFunc("GET /app/terminals/{id}/stream", s.streamTerminal)
 	}
 	if opts.Commands != nil {
@@ -273,6 +274,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/chats", s.chatAction("new"))
 		s.mux.HandleFunc("POST /app/chats/{key}/say", s.chatAction("say"))
 		s.mux.HandleFunc("POST /app/chats/{key}/goal", s.chatAction("goal"))
+		s.mux.HandleFunc("POST /app/chats/{key}/retry", s.chatAction("retry"))
 		s.mux.HandleFunc("POST /app/chats/{key}/stop", s.chatAction("stop"))
 		s.mux.HandleFunc("DELETE /app/chats/{key}", s.chatAction("rm"))
 	}

@@ -11,7 +11,7 @@
 // how it ended, with a key to what it made. A command of several steps (a harness update: the update, the harness started once,
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import {
   AlertDialog,
@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { toast } from '@/components/ui/toast'
 import {
   cancelCommand,
@@ -33,15 +34,17 @@ import {
   runCommand,
   succeeded,
   useCommand,
+  whyFailed,
   type CommandRequest,
   type CommandState,
 } from '@/lib/commands'
 import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
 import { lookAgain } from '@/lib/fresh'
-import { useAppStatus } from '@/lib/live'
+import { useAppStatus, useShown } from '@/lib/live'
 import { useOnceQuiet, watchTyping } from '@/lib/unasked'
 import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 
 interface Watched {
   id: string
@@ -115,7 +118,7 @@ function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string)
     const { goOn } = ask
     toast.add({
       title: `${ask.action}: ${outcome(state)}`,
-      description: linesOf(state)[0],
+      description: upper(whyFailed(state) ?? '') || linesOf(state)[0],
       data: { lamp: lampOf(state) },
       actionProps: goOn && succeeded(state) ? { children: 'Show', onClick: () => goOn(state) } : undefined,
     })
@@ -176,7 +179,11 @@ function CommandDialog({
   const [confirming, setConfirming] = useState<string>()
   const [cancelling, setCancelling] = useState(false)
   const [chosen, setChosen] = useState(ask.choice?.checked ?? false)
-  const request = useMemo(() => (ask.choice ? ask.choice.apply(ask.request, chosen) : ask.request), [ask, chosen])
+  const [picked, setPicked] = useState(ask.pick?.value ?? '')
+  const request = useMemo(() => {
+    const asked = ask.choice ? ask.choice.apply(ask.request, chosen) : ask.request
+    return ask.pick ? ask.pick.apply(asked, picked) : asked
+  }, [ask, chosen, picked])
 
   // The first command: the dry run, or the change itself. A choice changed before it ran prepares it again.
   useEffect(() => {
@@ -192,7 +199,12 @@ function CommandDialog({
   }, [ask, request])
 
   const dryState = newest(dry, useCommand(dry?.id))
-  const realState = newest(real, useCommand(real?.id))
+  const ran = newest(real, useCommand(real?.id))
+  // A dialog that closes at the end of its command does so once the page behind it has the change too: else that says for a
+  // moment what was before, that a plan waits for the approval just given or that a run stopped.
+  const closes = !!ask.closeOnDone && !!ran && succeeded(ran)
+  const shows = useShown(ran?.run ?? ran?.plan, closes ? ran.ended : undefined)
+  const realState = useMemo<CommandState | undefined>(() => (ran && closes && !shows ? { ...ran, state: 'running' } : ran), [ran, closes, shows])
 
   // After a dry run that ended well, the change it previewed (in read-only mode at once, to be copied).
   const wantReal = !!ask.dryRun && !!dry && !real && (readOnly || succeeded(dryState))
@@ -255,6 +267,16 @@ function CommandDialog({
     })
   }
 
+  // A dry run that was just asked for by its own key needs no second press: it changes nothing.
+  const goes = ask.dryRun === 'now' && isDryStep && canRun
+  const go = useRef(confirm)
+  useEffect(() => {
+    go.current = confirm
+  })
+  useEffect(() => {
+    if (goes) go.current()
+  }, [goes])
+
   // stopWaiting cancels an update that waits, before it ran: the topic then says it did not run.
   const stopWaiting = () => {
     if (!waiting || cancelling) return
@@ -279,12 +301,29 @@ function CommandDialog({
     onClose()
   }
 
+  // What has the focus as it opens: Cancel for what removes something, else the key that does what was asked, once its
+  // command is there. Somebody who sent a message with Enter confirms it with Enter, and closes the dialog with it once
+  // the change has run, nothing more can, or what comes next removes something. While a command runs no key has it, and
+  // a key held down does nothing. One that nobody asked for has it on none of its keys until one was pressed (guarded).
+  const cancel = useRef<HTMLButtonElement>(null)
+  const action = useRef<HTMLButtonElement>(null)
+  const box = () => cancel.current?.closest<HTMLElement>('[role="alertdialog"]') ?? null
   const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
-  // choose changes the choice while nothing ran or was asked to run: the commands are prepared again with it.
+  const ready = canRun && !ask.destructive && !ask.unasked
+  const noMore = !canRun && (refusal !== undefined || (!!dryState && ended(dryState) && !succeeded(dryState)))
+  const rests = (started || !ask.unasked) && (isOver || noMore || (canRun && !!ask.destructive))
+  useEffect(() => {
+    const doc = cancel.current?.ownerDocument
+    if (!doc || (doc.activeElement !== box() && doc.activeElement !== doc.body)) return
+    if (rests) cancel.current?.focus()
+    else if (ready) action.current?.focus()
+  }, [ready, rests])
+
+  // change changes the choice or the pick while nothing ran or was asked to run: the commands are prepared again with it.
   const fixed = started || confirming !== undefined
-  const choose = (on: boolean) => {
-    if (fixed || on === chosen) return
-    setChosen(on)
+  const change = (set: () => void) => {
+    if (fixed) return
+    set()
     setDry(undefined)
     setReal(undefined)
     setRefusal(undefined)
@@ -293,20 +332,32 @@ function CommandDialog({
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
-      <AlertDialogContent guarded={ask.unasked}>
+      <AlertDialogContent guarded={ask.unasked} initialFocus={ask.destructive || readOnly ? cancel : box}>
         <AlertDialogBody>
           <div>
             <div className={cn('label-small', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>
             <AlertDialogTitle className="mt-0.5">{ask.title}</AlertDialogTitle>
           </div>
           {ask.text && <AlertDialogDescription render={<div />}>{ask.text}</AlertDialogDescription>}
+          {ask.pick && (
+            <label className="flex items-center gap-2 text-[13px] text-ink">
+              {ask.pick.label}
+              <NativeSelect value={picked} disabled={fixed} onChange={(event) => change(() => setPicked(event.target.value))}>
+                {ask.pick.options.map(({ value, text }) => (
+                  <NativeSelectOption key={value} value={value}>
+                    {text}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </label>
+          )}
           {ask.choice && (
             <label className="flex items-start gap-2 text-[13px] text-ink">
               <input
                 type="checkbox"
                 checked={chosen}
                 disabled={fixed}
-                onChange={(event) => choose(event.target.checked)}
+                onChange={(event) => change(() => setChosen(event.target.checked))}
                 className="mt-0.5 accent-[var(--fd-route)]"
               />
               <span>
@@ -330,9 +381,9 @@ function CommandDialog({
               />
             ))}
           {!dryState && !realState && !refusal && (
-            <div className="text-[12px] text-muted-foreground" aria-busy="true">
+            <p className="m-0 text-[12px] text-muted-foreground" aria-busy="true">
               Preparing the command…
-            </div>
+            </p>
           )}
           {refusal && (
             <p role="alert" className="m-0 text-[13px] text-alert-ink">
@@ -343,9 +394,11 @@ function CommandDialog({
         <AlertDialogFooter>
           {!readOnly && (!step || step.state === 'prepared') && (
             <Button
+              ref={action}
               variant={ask.destructive && !isDryStep ? 'destructive' : 'default'}
               disabled={!canRun}
               onClick={confirm}
+              onKeyDown={notHeld}
               data-slot="command-dialog-action"
             >
               {isDryStep ? 'Dry run' : ask.action}
@@ -356,7 +409,7 @@ function CommandDialog({
               Stop waiting
             </Button>
           )}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)} onKeyDown={notHeld}>
             {started ? 'Close' : 'Cancel'}
           </Button>
           <span className="flex-1" />
@@ -366,6 +419,8 @@ function CommandDialog({
     </AlertDialog>
   )
 }
+
+const notHeld = (event: KeyboardEvent) => event.key === 'Enter' && event.repeat && event.preventDefault()
 
 // Command is a command as it will run: the exact line on glass, and what it reads on its input.
 function Command({ state, label, copy = false }: { state: CommandState; label: string; copy?: boolean }) {
@@ -423,38 +478,40 @@ function Lines({ state }: { state: CommandState }) {
   )
 }
 
-// Ran is a command that runs or ran: its line, its output as it comes, and how it ended.
+// Ran is a command that runs or ran: its line, its output as it comes, and how it ended. What it printed folds away once
+// a sentence says the same.
 function Ran({ label, state, summary }: { label: string; state: CommandState; summary?: Ask['summary'] }) {
   const said = summary && ended(state) ? summary(state) : null
+  const why = said ? null : whyFailed(state)
   return (
     <div className="flex flex-col gap-1">
       <div className="label-small text-muted-foreground">{label}</div>
       <Lines state={state} />
       {state.state === 'waiting' && <WaitsFor state={state} />}
-      {said ? (
-        <>
-          <div data-slot="command-summary" className="rounded-md border border-rule bg-field px-3 py-2 text-body text-ink">
-            {said}
-          </div>
-          <details className="text-[12px] text-muted-foreground">
-            <summary className="cursor-pointer select-none">What forge printed</summary>
-            <Output state={state} />
-          </details>
-        </>
+      {said && (
+        <div data-slot="command-summary" className="rounded-md border border-rule bg-field px-3 py-2 text-body text-ink">
+          {said}
+        </div>
+      )}
+      {said || why ? (
+        <details className="text-[12px] text-muted-foreground">
+          <summary className="cursor-pointer select-none">What forge printed{why && `, exit ${state.exit ?? '?'}`}</summary>
+          <Output state={state} />
+        </details>
       ) : (
         <Output state={state} />
       )}
-      <Outcome state={state} />
+      <Outcome state={state} why={why} />
     </div>
   )
 }
 
-function Outcome({ state }: { state: CommandState }) {
+function Outcome({ state, why }: { state: CommandState; why?: string | null }) {
   const failed = state.state === 'failed' || state.state === 'error'
   return (
-    <div role={failed ? 'alert' : 'status'} className="flex items-center gap-2 text-[13px]">
-      <Lamp state={lampOf(state)} decorative />
-      <span className={cn(failed ? 'text-alert-ink' : 'text-ink-strong')}>{outcome(state)}</span>
+    <div role={failed ? 'alert' : 'status'} className="flex items-start gap-2 text-[13px]">
+      <Lamp state={lampOf(state)} decorative className="mt-[5px]" />
+      <span className={cn('min-w-0 wrap-anywhere', failed ? 'text-alert-ink' : 'text-ink-strong')}>{why ? `Failed: ${why}` : outcome(state)}</span>
       {state.detail && <span className="text-[12px] text-ink-2">{state.detail}</span>}
     </div>
   )

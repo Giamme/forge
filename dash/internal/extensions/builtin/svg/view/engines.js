@@ -1,6 +1,7 @@
 // engines.js: what can draw: the tracer, the small model on this computer, and the person's AI: how each of them stands,
 // what it is good for, and what one has to know of it.
 import { html, nothing, render, repeat } from '../~kit/html.js'
+import { betterFor } from './ground.js'
 import { bytes } from './words.js'
 
 const CHAT = 'illustrator'
@@ -63,7 +64,10 @@ export class Engines {
     const { studio } = this
     const all = this.drawnBy(engine).slice(0, LAST)
     if (!all.length) return nothing
-    return html`<div class="tries-of">${repeat(all, (take) => take.id, (take) => html`<button type="button" class="ground" data-ground=${studio.ground} data-tip=${take.title} aria-label=${`${take.title}, among the results`} @click=${() => studio.showTakes([take.id])}><svg-look .what=${{ text: take.text, scheme: studio.ground }}></svg-look></button>`)}</div>`
+    return html`<div class="tries-of">${repeat(all, (take) => take.id, (take) => {
+      const ground = betterFor(take) ?? studio.ground
+      return html`<button type="button" class="ground" data-ground=${ground} data-tip=${take.title} aria-label=${`${take.title}, among the results`} @click=${() => studio.showTakes([take.id])}><svg-look .what=${{ text: take.text, scheme: ground }}></svg-look></button>`
+    })}</div>`
   }
 
   // drew says how much of what one drew was kept.

@@ -51,6 +51,8 @@ _ENVIRONMENT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/environment')
 _REVIEW_DIFF_PATH = re.compile(_REVIEW_PATH.pattern + '/diff')
 _ADOPTION_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/adoptions/(adopt-[0-9]+-[0-9]+)')
 _ADOPTION_DIFF_PATH = re.compile(_ADOPTION_PATH.pattern + '/diff')
+_LANDING_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/landing')
+_RUN_DIFF_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/diff')
 _FILES_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/files')
 _FINDINGS_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/findings')
 _EXPORT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/export')
@@ -171,6 +173,12 @@ def api_get(catalog, path):
     match = _ENVIRONMENT_PATH.fullmatch(path)
     if match:
         return catalog.environment(match.group(1))
+    match = _LANDING_PATH.fullmatch(path)
+    if match:
+        return catalog.landing(match.group(1))
+    match = _RUN_DIFF_PATH.fullmatch(path)
+    if match:
+        return catalog.run_diff(match.group(1))
     match = _FILES_PATH.fullmatch(path)
     if match:
         return catalog.files(match.group(1))
@@ -482,6 +490,14 @@ class _Server(ThreadingHTTPServer):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
 
+    def give_way(self, waiting, seconds=0.1):
+        """Work that takes long is in nobody's way: called between its steps, it waits while a request is in hand
+        that waits for something else, though not for long. `waiting()` is how many requests wait for the work
+        itself, asked anew each time: one may come to wait for it meanwhile."""
+        until = time.monotonic() + seconds
+        while self.busy > waiting() and time.monotonic() < until:
+            time.sleep(0.005)
+
 
 def make_server(catalog, host='127.0.0.1', port=0, static_dir=None, quiet=False, read_only=False, token=None):
     """token: given by the program that starts the server, every request but /api/health must carry it,
@@ -498,4 +514,5 @@ def make_server(catalog, host='127.0.0.1', port=0, static_dir=None, quiet=False,
     server.last_request = time.monotonic()  # stamped when a request arrives and when it ends
     server.busy = 0  # requests in flight; idle exit waits for them
     server.busy_lock = threading.Lock()
+    catalog.give_way = server.give_way
     return server

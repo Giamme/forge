@@ -95,6 +95,17 @@ class StatusTests(Fixture):
         self.assertEqual(rows['bad']['commit']['subject'], 'work on bad')
         self.assertEqual((rows['done']['kind'], rows['_integration']['kind'], rows['stranger']['kind']), ('task', 'integration', None))
 
+    def test_a_damaged_run_id_takes_only_its_own_run_away(self):
+        whole = self.rows()[0]
+        plans = [self.plan]
+        # what a crash or a full disk leaves, and names that lead out of the folder of worktrees
+        for n, damaged in enumerate((b'\0' * 40, b'../../elsewhere\n', b'..\n', b'')):
+            plans.append(shutil.copytree(self.plan, self.base / f'plan-{n}'))
+            (plans[-1] / 'run_id').write_bytes(damaged)
+        self.catalog = reader.Catalog(plans=plans, registry=False)
+        rows = self.rows()[0]
+        self.assertEqual({name: row['status'] for name, row in rows.items()}, {name: row['status'] for name, row in whole.items()})
+
     def test_a_locked_worktree_whose_folder_is_gone_stays_locked(self):
         shutil.rmtree(self.root / 'locked')                     # the usb disk is unplugged
         rows, _ = self.rows()

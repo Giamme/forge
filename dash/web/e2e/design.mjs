@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pressOn, tabThrough, until } from './hands.mjs'
+import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 // A font of the app's own, as somebody would drop one on the canvas.
 const FONT = resolve(import.meta.dirname, '../../../ui/forge_ui/static/D-DINCondensed-Bold.woff2')
@@ -97,7 +97,7 @@ const HOSTILE = `<!doctype html>
 
 const lines = (text) => text.split('\n')
 // changed lists the lines that a text has and another has not.
-const changed = (text, other) => {
+export const changed = (text, other) => {
   const left = lines(other)
   return lines(text).filter((line) => {
     const at = left.indexOf(line)
@@ -115,9 +115,41 @@ const seriousIn = (frame) =>
   }, TAGS)
 
 // designOf is Design's page in the app, once it is there.
-async function designOf(page) {
+export async function designOf(page) {
   const element = page.locator('iframe[data-extension=design][title="Design"]')
   return (await element.elementHandle()).contentFrame()
+}
+
+// canvasOf is where things are on the canvas of Design's page, and what brings them into view.
+export async function canvasOf(page, frame, element) {
+  // Where something of a frame is, in the window's pixels. The interface's size is 100 % here.
+  const box = await element.boundingBox()
+  const spot = (id, selector) =>
+    frame.evaluate(([one, what]) => {
+      const { x, y, width, height } = window.studio.canvas.viewOf(one).view.querySelector(what).getBoundingClientRect()
+      return { x, y, width, height }
+    }, [id, selector])
+  const over = async (id, selector, [across, down] = [0.5, 0.5]) => {
+    const it = await spot(id, selector)
+    return [box.x + it.x + it.width * across, box.y + it.y + it.height * down]
+  }
+  // stands says that the canvas has come to rest: it glides to where it goes, a step with each frame drawn.
+  const stands = () =>
+    frame.evaluate(async () => {
+      const { stage } = window.studio.canvas
+      const { x, y, zoom } = stage.at
+      for (let i = 0; i < 3; i++) await new Promise((next) => requestAnimationFrame(next))
+      return stage.at.x === x && stage.at.y === y && stage.at.zoom === zoom
+    })
+  // go picks a frame and has the canvas show it, as large as it goes.
+  const go = async (id) => {
+    await frame.evaluate((one) => window.studio.pick([{ frame: one, key: null }], { show: true }), id)
+    await frame.locator('#canvas').focus()
+    await page.keyboard.press('Shift+Digit2')
+    await page.waitForTimeout(250)
+    await until(stands)
+  }
+  return { box, spot, over, stands, go }
 }
 
 export async function design({ page, app, step, fail, shots, bin, env, projectDir, runDir, openFromPalette, axe, proxied, own }) {
@@ -183,33 +215,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   step('Design opens the board, its 32 frames on one canvas')
   await picture('design-board')
 
-  // Where something of a frame is, in the window's pixels. The interface's size is 100 % here.
-  const box = await element.boundingBox()
-  const spot = (id, selector) =>
-    frame.evaluate(([one, what]) => {
-      const { x, y, width, height } = window.studio.canvas.viewOf(one).view.querySelector(what).getBoundingClientRect()
-      return { x, y, width, height }
-    }, [id, selector])
-  const over = async (id, selector, [across, down] = [0.5, 0.5]) => {
-    const it = await spot(id, selector)
-    return [box.x + it.x + it.width * across, box.y + it.y + it.height * down]
-  }
-  // stands says that the canvas has come to rest: it glides to where it goes, a step with each frame drawn.
-  const stands = () =>
-    frame.evaluate(async () => {
-      const { stage } = window.studio.canvas
-      const { x, y, zoom } = stage.at
-      for (let i = 0; i < 3; i++) await new Promise((next) => requestAnimationFrame(next))
-      return stage.at.x === x && stage.at.y === y && stage.at.zoom === zoom
-    })
-  // go picks a frame and has the canvas show it, as large as it goes.
-  const go = async (id) => {
-    await frame.evaluate((one) => window.studio.pick([{ frame: one, key: null }], { show: true }), id)
-    await frame.locator('#canvas').focus()
-    await page.keyboard.press('Shift+Digit2')
-    await page.waitForTimeout(250)
-    await until(stands)
-  }
+  const { box, spot, over, stands, go } = await canvasOf(page, frame, element)
 
   // ---- Nothing of a page runs or loads on the canvas.
   await go('hostile')
@@ -410,7 +416,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   const pay = read('frames/pay.html')
   const strip = await frame.locator('#strip').textContent()
   await picture('design-ai')
-  if (listed !== 24 || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
+  if (listed !== 25 || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
     fail(`an AI at work: ${listed} tools, ${calls.join(', ')}, picture ${shot}, the strip says ${strip}, the page ${pay}`)
   } else step(`an AI draws a screen with the tools (${calls.join(', ').replaceAll(' 0', '')}): the canvas goes along to it, and says whose it is`)
   if (shot) rmSync(shot, { force: true })
@@ -621,7 +627,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   writeFileSync(goalFile, goal)
   const key = ((await app('GET', '/api/runs')).body?.runs ?? []).find((one) => resolve(one.path) === resolve(runDir))?.key
   await goTo(`#/runs/${encodeURIComponent(key)}`)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const builds = page.getByRole('region', { name: 'Design: Checkout' })
   await builds.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(() => {})
   const opens = await page.getByRole('button', { name: 'Open in Design', exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)

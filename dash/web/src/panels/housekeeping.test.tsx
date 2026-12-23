@@ -163,7 +163,7 @@ describe('Worktrees', () => {
     fireEvent.click(within(row('9d42/exporter')).getByRole('checkbox'))
     fireEvent.click(within(row('9d42/docs')).getByRole('checkbox'))
     expect(screen.getByRole('status')).toHaveTextContent('2 selected · 72 MB · both branches are merged')
-    expect(screen.getByText(`forge worktrees rm ${WT}/9d42/exporter ${WT}/9d42/docs --dry-run`)).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Command' })).toHaveTextContent(`forge worktrees rm ${WT}/9d42/exporter ${WT}/9d42/docs --dry-run`)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Remove 2 worktrees?')).toBeInTheDocument()
@@ -287,6 +287,23 @@ describe('Storage', () => {
     expect(screen.queryByRole('button', { name: /^Compact/ })).toBeNull()
   })
 
+  it('offers what can go now, and says what waits for runs that are at work or have just changed', async () => {
+    const [one, two] = STORAGE.data.runs
+    const held = { ...STORAGE.data, runs: [{ ...one, held: 'recent' }, two], totals: { ...STORAGE.data.totals, reclaimable: 1 * GB, later: 2 * GB } }
+    await render(<DiskPanel />, { '/api/storage': { ...STORAGE, data: held } })
+    const offer = (await screen.findByText('About 1.0 GB can go')).parentElement
+    expect(offer).toHaveTextContent('Every run stays viewable. 2.0 GB more can go later, from runs that are at work or changed in the last hour.')
+    expect(lines('By project').map((li) => li.textContent)).toEqual([expect.stringMatching(/^payments-api1 run\d/), expect.stringMatching(/^catalog1 run · about 1\.0 GB can go/)])
+    expect(screen.queryByRole('button', { name: 'Compact payments-api' })).toBeNull()
+    expect(lines('Largest runs')[0]).toHaveTextContent('2.0 GB can go later')
+    cleanup()
+
+    const all = { ...held, runs: held.runs.map((run) => ({ ...run, held: 'active' })), totals: { ...held.totals, reclaimable: 0, later: 3 * GB } }
+    await render(<DiskPanel />, { '/api/storage': { ...STORAGE, data: all } })
+    expect(await screen.findByText('Nothing can go now. About 3.0 GB can go later, from runs that are at work or changed in the last hour.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Compact/ })).toBeNull()
+  })
+
   it('compacts after the dry run said what it frees', async () => {
     const { h, bodies } = await render(<DiskPanel />, { '/api/storage': STORAGE })
     fireEvent.click(await screen.findByRole('button', { name: 'Compact' }))
@@ -294,9 +311,9 @@ describe('Storage', () => {
     expect(within(dialog).getByText('Compact every finished run?')).toBeInTheDocument()
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Dry run' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/dry/run')).toBe(true))
-    const report = { ok: true, dry_run: true, bytes_freed: 3 * GB, runs: [{ run_dir: 'a' }, { run_dir: 'b' }] }
+    const report = { ok: true, dry_run: true, bytes_freed: 3 * GB, runs: [{ status: 'would-compact' }, { status: 'would-compact' }, { status: 'nothing' }, { status: 'recent' }] }
     h.event('command:dry', { ...prepared('dry', 'disk.compact'), state: 'done', exit: 0, output: [{ stream: 'out', text: JSON.stringify(report) }] })
-    expect(await within(dialog).findByText('Would free 3.0 GB across 2 runs.')).toBeInTheDocument()
+    expect(await within(dialog).findByText('Would free 3.0 GB across 2 runs; 1 run at work or changed less than an hour ago is left for later.')).toBeInTheDocument()
     await waitFor(() => expect(bodies).toHaveLength(2))
     expect(bodies).toEqual([
       { kind: 'disk.compact', all: true, dry_run: true },
@@ -313,9 +330,9 @@ describe('Storage', () => {
 
   it('says how far a measurement got, and measures again on demand', async () => {
     let state: unknown = { state: 'measuring', error: null, started: now, progress: { done: 2, of: 9 }, data: null }
-    const { h } = await render(<DiskPanel />, {
+    await render(<DiskPanel />, {
       'GET /api/storage': () => state,
-      'GET /api/storage?refresh=1': () => ({ ...STORAGE, state: 'measuring' }),
+      'GET /api/storage?refresh=1': () => (state = { ...STORAGE, state: 'measuring' }),
     })
     expect(await screen.findByText('Measuring run 3 of 9: every file is visited, so a large one takes a while.')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Measured' })).toHaveAttribute('aria-valuenow', String(2 / 9))
@@ -323,7 +340,13 @@ describe('Storage', () => {
     state = STORAGE
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('measured 4 min ago'), { timeout: 4000 })
     expect(screen.queryByRole('progressbar')).toBeNull()
+    // the old numbers stay until the new ones are there, and the page says that they come
     fireEvent.click(screen.getByRole('button', { name: 'Measure again' }))
-    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/storage?refresh=1')).toBe(true))
-  })
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Measuring again…'))
+    expect(screen.getByText('10 GB')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Measure again' })).toBeDisabled()
+    state = { ...STORAGE, data: { ...STORAGE.data, computed: Date.now() / 1000, totals: { ...STORAGE.data.totals, runs: 7 * GB } } }
+    expect(await screen.findByText('11 GB', undefined, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('measured now')
+  }, 15_000)
 })

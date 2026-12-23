@@ -20,6 +20,7 @@ import (
 //	POST   /app/chats                 {repo, model, text?, …}: a new chat, and its first message
 //	POST   /app/chats/{key}/say       {text, model?, …}: the user's message; the model answers in the background
 //	POST   /app/chats/{key}/goal      {model?}: the model drafts the run's goal from the talk
+//	POST   /app/chats/{key}/retry     {model?, …}: what failed or was stopped last, again
 //	POST   /app/chats/{key}/stop      stops the answer on its way
 //	DELETE /app/chats/{key}           removes the chat
 //
@@ -153,7 +154,7 @@ func (s *Server) chatAction(verb string) http.HandlerFunc {
 			return
 		}
 		var body chatBody
-		if verb == "new" || verb == "say" || verb == "goal" {
+		if verb == "new" || verb == "say" || verb == "goal" || verb == "retry" {
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxChatBody)).Decode(&body); err != nil {
 				chatError(w, &chats.Invalid{Detail: "the request must be a JSON object"})
 				return
@@ -174,6 +175,8 @@ func (s *Server) chatAction(verb string) http.HandlerFunc {
 			out, err = s.opts.Chats.Say(ctx, key, message)
 		case "goal":
 			out, err = s.opts.Chats.Goal(ctx, key, body.Model)
+		case "retry":
+			out, err = s.opts.Chats.Retry(ctx, key, message)
 		case "stop":
 			out, err = s.opts.Chats.Stop(ctx, key)
 		case "rm":

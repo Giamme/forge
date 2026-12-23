@@ -12,7 +12,8 @@ import { mountWorkbench } from '@/test/workbench'
 import { contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
-import { registry } from './registry'
+import { registry, type ExtensionApp } from './registry'
+import { WorkbenchStore } from './store'
 
 afterEach(() => {
   cleanup()
@@ -102,6 +103,38 @@ describe('an extension’s frame', () => {
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
     expect(api.setRenderer).toHaveBeenCalledWith('always')
+  })
+
+  it('has the keys once it shows on the page of its own app, unless one went elsewhere meanwhile', async () => {
+    const shown = vi.spyOn(WorkbenchStore.prototype, 'appShown').mockReturnValue({ tabs: ['ext.github.prs'] } as unknown as ExtensionApp)
+    const [tile, field] = [document.createElement('button'), document.createElement('input')]
+    document.body.append(tile, field)
+    onTestFinished(() => (shown.mockRestore(), tile.remove(), field.remove()))
+    const dress = async () => {
+      const frame = screen.getByTitle('Pull requests, GitHub')
+      await act(async () => {
+        frame.setAttribute('data-dressed', '')
+        await Promise.resolve()
+      })
+      return frame
+    }
+    tile.focus()
+    const h = await renderFrame()
+    expect(document.activeElement).toBe(tile)
+    const frame = await dress()
+    expect(document.activeElement).toBe(frame)
+    // Somebody pressed the tile, and then wrote in a field before the page was there.
+    tile.focus()
+    h.comeBack()
+    field.focus()
+    await dress()
+    expect(document.activeElement).toBe(field)
+    // In a panel beside another page the keys stay where they are.
+    shown.mockReturnValue(undefined)
+    tile.focus()
+    h.comeBack()
+    await dress()
+    expect(document.activeElement).toBe(tile)
   })
 
   it('loads its page again when the extension’s files change', async () => {
@@ -195,6 +228,59 @@ describe('a page that loads', () => {
   })
 })
 
+describe('a page that does not start', () => {
+  const frame = () => screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+  const tell = (data: Record<string, unknown>, source: Window | null = frame().contentWindow) =>
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { forge: 'broken', ...data }, source })))
+  const reports = (h: PanelHarness) => h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)) as unknown)
+  const mistake = { message: "SyntaxError: Unexpected token '='", where: 'main.js:11', stopped: true }
+
+  it('says why in its place, and loads it again when asked to', async () => {
+    const h = await renderFrame()
+    tell(mistake, window) // not from the frame
+    expect(screen.queryByRole('status')).toBeNull()
+    tell(mistake)
+    const said = screen.getByRole('status')
+    expect(said).toHaveTextContent("Pull requests did not startmain.js:11: SyntaxError: Unexpected token '='")
+    expect(frame()).toHaveClass('invisible')
+    expect(screen.getByRole('link', { name: 'See its problems' })).toHaveAttribute('href', '#/extensions/manage/github')
+    expect(reports(h)).toEqual([{ key: 'user:github', method: 'prs.html', kind: 'stopped', problem: "main.js:11: SyntaxError: Unexpected token '='" }])
+    const load = vi.spyOn(frame(), 'src', 'set')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(load).toHaveBeenCalledExactlyOnceWith('/ext/github/KEY/prs.html')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(frame()).not.toHaveClass('invisible')
+  })
+
+  it('shows again once its files are mended', async () => {
+    const h = await renderFrame()
+    tell(mistake)
+    h.event('extensions', { dir: '/x', extensions: [extension({ hash: 'sha256:saved' })] })
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+    tell(mistake)
+    connect().port.close()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('is one that shows nothing after an error, until it shows something', async () => {
+    const h = await renderFrame()
+    connect().port.close()
+    tell({ message: 'TypeError: x is null', where: 'main.js:3', empty: true })
+    expect(screen.getByRole('status')).toHaveTextContent('main.js:3: TypeError: x is null')
+    tell({ empty: false })
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(reports(h)).toEqual([]) // the kit told the error itself
+  })
+
+  it('may tell a script error that did not stop it, and no more than ten in a while', async () => {
+    const h = await renderFrame()
+    for (let n = 0; n < 14; n++) tell({ message: `Error: ${n}`, where: 'main.js:3', stopped: false })
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(reports(h)).toHaveLength(10)
+    expect(reports(h)[0]).toEqual({ key: 'user:github', method: 'script', kind: 'script', problem: 'main.js:3: Error: 0' })
+  })
+})
+
 // connect does the kit's part: asks for the hello and answers the port, with call() over it.
 function connect() {
   const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
@@ -237,6 +323,14 @@ describe('an extension’s bridge', () => {
     ])
     // A key only while the frame has the focus.
     expect((await call('ui.key', { key: 'k', ctrl: true })).error?.data.kind).toBe('permission')
+    const frame = document.querySelector('iframe')!
+    const keys: string[] = []
+    frame.addEventListener('keydown', (event) => keys.push(`${event.ctrlKey ? 'Ctrl ' : ''}${event.key}${event.repeat ? ', held' : ''}`))
+    const at = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(frame)
+    await call('ui.key', { key: 'k', ctrl: true })
+    await call('ui.key', { key: 'k', ctrl: true, repeat: true })
+    at.mockRestore()
+    expect(keys).toEqual(['Ctrl k', 'Ctrl k, held'])
     port.close()
   })
 

@@ -61,6 +61,11 @@ describe('Strip', () => {
     expect(container).toHaveTextContent('2/5')
   })
 
+  it('counts a task that a person accepted, or that had nothing to change, among those done', () => {
+    const { container } = render(<Strip tasks={['green', 'hollow-green', 'off']} />)
+    expect(container).toHaveTextContent('2/3')
+  })
+
   it('says a plan that has not started, and an empty one', () => {
     expect(stripLabel(['off', 'off', 'off'])).toBe('3 planned')
     expect(stripLabel([])).toBe('no tasks')

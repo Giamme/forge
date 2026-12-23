@@ -1,8 +1,10 @@
 // fonts.js: the typefaces a board brings: font files in its folder, each said by an @font-face of its
 // stylesheets, so that a page shows them in a browser as it does on the canvas.
 import * as css from './css.js'
-import { tokensFile } from './components.js'
 import { addressOf, within } from './edit.js'
+import { tokensFile } from './links.js'
+import { value, walk } from './markup.js'
+import { tokensOf } from './tokens.js'
 
 const facesIn = (items) => [...css.walk(items)].filter((item) => item.kind === 'at' && item.name === 'font-face' && item.items)
 const said = (face, name) => css.declOf(face, name)?.value.trim() ?? null
@@ -10,20 +12,24 @@ const bare = (family) => family?.trim().replace(/^["']|["']$/g, '') ?? ''
 // firstOf is the typeface that a style asks for first.
 export const firstOf = (value) => bare(value?.split(',')[0])
 
-// fontsOf are the board's own typefaces, by name: {family, faces: [{path, weight, style}]}. path is a file of
-// the board; null for a face that loads nothing from it.
+// fontsIn are the typefaces that the items of a stylesheet, a file, bring: name -> {family, faces: [{path, weight, style}]}. path is
+// a file of the board; null for a face that loads nothing from it. found is what others brought.
+export function fontsIn(items, file, found = new Map()) {
+  for (const face of facesIn(items)) {
+    const family = bare(said(face, 'font-family'))
+    if (!family) continue
+    const address = /url\(\s*["']?([^"')]+)/.exec(said(face, 'src') ?? '')?.[1]
+    const font = found.get(family) ?? { family, faces: [] }
+    font.faces.push({ path: address ? within(file, address) : null, weight: said(face, 'font-weight') ?? '400', style: said(face, 'font-style') ?? 'normal' })
+    found.set(family, font)
+  }
+  return found
+}
+
+// fontsOf are the board's own typefaces, by name.
 export function fontsOf(board) {
   const found = new Map()
-  for (const file of [...board.texts.keys()].filter((path) => path.endsWith('.css'))) {
-    for (const face of facesIn(board.sheet(file)?.items)) {
-      const family = bare(said(face, 'font-family'))
-      if (!family) continue
-      const address = /url\(\s*["']?([^"')]+)/.exec(said(face, 'src') ?? '')?.[1]
-      const font = found.get(family) ?? { family, faces: [] }
-      font.faces.push({ path: address ? within(file, address) : null, weight: said(face, 'font-weight') ?? '400', style: said(face, 'font-style') ?? 'normal' })
-      found.set(family, font)
-    }
-  }
+  for (const file of [...board.texts.keys()].filter((path) => path.endsWith('.css'))) fontsIn(board.sheet(file)?.items ?? [], file, found)
   return [...found.values()].sort((a, b) => a.family.localeCompare(b.family))
 }
 
@@ -42,10 +48,41 @@ export function valueOf(family) {
   return `"${family}", ${kind}`
 }
 
+// namesFont says whether some CSS or HTML names a typeface.
+export const namesFont = (text, family) => new RegExp(`["',:;\\s]${family.replace(/[^\w\s]/g, '\\$&')}(?![\\w-])`).test(text)
+
 // isFontUsed says whether a style or a token of the board names a typeface.
-export function isFontUsed(board, family) {
-  const says = new RegExp(`["',:;\\s]${family.replace(/[^\w\s]/g, '\\$&')}(?![\\w-])`)
-  return [...board.texts].some(([file, text]) => /\.(html|css)$/.test(file) && says.test(text.replace(/@font-face\s*\{[^}]*\}/g, '')))
+export const isFontUsed = (board, family) => [...board.texts].some(([file, text]) => /\.(html|css)$/.test(file) && namesFont(text.replace(/@font-face\s*\{[^}]*\}/g, ''), family))
+
+// SYSTEMS are the typefaces that come with one system or another: a style lists some of them to take what a computer has.
+const SYSTEMS =
+  /^(system-ui|-apple-system|blinkmacsystemfont|ui-[\w-]+|(sans-)?serif|monospace|cursive|fantasy|math|emoji|inherit|initial|unset|revert(-layer)?|segoe .+|san francisco|sf .+|new york|helvetica.*|arial.*|roboto.*|noto .+|georgia|times.*|courier.*|verdana|tahoma|trebuchet ms|palatino.*|book antiqua|garamond|baskerville|didot|futura|gill sans.*|optima|avenir.*|menlo|monaco|consolas|cascadia .+|lucida .+|calibri|cambria|candara|constantia|corbel|impact|charter|ubuntu.*|cantarell|oxygen.*|dejavu .+|liberation .+|apple .+)$/i
+
+// stylesIn are the styles that a page says itself.
+const styles = new WeakMap() // page -> [text]
+function stylesIn(page) {
+  if (!styles.has(page)) {
+    const nodes = [...walk(page.root)].filter((node) => node.type === 'element')
+    styles.set(page, nodes.flatMap((node) => [node.tag === 'style' && page.text.slice(node.open, node.close), value(node, 'style')].filter(Boolean)))
+  }
+  return styles.get(page)
+}
+
+// askedFor are the typefaces that the board's styles and tokens ask for first, leaving out those that come with a system:
+// name -> what stands in for it, in its order.
+export function askedFor(board) {
+  const lists = tokensOf(board).list.filter(({ kind }) => kind === 'font').map((token) => token.value)
+  for (const [file, text] of board.texts) {
+    for (const said of file.endsWith('.css') ? [text] : file.endsWith('.html') ? stylesIn(board.page(file)) : []) {
+      for (const [, name, list] of said.replace(/@font-face\s*\{[^}]*\}/g, '').matchAll(/(?<![\w-])(font-family|font)\s*:\s*([^;}]+)/g)) lists.push(name === 'font' ? css.expand('font', list.trim())['font-family'] : list)
+    }
+  }
+  const found = new Map()
+  for (const list of lists) {
+    const [first, ...others] = (list ?? '').replace(/!important/, '').split(',').map(bare)
+    if (first && !/[()]/.test(list) && !SYSTEMS.test(first) && !found.has(first)) found.set(first, others)
+  }
+  return found
 }
 
 // facesSay tells the weights and styles of a typeface in a few words: "400, 700, italic".
@@ -105,20 +142,28 @@ export function faceOf(file) {
   }
 }
 
-// addFonts makes font files of the board typefaces of it, and answers their names. They are said in the sheet of
-// the tokens, which every page links.
-export function addFonts(draft, paths) {
+// addFace makes a font file of the board a face of a typeface. It is said in the sheet of the tokens, which every page
+// links.
+export function addFace(draft, { family, path, weight, style }) {
   const sheet = tokensFile(draft)
-  const families = new Set()
-  for (const path of paths) {
-    const { family, weight, style } = faceOf(path.split('/').at(-1))
-    const text = draft.text(sheet) ?? ''
-    const src = `url("${addressOf(sheet, path)}") format("${FORMATS[FONT.exec(path)[1].toLowerCase()]}")`
-    const block = css.ruleText('@font-face', { 'font-family': `"${family}"`, src, 'font-weight': weight, 'font-style': style }, css.step(text))
-    draft.edit(sheet, css.addBlock(text, block, { after: facesIn(css.parse(text).items).at(-1) ?? null }))
-    families.add(family)
-  }
-  return [...families]
+  const text = draft.text(sheet) ?? ''
+  const format = FORMATS[FONT.exec(path)?.[1].toLowerCase()]
+  const src = `url("${addressOf(sheet, path)}")${format ? ` format("${format}")` : ''}`
+  const block = css.ruleText('@font-face', { 'font-family': `"${family}"`, src, 'font-weight': weight, 'font-style': style }, css.step(text))
+  draft.edit(sheet, css.addBlock(text, block, { after: facesIn(css.parse(text).items).at(-1) ?? null }))
+}
+
+// addFonts makes font files of the board typefaces of it, and answers their names. A file that a stylesheet spoke of before
+// it was there is the typeface that it is there.
+export function addFonts(draft, paths) {
+  const said = fontsOf(draft.board)
+  const families = paths.map((path) => {
+    const own = said.find(({ faces }) => faces.some((face) => face.path === path))
+    const face = faceOf(path.split('/').at(-1))
+    if (!own) addFace(draft, { path, ...face })
+    return (own ?? face).family
+  })
+  return [...new Set(families)]
 }
 
 // dropFont takes a typeface off the board, with its files.

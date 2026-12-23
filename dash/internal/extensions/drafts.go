@@ -53,7 +53,7 @@ func (m *Manager) NewDraft(name, template string) (Extension, error) {
 	}
 	id := IDFor(strings.TrimSpace(name))
 	if id == "" {
-		return Extension{}, fmt.Errorf("%q gives no id: an id is 2 to 32 letters, digits and dashes, starting with a letter", name)
+		return Extension{}, fmt.Errorf("%q gives no id, which is 2 to 32 letters from a to z, digits and dashes, the first a letter: name it so, and write the name you want into its manifest afterwards", name)
 	}
 	if err := os.MkdirAll(m.opts.Drafts, 0o755); err != nil {
 		return Extension{}, err

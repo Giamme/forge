@@ -47,10 +47,14 @@ type Problem struct {
 	Method string `json:"method,omitempty"`
 	Count  int    `json:"count,omitempty"`
 	At     int64  `json:"at,omitempty"`
+	hash   string // of the files it was found with
 }
 
 func (p Problem) String() string {
 	at := p.File
+	if p.Method != "" && at == "." { // met while it ran, and not of one file: a call, or the page it was in
+		at = p.Method
+	}
 	if p.Field != "" {
 		at += " " + p.Field
 	}
@@ -281,21 +285,13 @@ func check(fsys fs.FS, root string) *verdict {
 		return c
 	}
 	c.text = data
-	var syntax *json.SyntaxError
+	data = bytes.TrimPrefix(data, byteOrderMark)
 	value := decode(data)
 	if value == nil {
-		var probe any
-		err := json.Unmarshal(data, &probe)
-		p := Problem{File: ManifestName, Problem: "it is not JSON"}
-		if errors.As(err, &syntax) {
-			p.Line = 1 + bytes.Count(data[:min(int(syntax.Offset), len(data))], []byte("\n"))
-			p.Problem = "it is not JSON: " + syntax.Error()
-		} else if err != nil {
-			p.Problem = "it is not JSON: " + err.Error()
-		}
-		c.problems = append(c.problems, p)
+		c.problems = append(c.problems, notJSON(ManifestName, data))
 		return c
 	}
+	c.problems = append(c.problems, twice(ManifestName, data)...)
 	if object, ok := value.(map[string]any); ok {
 		if v, ok := object["forge_dash_extension"].(json.Number); ok && v.String() != fmt.Sprint(Version) {
 			add(ManifestName, "/forge_dash_extension", fmt.Sprintf("this app takes version %d of the extension contract, not %s", Version, v),
@@ -326,6 +322,9 @@ func check(fsys fs.FS, root string) *verdict {
 	})
 	return c
 }
+
+// manageID is no extension's: #/extensions/manage is the app's list of them, and #/extensions/<id> an extension's.
+const manageID = "manage"
 
 // question is what a rule asks of one file of the folder: what is wrong with it as a file of the
 // extension, or, with a limit, whether it is over that many bytes.
@@ -362,6 +361,9 @@ func (m *Manifest) rules(ask asker) []Problem {
 		if problem := ask(question{name: name}); problem != "" {
 			add(field, fmt.Sprintf("%s %q %s", kind, name, problem), "")
 		}
+	}
+	if m.ID == manageID {
+		add("/id", fmt.Sprintf("%q is the address of the app's own page of extensions", m.ID), "give the extension another id")
 	}
 	panels := map[string]bool{}
 	for i, p := range m.Panels {

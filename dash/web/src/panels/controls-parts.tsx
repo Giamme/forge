@@ -1,15 +1,13 @@
-// What the three controls panels share (E11, board 12): the states a run's controls can be in, the line
-// that says whether a scheduler runs the plan, a bank of choices, a field that sets one value, a spec
-// as its plate, and the reason a control is off.
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { Lamp } from '@/components/forge/lamp'
+// What the panels that change a run share (E11, board 12): the states a run's controls can be in, a bank of
+// choices, a field that sets one value, a spec as its plate, and the reason a control is off.
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ModelPlate } from '@/components/forge/plate'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { finished, type Checked, type ControlsData } from '@/lib/controls'
+import type { Checked, ControlsData } from '@/lib/controls'
 import type { Controls, RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { cn } from '@/lib/utils'
@@ -40,45 +38,9 @@ export function ControlsGate({ data, children }: { data: ControlsData; children:
   return children(controls, run)
 }
 
-// LiveLine says whether a scheduler runs the plan, and what it is doing.
-export function LiveLine({ controls }: { controls: Controls }) {
-  const { live, run } = controls
-  const words = !live
-    ? finished(controls)
-      ? 'finished: every task merged'
-      : 'no scheduler runs this plan'
-    : run.stopping === 'now'
-      ? 'stopping now'
-      : run.stopping
-        ? 'stopping once its running tasks finish'
-        : run.drained
-          ? 'drained: running tasks finish, nothing new starts'
-          : 'a scheduler runs this plan'
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <Lamp state={live ? 'amber' : 'off'} decorative />
-      <span className="label-small text-ink">{live ? 'Live' : 'Not running'}</span>
-      <span className="min-w-0 truncate mono-meta text-muted-foreground">{words}</span>
-    </div>
-  )
-}
-
 // Why says why a control is off, under it.
 export function Why({ children }: { children: ReactNode }) {
   return <p className="m-0 text-[12px] text-muted-foreground">{children}</p>
-}
-
-// Section is one block of a panel, with its title.
-export function Section({ title, meta, children, className }: { title: string; meta?: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <section aria-label={title} className={cn('flex flex-col gap-3 border-b border-rule p-3 last:border-b-0', className)}>
-      <div className="flex items-baseline gap-2.5">
-        <h3 className="m-0 text-[15px] leading-5 font-semibold text-ink-strong">{title}</h3>
-        {meta && <span className="mono-meta text-muted-foreground">{meta}</span>}
-      </div>
-      {children}
-    </section>
-  )
 }
 
 export interface Choice<T extends string> {
@@ -132,22 +94,7 @@ export function Labelled({ label, htmlFor, children, className }: { label: strin
   )
 }
 
-// SetField sets one value: the value forge holds shows until it is edited; Set (or Enter) checks the
-// edit and hands it on, Escape drops it. The edit stays until forge made the change (done), so a change
-// cancelled in the dialog can be sent again.
-export function SetField({
-  id,
-  label,
-  value,
-  unit,
-  placeholder,
-  width = 'w-16',
-  disabled,
-  title,
-  check,
-  onSet,
-  extra,
-}: {
+interface SetProps {
   id: string
   label: string
   value: string
@@ -159,9 +106,25 @@ export function SetField({
   check: (text: string) => Checked
   onSet: (value: string, done: () => void) => void
   extra?: ReactNode
-}) {
+}
+
+// SetField sets one value, under its label.
+export function SetField(props: SetProps) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <Label htmlFor={props.id}>{props.label}</Label>
+      <SetValue {...props} />
+    </div>
+  )
+}
+
+// SetValue is the field that sets one value: the value forge holds shows until it is edited; Set (or Enter) checks the
+// edit and hands it on, Escape drops it. The edit stays until forge made the change (done), so a change cancelled in
+// the dialog can be sent again. label names its key; the words beside the field are the caller's.
+export function SetValue({ id, label, value, unit, placeholder, width = 'w-16', disabled, title, check, onSet, extra }: SetProps) {
   const [draft, setDraft] = useKept<string | null>(id, null)
   const [error, setError] = useState<string | null>(null)
+  const wrong = useId()
   const dirty = draft !== null && draft.trim() !== value
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -176,7 +139,6 @@ export function SetField({
   }
   return (
     <form className="flex min-w-0 flex-col gap-1" onSubmit={submit} noValidate title={title}>
-      <Label htmlFor={id}>{label}</Label>
       <div className="flex items-center gap-1.5">
         <Input
           id={id}
@@ -188,6 +150,7 @@ export function SetField({
           autoComplete="off"
           spellCheck={false}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? wrong : undefined}
           onChange={(event) => {
             setDraft(event.target.value)
             setError(null)
@@ -208,7 +171,7 @@ export function SetField({
         )}
         {extra}
       </div>
-      <FieldError>{error}</FieldError>
+      <FieldError id={wrong}>{error}</FieldError>
     </form>
   )
 }

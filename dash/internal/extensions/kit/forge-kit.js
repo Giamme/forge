@@ -60,7 +60,7 @@ export function connect() {
 }
 
 // ForgeError is a call the app refused or could not carry out: kind is one of permission, invalid,
-// unavailable, cancelled, too_large, timeout, busy.
+// unavailable, cancelled, too_large, timeout, busy, changed.
 export class ForgeError extends Error {
   constructor(kind, message) {
     super(message)
@@ -109,12 +109,12 @@ function receive(message) {
     return
   }
   if (message.id !== undefined && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id)
+    const { resolve, reject, from } = pending.get(message.id)
     pending.delete(message.id)
     heard.delete(message.id)
     running--
     pump()
-    if (message.error) reject(new ForgeError(message.error.data?.kind ?? 'unavailable', message.error.message))
+    if (message.error) reject(refused(message.error, from))
     else resolve(message.result)
     return
   }
@@ -128,6 +128,14 @@ function receive(message) {
     heard.get(message.params?.call)?.(message.method, message.params)
     emit(message.method, message.params)
   }
+}
+
+// refused is the error of a call: its stack says who made the call (from), not the message that answered it.
+function refused({ data, message }, from) {
+  const error = new ForgeError(data?.kind ?? 'unavailable', message)
+  const callers = from.stack?.split('\n').slice(1).join('\n')
+  if (callers) error.stack = `${error}\n${callers}`
+  return error
 }
 
 // leaveField ends the typing in a field, whose value counts from then on: a press on a key of the page's
@@ -185,7 +193,7 @@ async function answerApp({ id, method, params }) {
     const scoped = bridge((name, given, options) => call(name, given, { ...options, within: id }))
     if (method === 'tool.call') {
       const run = await handlerOf('tool', params.tool)
-      if (!run) throw new ForgeError('unavailable', `the background page answers no tool ${params.tool}`)
+      if (!run) throw new ForgeError('unavailable', `the background page answers no tool ${params.tool}${firstProblem && `: ${firstProblem}`}`)
       result = { content: contentOf(await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })) }
     } else if (method === 'piece.state') {
       const run = await handlerOf('piece', params.piece)
@@ -229,14 +237,18 @@ function base64(blob) {
 }
 
 // A script error or a promise nobody caught goes to the app's Problems list for the extension (ten per
-// page at most), so its author, or their AI, sees it without the browser's console.
+// page at most), so its author, or their AI, sees it without the browser's console. watch.js hears them, which the app
+// puts at the head of the page; a page that came from elsewhere has none, so the kit listens itself.
 const problems = []
 let toldProblems = 0
+let firstProblem = '' // said again by a tool nobody answers: it is likely why
 
-function tellProblem(message, where) {
+function tellProblem({ message, where }) {
   if (toldProblems >= 10) return
   toldProblems++
-  problems.push({ message: String(message ?? 'an error').slice(0, 300), where: String(where ?? '').slice(0, 200) })
+  const problem = { message: String(message ?? 'an error').slice(0, 300), where: String(where ?? '').slice(0, 200) }
+  firstProblem ||= [problem.where, problem.message].filter(Boolean).join(': ')
+  problems.push(problem)
   flushProblems()
 }
 
@@ -244,14 +256,15 @@ function flushProblems() {
   while (port && problems.length) port.postMessage({ jsonrpc: '2.0', method: 'problem', params: problems.shift() })
 }
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && window.forgeWatch) window.forgeWatch(tellProblem)
+else if (typeof window !== 'undefined') {
   window.addEventListener('error', (event) => {
     const file = typeof event.filename === 'string' ? event.filename.split('/').pop() : ''
-    tellProblem(event.message, file ? `${file}:${event.lineno}` : '')
+    tellProblem({ message: event.message, where: file ? `${file}:${event.lineno}` : '' })
   })
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason
-    tellProblem(`a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}`, '')
+    tellProblem({ message: `a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}` })
   })
 }
 
@@ -287,7 +300,7 @@ function call(method, params = {}, { signal, within, transfer, parts } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new ForgeError('cancelled', 'the call was cancelled'))
     const id = ++next
-    pending.set(id, { resolve, reject })
+    pending.set(id, { resolve, reject, from: new Error() })
     if (parts) heard.set(id, parts)
     queue.push({ id, method, params, within, transfer })
     signal?.addEventListener('abort', () => {
@@ -329,7 +342,48 @@ function bridge(send) {
   }
   // forge.local('ollama') is that program, with fetch, json and stream; the methods stay on it.
   out.local = Object.assign((program) => localProgram(send, program), out.local)
+  out.store.update = updating(
+    async (place) => {
+      const { value, version } = await out.store.get(place)
+      return [value, version]
+    },
+    (place, value, version) => out.store.set({ ...place, value, version }),
+  )
+  out.files.update = updating(
+    async (place) => {
+      try {
+        const { text, version } = await out.files.read(place)
+        if (text === undefined) throw new ForgeError('invalid', `${place.path} is not a text`)
+        return [text, version]
+      } catch (error) {
+        if (error.kind !== 'unavailable') throw error
+        return [undefined, ''] // there is none yet
+      }
+    },
+    (place, text, version) => out.files.write({ ...place, text, version }),
+  )
   return out
+}
+
+// updating changes something that other pages and programs change too, as it is at that moment:
+//   await forge.store.update({ key: 'list' }, (list = []) => [...list, item])
+//   await forge.files.update({ folder: 'notes', path: 'today.md' }, (text = '') => `${text}- ${line}\n`)
+// change gets what is there and answers what is to be there, or undefined to leave it. When somebody else was faster it is
+// asked again, about what they left. It answers what is there now.
+function updating(read, write) {
+  return async (place, change) => {
+    for (;;) {
+      const [there, version] = await read(place)
+      const next = await change(there)
+      if (next === undefined || (next === there && typeof next === 'string')) return there
+      try {
+        await write(place, next, version)
+        return next
+      } catch (error) {
+        if (error.kind !== 'changed') throw error
+      }
+    }
+  }
 }
 
 // ---- the programs of this computer
@@ -548,7 +602,8 @@ window.addEventListener('keydown', (event) => {
   const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
   if (!event.altKey && (editing ? EDITING : CLIPBOARD).has(event.key.toLowerCase())) return
   event.preventDefault()
-  call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
+  const { key, code, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta, repeat } = event
+  call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
 })
 
 // ---- files

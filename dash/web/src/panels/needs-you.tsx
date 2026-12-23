@@ -1,29 +1,38 @@
 // Needs you (E1, board 1 left): everything that waits for you, from every run. A task that asks a
 // question, a task forge stopped for your decision, a step outside forge that waits for you to say it
-// is done, and a plan that waits for your approval (changed in the last week). Each row has its action
-// beside it, and each action asks first: the confirm dialog shows the exact forge command before it
-// runs. A row leaves once forge accepted the answer. With several kinds waiting, NeedKinds shows one.
-import { useState, type FormEvent, type ReactNode } from 'react'
+// is done, a run that stopped before its work was done, a goal that came to no plan, and a plan that waits
+// for your approval (changed in the last week). Each says what it is first, where it comes from small under that, and has its action
+// beside it; each action asks first: the confirm dialog shows the exact forge command before it runs. A
+// row leaves once forge accepted the answer. With several kinds waiting, NeedKinds shows one.
+import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useAsk } from '@/lib/ask'
-import type { CommandRequest } from '@/lib/commands'
 import type { SlotContext } from '@/lib/extension-pieces'
-import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
-import { useKept } from '@/lib/kept'
-import { useRun, useRuns } from '@/lib/live'
-import { NEEDS, needsOf, waitsOnYou, type Need } from '@/lib/needs'
-import { usePlans } from '@/lib/plans'
-import { questionOf, runTitle } from '@/lib/runview'
+import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
+import { useRun } from '@/lib/live'
+import { itemsOf, NEEDS, useAside, waitsOnYou, type Need } from '@/lib/needs'
+import { nextOf } from '@/lib/next'
+import { noPlan } from '@/lib/no-plan'
+import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
+import { runTitle } from '@/lib/runview'
+import { useSettled } from '@/lib/settled'
+import { RUN_STATES, runState } from '@/lib/status'
 import { span, useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
-import { usePlaced } from '@/workbench/use-pieces'
 import { runHref } from '@/workbench/pages'
+import { usePlaced } from '@/workbench/use-pieces'
+import { AddressLink, More } from './home-parts'
+import { ActKeys } from './run-acts'
+import { NextWords } from './run-next'
+import { TaskAsk } from './task-asks'
+import { STOPPED, useNeeds, type Needs } from './use-needs'
+import { useDiscardPlan, usePlanAgain } from './use-next-run'
+
+const ITEM = 'flex flex-col gap-2 border-b border-rule px-3 py-3'
+const SMALL = 'min-w-0 truncate mono-meta text-muted-foreground'
 
 // NeedKinds picks the kind of thing to show, while more than one kind waits.
 export function NeedKinds({ counts, value, onChange }: { counts: Record<Need, number>; value: Need | null; onChange: (need: Need | null) => void }) {
@@ -42,46 +51,47 @@ export function NeedKinds({ counts, value, onChange }: { counts: Record<Need, nu
 }
 
 export default function NeedsYouPanel() {
-  const runs = useRuns()
-  const now = useNow(60_000)
+  const needs = useNeeds()
+  const settled = useSettled(needs.ready)
   const [only, setOnly] = useState<Need | null>(null)
-  const counts = needsOf(runs.value?.runs ?? [], now / 1000)
-  const several = Object.values(counts).filter(Boolean).length > 1
+  const several = Object.values(needs.counts).filter(Boolean).length > 1
+  if (!settled) return <Reading />
   return (
     <div className="flex h-full min-h-0 flex-col">
       {several && (
         <div className="flex flex-none flex-wrap border-b border-rule px-2.5 py-1.5">
-          <NeedKinds counts={counts} value={only} onChange={setOnly} />
+          <NeedKinds counts={needs.counts} value={only} onChange={setOnly} />
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        <NeedsYouList only={only} />
+        <NeedsYouList needs={needs} only={only} />
       </div>
     </div>
   )
 }
 
+function Reading({ error }: { error?: string }) {
+  return (
+    <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={!error}>
+      {error ? `forge could not list the runs: ${error}.` : 'Reading the runs.'}
+    </p>
+  )
+}
+
 // NeedsYouList is what waits for you: all of it, or one kind while there is any of it.
-export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
-  const runs = useRuns()
-  const now = useNow(60_000)
-  const list = runs.value?.runs
-  if (!list) {
-    return (
-      <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={runs.loading}>
-        {runs.error ? `forge could not list the runs: ${runs.error}.` : 'Reading the runs.'}
-      </p>
-    )
-  }
-  const only = asked && needsOf(list, now / 1000)[asked] > 0 ? asked : null
-  const waiting = list.filter((run) => run.task_statuses.some((t) => waitsOnYou(t.status, only)))
-  const plans = only && only !== 'plan' ? [] : list.filter((run) => waitsForApproval(run, now / 1000))
-  if (waiting.length === 0 && plans.length === 0) {
+export function NeedsYouList({ needs, only: asked = null }: { needs: Needs; only?: Need | null }) {
+  const now = useNow(60_000) / 1000
+  const [aside, putAside] = useAside()
+  const list = needs.runs
+  if (!list) return <Reading error={needs.error} />
+  const only = asked && needs.counts[asked] > 0 ? asked : null
+  const { waiting, stopped, failed, plans } = itemsOf(list, now, aside, needs.failed, only)
+  if (waiting.length + stopped.length + failed.length + plans.length === 0) {
     return (
       <Empty>
         <EmptyIcon name="inbox" />
         <EmptyTitle>Nothing waits for you</EmptyTitle>
-        <EmptyDescription>Questions, decisions and plans to approve land here.</EmptyDescription>
+        <EmptyDescription>Questions, decisions, runs that stopped and plans to approve land here.</EmptyDescription>
       </Empty>
     )
   }
@@ -90,8 +100,50 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
       {waiting.map((run) => (
         <RunItems key={run.key} summary={run} only={only} />
       ))}
+      {stopped.slice(0, STOPPED).map((run) => (
+        <StoppedItem key={run.key} run={run} onAside={() => putAside(run, list)} />
+      ))}
+      {stopped.length > STOPPED && (
+        <li className="border-b border-rule px-3 py-2 mono-meta text-muted-foreground">
+          {stopped.length - STOPPED} more {stopped.length - STOPPED === 1 ? 'run' : 'runs'} stopped. <More href="#/runs/all">All runs</More>
+        </li>
+      )}
+      {failed.map((plan) => (
+        <NoPlanItem key={plan.key} plan={plan} />
+      ))}
       {plans.length > 0 && <Approvals runs={plans} />}
     </ul>
+  )
+}
+
+// NoPlanItem is a goal that came to no plan: why, and the key that plans it again.
+function NoPlanItem({ plan }: { plan: Plan }) {
+  const now = useNow(30_000) / 1000
+  const again = usePlanAgain(plan)
+  const discard = useDiscardPlan()
+  const { text, passes, why, words } = noPlan(plan, now)
+  return (
+    <li className={ITEM} data-plan={plan.key}>
+      <NextWords
+        next={{ lamp: passes ? 'hollow-amber' : 'red', text, why, words, also: [] }}
+        now={now}
+        small={
+          <From kind="No plan" since={plan.made} about={null}>
+            <AddressLink href={planHref(plan.key)} title="Show it in New run">
+              {[planTitle(plan), plan.repo && repoName(plan.repo)].filter(Boolean).join(' · ')}
+            </AddressLink>
+          </From>
+        }
+      />
+      <div className="flex flex-wrap gap-1.5 pl-[19px]">
+        <Button size="sm" variant="outline" disabled={!again} onClick={() => again?.()}>
+          Plan again
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => discard(plan)}>
+          Discard
+        </Button>
+      </div>
+    </li>
   )
 }
 
@@ -99,46 +151,31 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
 // planned (`forge run plan`) can be discarded here too, which forge refuses for any other.
 function Approvals({ runs }: { runs: RunSummary[] }) {
   const plans = usePlans()
-  const mine = new Set((plans.value ?? []).filter((plan) => plan.made !== null && plan.made !== undefined).map((plan) => plan.key))
-  return runs.map((run) => <ApprovalItem key={run.key} run={run} discard={mine.has(run.key)} />)
+  const mine = new Map((plans.value ?? []).filter((plan) => plan.made !== null && plan.made !== undefined).map((plan) => [plan.key, plan]))
+  return runs.map((run) => <ApprovalItem key={run.key} run={run} mine={mine.get(run.key)} />)
 }
 
-function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
-  const ask = useAsk()
+function ApprovalItem({ run, mine }: { run: RunSummary; mine?: Plan }) {
+  const discard = useDiscardPlan()
   const store = useCommands()
   const tasks = run.task_count
   return (
-    <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-plan={run.key}>
-      <Kind
-        status="APPROVAL"
-        since={run.updated}
-        about={aboutItem(run, '', 'APPROVAL')}
-        where={
-          <span className="min-w-0 truncate mono-meta text-muted-foreground">
+    <li className={ITEM} data-plan={run.key}>
+      <div className="flex min-w-0 items-start gap-2.5">
+        <Lamp state="hollow-red" decorative className="mt-[6px]" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="m-0 text-panel text-ink-strong">Plan ready: {runTitle(run)}</p>
+          <From kind="Plan to approve" since={run.updated} about={aboutItem(run, '', 'APPROVAL')}>
             {tasks} {tasks === 1 ? 'task' : 'tasks'} · {repoName(repoOf(run))}
-          </span>
-        }
-      />
-      <div className="text-[15px] leading-5 font-semibold text-ink-strong">Plan ready: {runTitle(run)}</div>
-      <div className="mt-1 flex flex-wrap gap-1.5">
-        <Button size="sm" onClick={() => store.openPlan(run.key)}>
+          </From>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1.5 pl-[19px]">
+        <Button size="sm" variant="outline" onClick={() => store.openPlan(run.key)}>
           Review plan
         </Button>
-        {discard && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              ask({
-                title: 'Discard this plan?',
-                text: 'forge removes the plan folder. Nothing ran, so nothing else changes.',
-                action: 'Discard',
-                destructive: true,
-                closeOnDone: true,
-                request: { kind: 'run.discard', plan: run.key },
-              })
-            }
-          >
+        {mine && (
+          <Button size="sm" variant="ghost" onClick={() => discard(mine)}>
             Discard
           </Button>
         )}
@@ -147,8 +184,39 @@ function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
   )
 }
 
+// StoppedItem is a run that stopped before its work was done: what stopped it, and the key that goes on.
+function StoppedItem({ run: summary, onAside }: { run: RunSummary; onAside: () => void }) {
+  const store = useCommands()
+  const live = useRun(summary.key)
+  const now = useNow(30_000) / 1000
+  const next = live.value ? nextOf(live.value, now, null) : null
+  const state = RUN_STATES[runState(summary)]
+  return (
+    <li className={ITEM} data-stopped={summary.key} aria-busy={(!live.value && live.loading) || undefined}>
+      <NextWords
+        next={next ?? { lamp: state.lamp, text: runTitle(summary), also: [] }}
+        now={now}
+        small={
+          <From kind="Stopped" since={summary.updated} about={aboutItem(summary, '', 'STOPPED')}>
+            <AddressLink href={runHref(summary.key)} onOpen={() => store.openRun(summary.key)} title="Show this run">
+              {next ? `${runTitle(summary)} · ${repoName(repoOf(summary))}` : repoName(repoOf(summary))}
+            </AddressLink>
+          </From>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-1.5 pl-[19px]">
+        {live.value && next && <ActKeys run={live.value} next={next} main="outline" />}
+        <Button size="sm" variant="ghost" onClick={onAside} title="Take it off this list until the run changes">
+          Not now
+        </Button>
+      </div>
+    </li>
+  )
+}
+
 // The waiting tasks of one run. Their question and decision texts come with the run's details.
 function RunItems({ summary, only }: { summary: RunSummary; only: Need | null }) {
+  const store = useCommands()
   const live = useRun(summary.key)
   // Tasks answered here, kept out of the list until forge's data moves on (the key holds the attempt).
   const [sent, setSent] = useState<ReadonlySet<string>>(() => new Set())
@@ -157,49 +225,62 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
     return summary.task_statuses
       .filter((t) => waitsOnYou(t.status, only))
       .map((t) => (
-        <li key={t.id} className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" aria-busy="true">
-          <Kind
-            status={t.status}
-            about={null}
-            where={
-              <span className="min-w-0 truncate mono-meta text-muted-foreground">
+        <li key={t.id} className={ITEM} aria-busy="true">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <Lamp state="hollow-red" decorative className="mt-[6px]" />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p className="m-0 text-panel text-ink-strong">{t.title}</p>
+              <From kind={KINDS[t.status] ?? t.status} about={null}>
                 {t.id} · {runTitle(summary)}
-              </span>
-            }
-          />
-          <div className="text-[15px] leading-5 font-semibold text-ink-strong">{t.title}</div>
+              </From>
+            </div>
+          </div>
         </li>
       ))
   }
   const tasks = run.tasks.filter((t) => waitsOnYou(t.status, only) && !sent.has(sentKey(t)))
-  const markSent = (task: Task) => setSent((before) => new Set(before).add(sentKey(task)))
-  return tasks.map((task) => <Item key={task.id} run={summary} task={task} onSent={() => markSent(task)} />)
+  return tasks.map((task) => (
+    <li key={task.id} className={ITEM} data-task={task.id} data-needs={`${run.key}:${task.id}`}>
+      <TaskAsk
+        run={run}
+        task={task}
+        onSent={() => setSent((before) => new Set(before).add(sentKey(task)))}
+        small={
+          <From kind={KINDS[task.status] ?? task.status} since={waitedSince(task, summary)} about={aboutItem(summary, task.id, task.status)}>
+            <AddressLink href={runHref(summary.key, task.id)} onOpen={() => store.openTask(summary.key, task.id)} title="Show this task on its run's page">
+              {task.id} · {runTitle(summary)}
+            </AddressLink>
+          </From>
+        }
+      />
+    </li>
+  ))
 }
 
 function sentKey(task: Task): string {
   return `${task.id}:${task.status}:${task.attempts_total}`
 }
 
-const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION: 'Decision', EXTERNAL: 'Step outside forge', APPROVAL: 'Plan to approve' }
+const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION: 'Decision', EXTERNAL: 'Step outside forge' }
 
-// aboutItem is what the extensions are told of an item: a plan that waits for approval has no task yet.
+// aboutItem is what the extensions are told of an item: a plan that waits for approval, or a run that stopped, has no
+// task here.
 const aboutItem = (run: RunSummary, task: string, status: string): SlotContext => ({ project: repoOf(run) ?? '', run: run.key, task, status })
 
-// Kind is an item's first line: what kind it is, where it comes from, and how long it has waited.
-function Kind({ status, since, about, where }: { status: string; since?: number | null; about: SlotContext | null; where: ReactNode }) {
+// From is an item's small line: what kind it is, where it comes from, and how long it has waited.
+function From({ kind, since, about, children }: { kind: string; since?: number | null; about: SlotContext | null; children: ReactNode }) {
   const now = useNow(30_000)
   const placed = usePlaced('needs-you.item', about)
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <Lamp state="hollow-red" decorative />
-      <span className="flex-none label-small text-ink-2">{KINDS[status] ?? status}</span>
-      {where}
-      <span className="flex-1" />
+    <div className="flex min-w-0 items-center gap-2 mono-meta text-muted-foreground">
+      <span className="flex-none text-ink-2">{kind}</span>
+      <span className={SMALL}>{children}</span>
       {since ? (
-        <span className="flex-none mono-meta text-muted-foreground" title="How long it has waited">
+        <span className="flex-none" title="How long it has waited">
           {span(now / 1000 - since)}
         </span>
       ) : null}
+      <span className="flex-1" />
       <PieceKeys placed={placed} className="-my-1" />
     </div>
   )
@@ -209,253 +290,4 @@ function Kind({ status, since, about, where }: { status: string; since?: number 
 function waitedSince(task: Task, run: RunSummary): number | null {
   const ends = task.executions.map((e) => e.ended ?? 0).filter((t) => t > 0)
   return ends.length > 0 ? Math.max(...ends) : run.updated
-}
-
-const REASONS: Record<string, string> = {
-  converging: 'its reviews are not getting closer',
-  cap: 'it used every attempt it had',
-  split: 'it may be too big for one task',
-}
-
-function Item({ run, task, onSent }: { run: RunSummary; task: Task; onSent: () => void }) {
-  const store = useCommands()
-  const since = waitedSince(task, run)
-  const href = runHref(run.key, task.id)
-  // A link to the task on its run's page.
-  const where = (
-    <a
-      href={href}
-      className="min-w-0 truncate mono-meta text-muted-foreground no-underline hover:text-ink hover:underline"
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
-        store.openTask(run.key, task.id)
-      }}
-      title="Show this task on its run's page"
-    >
-      {task.id} · {runTitle(run)}
-    </a>
-  )
-  return (
-    <li className="flex flex-col gap-1.5 border-b border-rule px-3 py-3" data-task={task.id}>
-      <Kind status={task.status} since={since} about={aboutItem(run, task.id, task.status)} where={where} />
-      {task.status === 'NEEDS_INPUT' && <QuestionItem run={run} task={task} onSent={onSent} />}
-      {task.status === 'NEEDS_DECISION' && <DecisionItem run={run} task={task} onSent={onSent} />}
-      {task.status === 'EXTERNAL' && <ExternalItem run={run} task={task} onSent={onSent} />}
-    </li>
-  )
-}
-
-interface ItemProps {
-  run: RunSummary
-  task: Task
-  onSent: () => void
-}
-
-function QuestionItem({ run, task, onSent }: ItemProps) {
-  const ask = useAsk()
-  const [answer, setAnswer] = useKept(`answer:${run.key}:${task.id}`, '')
-  const { title, body } = questionOf(task.needs_input)
-  const send = (event: FormEvent) => {
-    event.preventDefault()
-    const text = answer.trim()
-    if (!text) return
-    ask({
-      title: `Send this answer to ${task.id}?`,
-      text: "The task's next attempt starts with your answer: at once when the run is live, else when it next runs.",
-      action: 'Send',
-      request: { kind: 'control.answer', run: run.key, task: task.id, text },
-      onDone: () => {
-        setAnswer('')
-        onSent()
-      },
-    })
-  }
-  const field = `answer-${run.key}-${task.id}`
-  return (
-    <>
-      <div className="text-[15px] leading-5 font-semibold text-ink-strong">{title}</div>
-      {body && <p className="m-0 line-clamp-3 max-w-[90ch] text-[13px] text-ink-2">{body}</p>}
-      <form className="mt-1 flex gap-1.5" onSubmit={send}>
-        <label htmlFor={field} className="sr-only">
-          Your answer to {task.id}
-        </label>
-        <Input id={field} className="flex-1" placeholder="Answer" value={answer} onChange={(event) => setAnswer(event.target.value)} />
-        <Button type="submit" disabled={!answer.trim()}>
-          Send
-        </Button>
-      </form>
-    </>
-  )
-}
-
-type Choice = 'retry' | 'threshold' | 'dwarf' | 'accept'
-
-const CHOICES: { id: Choice; label: string }[] = [
-  { id: 'retry', label: 'Retry' },
-  { id: 'threshold', label: 'Lower the bar' },
-  { id: 'dwarf', label: 'Another dwarf' },
-  { id: 'accept', label: 'Accept' },
-]
-
-function DecisionItem({ run, task, onSent }: ItemProps) {
-  const ask = useAsk()
-  const key = `decide:${run.key}:${task.id}`
-  const [choice, setChoice] = useKept<Choice | null>(key, null)
-  const [more, setMore] = useKept(`${key}:more`, '2')
-  const [level, setLevel] = useKept(`${key}:level`, 'P1')
-  const [spec, setSpec] = useKept(`${key}:dwarf`, '')
-  const [reason, setReason] = useKept(`${key}:why`, '')
-  const reasons = (task.decision?.reasons ?? []).map((r) => REASONS[r] ?? r)
-  const text = (task.decision?.text ?? '')
-    .split('\n')
-    .map((line) => line.replace(/^#+\s*/, '').trim())
-    .filter((line) => line !== '')
-    .join(' ')
-  const ready = !!choice && reason.trim() !== '' && (choice !== 'dwarf' || spec.trim() !== '')
-
-  const decide = (event: FormEvent) => {
-    event.preventDefault()
-    if (!choice || !ready) return
-    const why = reason.trim()
-    const base = { run: run.key, task: task.id, reason: why }
-    let request: CommandRequest
-    let title: string
-    switch (choice) {
-      case 'retry':
-        request = { kind: 'control.decide', ...base, choice: `retry=${more}` }
-        title = `Give ${task.id} ${more} more ${more === '1' ? 'attempt' : 'attempts'}?`
-        break
-      case 'threshold':
-        request = { kind: 'control.decide', ...base, choice: `threshold=${level}` }
-        title = `Let only ${level} and worse findings fail ${task.id}'s reviews?`
-        break
-      case 'dwarf':
-        request = { kind: 'control.decide', ...base, dwarf: spec.trim() }
-        title = `Retry ${task.id} with ${spec.trim()}?`
-        break
-      case 'accept':
-        request = { kind: 'control.accept', ...base }
-        title = `Accept ${task.id}'s work as it is?`
-        break
-    }
-    ask({
-      title,
-      text: 'forge records your decision and its reason with the task, and the run goes on from there.',
-      action: 'Decide',
-      request,
-      onDone: () => {
-        setChoice(null)
-        setMore('2')
-        setLevel('P1')
-        setSpec('')
-        setReason('')
-        onSent()
-      },
-    })
-  }
-
-  const id = `${run.key}-${task.id}`
-  return (
-    <>
-      <div className="text-[15px] leading-5 font-semibold text-ink-strong">{task.title}</div>
-      {(reasons.length > 0 || text) && (
-        <p className="m-0 line-clamp-3 max-w-[90ch] text-[13px] text-ink-2">{[reasons.length > 0 ? `Stopped: ${reasons.join(', ')}.` : '', text].filter(Boolean).join(' ')}</p>
-      )}
-      <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label={`Decide ${task.id}`}>
-        {CHOICES.map((c) => (
-          <Button key={c.id} variant="outline" size="sm" aria-pressed={choice === c.id} onClick={() => setChoice(choice === c.id ? null : c.id)}>
-            {c.label}
-          </Button>
-        ))}
-      </div>
-      {choice && (
-        <form className="mt-1 flex flex-col gap-1.5" onSubmit={decide}>
-          {choice === 'retry' && (
-            <label className="flex items-center gap-2 text-[12px] text-ink-2">
-              More attempts
-              <NativeSelect value={more} onChange={(event) => setMore(event.target.value)} className="w-20">
-                {['1', '2', '3', '5'].map((n) => (
-                  <NativeSelectOption key={n} value={n}>
-                    {n}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </label>
-          )}
-          {choice === 'threshold' && (
-            <label className="flex items-center gap-2 text-[12px] text-ink-2">
-              Fail reviews only from
-              <NativeSelect value={level} onChange={(event) => setLevel(event.target.value)} className="w-20">
-                {['P0', 'P1', 'P2', 'P3'].map((p) => (
-                  <NativeSelectOption key={p} value={p}>
-                    {p}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </label>
-          )}
-          {choice === 'dwarf' && (
-            <>
-              <label htmlFor={`spec-${id}`} className="sr-only">
-                The dwarf for {task.id}
-              </label>
-              <Input id={`spec-${id}`} className="font-mono" placeholder="Model spec, e.g. sol:xhigh" value={spec} onChange={(event) => setSpec(event.target.value)} />
-            </>
-          )}
-          <div className="flex gap-1.5">
-            <label htmlFor={`reason-${id}`} className="sr-only">
-              Why
-            </label>
-            <Input
-              id={`reason-${id}`}
-              className="flex-1"
-              placeholder="Why (forge records it)"
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-            <Button type="submit" disabled={!ready}>
-              Decide
-            </Button>
-          </div>
-        </form>
-      )}
-    </>
-  )
-}
-
-function ExternalItem({ run, task, onSent }: ItemProps) {
-  const ask = useAsk()
-  const [evidence, setEvidence] = useKept(`evidence:${run.key}:${task.id}`, '')
-  const done = (event: FormEvent) => {
-    event.preventDefault()
-    const text = evidence.trim()
-    if (!text) return
-    ask({
-      title: `Mark ${task.id} done?`,
-      text: 'forge records your evidence with the run, and the tasks that wait on this step start.',
-      action: 'Mark done',
-      request: { kind: 'control.done', run: run.key, task: task.id, evidence: text },
-      onDone: () => {
-        setEvidence('')
-        onSent()
-      },
-    })
-  }
-  const field = `evidence-${run.key}-${task.id}`
-  return (
-    <>
-      <div className="text-[15px] leading-5 font-semibold text-ink-strong">{task.title}</div>
-      {task.header.goal && <p className="m-0 line-clamp-3 max-w-[90ch] text-[13px] text-ink-2">{task.header.goal}</p>}
-      <form className="mt-1 flex gap-1.5" onSubmit={done}>
-        <label htmlFor={field} className="sr-only">
-          Evidence that {task.id} is done
-        </label>
-        <Input id={field} className="flex-1" placeholder="A link, a path or what was decided" value={evidence} onChange={(event) => setEvidence(event.target.value)} />
-        <Button type="submit" variant="outline" disabled={!evidence.trim()}>
-          Mark done
-        </Button>
-      </form>
-    </>
-  )
 }

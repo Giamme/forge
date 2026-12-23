@@ -26,8 +26,9 @@ import { architecture, architectureAgain } from './architecture.mjs'
 import { pageOf } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
+import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { lostOnTheWay } from './lost.mjs'
@@ -376,14 +377,21 @@ try {
   // The index (#383): what each extension asks for, before an install.
   writeFileSync(env.FORGE_DASH_EXTENSIONS_INDEX, JSON.stringify({ version: 1, extensions: [
     { id: 'tagger', name: 'Tagger', about: 'Tags a recent commit.', repo: 'Giamme/forge', path: 'dash/skills/forge-extension/examples/tagger', commit: 'a'.repeat(40), license: 'MIT', permissions: { runs: 'read', programs: ['git'] }, changes: ['tag'] },
+    {
+      ...{ id: 'painter', name: 'Painter', about: 'Draws.', repo: 'Giamme/forge', path: 'dash/extensions/painter', commit: 'a'.repeat(40), license: 'MIT', permissions: {}, tools: 3 },
+      models: [{ id: 'small', title: 'Small painter', license: 'Apache-2.0', size: 3_900_000_000, hosts: ['models.invalid'], home: 'https://models.invalid/small', needs: ['gpu'], memory: 3900 }],
+      local: [{ id: 'comfyui', title: 'ComfyUI', about: 'Draws with the models you have there.', port: 8188, optional: true }],
+    },
   ] }))
   await manageList()
   await extensionList.getByRole('link', { name: /^From the index/ }).click()
   const indexed = page.getByRole('list', { name: 'What Tagger asks for' })
   await indexed.waitFor({ timeout: 10_000 })
   const indexViolations = await axeIn('[data-slot=extension-index]')
-  if (!(await indexed.textContent()).includes('before: tag') || indexViolations.length) fail(`the index: ${await indexed.textContent()} ${indexViolations.join('; ')}`)
-  else step('the index lists what each extension asks for before an install; axe finds nothing serious')
+  const painter = (await page.locator('[data-slot=extension-index] li').filter({ hasText: 'Painter' }).first().textContent()) ?? ''
+  const untold = ['Small painter, 3.9 GB', 'Apache-2.0', 'ComfyUI on this computer', 'Gets 3 tools'].filter((words) => !painter.includes(words))
+  if (!(await indexed.textContent()).includes('before: tag') || untold.length || indexViolations.length) fail(`the index: ${await indexed.textContent()} ${untold.join(', ')} ${indexViolations.join('; ')}`)
+  else step('the index lists what each extension asks for before an install, its models with size and license; axe finds nothing serious')
   if (shots) await page.screenshot({ path: join(shots, 'extension-index.png') })
   await page.locator('[data-slot=extension-index]').getByRole('button', { name: 'Close' }).click()
   await app('PUT', '/app/prefs/theme', 'dark')
@@ -675,6 +683,8 @@ try {
   // ---- Design (design.mjs): a board of 32 frames on its canvas, worked on by hand and by an AI, played, and
   // shown in the app's own pages.
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
+  // ---- Design by hand (design-hands.mjs): what a designer does all day, on a small board of its own.
+  await designHands({ page, app, step, fail, shots, bin, env, projectDir, openFromPalette })
   // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
   // by an AI, and what a run does to it.
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
@@ -713,15 +723,15 @@ try {
   // Started, the app is on the page of the draft, with the terminal beside it.
   await extensionPage.getByText(/Being built in/).waitFor({ timeout: 10_000 })
   await extensionPage.getByRole('button', { name: 'Allow and turn on' }).click()
-  await extensionPage.getByRole('button', { name: 'Open Build board' }).click()
+  await extensionPage.getByRole('button', { name: 'Open Build board' }).first().click() // the page's own key, and its row's
   const boardElement = page.locator('iframe[title="Build board"]')
   await boardElement.waitFor({ timeout: 10_000 })
   const boardFrame = await (await boardElement.elementHandle()).contentFrame()
   const boardRuns = await boardFrame
-    .waitForFunction((n) => document.querySelectorAll('fd-list li').length === n, runDirs.length, { timeout: 15_000, polling: 100 })
+    .waitForFunction((n) => document.querySelectorAll('#runs li').length === n && (document.querySelector('#commits li') || document.getElementById('said').textContent === 'No commit yet.'), runDirs.length, { timeout: 15_000, polling: 100 })
     .then(() => true, () => false)
-  if (!boardRuns) fail('the new extension\'s panel did not list the runs')
-  else step('from the description to its panel, listing the runs, without leaving the app')
+  if (!boardRuns) fail(`the new extension's panel did not list the runs and the last commits: ${await boardFrame.evaluate(() => document.body.innerText)}`)
+  else step('from the description to its panel, listing the runs and the last commits, without leaving the app')
   const draftMain = join(draftDir, 'main.js')
   writeFileSync(draftMain, `${readFileSync(draftMain, 'utf8')}\nsetTimeout(() => { throw new Error('e2e: send this to the AI') })\n`)
   await manageExtension('Build board')
@@ -845,7 +855,7 @@ try {
   // Its section on a run's page: about the run, as high as its page, which loads once the section is on screen.
   await goTo(`#/runs/${encodeURIComponent(await firstRow.getAttribute('data-row'))}`)
   await everyRun.waitFor({ state: 'detached', timeout: 10_000 })
-  await page.getByRole('tablist', { name: 'Inspector' }).getByRole('tab', { name: 'Run' }).click()
+  await runFacts(page)
   const section = page.getByRole('region', { name: 'Starter’s note' }).first()
   await section.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {})
   const noteElement = section.locator('iframe[title="Starter’s note, Starter"]')
@@ -876,6 +886,10 @@ try {
     else step(`the starter in ${theme}, ${mode}`)
     if (shots) await page.screenshot({ path: join(shots, `starter-${theme}-${mode}.png`) })
   })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const behind = await oneStepBehind(starterFrame)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  if (behind) fail(`with less motion what an extension sets shows one step late, in ${behind} parts of its page`)
 
   // Floating, then in a window of its own: the runs are there each time.
   await tabOf('Starter runs').click()
@@ -910,12 +924,12 @@ try {
   const command = page.getByRole('option', { name: /Show the kit gallery/ })
   const commandText = await command.textContent({ timeout: 5_000 }).catch(() => '')
   // macOS names the keys by their signs.
-  const chordText = process.platform === 'darwin' ? '⌥⇧K' : 'Alt Shift K'
+  const chordText = process.platform === 'darwin' ? '⌥⇧G' : 'Alt Shift G'
   if (!commandText.includes('Starter') || !commandText.includes(chordText)) fail(`the starter's command in Ctrl K: "${commandText}"`)
   else step('its command shows in Ctrl K, with its key')
   await page.keyboard.press('Escape')
   await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => {})
-  await page.keyboard.press('Alt+Shift+KeyK')
+  await page.keyboard.press('Alt+Shift+KeyG')
   const galleryFrame = await (await page.waitForSelector('iframe[title="Kit gallery, Starter"]')).contentFrame()
   await galleryFrame.waitForFunction(() => window.galleryReady && document.querySelector('fd-diff > div'), null, { timeout: 30_000 })
   const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff', 'fd-icon', 'fd-number', 'fd-slider', 'fd-select', 'fd-segmented', 'fd-color', 'fd-search', 'fd-switch', 'fd-progress', 'fd-tree', 'fd-handle']
@@ -1104,12 +1118,12 @@ try {
     if ((await app('POST', '/app/extensions/allow', { key: drafted.key, digest: drafted.digest })).status !== 200) throw new Error('the draft was not allowed')
     await openFromPalette('Open the Dev board panel', page.locator('iframe[title="Dev board"]'))
     const draftFrame = await (await page.waitForSelector('iframe[title="Dev board"]')).contentFrame()
-    await draftFrame.waitForFunction((n) => document.querySelectorAll('fd-list li').length === n, runDirs.length, { timeout: 30_000 })
+    await draftFrame.waitForFunction((n) => document.querySelectorAll('#runs li').length === n, runDirs.length, { timeout: 30_000 })
     step(`ext new, then ext dev: the new extension lists the ${runDirs.length} runs`)
     const index = join(draft, 'index.html')
-    writeFileSync(index, readFileSync(index, 'utf8').replace('<fd-plate>Runs</fd-plate>', '<fd-plate>Saved runs</fd-plate>'))
+    writeFileSync(index, readFileSync(index, 'utf8').replace('>Runs</h2>', '>Saved runs</h2>'))
     const reloaded = await draftFrame
-      .waitForFunction(() => [...document.querySelectorAll('fd-plate')].some((p) => p.textContent === 'Saved runs'), null, { timeout: 15_000 })
+      .waitForFunction(() => [...document.querySelectorAll('h2')].some((h) => h.textContent === 'Saved runs'), null, { timeout: 15_000 })
       .then(() => true, () => false)
     if (!reloaded || !(await devSaid(2))) fail(`a save did not reload the panel (ext dev said: ${devOut})`)
     else step('a save reloads its panel')

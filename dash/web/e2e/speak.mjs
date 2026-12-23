@@ -266,7 +266,9 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   await saveAs(...(can ? ['Ogg'] : []), 'One for each line', 'None')
   await pressOn(page, save.getByRole('button', { name: 'Save', exact: true }))
   const each = at('assets/sounds/how-tea-is-made')
-  const files = await until(() => existsSync(each) && readdirSync(each).length === 3 && readdirSync(each).sort())
+  // A file has another name, .forge-write-…, until it is whole: it does not count before that.
+  const written = () => (existsSync(each) ? readdirSync(each).filter((name) => !name.startsWith('.')).sort() : [])
+  const files = await until(() => written().length === 3 && written())
   const oggs = files && files.every((name) => readFileSync(join(each, name)).subarray(0, 4).toString() === (can ? 'OggS' : 'RIFF'))
   // The browser itself plays what was made.
   const plays = files && (await ask(async (name) => {

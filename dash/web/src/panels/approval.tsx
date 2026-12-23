@@ -1,6 +1,6 @@
 // Approval (E13, board 4, centre): the plan New run shows, where it stands among the steps, and what to do
 // with it. While forge plans: what the planner does, and a key to stop and discard it. When the planner made
-// no plan: why, its log, and the ways on. When the plan waits: its tasks to read, each with what its agent
+// no plan: why, and the ways on (plan-failed.tsx). When the plan waits: its tasks to read, each with what its agent
 // will be told (plan-read.tsx), and Approve and run, which shows `forge run start` first. Once started: the
 // run, which Runs lists like any other. With no plan picked: the plans that wait.
 import { useState } from 'react'
@@ -14,17 +14,20 @@ import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/
 import { useAsk } from '@/lib/ask'
 import { beyondGoal, repoName, type RunDetail } from '@/lib/forge'
 import { useAppStatus, useRun, useRuns } from '@/lib/live'
-import { draftProblem, dwarvesOf, forgeSaid, goalOf, PLAN_LOOKS, planFailure, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
+import { messageBox } from '@/lib/message-boxes'
+import { afterOf, dwarvesOf, goalOf, PLAN_LOOKS, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { runState } from '@/lib/status'
 import { ago, duration, useNow } from '@/lib/time'
+import { listed } from '@/lib/words'
 import { useCommands, usePickedPlan } from '@/workbench/context'
 import { Note } from './controls-parts'
+import { PlanFailed } from './plan-failed'
+import { GoesOnFrom } from './chain-parts'
+import { DiscardKey, EditGoal } from './plan-keys'
 import { PlanRead } from './plan-read'
 import { PlannerLog } from './planner'
-import { takeGoal } from './take-goal'
-import { usePlanIt } from './use-next-run'
 
 export default function ApprovalPanel() {
   const [key] = usePickedPlan()
@@ -58,7 +61,7 @@ function PlanView({ planKey }: { planKey: string }) {
     <div data-slot="approval" className="flex h-full min-h-0 flex-col">
       <Head plan={plan} run={run} />
       {plan.state === 'planning' && <Planning plan={plan} />}
-      {(plan.state === 'failed' || plan.state === 'stopped' || plan.state === 'unknown') && <NoTable plan={plan} />}
+      {(plan.state === 'failed' || plan.state === 'stopped' || plan.state === 'unknown') && <PlanFailed plan={plan} />}
       {plan.state === 'waiting' && <Waiting plan={plan} run={run} />}
       {plan.state === 'started' && <Started plan={plan} />}
     </div>
@@ -87,6 +90,7 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const planner = plannerOf(plan)
   const started = plan.plan?.started
   const tasks = plan.tasks?.length
+  const after = afterOf(plan)
   return (
     <div className="flex flex-col gap-2.5 border-b border-rule px-3.5 py-3">
       <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
@@ -99,18 +103,18 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
               {plan.state === 'planning' && started ? <span className="font-mono text-ink-strong">{duration(now / 1000 - started)}</span> : null}
             </span>
             {plan.repo && <span>{repoName(plan.repo)}</span>}
-            {tasks !== undefined && (
-              <span>
-                {many(tasks, 'task')} in {many(plan.waves ?? 0, 'wave')}
-              </span>
-            )}
-            {planner && (
+            {tasks !== undefined && <span>{tasks === 1 ? 'one task' : `${tasks} tasks in ${many(plan.waves ?? 0, 'wave')}`}</span>}
+            {planner ? (
               <span className="inline-flex items-center gap-1.5">
                 planned by <Spec spec={planner} />
               </span>
+            ) : (
+              tasks === 1 && <span>no planner asked: the goal goes to its dwarf as it is</span>
             )}
             {plan.state !== 'planning' && plan.made ? <span>{ago(now - plan.made * 1000)}</span> : null}
+            {after && <GoesOnFrom run={after} />}
           </div>
+          <Stages plan={plan} />
         </div>
         <span className="flex flex-none flex-wrap gap-1.5">
           {more && (
@@ -126,6 +130,20 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
   )
 }
 
+// Stages says that the plan is a part of its goal, and which parts come after it: each is planned once the one before
+// it is done.
+function Stages({ plan }: { plan: Plan }) {
+  const later = plan.later ?? []
+  const stage = plan.follows?.stage ?? (later.length ? 1 : null)
+  if (stage === null) return null
+  return (
+    <p className="m-0 text-body text-ink-2">
+      {`Stage ${stage}${plan.later ? ` of ${stage + later.length}` : ''} of its goal.`}
+      {later.length > 0 && ` Planned after it: ${listed(later.slice(0, 4).map((one) => one.title.replace(/[.\s]+$/, '')))}${later.length > 4 ? ` and ${later.length - 4} more` : ''}.`}
+    </p>
+  )
+}
+
 function WholeGoal({ text }: { text: string }) {
   const scroll = useScrollFocus<HTMLDivElement>()
   return (
@@ -135,52 +153,11 @@ function WholeGoal({ text }: { text: string }) {
   )
 }
 
-// EditGoal puts the plan's goal back in the composer on Describe, to change it and plan it anew. What was
-// being written there comes back with Undo.
-function EditGoal({ plan, request }: { plan: Plan; request?: string | null }) {
-  const prefs = usePrefsStore()
-  const store = useCommands()
-  const edit = () => {
-    takeGoal(prefs, goalOf(prefs, plan, request), plan.repo)
-    store.openPlan(null)
-  }
-  return (
-    <Button variant="outline" size="sm" onClick={edit}>
-      Edit the goal
-    </Button>
-  )
-}
-
-// Discard throws away a plan `forge run plan` made, after asking: forge stops its planning first.
-function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string }) {
-  const ask = useAsk()
-  const store = useCommands()
-  if (plan.made === null || plan.made === undefined) return null
-  return (
-    <Button
-      variant="outline"
-      onClick={() =>
-        ask({
-          title: plan.state === 'planning' ? 'Stop planning and discard this plan?' : 'Discard this plan?',
-          text: 'forge removes the plan folder. Nothing ran, so nothing else changes.',
-          action: label,
-          destructive: true,
-          closeOnDone: true,
-          request: { kind: 'run.discard', plan: plan.key },
-          onDone: () => store.leavePlan(plan.key),
-        })
-      }
-    >
-      {label}
-    </Button>
-  )
-}
-
 // Foot is the row of keys under a plan: on the left what they do in words, and under it a note, or what
-// forge itself said or would run.
+// forge itself said or would run. A notice does not come over it.
 function Foot({ children, title, note, line }: { children: React.ReactNode; title: string; note?: string; line?: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-rule bg-module-2 px-3.5 py-2.5">
+    <div ref={messageBox} className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-rule bg-module-2 px-3.5 py-2.5">
       <div className="min-w-0 flex-[1_1_260px]">
         <div className="text-[13px] font-semibold text-ink-strong">{title}</div>
         {note && <div className="mt-0.5 text-[12px] text-muted-foreground">{note}</div>}
@@ -201,32 +178,6 @@ function Planning({ plan }: { plan: Plan }) {
       <PlannerLog plan={plan} />
       <Foot title="Only the planner is at work: nothing else runs before you approve the plan" note="You can close the app. The planning goes on, and the plan waits here.">
         <DiscardKey plan={plan} label="Stop and discard" />
-      </Foot>
-    </>
-  )
-}
-
-function NoTable({ plan }: { plan: Plan }) {
-  const [draft] = useDraft()
-  const prefs = usePrefsStore()
-  const planIt = usePlanIt()
-  const readOnly = useAppStatus()?.read_only ?? false
-  const why =
-    plan.state === 'unknown'
-      ? (plan.error ?? 'forge could not read it')
-      : plan.state === 'stopped'
-        ? 'the planning was stopped before it ended'
-        : planFailure(plan.plan?.exit)
-  const whole = { ...draft, goal: goalOf(prefs, plan), repo: plan.repo ?? '' }
-  return (
-    <>
-      <PlannerLog plan={plan} />
-      <Foot title={`No plan: ${why}`} line={forgeSaid(plan).at(-1) ?? plan.plan?.log ?? plan.plan_dir}>
-        <DiscardKey plan={plan} />
-        <Button disabled={readOnly || draftProblem(whole) !== null} onClick={() => planIt(whole, { again: true })}>
-          Plan again
-          <Icon name="arrow" size={13} />
-        </Button>
       </Foot>
     </>
   )
@@ -258,8 +209,8 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
       request: { kind: 'run.start', plan: plan.key },
       // The composer keeps what it holds, unless that is this plan's own goal.
       onDone: () => {
-        if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '' })
-        store.planStarted(plan.key)
+        if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '', after: null })
+        store.planOver(plan.key)
       },
       goOn: () => store.openRun(plan.key),
     })
@@ -280,14 +231,12 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
 function Started({ plan }: { plan: Plan }) {
   const store = useCommands()
   const run = plan.run
-  const ended = run?.exit !== null && run?.exit !== undefined
+  const works = run?.alive && run.exit === null
   return (
     <Empty>
       <EmptyIcon name="list" />
-      <EmptyTitle>{!run ? 'This plan was run outside New run' : ended ? `The run ended${run.exit === 0 ? ' well' : `: exit ${run.exit}`}` : 'The run is at work'}</EmptyTitle>
-      <EmptyDescription>
-        {!run || ended ? 'Runs lists it, with what each task did.' : 'It runs in the background: Runs lists it like any other, and closing the app does not stop it.'}
-      </EmptyDescription>
+      <EmptyTitle>{works ? 'The run is at work' : 'This plan was run'}</EmptyTitle>
+      <EmptyDescription>{works ? 'Its page shows what each dwarf does. Closing the app does not stop it.' : 'Its page says how it went, and what comes next.'}</EmptyDescription>
       <EmptyContent>
         <Button onClick={() => store.openRun(plan.key)}>
           Open the run
@@ -297,7 +246,6 @@ function Started({ plan }: { plan: Plan }) {
           New run
         </Button>
       </EmptyContent>
-      {run?.log && <span className="mt-1 max-w-full truncate mono-code text-muted-foreground">{run.log}</span>}
     </Empty>
   )
 }

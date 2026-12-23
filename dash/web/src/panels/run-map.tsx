@@ -46,13 +46,14 @@ import {
   OVERLAY_KEY,
   runAt,
   SPEED_KEY,
+  speedFor,
   SPEEDS,
   useRunModel,
   type RunModel,
   type Speed,
 } from '@/lib/runmap'
-import { taskGroup, TASK_GROUPS } from '@/lib/tasknow'
-import { useNow } from '@/lib/time'
+import { countGroups, type Grouped } from '@/lib/tasknow'
+import { hourOf, useNow } from '@/lib/time'
 import { webglMissing, type Stage, type StageLayers, type StageMode, type StageOverlay } from '@/stage/load'
 import { StageView } from '@/stage/StageView'
 import { usePickToDraw } from '@/workbench/context'
@@ -70,6 +71,8 @@ function isMode(value: unknown): value is StageMode {
   return value === 'plan' || value === 'exec'
 }
 
+const isPickedSpeed = (value: unknown): value is Speed | null => value === null || isSpeed(value)
+
 // sentence ends a reason with one full stop.
 function sentence(reason: string) {
   const text = reason.trim().replace(/\.+$/, '')
@@ -84,15 +87,17 @@ export default function RunMapPanel() {
   const [mode, setMode] = usePref<StageMode>('runmap.mode', 'plan', isMode)
   const [layers, setLayers] = usePref<StageLayers>(LAYERS_KEY, DEFAULT_LAYERS, isLayers)
   const [overlay, setOverlay] = usePref<StageOverlay>(OVERLAY_KEY, DEFAULT_OVERLAY, isOverlay)
-  const [speed, setSpeed] = usePref<Speed>(SPEED_KEY, 60, isSpeed)
+  const [picks, setSpeed] = usePref<Speed | null>(SPEED_KEY, null, isPickedSpeed)
   // why the stage cannot draw here: no WebGL, or it failed to start
   const [broken, setBroken] = useState<string | null>(webglMissing)
   const model = useRunModel().module
   const stageRef = useRef<Stage | null>(null)
-  const replay = useReplay(run ?? null, model, speed, stageRef)
   const stage = drawing === '3d' && !broken
   // the bars of what runs now grow with the clock
   const now = useNow(run && working(run) && !stage ? 5000 : 60_000) / 1000
+  const span = run && model ? model.timeRange(run, now) : null
+  const speed = picks ?? speedFor(span ? span.end - span.start : 0)
+  const replay = useReplay(run ?? null, model, speed, stageRef)
   // the marks over the blocks: every review's findings, read again when the run changes
   const [findings] = useRead(stage && run ? `/api/runs/${encodeURIComponent(run.key)}/findings` : null, RunFindings, run?.updated)
   if (!run) {
@@ -171,15 +176,13 @@ export default function RunMapPanel() {
 }
 
 // States is how many tasks are in each state now, or at the moment a replay shows.
-function States({ tasks }: { tasks: Parameters<typeof taskGroup>[0][] }) {
-  const counts = new Map<string, number>()
-  for (const task of tasks) counts.set(taskGroup(task), (counts.get(taskGroup(task)) ?? 0) + 1)
+function States({ tasks }: { tasks: Grouped[] }) {
   return (
     <ul aria-label="Tasks by state" className="m-0 flex list-none flex-wrap items-center gap-x-3 gap-y-1 p-0 text-[12px] text-ink-2">
-      {TASK_GROUPS.filter(({ id }) => counts.has(id)).map(({ id, word, lamp }) => (
+      {countGroups(tasks).map(({ id, word, lamp, n }) => (
         <li key={id} className="inline-flex items-center gap-1.5">
           <Lamp state={lamp} decorative />
-          <span className="font-semibold tabular-nums text-ink-strong">{counts.get(id)}</span> {word.toLowerCase()}
+          <span className="font-semibold tabular-nums text-ink-strong">{n}</span> {word.toLowerCase()}
         </li>
       ))}
     </ul>
@@ -280,7 +283,7 @@ function ReplayBar({ replay, model, speed, onSpeed }: { replay: Replay; model: R
   const range = replay.range!
   const span = Math.max(1, range.end - range.start)
   const share = replay.at === null ? 1 : Math.min(1, Math.max(0, (replay.at - range.start) / span))
-  const at = replay.at === null ? null : `+${model.fmtDur(replay.at - range.start)} · ${new Date(replay.at * 1000).toLocaleTimeString()}`
+  const at = replay.at === null ? null : `+${model.fmtDur(replay.at - range.start)} · ${hourOf(replay.at, true)}`
   const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]
   return (
     <div data-slot="replay" className="flex items-center gap-2 border-t border-rule px-2.5 py-1">

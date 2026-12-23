@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { asker, caller, pageOf, serious, shown, until } from './asks.mjs'
-import { pressOn, tabThrough } from './hands.mjs'
+import { pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
 
@@ -130,7 +130,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await goTo(`#/runs/${encodeURIComponent(login.key)}`)
   const key = page.locator('button[data-piece="github/run"]')
   const says30 = await shown(key, /#30/)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const section = page.getByRole('region', { name: 'Pull request' })
   await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
   const inside = section.frameLocator('iframe')
@@ -202,8 +202,8 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   frame = await pageNow('Issues, GitHub')
   const names = (await tabs.allInnerTexts()).map((text) => text.replace(/\s+\d+$/, '').trim()) // Findings carries its count
   const address = await page.evaluate(() => location.hash)
-  await frame.locator('#row-issue-16').click()
-  await frame.getByRole('button', { name: 'Start a run', exact: true }).click()
+  await pressOn(page, frame.locator('#row-issue-16'))
+  await pressOn(page, frame.getByRole('button', { name: 'Start a run', exact: true }))
   const newRun = page.getByRole('group', { name: 'Start a run' })
   const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })
   const written = await until(() => goalBox.inputValue({ timeout: 500 }).then((text) => text.includes('(#16)') && text, () => null))

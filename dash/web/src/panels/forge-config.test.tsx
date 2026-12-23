@@ -178,7 +178,7 @@ describe('forge configuration', () => {
     expect(field).toHaveValue('pytest -q')
     expect(edit.getByRole('button', { name: 'Set' })).toBeDisabled()
     fireEvent.change(field, { target: { value: 'pytest -q -x' } })
-    expect(edit.getByText(`forge config set repo.verify 'pytest -q -x' --repo ${REPO}`)).toBeInTheDocument()
+    expect(edit.getByRole('group', { name: 'Command' })).toHaveTextContent(`forge config set repo.verify 'pytest -q -x' --repo ${REPO}`)
     fireEvent.click(edit.getByRole('button', { name: 'Set' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Set repo.verify?')).toBeInTheDocument()
@@ -228,10 +228,13 @@ describe('forge configuration', () => {
     const provider = within(row('decide.gate.findings')).getByRole('combobox', { name: 'Provider' })
     expect(provider).toHaveValue('ollama')
     fireEvent.change(provider, { target: { value: 'typesafe' } })
-    expect(screen.getByText('forge config set decide.gate.findings.provider typesafe')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Command' })).toHaveTextContent('forge config set decide.gate.findings.provider typesafe')
     const model = within(row('decide.gate.findings')).getByRole('textbox', { name: 'Model' })
     fireEvent.change(model, { target: { value: 'qwen3:8b' } })
-    expect(screen.getByText('forge config set decide.gate.findings.model qwen3:8b')).toBeInTheDocument()
+    expect(screen.getAllByRole('group', { name: 'Command' }).map((line) => line.textContent)).toEqual([
+      'forge config set decide.gate.findings.provider typesafe',
+      'forge config set decide.gate.findings.model qwen3:8b',
+    ])
   })
 
   it('says how to add a provider while there is none, and that a check without one does nothing', async () => {
@@ -240,7 +243,7 @@ describe('forge configuration', () => {
     expect(row('decide.gate.drift')).toHaveTextContent('It does nothing yet: it has no provider to ask')
     fireEvent.click(within(row('decide.gate.drift')).getByRole('button', { name: /^The model that/ }))
     expect(within(row('decide.gate.drift')).queryByRole('combobox', { name: 'Provider' })).toBeNull()
-    expect(within(row('decide.gate.drift')).getByText(/^forge decide provider add/)).toBeInTheDocument()
+    expect(within(row('decide.gate.drift')).getByRole('group', { name: 'Command' })).toHaveTextContent(/^forge decide provider add/)
   })
 
   it('says what forge would not take while it is typed, and leaves out the space around a value', async () => {
@@ -256,7 +259,7 @@ describe('forge configuration', () => {
     fireEvent.submit(screen.getByRole('form', { name: 'Edit Warn past' }))
     fireEvent.change(field, { target: { value: ' 30 ' } })
     expect(field).toBeValid()
-    expect(edit.getByText('forge config set storage.warn-gb 30')).toBeInTheDocument()
+    expect(edit.getByRole('group', { name: 'Command' })).toHaveTextContent('forge config set storage.warn-gb 30')
     fireEvent.click(edit.getByRole('button', { name: 'Set' }))
     await waitFor(() => expect(bodies).toEqual([{ kind: 'config.set', key: 'storage.warn-gb', value: '30' }]))
   })

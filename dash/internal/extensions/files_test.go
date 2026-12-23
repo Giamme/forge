@@ -221,6 +221,57 @@ func TestAWriteStaysInsideItsFolderAndReadOnlyRefusesIt(t *testing.T) {
 	}
 }
 
+// A write that names the version it was made for is refused once somebody else changed the file, or deleted it.
+func TestAWriteThatNamesAVersionWritesOverNothingNewer(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	note := filepath.Join(l.project, "design", "note.txt")
+	put(t, note, "one")
+	read := func() string {
+		t.Helper()
+		answer, err := l.call(e.Key, "files.read", `{"folder": "design", "path": "note.txt"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resultOf[map[string]any](t, answer)["version"].(string)
+	}
+	write := func(text, version string) (string, *CallError) {
+		answer, err := l.call(e.Key, "files.write", fmt.Sprintf(`{"folder": "design", "path": "note.txt", "text": %q, "version": %q}`, text, version))
+		if err != nil {
+			return "", err
+		}
+		return resultOf[map[string]any](t, answer)["version"].(string), nil
+	}
+	first := read()
+	second, err := write("two", first)
+	if err != nil || second != read() || second == first {
+		t.Fatalf("a write for what the file said: %q %v", second, err)
+	}
+	if _, err := write("three", first); err == nil || err.Kind != KindChanged {
+		t.Errorf("a write for what it said before: %v", err)
+	}
+	put(t, note, "by hand")
+	if _, err := write("three", second); err == nil || err.Kind != KindChanged {
+		t.Errorf("a write over what a person wrote: %v", err)
+	}
+	if data, _ := os.ReadFile(note); string(data) != "by hand" {
+		t.Errorf("the file says %q", data)
+	}
+	by := read()
+	if err := os.Remove(note); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write("three", by); err == nil || err.Kind != KindChanged {
+		t.Errorf("a write of what somebody deleted: %v", err)
+	}
+	if _, err := write("new", ""); err != nil {
+		t.Errorf("one for nothing being there: %v", err)
+	}
+	if _, err := write("newer", ""); err == nil || err.Kind != KindChanged {
+		t.Errorf("another one for nothing being there: %v", err)
+	}
+}
+
 func TestAWatchedFolderTellsWhatChangedAndFramesSeeItsFiles(t *testing.T) {
 	var mu sync.Mutex
 	var told []FilesChange

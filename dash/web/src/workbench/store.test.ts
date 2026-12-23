@@ -218,6 +218,34 @@ describe('pages and regions (Z2, Z3)', () => {
     expect(m.store.regionShown('detail')).toBe(true)
   })
 
+  it('has no panel in use that is in a region closed, so that no key moves or closes one out of sight', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const inUse = () => m.api.activePanel?.id
+    for (const region of ['drawer', 'detail'] as const) {
+      const id = region === 'drawer' ? 'session' : 'inspector'
+      m.api.getPanel(id)!.api.setActive()
+      expect(inUse()).toBe(id)
+      m.store.toggleRegion(region)
+      expect(m.store.regionShown(region)).toBe(false)
+      expect(inUse()).toBe('tasks')
+    }
+    const groups = m.api.groups.filter((group) => group.api.location.type === 'grid').length
+    m.store.run({ kind: 'move', direction: 'down' })
+    expect(m.api.groups.filter((group) => group.api.location.type === 'grid')).toHaveLength(groups + 1)
+    expect(inUse()).toBe('tasks')
+  })
+
+  it('goes on with the page once the last panel of a region is closed by its key', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const drawer = m.api.getPanel('session')!
+    drawer.api.setActive()
+    for (let left = drawer.group.panels.length; left; left--) m.store.run({ kind: 'close' })
+    expect(m.store.regionShown('drawer')).toBe(false)
+    expect(m.api.activePanel?.id).toBe('tasks')
+  })
+
   it('leaves the sidebar as it is for the other pages on a page that has none', () => {
     const m = mount({ 'sidebar.hidden': true })
     m.store.go('#/home')
@@ -461,7 +489,7 @@ describe('a page an update gives new panels', () => {
     const text = JSON.stringify(m.saved.get('page.projects.project'))
     m.unmount()
     mounted = undefined
-    // The page as an app without Details kept it: Triage alone in the detail pane, and so in front.
+    // The page as an app without the Task panel kept it: Triage alone in the detail pane, and so in front.
     const kept = JSON.parse(text, (key, value) => (key === 'views' ? (value as string[]).filter((id) => id !== 'project-detail') : value)) as { panels: Record<string, object>; forge_default?: string }
     delete kept.panels['project-detail']
     const again = mount({ 'page.projects.project': { ...kept, forge_default: kept.forge_default?.replace(' project-detail', '') } })

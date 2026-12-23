@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -109,7 +110,7 @@ func TestListKeysEachChatAndActsFindTheirFolder(t *testing.T) {
 		switch args[0] {
 		case "list":
 			return `{"chats":[{"chat_dir":"` + dir + `","title":"Add limits","count":2}]}`, "", 0
-		case "goal":
+		case "goal", "retry":
 			return chatJSON("drafting"), "", 0
 		}
 		return "", "", 2
@@ -124,6 +125,18 @@ func TestListKeysEachChatAndActsFindTheirFolder(t *testing.T) {
 	last := fake.calls[len(fake.calls)-1]
 	if strings.Join(last, " ") != "run chat goal "+dir+" --detach --model opus:high" {
 		t.Fatalf("goal ran %q", last)
+	}
+	// What failed is asked for again with the model the page has now, and by the agent the chat has then.
+	if _, err := m.Retry(context.Background(), Key(dir), Message{Model: "opus:high", Setup: &Setup{Brief: "Draw."}, Timeout: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	last = fake.calls[len(fake.calls)-1]
+	if len(last) != 11 || strings.Join(last[:5], " ") != "run chat retry "+dir+" --detach" || last[5] != "--setup" ||
+		strings.Join(last[7:], " ") != "--model opus:high --timeout 3600" {
+		t.Fatalf("retry ran %q", last)
+	}
+	if _, err := os.Stat(last[6]); !os.IsNotExist(err) {
+		t.Fatalf("the setup handed to forge is still there: %v", err)
 	}
 	if _, err := m.Show(context.Background(), "000000000000", 10); !errors.Is(err, ErrUnknown) {
 		t.Fatalf("an unknown key: %v", err)

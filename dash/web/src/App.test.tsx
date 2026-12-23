@@ -1,6 +1,6 @@
 // The whole page in jsdom: it waits for the settings, lays out the desk, shows what the app's socket
 // says, and answers the workbench keys.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { PrefsStore } from './lib/prefs'
@@ -113,7 +113,7 @@ describe('App', () => {
     expect(bar).toHaveTextContent('forge 0.24')
     // The run list comes live on its own topic.
     expect(ws.sent).toContainEqual({ type: 'subscribe', topics: expect.arrayContaining(['runs']) })
-    const runs = [runSummary(), runSummary({ key: 'k2', counts: { MERGED: 3, NEEDS_INPUT: 1 } })]
+    const runs = [runSummary(), runSummary({ key: 'k2', counts: { MERGED: 1, NEEDS_INPUT: 1 }, task_statuses: [{ id: 'tests', status: 'NEEDS_INPUT', difficulty: null, title: 'Tests', accepted: false }] })]
     act(() => ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs }) }))
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).not.toHaveTextContent('ago')
@@ -147,6 +147,27 @@ describe('App', () => {
     expect(document.documentElement.dataset.keyboard).toBe('tab')
     fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true })
     expect(document.documentElement.dataset.keyboard).toBe('on')
+  })
+
+  it('opens once for a key that is held down', async () => {
+    await renderApp()
+    const bigger = { code: 'Equal', ctrlKey: true }
+    const zoom = () => Number(document.documentElement.style.getPropertyValue('--fd-zoom'))
+    fireEvent.keyDown(window, { code: 'KeyK', ctrlKey: true })
+    const field = await screen.findByRole('combobox', { name: 'Search or run a command' })
+    const held = createEvent.keyDown(field, { code: 'KeyK', ctrlKey: true, repeat: true })
+    fireEvent(field, held)
+    expect(held.defaultPrevented).toBe(true)
+    expect(field).toBeVisible()
+    fireEvent.keyDown(field, { code: 'KeyK', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Search or run a command' })).toBeNull())
+    // What goes a step at a time goes on.
+    const before = zoom()
+    fireEvent.keyDown(window, bigger)
+    await waitFor(() => expect(zoom()).toBeGreaterThan(before))
+    const step = zoom()
+    fireEvent.keyDown(window, { ...bigger, repeat: true })
+    await waitFor(() => expect(zoom()).toBeGreaterThan(step))
   })
 
   it('puts a page that says what to do in place of the workbench when forge is missing', async () => {

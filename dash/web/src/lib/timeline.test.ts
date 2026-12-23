@@ -34,10 +34,10 @@ describe('lanesOf', () => {
     const lanes = lanesOf(run(), T + 700)
     expect(lanes.map((lane) => lane.name)).toEqual(['first', 'later', 'never', 'Verification'])
     expect(lanes[0].bars.map((bar) => bar.kind)).toEqual(['work', 'failed', 'failed', 'passed']) // the second dwarf exited 2
-    expect(lanes[1].bars).toEqual([{ id: 'later-1', kind: 'now', start: T + 500, end: T + 700, words: 'attempt 1, work by sonnet:high, at work' }])
+    expect(lanes[1].bars).toEqual([{ id: 'later-1', kind: 'now', start: T + 500, end: T + 700, words: 'try 1, work by sonnet:high, at work' }])
     expect(lanes[2].bars).toEqual([])
     expect(lanes[3].bars[0].kind).toBe('passed')
-    expect(laneWords(lanes[0])).toMatch(/^attempt 1, work by sonnet:high, 1m30s; attempt 1, review by sonnet:high, failed, 20s; /)
+    expect(laneWords(lanes[0])).toMatch(/^try 1, work by sonnet:high, 1m30s; try 1, review by sonnet:high, failed, 20s; /)
   })
 
   it('says when a task could have started, once all it waits on had merged', () => {

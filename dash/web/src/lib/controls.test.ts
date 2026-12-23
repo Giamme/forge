@@ -2,10 +2,12 @@
 // A plan's controls: the values the panels check before asking forge, and what forge's answer means.
 import { describe, expect, it } from 'vitest'
 import { controlsAnswer, controlTask } from '@/test/runs'
+import type { ControlChange } from './forge'
 import {
   agentNameOf,
   blocking,
   canRetry,
+  changesOf,
   countOf,
   finished,
   list,
@@ -14,13 +16,11 @@ import {
   modelLabel,
   parallelOf,
   planAgent,
-  poolOf,
   roleAgent,
   runLevel,
   secondsOf,
   skillLines,
   skillOf,
-  specOf,
   taskLevel,
 } from './controls'
 
@@ -43,18 +43,7 @@ describe('the values a control takes', () => {
     expect(parallelOf('65').ok).toBe(false)
   })
 
-  it('a spec, a pool of specs, an agent and a skill', () => {
-    expect(specOf(' sol:xhigh ')).toEqual({ ok: true, value: 'sol:xhigh' })
-    expect(specOf('opus:high:claude')).toEqual({ ok: true, value: 'opus:high:claude' })
-    expect(specOf('').ok).toBe(false)
-    expect(specOf('sol xhigh').ok).toBe(false)
-    expect(specOf('a,b').ok).toBe(false)
-    expect(specOf('--yes').ok).toBe(false)
-    expect(specOf('sol\u0007').ok).toBe(false)
-    expect(poolOf('haiku:xhigh, sonnet')).toEqual({ ok: true, value: 'haiku:xhigh,sonnet', specs: ['haiku:xhigh', 'sonnet'] })
-    expect(poolOf('  ')).toEqual({ ok: true, value: '', specs: [] })
-    expect(poolOf('haiku,,sonnet').ok).toBe(false)
-    expect(poolOf('haiku,-x').ok).toBe(false)
+  it('an agent and a skill', () => {
     expect(agentNameOf('backend')).toEqual({ ok: true, value: 'backend' })
     expect(agentNameOf('inherit').ok).toBe(true)
     expect(agentNameOf('none').ok).toBe(true)
@@ -140,32 +129,43 @@ describe("forge's controls answer", () => {
 })
 
 describe('the change log', () => {
+  const said = (over: Partial<ControlChange>) => {
+    const { task, what, change } = logLine({ at: 10, actor: 'ui', action: 'set', task: null, key: null, value: null, previous: null, ...over })
+    return [task, what, change].filter(Boolean).join(' ')
+  }
+
   it('says who changed what, from what to what', () => {
     expect(logLine({ at: 10, actor: 'ui', action: 'set', task: null, key: 'max-parallel', value: '4', previous: '2' })).toEqual({
-      who: 'ui',
-      what: 'At once',
+      who: 'you',
+      task: null,
+      what: 'Tasks at once',
       change: '2 → 4',
+      refused: null,
       at: 10,
     })
-    expect(logLine({ at: 11, actor: 'ayoub', action: 'set', task: 'tests', key: 'qa-threshold', value: 'P1', previous: null }).what).toBe(
-      'Reviews block from · tests',
-    )
-    expect(logLine({ at: 11, actor: 'ui', action: 'set', task: null, key: 'timeout', value: '2700', previous: null }).change).toBe('unset → 45 min')
-    expect(logLine({ at: 12, actor: 'ui', action: 'pin', task: 'tests', key: 'pin', value: 'opus:high', previous: null }).change).toBe('no pin → opus:high')
-    expect(logLine({ at: 13, actor: 'ui', action: 'agent', task: 'tests', key: 'agent.qa', value: '-', previous: null })).toMatchObject({
-      what: 'Agent · reviewer · tests',
-      change: "the plan's → none",
-    })
-    expect(logLine({ at: 14, actor: 'ui', action: 'models', task: null, key: 'low', value: 'dwarf=haiku', previous: null }).what).toBe('Models · low')
-    expect(logLine({ at: 15, actor: 'ui', action: 'stop', task: null, key: null, value: 'now', previous: null }).change).toBe('now')
-    expect(logLine({ at: 16, actor: 'ui', action: 'drain', task: null, key: null, value: null, previous: null })).toMatchObject({ what: 'Drain', change: '' })
-    expect(logLine({ at: 17, actor: 'ui', action: 'retry', task: 'tests', key: null, value: 'opus:high', previous: null })).toMatchObject({
-      what: 'Retry · tests',
-      change: 'opus:high',
-    })
-    expect(
-      logLine({ at: 18, actor: 'scheduler', action: 'retry', task: 'tests', key: null, value: null, previous: null, outcome: 'refused', reason: 'the task is running' }),
-    ).toMatchObject({ who: 'scheduler', change: 'refused: the task is running' })
-    expect(logLine({ at: null, actor: null, action: null })).toEqual({ who: '?', what: '?', change: 'unset → unset', at: null })
+    expect(said({ task: 'tests', key: 'qa-threshold', value: 'P1' })).toBe("tests Reviews block from forge's own → P1")
+    expect(said({ key: 'timeout', value: '2700' })).toBe("Time limit each model's own → 45 min")
+    expect(said({ action: 'pin', task: 'tests', key: 'pin', value: 'opus:high' })).toBe('tests Model of its next try forge chooses → opus:high')
+    expect(said({ action: 'agent', task: 'tests', key: 'agent.qa', value: '-' })).toBe("tests Agent of its reviewer the plan's → none")
+    expect(said({ action: 'models', key: 'low', value: 'dwarf=haiku' })).toBe("Models of the low tasks the plan's → dwarf=haiku")
+    expect(said({ action: 'stop', value: 'now' })).toBe('Stopped now')
+    expect(said({ action: 'drain' })).toBe('Paused')
+    expect(said({ action: 'retry', task: 'tests', value: 'opus:high' })).toBe('tests tried again with opus:high')
+    expect(said({ action: 'retry', task: 'tests' })).toBe('tests tried again')
+    expect(logLine({ at: null, actor: 'ayoub', action: null })).toEqual({ who: 'ayoub', task: null, what: '?', change: '', refused: null, at: null })
+    expect(said({ action: 'made-up', value: 3 })).toBe('made up unset → 3')
+  })
+
+  it('puts what forge answers on the line it answers, and shows a refusal', () => {
+    const ask = { at: 10, actor: 'ui', action: 'retry', task: 'tests', key: null, value: 'answer', previous: null, request: 'r1' }
+    const answer = { ...ask, at: 11, actor: 'scheduler', outcome: 'applied', reason: null }
+    expect(changesOf([answer, ask])).toEqual([{ who: 'you', task: 'tests', what: 'has its answer', change: '', refused: null, at: 10 }])
+    expect(changesOf([{ ...answer, outcome: 'refused', reason: 'the task is running' }, ask])).toMatchObject([{ who: 'you', refused: 'the task is running' }])
+    // One whose request the log has no more stands by itself.
+    expect(changesOf([{ ...answer, outcome: 'refused', reason: 'the task is running' }])).toMatchObject([{ who: 'forge', refused: 'the task is running' }])
+    const told = { at: 20, actor: 'ui', action: 'steer', task: 'cart', key: 'steer', value: 'live', previous: null, sha256: 'b6' }
+    const sent = { at: 21, actor: 'scheduler', action: 'steer-sent', task: 'cart', key: 'steer', value: '1', previous: null, sha256: ['b6'] }
+    expect(changesOf([sent, told]).map((line) => line.what)).toEqual(['told something while it works'])
+    expect(changesOf([sent]).map((line) => line.what)).toEqual(['has what it was told'])
   })
 })

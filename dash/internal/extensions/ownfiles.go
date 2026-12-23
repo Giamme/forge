@@ -14,7 +14,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 )
 
 const (
@@ -112,7 +114,7 @@ func (m *Manager) OwnFile(e Extension, name string) (*os.File, error) {
 	if cerr != nil || !localPath(name) || DotPart(name) {
 		return nil, fs.ErrNotExist
 	}
-	real, err := Inside(root, filepath.FromSlash(name))
+	real, err := shown(root, filepath.FromSlash(name))
 	if err != nil {
 		return nil, fs.ErrNotExist
 	}
@@ -121,12 +123,16 @@ func (m *Manager) OwnFile(e Extension, name string) (*os.File, error) {
 
 // OwnFiles is what one extension keeps for itself.
 type OwnFiles struct {
-	ID        string `json:"id"`
+	ID        string `json:"id"`                  // what RemoveOwnFiles knows it by (dataName)
 	Extension string `json:"extension,omitempty"` // its key; "" for one that was removed
 	Name      string `json:"name,omitempty"`
+	Project   string `json:"project,omitempty"` // the repository whose own it is
 	Files     int    `json:"files"`
 	Bytes     int64  `json:"bytes"`
 }
+
+// dataNames are the names dataName gives.
+var dataNames = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}(\.[0-9a-f]{16})?$`)
 
 // OwnFiles is every extension that keeps files of its own on this computer, the largest first.
 func (m *Manager) OwnFiles() []OwnFiles {
@@ -136,7 +142,7 @@ func (m *Manager) OwnFiles() []OwnFiles {
 		return kept
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() || !idPattern.MatchString(entry.Name()) {
+		if !entry.IsDir() || !dataNames.MatchString(entry.Name()) {
 			continue
 		}
 		one := OwnFiles{ID: entry.Name()}
@@ -153,19 +159,49 @@ func (m *Manager) OwnFiles() []OwnFiles {
 			kept = append(kept, one)
 		}
 	}
-	here := m.List("").Extensions
+	whose := m.whose()
 	for i := range kept {
-		if at := slices.IndexFunc(here, func(e Extension) bool { return e.ID == kept[i].ID }); at >= 0 {
-			kept[i].Extension, kept[i].Name = here[at].Key, here[at].Name
-		}
+		kept[i].Extension, kept[i].Name, kept[i].Project = whose(kept[i].ID)
 	}
 	slices.SortFunc(kept, func(a, b OwnFiles) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.ID, b.ID)) })
 	return kept
 }
 
-// RemoveOwnFiles deletes the files that the extension with this id keeps for itself, and tells its frames.
+// whose tells of the name of a data folder which extension it belongs to: its key ("" when it was removed), its name,
+// and the repository whose own it is. A repository's is known by the user's consent, whatever project is picked now,
+// and named by its id: its folder is not looked at, which may be on a disk that is not there.
+func (m *Manager) whose() func(name string) (key, title, project string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	found, own := map[string]Extension{}, map[string]string{}
+	for _, e := range m.scan("") {
+		if _, taken := found[e.ID]; !taken {
+			found[e.ID] = e
+		}
+	}
+	for key, r := range m.consent {
+		if r.Source == SourceProject {
+			own[key] = strings.TrimSuffix(filepath.Dir(r.Dir), string(filepath.Separator)+ProjectFolder)
+		}
+	}
+	return func(name string) (string, string, string) {
+		id, _, repository := strings.Cut(name, ".")
+		if !repository {
+			return found[id].Key, found[id].Name, ""
+		}
+		for key, project := range own {
+			if dataName(Extension{ID: id, Key: key, Source: SourceProject}) == name {
+				return key, id, project
+			}
+		}
+		return "", id, ""
+	}
+}
+
+// RemoveOwnFiles deletes the files that the extension with this id (of OwnFiles) keeps for itself, and tells its
+// frames.
 func (m *Manager) RemoveOwnFiles(id string) error {
-	if !idPattern.MatchString(id) {
+	if !dataNames.MatchString(id) {
 		return ErrNoOwnFiles
 	}
 	dir := filepath.Join(m.opts.Data, id, ownFolder)
@@ -173,10 +209,8 @@ func (m *Manager) RemoveOwnFiles(id string) error {
 		return ErrNoOwnFiles
 	}
 	err := os.RemoveAll(dir)
-	for _, e := range m.List("").Extensions {
-		if e.ID == id {
-			m.ownChanged(e.Key)
-		}
+	if key, _, _ := m.whose()(id); key != "" {
+		m.ownChanged(key)
 	}
 	return err
 }

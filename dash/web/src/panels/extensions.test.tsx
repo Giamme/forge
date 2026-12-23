@@ -86,7 +86,9 @@ describe('from the index', () => {
     })
     const asks = await screen.findByRole('list', { name: 'What Tagger asks for' })
     expect(asks).toHaveTextContent('git')
-    expect(asks).toHaveTextContent('Asks you first, with its exact command, before: tag')
+    expect(asks).toHaveTextContent('Run git, with no command but those on its card')
+    expect(asks).toHaveTextContent('Ask you first, with its exact command, before: tag')
+    expect(screen.getByText('Nothing: it shows its panels and nothing else')).toBeInTheDocument() // the other one
     expect(screen.getByText(/Giamme\/forge\/examples\/tagger at ccccccc · MIT/)).toBeInTheDocument()
     expect(screen.getByText('installed')).toBeInTheDocument()
     expect(screen.queryByLabelText('Find in the index')).toBeNull() // two need no field to find one
@@ -95,6 +97,54 @@ describe('from the index', () => {
     await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tagger']))
     h.list([extension({ state: 'on' }), extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' })])
     expect(screen.getByRole('region', { name: 'Tagger asks to' })).toBeInTheDocument()
+  })
+
+  it('says how an installed one stands to it, and goes to its page', async () => {
+    const own = (id: string) => extension({ key: `user:${id}`, id, name: id, state: 'on' })
+    const listed = (id: string, more: object) => ({ ...TAGGER, id, name: id, installed: `user:${id}`, ...more })
+    const h = await showManage([own('same'), own('older'), own('mine')], {
+      at,
+      routes: { 'GET /app/extensions/index': index([listed('same', { current: true }), listed('older', {}), listed('mine', { elsewhere: true })]) },
+    })
+    expect(await screen.findByText('installed')).toBeInTheDocument()
+    expect(screen.getByText('installed, and the index has an update')).toBeInTheDocument()
+    expect(screen.getByText('installed from elsewhere')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to older' }))
+    expect(h.store.address().path).toEqual(['extensions', 'manage', 'older'])
+  })
+
+  it('says in the row of one why it could not be installed', async () => {
+    await showManage([], {
+      at,
+      routes: {
+        'GET /app/extensions/index': index([TAGGER, { ...TAGGER, id: 'other', name: 'Other' }]),
+        'POST /app/extensions/install': () => new Response(JSON.stringify({ error: 'the commit is not there' }), { status: 502 }),
+      },
+    })
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Install…' }))[1])
+    const why = await screen.findByRole('alert')
+    expect(why).toHaveTextContent('the commit is not there')
+    expect(why.closest('li')).toHaveTextContent('Other')
+  })
+
+  it('shows what a model weighs and its license before the install, the programs it talks to and its tools, and the examples last', async () => {
+    const IMAGINE = {
+      ...{ id: 'imagine', name: 'Imagine', about: 'Draws.', repo: 'Giamme/forge', path: 'dash/extensions/imagine', commit, license: 'MIT', permissions: { runs: 'read' }, capabilities: ['own-files'], tools: 14 },
+      models: [{ id: 'bonsai', title: 'Bonsai Image 4B', license: 'Apache-2.0', size: 3_867_865_900, hosts: ['huggingface.co'], home: 'https://huggingface.co/bonsai', needs: ['gpu'], memory: 3900 }],
+      local: [{ id: 'comfyui', title: 'ComfyUI', about: 'Draws with the models you have there.', port: 8188, optional: true }],
+    }
+    await showManage([], { at, routes: { 'GET /app/extensions/index': index([{ ...TAGGER, tags: ['git', 'example'] }, IMAGINE]) } })
+    const asks = await screen.findByRole('list', { name: 'What Imagine asks for' })
+    expect(asks).toHaveTextContent('Keep up to 2 GB of files of its own on this computer')
+    const entry = asks.closest<HTMLElement>('dl')!.closest('li')!
+    expect(entry).toHaveTextContent('Bonsai Image 4B, 3.9 GB')
+    expect(entry).toHaveTextContent('Apache-2.0 · needs a graphics card the browser can use (WebGPU) · takes about 3.9 GB of memory while it works · from huggingface.co')
+    expect(within(entry).getByRole('link', { name: 'About the model' })).toHaveAttribute('href', 'https://huggingface.co/bonsai')
+    expect(entry).toHaveTextContent('ComfyUI on this computer, while you run it. It works without it, too')
+    expect(entry).toHaveTextContent('Gets 14 tools')
+    const examples = screen.getByRole('region', { name: 'Examples to learn from' })
+    expect(within(examples).getByText('Tagger')).toBeInTheDocument()
+    expect(entry.compareDocumentPosition(examples)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('says in a notice that one is installed, or why not, to somebody who is on another page by then', async () => {
@@ -132,6 +182,63 @@ describe('from the index', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(h.store.address()).toEqual({ path: ['extensions', 'manage'], query: {} })
     expect(screen.getByText('No extensions yet')).toBeInTheDocument()
+  })
+})
+
+describe('from a repository', () => {
+  const at = '#/extensions/manage?get=from'
+  const TIDES = extension({ key: 'user:tides', id: 'tides', name: 'Tides' })
+  const refuse = (status: number, body: object) => new Response(JSON.stringify(body), { status })
+  const field = () => screen.getByLabelText('Repository or folder')
+
+  it('gets the one named, and goes to its card', async () => {
+    const h = await showManage([], { at, routes: { 'POST /app/extensions/install': TIDES } })
+    expect(screen.getByRole('button', { name: 'Get it' })).toBeDisabled()
+    fireEvent.change(field(), { target: { value: ' acme/tides@v2 ' } })
+    fireEvent.submit(screen.getByRole('form', { name: 'From a repository' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ from: 'acme/tides@v2' }]))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
+    h.list([TIDES])
+    expect(screen.getByRole('region', { name: 'Tides asks to' })).toBeInTheDocument()
+    act(() => void h.store.go(at))
+    expect(field()).toHaveValue('') // it is there: the next one is another
+  })
+
+  it('asks which one, where the repository has several', async () => {
+    const found = [
+      { path: 'extensions/tides', id: 'tides', name: 'Tides' },
+      { path: 'extensions/moon', id: 'moon' },
+    ]
+    const h = await showManage([], {
+      at,
+      routes: { 'POST /app/extensions/install': (body: { path?: string }) => (body.path ? TIDES : refuse(422, { error: 'the extension was not installed', detail: 'acme/many has no extension at its root; it has 2', found })) },
+    })
+    fireEvent.change(field(), { target: { value: 'acme/many' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    const which = await screen.findByRole('region', { name: 'Which one' })
+    expect(within(which).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Tidesextensions/tidesGet it', 'moonextensions/moonGet it'])
+    fireEvent.click(within(which).getByRole('button', { name: 'Get Tides' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ from: 'acme/many' }, { from: 'acme/many', path: 'extensions/tides' }]))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
+  })
+
+  it('puts it in the place of one installed only when told to, and says why it could not get one', async () => {
+    const h = await showManage([TIDES], {
+      at,
+      routes: {
+        'POST /app/extensions/install': (body: { from: string; replace?: boolean }) =>
+          body.from === 'acme/gone' ? refuse(502, { error: 'the extension was not installed', detail: 'there is no public repository acme/gone' }) : body.replace ? TIDES : refuse(409, { error: 'the extension was not installed', detail: 'installed already' }),
+      },
+    })
+    fireEvent.change(field(), { target: { value: 'acme/gone' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('there is no public repository acme/gone')
+    fireEvent.change(field(), { target: { value: '/work/tides' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Put this one in its place' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install').at(-1)).toEqual({ from: '/work/tides', replace: true }))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
   })
 })
 

@@ -44,8 +44,10 @@ As the folder's others are; the tools follow its spelling by themselves. An icon
 
 - An icon is in `currentColor`: it takes the colour of the words around it and is right in the dark by itself.
   `recolor` with `{"from": "all", "to": "currentColor"}` does it for one with one colour.
-- Logos, flags and illustrations have their own colours. `look` with `ground: "dark"`: one that vanishes there
-  needs a second drawing for the dark, or a plate of its own behind it.
+- Logos, flags and illustrations have their own colours. `look` with `ground: "dark"`: one that vanishes there, in
+  part or whole, needs a second drawing for the dark. `copy` with `ground: "dark"` makes it, and calls it so
+  (`logo-on-dark`). Look at it, and give a colour that became too pale a better one with `recolor`. Or put a plate of
+  its own behind it.
 - Somebody else's logo is used as its owner draws it. Size it and tidy its file; do not restyle or recolour it.
 
 ## Into the code

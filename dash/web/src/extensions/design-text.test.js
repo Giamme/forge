@@ -50,7 +50,7 @@ describe('diff and patch', () => {
   const B = A.replace('two', 'zwei').replace('six', 'sechs').replace('  <li class="row">four</li>\n', '')
   it('goes there and back', () => {
     const d = diff(A, B)
-    expect(d.map((h) => [h.old, h.now])).toEqual([['two', 'zwei'], ['  <li class="row">four</li>\n', ''], ['ix', 'echs']])
+    expect(d.map((h) => [h.old, h.now])).toEqual([['two', 'zwei'], ['  <li class="row">four</li>\n', ''], ['six', 'sechs']])
     expect(patch(A, d)).toBe(B)
     expect(patch(B, d, true)).toBe(A)
     expect(diff(A, A)).toEqual([])

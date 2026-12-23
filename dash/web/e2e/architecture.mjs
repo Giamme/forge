@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { pressOn, tabThrough, until } from './hands.mjs'
+import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
@@ -523,7 +523,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const inList = await until(() => page.locator('[data-piece="architecture/runs-mark"]').first().textContent({ timeout: 500 }).catch(() => ''), 150)
   await goTo(`#/runs/${encodeURIComponent(key)}`)
   const inHeader = await until(() => page.locator('[data-piece="architecture/run-mark"]').first().textContent({ timeout: 500 }).catch(() => ''), 150)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const ofIt = await sectionOf('run-part')
   await picture('architecture-run-section')
   await pressOn(page, page.frameLocator('[data-slot=piece-section][data-piece="architecture/run-part"] iframe').locator('.row[data-was=bad]').first())

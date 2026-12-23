@@ -13,6 +13,7 @@ import { useKept } from '@/lib/kept'
 import { bodyOf, choicesOf, copyName, draftFrom, oneModel, problemOf, type Draft, type ModelScan } from '@/lib/profile-draft'
 import { modelName } from '@/lib/profile-words'
 import { TIERS, type Profile } from '@/lib/setup'
+import { typedName } from '@/lib/typed-name'
 import { cn } from '@/lib/utils'
 import { ModelsHere } from './model-picker'
 
@@ -150,7 +151,7 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
         {!of.edit && (
           <div className="flex flex-wrap items-end gap-4">
             <Named label="Name">
-              {(id) => <Input id={id} size="sm" value={draft.name} placeholder="my-profile" onChange={(e) => set({ name: e.target.value.trim() })} className="w-56 font-mono" autoFocus />}
+              {(id) => <Input id={id} size="sm" value={draft.name} placeholder="my-profile" onChange={(e) => set({ name: typedName(e.target) })} className="w-56 font-mono" autoFocus />}
             </Named>
             <Named label="Start from">
               {(id) => (

@@ -39,11 +39,49 @@ type IndexEntry struct {
 	Commit      string          `json:"commit,omitempty"`
 	Updated     string          `json:"updated,omitempty"`
 	Permissions json.RawMessage `json:"permissions,omitempty"`
-	Changes     []string        `json:"changes,omitempty"`
-	// Installed is the key of the extension of the extensions folder with this id, and Current says
-	// it is the index's own at the commit the index pins now.
+	// What its manifest asks for beside the permissions: capabilities, the actions that change something, how many
+	// tools it has for AIs, the models it runs and the programs it talks to on the user's computer.
+	Capabilities []string       `json:"capabilities,omitempty"`
+	Changes      []string       `json:"changes,omitempty"`
+	Tools        int            `json:"tools,omitempty"`
+	Models       []IndexModel   `json:"models,omitempty"`
+	Local        []IndexProgram `json:"local,omitempty"`
+	// Installed is the key of the extension of the extensions folder with this id. Current says it is
+	// the index's own at the commit the index pins now, and Elsewhere that it did not come from the index.
 	Installed string `json:"installed,omitempty"`
 	Current   bool   `json:"current,omitempty"`
+	Elsewhere bool   `json:"elsewhere,omitempty"`
+}
+
+// Place is where the extension is: its repository, and its folder there when it is not the whole of it.
+func (entry IndexEntry) Place() string {
+	if entry.Path == "" || entry.Path == "." {
+		return entry.Repo
+	}
+	return entry.Repo + "/" + entry.Path
+}
+
+// IndexModel is a model an extension of the index runs on the user's computer: whose it is, and what the app fetches
+// for it once the user asks (Size is 0 for one that ships in the extension's folder).
+type IndexModel struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	About   string   `json:"about,omitempty"`
+	License string   `json:"license"`
+	Size    int64    `json:"size"`
+	Hosts   []string `json:"hosts"`
+	Home    string   `json:"home,omitempty"`
+	Needs   []string `json:"needs,omitempty"`
+	Memory  int      `json:"memory,omitempty"` // MB
+}
+
+// IndexProgram is a program of the user's computer an extension of the index talks to while it runs.
+type IndexProgram struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	About    string `json:"about,omitempty"`
+	Port     int    `json:"port"`
+	Optional bool   `json:"optional,omitempty"`
 }
 
 // Index is the index as the app lists it.
@@ -125,7 +163,7 @@ func parseIndex(data []byte) ([]IndexEntry, error) {
 		if !idPattern.MatchString(e.ID) || !repoSpec.MatchString(e.Repo) || strings.Contains(e.Repo, "@") || CheckPath(path) != nil || !commitName.MatchString(e.Commit) {
 			continue
 		}
-		e.Installed, e.Current = "", false
+		e.Installed, e.Current, e.Elsewhere = "", false, false
 		out = append(out, e)
 	}
 	return out, nil
@@ -211,7 +249,8 @@ func (m *Manager) Index(ctx context.Context, refresh bool) (Index, error) {
 	for i, entry := range x.Extensions {
 		if e, ok := m.find(string(SourceUser)+":"+entry.ID, ""); ok {
 			x.Extensions[i].Installed = e.Key
-			x.Extensions[i].Current = e.Origin != nil && e.Origin.Index == entry.ID && e.Origin.Commit == entry.Commit
+			x.Extensions[i].Elsewhere = e.Origin == nil || e.Origin.Index != entry.ID
+			x.Extensions[i].Current = !x.Extensions[i].Elsewhere && e.Origin.Commit == entry.Commit
 		}
 	}
 	m.mu.Unlock()
