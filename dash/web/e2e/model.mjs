@@ -4,7 +4,7 @@
 // one sentence, and Khronos's own checker and a plain three.js viewer open the .glb of it. Files from outside come in, the
 // app's own pages show the models and what a run did to them, and an app that may only look changes nothing.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
@@ -662,9 +662,8 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
 }
 
 // thatDoesNotRead opens the model whose file is broken: the page says where and why, the model is there as soon as
-// anybody mends the file, and one that breaks while it is open is a press away from how it was. And a large 3D file with a
-// corner nowhere.
-async function thatDoesNotRead({ page, step, fail, picture, at, write, read, frame, studio, card, wall }) {
+// anybody mends the file, and one that breaks while it is open is a press away from how it was.
+async function thatDoesNotRead({ page, step, fail, picture, write, read, frame, studio, card, wall }) {
   await studio(() => window.model.studio.go('wall'))
   await wall.waitFor()
   await card('Broken').dblclick()
@@ -684,22 +683,37 @@ async function thatDoesNotRead({ page, step, fail, picture, at, write, read, fra
   write('models/broken/scene.json', FILES['models/broken/scene.json'])
   if (!said || !asks || !mended || !gone || !same) fail(`a model that does not read: ${JSON.stringify({ said, asks, mended: !!mended, gone: !!gone, same: !!same })}`)
   else step('a model whose file does not read shows the line where it stops, offers it to the AI, is there once the file is mended by whomever, and a press brings back how it was')
+}
 
-  // An .obj of more than a megabyte is read in a thread of its own. One of its corners is no number.
-  const ground = 'assets/ground.obj'
+// besideThePage opens what a thread of its own reads: an .obj of more than a megabyte, with a corner that is no number, and
+// a .glb whose bodies are packed with Draco.
+async function besideThePage({ page, step, fail, picture, at, write, frame, studio, wall }) {
+  const [ground, cart] = ['assets/ground.obj', 'assets/cart.glb']
   write(ground, groundOf(150))
-  await studio(() => window.model.studio.go('wall'))
-  const its = wall.locator(`[data-path="${ground}"]`)
-  await its.locator('img').waitFor({ timeout: 30_000 })
-  await pressOn(page, its)
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'cart-draco.glb'), at(cart))
   const pane = frame.locator('#right')
-  const lost = await until(async () => /What is wrong[\s\S]*6 of its triangles are left out: they have corners that are no numbers/.test(await pane.innerText()), 20)
-  const size = await until(() => studio(() => !window.model.stage.fresh && window.model.stage.world.count().triangles), 20)
+  const opened = async (path) => {
+    await studio(() => window.model.studio.go('wall'))
+    const its = wall.locator(`[data-path="${path}"]`)
+    await its.locator('img').waitFor({ timeout: 30_000 })
+    await pressOn(page, its)
+    return until(() => studio((one) => {
+      const { doc } = window.model.studio
+      const { triangles } = window.model.stage.world.count()
+      return doc?.path === one && !window.model.stage.fresh && triangles && { triangles, clips: Object.keys(doc.scene.clips).join() }
+    }, path), 20) // prettier-ignore
+  }
+  const large = await opened(ground)
+  const lost = await until(async () => /What is wrong[\s\S]*6 of its triangles are left out: they have corners that are no numbers/.test(await pane.innerText()))
   await picture('model-large')
-  if (!lost || size !== 44_396) fail(`a large .obj with a corner that is no number: ${JSON.stringify({ lost: !!lost, size, pane: await pane.innerText() })}`)
-  else step('a large .obj shows without what has no place in it, and its pane says so')
+  if (large?.triangles !== 44_396 || !lost) fail(`a large .obj with a corner that is no number: ${JSON.stringify({ large, lost: !!lost, pane: await pane.innerText() })}`)
+  const packed = await opened(cart)
+  const parts = (await frame.locator('#objects').getByRole('treeitem').evaluateAll((all) => all.map((one) => one.dataset.id))).join()
+  await picture('model-packed')
+  if (packed?.triangles !== 204 || packed.clips !== 'roll' || parts !== 'Bed,Axle,Wheel') fail(`a .glb that is packed with Draco: ${JSON.stringify({ packed, parts })}`)
+  if (large && lost && packed) step('a large .obj shows without what has no place in it, and its pane says so; a .glb that was packed with Draco shows its parts and moves')
   await studio(() => window.model.studio.go('wall'))
-  rmSync(at(ground))
+  for (const path of [ground, cart]) rmSync(at(path))
 }
 
 // looks has axe read every page, dark and light, and goes through the studio with Tab. Nothing may move while axe reads.
@@ -820,7 +834,7 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
   else step('Ctrl K begins a new model from another page of the app, and the next key adds something to it')
 }
 
-const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
+const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, looks, inTheApp }
 
 // ---- at the end of the pass, when the app was started anew
 

@@ -1,11 +1,12 @@
-// worker.js: reads the text of a large .obj in a thread of its own. It is told { bytes } and answers { bodies } or { wrong }.
-import { textOf } from './obj.js'
+// worker.js: does what takes long when a file is read, in a thread of its own. It is told { id, kind, what }, where kind is
+// one of WORK, and answers { id, made } or { id, wrong }.
+import { WORK } from './work.js'
 
-addEventListener('message', ({ data: { bytes } }) => {
+addEventListener('message', async ({ data: { id, kind, what } }) => {
   try {
-    const { bodies, memory } = textOf(bytes)
-    postMessage({ bodies }, memory)
+    const { made, memory } = await WORK[kind](what)
+    postMessage({ id, made }, memory)
   } catch (error) {
-    postMessage({ wrong: String(error?.message ?? error) })
+    postMessage({ id, wrong: String(error?.message ?? error) })
   }
 })

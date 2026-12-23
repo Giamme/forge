@@ -150,7 +150,7 @@ not read, the page shows the line where it stops, and goes back to the last text
 - Its films are short and silent: one turn of a movement, or once round the model. For a longer one, with cuts and sound,
   open the `.glb` in Blender.
 - Of a 3D file it takes the bodies, their materials, the lights and cameras, and how the parts move. Bones, bodies that
-  change their form, points and lines stay behind, and it says so. A file packed with Draco it does not read.
+  change their form, points and lines stay behind, and it says so. So do pictures in the form of a graphics card (KTX2).
 - It does not make a mesh out of a photo, and no model guesses a shape: your AI builds it from parts, as you would.
 - It needs WebGL 2, which every browser of today has. Without it, it says so, and the files stay as they are.
 
@@ -164,11 +164,11 @@ below:
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
 | `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
 | `anim/` | Where everything is at a moment of a clip, and the ready movements |
-| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, the parts of a file (`apart.js`) and its movements (`moves.js`) |
+| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 25 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The five starters, models as any other |
-| `vendor/` | three.js, Manifold and earcut |
+| `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
 
 `index.html` is the page and `background.html` runs unseen: it answers the tools, and says on which runs and projects a
 piece shows (`pieces.html`).
@@ -192,7 +192,8 @@ What holds it together:
   projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`). The
   programs that it made for one picture stay for the next (`programs.js`), and it makes them beside the page where it can.
 - **Joining runs beside the page** (`geo/worker.js`), so that a hand is never held up. Of several orders for one object
-  only the last counts. A large `.obj` is read beside the page as well (`in/worker.js`).
+  only the last counts. What takes long with a file that comes in is done beside the page as well (`in/worker.js`): the
+  text of a large `.obj`, and bodies that are packed with Draco.
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were
   (`studio.went`).
 

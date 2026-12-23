@@ -3,7 +3,8 @@
 import { hexOf } from '../doc/fields.js'
 import { MATERIAL } from '../doc/looks.js'
 import { determinant, round } from '../geo/vec.js'
-import { GLTFLoader, MeshoptDecoder, Vector3 } from '../vendor/three.js'
+import { BufferAttribute, BufferGeometry, GLTFLoader, MeshoptDecoder, Texture, Vector3 } from '../vendor/three.js'
+import { Aside } from './aside.js'
 import { readObj } from './obj.js'
 import { whole } from './whole.js'
 
@@ -13,7 +14,7 @@ export const kindOfFile = (path) => path.slice(path.lastIndexOf('.') + 1).toLowe
 const MOST = 3_000_000 // corners one file may have
 
 // Shelf keeps the files that were read. bytesOf(path) gives a file's bytes, or throws what is wrong; start gives a worker
-// that runs worker.js, which reads what is large.
+// that runs worker.js, for what takes long (aside.js).
 export class Shelf {
   constructor(bytesOf, start = null) {
     this.bytesOf = bytesOf
@@ -57,22 +58,38 @@ export class Shelf {
 // isThing says whether a size is one that a thing can have, in metres: files come in every unit.
 export const isThing = (size) => size > 0.005 && size < 200
 
-// readFile reads the bytes of a file: { three, images, clips, shares }: what is in it as three.js has it, the pictures of
-// its materials, its movements, and the bodies in it that are no parts by themselves. beside(path) gives the bytes of a
-// file that it names; start is as in Shelf.
+// readFile reads the bytes of a file: { three, images, clips, shares, left }: what is in it as three.js has it, the pictures
+// of its materials, its movements, the bodies in it that are no parts by themselves, and what Model has nothing for.
+// beside(path) gives the bytes of a file that it names; start is as in Shelf.
 export async function readFile(bytes, path, beside, start) {
   const kind = kindOfFile(path)
   if (!KINDS.includes(kind)) throw new Error(`${path} is no 3D file: Model reads .glb, .gltf and .obj`)
-  if (kind === 'obj') return { three: whole(await readObj(bytes, start)), images: new Map(), clips: [], shares: new Set() }
-  const loader = new GLTFLoader()
-  loader.setMeshoptDecoder(MeshoptDecoder)
-  let gltf
+  const aside = new Aside(start)
   try {
-    const all = kind === 'gltf' ? await together(new TextDecoder().decode(bytes), path, beside) : bytes
-    gltf = await loader.parseAsync(all.slice().buffer, '')
+    if (kind === 'obj') return { three: whole(await readObj(bytes, aside)), images: new Map(), clips: [], shares: new Set(), left: [] }
+    return await gltfOf(kind === 'gltf' ? await together(new TextDecoder().decode(bytes), path, beside) : bytes, aside)
   } catch (error) {
     throw unread(path, error)
+  } finally {
+    aside.end()
   }
+}
+
+// gltfOf reads the bytes of a .glb: see readFile.
+async function gltfOf(bytes, aside) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(unpacker(aside))
+  const parse = () => loader.parseAsync(bytes.slice().buffer, '')
+  const left = []
+  const gltf = await parse().catch(async (error) => {
+    // Pictures in the form of a graphics card, with no others beside them: the bodies show without.
+    if (!/KTX2/.test(error.message)) throw error
+    const none = (_, done) => done(new Texture())
+    loader.setKTX2Loader({ isKTX2Loader: true, parse: none, load: none })
+    left.push('its pictures, which are in the form of a graphics card (KTX2)')
+    const got = await parse()
+    got.scene.traverse(({ material }) => [material ?? []].flat().forEach(bare))
+    return got
+  })
   gltf.scene.updateMatrixWorld(true)
   const { associations, json } = gltf.parser
   // One that has several materials comes as a body for each of them.
@@ -83,15 +100,30 @@ export async function readFile(bytes, path, beside, start) {
     // A node without a name goes by that of its mesh.
     else one.userData.name ??= json.meshes?.[meshes]?.name ?? ''
   }
-  return { three: whole(gltf.scene), images: await imagesOf(gltf.parser), clips: gltf.animations, shares }
+  return { three: whole(gltf.scene), images: await imagesOf(gltf.parser), clips: gltf.animations, shares, left }
 }
+
+// bare takes the pictures off a material that nothing could be made of.
+function bare(material) {
+  for (const [key, one] of Object.entries(material)) if (one?.isTexture && one.userData.mimeType === MIMES.ktx2) material[key] = null
+}
+
+// unpacker is what three.js's reader asks for a body that is packed with Draco.
+const unpacker = (aside) => ({
+  preload() {},
+  decodeDracoFile: (bytes, done, ids, types, _, wrong) =>
+    void aside.ask('draco', { bytes, ids, types }).then(({ index, numbers }) => {
+      const geometry = new BufferGeometry().setIndex(new BufferAttribute(index, 1))
+      for (const [name, [array, size]] of Object.entries(numbers)) geometry.setAttribute(name, new BufferAttribute(array, size))
+      done(geometry)
+    }, wrong),
+})
 
 // unread is why a file does not read. What a browser says of bytes that are none of the format, or not all of them, tells
 // a person nothing.
 function unread(path, error) {
   const { message } = error
   if (message.startsWith(`${path} `)) return error // it says so itself
-  if (/draco/i.test(message)) return new Error(`${path} is packed with Draco, which Model does not read: save it without`, { cause: error })
   const broken = [RangeError, SyntaxError, TypeError].some((kind) => error instanceof kind)
   return new Error(`${path} does not read: ${broken ? 'it is no 3D file, or not all of it is there' : message}`, { cause: error })
 }

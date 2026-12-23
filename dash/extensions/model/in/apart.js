@@ -130,7 +130,7 @@ export function apart(file, path, { part = null, name = 'Body', most = MANY, dre
 
   const parts = all.filter((one) => !one.gone)
   const { clips, coarse } = clipsOf(file, parts, most)
-  return { objects, materials, clips, count: Math.max(1, parts.length), left: [...leftOf(root.node), ...(coarse ? ['the finer part of its movements'] : [])] }
+  return { objects, materials, clips, count: Math.max(1, parts.length), left: [...leftOf(root.node), ...file.left, ...(coarse ? ['the finer part of its movements'] : [])] }
 }
 
 // sceneOf is a file as a scene of its parts, to be looked at: { scene, count, left, box }. A file may reach below where a

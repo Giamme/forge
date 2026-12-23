@@ -1,14 +1,19 @@
 // @vitest-environment node
-// A 3D file as Model reads it: the text of a large .obj beside the page, with the same outcome as here; and one with
-// corners that are no numbers, which is drawn without them and says so.
-import { describe, expect, it } from 'vitest'
+// A 3D file as Model reads it: what takes long beside the page, with the same outcome as here: the text of a large .obj, and
+// bodies that are packed with Draco; and one with corners that are no numbers, which is drawn without them and says so.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { check } from '../../../extensions/model/doc/check.js'
 import { EMPTY } from '../../../extensions/model/doc/scene.js'
 import { take } from '../../../extensions/model/doc/take.js'
 import { sceneOf } from '../../../extensions/model/in/apart.js'
 import { Shelf, meshOf, readFile } from '../../../extensions/model/in/files.js'
-import { textOf } from '../../../extensions/model/in/obj.js'
-import { built } from './model-kit.js'
+import { WORK } from '../../../extensions/model/in/work.js'
+import { glbOf } from '../../../extensions/model/out/glb.js'
+import { built, project, sceneOf as sceneFrom, serve } from './model-kit.js'
+
+afterEach(() => vi.unstubAllGlobals())
 
 const bytesOf = (text) => new TextEncoder().encode(text)
 const plate = (name, at, faces = 'f 1 2 3\nf 1 3 4') => `o ${name}\n${at.map((one) => `v ${one}`).join('\n')}\n${faces}\n`
@@ -24,18 +29,27 @@ usemtl Oak
 f 5 6 7
 `
 
-// reader stands in for in/worker.js: it reads in this thread, and hands over copies as a thread does.
+// reader stands in for in/worker.js: it works in this thread, and hands over copies as a thread does.
 function reader() {
-  const own = { asked: 0, ended: 0 }
+  const own = { begun: 0, asked: [], ended: 0 }
   const start = () => {
-    own.asked++
+    own.begun++
     const worker = {
-      postMessage: ({ bytes }) => queueMicrotask(() => worker.onmessage({ data: structuredClone({ bodies: textOf(bytes).bodies }) })),
+      postMessage: ({ id, kind, what }) => {
+        own.asked.push(kind)
+        WORK[kind](structuredClone(what)).then(({ made }) => worker.onmessage({ data: structuredClone({ id, made }) }), ({ message }) => worker.onmessage({ data: { id, wrong: message } })) // prettier-ignore
+      },
       terminate: () => void own.ended++,
     }
     return worker
   }
-  return { ...own, start, own }
+  return { start, own }
+}
+
+// silent is a browser that starts no worker.
+const silent = () => {
+  const worker = { postMessage: () => queueMicrotask(() => worker.onerror(new Event('error'))), terminate: () => {} }
+  return worker
 }
 
 const plain = (mesh) => JSON.parse(JSON.stringify(mesh, (_, value) => (ArrayBuffer.isView(value) ? [...value] : value)))
@@ -57,21 +71,76 @@ describe('an .obj', () => {
     const { start, own } = reader()
     const shelf = new Shelf(async (path) => bytesOf(path === 'long.obj' ? long : TABLE), start)
     const [away, here] = [await shelf.load('long.obj'), await shelf.load('table.obj')]
-    expect(own).toEqual({ asked: 1, ended: 1 })
+    expect(own).toEqual({ begun: 1, asked: ['obj'], ended: 1 })
     expect(plain(away)).toEqual(plain(here))
   })
 
   it('is read here after all where no thread comes up, and says why where the thread cannot read it', async () => {
-    const none = () => {
-      const worker = { postMessage: () => queueMicrotask(() => worker.onerror(new Event('error'))), terminate: () => {} }
-      return worker
-    }
-    expect(plain(meshOf(await readFile(bytesOf(long), 'long.obj', undefined, none)))).toEqual(plain(meshOf(await readFile(bytesOf(TABLE), 'table.obj'))))
+    expect(plain(meshOf(await readFile(bytesOf(long), 'long.obj', undefined, silent)))).toEqual(plain(meshOf(await readFile(bytesOf(TABLE), 'table.obj'))))
     const wrong = () => {
-      const worker = { postMessage: () => queueMicrotask(() => worker.onmessage({ data: { wrong: 'there is no room left' } })), terminate: () => {} }
+      const worker = { postMessage: ({ id }) => queueMicrotask(() => worker.onmessage({ data: { id, wrong: 'there is no room left' } })), terminate: () => {} }
       return worker
     }
-    await expect(readFile(bytesOf(long), 'long.obj', undefined, wrong)).rejects.toThrow('there is no room left')
+    await expect(readFile(bytesOf(long), 'long.obj', undefined, wrong)).rejects.toThrow('long.obj does not read: there is no room left')
+  })
+})
+
+describe('a .glb that is packed with Draco', () => {
+  // cart-draco.glb is this cart as Model writes it, packed by glTF Transform 4.5.1 (its transform draco()).
+  const CART = sceneFrom(
+    [
+      { name: 'Bed', shape: 'box', size: [2, 0.2, 1], position: [0, 0.5, 0], material: 'Wood' },
+      { name: 'Axle', position: [0.7, 0.3, 0], children: [{ name: 'Wheel', shape: 'cylinder', radius: 0.3, height: 0.1, rotation: [90, 0, 0], material: 'steel' }] },
+    ],
+    { materials: { Wood: { color: '#8a5a33' }, steel: { color: '#c3c7cb', metalness: 1 } }, clips: { roll: { length: 1, tracks: { Axle: { rotation: [[0, [0, 0, 0], 'linear'], [1, [0, 0, -360]]] } } } } }, // prettier-ignore
+  )
+  const packed = () => new Uint8Array(readFileSync(join(import.meta.dirname, '../../e2e/fixtures/cart-draco.glb')))
+  const box = ({ positions }) => [0, 1, 2].flatMap((k) => [Math.min(...positions.filter((_, i) => i % 3 === k)), Math.max(...positions.filter((_, i) => i % 3 === k))].map((n) => Number(n.toFixed(3)) + 0)) // prettier-ignore
+
+  it('is unpacked beside the page, or here where no thread comes up, and is what it was before', async () => {
+    serve(project())
+    const was = await readFile(glbOf(CART, await built(CART)), 'cart.glb')
+    const { start, own } = reader()
+    for (const by of [start, silent, null]) {
+      const file = await readFile(packed(), 'cart.glb', undefined, by)
+      const [mesh, before] = [meshOf(file), meshOf(was)]
+      expect([mesh.parts, mesh.runs, mesh.index.length, box(mesh)]).toEqual([before.parts, before.runs, before.index.length, box(before)])
+      expect([mesh.positions, mesh.normals].every((list) => list.every(Number.isFinite))).toBe(true)
+      expect(file.clips.map((one) => [one.name, one.duration])).toEqual([['roll', 1]])
+    }
+    expect(own).toEqual({ begun: 1, asked: ['draco', 'draco'], ended: 1 })
+  })
+
+  it('says so when not all of it is there', async () => {
+    serve(project())
+    const cut = packed()
+    cut.fill(0, -600) // the last body that is packed in it
+    await expect(readFile(cut, 'cart.glb')).rejects.toThrow('cart.glb does not read: one of its bodies is packed with Draco, and not all of it is there')
+  })
+})
+
+describe('a .glb whose pictures are in the form of a graphics card', () => {
+  it('shows without them, and says so', async () => {
+    vi.stubGlobal('self', globalThis)
+    const json = {
+      asset: { version: '2.0' },
+      extensionsUsed: ['KHR_texture_basisu'],
+      extensionsRequired: ['KHR_texture_basisu'],
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0, name: 'Plate' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, material: 0 }] }],
+      materials: [{ name: 'Tiles', pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1], baseColorTexture: { index: 0 } }, normalTexture: { index: 0 } }],
+      textures: [{ extensions: { KHR_texture_basisu: { source: 0 } } }],
+      images: [{ uri: 'data:image/ktx2;base64,q0tUWCAyMLsNChoK' }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5126, count: 3, type: 'VEC2' }], // prettier-ignore
+      bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 24 }], // prettier-ignore
+      buffers: [{ byteLength: 60, uri: `data:application/octet-stream;base64,${Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1]).buffer).toString('base64')}` }],
+    }
+    const { scene, left } = await sceneOf(new Shelf(async () => bytesOf(JSON.stringify(json))), 'plate.gltf')
+    expect(left).toEqual(['its pictures, which are in the form of a graphics card (KTX2)'])
+    expect(scene.objects.map((one) => one.name)).toEqual(['Plate'])
+    const { looks } = meshOf(await readFile(bytesOf(JSON.stringify(json)), 'plate.gltf'))
+    expect([looks.Tiles.color, looks.Tiles.map, looks.Tiles.maps, looks.Tiles.three.normalMap]).toEqual(['#ff0000', null, undefined, null])
   })
 })
 
