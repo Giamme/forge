@@ -33,6 +33,7 @@ import { usePrefsStore } from '@/lib/prefs'
 import { useSystemNotes } from '@/lib/system-notes'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { titleUnread } from '@/lib/window-title'
 import { BAR_TILE } from './bar-tile'
 import { useWorkbench } from './context'
 import type { WorkbenchStore } from './store'
@@ -62,7 +63,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const shown = show === 'all' ? notes : needsYou
 
   useAnnounce(store, ask)
-  useTitleCount(unread)
+  useEffect(() => titleUnread(unread), [unread])
 
   const readAll = () => void markRead('all').catch(() => {}) // the next list says it again
   const onOpenChange = (next: boolean) => {
@@ -272,12 +273,4 @@ function system(store: WorkbenchStore, note: Note, ask: AskFunction) {
   } catch {
     // some systems allow notifications only from a service worker: the bell and the title still say it
   }
-}
-
-// useTitleCount puts the unread count before the tab's title: (3) forge.
-function useTitleCount(unread: number) {
-  useEffect(() => {
-    const base = document.title.replace(/^\(\d+\+?\) /, '')
-    document.title = unread > 0 ? `(${unread > 99 ? '99+' : unread}) ${base}` : base
-  }, [unread])
 }

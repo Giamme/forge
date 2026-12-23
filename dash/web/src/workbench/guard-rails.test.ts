@@ -271,7 +271,7 @@ describe('Undo (Z26)', () => {
     await settled()
     expect(where(m.api, 'agent-check')).toBe('popout')
     expect(m.store.undoLabel()).toBe('Opened Agent in its own window')
-    expect(windows[0].document.title).toBe('Agent · forge')
+    expect(windows[0].document.title).toBe('Agent · Forge')
     // The pane it left goes, and the page is as it was but for the window: not Customized.
     expect(m.api.isEdgeGroupVisible('right')).toBe(false)
     expect(m.store.isChanged()).toBe(false)

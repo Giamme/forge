@@ -40,6 +40,7 @@ import { planTitle, usePlanNamed } from '@/lib/plans'
 import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
+import { titlePage } from '@/lib/window-title'
 import { AddPanel, AddPanelFrom } from './AddPanel'
 import { format } from './address'
 import { PanelActions } from './chrome'
@@ -81,6 +82,8 @@ export function PageHeader() {
   const trail = r ? crumbs(r, name) : []
   const strip = r?.page.id === 'runs/run' || r?.page.id === 'projects/project'
   if (face?.title) trail.push({ label: face.title, href: null })
+  const named = trail.map((crumb) => crumb.label).join('\n')
+  useEffect(() => titlePage(named ? named.split('\n') : []), [named])
   return (
     <header data-slot="page-header" className="flex-none bg-desk">
       {/* Where the row has no room for them, the words of its keys go and the keys stay. */}

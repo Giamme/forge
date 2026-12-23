@@ -11,7 +11,6 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -626,16 +625,11 @@ func refuse(w http.ResponseWriter, r *http.Request, status int, message string) 
 		!strings.HasPrefix(r.URL.Path, "/api/")) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		fmt.Fprintf(w, refusedPage, htmlEscape(message))
+		_, _ = io.WriteString(w, plainPage("Forge", htmlEscape(message)))
 		return
 	}
 	writeJSON(w, status, map[string]string{"error": strings.ToLower(http.StatusText(status)), "detail": message})
 }
-
-const refusedPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>forge dashboard</title>
-<style>body{margin:0;background:#0d110f;color:#bac3bd;font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
-main{max-width:30rem;padding:2rem}h1{color:#f1f3ef;font-size:18px;margin:0 0 .5rem}code{font-family:ui-monospace,monospace;color:#ece8d9}</style>
-</head><body><main><h1>forge dashboard</h1><p>%s</p></main></body></html>`
 
 func htmlEscape(text string) string {
 	replacer := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")

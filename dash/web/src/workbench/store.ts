@@ -3095,7 +3095,7 @@ export class WorkbenchStore {
     if (await opening) {
       const own = panel.api.getWindow()
       guardDroppedFiles(own)
-      own.document.title = `${panel.title ?? ''} · forge`
+      own.document.title = `${panel.title ?? ''} · Forge`
     } else {
       toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'amber' } })
     }

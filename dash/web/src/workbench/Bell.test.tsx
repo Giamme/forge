@@ -73,7 +73,6 @@ async function openBell() {
 
 describe('the bell', () => {
   it("shows board 21's list, newest first, and reads it once opened", async () => {
-    document.title = 'forge'
     const h = await renderBell()
     h.event(
       'notifications',
@@ -84,7 +83,7 @@ describe('the bell', () => {
       ]),
     )
     expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
-    expect(document.title).toBe('(2) forge')
+    expect(document.title).toBe('(2) Forge')
     const pop = await openBell()
     const rows = within(within(pop).getByRole('list', { name: 'All notifications' })).getAllByRole('button')
     expect(rows.map((row) => row.textContent)).toEqual([
@@ -101,7 +100,7 @@ describe('the bell', () => {
     // Once read, the list says so: the count goes, and so does the tab title's.
     h.event('notifications', listOf([question('n3', { read: true }), note('n1', { read: true })]))
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
-    expect(document.title).toBe('forge')
+    expect(document.title).toBe('Forge')
   })
 
   it('opens what a note is about, and reads it', async () => {
