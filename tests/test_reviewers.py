@@ -113,13 +113,17 @@ class ReviewerReportTests(unittest.TestCase):
         self.assertEqual(dispatch_name(dict(alias='sol', model='github-copilot/gpt-6.1-sol', harness='opencode')), 'sol-6.1')
         self.assertEqual(dispatch_name(dict(alias='astra', model='gpt-6-astra', harness='openclaude')), 'astra-6')
         self.assertEqual(dispatch_name(dict(alias='sol', model='gpt-6.2-sol', harness='codex')), 'sol')
+        # opus and sonnet moved to 5.6 too: the old models are opus-5.5 and sonnet-5.5.
+        self.assertEqual(dispatch_name(dict(alias='opus', model='claude-opus-5-5', harness='claude')), 'opus-5.5')
+        self.assertEqual(dispatch_name(dict(alias='sonnet', model='claude-sonnet-5-5', harness='openclaude')), 'sonnet-5.5')
+        self.assertEqual(dispatch_name(dict(alias='opus', model='github-copilot/claude-opus-5.5', harness='opencode')), 'opus-5.5')
         # #187: rows that named another model under the same alias now have aliases of their own,
         # so a dispatch recorded under the old row is counted apart from the alias's model.
         self.assertEqual(dispatch_name(dict(alias='opus', model='claude-opus-4-6-thinking', harness='antigravity')), 'opus-4.6')
         self.assertEqual(dispatch_name(dict(alias='gemini', model='github-copilot/gemini-3.1-pro-preview',
                                             harness='opencode')), 'gemini-pro')
         self.assertEqual(dispatch_name(dict(alias='grok', model='github-copilot/grok-4.6', harness='opencode')), 'grok-4.6')
-        self.assertEqual(dispatch_name(dict(alias='opus', model='github-copilot/claude-opus-5.5', harness='opencode')), 'opus')
+        self.assertEqual(dispatch_name(dict(alias='opus', model='github-copilot/claude-opus-5.6', harness='opencode')), 'opus')
         # An alias forge does not know, or a dispatch with no model, keeps its name.
         self.assertEqual(dispatch_name(dict(alias='mine', model='x', harness='codex')), 'mine')
         self.assertEqual(dispatch_name(dict(alias='terra')), 'terra')

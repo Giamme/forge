@@ -78,6 +78,8 @@ class ModelsTests(unittest.TestCase):
         self.assertEqual(models._named(dict(alias='terra', model='gpt-6.1-terra', harness='codex')), 'terra')
         self.assertEqual(models._named(dict(alias='sol', model='gpt-6.1-sol', harness='codex')), 'sol-6.1')
         self.assertEqual(models._named(dict(alias='astra', model='gpt-6-astra', harness='codex')), 'astra-6')
+        self.assertEqual(models._named(dict(alias='opus', model='claude-opus-5-5', harness='claude')), 'opus-5.5')
+        self.assertEqual(models._named(dict(alias='sonnet', model='claude-sonnet-5-6', harness='claude')), 'sonnet')
         self.assertEqual(models._named(dict(alias='opus', model='opus', harness='claude')), 'opus')
         self.assertIsNone(models._named(None))
 

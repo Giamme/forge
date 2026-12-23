@@ -286,7 +286,7 @@ class RoundTests(unittest.TestCase):
         p = self.first_round_fails('--reviewer-session')
         registry = self.root / 'registry.tsv'
         text = (ROOT / 'registry.tsv').read_text()
-        moved = text.replace('opus\tclaude\tclaude-opus-5-5\t', 'opus\tclaude\tclaude-opus-next\t')
+        moved = text.replace('opus\tclaude\tclaude-opus-5-6\t', 'opus\tclaude\tclaude-opus-next\t')
         self.assertNotEqual(moved, text, 'the claude opus row moved: update this test')
         registry.write_text(moved)
         self.env['FORGE_REGISTRY'] = str(registry)
