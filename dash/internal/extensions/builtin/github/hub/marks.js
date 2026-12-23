@@ -36,10 +36,10 @@ export async function pullsOfRuns(reader, rows) {
 }
 
 // runsSay is what to show on each of some runs: {pull, mark, may}. may: its work is on a branch of this computer that
-// no pull request is for yet.
+// no pull request is for yet, and the person may push it.
 export async function runsSay(reader, rows) {
   const pulls = await pullsOfRuns(reader, rows)
-  const alone = rows.some((row, i) => !pulls[i] && row.status === 'finished' && row.branch) && (await reader.calm())
+  const alone = rows.some((row, i) => !pulls[i] && row.status === 'finished' && row.branch) && (await reader.calm())?.writes
   const local = alone ? await reader.local().catch(() => []) : []
   return rows.map(({ status, branch }, i) => ({ pull: pulls[i], mark: pulls[i] && markOf(pulls[i]), may: !pulls[i] && status === 'finished' && local.some(({ name }) => name === branch) }))
 }
@@ -69,7 +69,7 @@ export async function findingsSay(reader, rows, { readOnly = false } = {}) {
   const known = rows.some(({ finding }) => filed[finding]) ? (await reader.list('issue', { age: OPEN })).items : []
   return rows.map(({ finding, status }) => {
     const number = filed[finding]
-    if (!number) return { mark: null, may: !readOnly && !!finding && OPEN_FINDING.has(status) }
+    if (!number) return { mark: null, may: !readOnly && !repo.archived && !!finding && OPEN_FINDING.has(status) }
     const issue = known.find((one) => one.number === number)
     return { mark: issue ? markOf(issue) : { text: `#${number}`, title: `issue #${number}, filed from this finding` }, may: false }
   })

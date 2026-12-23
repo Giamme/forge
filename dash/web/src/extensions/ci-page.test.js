@@ -1,26 +1,29 @@
 // The page of the CI extension from its own main.js, on the invented repository: what it shows, what a person does on
 // it, and the commands it asks the app to run.
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { addCause } from '../../../internal/extensions/builtin/ci/hub/kept.js'
+import { add, ago, bad, good, hex, own } from './ci-runs.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, drawn, emit, forge, item, key, last, press, quiet, stage, type, until, words } from './page-app.js'
+import { $, $$, app, button, drawn, emit, forge, item, key, last, nameless, press, quiet, slowly, stage, type, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
 
 let shop
 let n = 0
-// open is the page of another project, with the context it was opened with.
-async function open(options = {}, context = null) {
+// begin is the page of another project, with the context it was opened with; done is when it has read what there is.
+async function begin(options = {}, context = null) {
   Object.assign(window.page.kept, { folded: {}, times: false, wrap: true })
   window.page.narrow({ only: null, mine: false })
   window.desk.section = 'branches'
   window.page.words = { branches: '', runs: '', flows: '' }
   app.shop = shop = shopBridge('ci', { project: { id: `p${++n}`, name: 'shop', root: '/work/shop' }, ...options })
   await options.before?.(shop)
-  if (context) await emit('opened', { context, from: null })
-  else await emit('project.changed', shop.project)
+  return { done: context ? emit('opened', { context, from: null }) : emit('project.changed', shop.project) }
+}
+const open = async (...how) => {
+  await (await begin(...how)).done
   await quiet()
 }
 const show = async (one, how) => {
@@ -58,8 +61,8 @@ describe('the overview', () => {
     await open()
     expect(words($('.stand h1, .stand [role=heading]'))).toBe('Prices fails on main')
     await until(() => expect(words($('.stand-why b'))).toBe('1 price differs from the shop that is live'))
-    expect($$('.stand .cell b').map(words)).toEqual(['Prices', 'Release', 'Browser', 'Tests'])
-    expect($$('.home h2').map(words)).toEqual(['Waits for somebody1', 'Runs now1', 'Broken branches1', 'Workflows'])
+    expect($$('.stand .cell b').map(words)).toEqual(['Release', 'Browser', 'Tests'])
+    expect($$('.home h2').map(words)).toEqual(['Waits for somebody1', 'Runs now1', 'Broken branches1', 'Workflows4'])
     await until(() => expect(words($('.home'))).toContain('Tests #296 · A test failed: the arrow keys move over what was found'))
     await until(() => expect([app.title, app.badge]).toEqual([null, '1']))
     expect(app.actions.map(({ id }) => id)).toEqual(['home', 'chat', 'start'])
@@ -73,19 +76,54 @@ describe('the overview', () => {
     press('Approve')
     await until(() => expect(shop.asked).toHaveLength(1))
     const [line, body] = last().split(' <<< ')
-    expect(line).toBe('gh api --hostname github.com --method POST repos/lantern/shop/actions/runs/9013/pending_deployments --input -')
+    expect(line).toBe('gh api --hostname github.com --method POST repos/lantern/shop/actions/runs/9013/pending_deployments --input - --jq .[].environment')
     expect(JSON.parse(body)).toEqual({ environment_ids: [expect.any(Number)], state: 'approved', comment: 'Approved' })
   })
 
   it('opens what is pressed, and goes back', async () => {
     await open()
-    press($$('.stand .cell')[0])
+    press($('.stand-why .words'))
     await quiet()
     expect(window.desk.shown).toEqual({ kind: 'run', id: '9009' })
     await until(() => expect(app.title).toBe('Prices #421'))
     press('Back')
     await drawn()
     expect(words($('.stand [role=heading]'))).toBe('Prices fails on main')
+  })
+})
+
+describe('opened from somewhere else', () => {
+  it('goes there once it knows the repository, and to a workflow once it knows those', async () => {
+    let go
+    const { done } = await begin({ before: () => (go = slowly('repo')) })
+    const opened = emit('opened', { context: { run: '9010' }, from: null })
+    await drawn()
+    expect(window.desk.shown).toBeNull()
+    await go()
+    await Promise.all([done, opened])
+    await quiet()
+    expect(window.desk.shown).toEqual({ kind: 'run', id: '9010' })
+
+    const flow = await begin({ before: () => (go = slowly('workflows')) }, { workflow: 'tests.yml' })
+    await until(() => expect(window.desk.runs.length).toBeGreaterThan(5))
+    await drawn()
+    expect([window.desk.flows, window.desk.shown]).toEqual([null, null])
+    await go()
+    await flow.done
+    await quiet()
+    expect(window.desk.shown).toEqual({ kind: 'flow', id: '101' })
+  })
+
+  it('leaves a person where they went while the job was looked up', async () => {
+    await open()
+    const go = slowly('jobs')
+    const opened = emit('opened', { context: { run: '9008', job: '90081', line: 3 }, from: null })
+    await until(() => expect(window.desk.shown).toEqual({ kind: 'run', id: '9008' }))
+    window.page.open({ kind: 'branch', name: 'main' })
+    await go()
+    await opened
+    await quiet()
+    expect(window.desk.shown).toEqual({ kind: 'branch', name: 'main' })
   })
 })
 
@@ -110,6 +148,12 @@ describe('the list', () => {
     press('Without failed')
     await search($('#find'), 'zebra')
     expect($('#left fd-empty').getAttribute('heading')).toBe('Nothing here fits')
+  })
+
+  it('takes an address also while it is only half typed', async () => {
+    await open()
+    await search($('#find'), `${shop.world.url}/actions/workflows/tests%`)
+    expect(names()).toEqual(['Open the workflow tests%'])
   })
 
   it('goes from the field that finds into what was found, and back out of it', async () => {
@@ -165,10 +209,10 @@ describe('a run that failed', () => {
   it('says why, once for the jobs that failed of the same, since when, and what came in between', async () => {
     await open()
     await run(9010)
-    await until(() => expect($$('.whys .card')).toHaveLength(1))
-    const card = $('.whys .card')
-    expect(words($('header h3', card))).toBe('A test failed: the arrow keys move over what was found')
-    expect(words($('header p', card))).toBe('unit (ubuntu) and unit (macos) in Run npm test')
+    await until(() => expect($$('.whys .why')).toHaveLength(1))
+    const card = $('.whys .why')
+    expect(words($('h3', card))).toBe('A test failed: the arrow keys move over what was found')
+    expect(words($('p', card))).toBe('unit (ubuntu) and unit (macos) in Run npm test')
     expect(words($('.glass', card))).toContain("TypeError: Cannot read properties of undefined (reading 'length')")
     expect(words($('.places', card))).toBe('box.ts:24')
     press($('.places button', card))
@@ -223,7 +267,38 @@ describe('a run that failed', () => {
     window.page.attempt(1)
     await quiet()
     await until(() => expect(words($('.notice'))).toMatch(/^This is attempt 1\. Attempt 2 is /))
-    expect(words($('.whys .card header'))).toContain('A test failed')
+    expect(words($('.whys h3'))).toContain('A test failed')
+    // What its jobs noted takes a question for each of them, so that waits until somebody wants it.
+    press('Look for notes of its jobs')
+    await until(() => expect(button('Look for notes of its jobs')).toBeUndefined())
+  })
+
+  it('and tried again shows its newest attempt, whatever was read in between; only that one can be run again', async () => {
+    await open()
+    await run(9010)
+    const again = async (n, ...how) => {
+      shop.world.run('gh', ['run', 'rerun', '9010', ...how])
+      await window.desk.refresh()
+      await until(() => expect(window.desk.run('9010').attempt).toBe(n))
+      await quiet()
+    }
+    const ofLog = () => {
+      press('More for this log')
+      return ['Ask why it failed', 'Run this job again'].map((title) => !!item(title))
+    }
+    await again(2, '--failed')
+    window.page.attempt(1)
+    window.page.tab('log')
+    await until(() => expect(button('More for this log')).toBeTruthy())
+    expect(ofLog()).toEqual([true, false])
+    window.page.attempt(2)
+    later(30 * 60_000)
+    await window.desk.refresh()
+    await quiet()
+    expect(ofLog()).toEqual([false, true])
+    await again(3)
+    expect(words($('.head-row'))).toContain('attempt 3 of 3')
+    vi.setSystemTime(NOW)
   })
 })
 
@@ -266,11 +341,21 @@ describe('a run', () => {
     await until(() => expect($$('.stand-why .words').map(words)).toContainEqual(expect.stringMatching(/^mira refused to let it into production ?Release #23/)))
   })
 
+  it('that GitHub does not have, or not any more, says so in plain words, with a way on', async () => {
+    await open()
+    await run(777)
+    expect($$('#pane .void :is(h1, p)').map(words)).toEqual(['There is no such run here', 'It was deleted, or its number is not quite right.'])
+    press('Back to the overview')
+    await drawn()
+    expect($('.home')).toBeTruthy()
+    await show({ kind: 'flow', id: 777 })
+    await until(() => expect(words($('#pane .void h1'))).toBe('This workflow is gone'))
+  })
+
   it('has its jobs on a line of time, what it noted, and what it left behind', async () => {
     await open()
     await run(9011)
     expect(words($('.reading'))).toMatch(/^Jobs4 .*lint 35 s unit \(ubuntu\) 53 s unit \(macos\) 1 min 47 s build 45 s/)
-    press('Look for notes of its jobs')
     await until(() => expect(words($('.reading'))).toContain('The macos-latest label will move to macOS 27'))
   })
 
@@ -280,7 +365,7 @@ describe('a run', () => {
     press('More', $('.head-row'))
     expect(app.menu.filter(Boolean).map(({ title }) => title)).toEqual(['Open on GitHub', 'Copy the link', 'Show the branch feat/checkout', 'Show the workflow Tests', 'Ask the Mechanic about it', 'Run again', 'Delete it with its logs'])
     item('Delete it').run()
-    await until(() => expect(last()).toBe('gh run delete 9011'))
+    await until(() => expect(last()).toBe('gh api --hostname github.com --method DELETE repos/lantern/shop/actions/runs/9011'))
     await until(() => expect(window.desk.run('9011')).toBeNull())
     expect(window.desk.shown).toBeNull()
   })
@@ -308,6 +393,20 @@ describe('a log', () => {
     expect(opened()).toEqual([])
     press($$('.job').find((el) => words(el).startsWith('lint')))
     await until(() => expect(log().getAttribute('aria-label')).toBe('The log of lint'))
+  })
+
+  it('of another run begins at what failed there, whatever was read before', async () => {
+    let other
+    await open({ before: ({ world }) => ([other] = add(world.data, { title: 'Another one', branch: 'feat/other', sha: hex(3), at: ago(2), jobs: own(['lint', 1, good], ['unit (ubuntu)', 1, bad('no such lamp')]) })) })
+    await at(9010, 'lint')
+    expect(log().getAttribute('aria-label')).toBe('The log of lint')
+    window.page.view.choose({ from: 2, to: 3 })
+    await drawn()
+    expect(words($('.log-bar b'))).toBe('2 lines, 3 to 4')
+    await run(other, { tab: 'log' })
+    await until(() => expect(log()?.getAttribute('aria-label')).toBe('The log of unit (ubuntu)'))
+    await drawn()
+    expect($('.log-bar')).toBeNull()
   })
 
   it('finds words in all of its steps, and goes from one to the next', async () => {
@@ -395,6 +494,18 @@ describe('a workflow', () => {
     await until(() => expect($$('.code-line').length).toBeGreaterThan(20))
   })
 
+  it('lights the lines of a job in its own file only', async () => {
+    await open()
+    await show({ kind: 'flow', id: '105' }, { tab: 'file' })
+    await show({ kind: 'flow', id: '101' })
+    await until(() => expect($('.block')).toBeTruthy())
+    press($('.block'))
+    await until(() => expect($('.code-line[data-mark]')).toBeTruthy())
+    press('Back')
+    await until(() => expect([words($('.top h1')), $$('.code-line').length > 20]).toEqual(['Browser', true]))
+    expect($('.code-line[data-mark]')).toBeNull()
+  })
+
   it('is started by hand with what it asks for, by the exact command', async () => {
     await open()
     press('Start a workflow')
@@ -402,8 +513,10 @@ describe('a workflow', () => {
     press($$('#picker [role=option]')[2])
     await until(() => expect($('#start input')).toBeTruthy())
     expect(button('Start', $('#start')).disabled).toBe(true)
-    expect(words($('#start footer'))).toContain('One field is still empty')
     const field = $('#start input')
+    $('#start').style.display = 'block' // nothing here opens it as a browser does, and what is shut takes no focus
+    press('One field is still empty', $('#start'))
+    expect(document.activeElement).toBe(field)
     field.value = '1.4.0'
     field.dispatchEvent(new Event('input', { bubbles: true }))
     await drawn()
@@ -412,6 +525,85 @@ describe('a workflow', () => {
     await until(() => expect(window.desk.shown?.kind).toBe('run'))
     await quiet()
     await until(() => expect(words($('.top h1'))).toBe('Release 1.4.0'))
+  })
+
+  it('takes for a choice what its file on that branch knows, and tells an AI how far the person is', async () => {
+    const file = (options, usual) => `name: Release\non:\n  workflow_dispatch:\n    inputs:\n      channel:\n        type: choice\n        options: [${options}]\n        default: ${usual}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps: [{run: "true"}]\n`
+    await open({ before: ({ world: { data } }) => Object.assign(data, { flows: { ...data.flows, release: file('stable, beta', 'beta'), 'release@feat/search': file('nightly, weekly', 'weekly') } }) })
+    await show({ kind: 'flow', id: '102' })
+    press('Start', $('.head-row'))
+    await until(() => expect($('#start select')).toBeTruthy())
+    const picks = () => [$('#start select').value, $$('#start select option').map(words)]
+    expect(picks()).toEqual(['beta', ['stable', 'beta']])
+    $('#start select').value = 'stable'
+    $('#start select').dispatchEvent(new Event('change', { bubbles: true }))
+    await drawn()
+    await until(() => expect(app.chat.at(-1)).toMatchObject({ title: 'Start Release', text: 'They are about to start the workflow Release on the branch main, with these in its fields:\n- channel: stable' }))
+    press('On the branch main', $('#start'))
+    await until(() => expect($$('#start [role=option]').map(words)).toContain('feat/search'))
+    press($$('#start [role=option]').find((el) => words(el) === 'feat/search'))
+    await until(() => expect(picks()).toEqual(['weekly', ['nightly', 'weekly']]))
+    press('Start', $('#start'))
+    await until(() => expect(last()).toBe('gh workflow run 102 --ref feat/search --json <<< {"channel":"weekly"}'))
+  })
+
+  it('can be picked from the moment they are known, and no panel stays open over another project', async () => {
+    let go
+    await begin({ before: () => (go = slowly('workflows')) })
+    await until(() => expect(window.desk.runs.length).toBeGreaterThan(5))
+    press('Start a workflow')
+    await drawn()
+    expect(words($('#picker'))).not.toContain('There is no workflow')
+    await go()
+    await until(() => expect($$('#picker [role=option]')).toHaveLength(4))
+    await quiet()
+    expect($('#picker').opened).toBe(true)
+    await open()
+    expect($('#picker').opened).toBe(false)
+    await show({ kind: 'flow', id: '102' })
+    press('Start', $('.head-row'))
+    await until(() => expect($('#start').opened).toBe(true))
+    await open()
+    expect($('#start').opened).toBe(false)
+  })
+
+  it('says why there is none to pick where they could not be read', async () => {
+    await open({ before: ({ bridge }) => {
+      const { act } = bridge
+      const does = act.getMockImplementation()
+      act.mockImplementation(async (action, fields) => (action === 'workflows' ? { code: 1, stdout: '', stderr: 'gh: Resource not accessible by integration (HTTP 403)', truncated: false } : does(action, fields)))
+    } })
+    press('Start a workflow')
+    await until(() => expect(words($('#picker'))).toContain('The workflows could not be read'))
+  })
+
+  it('asks for an environment with those the repository has, or with a field where that is not known', async () => {
+    const file = (needed) => `name: Prices\non:\n  workflow_dispatch:\n    inputs:\n      where:\n        description: Where to\n        type: environment\n        required: ${needed}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps: [{run: "true"}]\n`
+    const start = async (needed, environments) => {
+      await open({ before: ({ world: { data } }) => Object.assign(data, { environments, flows: { ...data.flows, prices: file(needed) } }) })
+      await show({ kind: 'flow', id: '103' })
+      press('Start', $('.head-row'))
+      await until(() => expect(words($('#start'))).toContain('Where to'))
+      await quiet()
+    }
+    const picks = () => $$('#start fd-select option').map((one) => one.textContent)
+    await start(true, ['staging', 'production'])
+    await until(() => expect(picks()).toEqual(['Pick one', 'staging', 'production']))
+    expect(button('Start', $('#start')).disabled).toBe(true)
+    const [select, { options }] = [$('#start select'), $('#start fd-select')]
+    window.page.draw()
+    await drawn()
+    expect($('#start fd-select').options).toBe(options)
+    select.value = 'production'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await drawn()
+    press('Start', $('#start'))
+    await until(() => expect(last()).toBe('gh workflow run 103 --ref main --json <<< {"where":"production"}'))
+    await start(false, ['staging', 'production'])
+    await until(() => expect(picks()).toEqual(['None', 'staging', 'production']))
+    expect(button('Start', $('#start')).disabled).toBe(false)
+    await start(true, [])
+    await until(() => expect($('#start input')?.getAttribute('aria-label')).toBe('Where to'))
   })
 
   it('is turned off and on, and what they keep between runs is thrown away', async () => {
@@ -427,6 +619,57 @@ describe('a workflow', () => {
 })
 
 // ---- when something is missing
+
+describe('who may only look', () => {
+  const offered = () => app.menu.filter(Boolean).map(({ title }) => title)
+  const CHANGES = /^(Run|Cancel|Start|Delete|Let|Approve|Refuse|Turn|Mend)/
+  const changes = () => $$('#left button, #pane button').map((el) => el.getAttribute('aria-label') ?? words(el)).filter((name) => CHANGES.test(name) && name !== 'Runs')
+  // everywhere looks at each kind of page, and at each menu, for what would change something on GitHub.
+  async function everywhere() {
+    const found = []
+    for (const one of [null, { kind: 'run', id: '9012' }, { kind: 'run', id: '9010' }, { kind: 'run', id: '9013' }, { kind: 'flow', id: window.desk.flows[0].id }, { kind: 'caches' }]) {
+      await show(one)
+      found.push(...changes())
+      if (one?.kind === 'caches' || !one) continue
+      press('More', $('.head-row'))
+      expect(app.menu.at(-1)).not.toBeNull() // no line with nothing under it
+      found.push(...offered().filter((title) => CHANGES.test(title)))
+    }
+    return found
+  }
+
+  it('sees why at the top, and no key that GitHub would refuse', async () => {
+    await open({ before: ({ world }) => (world.data.repo.role = 'READ') })
+    expect(words($('#left .fd-pane-head .pill'))).toBe('Read only')
+    expect(words($('#pane .about'))).toBe('You may read this repository and not write to it, so its runs are only to look at.')
+    await until(() => expect(app.actions.map(({ id }) => id)).toEqual(['home', 'chat']))
+    expect(app.commands.map(({ id }) => id)).not.toContain('start')
+    // Whom an environment names may approve without writing to the repository, and a run of forge works in the project only.
+    expect([...new Set(await everywhere())].sort()).toEqual(['Approve', 'Mend it in a run', 'Refuse'])
+    await run(9010)
+    press('More', $('.head-row'))
+    expect(offered()).toContain('Ask the Mechanic about it')
+    expect(shop.asked).toEqual([])
+  })
+
+  it('is everybody once the repository is archived', async () => {
+    await open({ before: ({ world }) => (world.data.repo.archived = true) })
+    expect(words($('#left .fd-pane-head .pill'))).toBe('Archived')
+    expect(words($('#pane .about'))).toBe('The repository is archived: its workflows do not run any more.')
+    expect(button('Start a workflow')).toBeUndefined()
+  })
+
+  it('is everybody in an app that was started to look only', async () => {
+    await open()
+    expect(await everywhere()).toEqual(expect.arrayContaining(['Cancel', 'Run again', 'Start', 'Mend it in a run']))
+    window.desk.readOnly = true
+    try {
+      expect(await everywhere()).toEqual([])
+    } finally {
+      window.desk.readOnly = false
+    }
+  })
+})
 
 describe('with nothing to show it says why, and what helps', () => {
   const says = async (options) => {
@@ -471,6 +714,109 @@ describe('with nothing to show it says why, and what helps', () => {
     shop.world.data.mode = ''
     press('Try again', $('#strip'))
     await until(() => expect(words($('#strip'))).toBe(''))
+  })
+
+  it('and says in one line what was never read, and reads it once gh works again', async () => {
+    await open()
+    shop.world.data.mode = 'offline'
+    press('Refresh')
+    await until(() => expect(words($('#strip'))).toContain('GitHub cannot be reached'))
+    await run(9011, { tab: 'log' })
+    await until(() => expect([$$('#pane .unread').map(words), $$('#pane .trouble').length]).toEqual([['Not read yet. It shows once gh can read GitHub again.'], 0]))
+    shop.world.data.mode = ''
+    // It comes back with the news too, and not only at a press.
+    await window.desk.look()
+    await until(() => expect($$('#pane .unread')).toEqual([]))
+    await until(() => expect($$('.jobs button, .job').length).toBeGreaterThan(0))
+  })
+
+  it('and leaves GitHub alone for a while after it asked for a pause, until a person asks or the network is back', async () => {
+    await open()
+    await emit('settings.changed', { settings: { every: 'every minute' } })
+    shop.world.data.mode = 'limit'
+    // at has the page look for news by itself, so many minutes from now, and says whether it asked GitHub.
+    const at = async (minutes, wake = () => emit('visible.changed', { visible: true })) => {
+      const before = shop.ran.length
+      vi.setSystemTime(NOW + minutes * 60_000)
+      await wake()
+      await quiet()
+      return shop.ran.length > before
+    }
+    expect(await at(1.1)).toBe(true)
+    await until(() => expect(words($('#strip'))).toContain('GitHub asks for a pause'))
+    expect([await at(1.3), await at(3), await at(6)]).toEqual([false, false, false])
+    expect(await at(6.2)).toBe(true)
+    expect(await at(6.3)).toBe(false)
+    expect(await at(6.4, async () => press('Try again', $('#strip')))).toBe(true)
+    shop.world.data.mode = ''
+    expect(await at(6.5, async () => dispatchEvent(new Event('online')))).toBe(true)
+    await until(() => expect(words($('#strip'))).toBe(''))
+    expect(await at(6.6, async () => dispatchEvent(new Event('online')))).toBe(false)
+    vi.setSystemTime(NOW)
+    await emit('settings.changed', { settings: { every: 'only when I refresh' } })
+  })
+})
+
+describe('by keys only', () => {
+  const flow = () => ({ kind: 'flow', id: window.desk.flows.find(({ name }) => name === 'Tests').id })
+  beforeAll(() => (document.hasFocus = () => true))
+  afterAll(() => delete document.hasFocus)
+
+  it('every place to stop at has a name', async () => {
+    await open()
+    expect(nameless()).toEqual([])
+    const tests = flow()
+    for (const [one, tab] of [[{ kind: 'branch', name: 'main' }], [{ kind: 'run', id: '9010' }], [{ kind: 'run', id: '9010' }, 'log'], [{ kind: 'run', id: '9010' }, 'file'], [tests], [tests, 'file'], [{ kind: 'caches' }]]) {
+      await show(one)
+      if (tab) window.page.tab(tab)
+      await drawn()
+      await quiet()
+      expect([one, tab, ...nameless()]).toEqual([one, tab])
+    }
+  })
+
+  it('Enter goes from the list to what is read, and Escape back', async () => {
+    await open()
+    for (const section of ['branches', 'runs', 'flows']) {
+      window.page.show(section)
+      await drawn()
+      await quiet()
+      $('#rows').focus()
+      await key($('#rows'), 'ArrowDown')
+      await quiet()
+      await key($('#rows'), 'Enter')
+      expect([section, document.activeElement.id]).toEqual([section, 'reading'])
+      await key($('#reading'), 'Escape')
+      await until(() => expect(document.activeElement.id).toBe('rows'))
+    }
+  })
+
+  it('the row that Enter would take is told to who hears the page', async () => {
+    await open()
+    press('Start a workflow')
+    await until(() => expect($$('#picker [role=option]')).toHaveLength(4))
+    const input = $('#picker input')
+    const at = () => words(document.getElementById(input.getAttribute('aria-activedescendant')))
+    expect([at(), document.getElementById(input.getAttribute('aria-controls'))]).toEqual(['Browserbrowser.yml', $('#picker [role=listbox]')])
+    await key(input, 'ArrowDown')
+    expect(at()).toBe('Pricesprices.yml')
+    await type(input, 'zebra')
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
+  })
+
+  it('the runs on the chart are one stop, and the arrows go along them', async () => {
+    await open()
+    await show(flow())
+    const bars = $$('.bars[role="toolbar"] button')
+    const stops = () => bars.filter(({ tabIndex }) => tabIndex === 0)
+    expect(bars.length).toBeGreaterThan(5)
+    expect(stops()).toEqual([bars.at(-1)])
+    bars.at(-1).focus()
+    await key(bars.at(-1), 'ArrowLeft')
+    await key(bars.at(-2), 'ArrowLeft')
+    expect([document.activeElement, ...stops()]).toEqual([bars.at(-3), bars.at(-3)])
+    await key(bars.at(-3), 'Home')
+    expect(document.activeElement).toBe(bars[0])
   })
 })
 
