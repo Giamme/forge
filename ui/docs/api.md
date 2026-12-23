@@ -1900,7 +1900,11 @@ lock. Timeout 60 s. Refused under `--read-only` and without the token.
 `GET /api/projects/<id>/triage[?n=N]` runs `findings triage-status <repo> [N] --json` and `findings
 proposals <repo> [N] --json` on every request, with no cache. `N` is 1 to 9 digits. No triage yet
 (the status command exits 3 with that message) is `200 {"state": null, "proposals": null}`. A triage
-with no proposals yet leaves `proposals` null and still returns the state. Any other query parameter
+with no proposals yet, one that runs or that failed, still returns its state, with the `proposals` of
+the last of the five triages before it that has some, so what is still to decide does not go away:
+`proposals.triage` says which triage they are of, and that is the `<n>` to decide them with. With `n`
+it is that triage alone, and `proposals` is null when it has none. An approved `plan` proposal carries
+`run`, the key its `plan_dir` has in the list of runs. Any other query parameter
 is `400`. Read-only servers answer this GET. Timeout 60 s per CLI call.
 
 `POST …/triage/<n>/<pid>/apply` body: `{"hash": string, "plan_dir": string}`. `<n>` is 1 to 9 digits,

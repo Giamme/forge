@@ -2,7 +2,8 @@
 // findings and proposes what to do with them (duplicates, already fixed, tags, issues to file, plans).
 // Nothing changes until you approve a proposal (triage-proposals.tsx). Starting a triage is the one action
 // here that calls a model: it goes with the last triage's, or the reviewer the default profile has for hard
-// tasks, until you pick another, and the dialog shows the command first.
+// tasks, until you pick another, and the dialog shows the command first. What the last one proposed stays to
+// be decided until a newer one proposes something: while that one runs, and after it failed.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Spec } from '@/components/forge/spec'
@@ -14,7 +15,7 @@ import { useChatModels } from '@/lib/chats'
 import { useKept } from '@/lib/kept'
 import { useAppStatus, useRead } from '@/lib/live'
 import { useProfiles, type ProfileChoice } from '@/lib/plans'
-import { decided, useFindings, useTriage, type ProjectRow, type TriageState } from '@/lib/projects'
+import { decided, decidedAt, isOpen, triageable, triageWhy, useFindings, useTriage, type ProjectRow, type TriageState } from '@/lib/projects'
 import { bool, obj, optional, str } from '@/lib/shape'
 import { ago, useNow } from '@/lib/time'
 import { NoProject } from '@/workbench/PickInPlace'
@@ -65,8 +66,11 @@ function Triage({ project }: { project: ProjectRow }) {
     )
   }
   const rows = findings.value?.rows
-  const open = rows?.filter((row) => row.status === 'open' || row.status === 'to-file').length
-  const proposals = triage.value.proposals?.proposals ?? []
+  const from = triage.value.proposals?.triage ?? state?.triage // the triage these proposals are of
+  const before = typeof from === 'number' && typeof state?.triage === 'number' && from < state.triage
+  // Of an older triage: what is still to decide, and what was decided since the newer one began.
+  const began = Date.parse(state?.started ?? '')
+  const proposals = (triage.value.proposals?.proposals ?? []).filter((p) => !before || !decided(p) || decidedAt(p) >= began)
   const left = proposals.filter((p) => !decided(p)).length
   const started = () => {
     setAgain(false)
@@ -83,12 +87,19 @@ function Triage({ project }: { project: ProjectRow }) {
           )}
         </StateLine>
       )}
-      {!live && (!state || again) && <Start project={project.id} open={open} last={state?.spec ?? ''} onStarted={started} />}
+      {!live && (!state || again) && (
+        <Start project={project.id} open={rows?.filter(isOpen).length} reads={rows && triageable(rows)} left={left} last={state?.spec ?? ''} onStarted={started} />
+      )}
       {state?.state === 'done' && proposals.length === 0 && <Say>The model proposed nothing.</Say>}
+      {before && proposals.length > 0 && (
+        <p className="m-0 border-b border-rule px-3 py-2.5 text-[13px] leading-[19px] text-ink-2">
+          {left === 0 ? 'All that the triage before proposed is decided.' : left === 1 ? 'One proposal of the triage before still waits for you.' : `${left} proposals of the triage before still wait for you.`}
+        </p>
+      )}
       {proposals.length > 0 && (
         <Proposals
           project={project.id}
-          triage={String(state?.triage ?? triage.value.proposals?.triage ?? '')}
+          triage={String(from ?? '')}
           proposals={proposals}
           findings={rows}
           onChanged={() => {
@@ -126,8 +137,19 @@ function StateLine({ state, left, children }: { state: TriageState; left: number
           {Number.isFinite(at) ? `, ${state.state === 'running' ? 'started ' : ''}${ago(now - at)}` : ''}
         </span>
       </p>
-      {state.state === 'failed' && <p className="m-0 text-body break-words text-alert-ink">{state.reason || 'forge gave no reason.'}</p>}
+      {state.state === 'failed' && <Why state={state} />}
     </section>
+  )
+}
+
+// Why is why a triage failed, and under it what the model or its harness said, which often is what to mend.
+function Why({ state }: { state: TriageState }) {
+  const { why, said } = triageWhy(state)
+  return (
+    <>
+      <p className="m-0 text-body break-words text-alert-ink">{why}</p>
+      {said && <p className="m-0 mono-code break-words text-ink-2">{said}</p>}
+    </>
   )
 }
 
@@ -137,7 +159,16 @@ function readerOf(profiles: ProfileChoice[] | undefined): string {
   return qa?.hard?.[0] ?? qa?.xhard?.[0] ?? qa?.medium?.[0] ?? ''
 }
 
-function Start({ project, open, last, onStarted }: { project: string; open: number | undefined; last: string; onStarted: () => void }) {
+interface StartProps {
+  project: string
+  open: number | undefined // findings the list shows as open; not read yet
+  reads: number | undefined // and how many of them the model gets (triageable)
+  left: number // proposals still to decide
+  last: string
+  onStarted: () => void
+}
+
+function Start({ project, open, reads, left, last, onStarted }: StartProps) {
   const ask = useAsk()
   const readOnly = useAppStatus()?.read_only ?? false
   const reader = readerOf(useProfiles().value)
@@ -163,11 +194,31 @@ function Start({ project, open, last, onStarted }: { project: string; open: numb
     })
   }
   if (open === 0) return <Say>Nothing is open here, so there is nothing to triage.</Say>
+  if (reads === 0) {
+    return (
+      <Say>
+        A triage reads what ended runs left open. {open === 1 ? 'The one finding open here is' : `The ${open} open here are`} of work that goes on, or of runs whose folder is gone.
+      </Say>
+    )
+  }
+  const most = limit === undefined || badLimit ? MOST : limit
+  const what =
+    reads === undefined
+      ? 'the open findings'
+      : reads > most
+        ? `the worst ${most} of the ${reads} open findings`
+        : `${reads === open ? 'the ' : ''}${reads} open ${reads === 1 ? 'finding' : 'findings'}`
   return (
     <form onSubmit={submit} aria-label="Start a triage" className="flex flex-col gap-3 border-b border-rule px-3 py-3">
       <p className="m-0 text-[13px] leading-[19px] text-ink-2">
-        A model reads the {open === undefined ? 'open' : `${open} open`} {open === 1 ? 'finding' : 'findings'} and proposes what to do with each: the ones that repeat, the ones fixed since, the ones worth an issue or a plan. The worst come first, and nothing changes until you approve it.
+        A model reads {what} and proposes what to do with each: the ones that repeat, the ones fixed since, the ones worth an issue or a plan. The worst come first, and nothing changes until you approve it.
       </p>
+      {open !== undefined && reads !== undefined && reads < open && (
+        <p className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">
+          The list shows {open} open. One that came back in several runs is read once, and what a run still works on is left out.
+        </p>
+      )}
+      {left > 0 && <p className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">The {left === 1 ? 'one' : left} still to decide {left === 1 ? 'stays' : 'stay'} here until the new ones are in.</p>}
       <div className="flex flex-col gap-2">
         <Setting label="Model" htmlFor="triage-spec">
           <SpecField id="triage-spec" label="Model" value={spec} standard={standard} whose={last ? "the last triage's" : "the profile's reviewer"} required models={models} onPick={setSpec} />
