@@ -572,8 +572,9 @@ export class Painter {
 
   // ---- pictures ----------------------------------------------------------------------------------------------
 
-  // picture takes a picture of a world as a canvas. clear leaves what is behind the scene see-through.
-  picture(world, eye, { width = 960, height = 720, samples = this.soft ? 14 : 48, ...options } = {}) {
+  // picture takes a picture of a world as a canvas. clear leaves what is behind the scene see-through. within is for how
+  // many milliseconds it may draw: a slow machine then makes the mean of fewer.
+  picture(world, eye, { width = 960, height = 720, samples = this.soft ? 14 : 48, within = Infinity, ...options } = {}) {
     const [w, h] = [Math.round(width), Math.round(height)]
     if (this.shots?.width !== w || this.shots.height !== h) {
       this.shots?.dispose()
@@ -584,8 +585,11 @@ export class Painter {
     const camera = eye.frame(w / h, world.boxOf())
     let image
     if (samples > 1) {
-      for (let n = 0; n < samples; n++) this.add(of, camera, film, n)
-      image = this.meanOf(film, samples - 1).texture
+      const end = performance.now() + within
+      let n = 0
+      do this.add(of, camera, film, n++)
+      while (n < samples && (within === Infinity || this.wait(film) < end))
+      image = this.meanOf(film, n - 1).texture
     } else {
       this.pass(of, camera, film.get('live'))
       image = film.get('live').texture
@@ -594,6 +598,14 @@ export class Painter {
     this.taken = 0
     this.last = null // the next picture in the page has to make its shadows anew
     return this.read(film.get('out'))
+  }
+
+  // wait is for the card to have drawn all it was told to: it answers what time that is.
+  wait(film) {
+    const target = film.get('out')
+    this.renderer.initRenderTarget(target)
+    this.renderer.readRenderTargetPixels(target, 0, 0, 1, 1, new Uint8Array(4))
+    return performance.now()
   }
 
   read(target) {

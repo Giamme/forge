@@ -33,6 +33,7 @@ export class Studio {
     this.frame = 0
     this.stage = null // the view, once the page has one
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
+    this.ready = null // { name, data }: a file that was made and waits for a press to be saved (files.js)
     this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
     this.shelf = new Shelf((path) => this.library.bytes(path))
     this.builder = new Builder({

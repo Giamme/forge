@@ -299,6 +299,7 @@ export const COMMANDS = [
   { id: 'into', title: 'Go into it', keys: 'Enter', when: on.one, run: into },
   { id: 'next', title: 'Pick the next one', keys: 'Tab', when: on.doc, run: next(1) },
   { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.doc, run: next(-1) },
+  { id: 'box', title: 'Pick with a box', icon: 'square-dashed-mouse-pointer', keys: 'B', when: on.doc, run: (s) => s.stage.hands?.boxes() },
   { id: 'alike', title: 'Pick all of this material', icon: 'palette', when: on.one, run: alike },
   { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', when: writes(on.any), run: (s) => groupPicked(s) },
   { id: 'ungroup', title: 'Ungroup', icon: 'ungroup', keys: 'Ctrl Shift G', when: writes(on.groups), run: ungroupPicked },

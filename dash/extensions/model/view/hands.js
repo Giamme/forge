@@ -95,7 +95,7 @@ export class Hands {
   }
 
   // what a drag does, by where it began and with which button.
-  what({ x, y, button, shift, alt }) {
+  what({ x, y, button, shift, alt, deep }) {
     const { studio, stage } = this
     if (this.boxing && button === 0) return 'box'
     if (button === 1 || button === 2 || shift) return 'pan'
@@ -106,7 +106,13 @@ export class Hands {
         return 'gesture'
       }
     }
-    return 'turn'
+    return deep ? 'box' : 'turn'
+  }
+
+  // boxes has the next drag pick what lies in a box, or not after all.
+  boxes(on = !this.boxing) {
+    this.boxing = on
+    this.stage.el.toggleAttribute('data-boxing', on)
   }
 
   // holds says whether an object is picked, by itself or in a group that is.
@@ -128,7 +134,7 @@ export class Hands {
       if (lost) studio.gesture?.cancel()
       else if (studio.gesture?.scene) studio.gesture.end()
       else studio.gesture?.cancel()
-    } else if (drag === 'box') this.boxed()
+    } else if (drag === 'box') this.boxed(lost)
     if (!begun || begun.wandered || drag || lost || this.swallow) return
     if (begun.button === 0) this.click(begun)
     else if (begun.button === 2) this.menu(begun, event)
@@ -151,7 +157,7 @@ export class Hands {
 
   click({ x, y, shift, deep }) {
     const { studio, stage } = this
-    if (this.boxing) this.boxing = false
+    if (this.boxing) this.boxes(false)
     const hit = stage.hit(x, y)
     if (!hit) return shift ? undefined : studio.pick([])
     return studio.pick([deep ? hit.name : this.reach(hit.name)], { add: shift })
@@ -189,11 +195,11 @@ export class Hands {
     if (part) studio.pick([part.name])
   }
 
-  boxed() {
+  boxed(lost) {
     const { studio, stage, box } = this
     this.box = null
-    this.boxing = false
-    if (!box) return
+    this.boxes(false)
+    if (!box || lost) return stage.over.draw()
     const [left, right] = [box.from.x, box.to.x].sort((a, b) => a - b)
     const [top, foot] = [box.from.y, box.to.y].sort((a, b) => a - b)
     const names = new Set()
@@ -203,7 +209,7 @@ export class Hands {
       if (spot && spot[0] >= left && spot[0] <= right && spot[1] >= top && spot[1] <= foot && !stage.world.isLocked(name)) names.add(this.reach(name))
     }
     studio.pick([...names], { add: box.from.shift })
-    stage.over.draw()
+    return stage.over.draw()
   }
 
   menu(begun, event) {
@@ -265,8 +271,8 @@ export class Hands {
   // key is a key while something follows the pointer or a handle is held; it answers whether it was for that.
   key(event) {
     const { gesture } = this.studio
-    if (!gesture) return false
     const { key } = event
+    if (!gesture) return this.boxing && key === 'Escape' && (this.boxes(false), true)
     if (key === 'Escape') gesture.cancel()
     else if (key === 'Enter' || key === ' ') {
       if (gesture.scene) gesture.end()

@@ -77,6 +77,7 @@ function viewMenu(studio, { ask, paste }) {
     { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, paste) },
     { title: 'Add', icon: 'plus', keys: 'Shift A', disabled: studio.readOnly, run: () => studio.openAdd() },
     entry(studio, 'all'),
+    entry(studio, 'box'),
     null,
     ...viewsMenu(studio),
     null,

@@ -120,6 +120,10 @@
 #view[data-drag="turn"] {
   cursor: grabbing;
 }
+#view[data-boxing],
+#view[data-drag="box"] {
+  cursor: crosshair;
+}
 #view[data-drag="pan"] {
   cursor: all-scroll;
 }
@@ -334,6 +338,7 @@
   display: grid;
   pointer-events: none;
   justify-items: center;
+  gap: 6px;
 }
 #app[data-place="edit"] #told {
   bottom: calc(var(--below, 40px) + 14px);
@@ -440,6 +445,7 @@ input.title:focus:not([readonly]) {
 }
 .field.keyed:has(> .diamond) {
   grid-template-columns: 36px minmax(0, 1fr) 16px;
+  column-gap: 6px;
 }
 .three {
   display: grid;
@@ -448,6 +454,13 @@ input.title:focus:not([readonly]) {
 }
 .three.two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Three in a row leave each room for a number like -0.004. */
+.three > fd-number > .fd-grip {
+  padding-left: 6px;
+}
+.three > fd-number > input {
+  padding: 0 2px 0 4px;
 }
 .axis.x {
   --fd-number-label: var(--axis-x);
@@ -566,6 +579,10 @@ input.title:focus:not([readonly]) {
 }
 .row-keys {
   gap: 2px;
+}
+/* How many an object is stands at the edge, until the keys of its row come. */
+#objects .fd-row:not(:hover, [aria-selected="true"]) > .fd-act:not([data-on]) {
+  display: none;
 }
 .wide-key {
   width: 100%;
@@ -833,6 +850,7 @@ i.ball.mixed {
   color: var(--fd-ink-2);
   font: 11px / 14px var(--fd-font-sans);
   cursor: pointer;
+  align-content: start;
   justify-items: center;
 }
 .look:hover {
@@ -845,10 +863,14 @@ i.ball.mixed {
   color: var(--fd-ink-strong);
 }
 .look > span {
+  display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
 }
 .look[data-quiet] {
   color: var(--fd-muted);
@@ -904,7 +926,7 @@ i.ball.mixed {
   color: var(--fd-ink-strong);
 }
 .skies > button[aria-checked="true"] > i {
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 1px;
 }
 
@@ -1043,8 +1065,10 @@ i.ball.mixed {
 .ruler > i {
   position: absolute;
   bottom: 0;
+  width: 40px;
   height: 100%;
-  padding-left: 4px;
+  margin-left: -20px;
+  text-align: center;
   color: var(--fd-muted);
   font: normal 11px / 14px var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
@@ -1052,7 +1076,7 @@ i.ball.mixed {
 .ruler > i::before {
   position: absolute;
   bottom: 0;
-  left: 0;
+  left: 20px;
   width: 1px;
   height: 7px;
   background: var(--fd-rule-2);
@@ -1078,10 +1102,12 @@ i.ball.mixed {
   height: 11px;
   border-radius: 3px 3px 50% 50%;
   background: var(--fd-route);
+  /* A number under it does not look out at its sides. */
+  box-shadow: 0 0 0 4px var(--fd-module);
   content: "";
 }
 .ruler:focus-visible > .playhead::before {
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 2px;
 }
 .tracks {
@@ -1228,6 +1254,9 @@ i.ball.mixed {
 .help section {
   break-inside: avoid-column;
 }
+.help section:first-child > h3 {
+  margin-top: 0;
+}
 .help dl {
   display: grid;
   gap: 5px;
@@ -1242,6 +1271,7 @@ i.ball.mixed {
 .help dt {
   display: flex;
   flex-wrap: wrap;
+  align-content: start;
   gap: 3px;
 }
 .help dd {

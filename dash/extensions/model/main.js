@@ -166,7 +166,7 @@ function draw(part) {
   }
   render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()
-  render(theirs.line(), $('told'))
+  render([files.readyLine(studio), theirs.line()], $('told'))
   return tell()
 }
 

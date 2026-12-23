@@ -1,5 +1,6 @@
 // files.js: what comes into a model from outside, and what goes out of it: 3D files, drawings, pictures, a part that was
 // copied; the model as a .glb, an .stl or a picture. And what is done to models on the wall.
+import { html, nothing } from '../~kit/html.js'
 import { create, duplicate, put as putFile, remove } from '../doc/acts.js'
 import { baseOf, slugOf, stemOf, wordsOf } from '../doc/library.js'
 import { EMPTY, namesOf, readObject, readScene } from '../doc/scene.js'
@@ -157,15 +158,42 @@ export async function exportInto(studio) {
   return path
 }
 
+// give saves a file among the person's downloads. The app lets a page do that for some seconds after a press: where the
+// file took longer to make, a line over the view says that it is ready, and the press on its key saves it.
+async function give(studio, file) {
+  try {
+    await studio.bridge.ui.save(file)
+    studio.ready = null
+  } catch (error) {
+    if (error.kind !== 'permission') throw error
+    studio.ready = file
+  }
+  studio.draw()
+}
+
+export function readyLine(studio) {
+  const { ready } = studio
+  if (!ready) return nothing
+  const done = () => ((studio.ready = null), studio.draw())
+  return html`<div class="strip" role="status">
+    <fd-icon name="download" size="14"></fd-icon><span><b>${ready.name}</b> is ready</span>
+    <button type="button" class="fd-key" data-size="small" data-variant="primary" @click=${() => studio.attempt(() => give(studio, ready))}>Save it</button>
+    <button type="button" class="fd-tool" aria-label="Close" @click=${done}><fd-icon name="x" size="14"></fd-icon></button>
+  </div>`
+}
+
 export async function save(studio, kind) {
   const { doc } = studio
-  await studio.bridge.ui.save({ name: `${doc.name}.${kind}`, data: await bytes(studio, kind) })
+  await give(studio, { name: `${doc.name}.${kind}`, data: await bytes(studio, kind) })
 }
+
+const LONG = 1920 // pixels of a picture's longer side
+const DRAWN = 1200 // ms that drawing one may take
 
 export async function savePicture(studio, how = {}) {
   const { stage, doc } = studio
-  const canvas = await stage.picture({ width: 1920, ...how })
-  await studio.bridge.ui.save({ name: `${doc.name}.png`, data: await toBlob(canvas, 'image/png') })
+  const canvas = await stage.picture({ width: Math.round(LONG * Math.min(1, stage.shape)), within: DRAWN, ...how })
+  await give(studio, { name: `${doc.name}.png`, data: await toBlob(canvas, 'image/png') })
 }
 
 export const sized = (n) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)

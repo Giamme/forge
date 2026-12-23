@@ -10,6 +10,7 @@ const POINTER = [
   ['Shift click', 'Pick one more, or one less'],
   ['Drag', 'Turn the view; on what is picked, move it along the ground'],
   ['Alt drag', 'Leave a copy behind'],
+  ['Ctrl drag', 'Pick with a box'],
   ['Right drag', 'Slide the view, as with Shift or the middle button'],
   ['Wheel', 'Nearer or further away, to where the pointer is'],
 ]
@@ -27,7 +28,7 @@ export function openHelp() {
   const dialog = document.createElement('dialog')
   dialog.className = 'help'
   dialog.setAttribute('aria-label', 'The keys')
-  const row = (keys, title) => html`<div><dt>${keys.split(' ').filter(Boolean).map((key) => html`<kbd>${SHORT[key] ?? key}</kbd>`)}</dt><dd>${title}</dd></div>`
+  const row = (keys, title) => html`<div><dt>${keys.split(' ').filter(Boolean).map((key) => (key === 'to' ? key : html`<kbd>${SHORT[key] ?? key}</kbd>`))}</dt><dd>${title}</dd></div>`
   const list = (test) => COMMANDS.filter((one) => one.keys && test(one)).map((one) => row(one.shown ?? one.keys, one.title))
   render(
     html`<header><h2>The keys</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
