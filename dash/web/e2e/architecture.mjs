@@ -502,7 +502,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const waits = await card.textContent({ timeout: 10_000 }).catch(() => '')
   await card.getByRole('button', { name: 'Fetch it' }).click({ timeout: 5000 })
   const asks = page.getByRole('alertdialog')
-  const command = await until(async () => /git fetch --no-tags origin pull\/7\/head/.exec(await asks.textContent({ timeout: 500 }).catch(() => ''))?.[0], 100)
+  const command = await until(async () => /git fetch --no-tags --no-recurse-submodules origin pull\/7\/head/.exec(await asks.textContent({ timeout: 500 }).catch(() => ''))?.[0], 100)
   await picture('architecture-fetch')
   await pressOn(page, asks.getByRole('button', { name: 'Run', exact: true }))
   const brought = await until(() => frame.evaluate(() => !window.studio.work && window.studio.compare && [window.studio.compare.title, window.studio.compare.headline].join(': ')), 150)
