@@ -63,12 +63,20 @@ export async function desk(page, { step, fail, go, drawn, run }) {
   await keys.press('Enter')
   await page.waitForFunction(() => window.location.hash.startsWith('#/terminals/e2e-tiles'), null, { timeout: 10_000 })
   for (let n = 1; n <= 3; n++) {
-    await keys.press('Alt+Shift+KeyT')
+    // Held down a moment too long, the key opens one all the same. What is typed at once waits for it.
+    await keys.down('Alt')
+    await keys.down('Shift')
+    for (let i = 0; i < n; i++) await keys.down('KeyT')
+    for (const key of ['KeyT', 'Shift', 'Alt']) await keys.up(key)
+    await keys.type(`echo tile ${n}`)
     await page.waitForFunction((want) => [...document.querySelectorAll('.dv-tab')].filter((tab) => tab.getBoundingClientRect().width > 0).length === want, n, { timeout: 20_000 })
     await holds('.xterm', `terminal ${n}, opened by its key`)
+    const typed = (words) => document.activeElement?.closest('.xterm')?.querySelector('.xterm-rows')?.textContent.includes(words)
+    await page.waitForFunction(typed, `echo tile ${n}`, { timeout: 10_000 }).catch(() => fail(`what was typed as terminal ${n} opened is not in it`))
   }
   // One beside two: the first goes under the last, then along the page's lower edge, which is there at any interface size.
   const before = await tiles()
+  if (before.length !== 3) fail(`a key held down opened more than one terminal: ${told(before)}`)
   const [first, middle, last] = before
   await drag(first.tab, [last.x + last.width / 2, last.y + last.height - 10])
   await holds('.xterm', 'a tile dragged by its tab')
