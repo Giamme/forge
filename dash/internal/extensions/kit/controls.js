@@ -460,6 +460,15 @@ define(
   },
 )
 
+// news says whether choices are others than those a control has. A page hands over the same ones each time it is drawn,
+// and to put them in again would take the button away that somebody is pressing, or shut a list that is open.
+function news(control, options) {
+  const now = JSON.stringify(options)
+  if (now === control.given) return false
+  control.given = now
+  return true
+}
+
 define(
   'fd-select',
   class extends Valued {
@@ -484,6 +493,7 @@ define(
       return this._options ?? []
     }
     set options(options) {
+      if (!news(this, options)) return
       this._options = options
       if (this.select) this.draw()
     }
@@ -539,6 +549,7 @@ define(
       return this._options ?? []
     }
     set options(options) {
+      if (!news(this, options)) return
       this._options = options
       if (this.isConnected) this.draw()
     }

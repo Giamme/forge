@@ -119,6 +119,22 @@ describe('an open drawing', () => {
     expect(text('icons/a.svg')).toBe(A)
   })
 
+  it('writes a change too that comes while the one before it is being written', async () => {
+    const { bridge, steps, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    const { write } = bridge.files
+    let late = null
+    bridge.files.write = async (what) => {
+      if (what.path === 'icons/a.svg') late ??= nudge(doc, 'b', 2)
+      return write(what)
+    }
+    await nudge(doc, 'a', 1)
+    await late
+    expect(text('icons/a.svg')).toBe(doc.text)
+    expect(text('icons/a.svg')).toContain(' x="1"')
+    expect(text('icons/a.svg')).toContain(' cx="2"')
+  })
+
   it('takes in what somebody else writes, and keeps its own', async () => {
     const { steps, put, text } = await start()
     const doc = await Doc.open(steps, 'icons/a.svg')

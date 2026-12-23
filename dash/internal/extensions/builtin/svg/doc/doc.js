@@ -102,9 +102,11 @@ export class Doc {
       const there = await this.still(() => work.read(this.path))
       if (there === null) throw missing(this.path)
       const { clash } = this.meet(there)
-      if (this.text !== there) {
-        await work.put(this.path, this.text)
-        this.disk = this.text
+      // Another change may come while this one is being written: it waits for its own turn.
+      const { text } = this
+      if (text !== there) {
+        await work.put(this.path, text)
+        this.disk = text
       }
       if (clash) throw new Error('Somebody else changed the same place meanwhile: what they wrote stays')
       work.notes.push({ path: this.path, hunks: diff(mine.before, now) })
