@@ -161,10 +161,14 @@
       },
       "cwd": "project"
     },
-    "pr-diff": {
-      "title": "Show a pull request's changes",
-      "run": ["gh", "pr", "diff", "{number}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" } },
+    "diff": {
+      "title": "Show what a pull request or a commit changes",
+      "run": ["gh", "api", "--hostname", "{host}", "-H", "Accept: application/vnd.github.diff", "repos/{repo}/{of}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "of": { "pattern": "^(pulls/[0-9]{1,8}|commits/[0-9a-f]{40})$" }
+      },
       "cwd": "project",
       "timeout": 60
     },
@@ -177,16 +181,6 @@
         "of": { "pattern": "^(pulls/[0-9]{1,8}/files|commits/[0-9a-f]{40})$" },
         "size": { "pattern": "^(100|25|5|1)$" },
         "page": { "pattern": "^[1-9][0-9]{0,3}$" }
-      },
-      "cwd": "project"
-    },
-    "commit-diff": {
-      "title": "Show a commit's changes",
-      "run": ["gh", "api", "--hostname", "{host}", "-H", "Accept: application/vnd.github.diff", "repos/{repo}/commits/{sha}"],
-      "fields": {
-        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
-        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
-        "sha": { "pattern": "^[0-9a-f]{40}$" }
       },
       "cwd": "project"
     },
@@ -211,10 +205,26 @@
       },
       "cwd": "project"
     },
+    "check-job": {
+      "title": "Read the steps of a check",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/jobs/{job}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project"
+    },
     "check-log": {
-      "title": "Read a failed job's log",
-      "run": ["gh", "run", "view", "--job", "{job}", "--log-failed"],
-      "fields": { "job": { "pattern": "^[0-9]{1,20}$" } },
+      "title": "Read a part of the log of a check",
+      "run": ["gh", "api", "--hostname", "{host}", "--include", "-H", "Range: bytes={from}-{to}", "repos/{repo}/actions/jobs/{job}/logs"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" },
+        "from": { "pattern": "^[0-9]{1,12}$" },
+        "to": { "pattern": "^[0-9]{1,12}$" }
+      },
       "cwd": "project",
       "timeout": 60
     },
@@ -855,7 +865,7 @@
     },
     "checks": {
       "title": "Read a pull request's checks",
-      "description": "The checks of a pull request, and the end of the log of the first one that failed, or of the one named by check.",
+      "description": "The checks of a pull request, and what the first one that failed wrote, or the one named by check.",
       "handler": "page",
       "input": {
         "type": "object",

@@ -1,9 +1,10 @@
 // reader.js: what an AI asks of GitHub, and what the pieces in the app's own panels ask, while nobody need have the
 // page open. A project's answers are kept for a moment: an AI asks many small things in a row, and fifty rows of a
 // list ask for the same.
+import { readFailed } from '../hub/failed.js'
 import { Gh, Trouble, troubleIn } from '../hub/gh.js'
 import { keptOf } from '../hub/kept.js'
-import { between, findChoices, findIn, laid, longer, readBranches, readChanges, readChecks, readChoices, readEarlier, readFile, readIssue, readKind, readList, readLocal, readLog, readLone, readMilestone, readMilestones, readMore, readParts, readPull, readRepo, readWaits } from '../hub/read.js'
+import { between, findChoices, findIn, laid, longer, readBranches, readChanges, readChecks, readChoices, readEarlier, readFile, readIssue, readKind, readList, readLocal, readLone, readMilestone, readMilestones, readMore, readParts, readPull, readRepo, readWaits } from '../hub/read.js'
 import { runsHere } from '../hub/ties.js'
 
 const YOUNG = 10_000 // ms a list is given again
@@ -115,8 +116,8 @@ class Reader {
   async file(path, sha) {
     return readFile(this.gh, await this.repo(), path, sha)
   }
-  log(job, most) {
-    return readLog(this.gh, job, { most, age: SLOW })
+  async log(job) {
+    return readFailed(this.gh, await this.repo(), job, { age: SLOW })
   }
 
   // branches are those of GitHub and of this computer. name is one that has to be among them if it is there: of many

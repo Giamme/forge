@@ -1,6 +1,7 @@
 // words.js: pull requests, issues and their changes as an AI reads them: plain lines, each with what to call the
 // thing by in the next tool call.
 import { WRITTEN } from '../hub/diff.js'
+import { wrongAt } from '../hub/failed.js'
 import { whyOf } from '../hub/next.js'
 import { stateWord } from '../hub/shapes.js'
 import { openThreads, talkOf } from '../hub/talk.js'
@@ -139,7 +140,26 @@ const counts = (checks) => {
 }
 const checksLine = (checks) => `Checks: ${counts(checks)}.${checks.some(({ lamp }) => lamp === 'red') ? ` Failed: ${listed(checks.filter(({ lamp }) => lamp === 'red').map(({ name }) => name))}.` : ''}`
 
-export const checksText = (checks) => `${plural(checks.length, 'check')}: ${counts(checks)}.\n${[...checks].sort((a, b) => RANK[a.lamp] - RANK[b.lamp]).map((one) => `- ${one.name}: ${one.word}${one.from && one.to ? `, ${lasted(one.from, one.to)}` : ''}${one.group ? ` (${one.group})` : ''}${one.needed ? ', required' : ''}${one.job ? `, job ${one.job}` : one.url ? `, ${one.url}` : ''}`).join('\n')}`
+const checkLine = (one) => `- ${one.name}: ${one.word}${one.from && one.to ? `, ${lasted(one.from, one.to)}` : ''}${one.group ? ` (${one.group})` : ''}${one.needed ? ', required' : ''}${one.job ? `, job ${one.job}` : one.url ? `, ${one.url}` : ''}`
+
+const MANY = 20 // checks that passed; of more only the names are told
+
+export function checksText(checks) {
+  const passed = checks.filter(({ lamp }) => lamp === 'green')
+  const told = passed.length > MANY ? checks.filter((check) => !passed.includes(check)) : [...checks]
+  const names = told.length < checks.length && `Passed: ${passed.slice(0, MANY).map(({ name }) => name).join(', ')} and ${passed.length - MANY} more.`
+  return [`${plural(checks.length, 'check')}: ${counts(checks)}.`, ...told.sort((a, b) => RANK[a.lamp] - RANK[b.lamp]).map(checkLine), names].filter(Boolean).join('\n')
+}
+
+// logText is what a check wrote that failed: so many lines, with the first that says what went wrong, and with its end
+// where there is room for both.
+export function logText({ name }, { step, lines }, most) {
+  const end = Math.max(0, lines.length - most)
+  const from = Math.min(end, Math.max(0, wrongAt(lines) < 0 ? end : wrongAt(lines)))
+  const shown = lines.slice(from, from + most)
+  const where = shown.length < lines.length ? `lines ${from + 1} to ${from + shown.length} of ${lines.length}` : plural(lines.length, 'line')
+  return `What ${name} wrote${step ? ` in "${step}", where it failed` : ' before it failed'} (${where}):\n\n${shown.join('\n')}`
+}
 
 // ---- changes
 

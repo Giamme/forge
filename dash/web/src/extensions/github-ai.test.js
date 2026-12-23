@@ -77,7 +77,7 @@ describe('reading', () => {
     expect(await call('file', { number: 31, path: 'src/checkout/pay.ts', from: 2, to: 4 })).toMatch(/^src\/checkout\/pay\.ts on feat\/checkout, lines 2 to 4 of \d+:\n\n2 {2}.*\n3 {2}.*\n4 {2}/)
     await expect(call('file', { number: 31, path: 'src/checkout/pay.ts', from: 900 })).rejects.toThrow(/has \d+ lines on feat\/checkout/)
     const log = await call('checks', { number: 29 })
-    expect(log).toMatch(/The end of the log of unit \(ubuntu\), which failed in "Run npm test"/)
+    expect(log).toMatch(/What unit \(ubuntu\) wrote in "Run npm test", where it failed \(\d+ lines\):/)
     expect(log).toContain("Cannot read properties of undefined (reading 'length')")
     await expect(call('checks', { number: 29, check: 'paint' })).rejects.toThrow('#29 has no check paint. Its checks:')
   })

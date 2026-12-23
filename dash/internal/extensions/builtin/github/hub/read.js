@@ -187,7 +187,7 @@ export async function readLone(gh, repo, runs, { open, closed = null }, options)
 // GitHub gives, and next is what to hand to readFiles for the part after this one.
 export async function readDiff(gh, repo, { number, sha = null }, options) {
   try {
-    const { text, cut } = await (sha ? gh.read('commit-diff', { host: repo.host, repo: repo.slug, sha }, { raw: true, ...options }) : gh.read('pr-diff', { number: String(number) }, { raw: true, ...options }))
+    const { text, cut } = await gh.read('diff', { host: repo.host, repo: repo.slug, of: sha ? `commits/${sha}` : `pulls/${number}` }, { raw: true, ...options })
     if (!cut) return { files: parseDiff(text), cut: false, next: null }
   } catch (error) {
     if (!error.less && !/maximum|too large|too_large|HTTP 406/i.test(error.detail)) throw error
@@ -262,33 +262,3 @@ async function readOwnBetween(gh, from, branch, options) {
 // between is what a branch has that the one it goes into lacks. one is a branch as branchesFor gives it, local those
 // of this computer.
 export const between = (gh, repo, { base, one, local }, options) => (one.state === 'there' ? readBetween(gh, repo, base, one.name, options) : readOwnBetween(gh, local.some(({ name }) => name === base) ? base : `origin/${base}`, one.name, options))
-
-// What programs write when something is wrong, as far as the common ones go, and what they write of what is well, which
-// may have the same words.
-const WRONG = /^\s*(?:\d+\) \[|E {3}|--- FAIL|FAIL\b)|\b(?:errors?|failed|failures?|fatal|panic(?:ked)?)\b|[✗✘×]/i
-const WELL = /^\s*(?:[✓✔√]|ok\b|PASS\b).*|\b(?:0|no) (?:errors?|failed|failures?)\b|^Error: Process completed with exit code \d+/gi
-// toldIn are the lines of a log that say what went wrong, as many as there is room for: from the first of its end that
-// does, with the file above it where that stands on a line of its own. Where none does, they are the last ones.
-export function toldIn(lines, most) {
-  const at = lines.findIndex((line) => WRONG.test(line.replace(WELL, '')))
-  if (at < 0) return lines.slice(-most)
-  return lines.slice(at > 0 && /^\s*[\w.@-]*[/\\][\w.@/\\-]+$/.test(lines[at - 1]) ? at - 1 : at).slice(0, most)
-}
-
-const COLOURS = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*m`, 'g') // a program's colours, as a terminal reads them
-
-// readLog is the end of a failed job's log, as the steps wrote it: gh puts the job, the step and the time
-// before each line.
-export async function readLog(gh, job, { most = 80, ...options } = {}) {
-  const { text } = await gh.read('check-log', { job }, { raw: true, ...options })
-  const lines = text.trimEnd().split('\n').map((line) => {
-    const [, step, ...rest] = line.split('\t')
-    return { step: rest.length ? step : '', text: (rest.length ? rest.join('\t') : line).replace(/^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').replace(COLOURS, '') }
-  })
-  // What follows a job's failing line is the runner tidying up.
-  const last = lines.findLastIndex(({ text: words }) => /^##\[error\]/.test(words))
-  const shown = lines.slice(0, last < 0 ? undefined : last + 1)
-  const end = shown.slice(-most)
-  while (end.length && !end[0].text.trim()) end.shift()
-  return { step: shown.at(-1)?.step ?? '', lines: end.map(({ text: words }) => words.replace(/^##\[(\w+)\]/, (_all, kind) => (kind === 'error' ? 'Error: ' : ''))), all: lines.length }
-}

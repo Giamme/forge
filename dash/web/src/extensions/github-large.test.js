@@ -136,21 +136,21 @@ describe('changes', () => {
 
   it('that cannot be read are asked for once, and again at a press', async () => {
     await open()
-    answered('pr-diff', () => ({ code: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)', truncated: false }))
+    answered('diff', () => ({ code: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)', truncated: false }))
     await pull(31, 'changes')
     await until(() => expect(words($('.trouble'))).toContain('The changes could not be read'))
     for (let i = 0; i < 5; i++) {
       window.page.draw()
       await drawn()
     }
-    expect(shop.ran.filter((line) => line === 'pr-diff')).toHaveLength(1)
+    expect(shop.ran.filter((line) => line === 'diff')).toHaveLength(1)
     press('Try again', $('.trouble'))
-    await until(() => expect(shop.ran.filter((line) => line === 'pr-diff')).toHaveLength(2))
+    await until(() => expect(shop.ran.filter((line) => line === 'diff')).toHaveLength(2))
   })
 
   it('of more files than GitHub’s diff takes come from its list of files, in order', async () => {
     await open()
-    answered('pr-diff', () => ({ code: 1, stdout: '', stderr: 'could not find pull request diff: HTTP 406: Sorry, the diff exceeded the maximum number of files (300).', truncated: false }))
+    answered('diff', () => ({ code: 1, stdout: '', stderr: 'could not find pull request diff: HTTP 406: Sorry, the diff exceeded the maximum number of files (300).', truncated: false }))
     answered('files', ({ page: at, size }) => page(Array.from({ length: at === '3' ? 40 : Number(size) }, (_, i) => file((Number(at) - 1) * 100 + i + 1))))
     await pull(31, 'changes')
     await until(() => expect(words($('.sum'))).toMatch(/^240 files/))
@@ -161,7 +161,7 @@ describe('changes', () => {
 
   it('with one file that is too much by itself show all the others, and say so', async () => {
     await open()
-    answered('pr-diff', tooLarge)
+    answered('diff', tooLarge)
     answered('files', ({ page: at, size }) => {
       const from = (Number(at) - 1) * Number(size)
       if (from <= 2 && 2 < from + Number(size)) return tooLarge() // the third
@@ -174,7 +174,7 @@ describe('changes', () => {
 
   it('of odd files say what they are: a line without end, a picture, a file without lines', async () => {
     await open()
-    answered('pr-diff', tooLarge)
+    answered('diff', tooLarge)
     const long = 'x'.repeat(400_000)
     answered('files', () => page([
       file(1, { filename: 'dist/app.min.js.txt', patch: `@@ -1 +1 @@\n-${long}\n+${long}y` }),
@@ -206,7 +206,7 @@ describe('changes', () => {
       disconnect = () => this.all.clear()
     })
     await open()
-    answered('pr-diff', tooLarge)
+    answered('diff', tooLarge)
     const patch = `@@ -0,0 +1,300 @@\n${Array.from({ length: 300 }, (_, i) => `+line ${i}`).join('\n')}`
     answered('files', () => page(Array.from({ length: 12 }, (_, i) => file(i + 1, { patch, additions: 300, deletions: 0 }))))
     await pull(31, 'changes')

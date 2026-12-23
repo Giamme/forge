@@ -413,11 +413,11 @@ describe('checks', () => {
     await open()
     await pull(29, 'checks')
     await until(() => expect(words($('.checks'))).toContain("Cannot read properties of undefined (reading 'length')"))
-    expect(words($('.checks pre'))).toMatch(/^❯ src\/search\/box\.test\.ts \(6 tests \| 1 failed\)/) // and not the tests that passed
+    expect(words($('.checks pre'))).toMatch(/^FAIL src\/search\/box\.test\.ts > the arrow keys/) // and not the tests that passed
     press('Start a run that mends it')
     await until(() => expect(shop.bridge.ui.startRun).toHaveBeenCalled())
     const { goal } = shop.bridge.ui.startRun.mock.calls[0][0]
-    expect(goal).toMatch(/^Mend the check "unit \(ubuntu\)" of pull request #29 \(Search as the person types\)\n\nIt is on the branch feat\/search\. It failed in "Run npm test":/)
+    expect(goal).toMatch(/^Mend the check "unit \(ubuntu\)" of pull request #29 \(Search as the person types\)\n\nIt is on the branch feat\/search\. "unit \(macos\)" failed of the same\. It failed in "Run npm test":/)
   })
 })
 

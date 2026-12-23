@@ -1624,6 +1624,10 @@ code[role="cell"] i[data-tone="word"] {
 .log > pre > [data-bad] {
   color: var(--fd-glass-ink);
 }
+.log > pre > [data-mark] {
+  overflow: hidden;
+  white-space: pre;
+}
 .commits > section + section {
   margin-top: 18px;
 }

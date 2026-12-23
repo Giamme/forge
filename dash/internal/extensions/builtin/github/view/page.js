@@ -2,11 +2,12 @@
 // typed, picked and pressed, and what each key does.
 import { html } from '../~kit/html.js'
 import { reviewOf } from '../hub/draft.js'
+import { readFailed } from '../hub/failed.js'
 import { troubleIn } from '../hub/gh.js'
 import { keep, keptOf } from '../hub/kept.js'
-import { readBranches, readFile, readKind, readLocal, readLog, readPicture, toldIn } from '../hub/read.js'
+import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
 import { goalOf, workOf } from '../hub/ties.js'
-import { firstLine, short } from '../hub/words.js'
+import { firstLine, listed, short } from '../hub/words.js'
 import { delta, stateOf } from './bits.js'
 import { fileId, named, printOf } from './changes.js'
 import { change } from './facts.js'
@@ -18,6 +19,7 @@ const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focu
 
 const SEEN = 40 // pull requests whose files keep their mark
 const PAUSE = 600 // ms after a letter before GitHub is asked for what is typed
+const ROOM = 50 // logs, files and pictures that are kept of what was open before
 export const CHAT = 'maintainer'
 
 export class Page {
@@ -34,6 +36,7 @@ export class Page {
   // clear forgets what was about the thing that was open.
   clear() {
     Object.assign(this, { editing: null, naming: null, writing: null, words: null, sha: null, mark: null, picks: null, file: null })
+    for (const kept of [this.logs, this.between]) for (const key of [...kept.keys()].slice(0, -ROOM)) kept.delete(key)
   }
 
   on = (id) => this.flags.get(id) === true
@@ -449,22 +452,29 @@ export class Page {
 
   // ---- checks
 
+  // logOf is what a check wrote that failed: {step, lines, told, gist, trouble}, with no lines while it is read.
   logOf(check, again = false) {
     const known = this.logs.get(check.job)
     if (known && !again) return known
     const log = { lines: null, trouble: null }
     this.logs.set(check.job, log)
     const { desk } = this
-    desk.on(() => readLog(desk.gh, check.job, { soon: true })).then((read) => Object.assign(log, read), (error) => (log.trouble = troubleIn(error))).finally(() => this.draw())
+    desk.on(() => readFailed(desk.gh, desk.repo, check.job, { soon: true })).then((read) => Object.assign(log, read), (error) => (log.trouble = troubleIn(error))).finally(() => this.draw())
     return log
   }
 
-  askWhy(pull, check, { step, lines }) {
-    this.ask(`The check "${check.name}" of #${pull.number} (${pull.title}) failed${step ? ` in "${step}"` : ''}. Why, and what would mend it?\n\n\`\`\`\n${toldIn(lines, 40).join('\n')}\n\`\`\``)
+  // alike says which other checks are known to have failed of the same.
+  alike(pull, check, { gist }) {
+    const others = pull.checks.filter(({ job }) => gist && job && job !== check.job && this.logs.get(job)?.gist === gist)
+    return others.length ? ` ${listed(others.slice(0, 5).map(({ name }) => `"${name}"`))} failed of the same.` : ''
   }
 
-  mend(pull, check, { step, lines }) {
-    const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}. It failed${step ? ` in "${step}"` : ''}:`, `\`\`\`\n${toldIn(lines, 60).join('\n')}\n\`\`\``, `The pull request: ${pull.url}`].join('\n\n')
+  askWhy(pull, check, log) {
+    this.ask(`The check "${check.name}" of #${pull.number} (${pull.title}) failed${log.step ? ` in "${log.step}"` : ''}.${this.alike(pull, check, log)} Why, and what would mend it?\n\n\`\`\`\n${log.told.slice(0, 40).join('\n')}\n\`\`\``)
+  }
+
+  mend(pull, check, log) {
+    const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}.${this.alike(pull, check, log)} It failed${log.step ? ` in "${log.step}"` : ''}:`, `\`\`\`\n${log.told.join('\n')}\n\`\`\``, `The pull request: ${pull.url}`].join('\n\n')
     this.forge.ui.startRun({ goal: goal.slice(0, 10_000) }).catch((error) => this.desk.fail(error))
   }
 

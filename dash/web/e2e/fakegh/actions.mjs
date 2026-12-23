@@ -174,6 +174,7 @@ const ran = ({ at, to, conclusion }) => at !== null && to !== null && conclusion
 export function logOf(w, id, { failed }) {
   const job = jobBy(w, id)
   if (job.status !== 'completed') throw new Failed(`job ${id} is still in progress; logs will be available when it is complete`)
+  if (stateOf(w, job.run).status !== 'completed') throw new Failed(`run ${job.run.id} is still in progress; logs will be available when it is complete`)
   const steps = job.steps.filter((step) => ran(step) && (!failed || step.conclusion === 'failure'))
   return steps.flatMap((step) => linesOf(job, step).map(([at, line]) => `${job.name}\t${step.name}\t${at} ${line}`)).join('\n').concat('\n')
 }

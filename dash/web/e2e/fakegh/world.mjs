@@ -840,9 +840,13 @@ const ROUTES = [
     const content = picture ?? btoa(String.fromCharCode(...new TextEncoder().encode(text)))
     return JSON.stringify({ type: 'file', name: path.split('/').at(-1), path, size: atob(content).length, encoding: 'base64', content: `${content.replace(/.{60}/g, '$&\n')}\n` })
   }],
-  // The texts as GitHub draws them, for the signed addresses of their pictures.
-  ['GET', /^(issues|pulls)\/(\d+)(?:\/(comments|reviews))?$/, (w, [, number, list]) => {
+  // The texts as GitHub draws them, for the signed addresses of their pictures; or what a pull request changes.
+  ['GET', /^(issues|pulls)\/(\d+)(?:\/(comments|reviews))?$/, (w, [kind, number, list], { flags }) => {
     const one = w.any(number)
+    if (kind === 'pulls' && [flags.H].flat().some((head) => /diff/.test(head))) {
+      if (one.huge) throw new Failed('gh: Sorry, the diff exceeded the maximum number of lines (20000) (HTTP 406)\nPullRequest.diff too_large', 1, '{"message":"Sorry, the diff exceeded the maximum number of lines (20000)","errors":[{"resource":"PullRequest","field":"diff","code":"too_large"}],"status":"406"}')
+      return one.diff
+    }
     const drawn = ({ body }) => ({ body_html: (body ?? '').replaceAll(/https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f-]{36})/g, 'https://private-user-images.githubusercontent.com/1/$1.png?jwt=e30.e30.e30') })
     return JSON.stringify(list ? (list === 'reviews' ? (one.reviews ?? []) : one.comments).map(drawn) : drawn(one))
   }],

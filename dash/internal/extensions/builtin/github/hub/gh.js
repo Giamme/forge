@@ -55,7 +55,7 @@ const SAYS = [
   ['sso', /SAML/],
   ['old', /unknown (command|flag|shorthand flag|JSON field)/i],
   ['hidden', /could not resolve to a repository/i],
-  ['gone', /could not resolve to|HTTP 404|not found/i],
+  ['gone', /could not resolve to|HTTP 4(?:04|10)|not found/i],
   ['denied', /HTTP 403|not accessible|must have|permission|does not have/i],
 ]
 const LINK = /Authorize in your web browser: (https:\/\/\S+)/

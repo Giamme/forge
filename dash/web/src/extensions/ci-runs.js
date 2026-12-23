@@ -1,5 +1,5 @@
-// Runs for the tests of the CI extension that the invented repository lacks: jobs that are told step by step, and crowds
-// that push the others out of the newest hundred.
+// Runs for the tests of the CI and GitHub extensions that the invented repository lacks: jobs that are told step by step,
+// and crowds that push the others out of the newest hundred.
 import { NOW } from './github-world.js'
 
 export const HOUR = 3_600_000

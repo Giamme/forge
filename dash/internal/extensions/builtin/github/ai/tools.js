@@ -8,11 +8,11 @@ import { troubleIn } from '../hub/gh.js'
 import { NO_WAITS, STAGES, stageOf, waitsForMe, withWaits } from '../hub/next.js'
 import { branchesFor } from '../hub/ties.js'
 import { ago, clip, listed, plural } from '../hub/words.js'
-import { changesText, checksText, conversation, cut, fileLine, milestoneText, rangesSay, rowOf, runOf } from './words.js'
+import { changesText, checksText, conversation, cut, fileLine, logText, milestoneText, rangesSay, rowOf, runOf } from './words.js'
 
 const ROWS = 40 // of a list, when no other number is asked for
 const LINES = 400 // of a file
-const LOG = 80 // lines of a log's end
+const LOG = 80 // of a log
 const KINDS = { pull_requests: 'pr', issues: 'issue', milestones: 'milestone' }
 const TABS = { conversation: 'talk', changes: 'changes', checks: 'checks', commits: 'commits' }
 const FORMS = { issue: 'issue', pull_request: 'pull', milestone: 'milestone' }
@@ -137,10 +137,10 @@ export function toolsOf(readers, screen) {
       if (check && !one) throw new Error(`#${number} has no check ${check}. Its checks: ${checks.map(({ name }) => name).join(', ')}`)
       const text = checksText(checks)
       if (!one) return text
-      if (one.lamp !== 'red') return `${text}\n\n${one.name} did not fail: gh shows the log of failed steps only.`
+      if (one.lamp !== 'red') return `${text}\n\n${one.name} did not fail: this shows the log of those that did.`
       if (!one.job) return `${text}\n\n${one.name} is not of GitHub Actions: its log is at ${one.url}.`
-      const log = await reader.log(one.job, lines)
-      return cut(`${text}\n\nThe end of the log of ${one.name}${log.step ? `, which failed in "${log.step}"` : ''} (${plural(log.lines.length, 'line')} of ${log.all}):\n\n${log.lines.join('\n')}`, 'Ask for fewer lines.')
+      const log = await reader.log(one.job)
+      return cut(`${text}\n\n${logText(one, log, lines)}`, 'Ask for fewer lines.')
     }),
 
     choices: on(async (reader) => {
