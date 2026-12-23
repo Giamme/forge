@@ -219,3 +219,27 @@ describe('the marks in the app', () => {
     expect(await signsOf(new Desks())['run-mark'](rows, bridge)).toEqual([null, null, null])
   })
 })
+
+describe('the files it reads', () => {
+  it('come with those that may be asked for next where git is asked anyway, and are asked for once', async () => {
+    const state = await desk.state(at.first)
+    const asked = []
+    const { git } = desk
+    const blobs = git.blobs.bind(git)
+    git.blobs = (wanted, ...rest) => asked.push(wanted.map(({ path }) => path).sort()) && blobs(wanted, ...rest)
+    desk.recent.clear()
+    expect([...(await desk.texts(state, ['web/page.go'], ['core/price.go', 'core/none.go'])).keys()]).toEqual(['web/page.go'])
+    expect(asked).toEqual([['core/price.go', 'web/page.go']])
+    expect((await desk.texts(state, ['core/price.go'], ['core/rate.go'])).get('core/price.go')).toBe(FIRST['core/price.go'])
+    expect(asked).toHaveLength(1)
+  })
+  it('come as far as the answer has room for them', async () => {
+    const files = [['a', 1_500_000], ['b', 800_000], ['c', 300_000], ['d', 90_000]].map(([path, size]) => ({ path, blob: path, size }))
+    const state = { all: new Map(files.map((file) => [file.path, file])) }
+    const asked = []
+    desk.git = { blobs: async (wanted, give) => (asked.push(wanted.map(({ path }) => path)), wanted.forEach(({ blob }) => give(blob, blob))) }
+    // Of 2.4 million bytes in one answer the first takes most; what does not fit is left out, and what does comes.
+    await desk.texts(state, ['a'], ['b', 'c', 'd'])
+    expect(asked).toEqual([['a', 'b', 'd']])
+  })
+})

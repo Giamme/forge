@@ -7,7 +7,7 @@ import { factsOf, isTest, languageOf } from './languages.js'
 import { baseOf, dirOf } from './resolve.js'
 import { standsIn, Types } from './types.js'
 
-const HELD = 900 // files held at once; the one asked for first is the first to go
+const HELD = 900 // files held at once; the one asked for the longest ago is the first to go
 const FAR = 6 // steps a name is followed, from file to file
 const CALLERS = 80 // files read to say who uses what is in one
 const MAKERS = 40 // files read to find what is made after a type
@@ -60,7 +60,13 @@ export class Deep {
   // things, through and text as insideOf has them, raw the text as it is written, uses as usesOf has them, for each of
   // the things, and places: Map(id -> where in the list).
   async read(paths) {
-    const missing = [...new Set(paths)].filter((path) => this.state.files.has(path) && !this.all.has(path) && !this.asked.has(path))
+    const missing = []
+    for (const path of new Set(paths)) {
+      const one = this.all.get(path)
+      if (one === undefined) this.state.files.has(path) && !this.asked.has(path) && missing.push(path)
+      // Those that are here are now among the last asked for: they stay while the others are read.
+      else if (this.all.delete(path)) this.all.set(path, one)
+    }
     if (missing.length) {
       // What is asked for at one time is read together: each time git is asked it takes a while.
       const batch = (this.batch ??= this.gather())
@@ -497,8 +503,9 @@ export class Deep {
   }
 
   // standing lists the classes and types of a file, and their methods, that answer for an interface or another class
-  // where nothing else does: who asks that one asks them. [{ id, path, as, asked, name, of }], as being its own there,
-  // asked the name of what it is asked for where that is no thing of its own, and of the class it is told of.
+  // where nothing else does: who asks that one asks them. [{ id, path, as, asked, name, of, by }], as being its own
+  // there, asked the name of what it is asked for where that is no thing of its own, of the class it is told of, and by
+  // the class there where only what is in it means this one.
   async standing(path) {
     const one = await this.one(path)
     const out = []
@@ -516,7 +523,8 @@ export class Deep {
           const { length } = await this.makers(other.path, name, ANSWERS)
           if (length > ANSWERS) continue
           const asked = inner(other, place)
-          // A class that does all of its work itself is one of its own: who makes it does not make what comes after it.
+          // A class that does all of its work itself is one of its own: who makes it or calls it does not mean what comes
+          // after it. Only it itself may be that when it calls its own.
           const open = (place < 0 ? other.through : other.things[place])?.kind === 'type' || asked.some(({ asks }) => asks)
           const lone = only && length === 1
           if (open && lone) out.push({ id, path: other.path, as, name, of: id })
@@ -524,7 +532,8 @@ export class Deep {
           for (const own of inner(one, at)) {
             const answer = await this.answerer(other.path, name, own.name)
             // An interface of TypeScript or Go is one thing: who calls a method of it is told by the name of that.
-            if (answer?.path === path && answer.id === own.id) out.push({ id: own.id, path: other.path, ...(theirs.has(own.name) ? { as: theirs.get(own.name) } : { as, asked: own.name }), name, of: id })
+            const asks = theirs.has(own.name) ? { as: theirs.get(own.name), ...(!open && { by: as }) } : { as, asked: own.name }
+            if (answer?.path === path && answer.id === own.id) out.push({ id: own.id, path: other.path, ...asks, name, of: id })
           }
           next.push(...(await this.above(other, place)).map((over) => ({ ...over, only: lone })))
         }
@@ -558,11 +567,13 @@ export class Deep {
   async users(path) {
     return this.once(`users ${path}`, async () => {
       const { by, left } = await this.asking(path)
-      for (const { id, path: other, as, asked, name, of } of await this.standing(path)) {
+      const isIn = (use, file, box) => use.path === file && (box === '' || use.id === box || use.id.startsWith(`${box}.`))
+      for (const { id, path: other, as, asked, name, of, by: box } of await this.standing(path)) {
         const theirs = [...((await this.asking(other)).by.get(as) ?? []), ...this.within(other, as)]
         // It does not use itself by saying what it is made after.
-        const itself = (use) => use.path === path && (of === '' || use.id === of || use.id.startsWith(`${of}.`))
-        const some = theirs.filter((use) => !itself(use) && (asked === undefined ? !use.asked || as === '' : use.asked === asked)).map((use) => ({ ...use, through: name }))
+        const some = theirs
+          .filter((use) => !isIn(use, path, of) && (box === undefined || isIn(use, other, box)) && (asked === undefined ? !use.asked || as === '' : use.asked === asked))
+          .map((use) => ({ ...use, through: name }))
         if (some.length) by.set(id, [...(by.get(id) ?? []), ...some])
       }
       this.found.set(path, { by, left })
@@ -584,7 +595,7 @@ export class Deep {
     return this.once(`asking ${path}`, async () => {
       const by = new Map()
       const looked = new Map([[path, null]]) // with what is in them: others may be read before these are asked
-      const through = new Set([path]) // the file, and those that pass on what is in it
+      const through = new Set([path]) // the file, those that pass on what is in it, and those of the classes made after it
       const keepers = new Set() // those that keep one of its types in a field: services.orders.save(order)
       const own = await this.one(path)
       looked.set(path, own)
@@ -598,24 +609,30 @@ export class Deep {
       for (const type of gone ?? []) for (const one of this.types.keepers(type)) if (one !== path && !isTest(one)) keepers.add(one)
       if (keepers.size && keepers.size <= KEEPERS) await this.read([...keepers])
       let left = 0
-      for (let turn = 0, next = [...through]; next.length && turn < 4; turn++) {
-        const files = [...new Set(next.flatMap((one) => this.linksTo(one).map(({ from }) => from)))].filter((one) => !looked.has(one))
-        files.sort((a, b) => isTest(a) - isTest(b))
-        left += Math.max(0, files.length - CALLERS)
-        const some = files.slice(0, CALLERS)
-        next = []
-        for (const [i, one] of (await this.read(some)).entries()) {
-          looked.set(some[i], one)
-          if (one && this.passes(one, through)) {
-            through.add(one.path)
-            next.push(one.path)
-          } else if (one && !gone && types.size && !isTest(one.path) && this.keeps(one, types)) keepers.add(one.path)
-        }
-        if (!next.length && keepers.size && keepers.size <= KEEPERS && turn < 3) {
-          next = [...keepers]
-          turn = 2
+      const look = async (next, most) => {
+        for (let turn = 0; next.length && turn < 4; turn++) {
+          const files = [...new Set(next.flatMap((one) => this.linksTo(one).map(({ from }) => from)))].filter((one) => !looked.has(one))
+          files.sort((a, b) => isTest(a) - isTest(b))
+          left += Math.max(0, files.length - most)
+          const some = files.slice(0, most)
+          next = []
+          for (const [i, one] of (await this.read(some)).entries()) {
+            looked.set(some[i], one)
+            if (one && this.passes(one, through)) {
+              through.add(one.path)
+              next.push(one.path)
+            } else if (one && !gone && types.size && !isTest(one.path) && this.keeps(one, types)) keepers.add(one.path)
+          }
+          if (!next.length && keepers.size && keepers.size <= KEEPERS && turn < 3) {
+            next = [...keepers]
+            turn = 2
+          }
         }
       }
+      await look([...through], CALLERS)
+      // What a class has is asked of those that are made after it too; in Go the type says whose it is.
+      const heirs = gone ? [] : [...(await this.heirs(own))].filter((one) => !through.has(one) && through.add(one))
+      await look(heirs, CALLERS / 2)
       const some = [...looked].flatMap(([from, one]) => {
         return (one?.uses ?? []).flatMap((uses, i) => uses.filter((use) => through.has(use.path) || (use.field && keepers.has(use.path))).map((use) => [from, one.things[i].id, use]))
       })
@@ -630,6 +647,22 @@ export class Deep {
       }
       return { by, left }
     })
+  }
+  // heirs are the files of the classes that are made after one of a file, also over others: Set of paths. Of a class with a
+  // crowd of them only those that were found so far.
+  async heirs(own) {
+    const out = new Set()
+    const has = new Set(own?.things.map(({ over }) => over))
+    const kinds = own ? [[-1, own.through], ...own.things.entries()].filter(([at, thing]) => thing?.kind === 'class' && has.has(at)) : []
+    for (const [, { name }] of kinds.slice(0, MAKERS)) {
+      const been = new Set()
+      for (let some = [{ path: own.path, name: name.split('.').pop() }], far = 0; some.length && far < CHAIN && been.size <= ANSWERS; far++) {
+        const all = (await Promise.all(some.map((one) => this.makers(one.path, one.name, ANSWERS)))).flat()
+        some = all.filter((one) => !been.has(keyOf(one)) && been.add(keyOf(one))).map(({ path, id }) => ({ path, name: (id ? id : this.all.get(path)?.through?.name)?.split('.').pop() }))
+        for (const one of some) if (one.path !== own.path) out.add(one.path)
+      }
+    }
+    return out
   }
   // keeps says whether a file has a field of one of some types, or is handed one.
   keeps(one, types) {

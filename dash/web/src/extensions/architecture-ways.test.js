@@ -1,10 +1,11 @@
 // The ways through a project: what happens from a page, an address or a command on, down to the data; and the way back,
 // how far a change is felt and which tests would notice.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { feltIn, feltWords, Felt, startsOf } from '../../../internal/extensions/builtin/architecture/map/felt.js'
 import { doorsOf, Found, keptOf, passesWords, titleOfDoor } from '../../../internal/extensions/builtin/architecture/map/found.js'
 import { pairsOf } from '../../../internal/extensions/builtin/architecture/map/things.js'
 import { markdownOf } from '../../../internal/extensions/builtin/architecture/map/told.js'
+import { walk } from '../../../internal/extensions/builtin/architecture/read/walk.js'
 import { lensOfFelt, spotOfFelt } from '../../../internal/extensions/builtin/architecture/view/spot.js'
 import { deskOf, readProject } from './read-project.js'
 
@@ -130,5 +131,77 @@ describe('how far a change is felt', () => {
     const got = await new Felt(atlas, deep, { of: 'api/src/db.ts#move', starts: [{ path: 'api/src/db.ts', id: 'move' }] }).work(atlas)
     expect(named(atlas, got.doors)).toEqual(['POST /api/orders/:id/refund 1'])
     expect(got.tests).toEqual([])
+  })
+})
+
+describe('the list of them', () => {
+  afterEach(() => vi.useRealTimers())
+  // lister has the ways of six doors, each of which ends when its turn is given.
+  const lister = () => {
+    const doors = Array.from({ length: 6 }, (_, n) => ({ id: `door${n}`, kind: 'route', text: `GET /${n}`, path: `src/${n}.js`, line: 1 }))
+    const found = new Found({})
+    const ends = new Map()
+    found.doors = doors
+    found.way = vi.fn((_, door) => new Promise((end) => ends.set(door.id, (steps) => end({ ...door, steps: steps.map((name) => ({ name, path: door.path, systems: [], data: [{ table: name, verbs: ['READ'] }] })) }))))
+    const atlas = { at: () => null }
+    return { found, ends, atlas }
+  }
+  it('is worked out some at a time, side by side, and does not wait for a slow one to show the others', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const { found, ends, atlas } = lister()
+    const news = vi.fn()
+    const work = found.fill(atlas, { news })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(found.way).toHaveBeenCalledTimes(6)
+    ends.get('door0')(['orders'])
+    await vi.advanceTimersByTimeAsync(200)
+    expect([news.mock.calls.length, found.shown.length]).toEqual([0, 0])
+    await vi.advanceTimersByTimeAsync(1500)
+    expect([news.mock.calls.length, found.shown.map(({ id }) => id)]).toEqual([1, ['door0']])
+    for (const [i, end] of [...ends.values()].entries()) end(i === 3 ? ['orders', 'lines', 'stock'] : ['orders'])
+    await vi.advanceTimersByTimeAsync(100)
+    await work
+    // The one that says most comes first of those that came together.
+    expect(found.shown.map(({ id }) => id)).toEqual(['door0', 'door3', 'door1', 'door2', 'door4', 'door5'])
+    expect([found.ended, found.busy]).toEqual([true, false])
+  })
+})
+
+describe('what a walkthrough tells', () => {
+  const told = async (files, path, id) => (await walk(desk.deep(readProject(files)), { path, id })).steps
+  const names = (steps) => steps.map(({ to }) => to.id)
+  // work is a function that does as much as so many others of its file.
+  const work = (name, count) => `export function ${name}(job) {\n${Array.from({ length: count }, (_, n) => `  ${name}${n}(job)\n`).join('')}  return job\n}\n${Array.from({ length: count }, (_, n) => `function ${name}${n}(job) {\n  job.push(${n})\n  job.sort()\n  return job\n}\n`).join('')}`
+  const tool = (sizes) => ({
+    'src/main.js': `${Object.keys(sizes).map((name) => `import { ${name} } from './${name}.js'\n`).join('')}\nfunction main(job) {\n${Object.keys(sizes).map((name) => `  ${name}(job)\n`).join('')}}\n\nfunction help() {}\n`,
+    ...Object.fromEntries(Object.entries(sizes).map(([name, size]) => [`src/${name}.js`, work(name, size)])),
+  })
+  it('is no less of a program without data once more of it does much', async () => {
+    const few = names(await told(tool({ read: 8, check: 3, pack: 8, write: 8 }), 'src/main.js', 'main'))
+    const more = names(await told(tool({ read: 20, check: 3, pack: 20, write: 20 }), 'src/main.js', 'main'))
+    for (const steps of [few, more]) expect(steps).toEqual(expect.arrayContaining(['read', 'check', 'pack', 'write']))
+    expect(more.length).toBeLessThanOrEqual(14)
+    expect(more.length).toBeGreaterThanOrEqual(few.length)
+  })
+  it('hangs together: each step begins where one before it has led', async () => {
+    const files = tool({ read: 20, check: 3, pack: 20, write: 20 })
+    for (const name of ['read', 'pack']) files[`src/${name}.js`] += `\nexport const deep${name} = 1\n`
+    const steps = await told(files, 'src/main.js', 'main')
+    const been = new Set(['main'])
+    for (const { from, to } of steps) {
+      expect(been).toContain(from.id)
+      been.add(to.id)
+    }
+  })
+  it('leaves out what all of the project calls, also over a file that hands it on', async () => {
+    const shop = (users) => ({
+      'shared/log.js': 'export function log(words) {\n  const line = words.join()\n  const time = Date.now()\n  return print(time, line)\n}\nfunction print() {}\n',
+      'shared/index.js': "export { log } from './log.js'\n",
+      'app/place.js': "import { log } from '../shared/index.js'\nimport { save } from '../db/save.js'\n\nexport function place(cart) {\n  log(['placed'])\n  save(cart)\n}\n",
+      'db/save.js': "import { Pool } from 'pg'\nconst pool = new Pool()\nexport function save(cart) {\n  return pool.query('INSERT INTO orders (cart) VALUES ($1)', [cart])\n}\n",
+      ...Object.fromEntries(Array.from({ length: users }, (_, n) => [`more/a${n}.js`, "import { log } from '../shared/index.js'\nlog([])\n"])),
+    })
+    expect(names(await told(shop(2), 'app/place.js', 'place'))).toEqual(['log', 'save'])
+    expect(names(await told(shop(30), 'app/place.js', 'place'))).toEqual(['save'])
   })
 })

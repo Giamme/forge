@@ -349,7 +349,7 @@ function afterOf(thing, from, { text, starts, id }) {
   if (id === 'rs') {
     // What a type is made for stands with each part of what it has: impl<T: Clone> store::Store<T> for Orders<T>.
     const traits = [thing.line, ...thing.more.map(([line]) => line)].map((line) => /\bimpl\s+!?(?:\w+\s*::\s*)*(\w+)\s+for\b/.exec(unangled(text.slice(starts[line - 1], starts[line - 1] + 600).split('{')[0]))?.[1])
-    const over = /\btrait\s+$/.test(text.slice(from - thing.name.length - 40, from - thing.name.length)) ? /^\s*:([\s\S]*)/.exec(headOf(text, from).split(/\bwhere\b/)[0])?.[1] : ''
+    const over = /\btrait\s+$/.test(text.slice(Math.max(0, from - thing.name.length - 40), from - thing.name.length)) ? /^\s*:([\s\S]*)/.exec(headOf(text, from).split(/\bwhere\b/)[0])?.[1] : ''
     return [...new Set([...traits.filter(Boolean), ...names(over)])].slice(0, 40)
   }
   let after
