@@ -2,12 +2,12 @@ import js from '@eslint/js'
 import { defineConfig, globalIgnores } from 'eslint/config'
 import globals from 'globals'
 
-// The pages of the extensions, those in the binary with their kit and the examples: plain modules that no build step
-// reads, so this is what finds a name that is not there. ESLint reads only below the folder it runs in: `npm run lint`
-// runs it in dash/.
+// The pages of the built-in extensions and their kit, and those of forge's extensions in the index
+// (dash/extensions): plain modules that no build step reads, so this is what finds a name that is not there.
+// ESLint reads only below the folder it runs in: `npm run lint` runs it in dash/.
 export default defineConfig([
-  // What others wrote and generated files: lit-html, the icons, the bridge's description, what the SVG studio and Model bring.
-  globalIgnores(['internal/extensions/kit/{html,icons,api}.js', 'internal/extensions/builtin/svg/geo/path-bool.js', 'internal/extensions/builtin/svg/vendor', 'extensions/*/vendor', 'web', 'site']),
+  // What others wrote and generated files: lit-html, the icons, the bridge's description, what an extension brings.
+  globalIgnores(['internal/extensions/kit/{html,icons,api}.js', 'internal/extensions/builtin/svg/geo/path-bool.js', '{internal/extensions/builtin,extensions}/*/vendor', 'web', 'site']),
   {
     files: ['internal/extensions/**/*.js', 'extensions/**/*.js'],
     extends: [js.configs.recommended],

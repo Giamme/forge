@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
-import { caller, pageOf, serious, shown, until } from './asks.mjs'
+import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
 import { drawn, pressOn, tabThrough } from './hands.mjs'
 
 const PANEL = 'iframe[data-extension=model][title="Model"]'
@@ -594,18 +594,8 @@ const PARTS = { byHand, fromWords, fromTerminal, fromOutside, thatDoesNotRead, l
 
 // ---- at the end of the pass, when the app was started anew
 
-// openIn opens Model in the dockyard's project, in the app as it runs now: started with `how`, else `open` would start
-// another in its place.
-async function openIn({ page, bin, env, dir }, ...how) {
-  const link = new URL(spawnSync(bin, ['open', '--no-browser', ...how], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 }).stdout.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)[0])
-  const ask = (method, path, body) => fetch(link.origin + path, { method, headers: { 'X-Forge-Dash-Token': link.searchParams.get('token'), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then((answer) => answer.json())
-  // Forge's data can come a while after the app itself.
-  const id = await until(async () => (await ask('GET', '/api/projects')).projects?.find((one) => one.root === dir)?.id, 30)
-  await ask('PUT', '/app/prefs/projects.picked', id)
-  await ask('POST', '/app/extensions/enable', { key: 'user:model' })
-  await page.evaluate(() => (location.hash = '#/extensions/model/studio'))
-  return pageOf(page, 'model', 'Model', () => window.model?.studio.loaded && window.model.studio.project.name === 'dockyard')
-}
+// STUDIO is Model in the project of the harbour, for openIn.
+const STUDIO = { key: 'user:model', panel: 'studio', title: 'Model', ready: () => window.model?.studio.loaded && window.model.studio.project.name === 'dockyard' }
 
 // modelAgain looks at what the app kept: the wall's pictures are there without being drawn anew, and what was done to a
 // model before can still be taken back.
@@ -613,7 +603,7 @@ export async function modelAgain({ page, step, fail, bin, env, projectDir }) {
   const dir = join(dirname(projectDir), 'dockyard')
   const file = join(dir, 'models', 'untitled', 'scene.json')
   const text = readFileSync(file, 'utf8')
-  const frame = await openIn({ page, bin, env, dir })
+  const frame = await openIn({ page, bin, env, dir, ...STUDIO })
   const pictured = await until(() => frame.evaluate(() => [...document.querySelectorAll('#wall .card img')].filter((one) => one.naturalWidth).length >= 4))
   await frame.evaluate(() => window.model.studio.open('models/untitled'))
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -630,7 +620,7 @@ export async function modelLocked({ page, step, fail, bin, env, projectDir }) {
   const dir = join(dirname(projectDir), 'dockyard')
   const file = join(dir, 'models', 'crane', 'scene.json')
   const was = readFileSync(file, 'utf8')
-  const frame = await openIn({ page, bin, env, dir }, '--read-only')
+  const frame = await openIn({ page, bin, env, dir, ...STUDIO }, '--read-only')
   const begins = await frame.locator('#wall .starter, #wall textarea').count()
   await frame.evaluate(() => window.model.studio.open('models/crane'))
   await drawn(frame)

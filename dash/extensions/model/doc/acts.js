@@ -1,6 +1,5 @@
 // acts.js: what is done to a project's models as files: made, copied, renamed, thrown away, written out. Each is one
 // step that can be taken back. `on` is { steps, library }, by who does it.
-import { diff } from '../~kit/patch.js'
 import { readScene } from './scene.js'
 import { write } from './format.js'
 import { FILE } from './doc.js'
@@ -28,12 +27,7 @@ export async function create({ steps, library }, name, scene, by, title = `New m
 
 // putText has a model's file say something else, also one that does not read, and rewrite has it say another scene.
 export async function putText({ steps, library }, path, text, by, title) {
-  const file = `${path}/${FILE}`
-  await steps.run({ title, by }, async (work) => {
-    const before = (await work.read(file)) ?? ''
-    await work.put(file, text)
-    work.notes.push({ path: file, hunks: diff(before, text) })
-  })
+  await steps.run({ title, by }, (work) => work.write(`${path}/${FILE}`, text))
   await library.load()
 }
 export const rewrite = (on, path, scene, by, title) => putText(on, path, write(titled(scene, path)), by, title)
@@ -79,11 +73,7 @@ export async function rename({ steps, library }, path, name, by) {
   await steps.run({ title: `Rename ${old} to ${slug}`, by }, async (work) => {
     await work.move(path, to)
     if (exported) await work.move(`${to}/${old}.glb`, `${to}/${slug}.glb`)
-    const text = (await work.read(`${to}/${FILE}`)) ?? ''
-    const now = moved(text, path, to)
-    if (now === text) return
-    await work.put(`${to}/${FILE}`, now)
-    work.notes.push({ path: `${to}/${FILE}`, hunks: diff(text, now) })
+    await work.write(`${to}/${FILE}`, moved(await work.read(`${to}/${FILE}`), path, to))
   })
   await library.load()
   return to

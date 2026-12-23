@@ -422,7 +422,7 @@ export class Studio {
     const { doc } = this
     this.gesture?.cancel()
     this.stepping = doc // the person knows where its file went, if this takes it away
-    const step = doc ? await (undo ? doc.undo() : doc.redo()) : await this.steps[undo ? 'undo' : 'redo']()
+    const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
     await this.reload()
     this.stepping = null
     if (step && !doc) this.mark(step.files.map((file) => file.path.replace(/\/scene\.json$/, '')).filter((path) => this.library.model(path)))

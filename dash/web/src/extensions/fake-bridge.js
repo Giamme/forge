@@ -6,8 +6,9 @@ import { vi } from 'vitest'
 export const serveFiles = () => vi.stubGlobal('fetch', vi.fn(async (url) => new Response(readFileSync(fileURLToPath(url)))))
 
 // A project's folder and an extension's store in memory, answering as the bridge does (lib/bridge-api.ts), for
-// the tests of the built-in extensions' own modules.
-export function fakeBridge(files = {}) {
+// the tests of the built-in extensions' own modules. With rooted, a declared folder is where it is in the project: the
+// file a.md of the folder notes is notes/a.md among all files; without it, the folder's paths are the only ones there are.
+export function fakeBridge(files = {}, { rooted = false } = {}) {
   const disk = new Map() // path -> {text | data, modified}
   const store = new Map()
   const trash = new Map()
@@ -20,13 +21,15 @@ export function fakeBridge(files = {}) {
   const put = (path, content) => disk.set(path, { ...(typeof content === 'string' ? { text: content } : { data: content }), modified: ++clock })
   for (const [path, content] of Object.entries(files)) put(path, content)
   const size = (file) => (file.text ?? file.data).length
+  const root = (folder) => (rooted && folder !== '.' ? `${folder}/` : '')
   const bridge = {
     files: {
       list: async ({ folder, path = '', deep = false, kinds }) => {
         const under = path ? `${path}/` : ''
         const entries = new Map()
-        for (const [name, file] of disk) {
-          if (!name.startsWith(under)) continue
+        for (const [whole, file] of disk) {
+          if (!whole.startsWith(root(folder) + under)) continue
+          const name = whole.slice(root(folder).length)
           // Across the project a listing has files only, wherever they are.
           if (folder === '.') {
             if (!kinds || kinds.some((kind) => name.toLowerCase().endsWith(`.${kind}`))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: name })
@@ -37,52 +40,55 @@ export function fakeBridge(files = {}) {
             const dir = under + parts.slice(0, i).join('/')
             if (i === 1 || deep) entries.set(dir, { path: dir, dir: true, modified: 1 })
           }
-          if (parts.length === 1 || deep) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: name })
+          if (parts.length === 1 || deep) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: whole })
         }
         return { entries: [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), truncated: false }
       },
-      read: async ({ path }) => {
+      read: async ({ folder, path }) => {
         log.push(`read ${path}`)
-        if (!disk.has(path)) throw gone(path)
-        return { path, ...disk.get(path) }
+        const file = disk.get(root(folder) + path)
+        if (!file) throw gone(path)
+        return { path, ...file }
       },
-      write: async ({ path, text, data }) => {
+      write: async ({ folder, path, text, data }) => {
         log.push(`write ${path}`)
-        put(path, text ?? data)
+        put(root(folder) + path, text ?? data)
         return { path }
       },
-      put: async ({ path, data }) => {
+      put: async ({ folder, path, data }) => {
         log.push(`put ${path}`)
-        put(path, data)
+        put(root(folder) + path, data)
         return { path }
       },
-      move: async ({ path, to }) => {
+      move: async ({ folder, path, to }) => {
         log.push(`move ${path} ${to}`)
-        const goes = [...disk].filter(([name]) => name === path || name.startsWith(`${path}/`))
+        const [from, there] = [root(folder) + path, root(folder) + to]
+        const goes = [...disk].filter(([name]) => name === from || name.startsWith(`${from}/`))
         if (goes.length === 0) throw gone(path)
-        if ([...disk.keys()].some((name) => name === to || name.startsWith(`${to}/`))) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
+        if ([...disk.keys()].some((name) => name === there || name.startsWith(`${there}/`))) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
         for (const [name, file] of goes) {
           disk.delete(name)
-          disk.set(to + name.slice(path.length), file)
+          disk.set(there + name.slice(from.length), file)
         }
         return { path: to }
       },
       // A folder goes, comes back and gets another name with all that is in it.
-      remove: async ({ path }) => {
+      remove: async ({ folder, path }) => {
         log.push(`remove ${path}`)
-        const went = [...disk].filter(([name]) => name === path || name.startsWith(`${path}/`))
+        const whole = root(folder) + path
+        const went = [...disk].filter(([name]) => name === whole || name.startsWith(`${whole}/`))
         if (went.length === 0) throw gone(path)
         const name = `t${++clock}`
         trash.set(name, went)
         for (const [one] of went) disk.delete(one)
         return { trash: name }
       },
-      restore: async ({ path, trash: name }) => {
+      restore: async ({ folder, path, trash: name }) => {
         log.push(`restore ${path}`)
         if (!trash.has(name)) throw Object.assign(new Error('it is no longer in the trash'), { kind: 'unavailable' })
         for (const [one, file] of trash.get(name)) disk.set(one, file)
         trash.delete(name)
-        const file = disk.get(path)
+        const file = disk.get(root(folder) + path)
         return { path, size: file ? size(file) : 0, modified: file?.modified ?? 0 }
       },
     },

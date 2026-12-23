@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Desk } from '../../../extensions/model/ai/desk.js'
+import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { CRAFT, toolsOf } from '../../../extensions/model/ai/tools.js'
 import { TOPICS } from '../../../extensions/model/ai/words.js'
 import { check } from '../../../extensions/model/doc/check.js'
@@ -29,7 +29,7 @@ const ONE = { 'models/desk-lamp/scene.json': model(LAMP, { title: 'The harbourâ€
 function desk(files = ONE, { open = false } = {}) {
   const lab = project(files)
   serve(lab)
-  const tools = toolsOf(new Desk({ worker }), { picture: vi.fn(), starter: starterOf, shown: async (call, data) => (await call.bus.send({ topic: 'done', data }), open) })
+  const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: starterOf, shown: async (call, data) => (await call.bus.send({ topic: 'done', data }), open) })
   // Without a picture: this page draws none.
   const call = (name, input = {}, as = 'Claude Code') => tools[name]({ ...(manifest.tools[name].input?.properties.look ? { look: false } : {}), ...input }, { ...lab.bridge, by: as })
   const has = (value) => lab.bridge.store.set({ key: 'picked', scope: 'project', value })

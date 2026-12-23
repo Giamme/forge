@@ -48,21 +48,10 @@ export function worker() {
   return own
 }
 
-// project is a project in memory, whose folder models/ is given out as the app does it: by paths within.
+// project is a project in memory, with the folder models/ in it.
 export function project(files = {}) {
-  const lab = fakeBridge(files)
-  const { files: disk } = lab.bridge
-  const within = (work) => ({ folder, path = '', to, ...rest }) => (folder === '.' ? work({ folder, path, to, ...rest }) : work({ folder, path: [folder, path].filter(Boolean).join('/'), to: to && `${folder}/${to}`, ...rest }))
-  const list = within(disk.list)
-  const own = {
-    ...Object.fromEntries(Object.entries(disk).map(([name, work]) => [name, within(work)])),
-    list: async (what) => {
-      const told = await list(what)
-      if (what.folder === '.') return told
-      return { ...told, entries: told.entries.map(({ href, ...one }) => ({ ...one, path: one.path.slice(what.folder.length + 1) })) }
-    },
-  }
-  return { ...lab, bridge: { ...lab.bridge, files: own }, scene: (name) => JSON.parse(lab.text(`models/${name}/scene.json`)) }
+  const lab = fakeBridge(files, { rooted: true })
+  return { ...lab, scene: (name) => JSON.parse(lab.text(`models/${name}/scene.json`)) }
 }
 
 // serve answers what the extension fetches: its own files from the disk, and those of a project from memory.

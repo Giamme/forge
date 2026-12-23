@@ -1,9 +1,11 @@
 // desk.js: a project's models as an AI works on them. The background page keeps a project's library at hand for a while,
 // takes one call after the other, and says in the page, if that is open, what was done.
+import { Desk } from '../~kit/desk.js'
+import { touches } from '../~kit/steps.js'
 import { check, fresh } from '../doc/check.js'
 import { Doc } from '../doc/doc.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
-import { Steps, touches } from '../doc/steps.js'
+import { Steps } from '../doc/steps.js'
 import { Bench as Joins } from '../geo/bench.js'
 import { Builder, placed } from '../geo/build.js'
 import { Shelf } from '../in/files.js'
@@ -13,37 +15,15 @@ import { Pictures } from '../view/pictures.js'
 import { Space } from './place.js'
 import { brokenSay, clip, listed } from './words.js'
 
-const IDLE = 300_000 // ms after which a project that nobody asks for is put away
 const MARKED = 12 // changes that the page points at
 
-export class Desk {
-  // worker starts a worker of the extension's (forge.worker).
-  constructor({ worker }) {
-    this.worker = worker
-    this.benches = new Map() // a project's root -> Bench
-  }
-
-  // on does some work in the project that a call is for, once nobody else is at it: work gets the project's Bench.
-  async on(call, work) {
-    const project = await call.project.get()
-    if (!project) throw new Error('The app knows no project here.')
-    const { root } = project
-    if (!this.benches.has(root)) this.benches.set(root, new Bench(project, this))
-    const bench = this.benches.get(root)
-    return bench.turn(async () => {
-      clearTimeout(bench.idle)
-      try {
-        await bench.open(call)
-        return await work(bench)
-      } finally {
-        bench.idle = setTimeout(() => {
-          this.benches.delete(root)
-          bench.dispose()
-        }, IDLE)
-      }
-    })
-  }
-}
+// deskOf is where the tools find a project: its Bench, for one call after the other. worker starts a worker of the
+// extension's (forge.worker).
+export const deskOf = ({ worker }) => new Desk(async (call, project, before) => {
+  const bench = before ?? new Bench(project, { worker })
+  await bench.open(call)
+  return bench
+}, { close: (bench) => bench.dispose() })
 
 // Bench is a project on the desk.
 export class Bench {
@@ -51,7 +31,6 @@ export class Bench {
     this.project = project
     this.library = new Library(null)
     this.steps = new Steps(null)
-    this.busy = Promise.resolve()
     this.joins = new Joins(() => worker('./geo/worker.js', { name: 'joins' }))
     this.shelf = new Shelf((path) => this.library.bytes(path))
     this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (path, part) => this.shelf.load(path, part) })
@@ -59,12 +38,6 @@ export class Bench {
     this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many))
     this.last = new Map() // who -> the model they worked on last
     this.checked = null // { scene, found }: what the check said last
-  }
-
-  turn(work) {
-    const run = this.busy.then(work)
-    this.busy = run.catch(() => {})
-    return run
   }
 
   async open(call) {

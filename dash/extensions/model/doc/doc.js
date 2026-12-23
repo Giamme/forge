@@ -1,9 +1,9 @@
 // doc.js: a model that is open: its scene, what its file says, and what others write in it meanwhile. The page and the
 // AI's tools both change a model through here, so that it is written and taken back the same way.
 import { diff, patch } from '../~kit/patch.js'
+import { touches } from '../~kit/steps.js'
 import { write } from './format.js'
 import { EMPTY, readScene } from './scene.js'
-import { at, missing, touches } from './steps.js'
 
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const PAUSE = 50 // ms between two looks at whether a hand has let go
@@ -176,15 +176,17 @@ export class Doc {
     await this.saved.catch(() => {})
     this.last = null
     const mine = touches(this.folder)
-    const step = await this.steps[way]((one) => mine(one) && of(one))
-    if (step) await this.follow()
-    return step
+    const done = await this.steps[way]((one) => mine(one) && of(one))
+    if (done) await this.follow()
+    return done?.step ?? null
   }
 }
 
+const missing = (path) => Object.assign(new Error(`${path} is not there any more`), { kind: 'unavailable' })
+
 async function read(steps, path) {
   try {
-    return (await steps.bridge.files.read(at(path))).text ?? ''
+    return (await steps.bridge.files.read(steps.at(path))).text ?? ''
   } catch (error) {
     if (error.kind === 'unavailable') return null
     throw error

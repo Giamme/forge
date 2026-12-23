@@ -11,8 +11,8 @@ import { FOLDER } from './doc/steps.js'
 
 let tools = null
 const load = async () => {
-  const [{ Desk }, { toolsOf }, { starterOf }] = await Promise.all([import('./ai/desk.js'), import('./ai/tools.js'), import('./starter/list.js')])
-  return toolsOf(new Desk({ worker: forge.worker }), { picture: forge.picture, starter: starterOf, shown })
+  const [{ deskOf }, { toolsOf }, { starterOf }] = await Promise.all([import('./ai/desk.js'), import('./ai/tools.js'), import('./starter/list.js')])
+  return toolsOf(deskOf({ worker: forge.worker }), { picture: forge.picture, starter: starterOf, shown })
 }
 const TOOLS = 'models guide read selection look measure check create add change place group ungroup reparent copy remove rename material world motion animate bring export undo show'
 forge.tools.handle(Object.fromEntries(TOOLS.split(' ').map((name) => [name, async (input, call) => (await (tools ??= load()))[name](input, call)])))
