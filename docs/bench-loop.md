@@ -310,7 +310,8 @@ headers of a whole site, a mailed link, a change of state, a right, an archive, 
 security faults name most, and no task that is still unseen had a part in them. One line and one more rule come from holes
 of [one web application](#one-web-application-hole-by-hole) that every setup had left open: the headers of a whole site,
 and to guard a place the way the program already guards others like it. In 20 single sessions with a first version of the
-list nothing that the request asks for got lost, and they cost about 5% more. The rules have 1,030 words now, 460 more than
+list nothing that the request asks for got lost, and they cost about 5% more. [The small servers](#small-servers) then showed
+that two of these rules held too widely, and they now say where they hold. The rules have 1,045 words now, twice as many as
 iteration 28's. Whether the list wins anything on kinds that it was not taken from, the third unseen set has to say.
 
 **An implementer that is told to be quick** was tried for iteration 28 and dropped. Half of the time that an implementer
@@ -488,6 +489,24 @@ gives the script thirty seconds in all, and has the reviewer read where a try wo
 same review done again with these words took 10, 14, 16 and 156 seconds. The long one ran tests that the builder had left
 out, and had to build three times because of the [fault of the bench](#how-it-is-measured) that is mended now.
 
+**What the task states is not the user's to decide.** A reviewer may put a finding to the user where a retry could not
+settle it, for example because the problem was there before the change. One large change has to resize a small picture to
+exactly 15 × 15. The reviewer of `lite` saw that an older line fails on every file under 512 bytes, left it "to decide",
+and the change was lost by that very case. Of 793 reviews on the tasks to learn from, 117 had left an older fault that way.
+Most of those are side matters, and rightly so. Iteration 29 now says that two things are never open, also where older code
+is what breaks them: what the task says must hold, and what a hostile sender can do through the change. The same reviews
+done again, with sonnet at low effort:
+
+| Change | Old words: won · model time · cost | New words: won · model time · cost |
+|---|---|---|
+| the picture, lost by `lite` | 2 of 3 · 23 s · $0.09 | 3 of 3 · 24 s · $0.08 |
+| `sqlparse`, lost by `lite` | 2 of 3 · 37 s · $0.13 | 2 of 3 · 45 s · $0.16 |
+| five security features that had passed | 5 of 5 · 40 s · $0.13 | 5 of 5 · 49 s · $0.15 |
+
+- One change is all that the sentence has won, and the old words won it in two repeats of three as well.
+- It asks for more repairs. In `aiohttp` the reviewer made nine in place of three, for holes in the reading of HTTP headers
+  that it had shown by running them, all but one, and took twice the time. The other four took no longer.
+
 Since the reviewer repairs what it confirms, a second round is rare: 8 of 386 runs from iteration 3 on were sent back.
 One of the eight was forge's own mistake. A finding marked `[P2][FIXED]` said that keyboard users "can still open" a
 picker, the gate read "still open", and a passed change was built and reviewed a second time. Of 1,499 reviews on disk
@@ -520,9 +539,9 @@ request that stays one task goes to the medium tier when it is small, and both p
 effort. Small used to mean 1,500 characters and six requirements. The descriptions of the [small servers](#small-servers)
 have 1,900 to 2,600 characters besides the schema, and sonnet at low effort solved 17 of 20 like everyone else, in half of
 opus's time and for half its money. So small now ends at 3,000 characters, and code blocks do not count: a schema, a log or
-an example is something to read, not something to build. In a repository that holds no program yet no request is small. A few
-sentences ask for a small change where there is a program, and for a whole program where there is none. What the low tier
-builds is still not measured here.
+an example is something to read, not something to build. In a repository that holds no program yet a request is small only
+when it brings the description of a service. A few sentences ask for a small change where there is a program, and for a
+whole program where there is none. What the low tier builds is still not measured here.
 
 **Two builders side by side.** Two sessions could build each request on their own, and the reviewer take the better part of
 each. The most that can reach is what the two solve together, and the runs of `balanced` and `lite` on the same tasks say
@@ -1108,6 +1127,42 @@ learn from ran once in each of their two frameworks with iteration 28 (23 Decemb
   a request whose headers never end.
 - **`sonnet:low` builds these servers as well as `opus:low`**, in 43 seconds instead of 83 and for half the money.
 
+**With iteration 29 the servers ran again**, and showed three of its rules to be too wide before it was finished:
+
+- **A described service is not an open request.** At first an empty repository always meant a
+  [whole program](#whole-programs) for the implementer to work out, whatever the request said. That made these servers more
+  than twice as long, gave 14 of 26 a web page that nobody had asked for, and cost about twice as much for the same
+  score. The description of a service already says everything that it takes and gives. A request that brings one is now
+  built as described, by `sonnet:low`.
+- **An implementer takes a rule at its word.** One rule said "a cookie: Secure, HttpOnly and SameSite". These servers speak
+  plain HTTP, and there a client never sends a Secure cookie back. Three of the four servers with a login cookie marked it
+  so. In two of them the reviewer logged in with a client that keeps its cookies, was refused, and sent the change back.
+  Graded as they first were, both fail the bench's own test. In the third the reviewer left it to the user.
+- **An end for every ID that gives access** was the third. Four shopping carts of eight were then deleted after 30 days,
+  which nobody had asked for.
+
+A cookie is now Secure only when the request came over HTTPS, and an end is only for what logs in, resets or confirms.
+The four servers with a login cookie or a cart ran twice more with both setups, for $0.17 in 1.6 minutes on average. In
+those 16 runs no cookie was marked Secure over plain HTTP, no cart ends, and no change went back. 12 were solved; the other
+four are the shop with the CSV file.
+
+| Setup | Solved | Score | Tokens in / out | Cost | Time | Against plain |
+|---|---|---|---|---|---|---|
+| `balanced`, everything worked out | 11 of 13 | 84.6 | 0.3M / 24k | $0.71 | 4.8 min | 0.0 · 1.84× · 3.00× |
+| `lite`, everything worked out | 11 of 13 | 84.6 | 0.2M / 18k | $0.31 | 2.9 min | 0.0 · 0.80× · 1.80× |
+| `balanced`, built as described | 17 of 20 | 85.0 | 0.1M / 10k | $0.18 | 1.8 min | 0.0 · 0.48× · 1.14× |
+| `lite`, built as described | 17 of 20 | 85.0 | 0.1M / 9k | $0.16 | 1.6 min | 0.0 · 0.43× · 0.99× |
+
+- **Both setups solve what plain solves, for less than half of its money.** On requests this small they are the same setup,
+  so the last two rows are two draws of one.
+- **With `sonnet:low` as the builder more changes go back.** The reviewer sent back 3 of the 40, against eight of the 796
+  one-task runs of iterations 3 to 28. Two were the logins above. The third lists the machine's processes with `ps` and
+  takes options for it from the request. The reviewer found options that print the environment of other processes, and with
+  it a secret that it had put there. No attack of the bench looks at that.
+- **Its repairs changed no result.** It repaired 19 of the 40 servers itself. Graded again without the repair, each of them
+  got the same result. What it closed, the bench doesn't try: an upload during which the server answers nobody else, a body
+  of 528 bytes that unpacks to 200 MB, a fresh checkout whose database has no tables.
+
 ## Whole programs
 
 ArtifactsBench asks for a page in a few sentences and leaves the rest to the builder. The first three of the ten pages to
@@ -1153,8 +1208,9 @@ built each of them once (22 and 23 December, averages per page):
   were refused, and wrote it a second time. One of them was `balanced`, and it cost that run about two dollars. So the rule
   now ends with a word on files of that size.
 - **What the rule does not reach.** It holds for a repository without a program. An open request for something new inside an
-  existing one still gets the plainest reading, and nothing here measures that case. Where a new program is split into
-  several tasks, the planner is told to work out what is open, and that is not measured either.
+  existing one still gets the plainest reading, and nothing here measures that case. So does a front end that somebody asks
+  for beside the description of a service, because [a service is built as it is described](#small-servers). Where a new
+  program is split into several tasks, the planner is told to work out what is open, and that is not measured either.
 
 ## Whole libraries
 
@@ -1176,6 +1232,14 @@ time). `parse` turns text back into values and has 96 tests, `flask-restful` bui
   published library under their own names. The rest are real slips, such as addresses that should have been refused.
 - **A plan makes it worse.** Split into tasks, both libraries lost points, for 2.4 and 1.5 times the money of one task and
   3.2 and 1.4 times its time. One agent that reads the whole specification keeps the parts fitting together.
+- **Large libraries measure something else.** Plain built two alone. `rich-click` comes with 224,000 characters of
+  specification, and its 139 hidden tests compare help texts letter by letter with the published program's. Plain passed
+  42.4% of them (10.7M/202k tokens · $9.16 · 28.9m) and said itself that the exact look was its own choice. A lead there
+  would show who remembers the published program best. `pytest-cases` ended at 0 of 1,350 tests (12.5M/285k tokens ·
+  $11.88 · 36.4m). None of them starts, because plain's version takes more than 6 GB of memory while pytest collects
+  them, and the published one does not.
+- **So this bench ends here.** The small libraries leave no room, and a large one costs nine to twelve dollars a run and
+  turns on recall or on one fault that stops every test. The 77 libraries drawn as unseen ones stay unused.
 
 ## One web application, hole by hole
 
