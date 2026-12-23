@@ -107,7 +107,7 @@ describe('drawing', () => {
   })
 
   it('stops when one says so', async () => {
-    painter.hold = (_words, step) => step === 1 && new Promise((done) => setTimeout(done, 40))
+    painter.hold = (_words, step, signal) => step === 1 && new Promise((done) => signal.addEventListener('abort', done))
     const before = cells().length
     await type(area(), 'A blue cup')
     await key(area(), 'Enter')
