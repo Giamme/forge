@@ -493,6 +493,22 @@ describe('Approval', () => {
     expect(screen.getByText(inFull(/forge-parallel\.sh run .* --max-parallel 3/))).toBeInTheDocument()
   })
 
+  it('shows what a task is told, its approach too, only once it has both', async () => {
+    let say = (_: Response) => {}
+    const told = taskDetail({ run: 'p1', id: 'api-cursor', texts: { ...taskDetail().texts, prompt: PROMPT, approach: 'Reuse the list.' } })
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [PLAN_PATH]: plan(), 'GET /api/runs/p1/tasks/api-cursor': () => new Promise<Response>((answer) => (say = answer)) },
+    })
+    await screen.findByText('Waits for your approval')
+    h.send('run:p1', detail())
+    const brief = within(await screen.findByRole('region', { name: 'The task api-cursor' }))
+    expect(await brief.findByText('Reading what its dwarf is told.')).toBeInTheDocument()
+    expect(brief.queryByRole('region')).toBeNull()
+    await act(async () => say(new Response(JSON.stringify(told))))
+    expect((await brief.findAllByRole('region')).map((part) => part.getAttribute('aria-label'))).toEqual(['The approach', 'What its dwarf is told'])
+  })
+
   it('shows the tasks in the groups their planner made, with what each makes', async () => {
     const groups = [
       { id: 'search', title: 'The search', goal: 'Results come page by page.', members: ['ui-pager', 'api-cursor'], review: 'task' },

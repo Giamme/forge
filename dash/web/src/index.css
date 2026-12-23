@@ -431,7 +431,8 @@ p[aria-busy='true']::before {
 /* Light stands where work goes on. The lamp of what is running has a halo. It beats, growing and fading, in what a page
    is about: its head and its own panels. In the sidebar, a dock, a tab or a key, which mostly say the same thing again, it
    stands still, so that a page has one beat and not ten; and everywhere where less motion is asked for. A light passes
-   along the bar of the stage at work, and rests. Nothing else on a page that is there moves by itself.
+   along the bar of the stage at work, and rests. Nothing else on a page that is there moves by itself, but for what
+   just changed, which says so once (lib/changes.ts).
    A run goes on for hours, and at each step of these the screen is put together anew: so they change only transform and
    opacity, in as few steps as look smooth, and not at all between two beats. */
 @keyframes fd-halo {
@@ -478,6 +479,32 @@ p[aria-busy='true']::before {
   }
 }
 
+/* The lamp of what ended, failed or asks for somebody while one looks on opens a ring, once. Where a halo stands still, for
+   the page says the same thing elsewhere, there is none. */
+@keyframes fd-news {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+@utility lamp-news {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+  animation: fd-news 0.7s var(--fd-ease-out);
+  :is([data-slot='sidebar'], .dv-edge-group, .dv-tab, button, [role='tab']) & {
+    animation: none;
+  }
+}
+
 @keyframes fd-pass {
   from {
     transform: translateX(-100%);
@@ -508,6 +535,18 @@ p[aria-busy='true']::before {
     background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
     opacity: 0.7;
     animation: fd-pass-and-rest 4.4s var(--fd-ease-in-out) infinite;
+  }
+}
+
+/* The end of a run's way: one light passes along its stages, from the first bar to the last. */
+@utility bar-arrives {
+  &::after {
+    content: '';
+    display: block;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
+    animation: fd-pass 0.55s calc(var(--nth, 0) * 0.11s) var(--fd-ease-in-out) both;
   }
 }
 

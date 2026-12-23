@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
 import { useLanding } from '@/lib/acts'
 import { useChain } from '@/lib/chain'
+import { useChanges } from '@/lib/changes'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns, useSteady } from '@/lib/live'
@@ -87,7 +88,7 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Lamp state={look.lamp} label={look.word} className="ml-0.5" />
+            <Lamp of={runKey} state={look.lamp} label={look.word} className="ml-0.5" />
             <h1 className="m-0 min-w-0 truncate text-screen text-ink-strong" title={runTitle(summary)}>
               {runTitle(summary)}
             </h1>
@@ -112,7 +113,7 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
           </Tip>
         )}
       </div>
-      <Stages at={at} atWork={atWork && !paused} />
+      <Stages key={runKey} run={runKey} at={at} atWork={atWork && !paused} />
       {/* A screen reader says it when the run asks something, stops or ends. */}
       <div aria-live="polite" className="empty:-mt-3">
         <RunNext key={runKey} runKey={runKey} expected={!atWork && summary.kind === 'plan' && !summary.parent} />
@@ -122,25 +123,33 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
 }
 
 // Stages is the way of a run in six steps, each with its bar: what is done, where it stands and what it says there. With
-// no stage known the bars are there, unlit.
-function Stages({ at, atWork = false }: { at?: StageOf; atWork?: boolean }) {
+// no stage known the bars are there, unlit. Amber is for work alone: the bar of a stage where nothing is at work, since it
+// waits, only says that the run is there. While one looks on, the bar of the stage it comes to fills, and once its work is
+// in your branch a light passes along them all.
+function Stages({ run, at, atWork = false }: { run?: string; at?: StageOf; atWork?: boolean }) {
   const here = at ? STAGES.indexOf(at.stage) : -1
+  // Shipped is the end of the way: with nothing left to say of it, it is done.
+  const whole = at?.stage === 'shipped' && !at.note
+  const arrives = useChanges(run, whole ? 'whole' : 'under way') > 0 && whole
   return (
     <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
       {STAGES.map((stage, i) => {
-        // Shipped is the end of the way: with nothing left to say of it, it is done.
-        const done = i < here || (at?.stage === 'shipped' && !at.note)
+        const done = i < here || whole
         const current = i === here
+        const color = done ? 'bg-lamp-green' : at?.alert ? 'bg-lamp-red' : atWork ? 'bg-lamp-amber' : 'bg-ink-2'
         return (
           <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span
-              aria-hidden="true"
-              className={cn(
-                'h-1 rounded-full',
-                done ? 'bg-lamp-green' : current ? (at?.alert ? 'bg-lamp-red' : 'bg-lamp-amber') : 'bg-rule-2',
-                current && !done && !at?.alert && atWork && 'bar-live',
-              )}
-            />
+            <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-rule-2 forced-colors:border">
+              <span
+                style={{ '--nth': i } as CSSProperties}
+                className={cn(
+                  'block size-full origin-left rounded-full transition-transform duration-(--fd-motion-slow)',
+                  i <= here ? color : 'scale-x-0',
+                  current && !done && !at?.alert && atWork && 'bar-live',
+                  arrives && 'bar-arrives',
+                )}
+              />
+            </span>
             <span className={cn('flex items-center gap-1.5 overflow-hidden mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
               {STAGE_TITLES[stage]}
               {done && <Icon name="check" size={12} className="text-lamp-green" />}

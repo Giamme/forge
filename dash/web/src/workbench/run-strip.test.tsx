@@ -59,6 +59,25 @@ describe('RunStrip', () => {
     expect(items[5]).toHaveAttribute('aria-current', 'step')
   })
 
+  it('has an amber bar only while something works, and sends a light along them all once the work is in', async () => {
+    const bar = (item: HTMLElement) => item.querySelector('[aria-hidden=true] > span')!
+    const run = { task_count: 2, counts: { MERGED: 2 }, final_review: 'PASS', final_review_outdated: false } as const
+    const h = await renderPanel(<RunStrip runKey="k1" />)
+    const says = (over: Partial<RunSummary>) => h.send('runs', { runs: [runSummary({ key: 'k1', ...run, verification_status: 'PASS', ...over })] })
+    const items = () => within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')
+    says({ counts: { RUNNING: 1, MERGED: 1 }, at_work: { command: 'run', at: Date.now() / 1000 } })
+    await screen.findByRole('list', { name: 'Stages of this run' })
+    expect(bar(items()[3])).toHaveClass('bg-lamp-amber', 'bar-live')
+    expect(bar(items()[4])).toHaveClass('scale-x-0')
+    says({ at_work: undefined }) // done and reviewed: it waits to be taken in
+    expect(items()[5]).toHaveTextContent('to take in')
+    expect(bar(items()[5])).toHaveClass('bg-ink-2')
+    expect(document.querySelector('.bg-lamp-amber')).toBeNull()
+    expect(document.querySelector('.bar-arrives')).toBeNull()
+    says({ at_work: undefined, landed: { branch: 'main', at: 1_765_900_600 } })
+    expect(items().map((item) => bar(item).classList.contains('bar-arrives'))).toEqual(Array(6).fill(true))
+  })
+
   it('is as high as the window last showed it, until the run is read', async () => {
     window.localStorage.setItem('forge-dash-strip', JSON.stringify({ name: 'k1', height: 126.5, width: window.innerWidth }))
     const strip = async (key: string) => {
