@@ -72,7 +72,7 @@ export function rulesOf(view, key) {
 export const stateOf = (selector) => /:(hover|active|focus-visible|focus)\b/.exec(selector)?.[1].replace('focus-visible', 'focus') ?? null
 
 // sets is what a rule says of a property: {decl, value}, through a shorthand or not; null when nothing.
-function sets(rule, name) {
+export function sets(rule, name) {
   const names = [name, ...css.covers(name)]
   const decl = rule.items.findLast((item) => item.kind === 'decl' && names.includes(item.name))
   if (!decl) return null
@@ -117,7 +117,8 @@ function put(text, rule, name, to) {
   return [...edits, ...css.setDecl(text, rule, name, to)]
 }
 
-const ruleAt = (text, n) => [...css.walk(css.parse(text).items)].filter((item) => item.kind !== 'decl')[n]
+// ruleAt is a rule of a sheet, or an at-rule, by its number.
+export const ruleAt = (text, n) => [...css.walk(css.parse(text).items)].filter((item) => item.kind !== 'decl')[n]
 
 function inRule(draft, view, entry, name, to) {
   const sheet = draft.sheet(entry.sheet.path ?? view.file, entry.sheet.node)
@@ -186,13 +187,13 @@ function styleOf(draft, file) {
 // at-rules it stands in, outermost first.
 export const addRule = (draft, file, selector, decls, path = null, wraps = []) => addBlock(draft, file, (step) => css.ruleText(selector, decls, step), path, wraps)
 
-const wrapOf = (item) => `@${item.name} ${item.prelude}`.trim()
+export const wrapOf = (item) => `@${item.name} ${item.prelude}`.trim()
 const plain = (text) => text.replace(/\s+/g, ' ').trim()
 
 // addBlock puts a rule at the end of a stylesheet: block writes it from the left margin, with step for a level
 // of indentation. The last at-rule there takes it when it says the same condition; one further up does not, as
 // the rules behind that one would then win.
-function addBlock(draft, file, block, path, wraps) {
+export function addBlock(draft, file, block, path, wraps) {
   if (path && draft.text(path) === null) draft.write(path, '')
   const node = path ? null : styleOf(draft, file)
   const sheet = draft.sheet(path ?? file, node)

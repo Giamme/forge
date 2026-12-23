@@ -24,4 +24,8 @@ var watchSource = func() string {
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 }()
 
-func withWatch(page []byte) []byte { return atHead(page, watchScript) }
+// withWatch puts the script at the head of an extension's own page, which is under base, and after it the kit's watch.js:
+// when the page came whole and still does not run, that one tells the app why.
+func withWatch(page []byte, base string) []byte {
+	return atHead(page, "<script>"+watchScript+`</script><script src="`+base+`~kit/watch.js"></script>`)
+}

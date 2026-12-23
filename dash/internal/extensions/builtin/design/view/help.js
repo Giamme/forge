@@ -27,7 +27,7 @@ export function openHelp() {
       <div class="fd-scroll">
         <section><h3>Tools</h3><dl>${TOOLS.map((tool) => row(tool.keys, tool.title))}</dl></section>
         <section><h3>The pointer</h3><dl>${MOUSE.map(([keys, title]) => row(keys, title))}</dl></section>
-        <section><h3>What is picked</h3><dl>${COMMANDS.filter((c) => c.keys).map((c) => row(c.keys, c.title))}</dl></section>
+        <section><h3>What is picked</h3><dl>${COMMANDS.filter((c) => c.keys).map((c) => row(c.keys, c.title))}${row('1 to 9', 'Show 10 % to 90 % of it, and 45 % with 4 and 5')}${row('0', 'Show all of it')}</dl></section>
       </div>`,
     dialog,
   )

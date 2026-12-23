@@ -114,6 +114,21 @@
   margin: 0 6px 0 8px;
 }
 
+/* How far the pictures are that are drawn one after another. */
+.works {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+}
+.works > fd-progress {
+  width: 72px;
+}
+.works > .more {
+  margin: 0;
+}
+
 /* ---- what there is to do where nothing is yet */
 .first {
   display: grid;
@@ -150,9 +165,6 @@
   background: var(--fd-module-2);
   box-shadow: 0 0 0 1px var(--fd-rule);
   color: var(--fd-ink-2);
-}
-.first > .drawing > i:nth-child(3) {
-  color: var(--pick);
 }
 .ways {
   display: flex;
@@ -263,6 +275,9 @@ input.title:focus {
   margin: 0;
   padding: 2px var(--fd-space-3) var(--fd-space-3);
 }
+.fd-scroll > .about[data-first] {
+  padding-top: var(--fd-space-3);
+}
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -315,7 +330,7 @@ input.title:focus {
   gap: 6px;
   padding: var(--fd-space-3);
 }
-.keys + .fine {
+.keys ~ .fine {
   padding: 0 var(--fd-space-3) var(--fd-space-3);
 }
 .keys > .fd-key {
@@ -367,15 +382,18 @@ input.title:focus {
   border: 0;
   border-radius: 3px;
   background: transparent;
-  color: var(--pick-ink);
+  color: var(--fd-ink);
   font: inherit;
   text-align: left;
+  text-decoration: underline var(--fd-rule-2);
   text-overflow: ellipsis;
+  text-underline-offset: 3px;
   white-space: nowrap;
   cursor: pointer;
 }
 .more:hover {
-  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+  text-decoration-color: currentColor;
 }
 h3 > .more {
   font-weight: 400;
@@ -502,6 +520,18 @@ h3 > .more {
 #canvas[data-tool="text"] > .surface {
   cursor: text;
 }
+#canvas[data-tool="gradient"] > .surface {
+  cursor: crosshair;
+}
+#canvas[data-tool="gradient"][data-on="end"] > .surface {
+  cursor: move;
+}
+#canvas[data-tool="gradient"][data-on="stop"] > .surface {
+  cursor: grab;
+}
+#canvas[data-tool="gradient"][data-on="line"] > .surface {
+  cursor: copy;
+}
 #canvas[data-tool="points"][data-on="side"] > .surface {
   cursor: copy;
 }
@@ -613,6 +643,33 @@ h3 > .more {
 }
 .lines .dot-on[data-on] {
   fill: var(--pick);
+}
+.lines .way {
+  stroke-width: 1.5;
+}
+.lines .tick {
+  fill: currentColor;
+  stroke: none;
+}
+.lines .chip > rect:first-child {
+  fill: var(--ground);
+  stroke-width: 1.5;
+}
+.lines .chip[data-over] > rect:first-child {
+  stroke-width: 2.5;
+}
+.lines .chip[data-on] > rect:first-child {
+  fill: var(--pick);
+}
+.lines .chip > .its {
+  stroke: color-mix(in srgb, var(--ground-ink) 28%, transparent);
+}
+.lines .chip > .see-through {
+  fill: #ffffff;
+  stroke: none;
+}
+.lines .edge-of {
+  stroke-dasharray: 4 3;
 }
 .lines .arm {
   opacity: 0.7;
@@ -1215,18 +1272,28 @@ svg-compare .says {
   color: var(--fd-ink-strong);
   font: 600 16px / 1.4 var(--fd-font-sans);
 }
-.zone > input {
+.zone > input,
+.picks > input {
   position: absolute;
   width: 1px;
   height: 1px;
+  overflow: hidden;
   opacity: 0;
 }
 .zone > .fd-key {
   margin-top: 6px;
 }
-.zone > input:focus-visible + .fd-key {
-  outline: 2px solid var(--fd-route);
+.zone > input:focus-visible + .fd-key,
+.picks:has(> input:focus-visible) {
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 2px;
+}
+.picks {
+  position: relative;
+}
+.picks[data-off] {
+  pointer-events: none;
+  opacity: 0.5;
 }
 .picking h2 {
   margin: 26px 0 10px;
@@ -1507,7 +1574,7 @@ dd.path {
     0 0 0 3px var(--pick);
 }
 .tries-of > button:focus-visible {
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 3px;
 }
 

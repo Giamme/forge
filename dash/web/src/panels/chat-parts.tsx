@@ -129,7 +129,7 @@ export function Composer({
       onDragLeave={() => setOver(false)}
       onDrop={drop}
       className={cn(
-        'flex flex-col rounded-panel border border-rule-2 bg-field has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-route has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-route/30',
+        '@container/composer flex flex-col rounded-panel border border-rule-2 bg-field has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-route has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-route/30',
         over && 'border-route bg-key-hover',
       )}
     >
@@ -320,7 +320,9 @@ export function ModelChip({ model, models, onPick, disabled }: { model: string; 
         {model ? (
           <>
             <span className="sr-only">Model </span>
-            <Spec spec={model} />
+            <span className="inline-flex min-w-0 overflow-hidden">
+              <Spec spec={model} />
+            </span>
           </>
         ) : (
           <span>Pick a model</span>

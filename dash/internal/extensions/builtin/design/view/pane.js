@@ -7,6 +7,7 @@ import { notesOf } from '../doc/notes.js'
 import { command } from './commands.js'
 import { checkBoard, checkFrame, checkOther, hasDark } from './check.js'
 import { FrameView } from './frame.js'
+import { idle } from './soon.js'
 
 const MOST = 40 // problems and steps shown
 
@@ -46,9 +47,9 @@ export class Pane {
     const says = (frame) => [frame.file, frame.width, frame.height, scheme, board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
     for (const id of checked.keys()) if (!board.frame(id)) checked.delete(id)
     const next = board.frames.find((frame) => checked.get(frame.id)?.said !== says(frame))
-    cancelIdleCallback(this.idle)
+    this.callOff?.()
     if (next && !studio.gesture && !board.over) {
-      this.idle = requestIdleCallback(() => {
+      this.callOff = idle(() => {
         if (studio.board !== board || studio.gesture) return
         const view = studio.canvas.viewOf(next.id)
         if (view) checked.set(next.id, { said: says(next), found: [...checkFrame(board, next, view), ...(hasDark(board) ? checkOther(board, next, this.other(next)) : [])] })

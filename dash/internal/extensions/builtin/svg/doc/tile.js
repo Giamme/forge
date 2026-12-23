@@ -4,19 +4,17 @@
 import * as matrix from '../geo/matrix.js'
 import { number } from '../geo/number.js'
 import { areas, box as extent, flat, transform, write as written } from '../geo/path.js'
-import { contrast, fromLab, read, toLab, write } from './color.js'
+import { contrast, read } from './color.js'
 import { colorKey, colorsOf, INK, recolor } from './colors.js'
 import { Draft, Drawing } from './drawing.js'
-import { add, asPath, group, setView, thicken } from './edit.js'
-import { gradientOf, stopsOf } from './gradient.js'
+import { add, asPath, group, remove, setView, thicken } from './edit.js'
+import { chroma, colorOf, inksOf, isLost, meanOf, paintsOf, seenOn, shareOf, TAB, tonesOf } from './inks.js'
 import { boxIn, boxOf, common, CUTS, cutterOf, drawnKids, insideOf, isGroup, isShape, ownMatrix, pathOf, shownIn, strokeOf, viewOf } from './measure.js'
 import { dress, stylesOf } from './style.js'
 import { partsOf } from './parts.js'
 import { layout, tidy } from './tidy.js'
 import { attr, isElement } from './xml.js'
 
-export const TAB = { light: '#ffffff', dark: '#202124' } // a browser's tab
-export const LOST = 1.9 // contrast below which a colour is lost on a ground
 const COVERS = 0.985 // how much of a side of all that is drawn the ground of it takes at least
 const NEAR = 0.06 // how far from a square with round corners it goes at most, of half its side
 const FEW = 6 // colours that can still be told from each other when some of them are others
@@ -43,14 +41,6 @@ export const LOOKS = {
 }
 
 const isDark = (color) => contrast(read(color), read('#fff')) > contrast(read(color), read('#000'))
-const isLost = (color, on) => contrast(read(color), read(on)) < LOST
-// chroma is how much colour is in a colour: none in a grey.
-const chroma = (color) => Math.hypot(...toLab(read(color)).slice(1))
-// bright is what a colour too dark for a dark ground becomes there: a light one with something of its hue.
-export function bright(color) {
-  const [L, a, b] = toLab(read(color))
-  return write(fromLab([0.955 - L * 0.25, a * 0.6, b * 0.6]))
-}
 
 const middleOf = (box) => [box.x + box.width / 2, box.y + box.height / 2]
 
@@ -117,51 +107,6 @@ function groundOf(drawing) {
   return color && { key: node.key, color: color === 'currentcolor' ? INK.light : color, plain: !!colorKey(fill), round: Math.round(Math.max(...rounds) * 50) / 50, box, cuts }
 }
 
-// tonesOf are the colours of a paint, [{key, much (of it, from 0 to 1)}]: one, or those that a gradient names.
-function tonesOf(drawing, paint) {
-  const own = colorKey(paint)
-  if (own) return [{ key: own, much: 1 }]
-  const found = gradientOf(drawing, paint)
-  const stops = found ? stopsOf(drawing, found).filter(({ color }) => read(color)) : []
-  return stops.map(({ color, opacity }) => ({ key: colorKey(color), much: opacity / stops.length }))
-}
-// colorOf is the colour of a paint, of a gradient the one in the middle of its own; null where it has none.
-function colorOf(drawing, paint) {
-  const tones = tonesOf(drawing, paint)
-  if (tones.length < 2) return tones[0]?.key ?? null
-  return write(fromLab([0, 1, 2].map((i) => meanOf(tones, ({ key }) => toLab(read(key))[i]))))
-}
-// meanOf is what many come to, each by how much of it there is.
-const meanOf = (list, value) => list.reduce((sum, one) => sum + value(one) * one.much, 0) / (list.reduce((sum, { much }) => sum + much, 0) || 1)
-
-// paintsOf is what the shapes of a drawing are painted with, [{paint, much}]: a line counts for less than a shape.
-function paintsOf(drawing) {
-  const styles = stylesOf(drawing)
-  return shownIn(drawing).filter(isShape).map((node) => {
-    const filled = styles.get(node, 'fill') !== 'none'
-    const { width, height } = boxOf(drawing, node) ?? { width: 0, height: 0 }
-    return { paint: styles.get(node, filled ? 'fill' : 'stroke'), much: width * height * (filled ? 1 : 0.2) }
-  })
-}
-// inksOf are the colours of a drawing with how much of it each is, [{key, much}].
-function inksOf(drawing) {
-  const all = new Map()
-  for (const { paint, much } of paintsOf(drawing)) {
-    const key = colorOf(drawing, paint)
-    if (key) all.set(key, (all.get(key) ?? 0) + much)
-  }
-  return [...all].map(([key, much]) => ({ key, much }))
-}
-// shows says on which ground a drawing shows better, 'light' or 'dark'; null where it does on both.
-export function shows(drawing) {
-  const inks = inksOf(drawing).filter(({ key }) => key !== 'currentcolor')
-  const lost = (on) => shareOf(inks, (key) => isLost(key, on))
-  const [light, dark] = [lost(TAB.light), lost(TAB.dark)]
-  return Math.abs(light - dark) < 0.05 ? null : light < dark ? 'light' : 'dark'
-}
-// shareOf is how much of a drawing has colours of a kind.
-const shareOf = (inks, is) => meanOf(inks, ({ key }) => (is(key) ? 1 : 0))
-
 // pageOf is the square around what a drawing draws, {x, y, half}: about its own middle, or about that of another box.
 function pageOf(drawing, about = null) {
   const box = boxOf(drawing, drawing.root, { ink: true }) ?? viewOf(drawing)
@@ -202,7 +147,7 @@ function inPage(drawing) {
 // itself. Of another the corners are taken away, its own and those that something cuts it to.
 function lifted(drawing, { key, plain, box, cuts }) {
   const draft = new Draft(drawing)
-  if (plain) draft.do((change, now) => change.remove(now.get(key)))
+  if (plain) remove(draft, [key])
   else {
     asPath(draft, key)
     draft.do((change, now) => {
@@ -243,7 +188,7 @@ export class Source {
     if (found) {
       const without = (keys) => {
         const draft = new Draft(found.drawing)
-        draft.do((change) => change.remove(...draft.nodes(keys)))
+        remove(draft, keys)
         return tidy(draft.drawing).drawing
       }
       this.parts = { mark: without(found.words), all: this.whole, name: without(found.mark) }
@@ -372,7 +317,7 @@ export class Source {
     const draft = new Draft(rest ? this.rest : this.whole)
     const to = (from, color) => draft.do((change, drawing) => void this.with(drawing, from, (one) => recolor(change, one, color)))
     if (dye) to(this.colors[0].key, dye)
-    else if (dark) for (const { key } of this.lost) to(key, bright(key))
+    else if (dark) for (const { key } of this.lost) to(key, seenOn(key, 'dark'))
     if (thick) {
       const px = (thinnest(draft.drawing) / (2 * pageOf(draft.drawing).half)) * SMALL
       if (px < THICK) draft.do((change, drawing) => thicken(change, shownIn(drawing).filter(isShape), THICK / px))
@@ -452,7 +397,7 @@ export class Source {
     if (plan.tab === 'ground' && !bleeds) return this.standing(plan)
     const draft = new Draft(this.look('tab', plan).drawing)
     if (this.takesInk && plan.tint) draft.do((change, drawing) => void this.with(drawing, 'currentcolor', (color) => recolor(change, color, plan.tint)))
-    const turns = this.minds ? [] : [...(this.takesInk && !plan.tint ? [{ key: 'currentcolor', from: INK.light, to: INK.dark }] : []), ...(plan.adapts && !this.dye(plan) ? this.lost.map(({ key }) => ({ key, from: key, to: bright(key) })) : [])]
+    const turns = this.minds ? [] : [...(this.takesInk && !plan.tint ? [{ key: 'currentcolor', from: INK.light, to: INK.dark }] : []), ...(plan.adapts && !this.dye(plan) ? this.lost.map(({ key }) => ({ key, from: key, to: seenOn(key, 'dark') })) : [])]
     const says = (part) => `:root { ${turns.map((one, i) => `${i ? `--ink-${i + 1}` : 'color'}: ${one[part]}`).join('; ')} }`
     for (const [i, { key }] of turns.entries()) if (key !== 'currentcolor') draft.do((change, drawing) => void this.with(drawing, key, (color) => recolor(change, color, i ? `var(--ink-${i + 1})` : 'currentColor')))
     if (turns.length) add(draft, `<style>${says('from')} @media (prefers-color-scheme: dark) { ${says('to')} }</style>`, { index: 0 })

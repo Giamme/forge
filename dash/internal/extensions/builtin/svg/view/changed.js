@@ -1,9 +1,10 @@
 // changed.js: the drawings that a run of Forge changed, on the page that makes things: which they are at the left, how one
 // was and how it is in the middle, and at the right what is other about it and what a person can do with it here.
 import { html, nothing, repeat } from '../~kit/html.js'
-import { check, lostOn } from '../doc/check.js'
+import { check } from '../doc/check.js'
 import { colorsOf } from '../doc/colors.js'
 import { Drawing } from '../doc/drawing.js'
+import { betterOn } from '../doc/inks.js'
 import { folderOf, nameOf } from '../doc/library.js'
 import { isShape, viewOf } from '../doc/measure.js'
 import { changesOf, HOW, textsOf } from '../doc/run.js'
@@ -120,7 +121,7 @@ export class Changed {
     if (!this.facts.has(one)) {
       const [before, after] = [one.before, one.after].map((text) => (text === null ? null : new Drawing(text)))
       const now = after ?? before
-      this.facts.set(one, { before, after, marks: {}, lost: now?.root && !now.problem ? lostOn(now) : null })
+      this.facts.set(one, { before, after, marks: {}, better: now && betterOn(now) })
     }
     return this.facts.get(one)
   }
@@ -202,7 +203,7 @@ export class Changed {
   }
 
   row(one, on) {
-    const { ground } = this.studio
+    const ground = (one.read && this.known(one).better) || this.studio.ground
     const folder = folderOf(one.path) || 'The project’s own folder'
     return html`<button type="button" class="entry" aria-current=${on} title=${one.path} @click=${() => this.turn(one)}>
       <span class="ground" data-ground=${ground}>${one.read ? html`<svg-look .what=${{ text: one.after ?? one.before, scheme: ground }}></svg-look>` : nothing}</span>
@@ -228,7 +229,7 @@ export class Changed {
     const { before, after, how, read } = one
     const known = read ? this.known(one) : {}
     const now = known.after ?? known.before
-    this.compared.lost = known.lost ?? null
+    this.compared.under.take(known.better ?? null, idOf(one))
     const { width, height } = now?.root ? viewOf(now).size : { width: 24, height: 24 }
     const text = (said) => (typeof said === 'string' ? { text: said } : null)
     const marks = read ? this.marks(one) : null
@@ -257,7 +258,7 @@ export class Changed {
       </div>
       <div class="fd-scroll">
         ${both((scheme) => ({ text: now.text, scheme }))}
-        ${reads ? inSizes(now, studio.ground) : nothing}
+        ${reads ? inSizes(now, this.compared.ground) : nothing}
         ${this.does(one)}
         <section class="fd-section">${this.table(before, after)}${this.seen(one)}</section>
         ${this.problems(one, before, after)}

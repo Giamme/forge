@@ -122,6 +122,18 @@ export function scoped(text, env, { url = (u) => u, sheet = () => null } = {}, d
 }
 
 // queries are the media queries of a sheet: what its text for a frame depends on.
+// isValue says that a text can stand as the value of something: its quotes and brackets close, and nothing in it ends the
+// rule around it.
+export function isValue(text) {
+  const open = []
+  for (const [token] of text.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|\\.|[\s\S]/g)) {
+    if (/^["'{}]$/.test(token) || (token === ';' && !open.length)) return false
+    if (token === '(' || token === '[') open.push(token)
+    if ((token === ')' && open.pop() !== '(') || (token === ']' && open.pop() !== '[')) return false
+  }
+  return !open.length && /\S/.test(text)
+}
+
 export const queries = (sheet) => [...walk(sheet.items)].filter((item) => item.kind === 'at' && (item.name === 'media' || item.name === 'import')).map((item) => (item.name === 'media' ? item.prelude : ''))
 
 // ---- values

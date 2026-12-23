@@ -43,7 +43,7 @@ export class Bar {
     const { problem } = doc.drawing
     if (problem) return html`<div class="strip"><fd-lamp state="red"></fd-lamp><span>The file does not read: ${problem.say}</span><button type="button" class="fd-key" data-size="small" @click=${() => studio.openCode({ from: problem.at, to: problem.at })}>Show where</button></div>`
     if (locked) return html`<div class="strip"><fd-icon name="lock" size="13"></fd-icon><span>The app runs read-only: look, and change nothing</span></div>`
-    if (editing) return html`<div class="strip"><span><kbd>Enter</kbd> is done, <kbd>Shift</kbd> <kbd>Enter</kbd> another line, <kbd>Esc</kbd> leaves it as it was</span></div>`
+    if (editing) return html`<div class="strip"><span><kbd>Enter</kbd> or <kbd>Esc</kbd> is done, <kbd>Shift</kbd> <kbd>Enter</kbd> another line</span></div>`
     if (studio.theirs?.told) return studio.theirs.line()
     const about = TOOLS.find((one) => one.id === tool)?.about
     return about ? html`<div class="strip"><span>${about}</span><button type="button" class="fd-tool" aria-label="Done" data-tip="Done" data-keys="Esc" @click=${() => studio.use('select')}><fd-icon name="x" size="14"></fd-icon></button></div>` : nothing

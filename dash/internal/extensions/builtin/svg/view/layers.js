@@ -26,10 +26,9 @@ export class Layers {
       this.fresh(doc.drawing)
     }
     const drawing = doc.shown
-    const said = studio.picked.join('|')
-    const moved = said !== this.told
+    const moved = this.where !== this.told
     if (moved) {
-      this.told = said
+      this.told = this.where
       for (const node of studio.nodes) this.reveal(node)
     }
     const rows = drawing.root ? (this.find ? this.found(drawing) : this.rows(drawing)) : []
@@ -60,6 +59,12 @@ export class Layers {
 
   get tree() {
     return this.el.querySelector('fd-tree')
+  }
+
+  // where is what is picked and the groups that it stands in: a row that comes to stand in another is shown there.
+  get where() {
+    const keys = (node) => (node?.kind === 'element' ? [...keys(node.parent), node.key] : [])
+    return this.studio.nodes.map((node) => keys(node).join('/')).join('|')
   }
 
   // fresh opens the groups of another drawing, where that is no long list.
@@ -125,17 +130,19 @@ export class Layers {
 
   // ---- what a person does
 
-  pick({ id, add, range }, rows) {
+  pick({ id, add, range, from }, rows) {
     const { studio } = this
     if (id === LESS) return studio.openCode(studio.doc.drawing.root.kids.find((kid) => isElement(kid) && !drawnKids(studio.doc.drawing.root).includes(kid)))
     const { picked } = studio
     if (add) studio.pick(picked.includes(id) ? picked.filter((key) => key !== id) : [...picked, id])
     else if (range && picked.length) {
       const ids = rows.map((row) => row.id).filter((key) => key !== LESS)
-      const [a, b] = [ids.indexOf(picked[0]), ids.indexOf(id)].sort((x, y) => x - y)
+      // It begins at the row that was picked last on its own, where that still shows.
+      const start = [from, picked[0], id].map((one) => ids.indexOf(one)).find((at) => at >= 0)
+      const [a, b] = [start, ids.indexOf(id)].sort((x, y) => x - y)
       studio.pick(ids.slice(a, b + 1))
     } else studio.pick([id])
-    this.told = studio.picked.join('|')
+    this.told = this.where
     return undefined
   }
 

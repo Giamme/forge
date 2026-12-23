@@ -20,6 +20,17 @@ export const decode = (text, own = {}) =>
 export const quoted = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/[\n\t]/g, (c) => `&#${c.charCodeAt(0)};`)
 export const escaped = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+// namesIn are the texts that a file gives names of its own before its drawing, as old drawing programs do with addresses
+// and styles; spelled has the texts in the place of their names, for what goes to where nobody knows them.
+export const namesIn = (text) => Object.fromEntries([...text.matchAll(ENTITY)].map(([, name, a, b]) => [name, a ?? b]))
+export const spelled = (text, names) => text.replace(/&([A-Za-z_][\w.-]*);/g, (all, name) => (!NAMED[name] && Object.hasOwn(names, name) ? quoted(names[name]) : all))
+
+// plainly is a file without such names.
+export function plainly(text) {
+  const names = namesIn(text)
+  return Object.keys(names).length ? spelled(text.replace(/<!DOCTYPE[^[>]*\[[^\]]*\]\s*>[ \t]*\r?\n?/i, ''), names) : text
+}
+
 // lineOf is the line and the column of a place in a text, from 1.
 export function lineOf(text, at) {
   const before = text.slice(0, at).split('\n')

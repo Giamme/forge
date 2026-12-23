@@ -3,6 +3,7 @@
 import { check, told } from './check.js'
 import { Drawing } from './drawing.js'
 import { traits } from './family.js'
+import { betterOn } from './inks.js'
 import { tidy as tidyUp } from './tidy.js'
 
 const placesOf = (drawing) => new Map([...drawing.elements.keys()].map((key, place) => [key, place]))
@@ -17,13 +18,14 @@ function spare(drawing) {
 }
 
 // look answers what the gallery and the checks say of a drawing: {traits, problems: [{id, lamp, say, title, at, nodes}],
-// spare}.
+// better (the ground that more of it is seen on), spare (how much smaller it could be)}. only leaves out what takes longest.
 export function look({ text, name, only = false }) {
   const drawing = new Drawing(text)
   const places = placesOf(drawing)
   return {
     traits: traits(drawing),
     problems: check(drawing, { name }).map((one) => ({ ...told(one), nodes: one.nodes.map((key) => places.get(key)) })),
+    better: betterOn(drawing),
     ...(!only && { spare: spare(drawing) }),
   }
 }

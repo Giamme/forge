@@ -1,11 +1,14 @@
 // The SVG studio's editor, without its pictures: what the keys and commands do to the open drawing, where a hand's
 // places line up, and how code is read.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
-import { elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
+import { command, paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
+import { Code, elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
 import { sized } from '../../../internal/extensions/builtin/svg/view/frame.js'
+import { Inspector } from '../../../internal/extensions/builtin/svg/view/inspector.js'
+import { Layers } from '../../../internal/extensions/builtin/svg/view/layers.js'
 import { cutRun, put, rounded, smoothAt, without } from '../../../internal/extensions/builtin/svg/view/points.js'
 import { along, gridOf, keylinesOf, placesOf, spotAt, stepOf } from '../../../internal/extensions/builtin/svg/view/snaps.js'
+import { editWords, linesOf, partsOf, setPart } from '../../../internal/extensions/builtin/svg/view/text.js'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
 import { partsApart } from '../../../internal/extensions/builtin/svg/doc/edit.js'
 import { read, runs, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
@@ -23,7 +26,7 @@ async function open(text) {
   copied = null
   studio = studioOn({ ...bridge, ui: { ...bridge.ui, copy: async ({ text }) => void (copied = text), toast: vi.fn() } })
   await studio.start({ id: 'p', name: 'Shop', root: '/' })
-  studio.canvas = { pen: { works: false }, points: { pick: vi.fn(), on: new Set(), picked: [], shape: () => null }, stage: { at: { x: 0, y: 0, zoom: 10 }, set: vi.fn(), zoomIn: vi.fn() }, scene: { el: () => null }, fit: vi.fn() }
+  studio.canvas = { pen: { works: false }, ramp: { press: () => false }, points: { pick: vi.fn(), on: new Set(), picked: [], shape: () => null }, stage: { at: { x: 0, y: 0, zoom: 10 }, set: vi.fn(), zoomIn: vi.fn() }, scene: { el: () => null }, fit: vi.fn() }
   await studio.open('art.svg')
 }
 const body = () => studio.doc.text.slice(studio.doc.drawing.root.head, studio.doc.drawing.root.tail)
@@ -33,6 +36,14 @@ const key = (key, { ctrl = false, shift = false, alt = false } = {}) => press(st
 
 describe('the open drawing', () => {
   beforeEach(() => open(page(shapes)))
+
+  it('keeps its keys with Ctrl or Alt from the app also while they can do nothing', () => {
+    studio.pick([])
+    const { text } = studio.doc
+    expect([key('E', { alt: true, shift: true }), key('g', { ctrl: true })]).toEqual([true, true])
+    expect(key('q')).toBe(false)
+    expect(studio.doc.text).toBe(text)
+  })
 
   it('loses, groups and orders what is picked by their keys', () => {
     pick('a', 'b')
@@ -114,6 +125,61 @@ describe('the open drawing', () => {
     expect(body()).toBe(shapes)
     studio.doc.show(null)
     expect(studio.doc.shown).toBe(studio.doc.drawing)
+  })
+})
+
+describe('a copy and its original', () => {
+  const leaf = '<path id="leaf" fill="green" d="M4 4h4v4z"/>'
+  beforeEach(() => open(page(`${leaf}<use id="one" href="#leaf" x="8"/><use id="two" href="#leaf" y="8"/><path id="other" d="M20 20h2"/>`)))
+  const can = (id) => command(id).when(studio)
+  const sections = () => {
+    const el = document.createElement('div')
+    new Inspector(studio, el, {}).draw()
+    return [...el.querySelectorAll('h3')].map((one) => one.textContent.trim())
+  }
+
+  it('lead to each other, and a copy can be detached', () => {
+    pick('one')
+    expect([can('original'), can('detach'), can('copies')]).toEqual([true, true, false])
+    command('original').run(studio)
+    expect(picked()).toEqual(['leaf'])
+    expect([can('original'), can('detach'), can('copies')]).toEqual([false, false, true])
+    command('copies').run(studio)
+    expect(picked()).toEqual(['one', 'two'])
+    command('detach').run(studio)
+    expect(body()).toBe(`${leaf}<path id="one" fill="green" d="M12 4h4v4z"/><path id="two" fill="green" d="M4 12h4v4z"/><path id="other" d="M20 20h2"/>`)
+    expect(picked()).toEqual(['one', 'two'])
+  })
+
+  it('say so in the pane, where a copy has no paint that its original says itself', () => {
+    pick('one')
+    expect(sections()).toEqual(['A copy of leaf', 'Line', 'Look'])
+    pick('leaf')
+    expect(sections()).toEqual(expect.arrayContaining(['2 copies follow it', 'Fill', 'Line']))
+    pick('other')
+    expect(sections().join()).not.toMatch(/cop(y|ies)/)
+  })
+
+  it('stay in sight in the layers when a group comes around what is moved', () => {
+    const layers = new Layers(studio, document.createElement('div'))
+    pick('leaf')
+    layers.draw()
+    key('ArrowRight')
+    layers.draw()
+    expect(body()).toMatch(/^<g transform="translate\([.\d]+\)"><path id="leaf"/)
+    const rows = layers.rows(studio.doc.drawing)
+    expect(rows.map((row) => row.title)).toContain('leaf')
+  })
+
+  it('are picked in the layers from the one where a range began, whichever was picked first', () => {
+    const layers = new Layers(studio, document.createElement('div'))
+    const rows = layers.rows(studio.doc.drawing)
+    const ids = rows.map((row) => row.id)
+    studio.pick([ids[0], ids[2]])
+    layers.pick({ id: ids[3], range: true, from: ids[2] }, rows)
+    expect(studio.picked).toEqual(ids.slice(2, 4))
+    layers.pick({ id: ids[1], range: true, from: 'one that is gone' }, rows)
+    expect(studio.picked).toEqual(ids.slice(1, 3))
   })
 })
 
@@ -242,6 +308,29 @@ describe('the points of a path', () => {
   })
 })
 
+describe('the words of a text', () => {
+  it('are lines, or parts in their order that keep the room between them', () => {
+    const draft = new Draft(new Drawing(page('<text id="t" y="9"><title>Our sign</title>Harbour <tspan font-weight="700">Tea</tspan> shop</text><text id="l">One<tspan x="0" dy="1.2em">Two</tspan></text>')))
+    const [t, l] = ['t', 'l'].map((id) => draft.drawing.byId(id))
+    expect([linesOf(l), linesOf(t)]).toEqual([['One', 'Two'], null])
+    expect(partsOf(t).map(({ words, holder }) => [words, holder.name])).toEqual([['Harbour', 'text'], ['Tea', 'tspan'], ['shop', 'text']])
+    setPart(draft, t.key, 0, ' Dock & quay ')
+    setPart(draft, t.key, 2, 'house')
+    expect(draft.drawing.source(draft.get(t.key))).toBe('<text id="t" y="9"><title>Our sign</title>Dock &amp; quay <tspan font-weight="700">Tea</tspan> house</text>')
+  })
+
+  it('are written over in the pane when their parts look different, the one under the pointer first', async () => {
+    await open(page('<text id="t" y="9">Harbour <tspan id="b" font-weight="700">Tea</tspan></text>'))
+    studio.onpart = vi.fn()
+    const [t, b] = ['t', 'b'].map((id) => studio.doc.drawing.byId(id).key)
+    const canvas = { studio, ...studio.canvas }
+    editWords(canvas, t, { at: b })
+    editWords(canvas, t)
+    expect(studio.onpart.mock.calls).toEqual([[1], [0]])
+    expect(studio.editing).toBeFalsy()
+  })
+})
+
 describe('code', () => {
   it('is read into its parts, all of it and in order, whatever is wrong with it', () => {
     const say = (text) => tokens(text).map(({ kind, from, to }) => [kind, text.slice(from, to)])
@@ -252,6 +341,36 @@ describe('code', () => {
       expect(all.every((one, i) => one.from >= (all[i - 1]?.to ?? 0) && one.to > one.from)).toBe(true)
       expect(text.replace(/\s/g, '')).toBe(all.map(({ from, to }) => text.slice(from, to)).join('').replace(/\s/g, ''))
     }
+  })
+
+  it('takes in what an AI changes in the drawing while a person types in it', async () => {
+    await open(page(shapes))
+    const code = new Code(studio, document.createElement('div'))
+    code.field.scrollTo = () => {}
+    code.draw()
+    const type = (from, to) => {
+      code.field.value = code.field.value.replace(from, to)
+      code.type('insertText')
+    }
+    const theirs = (from, to) => studio.doc.commit(new Drawing(studio.doc.text.replace(from, to)), { title: 'Theirs', by: 'Claude' })
+    type('r="2"', 'r="3"')
+    await theirs('M8 20h4', 'M8 20h9')
+    code.draw()
+    code.flush()
+    await studio.doc.saved
+    expect(studio.doc.text).toBe(page(shapes.replace('r="2"', 'r="3"').replace('M8 20h4', 'M8 20h9')))
+    expect(code.field.value).toBe(studio.doc.text)
+    // Also while what is typed does not read, for as long as it takes; at the same place what is typed stays.
+    type('<g id="g">', '<g id="g')
+    code.flush()
+    expect(code.wrong).not.toBeNull()
+    await theirs('M8 20h9', 'M8 20h2')
+    await theirs('<g id="g">', '<g id="h">')
+    type('<g id="g<path', '<g id="all"><path')
+    code.flush()
+    await studio.doc.saved
+    expect(studio.doc.text).toBe(page(shapes.replace('r="2"', 'r="3"').replace('M8 20h4', 'M8 20h2').replace('id="g"', 'id="all"')))
+    expect(code.wrong).toBeNull()
   })
 
   it('knows which element a place is in', () => {

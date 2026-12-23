@@ -11,3 +11,14 @@ export function soon(work, ms) {
     }, ms)
   }
 }
+
+// idle has work done when the page has nothing else to do, and answers a function that calls it off. WebKit, which draws the
+// app's own window on macOS and Linux, does not say when that is: there it is a moment later.
+export function idle(work) {
+  if (!globalThis.requestIdleCallback) {
+    const timer = setTimeout(work, 16)
+    return () => clearTimeout(timer)
+  }
+  const asked = requestIdleCallback(() => work())
+  return () => cancelIdleCallback(asked)
+}

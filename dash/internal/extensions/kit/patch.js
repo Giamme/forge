@@ -1,11 +1,16 @@
-// patch.js: what a change did to a text, small enough to keep, and how to do it again or take it back on a
-// text that has changed since in other places.
+// patch.js: what a change did to a text, small enough to keep, and how to do it again or take it back on a text that
+// has changed since in other places; what comes of two changes of the same text; and the changes of a text that its file
+// does not have yet.
 
 const AROUND = 60 // characters around a part that are kept, to find it again
 const NEAR = 8 // characters between two parts that make one of them, and the fewest that say where a part is
+const MOST = 2_000_000 // pairs of pieces that are looked at, to find what two texts have in common
+const LONG = 40 // characters of a word: a longer one is data
 
-// lines cuts a text after each line's end.
+// lines cuts a text after each line's end, and pieces a line where the languages that are often written on a single one
+// end something: a tag, a rule, a declaration.
 const lines = (text) => text.match(/[^\n]*\n|[^\n]+$/g) ?? []
+const pieces = (text) => text.match(/[^>;{}\n]*[>;{}\n]|[^>;{}\n]+$/g) ?? []
 const startsOf = (all) => all.reduce((starts, line) => (starts.push(starts.at(-1) + line.length), starts), [0])
 
 // between finds the parts of two lists of lines that differ: [from, to, from2, to2] each.
@@ -17,7 +22,7 @@ function between(a, b) {
   const n = a.length - top - foot
   const m = b.length - top - foot
   if (!n && !m) return []
-  if (!n || !m || n * m > 2_000_000) return [[top, top + n, top, top + m]]
+  if (!n || !m || n * m > MOST) return [[top, top + n, top, top + m]]
   // The longest run of lines both have, in order.
   const most = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1))
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) most[i][j] = a[top + i] === b[top + j] ? most[i + 1][j + 1] + 1 : Math.max(most[i + 1][j], most[i][j + 1])
@@ -40,28 +45,41 @@ function between(a, b) {
   return parts
 }
 
-// trimmed cuts what two texts start and end with alike.
-function trimmed(old, now) {
-  let a = 0
-  while (a < old.length && a < now.length && old[a] === now[a]) a++
-  let b = 0
-  while (b < old.length - a && b < now.length - a && old[old.length - 1 - b] === now[now.length - 1 - b]) b++
-  return [a, old.slice(a, old.length - b), now.slice(a, now.length - b)]
+// apart finds the parts of two texts that differ, as cut takes them to pieces: {at, end, at2, end2} each, in characters.
+function apart(before, after, cut) {
+  const [a, b] = [cut(before), cut(after)]
+  const [starts, starts2] = [startsOf(a), startsOf(b)]
+  return between(a, b).map(([from, to, from2, to2]) => ({ at: starts[from], end: starts[to], at2: starts2[from2], end2: starts2[to2] }))
+}
+
+// whole is such a part without what both texts start and end with alike there. It has whole words of them: where one
+// number took the place of another, it is not some digits.
+const isWord = (letter) => letter !== undefined && /[\p{L}\p{N}_.#%-]/u.test(letter)
+function whole(before, after, { at, end, at2, end2 }) {
+  while (at < end && at2 < end2 && before[at] === after[at2]) [at, at2] = [at + 1, at2 + 1]
+  while (at < end && at2 < end2 && before[end - 1] === after[end2 - 1]) [end, end2] = [end - 1, end2 - 1]
+  const starts = (at < end && isWord(before[at])) || (at2 < end2 && isWord(after[at2]))
+  const ends = (at < end && isWord(before[end - 1])) || (at2 < end2 && isWord(after[end2 - 1]))
+  for (let n = 0; starts && n < LONG && isWord(before[at - 1]); n++) [at, at2] = [at - 1, at2 - 1]
+  for (let n = 0; ends && n < LONG && isWord(before[end]); n++) [end, end2] = [end + 1, end2 + 1]
+  return { at, end, at2, end2 }
+}
+
+// partsOf are the parts of a text that another one says in another way: line by line, and in a line piece by piece.
+function partsOf(before, after) {
+  return apart(before, after, lines).flatMap(({ at, end, at2, end2 }) =>
+    apart(before.slice(at, end), after.slice(at2, end2), pieces).map((one) => whole(before, after, { at: at + one.at, end: at + one.end, at2: at2 + one.at2, end2: at2 + one.end2 })),
+  )
 }
 
 // diff is what turned before into after: a list of {at, old, now, pre, post}, at counted in before.
 export function diff(before, after) {
   if (before === after) return []
-  const [a, b] = [lines(before), lines(after)]
-  const [starts, starts2] = [startsOf(a), startsOf(b)]
   const parts = []
-  for (const [from, to, from2, to2] of between(a, b)) {
-    const [skip, old, now] = trimmed(a.slice(from, to).join(''), b.slice(from2, to2).join(''))
-    const [at, at2] = [starts[from] + skip, starts2[from2] + skip]
-    const [end, end2] = [at + old.length, at2 + now.length]
+  for (const part of partsOf(before, after)) {
     const last = parts.at(-1)
-    if (last && at - last.end < NEAR) Object.assign(last, { end, end2 })
-    else parts.push({ at, end, at2, end2 })
+    if (last && part.at - last.end < NEAR) Object.assign(last, { end: part.end, end2: part.end2 })
+    else parts.push(part)
   }
   // What is around a part, by which it is found again, is what both texts have there: up to the part before and after it.
   return parts.map(({ at, end, at2, end2 }, i) => ({
@@ -73,20 +91,99 @@ export function diff(before, after) {
   }))
 }
 
+// merge is what comes of two changes of the same text, undefined where both are at the same place. null is a file that is
+// not there. What both put in between two tags, rules or lines stands there one after the other, theirs first. With wins,
+// mine stays where theirs is at the same place.
+export function merge(base, mine, theirs, { wins = false } = {}) {
+  if (mine === base || mine === theirs) return theirs
+  if (theirs === base) return mine
+  if (base === null || mine === null || theirs === null) return undefined
+  const [own, others] = [mine, theirs].map((text) => partsOf(base, text).map(({ at, end, at2, end2 }) => ({ at, end, now: text.slice(at2, end2) })))
+  const edge = (at) => at === 0 || /[>;{}\n]/.test(base[at - 1])
+  const adds = (part) => part.at === part.end
+  const first = (a, b) => a.end < b.at || (a.end === b.at && edge(b.at) && !(adds(a) && adds(b)))
+  let [out, from] = ['', 0]
+  const put = ({ at, end, now }) => {
+    out += base.slice(from, at) + now
+    from = end
+  }
+  while (own.length || others.length) {
+    const [a, b] = [own[0], others[0]]
+    if (!b || (a && first(a, b))) put(own.shift())
+    else if (!a || first(b, a)) put(others.shift())
+    else if (a.at === b.at && a.end === b.end && (a.now === b.now || (adds(a) && edge(a.at)))) {
+      put(others.shift())
+      if (a.now === b.now) own.shift()
+    } else if (wins) others.shift()
+    else return undefined
+  }
+  return out + base.slice(from)
+}
+
+// Changes are those of a text that its file does not have yet, one on top of the other. Each is
+//   from    the text it was made of
+//   now     what it made of it
+//   before  the text its step began with: an older one where the step goes on with the one before it
+//   lost    whether somebody else changed the same place meanwhile
+// What a step did is diff(before, now): these go on with what others write, so that it is only what the step did.
+export class Changes {
+  list = []
+  last = null // the last one, also once the file has it, for the next to go on with
+
+  add(change) {
+    this.last = { before: change.from, lost: false, ...change }
+    this.list.push(this.last)
+    return this.last
+  }
+
+  // onto answers what a text says once somebody else made there of its file, which said was before. Theirs stays where both
+  // changed the same place: the change there is lost, and the others are not.
+  onto(was, mine, there) {
+    const whole = merge(was, mine, there)
+    let text = whole === undefined ? there : whole
+    for (const one of new Set([this.last, ...this.list])) {
+      if (!one) continue
+      const { from, before, now } = one
+      if (whole === undefined && this.list.includes(one)) {
+        const [then, next] = [before, now].map((said) => merge(from, said, text))
+        Object.assign(one, { from: text, before: then === undefined ? text : then, now: next === undefined ? text : next, lost: one.lost || next === undefined })
+        text = one.now
+        continue
+      }
+      const all = [from, before, now].map((said) => merge(was, said, there))
+      // They changed what it did: it stays as it was, and nothing goes on with it.
+      if (!all.includes(undefined)) Object.assign(one, { from: all[0], before: all[1], now: all[2] })
+      else if (one === this.last) this.last = null
+    }
+    return text
+  }
+
+  // written takes out one that the file has by now, and those before it.
+  written(change) {
+    this.list.splice(0, this.list.indexOf(change) + 1)
+  }
+}
+
 // place finds where a piece of text is, nearest to where it was: by what is around it when it moved. Where one of its
 // neighbours is another by now, the other one says it.
 function place(text, piece, pre, post, near) {
-  for (const [ahead, behind] of [[AROUND, AROUND], [0, AROUND], [AROUND, 0], [16, 16], [0, 0]]) {
-    const before = ahead ? pre.slice(-ahead) : ''
-    const whole = before + piece + post.slice(0, behind)
+  for (const ways of [[[AROUND, AROUND]], [[0, AROUND], [AROUND, 0]], [[16, 16]], [[0, 0]]]) {
     let best = -1
-    for (let i = text.indexOf(whole); i >= 0; i = text.indexOf(whole, i + 1)) {
-      const at = i + before.length
-      if (best < 0 || Math.abs(at - near) < Math.abs(best - near)) best = at
-      else break
+    for (const [ahead, behind] of ways) {
+      const before = ahead ? pre.slice(-ahead) : ''
+      const whole = before + piece + post.slice(0, behind)
+      // A few letters could be anywhere: they count only where they were, with what was around them.
+      if (whole.length < NEAR) {
+        if (ahead && behind && text.startsWith(whole, near - before.length)) return near
+        continue
+      }
+      for (let i = text.indexOf(whole); i >= 0; i = text.indexOf(whole, i + 1)) {
+        const at = i + before.length
+        if (best < 0 || Math.abs(at - near) < Math.abs(best - near)) best = at
+        else if (at > near) break
+      }
     }
-    // With little around it a short piece could be anywhere, unless it is where it was.
-    if (best >= 0 && (whole.length >= NEAR || (best === near && ahead && behind))) return best
+    if (best >= 0) return best
   }
   return -1
 }
@@ -95,18 +192,15 @@ function place(text, piece, pre, post, near) {
 export function patch(text, hunks, back = false) {
   let out = text
   let shift = 0
-  for (const [i, hunk] of hunks.entries()) {
+  for (const hunk of hunks) {
     const [from, to] = back ? [hunk.now, hunk.old] : [hunk.old, hunk.now]
-    // What an older Forge kept of a change says more of what is around a part than both texts have there.
-    const [last, next] = [hunks[i - 1], hunks[i + 1]]
-    const pre = last ? hunk.pre.slice(Math.max(0, hunk.pre.length - (hunk.at - last.at - last.old.length))) : hunk.pre
-    const post = next ? hunk.post.slice(0, next.at - hunk.at - hunk.old.length) : hunk.post
-    // A diff counts in the text before it: going back, the parts before this one are done already. What somebody else
-    // wrote above moves them all alike.
-    const at = place(out, from, pre, post, hunk.at + shift)
+    // A diff counts in the text before it: going back, the parts before this one are done already.
+    const near = hunk.at + shift
+    const at = place(out, from, hunk.pre, hunk.post, near)
     if (at < 0) return null
     out = out.slice(0, at) + to + out.slice(at + from.length)
-    shift = at - hunk.at + (back ? 0 : to.length - from.length)
+    // What moved this part moved the ones after it as well.
+    shift += at - near + (back ? 0 : to.length - from.length)
   }
   return out
 }

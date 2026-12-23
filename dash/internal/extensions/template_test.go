@@ -21,6 +21,9 @@ func TestIDFor(t *testing.T) {
 		"3D board":               "d-board",
 		"x":                      "",
 		"日本":                     "",
+		"Attività":               "attivita",
+		"Über Straßen ☕ Œuvre":   "uber-strassen-oeuvre",
+		"Cafe\u0301":             "cafe",
 		strings.Repeat("ab", 40): strings.Repeat("ab", 16),
 	} {
 		if got := IDFor(name); got != want {
@@ -39,7 +42,7 @@ func TestNewWritesAStarterThatPassesTheCheck(t *testing.T) {
 		t.Fatalf("folder %s", to)
 	}
 	slices.Sort(files)
-	if !reflect.DeepEqual(files, []string{"README.md", "forge-extension.json", "index.html", "main.js"}) {
+	if !reflect.DeepEqual(files, []string{"README.md", "forge-extension.json", "index.html", "main.js", "style.css"}) {
 		t.Fatalf("files %v", files)
 	}
 	m, problems := Check(os.DirFS(to), to)
@@ -49,8 +52,8 @@ func TestNewWritesAStarterThatPassesTheCheck(t *testing.T) {
 	if m.Name != `Tom's "<b>PR</b>" board` || m.ID != "tom-s-b-pr-b-board" {
 		t.Fatalf("manifest %q %q", m.ID, m.Name)
 	}
-	if len(m.Actions) != 1 || m.Actions["commits"].Changes || m.Permissions.Runs != RunsRead {
-		t.Fatalf("one action that reads, and runs: %+v", m)
+	if len(m.Actions) != 2 || m.Actions["commits"].Changes || m.Actions["commit"].Changes || m.Permissions.Runs != RunsRead {
+		t.Fatalf("two actions that read, and runs: %+v", m)
 	}
 	if w := Warnings(os.DirFS(to), m); len(w) > 0 {
 		t.Fatalf("the starter has warnings: %v", w)
@@ -209,7 +212,7 @@ func TestInstallCopiesACheckedExtension(t *testing.T) {
 	if err != nil || len(problems) > 0 {
 		t.Fatalf("install: %v %v", err, problems)
 	}
-	if done.ID != "board" || done.Key != "user:board" || done.Files != 4 || done.Dir != filepath.Join(dir, "board") {
+	if done.ID != "board" || done.Key != "user:board" || done.Files != 5 || done.Dir != filepath.Join(dir, "board") {
 		t.Fatalf("installed %+v", done)
 	}
 	want := []string{".env", ".git"}
@@ -235,7 +238,7 @@ func TestInstallCopiesACheckedExtension(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(from, "more.js"), []byte("//"), 0o600)
 	done, _, err = Install(from, dir, true)
-	if err != nil || !done.Replaced || done.Files != 5 {
+	if err != nil || !done.Replaced || done.Files != 6 {
 		t.Fatalf("replace: %v %+v", err, done)
 	}
 	if _, _, err := Install(done.Dir, dir, true); err == nil {

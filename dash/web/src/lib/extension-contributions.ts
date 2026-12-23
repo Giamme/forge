@@ -13,6 +13,7 @@ import { methodDef } from './bridge-api'
 import { isHidden, piece } from './extension-hidden'
 import { extensionIcon, iconOf } from './extension-icons'
 import type { Extension } from './extensions'
+import { own } from './own'
 
 export interface ExtensionCommand {
   id: string // ext:<extension>:<command>
@@ -64,7 +65,7 @@ export function parseChord(text: string): Chord | string {
   const key = parts.pop()
   const chord: Chord = { code: '' }
   for (const part of parts) {
-    const modifier = MODIFIERS[part.toLowerCase()]
+    const modifier = own(MODIFIERS, part.toLowerCase())
     if (!modifier) return `“${part}” is not a modifier: write Ctrl, Alt or Shift`
     chord[modifier] = true
   }
@@ -140,9 +141,33 @@ async function readLayout(e: Extension, path: string, index: number): Promise<Ex
 // layoutProblems are what went wrong reading each extension's layouts, by its key.
 const layoutProblems = new Map<string, string[]>()
 const keyProblems = new Map<string, KeyProblem[]>()
+const takeInProblems = new Map<string, string[]>()
 
-export function problemsOf(key: string): { keys: KeyProblem[]; layouts: string[] } {
-  return { keys: keyProblems.get(key) ?? [], layouts: layoutProblems.get(key) ?? [] }
+export interface ContributionProblems {
+  keys: KeyProblem[]
+  layouts: string[]
+  takenIn: string[] // what it adds that the app stumbled over
+}
+
+export function problemsOf(key: string): ContributionProblems {
+  return { keys: keyProblems.get(key) ?? [], layouts: layoutProblems.get(key) ?? [], takenIn: takeInProblems.get(key) ?? [] }
+}
+
+// takeIn reads something an extension adds. One the app stumbles over adds none of it, and says so on its page:
+// the app and every other extension go on.
+export function takeIn<T>(e: Extension, what: string, read: () => T, none: T): T {
+  try {
+    return read()
+  } catch (error) {
+    console.error(`The app could not take in ${what} of the extension ${e.id}.`, error)
+    takeInProblems.set(e.key, [...(takeInProblems.get(e.key) ?? []), `The app could not take in ${what}: ${error instanceof Error ? error.message : String(error)}`])
+    return none
+  }
+}
+
+// takenAnew forgets what the app stumbled over: the list is read again from the start.
+export function takenAnew() {
+  takeInProblems.clear()
 }
 
 // Each sync tells the registry's listeners; seen counts them, so a render reads problemsOf again.
@@ -150,7 +175,7 @@ let seen = 0
 const counted = () => seen
 
 // useContributionProblems is problemsOf(key), kept current.
-export function useContributionProblems(key: string): { keys: KeyProblem[]; layouts: string[] } {
+export function useContributionProblems(key: string): ContributionProblems {
   useSyncExternalStore(subscribeCounting, counted)
   return problemsOf(key)
 }
@@ -174,7 +199,7 @@ export function syncContributions(list: readonly Extension[], complete = true) {
   keyProblems.clear()
   const commands: ExtensionCommand[] = []
   for (const e of on) {
-    const got = commandsOf(e, taken)
+    const got = takeIn(e, 'its commands', () => commandsOf(e, taken), { commands: [], problems: [] })
     commands.push(...got.commands)
     if (got.problems.length) keyProblems.set(e.key, got.problems)
   }

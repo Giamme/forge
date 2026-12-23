@@ -6,11 +6,14 @@
 //   await steps.run({ title: 'Rename it', by: 'You' }, (work) => work.move('a.md', 'b.md'))
 //   await steps.undo(), await steps.redo()                 // or only what touches a file: steps.undo(touches('b.md'))
 //
-// An undo takes back what the step did, not what others wrote in the same file since.
-import { diff, patch } from './patch.js'
+// An undo takes back what the step did, not what others wrote in the same file since. Each time a step is taken back or
+// done again, what it changed is noted anew, with what stands around it by then.
+import { diff, merge, patch } from './patch.js'
 
 const PLACE = { key: 'steps', scope: 'project' }
 const KEPT = 600_000 // characters of steps kept
+const AT_ONCE = 6 // files read at once
+export const CLASH = 'Somebody else changed the same place meanwhile: what they wrote stays'
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const gone = (path) => Object.assign(new Error(`${path} is not there any more`), { kind: 'unavailable' })
@@ -32,41 +35,70 @@ class Work {
     this.notes = []
   }
 
-  async read(path) {
+  // look reads a file as it is now: {text, version}, or null where there is none.
+  async look(path) {
     try {
-      return (await this.files.read(this.at(path))).text ?? ''
+      const { text = '', version } = await this.files.read(this.at(path))
+      return { text, version }
     } catch (error) {
       if (error.kind === 'unavailable') return null
       throw error
     }
   }
 
+  read = async (path) => (await this.look(path))?.text ?? null
+
   // has says whether a file is there, also one that is too large to be read here.
   async has(path) {
     try {
-      return (await this.read(path)) !== null
+      return (await this.look(path)) !== null
     } catch (error) {
       if (error.kind === 'too_large') return true
       throw error
     }
   }
 
-  // put writes a file, a text or bytes, with no note of it: the caller notes what it changed.
-  put = (path, content) => (typeof content === 'string' ? this.files.write({ ...this.at(path), text: content }) : this.files.put({ ...this.at(path), data: content }))
+  // put writes a file with no note of it: the caller notes what it changed. The version is that of what was there when
+  // somebody looked, '' for none: once the file says something else, put writes nothing and answers false.
+  async put(path, text, version) {
+    try {
+      await this.files.write({ ...this.at(path), text, version })
+      return true
+    } catch (error) {
+      if (error.kind === 'changed') return false
+      throw error
+    }
+  }
 
-  async write(path, text) {
-    const was = await this.read(path)
-    if (was === null) throw gone(path)
-    if (was === text) return
-    await this.put(path, text)
+  // turn gives a file the text that make answers for the one it has, null for none: {was, text}. When somebody else
+  // writes it at the same moment, make is asked again about what they left. The caller notes what it changed.
+  async turn(path, make) {
+    for (;;) {
+      const there = await this.look(path)
+      const was = there?.text ?? null
+      const text = make(was)
+      if (text === was || (await this.put(path, text, there?.version ?? ''))) return { was, text }
+    }
+  }
+
+  // write gives a file another text. on is the text that it was made from: what somebody else wrote since stays, and the
+  // write fails where that is the same place. Without it, the text takes the place of whatever is there.
+  async write(path, text, on = null) {
+    const { was, text: now } = await this.turn(path, (there) => {
+      if (there === null) throw gone(path)
+      const next = on === null ? text : merge(on, text, there)
+      if (next === undefined) throw new Error(CLASH)
+      return next
+    })
     // One that this step made comes and goes as a whole.
-    if (!this.notes.some((note) => note.made && note.path === path)) this.notes.push({ path, hunks: diff(was, text) })
+    if (now !== was && !this.notes.some((note) => note.made && note.path === path)) this.notes.push({ path, hunks: diff(was, now) })
   }
 
   // create makes a file: a text, or bytes. One that is there already is refused.
   async create(path, content) {
-    if (await this.has(path)) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
-    await this.put(path, content)
+    const taken = typeof content === 'string' ? !(await this.put(path, content, '')) : await this.has(path)
+    if (taken) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
+    if (typeof content !== 'string') await this.files.put({ ...this.at(path), data: content })
     this.notes.push({ path, made: true, trash: null })
   }
 
@@ -81,8 +113,35 @@ class Work {
   }
 }
 
-// renamed has every step that knows a file by its old name know it by the new one.
-const renamed = (list, from, to, but) => list.map((step) => (step === but ? step : { ...step, files: step.files.map((file) => ({ ...file, path: moved(file.path, from, to), ...(file.from ? { from: moved(file.from, from, to) } : {}) })) }))
+// renamed has every step that knows a file by its old name know it by the new one, but for the step of the id but.
+const renamed = (list, from, to, but = null) => list.map((step) => (step.id === but ? step : { ...step, files: step.files.map((file) => ({ ...file, path: moved(file.path, from, to), ...(file.from ? { from: moved(file.from, from, to) } : {}) })) }))
+
+// stepsIn is the list that the store has.
+const stepsIn = (value) => (Array.isArray(value?.list) ? value.list : [])
+
+// Stuck is why a step cannot be taken.
+class Stuck extends Error {}
+
+// turned is what a text says with a step's change of it taken back, or done again. text is null where there is no file.
+function turned({ hunks }, path, text, back) {
+  const to = text === null ? null : patch(text, hunks, back)
+  if (to === null) throw new Stuck(text === null ? `${path} is not there any more` : `${path} was changed since at the same place`)
+  return to
+}
+
+// fits fails where one of a step's texts is in the way of it, before anything is done: each file still has the name that
+// it had before the step, or after it.
+async function fits(own, files, back) {
+  const names = files.map((file, i) => {
+    let name = file.path
+    if (file.hunks) for (const { path, from } of files.slice(0, i).reverse()) if (from) name = back ? moved(name, from, path) : moved(name, path, from)
+    return file.hunks ? name : null
+  })
+  const paths = [...new Set(names.filter(Boolean))]
+  const texts = new Map()
+  for (let i = 0; i < paths.length; i += AT_ONCE) await Promise.all(paths.slice(i, i + AT_ONCE).map(async (path) => texts.set(path, await own.read(path))))
+  for (const [i, name] of names.entries()) if (name) texts.set(name, turned(files[i], name, texts.get(name), back))
+}
 
 // touches lets through the steps that have to do with a file, or with a folder and what is in it.
 export const touches = (path) => (step) => step.files.some((file) => within(file.path, path) || (file.from && within(file.from, path)))
@@ -110,15 +169,20 @@ export class Steps {
   }
 
   async load() {
-    const { found, value } = await this.bridge.store.get(PLACE)
-    this.list = found && Array.isArray(value?.list) ? value.list : []
+    this.list = stepsIn((await this.bridge.store.get(PLACE)).value)
   }
 
-  async save() {
-    let from = this.list.length
-    for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(this.list[from - 1]).length
-    if (from > 0) this.list = this.list.slice(from)
-    await this.bridge.store.set({ ...PLACE, value: { list: this.list } })
+  // change has work change the list as it is by now: the extension's other pages add to it too, in this window and in
+  // others. When one of them was faster, work is done again on what that one left.
+  async change(work) {
+    await this.bridge.store.update(PLACE, (value) => {
+      this.list = stepsIn(value)
+      work()
+      let from = this.list.length
+      for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(this.list[from - 1]).length
+      if (from > 0) this.list = this.list.slice(from)
+      return { list: this.list }
+    })
   }
 
   // run makes a step: work gets a Work, and may also give notes of its own. It answers the step, or null when nothing
@@ -132,16 +196,15 @@ export class Steps {
         await work(own)
       } finally {
         if (own.notes.length) {
-          // The extension's other page may have added one since.
-          await this.load()
           const before = id()
           step = { id: before ?? fresh(), title: typeof title === 'function' ? title() : title, by, join, when: Date.now(), undone: 0, files: own.notes }
-          let list = this.list.filter((one) => one.id !== before)
-          for (const { path, from } of own.notes) if (from) list = renamed(list, from, path)
-          // What was undone in these files cannot be done again on top of this.
           const paths = own.notes.flatMap((note) => [note.path, note.from]).filter(Boolean)
-          this.list = [...list.filter((one) => !one.undone || !one.files.some((file) => paths.some((path) => within(file.path, path) || within(path, file.path)))), step]
-          await this.save()
+          await this.change(() => {
+            let list = this.list.filter((one) => one.id !== before)
+            for (const { path, from } of own.notes) if (from) list = renamed(list, from, path)
+            // What was undone in these files cannot be done again on top of this.
+            this.list = [...list.filter((one) => !one.undone || !one.files.some((file) => paths.some((path) => within(file.path, path) || within(path, file.path)))), step]
+          })
         }
       }
       return step
@@ -162,60 +225,54 @@ export class Steps {
     const step = back ? this.undoes(of) : this.redoes(of)
     if (!step) return null
     const own = new Work(this.bridge.files, this.at)
+    const files = (back ? step.files.toReversed() : step.files).map((file) => ({ ...file }))
     const texts = new Map()
-    const files = back ? step.files.toReversed() : step.files
-    // First what can fail: every text that has to fit, under the name its file has until the step is taken.
-    const fits = new Map()
-    for (const [i, file] of files.entries()) {
-      if (!file.hunks) continue
-      let name = file.path
-      for (const { path, from } of files.slice(0, i).reverse()) if (from) name = back ? moved(name, from, path) : moved(name, path, from)
-      const now = texts.get(name) ?? (await own.read(name))
-      const to = now === null ? null : patch(now, file.hunks, back)
-      if (to === null) await this.stuck(step, back, now === null ? `${name} is not there any more` : `${name} was changed since at the same place`)
-      texts.set(name, to)
-      fits.set(file, to)
-    }
-    texts.clear()
-    for (const file of files) {
-      if (file.hunks) {
-        await own.put(file.path, fits.get(file))
-        texts.set(file.path, fits.get(file))
-      } else if (file.from) {
-        const [now, to] = back ? [file.path, file.from] : [file.from, file.path]
-        await this.bridge.files.move({ ...this.at(now), to: this.at(to).path })
-        this.list = renamed(this.list, now, to, step)
-        texts.set(now, null)
-        texts.set(to, undefined)
-      } else if (file.made === back) {
-        try {
-          file.trash = (await this.bridge.files.remove(this.at(file.path))).trash
-        } catch (error) {
-          // Somebody deleted it: it is gone, as it should be.
-          if (error.kind !== 'unavailable') throw error
+    const moved = []
+    try {
+      if (files.length > 1) await fits(own, files, back)
+      for (const file of files) {
+        if (file.hunks) {
+          const { was, text } = await own.turn(file.path, (there) => turned(file, file.path, there, back))
+          file.hunks = back ? diff(text, was) : diff(was, text)
+          texts.set(file.path, text)
+        } else if (file.from) {
+          const [now, to] = back ? [file.path, file.from] : [file.from, file.path]
+          await this.bridge.files.move({ ...this.at(now), to: this.at(to).path })
+          moved.push([now, to])
+          texts.set(now, null)
+          texts.set(to, undefined)
+        } else if (file.made === back) {
+          try {
+            file.trash = (await this.bridge.files.remove(this.at(file.path))).trash
+          } catch (error) {
+            // Somebody deleted it: it is gone, as it should be.
+            if (error.kind !== 'unavailable') throw error
+          }
+          texts.set(file.path, null)
+        } else {
+          try {
+            await this.bridge.files.restore({ ...this.at(file.path), trash: file.trash })
+          } catch (error) {
+            throw /^(unavailable|invalid)$/.test(error.kind) ? new Stuck(error.message) : error
+          }
+          file.trash = null
+          texts.set(file.path, undefined)
         }
-        texts.set(file.path, null)
-      } else {
-        try {
-          await this.bridge.files.restore({ ...this.at(file.path), trash: file.trash })
-        } catch (error) {
-          if (!/^(unavailable|invalid)$/.test(error.kind)) throw error
-          await this.stuck(step, back, error.message)
-        }
-        file.trash = null
-        texts.set(file.path, undefined)
       }
+    } catch (error) {
+      if (!(error instanceof Stuck)) throw error
+      // It is in the way of those behind it.
+      await this.change(() => void (this.list = this.list.filter((one) => one.id !== step.id)))
+      throw new Error(`“${step.title}” cannot be ${back ? 'undone' : 'done again'}: ${error.message}`, { cause: error })
     }
-    const next = { ...step, undone: back ? Date.now() : 0 }
-    this.list = this.list.map((one) => (one.id === step.id ? next : one))
-    await this.save()
+    const next = { ...step, undone: back ? Date.now() : 0, files: back ? files.toReversed() : files }
+    await this.change(() => {
+      for (const [now, to] of moved) this.list = renamed(this.list, now, to, step.id)
+      // Another page may have dropped it, for a change on top of what was undone: done again, it is the last one.
+      const kept = this.list.some((one) => one.id === step.id)
+      if (kept) this.list = this.list.map((one) => (one.id === step.id ? next : one))
+      else if (!back) this.list = [...this.list, next]
+    })
     return { step: next, texts }
-  }
-
-  // stuck takes out a step that is in the way of those behind it, and says why it could not be taken.
-  async stuck(step, back, why) {
-    this.list = this.list.filter((one) => one.id !== step.id)
-    await this.save()
-    throw new Error(`“${step.title}” cannot be ${back ? 'undone' : 'done again'}: ${why}`)
   }
 }

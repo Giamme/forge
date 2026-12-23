@@ -13,7 +13,8 @@ import (
 func TestAPageOfAnExtensionTellsWhatOfItDidNotCome(t *testing.T) {
 	l := newExtLab(t)
 	_, headers, body := raw(t, l.f, "GET "+l.hello.Frame+"index.html")
-	found := regexp.MustCompile(`(?s)^<!doctype html><script>(.*?)</script><title>hello</title>`).FindStringSubmatch(body)
+	// The kit's watch.js comes after it, which says why a page that came does not run.
+	found := regexp.MustCompile(`(?s)^<!doctype html><script>(.*?)</script><script src="[^"]+/~kit/watch\.js"></script><title>hello</title>`).FindStringSubmatch(body)
 	if found == nil || !strings.Contains(found[1], "tell('here')") {
 		t.Fatalf("the page: %s", body)
 	}

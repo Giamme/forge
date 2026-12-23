@@ -11,7 +11,8 @@ import { hug } from './commands.js'
 import { FrameView, leadsTo } from './frame.js'
 import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrame } from './gestures.js'
 import { guides, point, rulers } from './rulers.js'
-import { editable, sameItem } from './studio.js'
+import { idle } from './soon.js'
+import { sameItem } from './studio.js'
 import { editWords } from './words.js'
 
 const FAR = 4 // px a press moves before it is a drag
@@ -107,10 +108,10 @@ export class Canvas {
   // rest draws the frames out of sight one at a time, when there is nothing else to do, so that they are
   // there when they come into view.
   rest(ids) {
-    cancelIdleCallback(this.idle)
+    this.callOff?.()
     this.waiting = ids.length > 0
     if (!ids.length) return
-    this.idle = requestIdleCallback(() => {
+    this.callOff = idle(() => {
       this.viewOf(ids[0])
       this.rest(ids.slice(1))
     })
@@ -267,8 +268,8 @@ export class Canvas {
     if (pressed?.label) return this.rename(pressed.label)
     if (pressed?.side) return studio.attempt(() => hug(studio, pressed.side))
     const { one } = studio
-    if (one && editable(one)) return this.words(one, event)
-    return one?.node.tag === 'img' ? this.onpicture?.(one) : undefined
+    if (one?.node.tag === 'img') return this.onpicture?.(one)
+    return one && this.words(one, event)
   }
 
   words(item, event = null, options) {
@@ -325,6 +326,7 @@ export class Canvas {
       if (!far) {
         far = true
         this.studio.over = null
+        this.studio.now() // the panes show the thing as it is, not as it looks while it is carried
         begin?.()
       }
       soon()
@@ -336,8 +338,14 @@ export class Canvas {
         return click?.(e)
       }
       last = e
-      if (frame) step()
-      end()
+      // The frame it still waits for would go on after the end.
+      const waits = frame
+      cancelAnimationFrame(frame)
+      try {
+        if (waits) step()
+      } finally {
+        end()
+      }
       this.studio.attempt(() => drop?.())
     }, { signal })
     this.el.addEventListener('pointercancel', stop, { signal })
@@ -401,13 +409,13 @@ export class Canvas {
     )
   }
 
-  // hint says over an empty frame how to begin.
+  // hint says over an empty frame how to begin, and over one without its page which that is.
   hint(frame) {
-    const { studio } = this
-    const page = studio.board.page(frame.file)
+    const page = this.studio.board.page(frame.file)
     const spot = this.screen(frame)
-    if (!page || elements(page.body).length || spot.width < 150 || spot.height < 120) return nothing
-    return html`<div class="hint" style=${css(spot)}><p>Nothing here yet. Draw with <kbd>R</kbd> or <kbd>T</kbd>, bring in a part from Assets, or ask the Designer.</p></div>`
+    if (page ? elements(page.body).length || spot.width < 150 || spot.height < 120 : spot.width < 110 || spot.height < 40) return nothing
+    const words = page ? html`Nothing here yet. Draw with <kbd>R</kbd> or <kbd>T</kbd>, bring in a part from Assets, or ask the Designer.` : `${frame.file} is not there`
+    return html`<div class="hint" style=${css(spot)}><p>${words}</p></div>`
   }
 
   // label is a frame's name over it. Far out, where the next frame is close above, it gets smaller and then
@@ -455,7 +463,6 @@ export class Canvas {
         ${on ? html`<small>${frame.width} × ${frame.height}</small>` : nothing}
       </button>
       ${mark ? keyed(mark.id, html`<b class="by">${mark.by}</b>`) : nothing}
-      ${this.shown.get(frame.id)?.view.missing ? html`<small>${frame.file} is not there</small>` : nothing}
     </div>`
   }
 
@@ -507,13 +514,26 @@ export class Canvas {
       ${boxes.map((box, i) => (box ? html`<div class="outline" data-kind=${picked[i].key ? 'picked' : 'frame'} style=${css(this.screen(box))}></div>` : nothing))}
       ${alone ? nothing : html`<div class="outline" data-kind="all" style=${css(spot)}></div>`}
       ${sized && (!small.x || !small.y)
-        ? html`<div class="handles" style=${css(spot)}>
+        ? html`<div class="handles" ?data-low=${small.y} ?data-narrow=${small.x} style=${css(spot)}>
             ${sides.map((side) => html`<i data-side=${side} @pointerdown=${(event) => this.size(event, side)}></i>`)}
           </div>`
         : nothing}
       ${sized && studio.links && picked[0].key ? html`<i class="link-from" style="transform: translate(${spot.x + spot.width}px, ${spot.y + spot.height / 2}px)" data-tip="Drag to a frame to link it" @pointerdown=${(event) => link(this, event, studio.one)}></i>` : nothing}
       ${gesture?.carries ? nothing : html`<div class="size" style="transform: translate(${spot.x + spot.width / 2}px, ${spot.y + spot.height + 7}px)"><span>${locked ? html`<fd-icon name="lock" size="10"></fd-icon>` : nothing}${round(all.width)} × ${round(all.height)}</span></div>`}
     `
+  }
+
+  // through is a press on an edge of what is picked that did not pull it: it means what lies there, when that is another
+  // thing. Right at the line it may be the first of two presses, which fit the thing to what it holds.
+  through(event) {
+    const { studio } = this
+    const item = this.item(this.at(event))
+    if (!item?.key || studio.picked.some((p) => this.contains(item, p))) return undefined
+    if (event.shiftKey || event.ctrlKey || event.metaKey) return studio.toggle(item)
+    const box = this.boxOf(studio.picked[0])
+    const p = this.stage.world(event)
+    const off = Math.max(box.x - p.x, p.x - box.x - box.width, box.y - p.y, p.y - box.y - box.height) * this.stage.at.zoom
+    return off > 2 && studio.pick([item])
   }
 
   size(event, side) {

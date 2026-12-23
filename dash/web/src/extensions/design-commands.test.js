@@ -1,7 +1,9 @@
 // What a key, the menu or a control does to what is picked: the change in the page, and what is picked then.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { value } from '../../../internal/extensions/builtin/design/doc/markup.js'
-import { align, atSize, COMMANDS, command, copy, fitHeight, hide, hug, nudge, order, paste, press, target, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { target } from '../../../internal/extensions/builtin/design/view/adding.js'
+import { copy, paste } from '../../../internal/extensions/builtin/design/view/clipboard.js'
+import { align, atSize, COMMANDS, command, fitHeight, hide, hug, nudge, order, press, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { Canvas, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
@@ -142,8 +144,8 @@ describe('copying', () => {
     expect(clip.getData('text/plain')).toBe('<p id="b">B</p>')
     on.pick(['p'], 'cart')
     await paste(on.studio, clip)
-    expect(await text('cart')).toMatch(/<p id="p">Bag<\/p>\s*<p id="b">B<\/p>/)
-    expect(await text('cart')).toMatch(/p \{\s*margin: 0;?\s*\}/)
+    // What the first page says of every paragraph is said of this one.
+    expect(await text('cart')).toMatch(/<p id="p">Bag<\/p>\s*<p id="b" style="margin: 0">B<\/p>/)
   })
   it('takes words, HTML and whole pages from elsewhere', async () => {
     const from = (words) => ({ files: [], getData: (type) => (type === 'text/plain' ? words : '') })
@@ -167,6 +169,18 @@ describe('copying', () => {
 })
 
 describe('frames', () => {
+  it('that are copied together lead to each other, and two sizes of a page stay that', async () => {
+    on = await studioOf({ home: ['<a href="cart.html">Bag</a><a href="help.html">Help</a>', ''], cart: ['<a href="home.html?from=bag">Back</a>', ''], help: ['', ''] })
+    atSize(on.studio, on.board.frame('home'), { title: 'Phone', width: 390, height: 844 })
+    const phone = on.studio.frames[0].id
+    on.studio.pick(['home', phone, 'cart'].map((frame) => ({ frame })))
+    run('duplicate')
+    const made = on.studio.frames
+    expect(made.map(({ file, width }) => [file, width])).toEqual([['frames/home-copy.html', 400], ['frames/home-copy.html', 390], ['frames/cart-copy.html', 400]])
+    expect(on.board.text('frames/home-copy.html')).toContain('<a href="cart-copy.html">Bag</a><a href="help.html">Help</a>')
+    expect(on.board.text('frames/cart-copy.html')).toContain('<a href="home-copy.html?from=bag">Back</a>')
+    expect(on.board.text('frames/home.html')).toContain('<a href="cart.html">')
+  })
   it('get as high as their page, and a copy at another size of the same page', () => {
     on.studio.pick([{ frame: 'home' }])
     on.said.home.styles.body = { paddingBottom: '20px' }
@@ -208,6 +222,9 @@ describe('what is picked', () => {
     expect(target(on.studio)).toMatchObject({ parent: on.key('main'), index: 2 })
     on.studio.pick([{ frame: 'cart' }])
     expect(target(on.studio)).toMatchObject({ file: 'frames/cart.html', parent: on.key('body', 'cart') })
+    // A page's things stand in its main box, so the next one does too.
+    on.studio.pick([{ frame: 'home' }])
+    expect(target(on.studio)).toMatchObject({ file: 'frames/home.html', parent: on.key('main'), index: Infinity })
   })
 })
 
@@ -234,6 +251,20 @@ describe('the keys', () => {
     expect(await done.at(-1)).toBeNull()
     expect(await order3()).toBe('abc')
   })
+  it('of numbers say how much of a thing shows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    on.pick(['b'])
+    const shows = async (...digits) => {
+      for (const digit of digits) press(on.studio, event(digit))
+      vi.advanceTimersByTime(5000)
+      return /opacity: ([\d.]+)/.exec(await on.text())?.[1]
+    }
+    expect([await shows('4'), await shows('4', '5'), await shows('0'), await shows('0', '0'), await shows('0', '5'), await shows('7', '0')]).toEqual(['0.4', '0.45', '1', '0', '0.05', '0.7'])
+    expect(on.board.steps.list.at(-1).title).toBe('Change how much of B shows')
+    vi.useRealTimers()
+    on.pick([null])
+    expect(press(on.studio, event('4'))).toBe(false)
+  })
   it('run a command, take up a tool, or are left to the browser', () => {
     const attempt = vi.spyOn(on.studio, 'attempt')
     on.pick(['a'])
@@ -241,8 +272,20 @@ describe('the keys', () => {
     expect(attempt).toHaveBeenCalledOnce()
     expect(press(on.studio, event('t'))).toBe(true)
     expect(on.studio.tool).toBe('text')
+    // Escape puts the tool down, and only then goes to what the picked things stand in.
+    const picked = JSON.stringify(on.studio.picked)
+    expect(press(on.studio, event('Escape'))).toBe(true)
+    expect([on.studio.tool, JSON.stringify(on.studio.picked)]).toEqual(['move', picked])
+    expect(press(on.studio, event('Escape'))).toBe(true)
+    expect(JSON.stringify(on.studio.picked)).not.toBe(picked)
+    on.pick(['a'])
     expect(press(on.studio, event('c', { ctrlKey: true }))).toBe(false)
     expect(press(on.studio, event('q'))).toBe(false)
+    // With one thing picked there is nothing to space evenly, and the key is still not the app's.
+    on.studio.pick(on.studio.picked.slice(0, 1))
+    const steps = on.board.steps?.list.length
+    expect(press(on.studio, event('T', { altKey: true, shiftKey: true, code: 'KeyT' }))).toBe(true)
+    expect(on.board.steps?.list.length).toBe(steps)
   })
 })
 
