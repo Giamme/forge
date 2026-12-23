@@ -1,7 +1,8 @@
 // The app's end of an extension's page, whichever it is: a panel (ExtensionFrame), a piece in one of the
 // app's own panels (PieceFrame) or a page nobody sees (BackgroundFrames). The page is in a sandboxed frame
 // (Contract 2 of the extensions plan) whose origin is opaque: it reaches nothing of the app's, no cookie, no
-// /app/ route, no storage, and it comes from /ext/<id>/<key>/, whose key opens only that extension's files.
+// /app/ route, no storage, and it comes from /ext/<id>/<key>/, whose key opens only that extension's files, where it can
+// under a name of the extension's own (lib/frame-names.ts).
 // It talks to the app over one MessagePort, sent with the hello when the page's kit asks for it
 // (forge-kit.js posts {forge: 'ready', nonce} to its parent until it is answered); a new page, after a
 // reload or a move to another window, asks with a new nonce and gets a new port, and the old one closes.
@@ -58,7 +59,10 @@ export function reportStopped(key: string, src: string, problem: string) {
   report(key, nameOf(src), 'stopped', problem)
 }
 
-const nameOf = (src: string) => src.replace(/^\/ext\/[^/]+\/[^/]+\//, '').replace(/[?#].*$/, '')
+const nameOf = (src: string) => src.replace(/^.*?\/ext\/[^/]+\/[^/]+\//, '').replace(/[?#].*$/, '')
+
+// homeOf is where a page comes from: Chrome keeps the pages of one home in one process.
+const homeOf = (src: string) => new URL(src, window.location.href).origin
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
 // the Projects panels pick it; whether its folder is there, how to find another by its root, and how to have
@@ -330,7 +334,7 @@ function useWholePage(
 // usePulse notices that a page does not answer any more (pulse.ts). One that somebody looks at says so in its place, and is
 // shown again when it answers after all. One that nobody sees is loaded again by itself, a few times in an hour, but not
 // while its extension is being written: a page that waits at a breakpoint does not answer either.
-const GONE = 'it does not answer: it is stuck, or the page of another extension is, or the browser closed it because the memory ran out'
+const gone = (alone: boolean) => `it does not answer: it is stuck, ${alone ? '' : 'or the page of another extension is, '}or the browser closed it because the memory ran out`
 const RESTARTS = 3
 const HOUR = 3_600_000 // ms
 const restarts = new Map<string, number[]>() // when a page was loaded again by itself, by its place
@@ -353,25 +357,26 @@ function usePulse(
 ): Pulse {
   const seen = !!ask
   const frame = useContext(FramePlace)
-  const pulse = useMemo(
-    () =>
-      new Pulse({
-        seen,
-        ask: () => frameNow()?.contentWindow?.postMessage({ forge: 'there?' }, '*'),
-        gone: () => {
-          if (stoppedNow()) return false
-          const anew = !seen && latest.current.entry?.source !== 'dev' && mayRestart(`${key}\n${panel}`)
-          report(key, 'script', 'script', `${nameOf(src)}: ${GONE}${anew ? '. It was loaded again' : ''}`)
-          if (!anew) broke({ why: GONE, gone: true })
-          return anew
-        },
-        back: () => {
-          if (stoppedNow()?.gone) broke(null)
-        },
-        frame,
-      }),
-    [seen, frameNow, key, panel, latest, src, frame, stoppedNow, broke],
-  )
+  const pulse = useMemo(() => {
+    const home = homeOf(src)
+    const why = gone(home !== window.location.origin)
+    return new Pulse({
+      home,
+      seen,
+      ask: () => frameNow()?.contentWindow?.postMessage({ forge: 'there?' }, '*'),
+      gone: () => {
+        if (stoppedNow()) return false
+        const anew = !seen && latest.current.entry?.source !== 'dev' && mayRestart(`${key}\n${panel}`)
+        report(key, 'script', 'script', `${nameOf(src)}: ${why}${anew ? '. It was loaded again' : ''}`)
+        if (!anew) broke({ why, gone: true })
+        return anew
+      },
+      back: () => {
+        if (stoppedNow()?.gone) broke(null)
+      },
+      frame,
+    })
+  }, [seen, frameNow, key, panel, latest, src, frame, stoppedNow, broke])
   useEffect(() => pulse.start(), [pulse])
   useEffect(() => {
     const element = frameNow()
@@ -539,7 +544,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   )
   const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
   const pulse = usePulse(frameNow, env, latest, src, stoppedNow, broke)
-  const again = useCallback(() => (stoppedNow()?.gone ? Pulse.bringBack() : whole.again()), [stoppedNow, whole])
+  const again = useCallback(() => (stoppedNow()?.gone ? pulse.bringBack() : whole.again()), [stoppedNow, pulse, whole])
   const changed = useCallback(() => {
     pulse.doubt()
     whole.again()

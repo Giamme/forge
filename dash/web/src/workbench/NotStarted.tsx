@@ -3,11 +3,13 @@
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { listedAddress } from '@/lib/extensions'
+import { useNames } from '@/lib/frame-names'
 import type { Stopped } from './frame-bridge'
 import type { PageLoss } from './whole-page'
 
 export function NotStarted({ extension, name, stopped, again, compact }: { extension: string; name: string; stopped: Stopped; again: () => void; compact?: boolean }) {
   const problems = listedAddress(extension)
+  const alone = useNames()
   const { why, loss, gone } = stopped
   return (
     <div data-slot="panel-error" role="status" className="absolute inset-0 overflow-auto">
@@ -17,7 +19,7 @@ export function NotStarted({ extension, name, stopped, again, compact }: { exten
           {name} {gone ? 'stopped' : loss ? 'did not load' : 'did not start'}
         </EmptyTitle>
         {gone ? (
-          <EmptyDescription>Its page does not answer any more. It is stuck, or another extension’s page is, or the browser closed it because the memory ran out.</EmptyDescription>
+          <EmptyDescription>Its page does not answer any more. It is stuck, {!alone && 'or another extension’s page is, '}or the browser closed it because the memory ran out.</EmptyDescription>
         ) : loss ? (
           <EmptyDescription>{whyNot(loss)}</EmptyDescription>
         ) : (

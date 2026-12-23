@@ -31,7 +31,7 @@ import { github } from './github.mjs'
 import { astray, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
-import { lostOnTheWay } from './lost.mjs'
+import { apart, lostOnTheWay } from './lost.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
@@ -178,7 +178,7 @@ const proxy = createServer((socket) => {
 await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
 const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
-  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost' },
+  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost,*.localhost' },
 })
 standsStill = async () => {
   fail('no step for three minutes: the pass stands still')
@@ -1307,6 +1307,12 @@ try {
   if (layoutBefore) await page.evaluate((a) => (window.location.hash = a), layoutBefore)
 
   for (const error of errors) fail(error)
+
+  // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
+  await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
+  const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
+  await looping.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 })
+  await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
   const frameAddress = origin + hostile.frame + 'index.html'

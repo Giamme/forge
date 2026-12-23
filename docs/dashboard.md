@@ -709,8 +709,8 @@ walks an agent through it: copy that folder into your harness's skills folder (f
 
 ## Privacy
 
-The app listens on `127.0.0.1` only, and its page loads nothing from another host. It has no
-account and sends no telemetry. What leaves your machine:
+The app listens on this computer's own addresses only (`127.0.0.1` and `::1`), and its page loads nothing
+from another host. It has no account and sends no telemetry. What leaves your machine:
 
 - **The harness checks**, once a day unless you turn them off: a harness's package name, to the npm
   registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API

@@ -67,13 +67,13 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
       </PanelBoundary>
     )
   }
-  const src = isExtensionPanel(def) ? def.src : undefined
+  const page = isExtensionPanel(def) ? def.src : undefined
   return (
     <PanelBoundary def={def}>
       <div data-slot="extension-panel" data-extension={named?.extension} className="relative h-full overflow-hidden">
-        {isExtensionPanel(def) && src ? (
+        {isExtensionPanel(def) && page ? (
           <Renewed>
-            <ExtensionFrame def={def} src={src} api={api} dock={containerApi} />
+            <ExtensionFrame def={def} page={page} api={api} dock={containerApi} />
           </Renewed>
         ) : (
           <Empty className="min-h-full">

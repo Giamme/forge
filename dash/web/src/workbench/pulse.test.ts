@@ -26,9 +26,10 @@ afterEach(() => {
 })
 
 // page is a page of an extension in its frame. It answers while it lives, at once.
-function page(name: string, { seen = true, lives = true, again = true } = {}) {
+function page(name: string, { seen = true, lives = true, again = true, home = 'http://localhost:3000' } = {}) {
   const it = { lives, asked: 0, pulse: null as unknown as Pulse, says: (forge: string) => it.pulse.heard({ forge }) }
   it.pulse = new Pulse({
+    home,
     seen,
     ask: () => {
       it.asked++
@@ -93,7 +94,8 @@ it('one under the pointer is found at once: the browser gives the pointer to the
 
 it('once one is gone the others are asked, and those that nobody sees are loaded again together', () => {
   const [one, two, three] = [page('one'), page('two', { seen: false }), page('three', { seen: false })]
-  const other = page('other', { seen: false }) // in a process of its own
+  const other = page('other', { seen: false }) // it answers: something else ails the three
+  const elsewhere = page('elsewhere', { seen: false, home: 'http://x-chart.localhost:3000' }) // in a process of its own
   one.lives = two.lives = three.lives = false
   one.pulse.moved()
   after(3)
@@ -104,7 +106,7 @@ it('once one is gone the others are asked, and those that nobody sees are loaded
   expect(did).toEqual(['one gone', 'two gone', 'three gone', 'two out', 'three out'])
   after(1)
   expect(did.slice(5)).toEqual(['two in', 'three in'])
-  expect(other.asked).toBe(1)
+  expect([other.asked, elsewhere.asked]).toEqual([1, 0])
 })
 
 it('one that is not to be loaded again stays', () => {
@@ -114,21 +116,22 @@ it('one that is not to be loaded again stays', () => {
   expect(did).toEqual(['one gone'])
 })
 
-it('all that do not answer come back together, here and in the other windows', () => {
+it('all of one home that do not answer come back together, here and in the other windows', () => {
   const [one, two, there] = [page('one'), page('two'), page('there')]
-  one.lives = two.lives = false
+  const elsewhere = page('elsewhere', { home: 'http://x-chart.localhost:3000' })
+  one.lives = two.lives = elsewhere.lives = false
   after(160)
-  expect(did).toEqual(['one gone', 'two gone'])
+  expect(did).toEqual(['one gone', 'two gone', 'elsewhere gone'])
   page('new', { lives: false }) // it waits for the process that is stuck
   did.length = 0
-  Pulse.bringBack()
-  expect(said).toEqual([['windows/pulse', {}]])
+  one.pulse.bringBack()
+  expect(said).toEqual([['windows/pulse', { home: 'http://localhost:3000' }]])
   expect(did).toEqual(['one out', 'two out', 'new out'])
   after(1)
   expect(did.slice(3)).toEqual(['one in', 'two in', 'new in'])
   // Another window says so.
   did.length = 0
-  heard.get('windows/pulse')!({})
+  heard.get('windows/pulse')!({ home: 'http://localhost:3000' })
   after(1)
   expect(did).toEqual(['one out', 'two out', 'new out', 'one in', 'two in', 'new in'])
   expect(said).toHaveLength(1)

@@ -107,8 +107,12 @@ can start twice.
 A page that does not answer for two minutes has stopped: a loop in it never ends, or the browser closed it
 because the memory ran out. A panel says so, with a key that loads it again, and a background page comes
 back by itself, up to three times in an hour and not while you write it, so that it can wait at a breakpoint.
-In Chrome all extensions share one process: a loop in one page holds up the pages of all the others too, and
-work that takes long belongs in a worker (`forge.worker`, with the capability `workers`).
+All pages of an extension share one process: a loop in one holds up the others, and work that takes long
+belongs in a worker (`forge.worker`, with the capability `workers`).
+
+In Chrome, Edge and their kin each extension has a process of its own, so that no other suffers from it. For that
+its pages come from an address of their own, `http://x-<id>-<16 characters>.localhost:<port>/ext/…`, and in other
+browsers from the app's. Name your files by relative addresses (`./view/list.js`), which hold at both.
 
 `forge dash ext check --live PATH` loads every page of the extension in the running app, out of sight,
 and exits with 5 when one met a problem.

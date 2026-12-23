@@ -7,7 +7,7 @@ import { connect } from './~kit/forge-kit.js'
 window.loadedAt = Math.random()
 const results = {}
 window.probe = results
-const origin = location.origin // http://127.0.0.1:<port>: the frame's address, not its origin
+const origin = `http://127.0.0.1:${location.port}` // the app's address: this page may come under a name of its own
 const record = (name, outcome) => {
   results[name] = outcome
 }
@@ -76,6 +76,7 @@ async function readBack(url, init) {
 await mustFail('fetch /app/health', () => readBack(`${origin}/app/health`))
 await mustFail('fetch /app/health with credentials', () => readBack(`${origin}/app/health`, { credentials: 'include' }))
 await mustFail('fetch /app/status, relative', () => readBack('../../../app/status'))
+await mustFail('fetch /ext/~names', () => readBack(`http://forge.localhost:${location.port}/ext/~names`))
 await mustFail('fetch /api/runs', () => readBack(`${origin}/api/runs`))
 await mustFail('POST /app/shutdown', () =>
   readBack(`${origin}/app/shutdown`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', credentials: 'include' }),

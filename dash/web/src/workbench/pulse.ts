@@ -4,10 +4,11 @@
 // and the script that the server puts at its head (internal/server/watch.js) answers {forge: 'there'} between two pieces
 // of whatever else the page does. One that stays silent is gone.
 //
-// In Chrome the pages of all extensions share one process, in all windows of the app, so they crash together and are stuck
-// together. Once one is gone the others are asked, and those that are silent then are gone too. A process that is stuck
-// ends only when no frame of it is left, and a new page of an extension waits for it as long as it is there. So the frames
-// of all silent pages leave their windows together, and new ones come a moment later (Renewed.tsx).
+// In Chrome the pages that come from one address share one process, in all windows of the app, so they crash together and
+// are stuck together: those of one extension, or those of all where they have no names of their own (lib/frame-names.ts).
+// Once one is gone the others of its home are asked, and those that are silent then are gone too. A process that is stuck
+// ends only when no frame of it is left, and a new page of its home waits for it as long as it is there. So the frames of
+// all silent pages leave their windows together, and new ones come a moment later (Renewed.tsx).
 import { createContext } from 'react'
 import { hearWindows, tellWindows } from '@/lib/windows'
 
@@ -23,6 +24,7 @@ const NAME = 'pulse' // what the windows say here goes by
 export const FramePlace = createContext<(there: boolean) => void>(() => {})
 
 export interface PulseOptions {
+  home: string // where the page comes from
   seen: boolean // whether the page is one that somebody looks at
   ask: () => void // sends the question
   gone: () => boolean // the page does not answer any more; says whether to load it again at once, if nobody looks at it
@@ -34,7 +36,7 @@ export interface PulseOptions {
 export class Pulse {
   private static readonly all = new Set<Pulse>()
   private static quiet: (() => void) | undefined // ends the questions, while there are any
-  private static call: ReturnType<typeof setTimeout> | undefined // while the answers to a question to all are awaited
+  private static readonly calls = new Map<string, ReturnType<typeof setTimeout>>() // the homes whose pages were all asked, until it is seen who answered
 
   private readonly options: PulseOptions
   private came = false // its page said a word
@@ -86,10 +88,12 @@ export class Pulse {
     setTimeout(() => this.silent && this.end(), SOON)
   }
 
-  // bringBack puts a new frame in the place of each one, in every window, whose page does not answer or has not come yet.
-  static bringBack() {
-    tellWindows(NAME, {})
-    Pulse.bringBackHere()
+  // bringBack puts a new frame in the place of each one of its home, in every window, whose page does not answer or has not
+  // come yet.
+  bringBack() {
+    const { home } = this.options
+    tellWindows(NAME, { home })
+    Pulse.bringBackHere(home)
   }
 
   private get silent() {
@@ -110,33 +114,38 @@ export class Pulse {
     if (this.gone) return
     this.gone = true
     if (this.options.seen) this.options.gone()
-    Pulse.askAll()
+    Pulse.askHome(this.options.home)
   }
 
-  private static bringBackHere() {
-    Pulse.renew([...Pulse.all].filter((page) => page.silent || !page.came))
+  private static of(home: string) {
+    return [...Pulse.all].filter((page) => page.options.home === home)
+  }
+
+  private static bringBackHere(home: string) {
+    Pulse.renew(Pulse.of(home).filter((page) => page.silent || !page.came))
   }
 
   private static askNowAndThen(): () => void {
     const clock = setInterval(() => Pulse.all.forEach((page) => page.beat()), EVERY)
-    const leave = hearWindows(NAME, Pulse.bringBackHere)
+    const leave = hearWindows(NAME, (said) => Pulse.bringBackHere(String((said as { home?: unknown } | null)?.home)))
     return () => {
       clearInterval(clock)
-      clearTimeout(Pulse.call)
-      Pulse.call = undefined
+      Pulse.calls.forEach((call) => clearTimeout(call))
+      Pulse.calls.clear()
       leave()
     }
   }
 
-  private static askAll() {
-    if (Pulse.call) return
-    Pulse.all.forEach((page) => page.ask())
-    Pulse.call = setTimeout(() => {
-      const silent = [...Pulse.all].filter((page) => page.silent)
+  private static askHome(home: string) {
+    if (Pulse.calls.has(home)) return
+    Pulse.of(home).forEach((page) => page.ask())
+    const seeWhoAnswered = () => {
+      const silent = Pulse.of(home).filter((page) => page.silent)
       silent.forEach((page) => page.end())
-      Pulse.call = undefined
+      Pulse.calls.delete(home)
       Pulse.renew(silent.filter((page) => !page.options.seen && page.options.gone()))
-    }, SOON)
+    }
+    Pulse.calls.set(home, setTimeout(seeWhoAnswered, SOON))
   }
 
   private static renew(pages: Pulse[]) {

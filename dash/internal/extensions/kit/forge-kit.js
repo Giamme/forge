@@ -298,6 +298,7 @@ else if (typeof window !== 'undefined') {
   })
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason
+    if (reason?.kind === 'cancelled') return // as in watch.js
     tellProblem({ message: `a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}` })
   })
 }

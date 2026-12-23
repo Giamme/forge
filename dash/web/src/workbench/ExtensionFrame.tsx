@@ -7,6 +7,7 @@ import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
+import { usePageAddress } from '@/lib/frame-names'
 import { cn } from '@/lib/utils'
 import { useCommands } from './context'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
@@ -52,8 +53,9 @@ function useKeysOnItsPage(frame: RefObject<HTMLIFrameElement | null>, panel: str
   }, [frame, panel, store])
 }
 
-export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi; dock: DockviewApi }) {
+export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDef; page: string; api: DockviewPanelApi; dock: DockviewApi }) {
   const key = def.extensionKey ?? ''
+  const src = usePageAddress(def.host, page)
   const where = useLocation(api)
   const list = useExtensions()
   const extension = list?.extensions?.find((e) => e.key === key)
