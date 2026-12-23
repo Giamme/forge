@@ -22,7 +22,13 @@ window() {
   echo "the window, $1: $(since "$s") s"
 }
 
+picture() { # NAME FILE: a picture as text, small
+  sips -s format jpeg -s formatOptions 55 -Z 1100 "$2" --out "$out/small.jpg" >/dev/null 2>&1 && base64 -i "$out/small.jpg" | tr -d '\n' | fold -w 4000 | sed "s/^/IMG $1 /"
+  echo
+}
+
 sysctl -n hw.ncpu hw.memsize; sw_vers | tail -2
+clang -framework Cocoa -framework WebKit -Wno-everything -o "$out/look" probe/look.m && echo "look.m is built"
 cat > "$out/card.mjs" <<'E'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(`${process.cwd()}/dash/web/package.json`)('playwright-core')
@@ -47,6 +53,11 @@ state "after them"
 window after
 for i in 1 2 3; do glance; sleep 2; done
 state "at the end"
+picture window-first "$out/window-first/window.png"
+picture window-after "$out/window-after/window.png"
+say "Model in the Mac's own web view"
+node probe/look.mjs "$out/pictures" "$out/look" 2>&1
+state "after that"
 say "what the system wrote down"
 ls -t ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>/dev/null | head -20
 log show --last 8m --style compact --predicate '(process == "WindowServer" OR process == "kernel") AND (messageType == error OR messageType == fault)' 2>/dev/null | cut -c1-260 | sort -k5 | awk '{k=$0; sub(/^[^ ]+ [^ ]+ /, "", k); if (!(k in seen)) {seen[k]=1; print}}' | tail -60
