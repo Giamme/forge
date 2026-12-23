@@ -345,6 +345,9 @@ func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	return c, nil
 }
 
+// endsWithin is how long a data server that no longer answers gets to end by itself.
+const endsWithin = 2 * time.Second
+
 // watch returns why the child must go: it exited, stopped answering, or (updated) runs old code.
 func (s *Supervisor) watch(ctx context.Context, c *child) (reason string, updated bool) {
 	healthTick := time.NewTicker(s.cfg.HealthEvery)
@@ -364,10 +367,19 @@ func (s *Supervisor) watch(ctx context.Context, c *child) (reason string, update
 			_, err := s.health(c.port)
 			if err != nil {
 				failed++
-				if failed >= s.cfg.FailLimit {
+				if failed < s.cfg.FailLimit {
+					continue
+				}
+				// One that is ending stops answering before its end is seen. How it ended, and what it said last, tell
+				// more than that it is silent.
+				select {
+				case <-c.done:
+					return c.exitReason(), false
+				case <-ctx.Done():
+					return "", false
+				case <-time.After(endsWithin):
 					return "the data server stopped answering: " + err.Error(), false
 				}
-				continue
 			}
 			failed = 0
 		case <-buildTick.C:

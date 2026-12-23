@@ -42,7 +42,7 @@ export function report(over: Partial<Report> = {}): Report {
     checking: false,
     checks: 'daily',
     updates: 'ask',
-    last_check: Date.now() - 9 * 60_000,
+    last_check: Date.now() - 560_000, // 9 minutes, also for a page whose clock is a tick behind
     newest: {
       codex: { version: '0.180.0', state: 'ready', checked: Date.now() - 9 * 60_000, source: 'https://registry.npmjs.org/@openai%2fcodex/latest' },
       claude: { version: '2.1.349', state: 'current', checked: Date.now() - 9 * 60_000 },

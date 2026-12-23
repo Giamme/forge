@@ -330,14 +330,13 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await add.waitFor({ timeout: 20_000 })
   await drawn(frame)
   await picture('svg-picture')
-  const traced = await frame.evaluate(() => {
-    const { text, result } = window.making.now
-    return { text, engine: result.engine }
-  })
+  const made = () => frame.evaluate(() => window.making.now.text)
+  await until(async () => /viewBox="0 0 24 24"/.test(await made())) // once it is known what the icons there share
+  const traced = await made()
   await add.click()
   const badgeAt = await until(() => ['src/icons/badge.svg'].find((path) => existsSync(at(path))))
   const shapes = (badgeAt ? read(badgeAt).match(/<(path|circle|ellipse|rect)\b/g) : null)?.length ?? 0
-  if (!badgeAt || read(badgeAt).trim() !== traced.text.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.text.slice(0, 600)}`)
+  if (!badgeAt || read(badgeAt).trim() !== traced.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.slice(0, 600)}`)
   else step('a PNG becomes three shapes in an SVG, as large as the icons of the folder it goes to')
 
   // ---- From words: the person asks in the studio, the app's chat has their AI (the stand-in claude, which calls the

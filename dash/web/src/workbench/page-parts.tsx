@@ -19,7 +19,7 @@ export function PageBlock({ title, count, about, action, children }: { title: st
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <div className="min-w-0 flex-[1_1_360px]">
           <h2 id={id} className="m-0 text-panel text-ink-strong">
-            {title} {count !== undefined && <span className="ml-1 font-mono text-[12px] font-normal text-muted-foreground">{count}</span>}
+            {title} {count !== undefined && <span className="ml-1 mono-meta text-muted-foreground">{count}</span>}
           </h2>
           {about && <p className="m-0 mt-0.5 max-w-[78ch] text-body text-ink-2">{about}</p>}
         </div>

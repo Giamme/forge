@@ -34,6 +34,12 @@ export class Where {
     return !!set && (this.joins ?? (!this.apart && set.shared.size !== undefined && (this.likely || this.to !== null || studio.shelf.kind === 'folder')))
   }
 
+  // as is what fit goes by. It is another once it is known what the drawings of the folder share, which may be after the
+  // new one is drawn.
+  get as() {
+    return this.join ? this.set : this.size
+  }
+
   // fit makes a drawing's text what was said.
   fit(text) {
     const drawing = new Drawing(text)
@@ -46,6 +52,9 @@ export class Where {
     } else if (this.size !== 'own') rescale(draft, { width: this.size, height: this.size })
     return draft.drawing.text
   }
+
+  // learn waits until it is known what the drawings of the folder share.
+  learn = () => this.studio.library.learn(this.folder)
 
   // folders asks for the folder.
   folders(change) {

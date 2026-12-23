@@ -177,6 +177,11 @@ describe('a terminal view', () => {
     expect(wire.sent).toContain('ls\r')
   })
 
+  // A line taller than the face's own leaves a gap in every upright line, box and bar a program draws.
+  it('leaves nothing between two lines, so that the boxes and blocks a program draws join', () => {
+    expect(view().term.options.lineHeight).toBe(1)
+  })
+
   it('turns the screen reader mode on and off as the setting says', () => {
     const { term, rerender, onFocus, onSearch, onSearchClose, onRestart, onClose } = view({ screenReader: true })
     expect(term.options.screenReaderMode).toBe(true)

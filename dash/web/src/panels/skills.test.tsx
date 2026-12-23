@@ -27,7 +27,7 @@ const loads = (name: string, ...harnesses: string[]) =>
 const CATALOGUE = {
   home: HOME,
   repo: null,
-  scanned_at: now - 10 * 86400,
+  scanned_at: now - 10 * 86400 - 20,
   installed: { claude: true, openclaude: false, codex: true, opencode: true, antigravity: false, grok: false },
   evidence: { claude: 'probed claude 2.1', openclaude: 'docs', codex: 'probed codex 0.1', opencode: 'probed opencode 1.1', antigravity: 'docs', grok: 'docs' },
   broken: [],

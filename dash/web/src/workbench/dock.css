@@ -1,7 +1,8 @@
-/* dockview in the Forge look. Every value is a Forge token: panels are modules with a hairline border
-   and an 8px radius, 6px apart; the active panel's border is a shade stronger, and turns route while the
-   keyboard moves in it; a dragged panel's landing zone is the drop-zone ground with a route border;
-   floating panels lift with the float shadow. */
+/* dockview in the Forge look. Every value is a Forge token: panels are sheets on the app's ground, with a
+   hairline edge and round corners, 8px apart, and their tabs stand on the sheet itself; the active panel's
+   edge turns route while the keyboard moves in it (and is a shade stronger where a theme asks for it:
+   emphasis, Panels); a dragged panel's landing zone is the drop-zone ground with a route border; floating
+   panels lift with the float shadow. */
 
 .dockview-theme-forge {
   color-scheme: inherit;
@@ -37,8 +38,8 @@
   --dv-floating-box-shadow: var(--fd-shadow-float);
   --dv-floating-border: 1px solid var(--fd-route);
   --dv-floating-group-border: 1px solid var(--fd-route);
-  --dv-floating-titlebar-background-color: var(--fd-panel-head);
-  --dv-floating-titlebar-border-bottom: 1px solid var(--fd-rule);
+  --dv-floating-titlebar-background-color: var(--fd-panel-head-fill);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--fd-panel-head-line);
   --dv-icon-hover-background-color: var(--fd-key);
   --dv-scrollbar-background-color: var(--fd-rule-2);
   --dv-tabs-container-scrollbar-color: var(--fd-rule-2);
@@ -49,7 +50,7 @@
   --dv-spacing-padding: 0px;
   --dv-overlay-z-index: 40;
   box-sizing: border-box;
-  padding: var(--fd-gutter);
+  padding: 0 var(--fd-gutter);
   background-color: var(--fd-desk);
   color: var(--fd-ink-2);
 }
@@ -108,8 +109,8 @@
 
 /* A tab's title stands 12px from the edge of its panel, as the panel's own words do. */
 .dockview-theme-forge .dv-tabs-and-actions-container {
-  border-bottom: 1px solid var(--fd-rule);
-  padding-left: 4px;
+  border-bottom: 1px solid var(--fd-panel-head-line);
+  padding: 0 4px;
   box-sizing: border-box;
 }
 
@@ -118,22 +119,14 @@
 }
 
 .dockview-theme-forge .dv-tab:focus-visible {
-  outline: 2px solid var(--fd-route);
+  outline: var(--ring-line);
   outline-offset: -2px;
 }
 
-/* The page of an extension that is an app of its own (Workbench.tsx): its panel fills the page, and a
-   line parts it from what is docked beside it. Floating panels keep their box. */
-[data-app-page] .dockview-theme-forge {
-  padding: 0;
-  background-color: var(--fd-rule);
-}
-[data-app-page] .dockview-theme-forge .dv-groupview {
-  border: 0;
-  border-radius: 0;
-}
-[data-app-page] .dockview-theme-forge .dv-drop-target-anchor {
-  border-radius: 0;
+/* What is drawn over its group (an extension's frame, below) keeps to the round corners of its sheet. */
+.dockview-theme-forge .dv-render-overlay > * {
+  border-radius: calc(var(--fd-radius-panel) - 1px);
+  overflow: clip;
 }
 
 /* The gutter between panels is the splitter: a short bar shows on hover. */
@@ -156,8 +149,18 @@
   border-radius: var(--fd-radius-panel);
 }
 
+/* A page without panels, such as all workspaces or a view with no terminal yet, is a sheet too. In an empty group the
+   group is the sheet. */
 .dockview-theme-forge .dv-watermark-container {
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--fd-panel-line);
+  border-radius: var(--fd-radius-panel);
   background: var(--fd-module);
+}
+.dockview-theme-forge .dv-groupview .dv-watermark-container {
+  border: 0;
+  border-radius: 0;
 }
 
 /* The dock's own overflow list and context menu, if they show. */
@@ -170,8 +173,27 @@
   box-shadow: var(--fd-shadow-pop);
 }
 
-/* The shown tab is underlined in the route colour, as wide as its title. */
+/* The shown tab is a filled tile with a 1px ring, a little lower than its row. A theme may underline it, as wide as
+   its title, or set it bold instead (emphasis: Shown tab). A tab that is alone is its panel's title: it has no tile. */
 .dockview-theme-forge .dv-tab {
+  position: relative;
+}
+.dockview-theme-forge .dv-tab.dv-active-tab {
+  background: transparent;
+}
+.dockview-theme-forge .dv-tab.dv-active-tab::before {
+  content: '';
+  position: absolute;
+  inset: 5px 2px;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-tab-sheet-fill);
+  box-shadow: inset 0 0 0 1px var(--fd-tab-active-line);
+}
+.dockview-theme-forge .dv-tab.dv-active-tab:only-child::before,
+.dockview-theme-forge .dv-tab.dv-active-tab:only-child::after {
+  display: none;
+}
+.dockview-theme-forge .dv-tab > * {
   position: relative;
 }
 .dockview-theme-forge .dv-groupview.dv-active-group .dv-tab.dv-active-tab::after,
@@ -184,10 +206,6 @@
   height: var(--fd-tab-mark);
   border-radius: 1px;
   background: var(--fd-rule-2);
-}
-/* A theme may fill the shown tab or set it bold instead (emphasis: Shown tab). */
-.dockview-theme-forge .dv-tab.dv-active-tab {
-  background: var(--fd-tab-active-fill);
 }
 .dockview-theme-forge .dv-tab.dv-active-tab [data-slot='panel-tab'] > .label-plate {
   font-weight: var(--fd-tab-active-weight);
@@ -245,6 +263,6 @@
 
 /* What the tour's card names (Z29, Tour.tsx): a ring in the route's colour, never a coloured edge. */
 [data-tour-mark] {
-  outline: 2px solid var(--fd-route);
+  outline: var(--ring-line);
   outline-offset: -2px;
 }

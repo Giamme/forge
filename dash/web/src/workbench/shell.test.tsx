@@ -65,8 +65,7 @@ describe('the area bar', () => {
   })
 
   it('marks the open area with a filled tile and a ring, never a coloured edge', () => {
-    expect(BAR_TILE).toMatch(/data-current:bg-/)
-    expect(BAR_TILE).toMatch(/data-current:shadow-\[inset_0_0_0_1px/)
+    expect(BAR_TILE).toMatch(/data-current:tile-raised/)
     expect(BAR_TILE).not.toMatch(/inset_[1-9]px_0_0|border-l/)
   })
 
@@ -300,8 +299,8 @@ describe('the status bar', () => {
   it('says the connection, the data server, the runs at work, read-only, the address and forge', () => {
     renderShell({}, status)
     const bar = document.querySelector('[data-slot=status-bar]')!
-    expect(bar).toHaveTextContent('live')
-    expect(bar).toHaveTextContent('forge data down, retry in 4s')
+    expect(bar).toHaveTextContent('Live')
+    expect(bar).toHaveTextContent('forge data down, retry in 4 s')
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).toHaveTextContent('Read only')
     expect(within(bar as HTMLElement).getByRole('button', { name: '#/home' })).toHaveAttribute('title', 'Copy this address: #/home')
