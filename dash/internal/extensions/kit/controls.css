@@ -529,6 +529,13 @@ fd-switch > button > i {
   transition-duration: var(--fd-motion-base);
   transition-timing-function: var(--fd-ease-out);
 }
+fd-switch > button:hover:not(:disabled) {
+  border-color: var(--fd-muted);
+}
+fd-switch > button[aria-checked="true"]:not(:disabled):hover {
+  border-color: var(--fd-route);
+  filter: brightness(0.95);
+}
 fd-switch > button[aria-checked="true"] {
   border-color: var(--fd-route);
   background: var(--fd-route);

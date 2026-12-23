@@ -94,7 +94,7 @@ function Card({ entry, found, picked, onShow }: { entry: CatalogueEntry; found?:
     <li
       aria-label={entry.id}
       data-harness={entry.id}
-      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 hover:bg-key', picked ? 'border-route bg-key' : 'border-rule')}
+      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 transition-[background-color] hover:bg-key-hover', picked ? 'border-route bg-key' : 'border-rule')}
     >
       <div className="flex min-h-key-small items-center gap-2">
         {found ? <HarnessLamp found={found} /> : <Lamp state="off" label="not looked for yet" />}

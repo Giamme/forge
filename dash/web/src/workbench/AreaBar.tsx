@@ -79,7 +79,7 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
         labels ? 'w-16' : 'w-12',
       )}
     >
-      <a href="#/home" aria-label="Forge, home" className="mb-2 grid size-9 flex-none place-items-center no-underline" onClick={(event) => (event.preventDefault(), store.goArea('home'))} tabIndex={-1}>
+      <a href="#/home" aria-label="Forge, home" className="mb-2 grid size-9 flex-none place-items-center no-underline transition-[filter] hover:brightness-120" onClick={(event) => (event.preventDefault(), store.goArea('home'))} tabIndex={-1}>
         <Mark lit={working > 0} />
       </a>
       <Tip side="right" label="New run" shortcut={shortcut({ kind: 'new-run' })}>
