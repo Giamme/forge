@@ -453,13 +453,6 @@ export function changeWorld(scene, fields) {
   if (strange.length) throw new Cannot(`the world has no ${strange.join(', ')}: it has ${Object.keys(WORLD).join(', ')}`)
   const next = { ...scene.world, ...fields }
   for (const [key, value] of Object.entries(fields)) if (value === null) delete next[key]
-  if (typeof next.background === 'string' && !['plain', 'clear'].includes(next.background)) {
-    try {
-      next.background = colour(next.background)
-    } catch {
-      fail('the background is plain, clear, or a colour')
-    }
-  }
   const world = readAll(WORLD, next, (_, message) => fail(message))
   return alike(world, scene.world) ? scene : { ...scene, world }
 }

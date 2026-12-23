@@ -125,6 +125,14 @@ const KINDS = {
     return out
   },
   colour: (value) => colour(value),
+  backdrop: (value) => {
+    if (['plain', 'sky', 'clear'].includes(value)) return value
+    try {
+      return colour(value)
+    } catch {
+      throw new Error('plain, sky, clear, or a colour such as #dfe7ea')
+    }
+  },
 }
 
 export function read(field, value) {

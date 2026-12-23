@@ -74,7 +74,7 @@ export const WORLD = {
   strength: { kind: 'factor', of: 1, max: 10, about: 'how strong it is' },
   exposure: { kind: 'factor', of: 1, min: 0.05, max: 10, about: 'how bright the picture is' },
   ground: { kind: 'choice', of: 'shadow', from: ['shadow', 'floor', 'none'], about: 'what is under the scene: only shadows, a floor, or nothing' },
-  background: { kind: 'text', of: 'plain', most: 40, about: 'plain, clear (see-through in pictures), or a colour' },
+  background: { kind: 'backdrop', of: 'plain', about: 'what is behind the scene: plain, sky (the light all around, as it is), clear (see-through in pictures), or a colour' },
 }
 
 // What an object is, by what it says.
