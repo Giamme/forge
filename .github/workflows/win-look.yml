@@ -1,0 +1,34 @@
+# A throwaway probe: what becomes of a command of forge's on Windows when it is given up in its middle, as a request of
+# the page is now when a newer one takes its place. The branch goes when it has answered.
+name: Windows look
+on:
+  push:
+    branches: [ci/mac-window]
+permissions:
+  contents: read
+concurrency:
+  group: win-look
+  cancel-in-progress: true
+jobs:
+  look:
+    name: A command given up in its middle
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache-dependency-path: dash/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: Look
+        working-directory: dash
+        env:
+          LOOK: '1'
+        run: |
+          go test ./internal/app -run 'TestLook' -v -count=1 -timeout 12m
