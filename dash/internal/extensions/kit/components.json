@@ -169,7 +169,7 @@
         "tip": "its accessible name and tooltip",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "the number, one of the words, a text with another unit, or null" },
+      "properties": { "value": "the number, one of the words, a text with another unit, or null", "disabled": "true or false" },
       "events": {
         "input": "detail {value}: while it moves",
         "change": "detail {value}: once, when it is done"
@@ -187,7 +187,7 @@
         "value": "the value",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "the value" },
+      "properties": { "value": "the value", "disabled": "true or false" },
       "events": {
         "input": "detail {value}: while it moves",
         "change": "detail {value}: once, when it is done"
@@ -203,7 +203,7 @@
         "bare": "present to leave the words out",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "true or false" },
+      "properties": { "value": "true or false", "disabled": "true or false" },
       "events": { "change": "detail {value}: it was turned" },
       "example": "<fd-switch label=\"Snap to the grid\" checked></fd-switch>"
     },
@@ -218,7 +218,8 @@
       },
       "properties": {
         "options": "[{value, title, group}]",
-        "value": "the picked value"
+        "value": "the picked value",
+        "disabled": "true or false"
       },
       "events": { "change": "detail {value}: another was picked" },
       "example": "<fd-select label=\"Weight\" value=\"400\"></fd-select>"
@@ -234,7 +235,8 @@
       },
       "properties": {
         "options": "[{value, title, icon, keys}]",
-        "value": "the picked value, or null"
+        "value": "the picked value, or null",
+        "disabled": "true or false"
       },
       "events": { "change": "detail {value}: another was picked" },
       "example": "<fd-segmented label=\"Align\" value=\"start\"></fd-segmented>"
@@ -252,7 +254,8 @@
       "properties": {
         "value": "the colour, or null",
         "shows": "the colour a var(--token) stands for, by the function el.resolve",
-        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first"
+        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first",
+        "disabled": "true or false"
       },
       "events": {
         "input": "detail {value}: while it moves",

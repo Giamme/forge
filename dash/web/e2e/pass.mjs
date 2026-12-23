@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { still } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -219,6 +220,7 @@ async function axeCheck(where, { notices = false } = {}) {
   else await page.mouse.move(1, 1)
   const fading = notices ? '[data-slot=tooltip-content]' : '[data-slot=tooltip-content], [data-slot=toast]'
   await page.waitForFunction((what) => !document.querySelector(what), fading, { timeout: 8000 }).catch(() => {})
+  await still(page)
   await page.evaluate(axe.source)
   const violations = await page.evaluate(
     async (tags) =>

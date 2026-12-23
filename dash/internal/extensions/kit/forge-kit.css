@@ -386,6 +386,12 @@ fd-field .fd-error {
   color: var(--fd-alert-ink);
   font-size: 12px;
 }
+/* A form of fields, one under the other, with its row of keys last. A page's own rule for its form wins. */
+:where(form:has(> fd-field)) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-space-2);
+}
 
 /* ---- fd-toolbar: a row of keys and fields; fd-tabs: tabs over panels */
 fd-toolbar {

@@ -177,6 +177,12 @@ export function sum(text) {
 }
 
 class Valued extends HTMLElement {
+  get disabled() {
+    return this.hasAttribute('disabled')
+  }
+  set disabled(on) {
+    this.toggleAttribute('disabled', !!on)
+  }
   tell(name, value, extra) {
     this.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: { value, ...extra } }))
   }

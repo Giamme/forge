@@ -136,19 +136,20 @@
       }
     },
     "secrets": {
-      "description": "Named secrets: the header each fills and the hosts it may go to. A secret never reaches a frame.",
+      "description": "Named secrets: the header each fills, and where it may go: hosts, or a program of local. A secret never reaches a frame.",
       "type": "object",
       "maxProperties": 8,
       "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "header", "hosts"],
+        "required": ["title", "header"],
         "properties": {
           "title": { "type": "string", "minLength": 1, "maxLength": 80 },
           "header": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$" },
           "prefix": { "description": "Text before the secret in the header, such as 'Bearer '.", "type": "string", "maxLength": 32 },
-          "hosts": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" } }
+          "hosts": { "description": "Hosts of permissions.hosts that net.fetch may send it to.", "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" } },
+          "local": { "description": "In place of hosts: the program of local it goes to, with each call, by the program's id.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }
         }
       }
     },
@@ -307,6 +308,51 @@
                 "url": { "description": "Where it is fetched from: https, a public address.", "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 1000 },
                 "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                 "size": { "description": "Bytes.", "type": "integer", "minimum": 1, "maximum": 8589934592 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "local": {
+      "description": "Programs the user already runs on this computer, such as Ollama, that its pages may talk to with forge.local(id). The app makes each call itself, and only the calls listed here.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "port", "probe", "calls"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "title": { "description": "The program's name, as the user knows it.", "type": "string", "minLength": 1, "maxLength": 40 },
+          "about": { "description": "What the extension uses it for, in a sentence.", "type": "string", "maxLength": 300 },
+          "port": { "description": "The port it listens on where nobody changed it. The user can give the app another.", "type": "integer", "minimum": 1024, "maximum": 65535 },
+          "optional": { "description": "The extension is useful without it.", "type": "boolean" },
+          "probe": {
+            "description": "How the app tells the program: a GET of path answers a JSON object with the name has in it. The app asks before the first call, and sends nothing to a program that answers otherwise.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "has"],
+            "properties": {
+              "path": { "type": "string", "pattern": "^/[^\\s?#]*$", "maxLength": 200 },
+              "has": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "calls": {
+            "description": "Each call it may make. A * may end a path and stands for the rest of it.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["method", "path"],
+              "properties": {
+                "method": { "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] },
+                "path": { "type": "string", "pattern": "^/[^\\s?#]*$", "maxLength": 200 },
+                "title": { "description": "What it does, in a few words, for the card and the dialog.", "type": "string", "minLength": 1, "maxLength": 80 },
+                "stream": { "description": "Its answer may be taken as it comes, line by line or event by event.", "type": "boolean" },
+                "changes": { "description": "It changes something in the program or on the disk, such as fetching or deleting a model: the app asks the user each time.", "type": "boolean" }
               }
             }
           }

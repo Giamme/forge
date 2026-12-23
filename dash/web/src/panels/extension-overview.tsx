@@ -1,5 +1,5 @@
 // An extension's page under Manage (X7, Z17): what it is and its state, with the key to turn it on or off;
-// while it waits for you, its consent card; where each of its pieces shows; and its models, settings,
+// while it waits for you, its consent card; where each of its pieces shows; its models, local programs, settings,
 // secrets and triggers. Nothing it asks for runs before you accept its card here: the card names every
 // permission, each program by its full path and each action by its command line. Read-only mode changes nothing.
 import { useId, useState } from 'react'
@@ -25,6 +25,7 @@ import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { useApps } from '@/workbench/registry'
 import { AskGroups, ChangedLines } from './extension-asks'
+import { ExtensionLocal } from './extension-local'
 import { ExtensionModels } from './extension-models'
 import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extension-options'
 import { ExtensionPlate, Failure, NoExtension, Section } from './extension-parts'
@@ -90,6 +91,7 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
         )}
         <WhereItShows extension={e} />
         {allowed && <ExtensionModels extension={e} off={off} />}
+        {allowed && <ExtensionLocal extension={e} off={off} />}
         {/* Keyed by the values in effect: saved here or elsewhere, the form shows them. */}
         {allowed && has(e.manifest?.settings) && <ExtensionSettings key={JSON.stringify(e.settings ?? {})} extension={e} scope={scope} off={off} />}
         {allowed && has(e.manifest?.secrets) && <ExtensionSecrets extension={e} scope={scope} off={off} />}

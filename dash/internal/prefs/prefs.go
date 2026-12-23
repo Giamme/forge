@@ -14,6 +14,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 // MaxBytes caps the whole file: settings, not data.
@@ -187,7 +189,7 @@ func (s *Store) write(values map[string]json.RawMessage) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
+	if err := paths.Replace(tmp.Name(), s.path); err != nil {
 		return err
 	}
 	s.values = values

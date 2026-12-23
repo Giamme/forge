@@ -24,7 +24,10 @@ afterEach(() => {
 })
 
 function renderShell(values: Record<string, unknown> = {}, hash = '#/home') {
-  stubFetch({ '/app/prefs': values, '/api/projects': { projects: [] } })
+  // The app tells the settings it holds: not that the tour is due, once it has started. An answer from before that would
+  // count a second later and start it again, on a slow computer in the middle of a test.
+  const held = () => Object.fromEntries(mounted!.prefs.keys().map((key) => [key, mounted!.prefs.get(key)]))
+  stubFetch({ 'GET /app/prefs': held, '/api/projects': { projects: [] } })
   mounted = mountWorkbench(values, [], hash)
   const m = mounted
   render(

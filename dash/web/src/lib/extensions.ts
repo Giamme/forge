@@ -70,7 +70,19 @@ export interface ManifestSecret {
   title: string
   header: string
   prefix?: string
-  hosts: string[]
+  hosts?: string[] | null // where net.fetch may send it
+  local?: string // in place of hosts, the id of the local program it goes to
+}
+
+// A program of the user's computer that its pages may talk to (Contract 12).
+export interface ManifestLocal {
+  id: string
+  title: string
+  about?: string
+  port: number
+  optional?: boolean
+  probe: { path: string; has: string }
+  calls: { method: string; path: string; title?: string; stream?: boolean; changes?: boolean }[]
 }
 
 // A trigger: what to do when a run event happens (Contract 5).
@@ -166,6 +178,7 @@ export interface Asks {
   chats?: ManifestChat[] | null
   pieces?: ManifestPiece[] | null
   models?: ManifestModel[] | null
+  local?: ManifestLocal[] | null
 }
 
 export interface Manifest {
@@ -190,6 +203,13 @@ export interface Manifest {
   chats?: ManifestChat[]
   pieces?: ManifestPiece[]
   models?: ManifestModel[]
+  local?: ManifestLocal[]
+}
+
+// secretPlace is where a secret goes, in words: its hosts, or a program of this computer.
+export function secretPlace(secret: ManifestSecret, local: readonly ManifestLocal[] | null | undefined): string {
+  if (!secret.local) return (secret.hosts ?? []).join(', ')
+  return `${local?.find((one) => one.id === secret.local)?.title ?? secret.local} on this computer`
 }
 
 // ManifestTool is what the extension offers an AI in a harness session: one of its actions (X26), or a
