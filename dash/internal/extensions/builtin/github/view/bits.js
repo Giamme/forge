@@ -10,6 +10,8 @@ export const who = (login, { name = false, small = false } = {}) => html`<span c
 // people are several of them, laid over each other.
 export const people = (logins, most = 3) => (logins.length ? html`<span class="people" title=${logins.join(', ')}>${logins.slice(0, most).map((login) => who(login, { small: true }))}${logins.length > most ? html`<em>+${logins.length - most}</em>` : nothing}</span>` : nothing)
 
+// titled is a title that somebody wrote: it runs the way its own letters do, and one of blanks alone says so.
+export const titled = (title) => html`<b dir="auto">${title.trim() || html`<i>No title</i>`}</b>`
 export const label = ({ name, color }) => html`<span class="label"><i style=${`background:#${color}`}></i>${name}</span>`
 
 export const when = (iso, words = ago(iso)) => (iso ? html`<time datetime=${iso} title=${exactly(iso)}>${words}</time>` : nothing)

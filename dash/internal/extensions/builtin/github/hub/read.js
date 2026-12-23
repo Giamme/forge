@@ -6,7 +6,9 @@ import { branchOf, checkOf, choicesOf, eventsOf, issueOf, itemOf, localBranches,
 import { loneRuns } from './ties.js'
 
 const where = ({ host, owner, name }) => ({ host, owner, name })
-const SIZES = [100, 25, 5, 1] // things asked for at once: fewer where an answer is more than the app takes
+// Things asked for at once: fewer where an answer is more than the app takes, or takes GitHub too long.
+const SIZES = [100, 25, 5, 1]
+const ROWS = [50, 10] // of a list
 const MOST_FILES = 3000 // GitHub tells of no more
 const MOST_PAGES = 20 // of what is read whole: threads, checks, events
 
@@ -19,14 +21,14 @@ const pageOf = (raw, total, shape) => ({ items: nodes(raw).map(shape), total, ne
 // readList is a page of the open or the closed ones, the last changed first: {items, total, next, me, counts}.
 export async function readList(gh, repo, kind, { state = 'open', after = null, ...options } = {}) {
   const { list, shape } = LISTS[kind]
-  const { repository, viewer } = await gh.read(list, { ...where(repo), after: after ?? 'null', open: String(state === 'open') }, options)
+  const { repository, viewer } = await sized((size) => gh.read(list, { ...where(repo), size, after: after ?? 'null', open: String(state === 'open') }, options), ROWS)
   const counts = { issue: repository.issues?.totalCount, milestone: repository.milestones?.totalCount }
   return { ...pageOf(repository[state], repository[state].totalCount, shape), me: viewer?.login ?? null, counts }
 }
 
 // findIn asks GitHub's own search, which looks in the texts too. words are what toSearch (filter.js) makes.
 export async function findIn(gh, repo, words, { after = null, ...options } = {}) {
-  const { search } = await gh.read('find', { host: repo.host, words, after: after ?? 'null' }, options)
+  const { search } = await sized((size) => gh.read('find', { host: repo.host, words, size, after: after ?? 'null' }, options), ROWS)
   return pageOf(search, search.issueCount, itemOf)
 }
 
@@ -34,8 +36,8 @@ export async function findIn(gh, repo, words, { after = null, ...options } = {})
 // somebody, or a team of theirs, was asked to review, those they opened, and the issues they have. GitHub's search hears
 // late of what was merged or closed a moment ago.
 export async function readWaits(gh, repo, me, options) {
-  const all = (is) => `repo:${repo.slug} is:open is:${is}:${me}`
-  const answer = await gh.read('waits', { host: repo.host, asked: all('pr review-requested'), own: all('pr author'), todo: all('issue assignee') }, options)
+  const all = (is) => `repo:${repo.slug} is:open is:${is}:${me} sort:updated-desc`
+  const answer = await sized((size) => gh.read('waits', { host: repo.host, size, asked: all('pr review-requested'), own: all('pr author'), todo: all('issue assignee') }, options), ROWS)
   const [asked, own, todo] = [answer.asked, answer.own, answer.todo].map((found) => nodes(found).map(itemOf).filter(({ state }) => state === 'open' || state === 'draft'))
   return { asked, own, todo, more: [answer.asked, answer.own, answer.todo].some((found) => found.issueCount > nodes(found).length) }
 }
@@ -46,12 +48,12 @@ const there = (one, what) => {
 }
 
 // sized asks for as many things at once as the answer lets through.
-async function sized(ask) {
-  for (const [i, size] of SIZES.entries()) {
+async function sized(ask, sizes = SIZES) {
+  for (const [i, size] of sizes.entries()) {
     try {
       return await ask(String(size))
     } catch (error) {
-      if (error.kind !== 'large' || i === SIZES.length - 1) throw error
+      if (!error.less || i === sizes.length - 1) throw error
     }
   }
 }
@@ -159,10 +161,12 @@ export async function findChoices(gh, repo, words, options) {
   return { ...choicesOf(answer), branches: nodes(answer.repository.refs).map(branchOf) }
 }
 
-// readBranches are the branches on GitHub, with the pull requests of each: the first hundred.
+// readBranches are the branches on GitHub, with the pull requests of each: {remote, part}. Of more than a hundred it is
+// a part, the first by their name.
 export async function readBranches(gh, repo, options) {
-  const { repository } = await gh.read('branches', where(repo), options)
-  return nodes(repository.refs).map(branchOf)
+  const { refs } = (await gh.read('branches', where(repo), options)).repository
+  const remote = nodes(refs).map(branchOf)
+  return { remote, part: refs.totalCount > remote.length }
 }
 export const readLocal = async (gh, options) => localBranches((await gh.read('local-branches', {}, { raw: true, ...options })).text)
 
@@ -186,7 +190,7 @@ export async function readDiff(gh, repo, { number, sha = null }, options) {
     const { text, cut } = await (sha ? gh.read('commit-diff', { host: repo.host, repo: repo.slug, sha }, { raw: true, ...options }) : gh.read('pr-diff', { number: String(number) }, { raw: true, ...options }))
     if (!cut) return { files: parseDiff(text), cut: false, next: null }
   } catch (error) {
-    if (error.kind !== 'large' && !/maximum|too large|too_large|HTTP 406/i.test(error.detail)) throw error
+    if (!error.less && !/maximum|too large|too_large|HTTP 406/i.test(error.detail)) throw error
   }
   return readFiles(gh, repo, { of: sha ? `commits/${sha}` : `pulls/${number}/files`, from: 0, size: SIZES[0] }, options)
 }
@@ -199,8 +203,8 @@ export async function readFiles(gh, repo, { of, from, size }, options) {
   try {
     raw = await gh.read('files', { host: repo.host, repo: repo.slug, of, size: String(size), page: String(from / size + 1) }, options)
   } catch (error) {
-    if (error.kind !== 'large') throw error
     const less = SIZES[SIZES.indexOf(size) + 1]
+    if (!error.less || (!less && error.kind !== 'large')) throw error
     return less ? readFiles(gh, repo, { of, from, size: less }, options) : { files: [], cut: true, next: after(from + 1) }
   }
   const files = (raw.files ?? raw).map(patchOf)

@@ -17,7 +17,6 @@ const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focu
 
 const SEEN = 40 // pull requests whose files keep their mark
 const PAUSE = 600 // ms after a letter before GitHub is asked for what is typed
-const BRANCHES = 100 // that GitHub gives at once
 export const CHAT = 'maintainer'
 
 export class Page {
@@ -98,14 +97,14 @@ export class Page {
     this.desk.need()
   }
   // type narrows the list by what is typed. A list that was read in part does not know all that fits: GitHub's search is
-  // asked too, once the person pauses, unless they are in the middle of a term.
+  // asked too, once the person pauses, unless a term has no value yet or names are offered for it.
   type(text) {
     const { desk } = this
     const list = desk.lists[desk.section]
     list.text = text
     this.draw()
     clearTimeout(this.finder)
-    if (list[list.state]?.next && text.trim().length > 1 && !/[a-z]:"?$/i.test(text)) this.finder = setTimeout(() => list === desk.lists[desk.section] && desk.find(), PAUSE)
+    if (list[list.state]?.next && text.trim().length > 1 && !/[a-z]:"?$/i.test(text)) this.finder = setTimeout(() => list === desk.lists[desk.section] && !this.names.isOpen && desk.find(), PAUSE)
   }
   // found is Enter in the field over the list: a number opens what has it, of other words GitHub's search is asked.
   found() {
@@ -431,31 +430,48 @@ export class Page {
 
   // ---- forms
 
-  // branches are those a pull request can be made of, read when a form first needs them.
+  // branches are those a pull request can be made of, read when a form first needs them: {remote, part, asked, local,
+  // busy, trouble}. asked are those GitHub was asked for by their name, as it gave only a part.
   branches(again = false) {
     const { desk } = this
     if (this.known?.turn === desk.turn && !again) return this.known
-    const known = { ...(this.known?.turn === desk.turn && this.known), turn: desk.turn, busy: true, trouble: null }
+    const known = { ...(this.known?.turn === desk.turn && this.known), turn: desk.turn, asked: new Set(), busy: true, trouble: null }
     this.known = known
-    const read = (work, as) => desk.on(work).then((all) => (known[as] = all), (error) => as === 'local' && (known.trouble = troubleIn(error).message))
-    Promise.all([read(() => readBranches(desk.gh, desk.repo, { soon: true }), 'remote'), read(() => readLocal(desk.gh, { soon: true }), 'local')]).finally(() => {
+    const read = (work, what) => desk.on(work).then((all) => Object.assign(known, all), (error) => (known.trouble ??= `${what} could not be read: ${troubleIn(error).message}`))
+    Promise.all([
+      read(() => readBranches(desk.gh, desk.repo, { soon: true }), 'The branches on GitHub'),
+      read(async () => ({ local: await readLocal(desk.gh, { soon: true }) }), 'The branches of this computer'),
+    ]).finally(() => {
       known.busy = false
-      if (this.picker.ask?.title === 'The branch with the work') this.picker.el.close()
       this.draw()
+      this.picker.renew()
     })
     return known
   }
 
-  // finds answers more branches for what is typed in the picker, as its options, where GitHub gave only a part of them.
-  finds(option) {
+  // moreBranches looks for branches by a part of their name, and keeps them among those that are known.
+  async moreBranches(words) {
     const { desk, known } = this
-    if ((known.remote?.length ?? 0) < BRANCHES) return null
-    return async (words) => {
-      const { branches } = await desk.findChoices(words)
-      const had = new Set(known.remote.map(({ name }) => name))
-      known.remote.push(...branches.filter(({ name }) => !had.has(name)))
-      return branches.map(option)
+    const { branches } = await desk.findChoices(words.slice(0, 100))
+    const had = new Set(known.remote.map(({ name }) => name))
+    known.remote.push(...branches.filter(({ name }) => !had.has(name)))
+    return branches
+  }
+
+  // finds has the picker look for branches, as its options, where there are more than were read.
+  finds = (option) => (this.known.part ? async (words) => (await this.moreBranches(words)).map(option) : null)
+
+  // seek is whether GitHub is being asked for one branch by its name, which it is once a reading.
+  seek(name) {
+    const { known } = this
+    if (known.busy || known.trouble || !known.part || known.asked.has(name) || known.remote.some((one) => one.name === name)) return false
+    if (known.seeking !== name) {
+      known.seeking = name
+      this.moreBranches(name)
+        .then(() => known.asked.add(name), (error) => (known.trouble = `GitHub could not be asked for ${name}: ${troubleIn(error).message}`))
+        .finally(() => this.draw())
     }
+    return true
   }
 
   // begin opens a form with something in it. What the person began there themselves goes only if they say so.
@@ -565,12 +581,14 @@ export class Page {
 
   // rebase asks for another branch a pull request goes into.
   rebase(pull) {
-    const known = this.branches()
+    this.branches()
     const anchor = document.querySelector('.top .branch') ?? document.body
     const option = ({ name }) => ({ id: name, words: name, shows: html`<b>${name}</b>` })
-    const options = () => (this.known.remote ?? []).filter(({ name }) => name !== pull.head).map(option)
-    this.picker.open(anchor, { title: 'The branch it goes into', options: options(), picked: [pull.base], empty: 'Reading the branches', find: this.finds(option), done: (base) => base && this.act('pr-base', { number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
-    if (known.busy) this.desk.on(() => readBranches(this.desk.gh, this.desk.repo)).then(() => this.picker.offer(options(), { find: this.finds(option) }), () => {})
+    const offer = () => {
+      const { remote = [], busy, trouble } = this.known
+      return { options: remote.filter(({ name }) => name !== pull.head).map(option), empty: busy ? 'Reading the branches' : trouble ?? 'There is no other branch', find: this.finds(option) }
+    }
+    this.picker.open(anchor, { title: 'The branch it goes into', offer, picked: [pull.base], done: (base) => base && this.act('pr-base', { number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
   }
 
   // ---- what a text names

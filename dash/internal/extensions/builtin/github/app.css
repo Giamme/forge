@@ -60,9 +60,6 @@
   padding: 32px 24px 72px;
   text-align: center;
 }
-.void > .wait {
-  width: 260px;
-}
 .void-icon {
   display: grid;
   width: 56px;
@@ -250,6 +247,10 @@ button.repo > fd-icon {
   display: flex;
   align-items: baseline;
   gap: 8px;
+}
+/* A title in Arabic or Hebrew runs its own way, and still begins where the others do. */
+:is(b, h1)[dir="auto"] {
+  text-align: left;
 }
 .row-title > b {
   display: -webkit-box;
@@ -1056,6 +1057,19 @@ input[type="date"] {
 }
 .options > div > .delta {
   flex: none;
+}
+.options .label {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 17px;
+  text-overflow: ellipsis;
+}
+.options .label > i {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: 1px;
 }
 .options b {
   flex: none;

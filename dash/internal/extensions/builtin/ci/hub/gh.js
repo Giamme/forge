@@ -12,8 +12,12 @@ const WORDS = {
   'signed-out': ['gh is not signed in', 'Sign in once in a terminal. gh keeps the token: the app never sees it.'],
   'no-git': ['This folder is not a git repository', 'Its checks show here once the project is a repository with a copy on GitHub.'],
   'no-repo': ['This project is not on GitHub', 'No remote of this repository leads to GitHub. gh can make one from the project’s folder.'],
+  hidden: ['GitHub does not show this repository', 'It was renamed or deleted, or the account that gh is signed in with may not see it.'],
+  sso: ['The organization wants to know who you are', 'It lets gh in once you have signed in there through its own page.'],
   offline: ['GitHub cannot be reached', 'This computer seems to be offline, or GitHub is down.'],
+  slow: ['GitHub did not answer in time', 'It is busy, or the network here is slow.'],
   limit: ['GitHub asks for a pause', 'gh has used up what GitHub allows in an hour. It works again within the hour.'],
+  old: ['This gh is too old for that', 'Update gh, then try again.'],
 }
 
 const LARGE = 'GitHub’s answer is larger than the app takes'
@@ -21,16 +25,23 @@ const LARGE = 'GitHub’s answer is larger than the app takes'
 // Trouble is why something could not be read or done. kind is one of WORDS, or:
 //   gone (GitHub knows no such thing, or does not show it to this person), denied (they may not), large (more
 //   than the app takes), unpicked (no project), folder (the project's folder is gone), other.
+// less says that an answer to a smaller question may come, link is a page of GitHub's that mends it.
 export class Trouble extends Error {
-  constructor(kind, detail = '') {
+  constructor(kind, detail = '', { less = kind === 'large', link = null } = {}) {
     super(WORDS[kind] ? WORDS[kind][0] : detail)
     this.kind = kind
     this.detail = detail
     this.help = WORDS[kind]?.[1] ?? ''
+    Object.assign(this, { less, link })
   }
   // whole: nothing of the repository can be read while this lasts.
   get whole() {
-    return this.kind in WORDS || this.kind === 'unpicked' || this.kind === 'folder'
+    return (this.kind in WORDS && this.kind !== 'old') || this.kind === 'unpicked' || this.kind === 'folder'
+  }
+  // told is it for a notice: {title, description}. title is what did not work, where the trouble has no name of its own.
+  told(title) {
+    if (this.kind === 'old') return { title: this.message, description: `${this.help} It said: ${this.detail}` }
+    return { title: this.whole ? this.message : title, description: this.whole ? this.help : this.detail }
   }
 }
 
@@ -38,11 +49,16 @@ const SAYS = [
   ['no-git', /not a git repository/i],
   ['no-repo', /no git remotes found|none of the git remotes/i],
   ['signed-out', /gh auth login|HTTP 401|Bad credentials|not logged in/i],
-  ['offline', /error connecting to|dial tcp|no such host|could not resolve host|network is unreachable|connection (refused|reset)|i\/o timeout|TLS handshake|HTTP 50[234]/i],
-  ['limit', /rate limit/i],
+  ['slow', /HTTP 50[24]|respond to your request in time|result of a timeout/i],
+  ['offline', /error connecting to|dial tcp|no such host|could not resolve host|network is unreachable|connection (refused|reset)|i\/o timeout|TLS handshake|HTTP 503/i],
+  ['limit', /rate limit|submitted too quickly/i],
+  ['sso', /SAML/],
+  ['old', /unknown (command|flag|shorthand flag|JSON field)/i],
+  ['hidden', /could not resolve to a repository/i],
   ['gone', /could not resolve to|HTTP 404|BlobNotFound|not found/i],
-  ['denied', /HTTP 403|not accessible|must have|permission|SAML|does not have/i],
+  ['denied', /HTTP 403|not accessible|must have|permission|does not have/i],
 ]
+const LINK = /Authorize in your web browser: (https:\/\/\S+)/
 
 // said is what gh wrote about a failure, without its own noise.
 export function said(text) {
@@ -53,7 +69,7 @@ export function said(text) {
 export function troubleOf({ code, stderr = '', stdout = '' }) {
   const text = stderr || stdout
   const kind = code === 4 ? 'signed-out' : (SAYS.find(([, pattern]) => pattern.test(text))?.[0] ?? 'other')
-  return new Trouble(kind, said(text) || `the command ended with ${code}`)
+  return new Trouble(kind, said(text) || `the command ended with ${code}`, { less: kind === 'slow', link: LINK.exec(text)?.[1] })
 }
 
 // nowhere is why there is nothing to ask gh about: no project is picked, or its folder is gone. Null when there is.
@@ -67,7 +83,7 @@ export function troubleIn(error) {
   if (/not installed/.test(text)) return new Trouble('missing', text)
   if (/none is picked/.test(text)) return new Trouble('unpicked', 'No project is picked')
   if (/folder|no such file/.test(text) && error.kind === 'unavailable') return new Trouble('folder', text)
-  return new Trouble(error.kind === 'timeout' ? 'offline' : 'other', text)
+  return new Trouble(error.kind === 'timeout' ? 'slow' : 'other', text)
 }
 
 export class Gh {

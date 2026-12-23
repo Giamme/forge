@@ -78,7 +78,7 @@ export const key = (el, name, more = {}) => {
 export const until = (does) => vi.waitFor(does, { timeout: 3000, interval: 5 })
 export const item = (title) => app.menu.flatMap((one) => (one?.items ? [one, ...one.items] : [one])).find((one) => one && one.title.startsWith(title))
 export const quiet = () => until(() => {
-  if (!window.desk || window.desk.busy || $('[data-wait]') || $('.wait')) throw new Error('still reading')
+  if (!window.desk || window.desk.busy || $$('[data-wait], .wait').some((el) => !el.closest('[hidden]'))) throw new Error('still reading')
 })
 export const last = () => app.shop.asked.at(-1)
 

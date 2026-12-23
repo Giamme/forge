@@ -136,6 +136,10 @@ export class Names {
     Object.assign(this, { page, el, field: null, found: [], at: 0, from: 0 })
   }
 
+  get isOpen() {
+    return !this.el.hidden
+  }
+
   look(field) {
     const text = field.selectionStart === field.selectionEnd ? field.value.slice(0, field.selectionStart) : ''
     const { found = [], from = 0 } = (field.tagName === 'INPUT' ? this.term(text, field) : this.named(text, field)) ?? {}
@@ -187,7 +191,8 @@ export class Names {
     if (key === 'label') return offer(labels.map((one) => ({ value: one.name, name: one.about, shows: html`${paper(one)}<span>${one.about}</span>` })))
     if (key === 'milestone') return offer(milestones.map(({ title }) => plain(title)))
     const others = key === 'author' ? facets(desk.openOf(desk.section), 'author').filter((one) => !people.some(({ login }) => login === one.value)).map((one) => ({ login: one.value })) : []
-    return offer([{ value: '@me', name: 'me', shows: html`<b>@me</b><span>${desk.me ?? 'you'}</span>` }, ...[...people, ...others].map(person)])
+    const rest = [...people, ...others].filter(({ login }) => wanted || login !== desk.me)
+    return offer([{ value: '@me', name: 'me', shows: html`<b>@me</b><span>${desk.me ?? 'you'}</span>` }, ...rest.map(person)])
 
     function offer(options) {
       const fit = options.filter((one) => `${one.value} ${one.name ?? ''}`.toLowerCase().includes(wanted))
@@ -220,7 +225,7 @@ export class Names {
 
   // pressed takes the keys that are meant for the list while it shows.
   pressed(event) {
-    if (this.el.hidden || this.field !== event.target) return false
+    if (!this.isOpen || this.field !== event.target) return false
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (step) this.at = (this.at + step + this.found.length) % this.found.length
     else if (event.key === 'Enter' || event.key === 'Tab') this.take(this.at)

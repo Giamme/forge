@@ -78,11 +78,12 @@
     },
     "prs": {
       "title": "List pull requests",
-      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $after: String, $open: Boolean!) { viewer { login } repository(owner: $owner, name: $name) { issues(states: OPEN) { totalCount } milestones(states: OPEN) { totalCount } open: pullRequests(states: OPEN, first: 50, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @include(if: $open) { ...rows } closed: pullRequests(states: [CLOSED, MERGED], first: 50, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @skip(if: $open) { ...rows } } } fragment rows on PullRequestConnection { totalCount pageInfo { hasNextPage endCursor } nodes { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "after={after}", "-F", "open={open}"],
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $size: Int!, $after: String, $open: Boolean!) { viewer { login } repository(owner: $owner, name: $name) { issues(states: OPEN) { totalCount } milestones(states: OPEN) { totalCount } open: pullRequests(states: OPEN, first: $size, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @include(if: $open) { ...rows } closed: pullRequests(states: [CLOSED, MERGED], first: $size, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @skip(if: $open) { ...rows } } } fragment rows on PullRequestConnection { totalCount pageInfo { hasNextPage endCursor } nodes { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "size={size}", "-F", "after={after}", "-F", "open={open}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
         "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" },
         "open": { "pattern": "^(true|false)$" }
       },
@@ -90,22 +91,24 @@
     },
     "find": {
       "title": "Search pull requests and issues",
-      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($words: String!, $after: String) { search(query: $words, type: ISSUE, first: 50, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { __typename ...pull ...issue } } } fragment pull on PullRequest { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } fragment issue on Issue { number title url condition: state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } }", "-f", "words={words}", "-F", "after={after}"],
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($words: String!, $size: Int!, $after: String) { search(query: $words, type: ISSUE, first: $size, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { __typename ...pull ...issue } } } fragment pull on PullRequest { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } fragment issue on Issue { number title url condition: state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } }", "-f", "words={words}", "-F", "size={size}", "-F", "after={after}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "words": { "pattern": "^[^\\n\\r]{1,250}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
         "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
       },
       "cwd": "project"
     },
     "waits": {
       "title": "Read what waits for you",
-      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($asked: String!, $own: String!, $todo: String!) { asked: search(query: $asked, type: ISSUE, first: 50) { ...found } own: search(query: $own, type: ISSUE, first: 50) { ...found } todo: search(query: $todo, type: ISSUE, first: 50) { ...found } } fragment found on SearchResultItemConnection { issueCount nodes { __typename ...pull ...issue } } fragment pull on PullRequest { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } fragment issue on Issue { number title url condition: state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } }", "-f", "asked={asked}", "-f", "own={own}", "-f", "todo={todo}"],
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($asked: String!, $own: String!, $todo: String!, $size: Int!) { asked: search(query: $asked, type: ISSUE, first: $size) { ...found } own: search(query: $own, type: ISSUE, first: $size) { ...found } todo: search(query: $todo, type: ISSUE, first: $size) { ...found } } fragment found on SearchResultItemConnection { issueCount nodes { __typename ...pull ...issue } } fragment pull on PullRequest { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } fragment issue on Issue { number title url condition: state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } }", "-f", "asked={asked}", "-f", "own={own}", "-f", "todo={todo}", "-F", "size={size}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "asked": { "pattern": "^[^\\n\\r]{1,250}$" },
         "own": { "pattern": "^[^\\n\\r]{1,250}$" },
-        "todo": { "pattern": "^[^\\n\\r]{1,250}$" }
+        "todo": { "pattern": "^[^\\n\\r]{1,250}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" }
       },
       "cwd": "project"
     },
@@ -117,7 +120,7 @@
         "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "number": { "pattern": "^[0-9]{1,8}$" },
-        "size": { "pattern": "^(100|25|5|1)$" }
+        "size": { "pattern": "^(100|50|25|10|5|1)$" }
       },
       "cwd": "project"
     },
@@ -129,7 +132,7 @@
         "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "number": { "pattern": "^[0-9]{1,8}$" },
-        "size": { "pattern": "^(100|25|5|1)$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
         "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
       },
       "cwd": "project"
@@ -217,11 +220,12 @@
     },
     "issues": {
       "title": "List issues",
-      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $after: String, $open: Boolean!) { repository(owner: $owner, name: $name) { open: issues(states: OPEN, first: 50, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @include(if: $open) { ...rows } closed: issues(states: CLOSED, first: 50, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @skip(if: $open) { ...rows } } } fragment rows on IssueConnection { totalCount pageInfo { hasNextPage endCursor } nodes { number title url state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "after={after}", "-F", "open={open}"],
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $size: Int!, $after: String, $open: Boolean!) { repository(owner: $owner, name: $name) { open: issues(states: OPEN, first: $size, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @include(if: $open) { ...rows } closed: issues(states: CLOSED, first: $size, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @skip(if: $open) { ...rows } } } fragment rows on IssueConnection { totalCount pageInfo { hasNextPage endCursor } nodes { number title url state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "size={size}", "-F", "after={after}", "-F", "open={open}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
         "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" },
         "open": { "pattern": "^(true|false)$" }
       },
@@ -235,7 +239,7 @@
         "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "number": { "pattern": "^[0-9]{1,8}$" },
-        "size": { "pattern": "^(100|25|5|1)$" }
+        "size": { "pattern": "^(100|50|25|10|5|1)$" }
       },
       "cwd": "project"
     },
@@ -259,7 +263,7 @@
         "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "number": { "pattern": "^[0-9]{1,8}$" },
-        "size": { "pattern": "^(100|25|5|1)$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
         "comments": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" },
         "reviews": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" },
         "said": { "pattern": "^(true|false)$" },

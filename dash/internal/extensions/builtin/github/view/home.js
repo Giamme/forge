@@ -4,14 +4,14 @@ import { html, nothing } from '../~kit/html.js'
 import { stageOf, waitsForMe, whyOf } from '../hub/next.js'
 import { runState, workOf } from '../hub/ties.js'
 import { due, listed, plural } from '../hub/words.js'
-import { checksLamp, headRow, icon, key, mark, tool, wait, when } from './bits.js'
+import { checksLamp, headRow, icon, key, mark, titled, tool, wait, when } from './bits.js'
 
 const MOST = 5
 
 export function homePane(page) {
   const { desk } = page
   const { repo, lists, me, lone } = desk
-  if (!repo) return nothing
+  if (!repo) return html`${headRow(page, html`<b>${desk.project?.name ?? 'GitHub'}</b>`)}<div class="home"><div class="grid"><div>${part('What waits for you', 0, wait([70, 50, 62], 'Reading the repository'))}</div><div>${part('Milestones', 0, wait([48, 60]))}${part('Just changed', 0, wait([64, 48, 70]))}</div></div></div>`
   const read = !!lists.pr.open
   const [pulls, issues] = [desk.openOf('pr'), desk.openOf('issue')]
   const yours = waitsForMe({ pulls, issues, me })
@@ -34,7 +34,7 @@ export function homePane(page) {
 
 const part = (title, n, body, more = null) => html`<section><h2>${title}${n ? html`<span class="n">${n}</span>` : nothing}</h2>${body}${more ? html`<button type="button" class="words more" @click=${more[1]}>${more[0]}</button>` : nothing}</section>`
 
-const rows = (page, all) => (page.on('home all') ? all : all.slice(0, MOST + 1)).map(({ item, why }) => html`<button type="button" class="todo" @click=${() => page.open(item)}>${mark(item)}<span class="words"><b>${item.title}</b><span>#${item.number} · ${item.author} · ${why ?? when(item.at)}</span></span>${item.kind === 'pr' ? checksLamp(item.lamp) : nothing}</button>`)
+const rows = (page, all) => (page.on('home all') ? all : all.slice(0, MOST + 1)).map(({ item, why }) => html`<button type="button" class="todo" @click=${() => page.open(item)}>${mark(item)}<span class="words">${titled(item.title)}<span>#${item.number} · ${item.author} · ${why ?? when(item.at)}</span></span>${item.kind === 'pr' ? checksLamp(item.lamp) : nothing}</button>`)
 
 function finished(page, run) {
   const { title, done, all } = runState(run)
@@ -43,5 +43,5 @@ function finished(page, run) {
 
 function stone(page, one) {
   const all = one.open + one.done
-  return html`<button type="button" class="todo stone" @click=${() => page.open(one)}><span class="words"><b>${one.title}</b><span>${due(one.due) || `${plural(one.open, 'thing')} left`}</span></span><span class="bar" role="img" aria-label=${`${one.done} of ${all} done`}><i style=${`width:${all ? (one.done / all) * 100 : 0}%`}></i></span><em>${one.done}/${all}</em></button>`
+  return html`<button type="button" class="todo stone" @click=${() => page.open(one)}><span class="words">${titled(one.title)}<span>${due(one.due) || `${plural(one.open, 'thing')} left`}</span></span><span class="bar" role="img" aria-label=${`${one.done} of ${all} done`}><i style=${`width:${all ? (one.done / all) * 100 : 0}%`}></i></span><em>${one.done}/${all}</em></button>`
 }

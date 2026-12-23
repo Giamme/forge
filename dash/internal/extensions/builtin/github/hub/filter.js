@@ -6,24 +6,32 @@ const KEYS = new Set(['is', 'state', 'author', 'label', 'assignee', 'milestone',
 // What some of them can be. The others are names of the repository's.
 export const VALUES = { is: ['open', 'closed', 'draft', 'merged'], state: ['open', 'closed'], review: ['approved', 'required', 'changes_requested', 'none'], status: ['success', 'pending', 'failure'], checks: ['success', 'pending', 'failure'], no: ['label', 'milestone', 'assignee'] }
 
-// parseQuery answers {words, terms: [{key, value, not}], number}.
+// parseQuery answers {words, terms: [{key, value, not, open}], number}. The term at the end is open: its value may go on.
+// One without a value yet narrows nothing.
 export function parseQuery(text) {
   const query = { words: [], terms: [], number: null }
-  for (const [all, not, key, quoted, value, phrase, word] of (text ?? '').matchAll(TOKEN)) {
+  const last = termAt(text ?? '')
+  for (const [all, not, key, quoted, value, phrase, word] of (text ?? '').slice(0, last?.at).matchAll(TOKEN)) {
     if (key && KEYS.has(key.toLowerCase())) query.terms.push({ key: key.toLowerCase(), value: quoted ?? value, not: not === '-' })
     else if (/^#?\d{1,8}$/.test(word ?? '') && query.number === null) query.number = Number(word.replace('#', ''))
     else query.words.push((phrase ?? word ?? all).toLowerCase())
   }
+  if (last?.value.trim()) query.terms.push({ key: last.key, value: last.value, not: last.not, open: true })
   return query
 }
 
-// termAt is the term that a text ends in the middle of: {key, value, from}, where from is where its value begins.
-const TERM = /(?:^|\s)-?([a-z]+(?:-[a-z]+)?):(?:"([^"]*)|([^\s"]*))$/i
+// termAt is the term that a text ends in the middle of: {key, value, not, at, from}, where at is where it begins and
+// from where its value does.
+const TERM = /(?:^|\s)(-?)([a-z]+(?:-[a-z]+)?):(?:"([^"]*)|([^\s"]*))$/i
 export function termAt(text) {
-  const [, key, quoted, plain = ''] = TERM.exec(text) ?? []
+  const [, not, key, quoted, plain = ''] = TERM.exec(text) ?? []
   if (!key || !KEYS.has(key.toLowerCase())) return null
-  return { key: key.toLowerCase(), value: quoted ?? plain, from: text.length - (quoted === undefined ? plain.length : quoted.length + 1) }
+  const from = text.length - (quoted === undefined ? plain.length : quoted.length + 1)
+  return { key: key.toLowerCase(), value: quoted ?? plain, not: not === '-', at: from - key.length - not.length - 1, from }
 }
+
+// begun is a query whose open term is content with the beginning of a value: ju is june's too, while it is typed.
+export const begun = (query) => (query.terms.some(({ open }) => open) ? { ...query, terms: query.terms.map((term) => (term.open ? { ...term, begins: true } : term)) } : null)
 
 export const spaced = (value) => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '')}"` : value)
 export const termText = ({ key, value, not }) => `${not ? '-' : ''}${key}:${spaced(value)}`
@@ -63,16 +71,17 @@ export function fits(item, query, me) {
   return [...keys.values()].every(Boolean)
 }
 
-function holds(item, { key, value }, me) {
+function holds(item, { key, value, begins = false }, me) {
   const wanted = value.toLowerCase()
-  const isMe = (who) => who?.toLowerCase() === (wanted === '@me' ? me?.toLowerCase() : wanted)
+  const is = (name) => (begins ? !!name?.toLowerCase().startsWith(wanted) : name?.toLowerCase() === wanted)
+  const isMe = (who) => (wanted === '@me' ? !!me && who?.toLowerCase() === me.toLowerCase() : is(who))
   if (key === 'author') return isMe(item.author) || wanted === `app/${item.author.toLowerCase()}`
   if (key === 'assignee') return item.people.some(isMe)
   if (key === 'review-requested') return (item.asked ?? []).some(isMe) || (!!item.wanted && (wanted === '@me' || wanted === me?.toLowerCase()))
-  if (key === 'label') return item.labels.some(({ name }) => name.toLowerCase() === wanted)
-  if (key === 'milestone') return item.milestone?.title.toLowerCase() === wanted
-  if (key === 'head') return item.head?.toLowerCase() === wanted
-  if (key === 'base') return item.base?.toLowerCase() === wanted
+  if (key === 'label') return item.labels.some(({ name }) => is(name))
+  if (key === 'milestone') return is(item.milestone?.title)
+  if (key === 'head') return is(item.head)
+  if (key === 'base') return is(item.base)
   if (key === 'status' || key === 'checks') return item.lamp === LAMPS[wanted]
   if (key === 'no') return { label: !item.labels.length, milestone: !item.milestone, assignee: !item.people.length }[wanted] ?? false
   if (key === 'review') return { approved: item.decision === 'approved', required: item.decision === 'review', changes_requested: item.decision === 'changes', none: !item.verdicts?.length }[wanted] ?? false

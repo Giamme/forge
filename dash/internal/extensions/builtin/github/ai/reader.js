@@ -125,8 +125,9 @@ class Reader {
     const repo = await this.repo()
     const [read, local] = await Promise.allSettled([readBranches(this.gh, repo), readLocal(this.gh)])
     if (read.status === 'rejected') throw read.reason
-    const further = name && !read.value.some((one) => one.name === name) ? (await this.findChoices(name.slice(0, 100))).branches.filter((one) => one.name === name) : []
-    return { remote: [...read.value, ...further], local: local.value ?? [] }
+    const { remote, part } = read.value
+    const further = name && part && !remote.some((one) => one.name === name) ? (await this.findChoices(name.slice(0, 100))).branches.filter((one) => one.name === name) : []
+    return { remote: [...remote, ...further], part, asked: new Set([name]), local: local.value ?? [] }
   }
 
   local() {

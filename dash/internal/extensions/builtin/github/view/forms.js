@@ -65,7 +65,7 @@ const choice = (title, value, press) => html`<div><span class="fd-caption">${tit
 
 // ---- a new pull request
 
-const WHERE = { here: 'only on this computer', behind: 'GitHub has an older one', there: '' }
+const WHERE = { here: 'only on this computer', behind: 'GitHub has an older one' }
 
 function pullForm(page) {
   const { desk } = page
@@ -78,11 +78,14 @@ function pullForm(page) {
   }
   if (!desk.choices) desk.choose().catch((error) => desk.fail(error))
   const known = page.branches()
-  const all = branchesFor({ ...known, base, pulls: desk.lists.pr.open?.items ?? [] })
-  const own = all.find(({ name }) => name === branch)
-  const between = own && !known.busy ? page.between.get(`pull ${base} ${branch} ${own.state}`) ?? compare(page, base, own, known.local) : null
+  const pulls = desk.lists.pr.open?.items ?? []
+  const every = () => branchesFor({ ...page.known, base, pulls })
+  const own = every().find(({ name }) => name === branch)
+  const reading = !!branch && (known.busy || page.seek(branch))
+  const between = own && !reading ? page.between.get(`pull ${base} ${branch} ${own.state}`) ?? compare(page, base, own, known.local) : null
+  const has = !own && !reading && branch && pulls.find(({ head }) => head === branch)
   const take = (name) => {
-    const one = all.find((other) => other.name === name)
+    const one = every().find((other) => other.name === name)
     const form = desk.choices?.pullForms[0]?.body ?? ''
     set({ branch: name, title: title || one?.title || words(name), body: body || form })
   }
@@ -95,17 +98,21 @@ function pullForm(page) {
     const wrote = await page.act('branch-push', { remote: 'origin', branch }, `${branch} is on GitHub`)
     if (wrote !== null) page.branches(true)
   }
-  const option = (one) => ({ id: one.name, words: `${one.name} ${one.title}`, shows: html`${icon('git-branch', 14)}<b>${one.name}</b><span>${WHERE[one.state] || ago(one.at)}</span>` })
+  const option = (one) => ({ id: one.name, words: `${one.name} ${one.title}`, shows: html`${icon('git-branch', 14)}<b>${one.name}</b><span>${WHERE[one.state] ?? ago(one.at)}</span>` })
+  // offer is what the picker has of them by now.
+  const offer = (all, empty) => () => ({ options: all().map(option), empty: page.known.busy ? 'Reading the branches' : empty, find: page.finds(option) })
   return frame(page, 'New pull request', html`
     ${written(by)}
     <div class="choices" data-way>
-      ${choice('Put this branch', branch || null, (event) => page.picker.open(event.currentTarget, { title: 'The branch with the work', options: all.map(option), picked: [branch], empty: known.busy ? 'Reading the branches' : 'Every branch has a pull request already', find: page.finds((one) => option({ ...one, state: 'there' })), done: (name) => name && take(name) }))}
+      ${choice('Put this branch', branch || html`<span class="fd-caption">Pick a branch</span>`, (event) => page.picker.open(event.currentTarget, { title: 'The branch with the work', offer: offer(every, 'Every branch has a pull request already'), picked: [branch], done: (name) => name && take(name) }))}
       <span>${icon('arrow-right', 15)}</span>
-      ${choice('Into', base, (event) => page.picker.open(event.currentTarget, { title: 'Where it goes', options: (known.remote ?? []).map((one) => option({ ...one, state: 'there' })), picked: [base], find: page.finds((one) => option({ ...one, state: 'there' })), done: (name) => name && set({ base: name }) }))}
+      ${choice('Into', base, (event) => page.picker.open(event.currentTarget, { title: 'Where it goes', offer: offer(() => page.known.remote ?? [], 'GitHub has no branches'), picked: [base], done: (name) => name && set({ base: name }) }))}
     </div>
-    ${known.trouble ? html`<p class="notice">${icon('alert', 14)} The branches of this computer could not be read: ${known.trouble}</p>` : nothing}
-    ${own && own.state !== 'there' ? html`<p class="notice">${icon('cloud-upload', 14)} <span><b>${branch}</b> ${own.state === 'here' ? 'is only on this computer. Put it on GitHub first.' : 'has commits that GitHub does not have yet.'}</span><span class="fd-spacer"></span>${key('Push', push, { icon: 'upload' })}</p>` : nothing}
-    ${between ? preview(page, between, base) : branch && known.busy ? wait([50, 38], 'Reading the branches') : nothing}
+    ${known.trouble ? html`<p class="notice">${icon('alert', 14)} <span>${known.trouble}</span><span class="fd-spacer"></span>${key('Try again', () => page.branches(true))}</p>` : nothing}
+    ${has ? html`<p class="notice">${icon('git-pull-request', 14)} <span><b>${branch}</b> has a pull request already.</span><span class="fd-spacer"></span>${key(`Open #${has.number}`, () => page.open(has))}</p>` : nothing}
+    ${branch && !own && !has && !reading && !known.trouble ? html`<p class="notice">${icon('alert', 14)} <span>${branch === base ? 'A branch cannot go into itself: pick another one.' : html`Neither GitHub nor this computer has a branch <b>${branch}</b>.`}</span></p>` : nothing}
+    ${own && !reading && (own.state === 'here' || own.state === 'behind') ? html`<p class="notice">${icon('cloud-upload', 14)} <span><b>${branch}</b> ${own.state === 'here' ? 'is only on this computer. Put it on GitHub first.' : 'has commits that GitHub does not have yet.'}</span><span class="fd-spacer"></span>${key('Push', push, { icon: 'upload' })}</p>` : nothing}
+    ${reading ? wait([50, 38], 'Reading the branches') : between ? preview(page, between, base) : nothing}
     <input class="title" id="title" aria-label="Title" placeholder="What does it do?" maxlength="256" .value=${live(title)} @input=${(event) => set({ title: event.target.value })} />
     ${writer(page, { id: 'body', value: body, label: 'Description', placeholder: 'What does it do, and why? "Closes #12" closes an issue with it.', typed: (next) => set({ body: next, by: null }), send })}`,
   html`<label class="tickbox"><input type="checkbox" .checked=${live(asDraft)} @change=${(event) => set({ asDraft: event.target.checked })} />As a draft</label><span class="fd-spacer"></span>${key('Discard', () => page.discard('pull'), { variant: 'ghost', small: false, disabled: !title && !body && !branch })}${key('Open the pull request', send, { variant: 'primary', small: false, disabled: !title.trim() || !own || own.state === 'here', keys: 'Ctrl Enter' })}`)

@@ -2,7 +2,7 @@
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { facets, GROUPS, SORTS, termText, textOf, withTerm, withTerms } from '../hub/filter.js'
 import { due, few, listed, plural } from '../hub/words.js'
-import { checksLamp, icon, key, label, mark, people, tool, trouble, wait, when } from './bits.js'
+import { checksLamp, icon, key, label, mark, people, titled, tool, trouble, wait, when } from './bits.js'
 import { NONE, pickTerms } from './facts.js'
 
 const TITLES = { pr: 'Pull requests', issue: 'Issues', milestone: 'Milestones' }
@@ -133,7 +133,7 @@ function row(page, item, current) {
 function itemRow(page, item) {
   const wrote = page.desk.hasDraft(item)
   return html`${mark(item)}
-    <div class="row-title"><b>${item.title}</b>${item.kind === 'pr' ? checksLamp(item.state === 'merged' ? 'off' : item.lamp) : nothing}</div>
+    <div class="row-title">${titled(item.title)}${item.kind === 'pr' ? checksLamp(item.state === 'merged' ? 'off' : item.lamp) : nothing}</div>
     <div class="row-meta">
       <span class="row-by">#${item.number} · ${item.author} · ${when(item.at)}</span>
       ${wrote ? html`<span class="wrote" title="You wrote something and did not send it">${icon('pencil', 12)}</span>` : nothing}
@@ -147,7 +147,7 @@ function milestoneRow(item) {
   const all = item.open + item.done
   const late = item.state === 'open' && / late$/.test(due(item.due))
   return html`${mark(item)}
-    <div class="row-title"><b>${item.title}</b><span class="row-by" ?data-late=${late}>${item.state === 'closed' ? 'done' : due(item.due) || 'no day set'}</span></div>
+    <div class="row-title">${titled(item.title)}<span class="row-by" ?data-late=${late}>${item.state === 'closed' ? 'done' : due(item.due) || 'no day set'}</span></div>
     <div class="row-meta"><span class="bar" role="img" aria-label=${`${item.done} of ${all} done`}><i style=${`width:${all ? (item.done / all) * 100 : 0}%`}></i></span><span class="row-by">${item.done} of ${all}</span></div>`
 }
 

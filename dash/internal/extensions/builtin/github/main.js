@@ -16,7 +16,7 @@ import { listPane } from './view/list.js'
 import { reviewBox } from './view/merge.js'
 import { CHAT, Page } from './view/page.js'
 import { Picker } from './view/picker.js'
-import { nothingHere, strip } from './view/state.js'
+import { broken, nothingHere, strip } from './view/state.js'
 import { Names } from './view/write.js'
 
 const $ = (id) => document.getElementById(id)
@@ -49,17 +49,27 @@ function draw(after) {
   })
 }
 
+// drawPart draws a part of the page. One that cannot be drawn says so in its place, and the rest goes on.
+function drawPart(part, el) {
+  try {
+    render(part(page), el)
+  } catch (error) {
+    reportError(error)
+    render(broken(page, error), el)
+  }
+}
+
 let last = ''
 function now() {
   const { repo, shown, trouble } = desk
-  const whole = !repo || trouble?.kind === 'unpicked' || trouble?.kind === 'folder'
+  const whole = !!trouble && (!repo || trouble.kind === 'unpicked' || trouble.kind === 'folder')
   $('app').hidden = whole
   $('nothing').hidden = !whole
   render(whole ? nothingHere(page) : null, $('nothing'))
   render(whole ? null : strip(page), $('strip'))
   if (!whole) {
-    render(listPane(page), $('left'))
-    render(readingPane(page), $('pane'))
+    drawPart(listPane, $('left'))
+    drawPart(readingPane, $('pane'))
     page.near.watch(document.querySelector('.board > .files[data-many]'))
     const item = desk.item()
     if (page.reviewPanel.opened && item?.kind === 'pr') render(reviewBox(page, item), page.reviewPanel)

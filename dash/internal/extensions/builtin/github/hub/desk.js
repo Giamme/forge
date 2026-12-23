@@ -2,7 +2,7 @@
 // open, and what the person typed and did not send. The view draws from it and calls it; it reads and changes
 // GitHub through gh.js, and says when to draw again.
 import { Drafts, empty } from './draft.js'
-import { arrange, fits, parseQuery, toSearch } from './filter.js'
+import { arrange, begun, fits, parseQuery, toSearch } from './filter.js'
 import { Gh, nowhere, Trouble, troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
 import { NO_WAITS, stageOf, STAGES, withWaits } from './next.js'
@@ -284,7 +284,10 @@ export class Desk {
       const named = items.filter(({ title }) => title.toLowerCase().includes(list.text.trim().toLowerCase()))
       return { groups: named.length ? [{ id: 'all', title: '', items: named }] : [], count: named.length }
     }
-    const fit = items.filter((item) => fits(item, list.query, this.me))
+    // A name in the middle of being typed is nobody's yet: those it is the beginning of show then.
+    const fitting = (query) => (query ? items.filter((item) => fits(item, query, this.me)) : [])
+    const exact = fitting(list.query)
+    const fit = exact.length ? exact : fitting(begun(list.query))
     const had = new Set(fit.map(({ number }) => number))
     const shown = list.isFound ? [...fit, ...list.found.items.filter(({ number }) => !had.has(number))] : fit
     const group = list.state === 'closed' && list.group === 'next' ? 'none' : list.group
@@ -369,8 +372,9 @@ export class Desk {
   // loadItem reads the thing itself first and shows it, then what belongs to it, each part as it comes.
   async loadItem({ kind, number }, entry, on) {
     const { gh, repo } = this
-    const parts = readParts(gh, repo, kind, number, { soon: true }) // what is asked last goes first: the thing itself
-    const item = await on(() => (kind === 'pr' ? readPull : readIssue)(gh, repo, number, { soon: true }))
+    const itself = (kind === 'pr' ? readPull : readIssue)(gh, repo, number, { soon: 2 })
+    const parts = readParts(gh, repo, kind, number, { soon: true })
+    const item = await on(() => itself)
     entry.item = { ...(entry.item ? renewed(entry.item, item) : item), wanted: !!this.row({ kind, number })?.wanted }
     this.draw()
     await Promise.all(Object.entries(parts).map(async ([name, part]) => {
@@ -471,8 +475,7 @@ export class Desk {
   }
 
   fail(error, title = 'It did not work') {
-    const trouble = troubleIn(error)
-    this.forge.ui.toast({ title: trouble.whole ? trouble.message : title, description: trouble.whole ? trouble.help : trouble.detail, lamp: 'red' }).catch(() => {})
+    this.forge.ui.toast({ ...troubleIn(error).told(title), lamp: 'red' }).catch(() => {})
   }
 
   // refresh reads all that shows again. For a project whose folder is gone it has the app look for that again.

@@ -168,7 +168,7 @@ export function toolsOf(readers, screen) {
         return cut(`${branch} is ${plural(ahead, 'commit')} ahead of ${base}${behind ? ` and ${behind} behind` : ''}.${its ? ` Its pull request is #${its.number}.` : ''}\n\n## Its commits\n\n${commits.map(({ sha, title, text }) => `- ${sha.slice(0, 7)} ${title}${text ? `\n${text.replace(/^/gm, '  ')}` : ''}`).join('\n')}\n\n## What they change\n\n${changesText(files, { cut: some })}`, 'Read the files in the project.')
       }
       const all = branchesFor({ ...known, base, pulls: pulls.items })
-      const where = { here: 'only on this computer: push_branch puts it on GitHub', behind: 'GitHub has an older one: push_branch brings it up to date', there: 'on GitHub' }
+      const where = { here: 'only on this computer: push_branch puts it on GitHub', behind: 'GitHub has an older one: push_branch brings it up to date', there: 'on GitHub', unsure: 'on this computer, and may be on GitHub, which has more branches than were read: ask for this one by its name' }
       const lone = await reader.lone().catch(() => [])
       return [
         all.length ? `Branches without an open pull request, for one into ${base}:\n\n${all.slice(0, 60).map((one) => `- ${one.name}, ${where[one.state]}, last commit ${ago(one.at)}${one.title ? `: ${one.title}` : ''}`).join('\n')}` : 'Every branch has a pull request already.',

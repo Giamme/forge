@@ -361,8 +361,7 @@ export class Desk {
   }
 
   fail(error, title = 'It did not work') {
-    const trouble = troubleIn(error)
-    this.forge.ui.toast({ title: trouble.whole ? trouble.message : title, description: trouble.whole ? trouble.help : trouble.detail, lamp: 'red' }).catch(() => {})
+    this.forge.ui.toast({ ...troubleIn(error).told(title), lamp: 'red' }).catch(() => {})
   }
 
   // follow has the bell say when a run has ended, or no longer.

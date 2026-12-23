@@ -222,10 +222,17 @@ button.sha:hover {
 [data-late] {
   color: var(--fd-alert-ink);
 }
+/* Grey lines show only once the wait is one: an answer that is there at once has none before it. */
 .wait {
   display: grid;
   gap: 10px;
   padding: 4px 0;
+  animation: appear 0.2s 0.12s backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 .wait > i {
   height: 9px;

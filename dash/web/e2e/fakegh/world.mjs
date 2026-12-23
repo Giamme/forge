@@ -78,6 +78,23 @@ const MODES = {
   'no-git': ['failed to run git: fatal: not a git repository (or any of the parent directories): .git\n'],
   offline: ['error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com'],
   limit: ['gh: API rate limit exceeded for user ID 4242. (HTTP 403)'],
+  hidden: ["gh: Could not resolve to a Repository with the name 'lantern/shop'."],
+  sso: ['gh: Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.\nAuthorize in your web browser: https://github.com/orgs/lantern/sso?authorization_request=A1B2'],
+  busy: ["gh: We couldn't respond to your request in time. Sorry about that. Please try resubmitting your request. (HTTP 502)"],
+}
+// What gh 2.23, the one of Debian 12, does not know yet. All else works as in a newer one.
+const LATER = [
+  [/^pr update-branch /, 'unknown command "update-branch" for "gh pr"\n\nUsage:  gh pr <command> [flags]'],
+  [/^(run|cache) delete /, 'unknown command "delete"\n\nUsage:  gh <command> [flags]'],
+  [/^run cancel .*--force/, 'unknown flag: --force\n\nUsage:  gh run cancel <run-id> [flags]'],
+  [/ --remove-milestone/, 'unknown flag: --remove-milestone\n\nUsage:  gh issue edit {<numbers> | <urls>} [flags]'],
+  [/ --json \S*(baseRefOid|closingIssuesReferences|stateReason|isPinned)/, 'Unknown JSON field: "baseRefOid"'],
+]
+// failing is how a command ends in a mode, or nothing. In "too much" GitHub is in time only for ten things at once.
+function failing(mode, args) {
+  if (mode === 'old') return LATER.find(([pattern]) => pattern.test(args.join(' ')))?.slice(1)
+  if (mode === 'too much') return args.some((arg) => Number(/^size=(\d+)$/.exec(arg)?.[1]) > 10) ? MODES.busy : null
+  return MODES[mode]
 }
 
 export class World {
@@ -117,8 +134,8 @@ export class World {
   run(program, args, stdin = '') {
     this.changed = false
     try {
-      const mode = MODES[this.data.mode]
-      if (mode && program === 'gh') throw new Failed(...mode)
+      const wrong = program === 'gh' && failing(this.data.mode, args)
+      if (wrong) throw new Failed(...wrong)
       return { code: 0, stdout: (program === 'git' ? git(this, args) : gh(this, args, stdin)) ?? '', stderr: '' }
     } catch (error) {
       if (!(error instanceof Failed)) return { code: 1, stdout: '', stderr: `gh: ${error.message}\n` }
@@ -445,7 +462,7 @@ function rootOf(w) {
     defaultBranchRef: { name: data.repo.base },
     pullRequests: (args) => counted(heads(inStates(data.pulls, args.states), args), args, (one) => pullNode(w, one)),
     issues: (args) => counted(heads(inStates(data.issues, args.states), args), args, (one) => issueNode(w, one)),
-    milestones: (args) => counted(data.milestones.filter(({ state, title }) => state.toUpperCase() === [args.states].flat()[0] && named(title, args.query)).sort((a, b) => (a.due ?? '~').localeCompare(b.due ?? '~')), args, (one) => ({ number: one.number, title: one.title, dueOn: one.due })),
+    milestones: (args) => counted(data.milestones.filter(({ state, title }) => state.toUpperCase() === [args.states].flat()[0] && named(title, args.query)).sort((a, b) => (!a.due) - !b.due || (a.due ?? '').localeCompare(b.due ?? '')), args, (one) => ({ number: one.number, title: one.title, dueOn: one.due })),
     pullRequest: ({ number }) => pullNode(w, data.pulls.find((one) => one.number === number) ?? gone('a PullRequest', 'pullRequest', number)),
     issue: ({ number }) => issueNode(w, data.issues.find((one) => one.number === number) ?? gone('an Issue', 'issue', number)),
     issueOrPullRequest: ({ number }) => nodeOf(w, [...data.issues, ...data.pulls].find((one) => one.number === number) ?? gone('an issue or pull request', 'issueOrPullRequest', number)),
@@ -504,7 +521,7 @@ function search(w, query) {
     if (key === 'is' || key === 'state') return { pr: w.isPull(one), issue: !w.isPull(one), open: !one.state, closed: !!one.state, merged: one.state === 'MERGED', draft: !!one.draft }[value] ?? true
     if (key === 'author') return one.by === me(value.replace(/^app\//, '')) && !!w.data.people.find(({ login }) => login === one.by)?.bot === value.startsWith('app/')
     if (key === 'assignee') return one.people.includes(me(value))
-    if (key === 'review-requested') return (one.asked ?? []).includes(me(value))
+    if (key === 'review-requested') return (one.asked ?? []).some((who) => who === me(value) || (who[0] === '@' && !!w.data.teams?.[who.slice(1)]?.includes(me(value))))
     if (key === 'label') return one.labels.includes(value)
     if (key === 'milestone') return milestoneOf(w, one)?.title === value
     if (key === 'head') return one.head === value

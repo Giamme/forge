@@ -41,7 +41,7 @@ function head(page, item) {
   const naming = page.naming?.number === item.number && page.naming.kind === item.kind ? page.naming : null
   return html`${headRow(page, html`${mark(item)}<button type="button" class="words" data-tip="Copy the link" @click=${() => page.copy(item.url)}>#${item.number}</button>`, html`${item.kind === 'pr' ? pullKeys(page, item) : issueKeys(page, item)}${page.hasMap(item) ? tool('waypoints', 'What it does to the architecture', () => page.onMap(item), { size: 14 }) : nothing}${tool('external-link', 'Open it on GitHub', () => page.visit(item.url), { size: 14 })}${tool('ellipsis', 'More', (event) => page.itemMenu(event.currentTarget, item), { size: 16 })}`)}
   <header class="top">
-    ${naming ? html`<input class="name" aria-label="Its title" .value=${live(naming.text)} @input=${(event) => (page.naming.text = event.target.value)} @keydown=${(event) => named(event, page, item)} @blur=${() => page.name(null)} />` : html`<h1 @dblclick=${() => may && page.name(item)}>${item.title.trim() || html`<i>No title</i>`}</h1>`}
+    ${naming ? html`<input class="name" dir="auto" aria-label="Its title" .value=${live(naming.text)} @input=${(event) => (page.naming.text = event.target.value)} @keydown=${(event) => named(event, page, item)} @blur=${() => page.name(null)} />` : html`<h1 dir="auto" @dblclick=${() => may && page.name(item)}>${item.title.trim() || html`<i>No title</i>`}</h1>`}
     <div class="top-line">${pill(item)}${item.kind === 'pr' ? way(page, item) : html`<span><b>${item.author}</b> opened it ${when(item.created)}</span>`}${item.auto ? html`<span class="pill">${icon('git-merge', 13)}Merges by itself</span>` : nothing}${item.pinned ? html`<span title="Pinned">${icon('pin', 13)}</span>` : nothing}${item.locked ? html`<span title="Its conversation is locked">${icon('lock', 13)}</span>` : nothing}</div>
   </header>`
 }
@@ -109,7 +109,7 @@ function milestonePane(page, stone, state) {
   const turn = (to) => page.act('milestone-edit', { ...where, milestone: JSON.stringify({ state: to }) }, to === 'closed' ? `${stone.title} is done` : `${stone.title} is open again`)
   return html`${headRow(page, html`${mark(stone)}Milestone`, html`${may ? html`${key('Edit', () => page.open({ form: 'milestone', number: stone.number }), { icon: 'pencil' })}${stone.state === 'open' ? key('Close', () => turn('closed'), { icon: 'check', variant: stone.open ? undefined : 'primary' }) : key('Reopen', () => turn('open'))}` : nothing}${tool('external-link', 'Open it on GitHub', () => page.visit(stone.url), { size: 14 })}${tool('ellipsis', 'More', (event) => page.itemMenu(event.currentTarget, stone), { size: 16 })}`)}
     <header class="top">
-      <h1>${stone.title}</h1>
+      <h1 dir="auto">${stone.title}</h1>
       <div class="top-line">${pill(stone)}<span class="bar" role="img" aria-label=${`${stone.done} of ${all} done`}><i style=${`width:${all ? (stone.done / all) * 100 : 0}%`}></i></span><span><b>${stone.done}</b> of ${all} done</span>${stone.due && stone.state === 'open' ? html`<span ?data-late=${/late$/.test(due(stone.due))}>${icon('calendar', 13)} ${due(stone.due)}</span>` : nothing}</div>
     </header>
     <div class="reading" id="reading" tabindex="0"><div class="column">
