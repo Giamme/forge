@@ -168,6 +168,16 @@ func TestATerminalOpensOverTheAPIAndStreams(t *testing.T) {
 	// The page reloads: a new stream replays the output; one that says where it stopped does not.
 	drawn := page.offset
 	_ = page.conn.Close(websocket.StatusNormalClosure, "")
+	// The server lets go of a page a moment after its socket closed, and until then that page answers.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		f.json(t, "GET", "/app/terminals", nil, http.StatusOK, &list)
+		if list.Sessions[0].Attached == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the page that left still shows it: %+v", list.Sessions[0])
+		}
+	}
 	again := f.stream(t, info.ID, "")
 	again.until("the replay", func() bool { return strings.Contains(again.out.String(), printed) })
 	resumed := f.stream(t, info.ID, "?from="+strconv.FormatInt(drawn, 10))
