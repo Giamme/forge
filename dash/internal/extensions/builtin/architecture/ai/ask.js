@@ -5,6 +5,8 @@ import { search } from '../map/find.js'
 import { isCalled } from '../map/names.js'
 import { nameOfEnd } from '../map/told.js'
 
+export const NO_COMMIT = 'Nothing is committed in this project yet. The map reads it through git, so it begins with the first commit.'
+
 // partOf is the part a path or a name stands for: 'services/api', 'Orders', 'PostgreSQL'. '' and '.' are the project.
 export function partOf(atlas, name) {
   const asked = String(name)
@@ -61,7 +63,7 @@ export const isSame = (atlas, one, two) => one === two || (atlas.at(one) !== nul
 // atlasAt is the map of one version: as the project stands on the disk, or at a branch, a tag or a commit.
 export async function atlasAt(desk, project, ref = 'now') {
   const { commit, now } = await desk.resolve(ref)
-  if (!commit) throw new Error('Nothing is committed in this project yet. The map reads it through git, so it begins with the first commit.')
+  if (!commit) throw new Error(NO_COMMIT)
   const after = await desk.state(commit, { now })
   return desk.atlas({ after, name: project.name })
 }
@@ -124,6 +126,7 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct }
   const open = (await openOf(call))?.compare
   if (open) return open
   const status = await desk.status()
+  if (!status.commit) throw new Error(NO_COMMIT)
   if (status.files.length) return { from: status.commit, to: 'now', direct: true, title: 'Not committed yet' }
   const trunk = await desk.trunk(status.branch)
   if (trunk && status.branch && trunk.commit !== status.commit) return { from: trunk.name, to: status.branch, title: status.branch, branch: status.branch, base: trunk.name }

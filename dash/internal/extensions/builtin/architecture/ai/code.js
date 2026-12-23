@@ -7,7 +7,7 @@ import { many, nameOfThing } from '../map/names.js'
 import { countsOf, storyOf } from '../map/past.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
 import { breath } from '../read/breath.js'
-import { namedOf, nearIn, partOf } from './ask.js'
+import { namedOf, nearIn, NO_COMMIT, partOf } from './ask.js'
 
 const READ = 160 // files of a comparison that are read to name what changed in them
 const LARGE = 60 // files of a part of which it is still told what a change there would reach
@@ -187,7 +187,7 @@ export async function feltFrom(desk, atlas, words) {
 // stop of it, and is worked out only where that is wanted.
 export async function lifeOf(desk, project, { tell = true } = {}) {
   const { commit } = await desk.resolve('now')
-  if (!commit) throw new Error('Nothing is committed in this project yet.')
+  if (!commit) throw new Error(NO_COMMIT)
   const past = await desk.past(commit)
   if (past.line.length < 2) return null
   await past.read()

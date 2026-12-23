@@ -287,7 +287,7 @@ describe('a project that has nothing to read', () => {
     const empty = tinyRepo()
     try {
       Object.assign(call, gitBridge(empty.folder, manifest), { project: { get: async () => ({ id: 'p2', name: 'new', root: '/new' }) } })
-      await expect(use('overview')).rejects.toThrow('Nothing is committed in this project yet.')
+      for (const tool of ['overview', 'changes', 'grew']) await expect(use(tool)).rejects.toThrow('Nothing is committed in this project yet.')
       empty.commit({ 'README.md': '# Hi' })
       expect(await use('overview')).toContain('There is no code to map here yet.')
       call.project.get = async () => null
