@@ -32,6 +32,40 @@ describe('the consent card', () => {
     ])
   })
 
+  it('says which program of this computer it talks to, each call, and which of them ask first', () => {
+    const lines = cardLines({
+      permissions: {},
+      secrets: { key: { title: 'Its key', header: 'Authorization', local: 'ollama' } },
+      local: [
+        {
+          id: 'ollama',
+          title: 'Ollama',
+          about: 'It writes the drawings',
+          port: 11434,
+          optional: true,
+          probe: { path: '/api/version', has: 'version' },
+          calls: [
+            { method: 'POST', path: '/api/chat', title: 'Write', stream: true },
+            { method: 'POST', path: '/api/pull', title: 'Fetch a model', stream: true, changes: true },
+            { method: 'DELETE', path: '/api/blobs/*', changes: true },
+          ],
+        },
+      ],
+    })
+    expect(lines.map((l) => [l.kind, l.text, l.code ?? '', l.tone ?? ''])).toEqual([
+      ['secret', 'Keep a secret, Its key, that you type in; it goes only in the Authorization header to Ollama on this computer', '', ''],
+      [
+        'local',
+        'Talk to Ollama on this computer, port 11434, while you run it. It writes the drawings. What Ollama does with what it hears is up to Ollama. It works without it, too.',
+        '127.0.0.1:11434',
+        '',
+      ],
+      ['call', 'Write: goes at once', 'POST /api/chat', 'reads'],
+      ['call', 'Fetch a model: asks you first, each time', 'POST /api/pull', 'changes'],
+      ['call', 'DELETE /api/blobs/*: asks you first, each time', 'DELETE /api/blobs/*', 'destructive'],
+    ])
+  })
+
   it('names run control and each control in words', () => {
     const lines = cardLines({ permissions: { runs: 'control', controls: ['control.answer', 'handoff.note'] } })
     expect(lines.map((l) => l.text)).toEqual([

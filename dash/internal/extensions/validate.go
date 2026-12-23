@@ -376,6 +376,8 @@ func patternFix(pattern string) string {
 		return "write a host name only, in lower case, such as api.example.com: no scheme, port or path"
 	case `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`:
 		return "write the program's bare name, such as gh: no path"
+	case `^/[^\s?#]*$`:
+		return "write the path alone, such as /api/version: it starts with '/', and has no host, '?' or '#'"
 	}
 	return ""
 }

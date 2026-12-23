@@ -1,7 +1,7 @@
 // The extensions' kit (#363), as a page gets it at ./~kit/: its elements in the DOM, and its bridge
 // client over a port, with the app's part played by the test. The kit is plain JavaScript served as it
 // is, so it is loaded here from its folder.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 interface Kit {
   forge: Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -127,6 +127,171 @@ describe("the kit's client", () => {
     await vi.waitFor(() => expect(answers.find((a) => a.id === 902)?.error?.message).toBe('no network'))
     said.mockRestore()
     app.onmessage = was
+  })
+
+  describe('talks to a local program', () => {
+    let seen = 0
+    beforeEach(() => {
+      seen = calls.length
+    })
+    // The next call that the page makes, with its answer and what comes before that.
+    const next = async (method: string) => {
+      await vi.waitFor(() => expect(calls.length).toBeGreaterThan(seen))
+      const { id, params, method: made } = calls[seen++]
+      expect(made).toBe(method)
+      return {
+        id,
+        params: params as Record<string, unknown>,
+        says: (event: string, part: object) => app.postMessage({ jsonrpc: '2.0', method: event, params: { call: id, ...part } }),
+        ends: (result: unknown = {}) => answer(id, result),
+        fails: (kind: string, message: string) => app.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message, data: { kind } } }),
+      }
+    }
+    const bytes = (text: string) => new TextEncoder().encode(text).buffer
+    const words = (body: unknown) => new TextDecoder().decode(body as ArrayBuffer)
+
+    it('with fetch: the path and its query, a body as JSON or as it is, and any status as an answer', async () => {
+      const ollama = kit.forge.local('ollama')
+      const asked = ollama.fetch('/api/show?verbose=1', { body: { model: 'small' }, headers: { 'X-Thing': '1' } })
+      const call = await next('local.fetch')
+      expect(call.params).toMatchObject({ program: 'ollama', method: 'POST', path: '/api/show', query: 'verbose=1', headers: { 'x-thing': '1', 'content-type': 'application/json' } })
+      expect(words(call.params.body)).toBe('{"model":"small"}')
+      call.ends({ status: 404, headers: { 'content-type': 'text/plain' }, body: bytes('no such model') })
+      const response = (await asked) as Response
+      expect([response.status, response.ok, response.headers.get('content-type'), await response.text()]).toEqual([404, false, 'text/plain', 'no such model'])
+
+      const plain = ollama.fetch('/api/tags', { query: { all: true } })
+      const get = await next('local.fetch')
+      expect(get.params).toEqual({ program: 'ollama', method: 'GET', path: '/api/tags', query: 'all=true', headers: {} })
+      get.ends({ status: 204, headers: {}, body: bytes('') })
+      expect((await plain).status).toBe(204)
+
+      const text = ollama.fetch('/api/say', { method: 'PUT', body: 'as it is', headers: { 'content-type': 'text/x-mine' } })
+      const put = await next('local.fetch')
+      expect(put.params).toMatchObject({ method: 'PUT', headers: { 'content-type': 'text/x-mine' } })
+      expect(words(put.params.body)).toBe('as it is')
+      put.ends({ status: 200, headers: {}, body: bytes('') })
+      await text
+    })
+
+    it('with json: the answer read, or the program’s own words for what went wrong', async () => {
+      const comfy = kit.forge.local('comfyui')
+      const good = comfy.json('/queue')
+      ;(await next('local.fetch')).ends({ status: 200, headers: {}, body: bytes('{"queue_running": []}') })
+      expect(await good).toEqual({ queue_running: [] })
+      for (const [said, heard] of [
+        ['{"error": "model not found"}', 'model not found'],
+        ['{"error": {"message": "no prompt", "type": "x"}}', 'no prompt'],
+        ['broken', 'broken'],
+        ['', 'the program answered 500'],
+      ]) {
+        const bad = comfy.json('/prompt')
+        ;(await next('local.fetch')).ends({ status: 500, headers: {}, body: bytes(said) })
+        await expect(bad).rejects.toMatchObject({ kind: 'unavailable', message: heard, status: 500 })
+      }
+      const page = comfy.json('/')
+      ;(await next('local.fetch')).ends({ status: 200, headers: {}, body: bytes('<!doctype html>') })
+      await expect(page).rejects.toMatchObject({ kind: 'invalid' })
+      const none = comfy.json('/queue')
+      ;(await next('local.fetch')).fails('unavailable', 'ComfyUI is not running')
+      await expect(none).rejects.toMatchObject({ kind: 'unavailable', message: 'ComfyUI is not running' })
+    })
+
+    it('with stream: each line of JSON, each event, or the bytes, as they come', async () => {
+      const heard: unknown[] = []
+      const read = async (path: string) => {
+        heard.length = 0
+        for await (const part of kit.forge.local('ollama').stream(path, { body: {} })) heard.push(part)
+      }
+      const chat = read('/api/chat')
+      const lines = await next('local.stream')
+      lines.says('local.answer', { status: 200, headers: { 'content-type': 'application/x-ndjson' } })
+      lines.says('local.part', { text: '{"message": {"content": "Hel"}}' })
+      await vi.waitFor(() => expect(heard).toEqual([{ message: { content: 'Hel' } }]))
+      lines.says('local.part', { text: '{"done": true, "error": null}' })
+      lines.ends()
+      await chat
+      expect(heard).toHaveLength(2)
+
+      const events = read('/v1/chat')
+      const sse = await next('local.stream')
+      sse.says('local.answer', { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8' } })
+      sse.says('local.part', { event: 'message.delta', text: '{"content": "Hel"}', id: '7' })
+      sse.says('local.part', { text: 'a word' })
+      sse.says('local.part', { text: '[DONE]' })
+      sse.ends()
+      await events
+      expect(heard).toEqual([
+        { event: 'message.delta', data: { content: 'Hel' }, id: '7' },
+        { event: 'message', data: 'a word' },
+      ])
+
+      const sound = read('/speak')
+      const wav = await next('local.stream')
+      wav.says('local.answer', { status: 200, headers: { 'content-type': 'audio/wav' } })
+      wav.says('local.part', { bytes: Uint8Array.of(1, 2).buffer })
+      wav.ends()
+      await sound
+      expect(heard).toEqual([Uint8Array.of(1, 2)])
+    })
+
+    it('and a stream that goes wrong says why: before it, in the middle, or as the app ends it', async () => {
+      const read = async () => {
+        for await (const part of kit.forge.local('ollama').stream('/api/chat', { body: {} })) void part
+      }
+      const refused = read()
+      const no = await next('local.stream')
+      no.says('local.answer', { status: 404, headers: { 'content-type': 'application/json' } })
+      no.says('local.part', { text: '{"error": "model not found"}' })
+      no.ends()
+      await expect(refused).rejects.toMatchObject({ message: 'model not found', status: 404 })
+
+      const broken = read()
+      const half = await next('local.stream')
+      half.says('local.answer', { status: 200, headers: { 'content-type': 'application/x-ndjson' } })
+      half.says('local.part', { text: '{"n": 1}' })
+      half.says('local.part', { text: '{"error": "out of memory"}' })
+      await expect(broken).rejects.toMatchObject({ message: 'out of memory' })
+
+      const ended = read()
+      const time = await next('local.stream')
+      time.says('local.answer', { status: 200, headers: {} })
+      time.fails('timeout', 'nothing came')
+      await expect(ended).rejects.toMatchObject({ kind: 'timeout' })
+      half.fails('cancelled', 'the call was cancelled')
+    })
+
+    it('and ends the call when the loop is left, or its signal says so', async () => {
+      const cancels: unknown[] = []
+      const listen = (event: MessageEvent) => {
+        if (event.data?.method === 'cancel') cancels.push(event.data.params.id)
+      }
+      app.addEventListener('message', listen)
+      const left = (async () => {
+        for await (const part of kit.forge.local('ollama').stream('/api/chat', { body: {} })) return part
+      })()
+      const one = await next('local.stream')
+      one.says('local.answer', { status: 200, headers: { 'content-type': 'application/x-ndjson' } })
+      one.says('local.part', { text: '{"n": 1}' })
+      expect(await left).toEqual({ n: 1 })
+      await vi.waitFor(() => expect(cancels).toEqual([one.id]))
+      one.fails('cancelled', 'the call was cancelled')
+
+      const stop = new AbortController()
+      const given = (async () => {
+        for await (const part of kit.forge.local('ollama').stream('/api/chat', { body: {}, signal: stop.signal })) void part
+      })()
+      const two = await next('local.stream')
+      stop.abort()
+      await vi.waitFor(() => expect(cancels).toEqual([one.id, two.id]))
+      two.fails('cancelled', 'the call was cancelled')
+      await expect(given).rejects.toMatchObject({ kind: 'cancelled' })
+      app.removeEventListener('message', listen)
+      // A signal that is over already: nothing goes out.
+      const before = calls.length
+      await expect(kit.forge.local('ollama').fetch('/api/tags', { signal: stop.signal })).rejects.toMatchObject({ kind: 'cancelled' })
+      expect(calls).toHaveLength(before)
+    })
   })
 
   it('sends a chord the page did not use to the app, and leaves typing alone', async () => {

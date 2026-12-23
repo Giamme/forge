@@ -69,7 +69,7 @@ describe('Triage', () => {
   it('names the findings of each proposal in their own words, what is to decide first', async () => {
     const { h, bodies } = await panel({
       id: ID,
-      state: { state: 'done', triage: 3, spec: 'opus:high', finished: new Date(Date.now() - 120_000).toISOString(), findings: 2, proposals: 3 },
+      state: { state: 'done', triage: 3, spec: 'opus:high', finished: new Date(Date.now() - 140_000).toISOString(), findings: 2, proposals: 3 },
       proposals: {
         triage: 3,
         proposals: [
