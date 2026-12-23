@@ -258,8 +258,9 @@ function Told({ run, task, now, children }: { run: RunDetail; task: Task; now: n
   }
   if (asks) return <p className="m-0 text-body text-ink-2">It has your answer.</p>
   const step = nowText(task, now, run.tasks)
-  // Between the end of its agent and the start of its reviewer it runs, and nothing says what.
-  if ((step.tone === 'live' || (task.status === 'RUNNING' && !task.waiting)) && !partsNow(task)) return <Step step={step} />
+  // Between the end of its agent and the start of its reviewer it runs, and nothing says what. A planner that splits it
+  // has a sentence, as nobody has seen one at work before.
+  if ((step.tone === 'live' || (task.status === 'RUNNING' && !task.waiting)) && !task.splitting && !partsNow(task)) return <Step step={step} />
   const story = storyOf(task, now, run.tasks)
   return (
     <div className="flex flex-col gap-1">
