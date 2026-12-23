@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { DIFFICULTY_WORD, PERIODS, pct, type Difficulty, type Interval, type ModelChoices, type SavedFilter } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { Bar, Choices, Say } from './library-parts'
+import { Bar, Choices } from './library-parts'
 
 // Track is a share and its 95% Wilson interval on a 0 to 100% line: the band is the interval, the tick the
 // share seen.
@@ -60,7 +60,9 @@ export function Share({ rate, few, what }: { rate: Interval & { k: number; n: nu
   return (
     <span className="inline-flex items-baseline justify-end gap-1.5" title={`${rate.k} of ${rate.n} ${what}; 95% interval ${pct(rate.lo)} to ${pct(rate.hi)}`}>
       <span className="text-[13px] tabular-nums text-ink">{pct(rate.p)}</span>
-      <span className="mono-meta text-muted-foreground">{count}</span>
+      <span data-slot="share-count" className="mono-meta text-muted-foreground">
+        {count}
+      </span>
     </span>
   )
 }
@@ -128,7 +130,7 @@ export function Filters({
       <label className="flex items-center gap-1.5">
         <span className="label-small text-muted-foreground">Project</span>
         <NativeSelect size="sm" value={value.project} onChange={(e) => onChange({ ...value, project: e.target.value })}>
-          <NativeSelectOption value="">all projects</NativeSelectOption>
+          <NativeSelectOption value="">All projects</NativeSelectOption>
           {projects.map((p) => (
             <NativeSelectOption key={p.repo} value={p.repo}>
               {p.name}
@@ -190,12 +192,5 @@ export function Observational({ caveats }: { caveats: string[] }) {
         ))}
     </div>
   )
-}
-
-// Loading says what the Models panels wait for, or why they cannot count.
-export function Loading({ failure, error, busy }: { failure: string | null; error?: string | null; busy: boolean }) {
-  if (failure) return <Say alert>{`forge-ui's model counting did not load: ${failure}.`}</Say>
-  if (error) return <Say alert>{`forge could not read the model facts: ${error}.`}</Say>
-  return <Say busy={busy}>Counting what each model did.</Say>
 }
 

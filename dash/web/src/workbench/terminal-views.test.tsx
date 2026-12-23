@@ -265,7 +265,7 @@ describe('the session sidebar', () => {
       m.store.openTile(sessions[0])
     })
     const side = screen.getByRole('complementary', { name: 'Terminals sidebar' })
-    const group = (name: string) => within(within(side).getByRole('region', { name })).getAllByRole('link').map((a) => a.textContent?.trim())
+    const group = (name: string) => within(within(side).getByRole('group', { name })).getAllByRole('link').map((a) => a.textContent?.trim())
     expect(group('In this view')).toEqual(['zsh api'])
     expect(group('Other sessions')).toEqual(['claude api', 'deploy api · in Deploys'])
     expect(group('Ended today')).toEqual(['old api exit 0'])
@@ -287,7 +287,7 @@ describe('the session sidebar', () => {
       info('s2', { title: 'claude', harness: 'claude', nth: 2, turn: 'you', turn_since: ago(12), unseen: true }),
       info('s3', { title: 'zsh' }),
     ])
-    const rows = within(screen.getByRole('region', { name: 'Other sessions' })).getAllByRole('link')
+    const rows = within(screen.getByRole('group', { name: 'Other sessions' })).getAllByRole('link')
     expect(rows.map((row) => row.textContent?.trim())).toEqual(['claude Fix the login tests 3m', 'claude 2 api 12m', 'zsh api'])
     expect(rows.map((row) => within(row).getByRole('img').getAttribute('aria-label'))).toEqual(['at work', 'waits for you', 'open'])
   })

@@ -50,6 +50,9 @@ export function watchSight(element: HTMLElement, tell: (sight: Sight) => void): 
   }
 }
 
+// hasRoom tells whether an element has any: the panel of a drawer that is closed is as wide as ever, and has no height.
+export const hasRoom = (element: HTMLElement) => element.clientWidth > 0 && element.clientHeight > 0
+
 // LATEST is how long a box may change before its terminal takes the size it has by then, in milliseconds.
 const LATEST = 120
 
@@ -61,7 +64,7 @@ export function followBox(element: HTMLElement, fit: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   let taken = '' // the size the terminal has
   let seen = '' // the size at the last look
-  const size = () => (element.clientWidth > 0 && element.clientHeight > 0 ? `${element.clientWidth} ${element.clientHeight}` : '')
+  const size = () => (hasRoom(element) ? `${element.clientWidth} ${element.clientHeight}` : '')
   const take = () => {
     rest()
     const now = size()

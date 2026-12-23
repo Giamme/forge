@@ -8,7 +8,8 @@
 // The wheel pans, and zooms with Ctrl or Cmd (a pinch on a trackpad is that too); the middle button and
 // the space bar drag, and s.drag(event) from a pointerdown does, for a hand tool. Keys the page may bind:
 // s.zoomIn(), s.zoomOut(), s.zoomTo(1), s.fit(…). When the view changes its size, what was fitted into it stays
-// whole, and anything else stays where it is on the screen.
+// whole, and anything else stays where it is on the screen. A page that brings somebody back to where they were keeps
+// s.place and calls s.back(place): the window can have another size by then.
 
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value))
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -64,6 +65,11 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     set({ zoom: next, x: p.x - under.x * next, y: p.y - under.y * next }, options)
   }
   const middle = () => ({ x: view.clientWidth / 2, y: view.clientHeight / 2 })
+  // centre puts a point of the surface into the middle of the view.
+  function centre(point, zoom, options) {
+    const { x, y } = middle()
+    set({ zoom, x: x - point.x * zoom, y: y - point.y * zoom }, options)
+  }
 
   function onWheel(event) {
     event.preventDefault()
@@ -176,6 +182,18 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     get fitted() {
       return !!whole
     },
+    // place is where somebody is, in what a view of any size understands: what is in the middle and how near it is, or
+    // the rectangle that was fitted in and still is.
+    get place() {
+      return whole ? { fitted: { ...whole.box } } : { middle: toWorld(middle()), zoom: at.zoom }
+    },
+    // back goes to a place that was kept, and says whether it was one. options are those of fit.
+    back(place, options) {
+      if (place?.fitted) fit(place.fitted, { smooth: false, ...options })
+      else if (place?.middle) centre(place.middle, clamp(place.zoom, least, most))
+      else return false
+      return true
+    },
     set,
     drag,
     // world is the place on the surface under an event of the window; view, the other way round.
@@ -197,7 +215,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
       const by = (from, long, room) => (long > room - pad * 2 ? (room - long) / 2 - from : clamp(0, pad - from, room - pad - long - from))
       if (size.width > view.clientWidth - pad || size.height > view.clientHeight - pad) fit(box, { smooth, pad })
       else if (near) set({ x: at.x + by(a.x, size.width, view.clientWidth), y: at.y + by(a.y, size.height, view.clientHeight) }, { smooth })
-      else set({ x: view.clientWidth / 2 - (box.x + box.width / 2) * at.zoom, y: view.clientHeight / 2 - (box.y + box.height / 2) * at.zoom }, { smooth })
+      else centre({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, at.zoom, { smooth })
     },
     stop() {
       cancelAnimationFrame(moving)

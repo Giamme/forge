@@ -15,8 +15,8 @@ beforeEach(() => {
 // open is the page as it opens in a project, on a canvas that has its own idea of where to begin.
 async function open(id = 'p') {
   const studio = studioOn(disk.bridge)
-  const stage = { at: { x: 0, y: 0, zoom: 1 }, set: (at) => (stage.at = at) }
-  studio.canvas = { stage }
+  const stage = { place: { middle: { x: 12, y: 12 }, zoom: 1 } }
+  studio.canvas = { stage, back: (place) => (stage.place = place) }
   await studio.start({ id, name: 'Shop', root: '/' })
   return studio
 }
@@ -28,12 +28,12 @@ describe('a page that is opened again', () => {
     const { drawing } = one.doc
     const line = [...drawing.elements.values()].find((node) => drawing.source(node).startsWith('<path d="M3 3h9'))
     one.pick([drawing.byId('pot').key, line.key])
-    one.canvas.stage.set({ x: -40, y: 12, zoom: 30 })
+    one.canvas.stage.place = { middle: { x: 6, y: 4 }, zoom: 30 }
     const kept = JSON.parse(JSON.stringify(remembered(null, one)))
 
     const two = await open()
     await goBack(two, kept.p)
-    expect([two.place, two.doc.path, two.canvas.stage.at]).toEqual(['edit', 'icons/kettle.svg', { x: -40, y: 12, zoom: 30 }])
+    expect([two.place, two.doc.path, two.canvas.stage.place]).toEqual(['edit', 'icons/kettle.svg', { middle: { x: 6, y: 4 }, zoom: 30 }])
     expect(two.nodes.map((node) => two.doc.drawing.source(node))).toEqual(['<path id="pot" d="M5 12h12v5H5z"/>', '<path d="M3 3h9"/>'])
   })
 
@@ -56,10 +56,10 @@ describe('a page that is opened again', () => {
 
   it('leaves a person alone who went somewhere else meanwhile', async () => {
     const studio = await open()
-    const back = goBack(studio, { open: 'icons/kettle.svg', picked: ['#pot'], view: { x: 9, y: 9, zoom: 9 } })
+    const back = goBack(studio, { open: 'icons/kettle.svg', picked: ['#pot'], view: { middle: { x: 9, y: 9 }, zoom: 9 } })
     studio.go('make')
     await back
-    expect([studio.place, studio.doc, studio.canvas.stage.at.zoom]).toEqual(['make', null, 1])
+    expect([studio.place, studio.doc, studio.canvas.stage.place.zoom]).toEqual(['make', null, 1])
   })
 
   it('knows it of each project, the last twelve', async () => {

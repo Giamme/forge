@@ -177,7 +177,7 @@ describe('Home', () => {
     h.send('runs', { runs: [asks, runSummary(), finished()] })
     h.send('run:k1', runDetail())
     expect(blocks()).toEqual(['Start a run'])
-    expect(screen.getByText("Reading forge's runs.")).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByText('Reading the runs.')).toHaveAttribute('aria-busy', 'true')
     h.send('run:k3', runDetail({ key: 'k3', tasks: [task({ id: 'csv', status: 'NEEDS_INPUT', needs_input: 'Which separator?' })] }))
     await waitFor(() => expect(blocks()).toEqual(['Start a run', 'Needs you', 'Recent results', 'At work', 'How runs ended']))
     // What comes later moves nothing out of sight.

@@ -56,7 +56,7 @@ export function GridColumnsMenu<T extends object>({ table, id }: { table: GridTa
                   title={columnHint(column)}
                 >
                   <span className="min-w-0 truncate">{columnName(column)}</span>
-                  {cut && <DropdownMenuShortcut className="flex-none whitespace-nowrap"> no room now</DropdownMenuShortcut>}
+                  {cut && <DropdownMenuShortcut className="flex-none whitespace-nowrap"> No room now</DropdownMenuShortcut>}
                 </DropdownMenuCheckboxItem>
               )
             })}

@@ -4,6 +4,7 @@
 // the diff at that file: the whole run's when it holds the file, else that of the last task that touched it.
 import { useState } from 'react'
 import { PathName } from '@/components/forge/path-name'
+import { Reading, Say } from '@/components/say'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { diffURL, hasWhole, pathOf, type DiffDetail } from '@/lib/diff'
@@ -13,7 +14,7 @@ import { useForgeData, useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw, useSelection } from '@/workbench/context'
-import { Bar, Foot, Say } from './library-parts'
+import { Bar, Foot } from './library-parts'
 
 const SORTS: { value: FileSort; label: string }[] = [
   { value: 'tasks', label: 'By tasks' },
@@ -30,7 +31,7 @@ export default function FilesPanel() {
   const [picked] = usePickToDraw()
   const live = useRun(picked.run)
   const run = live.value
-  if (!run) return <Say busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Say>
+  if (!run) return <Reading what="the run" error={live.error} />
   return <RunFiles run={run} />
 }
 
@@ -43,14 +44,7 @@ function RunFiles({ run }: { run: RunDetail }) {
   const [filter, setFilter] = useState('')
   const [files] = useRead(`/api/runs/${run.key}/files`, FilesAnswer, run.updated)
   const [findings] = useRead(`/api/runs/${run.key}/findings`, RunFindings, run.updated)
-  if (view.failure) return <Say alert>forge-ui's files heatmap did not load: {view.failure}.</Say>
-  if (!files.value || !view.module) {
-    return (
-      <Say busy={files.loading} alert={!!files.error}>
-        {files.error ? `forge-ui could not read the run's files: ${files.error}.` : 'Reading the files.'}
-      </Say>
-    )
-  }
+  if (!files.value || !view.module) return <Reading what="the files" error={files.error} failure={view.failure} />
   const answer = files.value
   const all = heatOf(view.module, answer, run, findings.value)
   const needle = filter.trim().toLowerCase()

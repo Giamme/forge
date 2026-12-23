@@ -12,7 +12,7 @@
 :root {
   background: var(--fd-module);
   color: var(--fd-ink-2);
-  font: var(--fd-text-body-size) / var(--fd-text-body-line) var(--fd-font-sans);
+  font: var(--fd-text-body-size) / calc(var(--fd-text-body-line) - var(--fd-line-less)) var(--fd-font-sans);
   -webkit-font-smoothing: antialiased;
 }
 html,
@@ -23,6 +23,16 @@ body {
 body {
   padding: var(--fd-space-3);
   box-sizing: border-box;
+}
+/* A page with a script comes in once, when it stands (come-in.js), or after 400 ms: until then the panel shows its own
+   ground. Held by the delay, which less motion leaves as it is. */
+@keyframes fd-come-in {
+  from {
+    opacity: 0;
+  }
+}
+:where(html:not([data-fd-there]):has(script[type="module"]) > body) {
+  animation: fd-come-in var(--fd-motion-fast) ease-out 400ms backwards;
 }
 /* A section in one of the app's panels is as high as its page (forge-kit.js, fitSection). */
 html[data-fd-fit],
@@ -42,10 +52,13 @@ html[data-fd-fit] body {
   box-sizing: border-box;
   border-color: var(--fd-rule);
 }
-/* The bars a mouse brings, where the system does not lay them over the page: thin and in the app's own colour, as in
-   the app. */
+/* The bars a mouse brings, where the system does not lay them over the page: thin, and quiet until the pointer is over
+   the page, as in the app. */
 :root {
-  scrollbar-color: var(--fd-rule-2) transparent;
+  scrollbar-color: var(--fd-rule) transparent;
+}
+:root:hover {
+  scrollbar-color: color-mix(in oklab, var(--fd-ink-2) 45%, transparent) transparent;
 }
 * {
   scrollbar-width: thin;
@@ -55,6 +68,11 @@ html[data-fd-fit] body {
 :focus-visible {
   outline: 2.5px solid var(--fd-route);
   outline-offset: 2px;
+}
+/* WebKit gives a key or a link no focus at a press, and draws the ring round what the page gives the focus to next. So
+   it stays away from a press until the next key, but for a field to write in (forge-kit.js keeps the mark). */
+:where(:root[data-fd-pressed]) :focus-visible:where(:not(input, textarea)) {
+  outline: none;
 }
 :where(a, summary):focus-visible {
   border-radius: var(--fd-radius-small);
@@ -129,29 +147,50 @@ fd-lamp[state="amber"] {
   color: var(--fd-lamp-amber);
   box-shadow: var(--fd-lamp-glow);
 }
-/* What runs sends out a halo, as in the app. Its time comes from the app's own, which is none where less motion is
-   asked for: then it stands still. */
+/* What runs has a halo, as in the app: it beats in what the page is about, and stands still in its pane at the side, a list
+   of its layers, a tab or a key. Its time comes from the app's own, which is none where less motion is asked for: then it
+   stands still everywhere. At each step the screen is put together anew, so it takes as few as look smooth. */
 :where(fd-lamp[state="amber"]) {
   position: relative;
 }
 :where(fd-lamp[state="amber"])::after {
   position: absolute;
-  inset: 0;
+  inset: -43%;
   border-radius: 50%;
   background: currentColor;
+  opacity: 0.22;
   content: "";
   pointer-events: none;
-  animation: fd-halo calc(var(--fd-motion-slow) * 9) var(--fd-ease-out) infinite;
+  animation: fd-halo calc(var(--fd-motion-slow) * 9) infinite;
+}
+:where(.fd-pane, fd-tree, button, [role="tab"]) :where(fd-lamp[state="amber"])::after {
+  animation: none;
 }
 @keyframes fd-halo {
   0% {
     opacity: 0.6;
-    transform: scale(1);
+    transform: scale(0.54);
+    animation-timing-function: steps(4);
+  }
+  7% {
+    opacity: 0.36;
+    transform: scale(0.88);
+    animation-timing-function: steps(5);
+  }
+  17.5% {
+    opacity: 0.14;
+    transform: scale(1.2);
+    animation-timing-function: steps(7);
+  }
+  35% {
+    opacity: 0.03;
+    transform: scale(1.35);
+    animation-timing-function: steps(8);
   }
   70%,
   100% {
     opacity: 0;
-    transform: scale(2.6);
+    transform: scale(1.4);
   }
 }
 fd-lamp[state="red"] {
@@ -283,7 +322,7 @@ button.fd-button {
   font-family: var(--fd-label-key-face);
   font-size: var(--fd-label-key-size);
   font-weight: var(--fd-label-key-weight);
-  line-height: var(--fd-label-key-line);
+  line-height: normal;
   letter-spacing: var(--fd-label-key-tracking);
   white-space: nowrap;
   cursor: pointer;
@@ -367,6 +406,15 @@ textarea.fd-input {
   font: inherit;
   transition: border-color, box-shadow;
   transition-duration: var(--fd-motion-fast);
+}
+/* A number is typed, or stepped with the arrow keys: the small arrows of a browser lie over the end of the field. */
+:where(fd-field input, input.fd-input):where([type="number"]) {
+  appearance: textfield;
+}
+:where(fd-field input, input.fd-input):where([type="number"])::-webkit-inner-spin-button,
+:where(fd-field input, input.fd-input):where([type="number"])::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 /* The field that is written in: its own line in the route colour, and a soft ring around it. */
 fd-field input:focus-visible,
@@ -601,6 +649,12 @@ fd-diff {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+fd-log {
+  scrollbar-color: var(--fd-glass-off) transparent;
+}
+fd-log:hover {
+  scrollbar-color: color-mix(in oklab, var(--fd-glass-dim) 70%, transparent) transparent;
+}
 fd-diff {
   padding: 0;
   background: var(--fd-module-2);
@@ -727,7 +781,7 @@ fd-markdown .fd-copy {
   border-radius: var(--fd-radius-small);
   background: var(--fd-key);
   color: var(--fd-ink-2);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   opacity: 0;
   cursor: pointer;
   transition: opacity, color, background-color;

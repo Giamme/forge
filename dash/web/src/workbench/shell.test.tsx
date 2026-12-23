@@ -95,6 +95,16 @@ describe('the area bar', () => {
     expect(tile('Projects')).toHaveFocus()
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
     expect(tile('Home, 2 waiting')).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}') // past New run, round to the last
+    expect(tile('Settings')).toHaveFocus()
+  })
+
+  it('is one stop of the Tab key, at the open area', async () => {
+    const m = renderShell({}, undefined, '#/library/models')
+    const stops = () => [...within(bar()).getAllByRole('link'), ...within(bar()).getAllByRole('button')].filter((key) => key.tabIndex === 0)
+    expect(stops()).toEqual([tile('Library')])
+    act(() => m.store.goArea('runs'))
+    await waitFor(() => expect(stops()).toEqual([tile('Runs')]))
   })
 
   it('names each area and its key in a tooltip', async () => {
@@ -109,11 +119,35 @@ describe('the sidebar', () => {
     const m = renderShell()
     act(() => m.store.go('#/library/skills'))
     const side = screen.getByRole('complementary', { name: 'Library sidebar' })
-    const skills = within(side).getByRole('region', { name: 'Skills' })
+    const skills = within(side).getByRole('group', { name: 'Skills' })
     expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Installed')
     await userEvent.click(within(skills).getByRole('link', { name: 'Marketplace' }))
     expect(window.location.hash).toBe('#/library/skills/marketplace')
     expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Marketplace')
+  })
+
+  it('is gone through like a tree: one stop, Left to the head of a group and to fold it, Right to open it', async () => {
+    renderShell({}, undefined, '#/library/skills/marketplace')
+    const side = screen.getByRole('complementary', { name: 'Library sidebar' })
+    const skills = within(side).getByRole('group', { name: 'Skills' })
+    const installed = () => within(skills).queryByRole('link', { name: 'Installed' })
+    within(side).getByRole('searchbox', { name: 'Filter library' }).focus()
+    await userEvent.tab()
+    expect(within(skills).getByRole('link', { name: 'Marketplace' })).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}')
+    expect(installed()).toHaveFocus()
+    await userEvent.keyboard('{ArrowLeft}')
+    const head = within(skills).getByRole('button', { name: 'Skills' })
+    expect(head).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}') // open already
+    expect(head).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(installed()).toBeNull()
+    await userEvent.keyboard('{ArrowRight}{ArrowDown}')
+    expect(installed()).toHaveFocus()
+    await userEvent.tab()
+    expect(within(side).getByRole('separator', { name: 'Sidebar width' })).toHaveFocus()
   })
 
   it('has all projects over each of them, and says a lamp and a number in words too', async () => {
@@ -211,9 +245,9 @@ describe('the page header', () => {
     expect(within(steps).getAllByRole('button').map((b) => b.textContent)).toEqual(['1Describe', '2Plan', '3Approve'])
     expect(within(steps).getByRole('button', { name: /Describe/ }).closest('li')).toHaveAttribute('aria-current', 'step')
     expect(within(steps).getByRole('button', { name: /Plan/ })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(window.location.hash).toBe('#/new/chat')
-    expect(screen.getByRole('button', { name: 'Talk it through' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Talk it over' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows a panel added to New run as a tab after the steps, and a step is a click away again', async () => {
@@ -233,7 +267,7 @@ describe('the page header', () => {
     expect(describe().closest('li')).toHaveAttribute('aria-current', 'step')
     await userEvent.click(within(added).getByRole('tab', { name: 'Skills' }))
     expect(m.store.shows('skills')).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(m.store.shows('chat')).toBe(true)
     expect(within(added).getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'false')
   })
@@ -261,6 +295,24 @@ describe('the page header', () => {
     expect(document.querySelector('[data-slot=page-customized]')).toBeNull()
   })
 
+  it('has Undo in its menu, and Redo while there is something to do again', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/runs/all'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    act(() => m.store.addFromHeader('worktrees'))
+    const menu = async (item: RegExp) => {
+      await userEvent.click(screen.getByRole('button', { name: 'More for this page' }))
+      return screen.findByRole('menuitem', { name: item })
+    }
+    const undo = await menu(/^Undo: Added Worktrees/)
+    expect(undo).toHaveTextContent(/Ctrl Z$/)
+    expect(screen.queryByRole('menuitem', { name: /^Redo/ })).toBeNull()
+    await userEvent.click(undo)
+    expect(m.store.hasPanel('worktrees')).toBe(false)
+    await userEvent.click(await menu(/^Redo: Added Worktrees/))
+    expect(m.store.hasPanel('worktrees')).toBe(true)
+  })
+
   it('shows and hides the detail pane and the drawer', async () => {
     const m = renderShell()
     act(() => m.store.go('#/runs/all'))
@@ -268,6 +320,19 @@ describe('the page header', () => {
     const was = detail.getAttribute('aria-pressed')
     await userEvent.click(detail)
     expect(detail).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
+  })
+})
+
+describe('names that are still being read', () => {
+  it('are left out of the way to a run, and the extensions’ tabs have the names they were kept with', async () => {
+    const m = renderShell({}, undefined, '#/runs/k1')
+    const way = () => within(screen.getByRole('navigation', { name: 'Where you are' }))
+    expect(way().queryByText('k1')).toBeNull()
+    expect(document.title).toBe('Runs · Forge')
+    act(() => void m.api.addPanel({ id: 'ext.ci.runs', component: 'extension', title: 'CI runs', position: { referenceGroup: m.store.tabsGroup! } }))
+    const row = within(screen.getByRole('tablist', { name: 'Tabs of this page' }))
+    expect(row.getByRole('tab', { name: 'CI runs' })).toBeInTheDocument()
+    expect(row.getAllByRole('tab').at(-1)).toHaveTextContent('CI runs')
   })
 })
 

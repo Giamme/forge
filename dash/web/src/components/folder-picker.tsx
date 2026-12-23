@@ -5,6 +5,7 @@
 // folder that is no repository is as good as one that is.
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -191,7 +192,7 @@ function Browser({
             onDoubleClick={() => go(folder.path)}
             className={cn(
               'flex cursor-default items-center gap-2 px-4 py-1 text-[13px] text-ink',
-              folder.path === selected ? 'bg-key-hover' : 'hover:bg-ink/[0.03]',
+              folder.path === selected ? 'tile-on' : 'hover:bg-ink/[0.03]',
             )}
           >
             <Icon name={folder.repo ? 'branch' : 'folder'} size={13} className={folder.repo ? 'text-route' : 'text-muted-foreground'} />
@@ -202,25 +203,21 @@ function Browser({
         {listing && !folders.length && <p className="m-0 px-4 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
         {listing?.more && <p className="m-0 px-4 py-2 text-[12px] text-muted-foreground">More folders than the app lists: type the path above.</p>}
       </div>
-      {error && (
-        <p role="alert" className="m-0 border-t border-rule px-4 py-2 text-[12px] text-alert-ink">
-          {error}
-        </p>
-      )}
+      <Problem small text={error} className="border-t border-rule px-4 py-2" />
       <DialogFooter>
+        <Button size="sm" disabled={!chosen} onClick={() => onPick(chosen)}>
+          Use this folder
+        </Button>
+        <Button size="sm" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <span className={cn('min-w-0 flex-1 truncate px-1.5 text-[12px]', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={chosen}>
+          {chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : ''}
+        </span>
         <label className="flex items-center gap-1.5 text-[12px] text-ink-2">
           <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />
           Hidden folders
         </label>
-        <span className={cn('min-w-0 flex-1 truncate text-right text-[12px]', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={chosen}>
-          {chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : ''}
-        </span>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button size="sm" disabled={!chosen} onClick={() => onPick(chosen)}>
-          Use this folder
-        </Button>
       </DialogFooter>
     </>
   )

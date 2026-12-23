@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils'
 import { AREA_EMPTY } from './area-empty'
 import { AREAS, type AreaId } from './pages'
 
-// AreaEmpty is an area's empty state: in a page (a panel's body) or, compact, in its sidebar.
+// AreaEmpty is an area's empty state: in a page (a panel's body) or, compact, in its sidebar, without the text that the
+// page beside it has.
 export function AreaEmpty({ area, compact = false, className }: { area: AreaId; compact?: boolean; className?: string }) {
   const say = AREA_EMPTY[area]
   if (!say) return null
@@ -14,7 +15,7 @@ export function AreaEmpty({ area, compact = false, className }: { area: AreaId; 
     <Empty data-area={area} compact={compact} className={cn(compact && 'px-2', className)}>
       <EmptyIcon name={AREAS.find((a) => a.id === area)?.icon ?? 'blocks'} />
       <EmptyTitle className={cn(compact && 'text-[13px]')}>{say.title}</EmptyTitle>
-      <EmptyDescription className={cn(compact && 'text-[12px] leading-5 text-muted-foreground')}>{say.text}</EmptyDescription>
+      {!compact && <EmptyDescription>{say.text}</EmptyDescription>}
       <EmptyContent>
         {say.actions.map((action, index) => (
           // A link, not a button: it goes to an address.

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 export function KeyValue({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div data-slot="key-value" className="flex min-h-[30px] items-center gap-2 border-b border-rule py-1 last:border-b-0">
+    <div data-slot="key-value" className="flex min-h-[30px] items-baseline gap-2 border-b border-rule py-1.5 last:border-b-0">
       <span className="w-[72px] flex-none label-small text-muted-foreground">{name}</span>
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-ink">{children}</span>
     </div>

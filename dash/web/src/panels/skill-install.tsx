@@ -5,11 +5,11 @@
 // that holds a skill installed by hand, a link or a changed copy is left as it is unless "Replace" is
 // ticked. Files are copied and checked against the index; nothing a skill ships is run.
 import { CommandLine } from '@/components/command-line'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { useAsk } from '@/lib/ask'
 import { defaultHarnesses, useCatalogue, useInstallChoice, useMarket, usePickedSkill, useSkillsVersion, useSkillsView, type MarketEntry, type SkillsView } from '@/lib/skills'
 import { useWorkbench } from '@/workbench/context'
-import { Say } from './library-parts'
 import { installAsk, updateAsk } from './skill-asks'
 import { InstalledSkill } from './skill-detail'
 import { RemoveSummary } from './skills-parts'
@@ -27,9 +27,8 @@ function MarketSkill() {
   const [catalogue] = useCatalogue(version)
   const [name, setName] = usePickedSkill()
 
-  if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
   if (!name) return <Say>Pick a skill in the marketplace: what it holds and how it would install show here.</Say>
-  if (!view || !market.value) return <Say busy={market.loading}>Reading the marketplace index.</Say>
+  if (!view || !market.value) return <Reading what="the marketplace" error={market.error} failure={failure} />
   const entry = market.value.skills.find((e) => e.name === name)
   if (!entry) return <Say>{`The marketplace lists no skill named ${name} now.`}</Say>
   return (
@@ -118,7 +117,7 @@ function Install({
         <input type="checkbox" checked={force} onChange={(e) => choose(entry.name, { force: e.target.checked })} className="mt-0.5 accent-[var(--fd-route)]" />
         <span>
           Replace folders installed by hand too
-          <span className="block mono-meta text-muted-foreground">what is in them now is lost; the dry run names them</span>
+          <span className="block mono-meta text-muted-foreground">What is in them now is lost. The dry run names them.</span>
         </span>
       </label>
       <section className="border-t border-rule px-3 py-2.5">
@@ -155,7 +154,7 @@ function Install({
             Remove
           </Button>
         )}
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button size="sm" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
       </div>

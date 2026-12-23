@@ -51,7 +51,7 @@ function initialChoice(): ThemeChoice {
 // The interface size scales the desk and every popup (CSS zoom, by --fd-zoom on <html>: index.css): the
 // app's text sizes are fixed pixels. Not <html> itself: the positioners that place popups by their keys
 // stay unzoomed, or a popup would land off its key. A terminal keeps its own text size
-// (terminal.fontSize), so it undoes the zoom (terminal-view.tsx). Ctrl + and Ctrl - step through the
+// (terminal.font-size), so it undoes the zoom (terminal-view.tsx). Ctrl + and Ctrl - step through the
 // sizes, Ctrl 0 goes back to the default.
 export const UI_SCALES = [75, 80, 85, 90, 100, 110, 125] as const
 export type UIScale = (typeof UI_SCALES)[number]

@@ -249,7 +249,7 @@ button.repo > fd-icon {
   content: '';
   pointer-events: none;
 }
-:is(.home, .reading, .board > .files):focus-visible {
+:root:not([data-fd-pressed]) :is(.home, .reading, .board > .files):focus-visible {
   outline: 2px solid var(--fd-route);
   outline-offset: -2px;
 }
@@ -912,7 +912,7 @@ button.path:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--fd-lamp-green);
+  color: var(--fd-add-ink);
 }
 .answer {
   display: grid;

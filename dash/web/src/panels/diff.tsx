@@ -11,6 +11,7 @@ import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Said } from '@/components/said'
+import { Reading, Say } from '@/components/say'
 import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -50,12 +51,13 @@ import { useRead, useRun } from '@/lib/live'
 import { said } from '@/lib/results'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { useDiffPick, usePickToDraw, useSelection } from '@/workbench/context'
 import { OpenWith } from '@/workbench/OpenWith'
 import { PieceKeys } from '@/workbench/Pieces'
 import type { DiffPick } from '@/workbench/selection'
 import { usePlaced } from '@/workbench/use-pieces'
-import { Bar, Choices, Say } from './library-parts'
+import { Bar, Choices } from './library-parts'
 
 // A diff of more rows than this draws only the rows in view.
 const VIRTUAL_OVER = 600
@@ -67,7 +69,7 @@ export default function DiffPanel() {
   const [pick] = useDiffPick()
   const live = useRun(picked.run)
   const run = live.value
-  if (!run) return <Say busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Say>
+  if (!run) return <Reading what="the run" error={live.error} />
   const mine = pick && pick.run === run.key ? pick : null
   const url = mine?.url ?? defaultDiff(run, picked.task)
   if (!url) return <Say>This run has no task yet, so there is no diff.</Say>
@@ -106,9 +108,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
         </p>
       )}
       {!detail ? (
-        <Say busy={live.loading} alert={!!live.error}>
-          {live.error ? `forge-ui could not read this diff: ${live.error}.` : 'Reading the diff.'}
-        </Say>
+        <Reading what="the diff" error={live.error} />
       ) : !detail.available ? (
         <NoDiff run={run} detail={detail} task={where?.task ?? null} onShow={show} />
       ) : (
@@ -293,7 +293,7 @@ function Stepper({ what, at, of, keys, onStep }: { what: string; at: number; of:
   const many = of === 1 ? what : `${what}s`
   return (
     <span role="group" aria-label={`The ${what}s of this diff`} className="inline-flex flex-none items-center">
-      <span className="mr-1 mono-meta text-muted-foreground">{at < 0 ? `${of} ${many}` : `${what} ${at + 1} of ${of}`}</span>
+      <span className="mr-1 mono-meta text-muted-foreground">{at < 0 ? `${of} ${many}` : `${upper(what)} ${at + 1} of ${of}`}</span>
       <Tip label={`Previous ${what}`} shortcut={keys[0]}>
         <Button variant="ghost" size="icon-sm" disabled={at === 0} aria-label={`Previous ${what}`} onClick={() => onStep(-1)}>
           <Icon name="chev-l" size={13} />
@@ -781,7 +781,7 @@ function FileHead({ file, authors, count, current, first, folded, onFold }: { fi
           ))}
         </span>
       )}
-      {words && <span className="mono-meta text-muted-foreground">{words}</span>}
+      {words && <span className="mono-meta text-muted-foreground">{upper(words)}</span>}
       {count > 0 && <span className="mono-meta text-muted-foreground">{count === 1 ? '1 finding' : `${count} findings`}</span>}
       <Counts additions={file.additions} deletions={file.deletions} />
     </div>

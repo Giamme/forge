@@ -77,7 +77,7 @@ body.fd-app {
   border-top: 1px solid var(--fd-rule);
   background: var(--fd-panel-head);
   color: var(--fd-muted);
-  font: var(--fd-mono-meta-size) / 1 var(--fd-font-sans);
+  font: var(--fd-mono-meta-size) / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -148,6 +148,33 @@ body.fd-app {
 .fd-section > summary::-webkit-details-marker {
   display: none;
 }
+/* A part that folds says so: a chevron at the end of its title, the page's own fd-icon or this one, and an answer to the
+   pointer. */
+.fd-section > summary {
+  cursor: pointer;
+}
+.fd-section > summary > fd-icon {
+  color: var(--fd-muted);
+}
+.fd-section > summary:not(:has(> fd-icon))::after {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin: 0 4px 0 6px;
+  border: solid var(--fd-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.fd-section[open] > summary:not(:has(> fd-icon))::after {
+  transform: translateY(-2px) rotate(45deg);
+}
+.fd-section > summary:hover::after {
+  border-color: var(--fd-ink-strong);
+}
+.fd-section > summary:hover > fd-icon {
+  color: var(--fd-ink-strong);
+}
 .fd-section:not([open]):is(details) {
   padding-bottom: 0;
 }
@@ -167,6 +194,41 @@ body.fd-app {
 .fd-caption {
   color: var(--fd-muted);
   font-size: 12px;
+}
+/* What is being read, in words, as the app says it: after a moment, for most answers come sooner, with three blocks before
+   the words that light in turn. */
+.fd-reading {
+  color: var(--fd-muted);
+  animation: fd-late var(--fd-motion-fast) linear 250ms backwards;
+}
+.fd-reading::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  margin-right: 8px;
+  vertical-align: 0.16em;
+  background:
+    linear-gradient(currentColor 0 0) 0 0 / 4px 4px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in oklab, currentColor 32%, transparent) 0 4px, transparent 4px 7px);
+  animation: fd-read calc(var(--fd-motion-slow) * 4.4) steps(1) infinite;
+}
+@keyframes fd-late {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fd-read {
+  33.3% {
+    background-position:
+      7px 0,
+      0 0;
+  }
+  66.6% {
+    background-position:
+      14px 0,
+      0 0;
+  }
 }
 .fd-line {
   display: flex;
@@ -190,7 +252,7 @@ body.fd-app {
   border: 1px solid transparent;
   background: transparent;
   color: var(--fd-ink-2);
-  font: var(--fd-label-key-weight) var(--fd-label-key-size) / 1 var(--fd-font-sans);
+  font: var(--fd-label-key-weight) var(--fd-label-key-size) / normal var(--fd-font-sans);
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -358,7 +420,7 @@ fd-color {
   background: transparent;
   color: inherit;
   caret-color: var(--fd-lamp-amber);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
 }
 /* A colour is code: ff5f53. */
@@ -375,7 +437,7 @@ fd-number > .fd-grip {
   align-self: stretch;
   padding-left: 7px;
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   cursor: ew-resize;
   touch-action: none;
   user-select: none;
@@ -387,7 +449,7 @@ fd-number > .fd-grip:hover {
 fd-number > .fd-unit {
   padding-right: 7px;
   color: var(--fd-muted);
-  font: 11px / 1 var(--fd-font-sans);
+  font: 11px / normal var(--fd-font-sans);
 }
 fd-number > .fd-unit:empty {
   display: none;
@@ -407,7 +469,7 @@ fd-select > select {
   appearance: none;
   background: transparent;
   color: inherit;
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   text-overflow: ellipsis;
 }
 fd-select > select option,
@@ -498,6 +560,13 @@ fd-switch > button > i {
   transition-duration: var(--fd-motion-base);
   transition-timing-function: var(--fd-ease-out);
 }
+fd-switch > button:hover:not(:disabled) {
+  border-color: var(--fd-muted);
+}
+fd-switch > button[aria-checked="true"]:not(:disabled):hover {
+  border-color: var(--fd-route);
+  filter: brightness(0.95);
+}
 fd-switch > button[aria-checked="true"] {
   border-color: var(--fd-route);
   background: var(--fd-route);
@@ -523,7 +592,7 @@ fd-segmented {
 }
 fd-segmented > button {
   display: inline-flex;
-  flex: 1;
+  flex: 1 1 auto; /* the longest word whole, where room is short */
   align-items: center;
   justify-content: center;
   min-width: 24px;
@@ -532,7 +601,7 @@ fd-segmented > button {
   border-radius: var(--fd-radius-small);
   background: transparent;
   color: var(--fd-ink-2);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   white-space: nowrap;
   cursor: pointer;
   transition: color var(--fd-motion-fast);
@@ -945,7 +1014,7 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
   min-width: 0;
   overflow: hidden;
   color: var(--fd-muted);
-  font: 11px / 1 var(--fd-font-sans);
+  font: 11px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1041,11 +1110,20 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
 .fd-checker {
   background: repeating-conic-gradient(var(--fd-module-2) 0% 25%, var(--fd-key) 0% 50%) 50% / 16px 16px;
 }
+/* High contrast (a setting of Windows) takes a page's fills, rings and shadows away: what is on has an outline there, and
+   what speaks by its colour alone keeps it. */
 @media (forced-colors: active) {
   .fd-tool:is([aria-pressed="true"], [aria-checked="true"], [data-on]),
   .fd-row[aria-selected="true"],
-  fd-segmented > button[aria-checked="true"] {
+  .fd-card:is([aria-selected="true"], [aria-pressed="true"], [data-on]),
+  fd-segmented > button[aria-checked="true"],
+  fd-tabs > [role="tablist"] > button[aria-selected="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+  fd-lamp,
+  fd-progress,
+  fd-switch > button {
+    forced-color-adjust: none;
   }
 }

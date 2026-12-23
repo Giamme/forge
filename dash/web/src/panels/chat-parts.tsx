@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Clip
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -19,17 +20,18 @@ import { useRepos } from '@/lib/repos'
 import { cn } from '@/lib/utils'
 
 const MAX_HEIGHT = 240 // px: past this the box scrolls
+const NO_ROOM = 24 // px: its own padding, which is all that a closed pane leaves of it
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
 
 const picturesIn = (files: FileList | null | undefined) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
 const textIn = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => /^text\/(plain|markdown)$/.test(f.type) || /\.(md|markdown|txt)$/i.test(f.name))
 
-// fit gives the box the height of its text. A box in a tab behind another has no width to measure at: it
-// keeps the height of its rows until it is shown.
+// fit gives the box the height of its text. A box in a tab behind another, or in a closed pane, has no width to
+// measure at: it keeps the height of its rows until it is shown.
 function fit(element: HTMLTextAreaElement) {
   element.style.height = 'auto'
-  if (element.clientWidth > 0) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
+  if (element.clientWidth > NO_ROOM) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
 }
 
 export function Composer({
@@ -414,7 +416,7 @@ export function SpecField({
         id={id}
         aria-label={`${label}: ${value ? specWords(value) : standard ? `${specWords(standard)}, ${whose}` : nothing}`}
         title={value || !standard ? undefined : Whose}
-        className={cn(fieldVariants(), 'flex w-full min-w-0 cursor-pointer items-center gap-2 pr-2 text-left')}
+        className={cn(fieldVariants(), 'flex w-full min-w-0 cursor-pointer items-center gap-2 pr-2 text-left transition-[border-color,box-shadow,background-color] not-disabled:hover:bg-key-hover data-popup-open:bg-key-hover')}
       >
         {value || standard ? <Spec spec={value || standard} /> : <span className="text-muted-foreground">{nothing}</span>}
         <span className="flex-1" />
@@ -534,11 +536,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
             Use
           </Button>
         </form>
-        {problem && (
-          <p id={`${id}-problem`} role="alert" className="m-0 px-1 text-[12px] leading-[1.4] wrap-anywhere text-alert-ink">
-            {problem}
-          </p>
-        )}
+        <Problem small id={`${id}-problem`} text={problem} className="px-1 leading-[1.4]" />
         <Button
           type="button"
           size="sm"

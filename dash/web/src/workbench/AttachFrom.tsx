@@ -88,9 +88,11 @@ export function AttachFrom({ project, disabled = false, onPick }: { project: str
                   <Icon name="close" size={13} />
                 </Button>
               </div>
-              <Renewed key={open.id}>
-                <PieceFrame piece={open} context={placed.context} face={face} onPick={picked(open)} className="min-h-0 flex-1" />
-              </Renewed>
+              <div className="relative min-h-0 flex-1 overflow-hidden">
+                <Renewed key={open.id}>
+                  <PieceFrame piece={open} context={placed.context} face={face} onPick={picked(open)} />
+                </Renewed>
+              </div>
             </>
           )}
         </PopoverContent>

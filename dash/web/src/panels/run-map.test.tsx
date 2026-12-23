@@ -146,7 +146,7 @@ describe('View menu', () => {
     await userEvent.click(screen.getByRole('button', { name: 'View' }))
     await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Critical path' }))
     expect(onOverlay).toHaveBeenLastCalledWith({ ...DEFAULT_OVERLAY, critical: true })
-    await userEvent.click(within(screen.getByRole('group', { name: 'Height' })).getByRole('menuitemradio', { name: 'tokens' }))
+    await userEvent.click(within(screen.getByRole('group', { name: 'Height' })).getByRole('menuitemradio', { name: 'Tokens' }))
     expect(onOverlay).toHaveBeenLastCalledWith({ ...DEFAULT_OVERLAY, height: 'tokens' })
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Findings' }))
     expect(onLayers).toHaveBeenLastCalledWith({ ...DEFAULT_LAYERS, beacons: false })

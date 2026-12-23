@@ -4,6 +4,7 @@
 import { useCallback, useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { Icon } from '@/components/icons'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
@@ -33,7 +34,7 @@ export default function ProjectRunsPanel() {
   const { project, loading } = useProjectHere()
   const runs = useRuns()
   if (!project) return <NoProject busy={loading} />
-  if (!runs.value) return <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={runs.loading}>Reading forge's runs.</p>
+  if (!runs.value) return <Reading what="the runs" error={runs.error} />
   return <ProjectRuns key={project.id} project={project} />
 }
 

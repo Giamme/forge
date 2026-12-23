@@ -7,6 +7,7 @@ import type { ModelScan } from '@/lib/profile-draft'
 import type { Setup } from '@/lib/setup'
 import { FakeWebSocket } from '@/test/fakes'
 import { catalogue, found, missing, report } from '@/test/harnesses'
+import { inFull } from '@/test/in-full'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { SCAN } from '@/test/models'
 import { forgetSharedScan } from '@/lib/model-scan'
@@ -181,7 +182,7 @@ describe('the harnesses step', () => {
     fireEvent.click(key)
     expect(key).toHaveAttribute('aria-expanded', 'true')
     expect(row('openclaude').getByText(manual.note)).toBeInTheDocument()
-    expect(row('openclaude').getByText(manual.copy)).toBeInTheDocument()
+    expect(row('openclaude').getByText(inFull(manual.copy))).toBeInTheDocument()
   })
 
   it('shows the commands to copy while the app is read-only, and says so', async () => {

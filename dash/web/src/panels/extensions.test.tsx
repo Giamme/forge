@@ -30,8 +30,8 @@ describe('the list of extensions', () => {
     const row = (name: string) => within(screen.getByRole('navigation', { name: 'Extensions' })).getByRole('link', { name }).closest('li')!
     expect(row('CI')).toHaveTextContent('The workflows of the picked project.')
     expect(row('CI')).toHaveTextContent('1 tab on project pages')
-    expect(row('CI')).toHaveTextContent('on')
-    expect(row('Draft')).toHaveTextContent('has problems')
+    expect(within(row('CI')).getByText('On')).toBeInTheDocument()
+    expect(row('Draft')).toHaveTextContent('Has problems')
 
     // A row goes to the extension's page; so does the key that says what to do there.
     fireEvent.click(within(row('Draft')).getByRole('button', { name: 'See what is wrong: Draft' }))
@@ -90,7 +90,7 @@ describe('from the index', () => {
     expect(asks).toHaveTextContent('Ask you first, with its exact command, before: tag')
     expect(screen.getByText('Nothing: it shows its panels and nothing else')).toBeInTheDocument() // the other one
     expect(screen.getByText(/Giamme\/forge\/examples\/tagger at ccccccc · MIT/)).toBeInTheDocument()
-    expect(screen.getByText('installed')).toBeInTheDocument()
+    expect(screen.getByText('Installed')).toBeInTheDocument()
     expect(screen.queryByLabelText('Find in the index')).toBeNull() // two need no field to find one
     fireEvent.click(screen.getByRole('button', { name: 'Install…' }))
     await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ id: 'tagger' }]))
@@ -106,9 +106,9 @@ describe('from the index', () => {
       at,
       routes: { 'GET /app/extensions/index': index([listed('same', { current: true }), listed('older', {}), listed('mine', { elsewhere: true })]) },
     })
-    expect(await screen.findByText('installed')).toBeInTheDocument()
-    expect(screen.getByText('installed, and the index has an update')).toBeInTheDocument()
-    expect(screen.getByText('installed from elsewhere')).toBeInTheDocument()
+    expect(await screen.findByText('Installed')).toBeInTheDocument()
+    expect(screen.getByText('Installed, and the index has an update')).toBeInTheDocument()
+    expect(screen.getByText('Installed from elsewhere')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Go to older' }))
     expect(h.store.address().path).toEqual(['extensions', 'manage', 'older'])
   })
@@ -123,7 +123,7 @@ describe('from the index', () => {
     })
     fireEvent.click((await screen.findAllByRole('button', { name: 'Install…' }))[1])
     const why = await screen.findByRole('alert')
-    expect(why).toHaveTextContent('the commit is not there')
+    expect(why).toHaveTextContent('The commit is not there.')
     expect(why.closest('li')).toHaveTextContent('Other')
   })
 
@@ -162,7 +162,7 @@ describe('from the index', () => {
       expect(h.store.address().path).toEqual(['runs', 'all'])
     }
     await install(new Response(JSON.stringify({ error: 'the commit is not there' }), { status: 502 }))
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger was not installed', description: expect.stringContaining('the commit is not there') }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger was not installed', description: 'The commit is not there.' }))
     await install(extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' }))
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger is installed: read what it asks for' }))
     act(() => add.mock.lastCall![0].actionProps!.onClick!(undefined as never))
@@ -232,7 +232,7 @@ describe('from a repository', () => {
     })
     fireEvent.change(field(), { target: { value: 'acme/gone' } })
     fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('there is no public repository acme/gone')
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is no public repository acme/gone')
     fireEvent.change(field(), { target: { value: '/work/tides' } })
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Get it' }))

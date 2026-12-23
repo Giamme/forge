@@ -177,7 +177,7 @@ describe('Models', () => {
     expect(m.saved.get('models.filter')).toMatchObject({ difficulty: 'low', days: 30 })
     expect(within(row('Implementers', 'sonnet')).getByText('No outcome yet')).toBeInTheDocument() // only a retry on a low task
     expect(screen.getByText('3 of 10 tasks · 4 tries · 1 run')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('all projects')
+    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('All projects')
     expect(within(screen.getByRole('combobox', { name: 'Project' })).getByRole('option', { name: 'payments-api' })).toHaveValue(REPO)
   })
 
@@ -218,7 +218,7 @@ describe('Reviewers', () => {
     const s = row('Reviewers', 'sonnet')
     expect(within(s).getByText('2 second')).toBeInTheDocument()
     expect(within(s).getByText('50%')).toBeInTheDocument() // agreed with the primary
-    expect(screen.getByText('every review forge knows')).toBeInTheDocument()
+    expect(screen.getByText('Every review forge knows')).toBeInTheDocument()
   })
 
   it("counts with the Models panel's filters", async () => {
@@ -226,7 +226,7 @@ describe('Reviewers', () => {
     await renderPanel(<ReviewersPanel />, { routes, values })
     await screen.findByLabelText('Reviewers', { selector: 'table' })
     expect(screen.getByText('No review with a recorded model matches these filters.')).toBeInTheDocument()
-    expect(screen.getByText('counted with the filters of the Models panel')).toBeInTheDocument()
+    expect(screen.getByText('Counted with the filters of the Models panel')).toBeInTheDocument()
   })
 })
 

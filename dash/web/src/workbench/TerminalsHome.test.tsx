@@ -103,7 +103,7 @@ describe('a view with no tile', () => {
     let answer: unknown = new Response(JSON.stringify({ error: 'the terminal did not open', detail: '16 terminals are open: close one first' }), { status: 429 })
     const h = await show({ routes: { 'POST /app/terminals': () => answer } })
     await userEvent.click(open().getByRole('button', { name: 'New terminal' }))
-    await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: 'The terminal did not start', description: '16 terminals are open: close one first' })))
+    await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: 'The terminal did not start', description: '16 terminals are open: close one first.' })))
     expect(open().getByRole('button', { name: 'New terminal' })).toBeEnabled()
     answer = info('t1')
     await userEvent.click(open().getByRole('button', { name: 'New terminal' }))

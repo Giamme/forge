@@ -5,6 +5,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { CopyKey } from '@/components/copy-key'
 import { Fold } from '@/components/fold'
+import { Reading } from '@/components/say'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -27,10 +28,9 @@ import { workOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
 import { countTasks } from '@/lib/status'
-import { ago, clock, span, useNow } from '@/lib/time'
+import { agoSaid, clock, span, useNow } from '@/lib/time'
 import { quoted } from '@/lib/words'
 import { useCommands, usePickToDraw } from '@/workbench/context'
-import { Note } from './controls-parts'
 import { RunNext } from './run-next'
 import { SettingRow, SettingsColumn, SettingsGroup } from './setting-parts'
 
@@ -41,7 +41,7 @@ export default function FinishLinePanel() {
   const live = useRun(picked.run)
   const now = useNow(60_000)
   const run = live.value
-  if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
+  if (!run) return <Reading what="the run" error={live.error} />
   const busy = atWork(run)
   const { total, done } = countTasks(run)
   const took = workOf(run, now / 1000)
@@ -163,7 +163,7 @@ function Notes({ run }: { run: RunDetail }) {
     <div className="flex flex-col gap-2.5">
       {driver && (
         <p className="m-0 text-body text-ink-2">
-          {driver.harness} has driven this run since {clock(driver.since, now)}, and was last seen {ago(now - driver.last_seen * 1000)}.{driver.stale ? ' Another session may take it over.' : ''}
+          {driver.harness} has driven this run since {clock(driver.since, now)}, and was last seen {agoSaid(now - driver.last_seen * 1000)}.{driver.stale ? ' Another session may take it over.' : ''}
         </p>
       )}
       {handoff && handoff.notes.length > 0 && (

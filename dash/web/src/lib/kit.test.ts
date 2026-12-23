@@ -733,10 +733,10 @@ describe('the keyboard in a page', () => {
   const el = (id: string) => box.querySelector<HTMLElement>(`#${id}`)!
   const here = () => document.activeElement!.id || 'nothing'
   const page = (html: string) => (box = make(html))
-  const tab = async (from?: string, shiftKey = false) => {
+  const tab = async (from?: string, shiftKey = false, key = 'Tab') => {
     if (from) el(from).focus()
     const before = calls.length
-    const event = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey, bubbles: true, cancelable: true })
+    const event = new KeyboardEvent('keydown', { key, code: 'Tab', shiftKey, bubbles: true, cancelable: true })
     document.activeElement!.dispatchEvent(event)
     await heard()
     const handed = calls.slice(before)
@@ -794,6 +794,8 @@ describe('the keyboard in a page', () => {
     page('<button id="first"></button><input id="last"><p id="beside" tabindex="-1"></p>')
     expect([await tab('first'), await tab('last'), await tab('beside')]).toEqual(['the browser', 'the app ["ui.key",false]', 'the app ["ui.key",false]'])
     expect([await back('beside'), await back('last'), await back('first')]).toEqual(['the browser', 'the browser', 'the app ["ui.key",true]'])
+    // WebKit on Linux has no name for Shift and Tab.
+    expect(await tab('first', true, 'Unidentified')).toBe('the app ["ui.key",true]')
   })
 
   it('goes from a key into the small panel that it opened, and on from there', async () => {

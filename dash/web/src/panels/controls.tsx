@@ -4,6 +4,7 @@
 // in the Task panel, the changes made so far in Change log. Every change is a `forge control` command the dialog shows
 // before it runs; once it ran, the controls are read again.
 import type { ReactNode } from 'react'
+import { Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
@@ -11,7 +12,7 @@ import { blocking, countOf, finished, LEVELS, list, minutesOf, parallelOf, runLe
 import type { Controls, RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { usePickToDraw } from '@/workbench/context'
-import { Bank, ControlsGate, Note, SetValue, Specs } from './controls-parts'
+import { Bank, ControlsGate, SetValue, Specs } from './controls-parts'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote, SwitchRow } from './setting-parts'
 import { TierEditor } from './tier-editor'
 
@@ -22,7 +23,7 @@ export default function ControlsPanel() {
     <ControlsGate data={data}>
       {(controls, run) =>
         finished(controls) ? (
-          <Note>Every task of this run is merged: there is nothing left to change.</Note>
+          <Say>Every task of this run is merged: there is nothing left to change.</Say>
         ) : (
           <SettingsColumn slot="controls">
             <RunControls controls={controls} run={run} again={data.again} />

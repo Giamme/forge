@@ -15,7 +15,7 @@ export function ArrangementPicture({ shape, className }: { shape: SerializedDock
         {groups.map(({ x, y, w, h, panels, floating }) => (
           <span key={panels[0].id} style={{ left: at(x), top: at(y), width: at(w), height: at(h) }} className={cn('absolute p-[1.5px]', floating && 'z-10')}>
             <span className={cn('flex h-full flex-col overflow-hidden rounded-[4px] border border-rule bg-module', floating && 'border-rule-2 shadow-pop')}>
-              <span className="flex h-3.5 flex-none items-center gap-1 border-b border-rule bg-panel-head px-1 text-[9px] leading-none">
+              <span className="flex h-3.5 flex-none items-center gap-1 border-b border-(--fd-panel-head-line) bg-(--fd-panel-head-fill) px-1 text-[9px] leading-none">
                 <span className="min-w-0 truncate text-ink-2">{panels[0].title}</span>
                 {panels.length > 1 && <span className="flex-none text-muted-foreground">+{panels.length - 1}</span>}
               </span>

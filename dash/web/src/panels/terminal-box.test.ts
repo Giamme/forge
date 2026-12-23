@@ -1,7 +1,7 @@
 // A terminal's box: what the app is told of how the page shows it, and when it takes a new size.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Sight } from '@/lib/terminals'
-import { followBox, noteDrawn, sizeIn, watchSight } from './terminal-box'
+import { followBox, hasRoom, noteDrawn, sizeIn, watchSight } from './terminal-box'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -133,6 +133,12 @@ describe('the size a terminal takes', () => {
     to(600, 300)
     frame()
     frame()
+    expect(fits).toHaveLength(2)
+    // The panel of a drawer that closes is as wide as before, and has no height.
+    to(600, 0)
+    frame()
+    frame()
+    expect(hasRoom(element)).toBe(false)
     expect(fits).toHaveLength(2)
     stop()
   })

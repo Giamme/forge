@@ -12,7 +12,8 @@ import { extensionsOff } from './extensions-off'
 import { useTopic } from './live'
 import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
-import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef } from '@/workbench/registry'
+import { keepExtensions } from '@/workbench/kept-extensions'
+import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef, type ExtensionParts } from '@/workbench/registry'
 import { ROLE_OF_HOME, type Home, type Role, type Scope } from '@/workbench/panels'
 
 export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems' | 'replaced' // replaced: a copy of it is being written, and runs in its place
@@ -478,8 +479,18 @@ export function appOf(e: Extension): ExtensionApp | null {
 const shown = new Set<string>()
 let synced: readonly Extension[] = []
 
-// syncPanels puts the panels of the extensions that are on in the registry, and takes out the rest.
-export function syncPanels(list: readonly Extension[]) {
+// standIn puts in the registry what the extensions had there when this window last showed them (kept-extensions.ts), until
+// they are read.
+export function standIn(kept: readonly ExtensionParts[]) {
+  for (const { id, panels, app } of kept) {
+    registry.setExtension(id, panels, app)
+    shown.add(id)
+  }
+}
+
+// syncPanels puts the panels of the extensions that are on in the registry, and takes out the rest: one that is not in the
+// list at all once the list is complete.
+export function syncPanels(list: readonly Extension[], complete = true) {
   synced = list
   const now = new Set<string>()
   for (const e of list) {
@@ -492,8 +503,11 @@ export function syncPanels(list: readonly Extension[]) {
       takeIn(e, 'its app', () => appOf(e), null),
     )
   }
-  for (const id of shown) if (!now.has(id)) registry.setExtension(id, [])
-  shown.clear()
+  for (const id of [...shown]) {
+    if (now.has(id) || (!complete && !isListed(id))) continue
+    registry.setExtension(id, [])
+    shown.delete(id)
+  }
   for (const id of now) shown.add(id)
 }
 
@@ -564,21 +578,31 @@ let whole = false
 export function syncAll(list: readonly Extension[], complete: boolean) {
   whole = complete
   takenAnew()
-  syncPanels(list)
+  syncPanels(list, complete)
+  if (complete) keepExtensions()
   registry.setPieces(list.flatMap((e) => takeIn(e, 'its pieces', () => piecesOf(e), [])))
   syncContributions(list, complete)
 }
 
-// manifestScope is the scope an extension's manifest gives its panel (by the panel's id in the
-// workbench), whether or not the panel is in the registry now (turned off, hidden): what tells a
-// project or run page which of its tabs are an extension's to take out.
-export function manifestScope(id: string): Scope | undefined {
+// manifestPanel is what an extension's manifest says of a panel (by the panel's id in the workbench), whether or not the
+// panel is in the registry now (turned off, hidden).
+function manifestPanel(id: string): ManifestPanel | undefined {
   for (const e of synced) {
-    for (const p of e.manifest?.panels ?? []) {
-      if (extensionPanelId(e.id, p.id) === id) return roleOf(p) === 'main' ? p.scope : undefined
-    }
+    for (const p of e.manifest?.panels ?? []) if (extensionPanelId(e.id, p.id) === id) return p
   }
   return undefined
+}
+
+// manifestScope is the scope a manifest gives its panel: what tells a project or run page which of its tabs are an
+// extension's to take out.
+export function manifestScope(id: string): Scope | undefined {
+  const p = manifestPanel(id)
+  return p && roleOf(p) === 'main' ? p.scope : undefined
+}
+
+// manifestTitle is the name a manifest gives its panel.
+export function manifestTitle(id: string): string | undefined {
+  return manifestPanel(id)?.title
 }
 
 // listedExtensions is the list the registry follows, as it is now.

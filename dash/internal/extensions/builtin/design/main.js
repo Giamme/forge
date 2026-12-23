@@ -316,7 +316,7 @@ const keep = () => {
   if (!project || beginning) return
   kept.boards[project.id] = board?.name ?? null
   if (board) kept.picks = { board: `${project.id}/${board.name}`, items: studio.words().slice(0, 20).map(({ frame, element }) => ({ frame, element })) }
-  if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.at], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
+  if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.place], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
   once('state', { state: { ...kept, tab, scheme, rulers, follows } }, forge.state.set)
 }
 const keepSoon = soon(keep, 500)
@@ -350,9 +350,7 @@ async function openBoard(name, { frame: id = null, file = null, element = null }
       if (!(await studio.open(name))) return
       layers.fresh()
       studio.now()
-      const at = kept.views[`${studio.project.id}/${name}`]
-      if (at) canvas.stage.set(at)
-      else canvas.fit(undefined, { smooth: false })
+      if (!canvas.stage.back(kept.views[`${studio.project.id}/${name}`])) canvas.fit(undefined, { smooth: false })
       canvas.el.focus({ preventScroll: true })
     }
     const keyOf = (frame, element) => (element && canvas.viewOf(frame).find(element)[0]) || null

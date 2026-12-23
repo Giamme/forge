@@ -95,7 +95,7 @@ describe('addresses (Z1)', () => {
     const m = mount()
     m.store.go('#/library/skills/nothing-here')
     expect(hash()).toBe('#/library/skills')
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address' }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing Skills instead.' }))
     m.store.go('#/nowhere')
     expect(hash()).toBe('#/home')
   })
@@ -106,7 +106,7 @@ describe('addresses (Z1)', () => {
     m.store.go('#/runs/k9/tasks')
     m.store.runGone('k9') // its own read said so
     expect(hash()).toBe('#/runs/all')
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That run is gone' }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That run is gone', description: 'Showing All runs instead.' }))
     expect(m.store.selection.get().run).toBeNull()
   })
 
@@ -168,6 +168,12 @@ describe('the breadcrumb', () => {
     }
     // An extension's name leads to its first panel.
     expect(linksOf('#/extensions/github/issues')).toEqual(['#/extensions', '#/extensions/github/prs'])
+  })
+
+  it('says a name once, where a page and its tab have the same one', () => {
+    const names = (a: string) => crumbs(resolve(parse(a)!)!, null).map((crumb) => crumb.label)
+    expect(names('#/library/models/registry')).toEqual(['Library', 'Models'])
+    expect(names('#/library/models/profiles')).toEqual(['Library', 'Models', 'Profiles'])
   })
 })
 

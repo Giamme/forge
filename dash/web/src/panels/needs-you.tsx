@@ -6,6 +6,7 @@
 // row leaves once forge accepted the answer. With several kinds waiting, NeedKinds shows one.
 import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -55,7 +56,7 @@ export default function NeedsYouPanel() {
   const settled = useSettled(needs.ready)
   const [only, setOnly] = useState<Need | null>(null)
   const several = Object.values(needs.counts).filter(Boolean).length > 1
-  if (!settled) return <Reading />
+  if (!settled) return <Reading what="the runs" />
   return (
     <div className="flex h-full min-h-0 flex-col">
       {several && (
@@ -70,20 +71,12 @@ export default function NeedsYouPanel() {
   )
 }
 
-function Reading({ error }: { error?: string }) {
-  return (
-    <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={!error}>
-      {error ? `forge could not list the runs: ${error}.` : 'Reading the runs.'}
-    </p>
-  )
-}
-
 // NeedsYouList is what waits for you: all of it, or one kind while there is any of it.
 export function NeedsYouList({ needs, only: asked = null }: { needs: Needs; only?: Need | null }) {
   const now = useNow(60_000) / 1000
   const [aside, putAside] = useAside()
   const list = needs.runs
-  if (!list) return <Reading error={needs.error} />
+  if (!list) return <Reading what="the runs" error={needs.error} />
   const only = asked && needs.counts[asked] > 0 ? asked : null
   const { waiting, stopped, failed, plans } = itemsOf(list, now, aside, needs.failed, only)
   if (waiting.length + stopped.length + failed.length + plans.length === 0) {

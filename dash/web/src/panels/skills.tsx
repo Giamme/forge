@@ -3,12 +3,15 @@
 // it, or no. The picked one shows in full in the Skill pane (skill-detail.tsx). A machine can hold hundreds
 // of skills, so the list filters by text, by harness and by what needs a look, and moves with the arrow keys.
 // Rescan runs `forge skills scan`. The foot carries the doctor's result in one line.
+import { PathWords } from '@/components/forge/path-words'
 import { useAddressPick } from '@/workbench/library-picks'
 import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useAsk } from '@/lib/ask'
@@ -16,9 +19,9 @@ import { brokenLinks, groupSkills, harnessesHere, needsLook, skillKey } from '@/
 import { doctorLines, rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, useSkillsView, type Market, type Skill, type SkillsView } from '@/lib/skills'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { listed } from '@/lib/words'
+import { listed, upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
-import { Bar, Choices, Foot, Say } from './library-parts'
+import { Bar, Choices, Foot } from './library-parts'
 import { UpdateSummary } from './skills-parts'
 
 type Show = 'all' | 'look' | 'updates'
@@ -52,15 +55,8 @@ export default function SkillsPanel() {
   // Before any pick the pane shows the first one, so it is the one picked here.
   const current = order.find((e) => skillKey(e) === picked) ?? (picked === null ? order[0] : null) ?? null
 
-  if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
   if (!view || !c)
-    return (
-      <Say busy={catalogue.loading} alert={!!catalogue.error}>
-        {catalogue.error
-          ? `forge could not read the skills catalogue: ${catalogue.error}.`
-          : 'Reading the catalogue. The first read scans every skills folder, so it can take a few seconds.'}
-      </Say>
-    )
+    return <Reading what="the skills" note="The first time it looks through every skills folder, which can take a few seconds." error={catalogue.error} failure={failure} />
   const home = c.home ?? null
   const ups = c.skills.map((e) => view.updateOf(e, marketValue)).filter((u) => u !== null)
   const here = harnessesHere(c, view)
@@ -70,6 +66,38 @@ export default function SkillsPanel() {
   const docs = here.filter((h) => c.evidence?.[h] === 'docs')
   const age = doctorLines(c, view, now)[0]
   const broken = brokenLinks(c, view)
+
+  const foot = (
+    <Foot>
+      <span className="inline-flex items-center gap-1.5">
+        <Lamp state={age?.ok ? 'green' : 'amber'} decorative />
+        {age && upper(age.text)}
+      </span>
+      {broken.length > 0 && <BrokenLinks links={broken} />}
+      {missing.length > 0 && <span>Not on PATH here: {missing.join(', ')}.</span>}
+      {docs.length > 0 && <span>{listed(docs)}: from their docs, not checked against the CLI yet.</span>}
+    </Foot>
+  )
+  // With no skill there is nothing to filter: what a skill is, and where to get one.
+  if (!c.skills.length)
+    return (
+      <div data-slot="skills" className="flex h-full min-h-0 flex-col">
+        <Empty>
+          <EmptyIcon name="book" />
+          <EmptyTitle>No skills yet</EmptyTitle>
+          <EmptyDescription>A skill is a folder of instructions that a harness reads when its work calls for them. None is in the folders your harnesses read.</EmptyDescription>
+          <EmptyContent>
+            <a href="#/library/skills/marketplace" className={buttonVariants({ size: 'sm' })}>
+              See the marketplace
+            </a>
+            <Button size="sm" variant="outline" onClick={() => ask(rescan(again))}>
+              Look again
+            </Button>
+          </EmptyContent>
+        </Empty>
+        {foot}
+      </div>
+    )
 
   return (
     <div data-slot="skills" className="@container flex h-full min-h-0 flex-col">
@@ -141,18 +169,10 @@ export default function SkillsPanel() {
         />
       ) : (
         <div className="min-h-0 flex-1">
-          <Say>{c.skills.length ? 'No skill matches these filters.' : 'No skills in the folders the harnesses read. The marketplace installs some.'}</Say>
+          <Say>No skill matches these filters.</Say>
         </div>
       )}
-      <Foot>
-        <span className="inline-flex items-center gap-1.5">
-          <Lamp state={age?.ok ? 'green' : 'amber'} decorative />
-          {age?.text}
-        </span>
-        {broken.length > 0 && <BrokenLinks links={broken} />}
-        {missing.length > 0 && <span>Not on PATH here: {missing.join(', ')}.</span>}
-        {docs.length > 0 && <span>{listed(docs)}: from their docs, not checked against the CLI yet.</span>}
-      </Foot>
+      {foot}
     </div>
   )
 }
@@ -231,7 +251,7 @@ function SkillList({
       style={{ '--harnesses': harnesses.length } as CSSProperties}
       className="min-h-0 flex-1 overflow-auto outline-offset-[-2px]"
     >
-      <div aria-hidden="true" className={cn('sticky top-0 z-[2] h-7 border-b border-rule bg-panel px-3 label-small text-muted-foreground', wide.head)}>
+      <div aria-hidden="true" className={cn('sticky top-0 z-[2] h-7 border-b border-rule bg-module px-3 label-small text-muted-foreground', wide.head)}>
         <span>Skill</span>
         {harnesses.map((h) => (
           <span key={h} className="font-mono text-[11px]">
@@ -243,14 +263,14 @@ function SkillList({
         <div key={group.key} role="group" aria-labelledby={`${base}-group-${n}`}>
           <div
             id={`${base}-group-${n}`}
-            className={cn('sticky top-0 z-[1] flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5', wide.group)}
+            className={cn('group-head sticky top-0 z-[1] flex items-baseline gap-2', wide.group)}
           >
             <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong" title={group.key}>
               {group.label}
             </span>
             <span className="mono-meta text-muted-foreground">{group.skills.length}</span>
             <span className="flex-1" />
-            <span className="truncate mono-meta text-muted-foreground">{group.readers.length ? `read by ${group.readers.join(', ')}` : 'no harness reads it'}</span>
+            <span className="truncate mono-meta text-muted-foreground">{group.readers.length ? `Read by ${group.readers.join(', ')}` : 'No harness reads it'}</span>
           </div>
           {group.skills.map((entry) => {
             const selected = entry === current
@@ -264,7 +284,7 @@ function SkillList({
                 aria-selected={selected}
                 onClick={() => onPick(entry)}
                 onDoubleClick={() => onOpen(entry)}
-                className={cn('grid cursor-default grid-cols-1 items-center gap-y-0.5 border-b border-rule/60 px-3 py-1.5', wide.row, selected ? 'bg-key-hover' : 'hover:bg-ink/[0.03]')}
+                className={cn('grid cursor-default grid-cols-1 items-center gap-y-0.5 border-b border-rule/60 px-3 py-1.5', wide.row, selected ? 'tile-on' : 'hover:bg-ink/[0.03]')}
               >
                 <span className="min-w-0 pr-3">
                   <span className="flex items-center gap-2">
@@ -302,6 +322,7 @@ interface Layout {
   group: string
   wideOnly: string
   wideHidden: string
+  wideBegins: string // in a column of its own the word begins with a capital
 }
 const WIDE: Record<'few' | 'many', Layout> = {
   few: {
@@ -311,6 +332,7 @@ const WIDE: Record<'few' | 'many', Layout> = {
     group: '@min-[560px]:top-7',
     wideOnly: 'hidden @min-[560px]:inline',
     wideHidden: '@min-[560px]:sr-only',
+    wideBegins: '@min-[560px]:first-letter:uppercase',
   },
   many: {
     head: 'hidden items-center @min-[860px]:grid @min-[860px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
@@ -319,6 +341,7 @@ const WIDE: Record<'few' | 'many', Layout> = {
     group: '@min-[860px]:top-7',
     wideOnly: 'hidden @min-[860px]:inline',
     wideHidden: '@min-[860px]:sr-only',
+    wideBegins: '@min-[860px]:first-letter:uppercase',
   },
 }
 
@@ -327,16 +350,16 @@ function Loads({ harness, entry, view, home, wide }: { harness: string; entry: S
   const cell = view.cellOf(entry, harness, home)
   if (cell.state === 'none')
     return (
-      <span title={cell.title} className={cn('font-mono text-[11px] text-muted-foreground', wide.wideOnly)}>
-        <span className="sr-only">{harness} </span>no
+      <span title={cell.title} className={cn('text-[12px] text-muted-foreground', wide.wideOnly)}>
+        <span className="sr-only">{harness} </span>No
       </span>
     )
   const skips = cell.state === 'skip'
   return (
-    <span title={cell.title} className={cn('inline-flex items-center gap-1 font-mono text-[11px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
+    <span title={cell.title} className={cn('inline-flex items-center gap-1.5 text-[12px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
       <Lamp state={skips || cell.clash ? 'hollow-amber' : 'green'} decorative />
       <span className={wide.wideHidden}>{harness} </span>
-      <span className={skips ? undefined : wide.wideOnly}>{skips ? 'skips' : 'loads'}</span>
+      <span className={cn(wide.wideBegins, !skips && wide.wideOnly)}>{skips ? 'skips' : 'loads'}</span>
     </span>
   )
 }
@@ -353,7 +376,7 @@ function BrokenLinks({ links }: { links: ReturnType<typeof brokenLinks> }) {
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {links.map((l) => (
             <li key={l.path} className="flex flex-col">
-              <span className="font-mono text-[12px] wrap-anywhere text-ink">{l.path}</span>
+              <span className="font-mono text-[12px] wrap-anywhere text-ink"><PathWords text={l.path} /></span>
               <span className="mono-meta wrap-anywhere text-muted-foreground">
                 → {l.target}
                 {l.readers.length ? ` · read by ${l.readers.join(', ')}` : ''}

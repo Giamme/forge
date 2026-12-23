@@ -6,6 +6,7 @@
 // models on their way, and the items extensions set (ui.status), each named by its extension on hover.
 import { useEffect, useRef } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Progress } from '@/components/ui/progress'
 import type { AppStatus, DataServerState } from '@/lib/api'
@@ -15,10 +16,11 @@ import { listedAddress } from '@/lib/extensions'
 import { stopJob, useJob } from '@/lib/jobs'
 import { useForgeData, useMismatches, useTopic } from '@/lib/live'
 import type { SocketState } from '@/lib/socket'
-import { ago, useNow } from '@/lib/time'
+import { agoSaid, useNow } from '@/lib/time'
 import { useUpdated } from '@/lib/updated'
 import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
+import { cn } from '@/lib/utils'
 import { format } from './address'
 import { useAddress, useWorkbench } from './context'
 
@@ -79,7 +81,7 @@ export function StatusBar({ connection, status, working, waiting, address = true
       <ComingItems />
       <ExtensionItems />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
-      {address && <AddressItem />}
+      {address && <AddressItem settled={!!status} />}
       <UpdatedItem />
       {forge && (
         <span title={forge.root}>
@@ -105,18 +107,18 @@ function UpdatedItem() {
       onClick={() => window.location.reload()}
       className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 mono-meta text-ink hover:underline"
     >
-      <Lamp state="amber" decorative />
+      <Icon name="refresh" size={12} />
       Updated, load again
     </button>
   )
 }
 
 // AddressItem is the address shown: every view has one, and a click copies it. It is cut before the bar takes a
-// second line.
-function AddressItem() {
+// second line. settled: forge's version, which stands after it, is known or will not come.
+function AddressItem({ settled }: { settled: boolean }) {
   const here = format(useAddress())
   return (
-    <span className="flex max-w-[40ch] min-w-0 flex-[1000_1_14ch] justify-end">
+    <span className={cn('flex max-w-[40ch] min-w-0 flex-[1000_1_14ch] justify-end', !settled && 'stands-by')}>
       <button
         type="button"
         data-slot="status-address"
@@ -230,11 +232,11 @@ function Freshness() {
   const now = useNow(5000)
   const at = data.updatedAt('runs')
   if (at === undefined || now - at < STALE) return null
-  return <span data-slot="freshness">read {ago(now - at)}</span>
+  return <span data-slot="freshness">Read {agoSaid(now - at)}</span>
 }
 
-// Mismatches names the answers from forge that do not have the shape this app expects: a forge newer
-// or older than the app. The panels show what they can; this says why something may be missing.
+// Mismatches says that forge gave answers which this app cannot read in full, as it can while the two are of different
+// versions. The panels show what they can; this says why something may be missing, and names the places for a report.
 function Mismatches() {
   const found = useMismatches()
   if (!found.length) return null
@@ -243,13 +245,15 @@ function Mismatches() {
     <Tooltip>
       <TooltipTrigger
         data-slot="api-mismatch"
-        className="inline-flex items-center gap-1.5 rounded-small text-warn-ink"
+        className="rounded-small text-warn-ink"
       >
-        <Lamp state="hollow-red" decorative />
-        forge API mismatch
+        forge and the app differ
       </TooltipTrigger>
       <TooltipContent side="top" align="start" className="block max-w-md font-mono">
-        <p className="mb-1 font-sans text-ink">forge answered in a shape this app does not expect:</p>
+        <p className="mb-1 font-sans text-ink">
+          This app cannot read all of what forge answers, so something may be missing on a page. Bring both to the same
+          version. What it could not read:
+        </p>
         <ul>
           {lines.slice(0, 6).map((line) => (
             <li key={line}>{line}</li>

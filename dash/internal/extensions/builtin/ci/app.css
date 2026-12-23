@@ -262,7 +262,7 @@ button.repo > fd-icon {
   content: '';
   pointer-events: none;
 }
-:is(.home, .alone, .reading):focus-visible {
+:root:not([data-fd-pressed]) :is(.home, .alone, .reading):focus-visible {
   outline: 2px solid var(--fd-route);
   outline-offset: -2px;
 }
@@ -1006,7 +1006,7 @@ button.find-row[aria-pressed="true"] {
   margin-left: auto;
 }
 .ends {
-  margin: 0;
+  margin: 0 0 0 -9px; /* a key without a tile: its icon stands under the words above it */
 }
 .sum {
   margin: 0 0 10px;

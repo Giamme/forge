@@ -35,7 +35,7 @@ describe('Marketplace', () => {
     expect(within(screen.getByRole('list', { name: 'Harnesses' })).getAllByRole('listitem')).toHaveLength(6)
     expect(within(card('codex')).getByText('0.178.0')).toBeInTheDocument()
     expect(within(card('codex')).getByText('2')).toBeInTheDocument() // models forge's registry runs on it
-    expect(within(card('antigravity')).getByText('not installed')).toBeInTheDocument()
+    expect(within(card('antigravity')).getByText('Not installed')).toBeInTheDocument()
     expect(within(card('codex')).getByRole('link', { name: 'codex maker' })).toHaveAttribute('href', 'https://example.test/codex/maker')
     expect(within(card('codex')).getByRole('link', { name: 'MIT' })).toHaveAttribute('href', 'https://example.test/codex/licence')
     expect(within(card('codex')).getByRole('link', { name: 'low to high' })).toHaveAttribute('href', 'https://example.test/codex/efforts')

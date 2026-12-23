@@ -3,6 +3,7 @@
 // runs, PickTask the run's tasks, and ProjectPick says which project the project panels show and changes
 // it.
 import { Lamp } from '@/components/forge/lamp'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { RunDetail } from '@/lib/forge'
@@ -23,7 +24,7 @@ export function PickRun({ what }: { what: string }) {
   const commands = useCommands()
   const now = useNow(60_000)
   const list = orderRuns(runs.value?.runs ?? [], 'all', '', now).slice(0, SHOWN)
-  if (runs.loading && !runs.value) return <p className="m-0 text-body text-muted-foreground" aria-busy="true">Reading forge's runs.</p>
+  if (runs.loading && !runs.value) return <Reading what="the runs" className="p-0" />
   if (!list.length) {
     return (
       <>
@@ -99,7 +100,7 @@ export function ProjectPick({ projects }: { projects: ProjectRow[] | undefined }
 // NoProject is what a project panel says when there is none to show.
 export function NoProject({ busy }: { busy?: boolean }) {
   const commands = useCommands()
-  if (busy) return <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">Reading the projects.</p>
+  if (busy) return <Reading what="the projects" />
   return (
     <div data-slot="no-project" className="flex flex-col items-start gap-2 px-3 py-3">
       <p className="m-0 text-body text-ink-2">No project yet: the repository of a run becomes one.</p>
