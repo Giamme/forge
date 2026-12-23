@@ -330,9 +330,9 @@ describe('Storage', () => {
 
   it('says how far a measurement got, and measures again on demand', async () => {
     let state: unknown = { state: 'measuring', error: null, started: now, progress: { done: 2, of: 9 }, data: null }
-    const { h } = await render(<DiskPanel />, {
+    await render(<DiskPanel />, {
       'GET /api/storage': () => state,
-      'GET /api/storage?refresh=1': () => ({ ...STORAGE, state: 'measuring' }),
+      'GET /api/storage?refresh=1': () => (state = { ...STORAGE, state: 'measuring' }),
     })
     expect(await screen.findByText('Measuring run 3 of 9: every file is visited, so a large one takes a while.')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Measured' })).toHaveAttribute('aria-valuenow', String(2 / 9))
@@ -340,7 +340,13 @@ describe('Storage', () => {
     state = STORAGE
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('measured 4 min ago'), { timeout: 4000 })
     expect(screen.queryByRole('progressbar')).toBeNull()
+    // the old numbers stay until the new ones are there, and the page says that they come
     fireEvent.click(screen.getByRole('button', { name: 'Measure again' }))
-    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/storage?refresh=1')).toBe(true))
-  })
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Measuring again…'))
+    expect(screen.getByText('10 GB')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Measure again' })).toBeDisabled()
+    state = { ...STORAGE, data: { ...STORAGE.data, computed: Date.now() / 1000, totals: { ...STORAGE.data.totals, runs: 7 * GB } } }
+    expect(await screen.findByText('11 GB', undefined, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('measured now')
+  }, 15_000)
 })

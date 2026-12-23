@@ -28,8 +28,7 @@ type Target = { all: true } | { project: ProjectRow }
 
 export default function DiskPanel() {
   const { view, failure } = useStorageView()
-  const [version, setVersion] = useState(0)
-  const { live, measure } = useStorage(version)
+  const { live, measure } = useStorage()
   const [projects] = useProjects()
   const [asking, setAsking] = useState(false)
   const ask = useAsk()
@@ -63,10 +62,7 @@ export default function DiskPanel() {
       dryRun: true,
       request: 'all' in target ? { kind: 'disk.compact', all: true } : { kind: 'disk.compact', project: target.project.id },
       summary: (state) => <CompactSummary state={state} view={view} />,
-      onDone: () => {
-        void measure()
-        setVersion((n) => n + 1)
-      },
+      onDone: () => void measure(),
     })
 
   return (

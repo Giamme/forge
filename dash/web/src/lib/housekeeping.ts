@@ -198,16 +198,18 @@ export function useStorageView() {
 // while it measures, as forge-ui's page does.
 const MEASURE_POLL_MS = 2_000
 
-// useStorage is /api/storage; measure() asks forge-ui to measure again (?refresh=1).
-export function useStorage(version: unknown) {
+// useStorage is /api/storage; measure() asks forge-ui to measure again (?refresh=1). The report is read once it was
+// asked to, not beside that: read sooner, it is the old one, and nothing says that a new one comes.
+export function useStorage() {
   const data = useForgeData()
+  const [asked, setAsked] = useState(0)
   const [measuring, setMeasuring] = useState(false)
-  const live = useFollow('/api/storage', StorageAnswer, measuring ? MEASURE_POLL_MS : null, version)
+  const live = useFollow('/api/storage', StorageAnswer, measuring ? MEASURE_POLL_MS : null, asked)
   const now = live.value?.state === 'measuring'
   if (live.value && now !== measuring) setMeasuring(now)
   const measure = async () => {
     await data.read('/api/storage?refresh=1', StorageAnswer, {}, true)
-    setMeasuring(true)
+    setAsked((n) => n + 1)
   }
   return { live, measure }
 }
