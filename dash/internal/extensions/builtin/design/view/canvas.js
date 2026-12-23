@@ -11,6 +11,7 @@ import { hug } from './commands.js'
 import { FrameView, leadsTo } from './frame.js'
 import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrame } from './gestures.js'
 import { guides, point, rulers } from './rulers.js'
+import { idle } from './soon.js'
 import { editable, sameItem } from './studio.js'
 import { editWords } from './words.js'
 
@@ -107,10 +108,10 @@ export class Canvas {
   // rest draws the frames out of sight one at a time, when there is nothing else to do, so that they are
   // there when they come into view.
   rest(ids) {
-    cancelIdleCallback(this.idle)
+    this.callOff?.()
     this.waiting = ids.length > 0
     if (!ids.length) return
-    this.idle = requestIdleCallback(() => {
+    this.callOff = idle(() => {
       this.viewOf(ids[0])
       this.rest(ids.slice(1))
     })
