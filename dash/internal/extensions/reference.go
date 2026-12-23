@@ -237,7 +237,7 @@ func walkSchema(b *strings.Builder, path string, n *schemaNode, needed bool) {
 	}
 }
 
-var manifestFields = []string{"$schema", "forge_dash_extension", "id", "name", "about", "version", "app", "panels", "commands", "layouts", "pieces", "background", "settings", "permissions", "capabilities", "actions", "tools", "agents", "chats", "secrets", "on", "skills", "models"}
+var manifestFields = []string{"$schema", "forge_dash_extension", "id", "name", "about", "version", "app", "panels", "commands", "layouts", "pieces", "background", "settings", "permissions", "capabilities", "actions", "tools", "agents", "chats", "secrets", "on", "skills", "models", "local"}
 
 func manifestOrder(names []string) []string {
 	rank := map[string]int{}

@@ -99,6 +99,33 @@ describe('the bridge host', () => {
     expect((await t.answer(2)).error?.data.kind).toBe('too_large')
   })
 
+  it('hands over the bytes of a local program’s call and answer, and tells the method the call’s own name', async () => {
+    const heard: unknown[] = []
+    const t = setup({}, {
+      'local.fetch': (params, { id }) => {
+        heard.push([id, (params.body as Uint8Array).byteLength])
+        return { status: 200, headers: {}, body: new ArrayBuffer(3 << 20) }
+      },
+      'local.stream': (_params, call) => {
+        const bytes = new ArrayBuffer(2 << 20)
+        call.emit('local.part', { call: call.id, bytes })
+        call.emit('local.part', { call: call.id, text: 'x'.repeat(2 << 20) })
+        call.emit('jobs.stop', { id: 'x'.repeat(2 << 20) }) // no other event is that large
+        return { left: bytes.byteLength }
+      },
+    })
+    t.call('a', 'local.fetch', { program: 'ollama', path: '/api/show', body: new Uint8Array(3 << 20) })
+    const { result } = await t.answer('a')
+    expect(result).toMatchObject({ status: 200, body: { byteLength: 3 << 20 } })
+    expect(heard).toEqual([['a', 3 << 20]])
+    expect(t.broker).toHaveBeenCalledWith('local.fetch', { program: 'ollama', path: '/api/show', body: undefined }, expect.anything(), undefined)
+    t.call(2, 'local.stream', { program: 'ollama', path: '/api/chat' })
+    expect((await t.answer(2)).result).toEqual({ left: 0 }) // handed over, not copied
+    const told = t.replies.filter((r) => r.method)
+    expect(told.map((r) => r.method)).toEqual(['local.part', 'local.part'])
+    expect(told[0].params).toMatchObject({ call: 2, bytes: { byteLength: 2 << 20 } })
+  })
+
   it('refuses a message over 1 MB, and an answer over it', async () => {
     const t = setup({}, { 'state.get': () => ({ state: 'x'.repeat(1 << 20) }) })
     t.call(1, 'ui.toast', { title: 'x'.repeat(1 << 20) })
