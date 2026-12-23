@@ -41,6 +41,8 @@ export class Studio {
     this.opening = false // whether one of the boards is about to open: the list of them waits
     this.lost = null // the board whose folder went while it was open: {board, went}
     this.onback = () => {} // set by the page: opens it again when it comes back
+    this.alone = null // the board that the page is open for alone (tab.js); null in the page that has them all
+    this.last = true // whether this is the page of Design that the person came to last
     this.clear()
   }
 
@@ -157,6 +159,7 @@ export class Studio {
       if (board === this.board) {
         this.close()
         this.lost = { board, went: this.went }
+        this.alone?.lost()
         await this.list()
       }
       return null
@@ -268,10 +271,11 @@ export class Studio {
   }
 
   // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on. Another board is
-  // said at once, or an AI that asks in the same moment hears of the one before; picks wait a little.
+  // said at once, or an AI that asks in the same moment hears of the one before; picks wait a little. Of several pages the one
+  // that they came to last says it, and none that is about to open a board says that there is none.
   sayPicked() {
     const { board, own, project } = this
-    if (!project) return
+    if (!project || !this.last || (!board && this.opening)) return
     const value = board && { board: board.name, items: this.words() }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return
@@ -279,6 +283,15 @@ export class Studio {
     const at = { key: 'picked', scope: 'project' }
     const saved = value ? own.store.set({ ...at, value }) : own.store.remove(at)
     saved.catch(() => {}) // the panel is closing
+  }
+
+  // here is told that the person came to this page, or that they went to another one of Design's, which says from then on what
+  // is before them.
+  here(last) {
+    this.last = last
+    if (!last) return
+    this.told = null
+    this.sayPicked()
   }
 
   // words are what is picked as an AI reads it: the frame, a selector and a name of each, and the variant that a component's
