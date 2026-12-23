@@ -58,3 +58,9 @@ export function takeKeys<How>(box: HTMLElement | null, initialFocus: Target<How>
 function taken({ activeElement: at, body }: Document, opener: Element | null): boolean {
   return !!at && at !== body && at !== opener && (!at.closest('[data-base-ui-portal]') || inPopup(at))
 }
+
+// keysIn answers the finalFocus of a popup whose key goes with what is chosen in it: the first control of home gets the
+// keys, which may only just be there by then, unless the person pressed something else.
+export function keysIn(home: HTMLElement | null): HTMLElement | false {
+  return !!home && !taken(home.ownerDocument, tabbables(home)[0] ?? null) && home
+}
