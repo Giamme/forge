@@ -312,7 +312,13 @@ try {
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
-    if (innerFrame) await typed(window2, innerFrame, 'popped out')
+    if (innerFrame) {
+      await typed(window2, innerFrame, 'popped out')
+      // As a slow browser has it now and then: the window gets the keyboard once its page has it already.
+      await window2.evaluate(() => window.focus())
+      await innerFrame.evaluate(() => (window.heard = []))
+      await typed(window2, innerFrame, 'popped out, and its window given the keyboard')
+    }
     if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 
