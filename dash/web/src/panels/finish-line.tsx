@@ -22,6 +22,7 @@ import { minutesOf } from '@/lib/controls'
 import { repoName, repoOf, working, type RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useAppStatus, useRun } from '@/lib/live'
+import { workOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
 import { countTasks } from '@/lib/status'
@@ -41,9 +42,9 @@ export default function FinishLinePanel() {
   if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
   const busy = atWork(run)
   const { total, done } = countTasks(run)
-  const start = run.timeline.started ?? run.created
-  const end = busy ? now / 1000 : (run.timeline.ended ?? run.updated)
-  const facts = [repoName(repoOf(run)), `${done} of ${total} done`, start && end ? span(end - start) : null, !busy && end ? `ended ${clock(end, now)}` : null]
+  const took = workOf(run, now / 1000)
+  const end = busy ? null : (run.timeline.ended ?? run.updated)
+  const facts = [repoName(repoOf(run)), `${done} of ${total} done`, took === null ? null : span(took), end ? `ended ${clock(end, now)}` : null]
   return (
     <SettingsColumn key={run.key} slot="finish-line">
       <div className="flex flex-col gap-2">
@@ -192,7 +193,7 @@ function Facts({ run }: { run: RunDetail }) {
   const status = useAppStatus()
   const s = run.settings
   const start = run.timeline.started ?? run.created
-  const end = run.timeline.ended
+  const took = atWork(run) ? null : workOf(run, 0)
   const profile = s.profile ? `${s.profile.name}${s.profile.overridden.length ? `, with its own ${s.profile.overridden.join(', ')}` : ''}` : null
   const repo = run.repo_root ?? run.repo
   const facts: { name: string; value: string | null | undefined; copy?: string; code?: boolean }[] = [
@@ -201,7 +202,7 @@ function Facts({ run }: { run: RunDetail }) {
     { name: 'Repository', value: repo, copy: 'the path of its repository', code: true },
     { name: 'Branch', value: run.repo_branch, code: true },
     { name: 'Started', value: start ? new Date(start * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null },
-    { name: 'Took', value: start && end && !atWork(run) ? span(end - start) : null },
+    { name: 'Took', value: took === null ? null : span(took) },
     { name: 'Profile', value: profile },
     { name: 'Reviews block from', value: s.qa_threshold },
     { name: 'Time limit', value: s.timeout === null ? null : `${minutesOf(s.timeout)} min` },

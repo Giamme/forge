@@ -42,6 +42,27 @@ describe('RunStrip', () => {
     expect(items[5]).toHaveAttribute('aria-current', 'step')
   })
 
+  it('says what a person asked of a run that is still up: Paused once nothing is at work, and Stopping', async () => {
+    const up = { live: true, drained: false, stopping: null, pauses: [], max_parallel: 3, stale: [] }
+    const at_work = { command: 'run', at: Date.now() / 1000 - 65 }
+    const h = await renderPanel(<RunStrip runKey="k1" />)
+    const says = (counts: Record<string, number>, scheduler: object) => {
+      const run = { key: 'k1', counts, task_count: 2, at_work }
+      h.send('runs', { runs: [runSummary(run)] })
+      h.send('run:k1', runDetail({ ...run, scheduler: { ...up, ...scheduler } } as never))
+    }
+    says({ RUNNING: 1, PENDING: 1 }, { drained: true })
+    expect(await screen.findByText('Running', { selector: 'span:not(.sr-only)' })).toBeInTheDocument()
+    says({ MERGED: 1, PENDING: 1 }, { drained: true })
+    expect(screen.getByText('Paused')).toBeInTheDocument()
+    expect(document.querySelector('.bar-live')).toBeNull() // no light passes where nothing moves
+    says({ MERGED: 1, RUNNING: 1 }, { stopping: 'graceful' })
+    expect(screen.getByText('Stopping')).toBeInTheDocument()
+    expect(document.querySelector('.bar-live')).not.toBeNull()
+    // Its clock is the time it has been at work.
+    expect(document.querySelector('[data-slot=clock]')).toHaveTextContent(/^1m0\ds$/)
+  })
+
   it('has its place while the run is read, with no stage said', async () => {
     await renderPanel(<RunStrip runKey="k1" />)
     expect(await screen.findByText('Reading the run.')).toHaveAttribute('aria-busy', 'true')

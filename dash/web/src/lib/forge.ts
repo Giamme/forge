@@ -71,6 +71,7 @@ const runFields = {
   approval: optional(literal('waiting', 'failed')), // a plan nothing ran yet: at its approval table, or its planning failed
   // The forge command that works on the run now (run, review, verify, integrate…), also while every task of it waits.
   at_work: optional(obj('at work', { command: str, at: nullable(num) })),
+  worked: optional(nullable(num)), // seconds, of the commands on it that have ended
   landed: optional(obj('landed', { branch: nullable(str), at: nullable(num) })), // forge took all of its work into this branch
 }
 

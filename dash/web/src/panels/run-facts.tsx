@@ -16,7 +16,7 @@ export function RunStats({ totals, className }: { totals: Totals; className?: st
       <Stat label={totals.tasks === 1 ? 'task' : 'tasks'} value={totals.tasks} title={`${totals.merged} of ${totals.tasks} merged`} />
       <Stat label={totals.attempts === 1 ? 'try' : 'tries'} value={totals.attempts} title="How many times a dwarf worked on a task of it" />
       <Stat label={totals.found === 1 ? 'finding' : 'findings'} value={totals.found} title="What its reviewers confirmed" />
-      <Stat label={totals.running.length ? 'so far' : 'in all'} value={totals.took === null ? '—' : duration(totals.took)} title="From its first step to its last" />
+      <Stat label={totals.atWork ? 'so far' : 'in all'} value={totals.took === null ? '—' : duration(totals.took)} title="How long forge worked on it" />
     </Stats>
   )
 }

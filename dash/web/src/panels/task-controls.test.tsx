@@ -76,7 +76,7 @@ describe('Task', () => {
   it('shows what the last review found, the worst first, each in the diff that review read', async () => {
     const reviews = [review({ findings: [finding('P3', 'the error could name `x`', 'a.py:8'), finding('P1', 'a total can fall below zero', 'a.py:44')] })]
     const { h } = await panel('tests', controlsAnswer(), with_(task({ id: 'tests', status: 'FAIL' })), { reviews })
-    const part = await screen.findByRole('region', { name: 'Its last review found 2 things' })
+    const part = await screen.findByRole('region', { name: 'What its last review found' })
     const found = within(part).getAllByRole('listitem')
     expect(found.map((item) => item.textContent)).toEqual(['severity P1A total can fall below zeroa.py:44', 'severity P3The error could name xa.py:8'])
     await userEvent.click(within(found[0]).getByRole('button'))

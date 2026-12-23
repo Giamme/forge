@@ -3,6 +3,7 @@
 // step the panel shows (lib/say.ts: what one can say to its task).
 import { relPath } from './conversation'
 import type { Execution, RunDetail, Task, Transcript, TranscriptEvent } from './forge'
+import { taskThatStopped } from './status'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
 
@@ -132,14 +133,17 @@ export function atWork(task: Pick<Task, 'status' | 'executions'>): boolean {
 
 const endOf = (step: Pick<Execution, 'ended' | 'started'>) => step.ended ?? step.started ?? 0
 
-// taskToRead is the task whose agent a panel reads while the user has picked none: the first at work, in the
-// plan's order so that it does not jump about, else the one whose agent ended last.
+// taskToRead is the task whose agent a panel reads while the user has picked none: the first at work, in the plan's order
+// so that it does not jump about, else the one the run stopped on, else the one whose agent ended last.
 export function taskToRead(run: Pick<RunDetail, 'tasks'>): Task | null {
-  const busy = run.tasks.find(atWork)
-  if (busy) return busy
+  const first = run.tasks.find(atWork) ?? taskThatStopped(run.tasks)
+  return first && sessionSteps(first).length ? first : lastToEnd(run.tasks)
+}
+
+function lastToEnd(tasks: readonly Task[]): Task | null {
   let last: Task | null = null
   let latest = 0
-  for (const task of run.tasks) {
+  for (const task of tasks) {
     for (const step of sessionSteps(task)) {
       if (endOf(step) > latest) {
         latest = endOf(step)
@@ -183,7 +187,7 @@ export function reviewsToRead(run: Pick<RunDetail, 'tasks' | 'final_reviews'>): 
   steps.sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
   const [last] = steps
   if (!last || run.tasks.some(atWork)) return []
-  const task = taskToRead(run)
+  const task = lastToEnd(run.tasks)
   const before = task ? Math.max(0, ...sessionSteps(task).map(endOf)) : 0
   return last.state === 'running' || endOf(last) > before ? steps : []
 }

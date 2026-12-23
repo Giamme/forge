@@ -112,8 +112,8 @@ describe('what the last review found', () => {
   const detail = (...reviews: ReturnType<typeof review>[]) => ({ reviews }) as unknown as TaskDetail
 
   it('is the newest review with a verdict, whatever came after it', () => {
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3), review(3, null, 0)))).toMatchObject({ title: 'Its last review found 3 things', review: { attempt: 2 } })
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 1), review(2, 'FAIL', 5, 'shadow')))).toMatchObject({ title: 'Its review noted 1 thing' })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3), review(3, null, 0)))).toMatchObject({ title: 'What its last review found', review: { attempt: 2 } })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 1), review(2, 'FAIL', 5, 'shadow')))).toMatchObject({ title: 'What its review noted' })
     expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 0)))).toBeNull()
     expect(lastReview(undefined)).toBeNull()
   })

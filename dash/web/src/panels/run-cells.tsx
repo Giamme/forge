@@ -47,7 +47,7 @@ export function StateCell({ run }: { run: RunSummary }) {
 // TookCell is how long a run took, or has worked so far.
 export function TookCell({ run }: { run: RunSummary }) {
   const live = working(run)
-  const now = useNow(live ? 30_000 : 3_600_000) / 1000
+  const now = useNow(live ? 1000 : 3_600_000) / 1000
   const took = tookOf(run, now)
   return <span className="mono-meta text-muted-foreground">{took === null ? '' : span(took)}</span>
 }

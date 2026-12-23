@@ -453,6 +453,25 @@ def _created(path, names):
     return min(times) if times else None
 
 
+_LAUNCH_DONE = re.compile(r'(?:run|resume|verify|review|integrate)-([0-9]{1,12})\.done')
+
+
+def _worked(path):
+    """RunSummary.worked: the seconds of the commands started on their own for this run that have ended (see _launch),
+    without the hours in between: a plan that waited for a yes, a run that stood still, the day it was taken in. None
+    when it has none, as a run in a terminal. Stat'ed outside _Read.track, as _created is."""
+    times = []
+    try:
+        with os.scandir(path) as entries:
+            for entry in entries:
+                match = _LAUNCH_DONE.fullmatch(entry.name)
+                if match:
+                    times.append(max(0.0, entry.stat().st_mtime - int(match[1])))
+    except (OSError, ValueError):
+        pass
+    return sum(times) if times else None
+
+
 def _brief(title):
     return title if len(title) <= _TITLE_CAP else title[:_TITLE_CAP] + '…'
 
@@ -804,7 +823,7 @@ def _summary(reader, source):
     approval = _approval(reader, tasks)
     if approval is not None:
         result['approval'] = approval
-    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES),
+    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(reader.path),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
                                       title=_brief(task['title']), accepted=task['accepted']) for task in tasks],

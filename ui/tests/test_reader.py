@@ -1407,6 +1407,19 @@ class SummaryExtensionTests(unittest.TestCase):
             os.utime(solo / name, (at, at))
         self.assertEqual(summarize(solo)['created'], 700.0)
 
+    def test_worked_adds_up_the_commands_that_ended_and_never_moves_updated(self):
+        os.utime(self.plan, (1000, 1000))
+        before = summarize(self.plan)
+        self.assertIsNone(before['worked'])
+        for stem, end in (('run-4000000000', 4000000090), ('resume-4000003600', 4000003630), ('integrate-4000090000', 4000090002)):
+            (self.plan / f'{stem}.log').write_text('')
+            (self.plan / f'{stem}.done').write_text('0\n')
+            os.utime(self.plan / f'{stem}.done', (end, end))
+        (self.plan / 'resume-4000100000.log').write_text('')   # at work: it has not ended
+        os.utime(self.plan, (1000, 1000))   # the folder itself changed, as the files in it did
+        after = summarize(self.plan)
+        self.assertEqual((after['worked'], after['updated']), (122.0, before['updated']))
+
 
 class TaskSummaryTests(unittest.TestCase):
     """tasks/<id>/summary.json and summary.error, the stale rule, each task's override and the run's switch (#133 B).

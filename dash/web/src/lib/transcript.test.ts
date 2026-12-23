@@ -108,6 +108,13 @@ describe('the task whose agent is read while none is picked', () => {
     expect(taskToRead({ tasks: [done('one', 900), done('two', 400), task({ id: 'three', status: 'PENDING', executions: [] })] })?.id).toBe('one')
   })
 
+  it('is the one the run stopped on, as on the rest of its page, when it kept a session', () => {
+    const failed = { ...done('two', 400), status: 'FAIL' }
+    expect(taskToRead({ tasks: [done('one', 900), failed] })?.id).toBe('two')
+    expect(taskToRead({ tasks: [done('one', 900), failed, { ...done('three', 300), status: 'NEEDS_INPUT' }] })?.id).toBe('three')
+    expect(taskToRead({ tasks: [done('one', 900), { ...failed, executions: [] }] })?.id).toBe('one')
+  })
+
   it('is none before any agent ran', () => {
     expect(taskToRead({ tasks: [task({ id: 'one', status: 'PENDING', executions: [] })] })).toBeNull()
   })
