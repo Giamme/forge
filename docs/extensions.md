@@ -305,6 +305,10 @@ and each is on the card:
 | `fullscreen`, `pointer-lock` | taking the screen, holding the pointer |
 | `clipboard` | reading and writing the clipboard on a click or a key |
 | `large-files` | project files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
+| `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
+
+A browser lets no page be heard before you have clicked in the app once, so right after a start a page may have to
+wait: an `AudioContext` is `suspended` then.
 
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB for the extension,
 `forge.state` 64 KB with each panel.
@@ -334,6 +338,13 @@ served to its pages.
 (`extensions.json`), checked and pinned by that repository's workflows as the skills are. The
 Extensions area lists it under **From the index**, with what each extension asks for. To list
 yours, open a pull request there with its `id`, `repo`, `path`, `license` and `tags`.
+
+Some in it are forge's own, too large or too particular for everybody to have. Their sources are in
+`dash/extensions/`:
+
+- [Speak](../dash/extensions/speak/README.md) says things aloud, with ten voices that run on your computer: scripts
+  with several people, sounds with captions for the project, documents read to you, and a word when a run ends or has
+  a question for you.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
@@ -367,7 +378,8 @@ fields:
 
 **Network.** `net.fetch` reaches only the hosts in `permissions.hosts`, over https on the default
 port, never a loopback, private or link-local address, and follows a redirect only to a listed host.
-A request that is not a GET or HEAD asks first.
+A request that is not a GET or HEAD asks first. With `HTTPS_PROXY` set it goes through that proxy, which may
+also be the only one that can look the host up, as in many a company.
 
 **Project files.** `files.list`, `files.read`, `files.write` and `files.watch` work inside the folders
 listed in `permissions.folders`, in the picked project, never in a dot folder and never through a link
@@ -382,8 +394,8 @@ An extension that is for a kind of file, whatever folder it is in, names the kin
 
 `files.*` then takes those files under the folder `"."`, with their path from the project's root, one file
 at a time. A listing has what git knows or would take in, so nothing that git ignores. The kinds are
-pictures, sound, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt` to read only: never one that
-is run, built from or taken as instructions. An `.svg` written this way may not bring a script, a handler
+pictures, sound, captions, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt` to read only: never one
+that is run, built from or taken as instructions. An `.svg` written this way may not bring a script, a handler
 or a `javascript:` address that the file did not have.
 
 `"opens": ["svg"]` in its `app` offers it wherever the app shows such a file (**Open in SVG Studio** over a
@@ -505,7 +517,7 @@ them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, 
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
 tooltips with their keys, and about 380 icons.
 
-Beside it are ten modules, for a page that needs them:
+Beside it are twelve modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -513,6 +525,8 @@ Beside it are ten modules, for a page that needs them:
 | `~kit/history.js` | undo and redo with titles, and who did each step |
 | `~kit/css.js` | a stylesheet with the place of everything in it, to change it as a person would |
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
+| `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
+| `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since |
 | `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
 | `~kit/snap.js` | where boxes line up while a person moves them, and the lines to show |
@@ -850,7 +864,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `app.drawer` | list of string |  | each `^[a-z][a-z0-9-]{0,31}$`; at most 8 | Its panels in the page's drawer, at the bottom. |
 | `app.icon` | string | yes | `^([a-z0-9-]{1,24}\|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.svg)$` | A name from the app's icon set, or an SVG file of the extension. |
 | `app.open` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | The panel its icon opens, with role main. |
-| `app.opens` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt`; at most 16 | Kinds of files its page opens, such as svg, each one of permissions.files. The app offers it for such a file, and gives the page {file, project, run, task} as its context. |
+| `app.opens` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt`; at most 16 | Kinds of files its page opens, such as svg, each one of permissions.files. The app offers it for such a file, and gives the page {file, project, run, task} as its context. |
 | `app.title` | string |  | not empty; at most 24 characters | Its name on the bar; the extension's name when left out. |
 | `panels` | list |  | at most 32 |  |
 | `panels[]` | object |  |  |  |
@@ -900,15 +914,15 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions` | object |  |  | Everything not listed is refused. |
 | `permissions.controls` | list of string |  | each `^(control\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\|handoff\.note)$`; at most 16 | With runs: "control", forge's control commands the extension may ask for; each goes through the app's confirm dialog. |
 | `permissions.files` | object |  |  | Kinds of files it opens wherever the picked project keeps them, such as svg: files.* takes them under the folder ".". What git ignores is not listed. |
-| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt` | Kinds it reads. |
-| `permissions.files.write` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf` | Kinds it reads and changes. An .svg it writes brings no script. |
+| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt` | Kinds it reads. |
+| `permissions.files.write` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf` | Kinds it reads and changes. An .svg it writes brings no script. |
 | `permissions.folders` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 16 | Folders of the picked project, relative to its root. |
 | `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
 | `permissions.notify` | boolean |  |  |  |
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
-| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`; at most 6 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB. |
+| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `sound`; at most 7 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; sound lets a page be heard with no click in it, also the background page. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
 | `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
@@ -1197,6 +1211,8 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places. |
+| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text) \| create \| remove \| move), undo(touches(path)), redo(…). An undo takes back what the step did, not what others wrote since. |
+| `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read; inside(said, project) is a path as an AI says it, as one of the project. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |

@@ -1,0 +1,148 @@
+// Speak's documents: a script that is open while others write in it too, and what the project has to say.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Doc } from '../../../extensions/speak/doc/doc.js'
+import { fileName, FOLDER, free, Library } from '../../../extensions/speak/doc/library.js'
+import { empty, line, lines } from '../../../extensions/speak/doc/script.js'
+import { Steps } from '../../../internal/extensions/kit/steps.js'
+import { fakeBridge } from './fake-bridge.js'
+
+const TEXT = '# Welcome\n\nAmy: One.\n\nTwo.\n\nJack: Three.\n'
+const start = async (files = { 'voice/welcome.md': TEXT }) => {
+  const lab = fakeBridge(files, { rooted: true })
+  return { ...lab, steps: await Steps.open(lab.bridge, { folder: FOLDER }) }
+}
+const say = (text) => (script) => (lines(script)[0].text = text)
+
+beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-23T10:00:00Z') }))
+afterEach(() => void vi.useRealTimers())
+
+describe('a script that is open', () => {
+  it('is written once the hands rest, and what is typed in one line is one step', async () => {
+    const { steps, text, log } = await start()
+    const doc = await Doc.open(steps, 'welcome.md')
+    for (const typed of ['One.', 'One m', 'One mor', 'One more.']) {
+      doc.type('Edit the line', 'line 1', say(typed))
+      await vi.advanceTimersByTimeAsync(300)
+    }
+    expect(log.filter((row) => row.startsWith('write'))).toEqual([])
+    expect(doc.undoes.title).toBe('Edit the line')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(text('voice/welcome.md')).toBe(TEXT.replace('One.', 'One more.'))
+    await vi.advanceTimersByTimeAsync(3000)
+    doc.type('Edit the line', 'line 1', say('One more time.'))
+    await doc.flush()
+    expect(steps.list).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(30_000)
+    doc.type('Edit the line', 'line 1', say('Once.'))
+    await doc.undo()
+    expect(text('voice/welcome.md')).toBe(TEXT.replace('One.', 'One more time.'))
+    await doc.undo()
+    expect(text('voice/welcome.md')).toBe(TEXT)
+    expect(lines(doc.script)[0].text).toBe('One.')
+    expect(doc.undoes).toBeNull()
+    await doc.redo()
+    expect(lines(doc.script)[0].text).toBe('One more time.')
+  })
+
+  it('keeps what others write in other places, and theirs where both wrote the same', async () => {
+    const { steps, text, put } = await start()
+    const doc = await Doc.open(steps, 'welcome.md')
+    const ids = lines(doc.script).map(({ id }) => id)
+    doc.type('Edit the line', 'line 1', say('Uno.'))
+    put('voice/welcome.md', TEXT.replace('Three.', 'Three!\n\nFour.'))
+    await doc.flush()
+    expect(text('voice/welcome.md')).toBe(TEXT.replace('One.', 'Uno.').replace('Three.', 'Three!\n\nFour.'))
+    expect(lines(doc.script).slice(0, 2).map(({ id }) => id)).toEqual(ids.slice(0, 2))
+    await doc.undo()
+    expect(text('voice/welcome.md')).toBe(TEXT.replace('Three.', 'Three!\n\nFour.'))
+
+    doc.type('Edit the line', 'line 1', say('Eins.'))
+    put('voice/welcome.md', text('voice/welcome.md').replace('One.', 'Un.'))
+    await expect(doc.flush()).rejects.toThrow('what they wrote stays')
+    expect(lines(doc.script)[0].text).toBe('Un.')
+    expect(text('voice/welcome.md')).toContain('Amy: Un.')
+  })
+
+  it('stays as somebody wrote it until it is changed here', async () => {
+    const byHand = '#   Welcome\n\nAmy:   One.\n\n\n\n[pause 400ms]\n\nTwo.\n'
+    const { steps, text, log } = await start({ 'voice/welcome.md': byHand })
+    const doc = await Doc.open(steps, 'welcome.md')
+    expect(doc.dirty).toBe(false)
+    expect(await doc.change('Nothing', () => {})).toBeNull()
+    expect(log.some((row) => row.startsWith('write'))).toBe(false)
+    await doc.change('A voice', (script) => (lines(script)[1].who = 'Jack'))
+    expect(text('voice/welcome.md')).toBe('# Welcome\n\nAmy: One.\n\nJack: Two.\n')
+    await doc.undo()
+    expect(text('voice/welcome.md')).toBe(byHand)
+  })
+
+  it('says so when the file is gone', async () => {
+    const { steps, bridge } = await start()
+    await expect(Doc.open(steps, 'other.md')).rejects.toMatchObject({ kind: 'unavailable' })
+    const doc = await Doc.open(steps, 'welcome.md')
+    await bridge.files.remove({ folder: FOLDER, path: 'welcome.md' })
+    expect(await doc.follow()).toBe(false)
+    await expect(doc.change('Say more', say('More.'))).rejects.toMatchObject({ kind: 'unavailable' })
+  })
+})
+
+describe('what a project has to say', () => {
+  it('has documents to listen to, which are no scripts, for a page that wants them', async () => {
+    const { bridge, put } = await start({ 'voice/a.md': '# One\n', 'readme.md': '# Read me\n', 'docs/notes.txt': 'Notes.\n' })
+    put('docs/plan.md', '# The plan\n')
+    const library = new Library(bridge, { docs: true })
+    await library.load()
+    expect(library.docs.map(({ path }) => path).sort()).toEqual(['docs/notes.txt', 'docs/plan.md', 'readme.md'])
+    expect(library.docs[0]).toMatchObject({ path: 'docs/plan.md', name: 'plan.md' }) // the newest first
+    const without = new Library(bridge)
+    await without.load()
+    expect(without.docs).toEqual([])
+  })
+
+  it('is its scripts, its sounds and its own way to say words', async () => {
+    const { bridge, put, log } = await start({ 'voice/a.md': '# One\n\nHello.\n', 'voice/tour/b.md': 'No title.\n', 'voice/words.json': '{"kubectl": "cube control", "x": 3}', 'assets/hi.ogg': 'o', 'readme.md': '# No' })
+    const library = new Library(bridge)
+    await library.load()
+    expect(library.scripts.map(({ path, title }) => [path, title])).toEqual([['tour/b.md', 'b'], ['a.md', 'One']])
+    expect(library.sounds.map(({ path, name }) => [path, name])).toEqual([['assets/hi.ogg', 'hi.ogg']])
+    expect(library.words).toEqual({ kubectl: 'cube control' })
+    log.length = 0
+    put('voice/a.md', '# Two\n')
+    await library.load()
+    expect(library.scripts[0].title).toBe('Two')
+    expect(log).toEqual(['read words.json', 'read a.md'])
+  })
+
+  it('is nothing in a project that never spoke', async () => {
+    const library = new Library((await start({})).bridge)
+    await library.load()
+    expect(library).toMatchObject({ scripts: [], sounds: [], words: {}, folders: [] })
+  })
+
+  it('gets scripts with names of their own, and its words in one step each', async () => {
+    const { bridge, steps, text, paths } = await start({ 'a/1.wav': '', 'b/2.ogg': '', 'b/3.ogg': '' })
+    const library = new Library(bridge)
+    await library.load()
+    expect(library.folders).toEqual(['b', 'a'])
+    const script = { ...empty('Welcome to Ada’s café!'), items: [line('Hello.', 'Amy')] }
+    expect(await library.make(steps, script, 'You')).toBe('welcome-to-adas-cafe.md')
+    await library.load()
+    expect(await library.make(steps, script, 'You')).toBe('welcome-to-adas-cafe-2.md')
+    await library.say(steps, 'nginx', 'engine x', 'You')
+    await library.say(steps, 'API', 'A P I', 'You')
+    expect(text('voice/words.json')).toBe('{\n  "API": "A P I",\n  "nginx": "engine x"\n}\n')
+    await library.say(steps, 'API', null, 'You')
+    expect(steps.list.map(({ title }) => title)).toEqual(['New script Welcome to Ada’s café!', 'New script Welcome to Ada’s café!', 'Say “nginx” as “engine x”', 'Say “API” as “A P I”', 'Say “API” as it is written'])
+    await steps.undo()
+    await steps.undo()
+    await steps.undo()
+    expect(paths()).not.toContain('voice/words.json')
+  })
+
+  it('names files as files are named', () => {
+    expect(fileName('  Ünder the hood: part 2 ')).toBe('under-the-hood-part-2')
+    expect(fileName('你好')).toBe('script')
+    expect(free('a.ogg', (path) => ['a.ogg', 'a-2.ogg'].includes(path))).toBe('a-3.ogg')
+    expect(free('a.b/c', () => false)).toBe('a.b/c')
+  })
+})

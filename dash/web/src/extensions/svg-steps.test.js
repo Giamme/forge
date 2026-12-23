@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Doc } from '../../../internal/extensions/builtin/svg/doc/doc.js'
 import * as edit from '../../../internal/extensions/builtin/svg/doc/edit.js'
-import { Steps, touches } from '../../../internal/extensions/builtin/svg/doc/steps.js'
+import { Steps, touches } from '../../../internal/extensions/kit/steps.js'
 import { fakeBridge } from './fake-bridge.js'
 
 const A = '<svg viewBox="0 0 24 24">\n  <rect id="a" width="4" height="4"/>\n  <circle id="b" r="3"/>\n</svg>\n'
