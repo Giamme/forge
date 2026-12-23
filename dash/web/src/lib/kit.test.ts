@@ -297,7 +297,7 @@ describe("the kit's client", () => {
   it('sends a chord the page did not use to the app, and leaves typing alone', async () => {
     calls.length = 0
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
-    await vi.waitFor(() => expect(calls.at(-1)).toMatchObject({ method: 'ui.key', params: { key: 'k', ctrl: true } }))
+    await vi.waitFor(() => expect(calls.at(-1)).toMatchObject({ method: 'ui.key', params: { key: 'k', ctrl: true, repeat: false } }))
     answer(calls.at(-1)!.id, { handled: true })
     const input = document.createElement('input')
     document.body.append(input)

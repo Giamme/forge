@@ -32,6 +32,7 @@ import type { Socket } from '@/lib/socket'
 import { appMethods, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
 import { isPanelId } from './panels'
+import { keysFree } from './panel-focus'
 import { extensionPanelId, isExtensionPanel, registry, type ExtensionPanelDef } from './registry'
 import { leaveFrame, leaveInline } from './frame-tab'
 import { openFileWith, openPageWith } from './press-piece'
@@ -478,9 +479,10 @@ export function frameMethods(env: FrameEnv): PageMethods {
       // eslint-disable-next-line no-control-regex
       if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(line)) throw new BridgeError('invalid', 'line is one line, with no control character')
       const title = text(params, 'title', 80, false) || line.split(' ')[0]
+      const free = keysFree()
       const info = await openTerminal({ typed: line, dir: env.projectRoot?.() || undefined, title: `${title} · ${name()}` })
       env.store.openPanel('terminals')
-      showTerminal(info.id)
+      showTerminal(info.id, free())
       return { id: info.id }
     },
 
@@ -527,6 +529,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
         altKey: alt,
         shiftKey: shift,
         metaKey: meta,
+        repeat: flag(params, 'repeat', false),
         bubbles: true,
         cancelable: true,
       })

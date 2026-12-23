@@ -237,6 +237,14 @@ describe('an extension’s bridge', () => {
     ])
     // A key only while the frame has the focus.
     expect((await call('ui.key', { key: 'k', ctrl: true })).error?.data.kind).toBe('permission')
+    const frame = document.querySelector('iframe')!
+    const keys: string[] = []
+    frame.addEventListener('keydown', (event) => keys.push(`${event.ctrlKey ? 'Ctrl ' : ''}${event.key}${event.repeat ? ', held' : ''}`))
+    const at = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(frame)
+    await call('ui.key', { key: 'k', ctrl: true })
+    await call('ui.key', { key: 'k', ctrl: true, repeat: true })
+    at.mockRestore()
+    expect(keys).toEqual(['Ctrl k', 'Ctrl k, held'])
     port.close()
   })
 

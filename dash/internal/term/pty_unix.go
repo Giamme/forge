@@ -98,6 +98,18 @@ func exitCode(state *os.ProcessState) int {
 
 func (p *unixProgram) Exited() {}
 
+// Foreground is the process group the terminal's keys go to: the program's own (its process id), or that of
+// the command a shell runs. 0 when nothing has the terminal any more.
+func (p *unixProgram) Foreground() int {
+	group := 0
+	_ = p.open(func() error {
+		var err error
+		group, err = unix.IoctlGetInt(int(p.master.Fd()), unix.TIOCGPGRP)
+		return err
+	})
+	return max(group, 0)
+}
+
 // Redraw sends SIGWINCH to the terminal's foreground process group (the shell, or what it runs):
 // full-screen programs draw their whole screen again on it.
 func (p *unixProgram) Redraw() {
