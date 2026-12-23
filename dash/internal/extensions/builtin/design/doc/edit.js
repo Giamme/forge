@@ -12,7 +12,10 @@ import { clip } from './text.js'
 
 const WORDS = { h1: 'Heading', h2: 'Heading', h3: 'Heading', h4: 'Heading', h5: 'Heading', h6: 'Heading', p: 'Text', span: 'Text', a: 'Link', button: 'Button', img: 'Picture', picture: 'Picture', video: 'Video', svg: 'Icon', input: 'Field', textarea: 'Field', select: 'Choice', label: 'Label', form: 'Form', ul: 'List', ol: 'List', li: 'Item', table: 'Table', nav: 'Navigation', header: 'Header', footer: 'Footer', main: 'Main', section: 'Section', article: 'Article', aside: 'Aside', dialog: 'Dialog', hr: 'Line' }
 
-export const kindOf = (node) => WORDS[node.tag] ?? 'Box'
+// An ellipse is a box with nothing in it, round all the way.
+const isEllipse = (node) => !node.children.length && /(^|;)\s*border-radius:\s*50%\s*(;|$)/.test(value(node, 'style') ?? '')
+
+export const kindOf = (node) => WORDS[node.tag] ?? (isEllipse(node) ? 'Ellipse' : 'Box')
 
 // labelOf is the label of a field: the one around it, or the one that names its id; null when it has none.
 export function labelOf(page, node) {

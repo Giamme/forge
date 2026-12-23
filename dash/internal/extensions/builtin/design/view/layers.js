@@ -22,6 +22,7 @@ export function iconOf(view, page, node) {
   if (ICONS[node.tag]) return ICONS[node.tag]
   if (/^h[1-6]$/.test(node.tag)) return 'heading'
   if (isText(page.text, node)) return 'type'
+  if (kindOf(node) === 'Ellipse') return 'circle'
   const flow = flowOf(view, node.key)
   return flow.kind === 'grid' ? 'layout-grid' : flow.kind === 'flex' ? (flow.along === 'x' ? 'columns' : 'rows') : 'square'
 }
