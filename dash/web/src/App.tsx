@@ -16,6 +16,7 @@ import { newestFirst, useProjects } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { runState } from '@/lib/status'
+import { nameTab } from '@/lib/tab-key'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
@@ -173,17 +174,20 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
+      const stops = [nameTab(win), heedPresses(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
-      return heedPresses(win)
+      return () => {
+        for (const stop of stops) stop()
+        win.removeEventListener('keydown', onKey)
+        win.removeEventListener('pointerdown', onPointer, true)
+      }
     }
-    const stopHeeding = hear(window)
+    const stopHearing = hear(window)
     store.hearsKeys(hear)
     return () => {
       store.hearsKeys(null)
-      stopHeeding()
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('pointerdown', onPointer, true)
+      stopHearing()
       delete root.dataset.keyboard
     }
   }, [store])

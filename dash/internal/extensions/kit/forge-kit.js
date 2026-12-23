@@ -614,6 +614,14 @@ forge.models.device = async () => {
 
 // ---- keys
 
+// WebKit on Linux, which draws the app's own window there, does not know the name of Tab when Shift is held with it. It
+// has it before anything hears of the key.
+window.addEventListener(
+  'keydown',
+  (event) => event.key === 'Unidentified' && event.code === 'Tab' && Object.defineProperty(event, 'key', { value: 'Tab' }),
+  { capture: true },
+)
+
 // A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys);
 // typing and the editing chords in a field stay with the page, and so do those of the clipboard anywhere.
 const EDITING = new Set(['a', 'c', 'v', 'x', 'y', 'z'])
