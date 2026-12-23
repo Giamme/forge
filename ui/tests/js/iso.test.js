@@ -37,3 +37,12 @@ test('lamps that breathe leave the page three quarters of its time', async () =>
     performance.now = real.now;
   }
 });
+
+test('a label is drawn half as fine again as the screen shows it, and never finer than its finest', async () => {
+  withoutThree();
+  const { sharpnessFor } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'forge_ui', 'static', 'iso.js')).href);
+  // canvas pixels per plan unit, for a label whose finest is 4, seen at so many pixels of the screen per unit
+  for (const [px, s] of [[10, 4], [1.5, 4], [1.3, 2], [.6, 1], [.3, .5], [.01, .5]]) assert.equal(sharpnessFor(4, px), s, `${px} px`);
+  assert.equal(sharpnessFor(.6, .01), .3);                 // a very long one starts coarser
+  for (let px = .4; px < 9; px += .1) assert.ok(sharpnessFor(3, px) >= Math.min(3, px * 1.5));
+});

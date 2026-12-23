@@ -92,6 +92,14 @@ export function breather(draw) {
   };
 }
 
+// How finely a label is drawn, in canvas pixels per plan unit: its finest, halved as often as it stays half as fine
+// again as the screen, where a unit is `px` pixels wide. A map of 300 tasks seen whole needs 6 MB this way, not 300.
+export function sharpnessFor(finest, px) {
+  let s = finest;
+  while (s > .5 && s / 2 >= px * 1.5) s /= 2;
+  return s;
+}
+
 export async function createEngine(host, { reduceMotion = false } = {}) {
   const box = () => { const r = host.getBoundingClientRect(); return [Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height))]; };
   let [VW, VH] = box();
@@ -327,14 +335,27 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     const lo = op * (.1 + .9 * vis); for (const m of M.labs) m.opacity = lo;
   }
   const lineCol = (m, base, hot, vis, col = accent) => { m.color.copy(base); if (hot > .01) m.color.lerp(col, hot); if (vis < .999) m.color.lerp(BG_COL, 1 - vis); };
+  // Every solid is the same rounded box with its corners farther apart, so its faces, and which of its edges are drawn,
+  // are worked out once for each number of steps around a corner. A point of it is kept as five numbers: the side of
+  // the box it is on and its place in the corner's arc (in radii), for the width and for the depth; and 1 at the top.
+  const BOXES = new Map();
+  function boxParts(steps) {
+    if (BOXES.has(steps)) return BOXES.get(steps);
+    const sh = new THREE.Shape(); roundRect(sh, -200, -200, 400, 400, 100);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 400, bevelEnabled: false, curveSegments: steps });
+    g.rotateX(-Math.PI / 2); g.scale(TS, TS, TS);
+    const parts = at => { const out = []; for (let i = 0; i < at.length; i += 3) { const X = at[i] / TS / 100, Y = at[i + 1] / TS / 100, Z = at[i + 2] / TS / 100, a = Math.sign(X), b = Math.sign(Z); out.push(a, X - a, b, Z - b, Y > 2 ? 1 : 0); } return out; };
+    const box = { body: parts(g.attributes.position.array), normal: g.attributes.normal.array, line: parts(creaseLines(g, 30)), major: parts(creaseLines(g, 60)) };
+    g.dispose(); BOXES.set(steps, box); return box;
+  }
   function solid(x, y, z, w, d, h, r, M, parent, ud) {
     r = Math.max(.01, Math.min(r, w / 2 - .01, d / 2 - .01));
-    const sh = new THREE.Shape(); roundRect(sh, x, -(y + d), w, d, r);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: r > 3 ? 10 : 4 });
-    g.rotateX(-Math.PI / 2); g.translate(0, z, 0); g.scale(TS, TS, TS);
+    const box = boxParts(r > 3 ? 10 : 4), cx = x + w / 2, cy = y + d / 2, hx = w / 2 - r, hy = d / 2 - r;
+    const at = parts => { const out = new Float32Array(parts.length / 5 * 3); for (let i = 0, k = 0; i < parts.length; i += 5) { out[k++] = (cx + parts[i] * hx + parts[i + 1] * r) * TS; out[k++] = (z + parts[i + 4] * h) * TS; out[k++] = (cy + parts[i + 2] * hy + parts[i + 3] * r) * TS; } return out; };
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at(box.body), 3)).setAttribute('normal', new THREE.BufferAttribute(box.normal.slice(), 3));
     const m = new THREE.Mesh(g, M.body); m.userData = ud || {};
-    m.add(noRay(new THREE.Mesh(g, M.out)));
-    for (const [thr, mat] of [[30, M.line], [60, M.major]]) { const a = creaseLines(g, thr); if (a.length) { const l = noRay(fat(a, mat)); if (mat === M.major) l.renderOrder = 1; m.add(l); } }
+    const major = noRay(fat(at(box.major), M.major)); major.renderOrder = 1;
+    m.add(noRay(new THREE.Mesh(g, M.out)), noRay(fat(at(box.line), M.line)), major);
     parent.add(m); return m;
   }
   const loopAt = (x, y, w, d, r, z, mat, parent, n = 8) => { const sh = new THREE.Shape(); roundRect(sh, x, -(y + d), w, d, Math.max(.01, Math.min(r, w / 2 - .01, d / 2 - .01)));
@@ -354,21 +375,38 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
 
   /* ---------- print: canvases lying on faces, drawn in plan units ---------- */
   const TXT = new Set();
+  let inkUntil = Infinity;                                  // when this frame stops drawing labels; the next goes on
+  // the screen's pixels for one plan unit at a label
+  const nearest = new THREE.Vector3();
+  function pxAt(mesh, reach) {
+    const wide = camera === ortho ? orthoH / ortho.zoom : Math.max(persp.near, nearest.setFromMatrixPosition(mesh.matrixWorld).distanceTo(camera.position) - reach) * fovK();
+    return VH / wide * TS * renderer.getPixelRatio();
+  }
   const font = (x, f, s, wt = 400) => { x.font = `${wt} ${(f * s).toFixed(2)}px ${MONO3}`; };
   function tplane(w, h, P, draw, parent, M) {
-    const s = Math.max(.6, Math.min(P, 1024 / w, 1024 / h)), cw = Math.max(2, Math.ceil(w * s)), ch = Math.max(2, Math.ceil(h * s));
-    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const finest = Math.max(.6, Math.min(P, 1024 / w, 1024 / h)), reach = Math.hypot(w, h) / 2 * TS;
+    const c = document.createElement('canvas'); c.width = c.height = 1;
+    const tex = new THREE.Texture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 });
     const mesh = noRay(new THREE.Mesh(new THREE.PlaneGeometry(w * TS, h * TS), mat)); mesh.renderOrder = 3;
-    const t = { c, x: c.getContext('2d'), tex, s, w, h, mesh, mat, gone: false };
-    t.redraw = () => { if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } const x = t.x; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, s, PALC, t); t.gone = false; tex.needsUpdate = true; };
+    // drawn when it first comes into view, as finely as it is seen, and again when it comes closer
+    const t = { c, x: c.getContext('2d'), tex, s: 0, w, h, mesh, mat, gone: true };
+    t.redraw = () => {
+      const x = t.x, s = t.s, cw = Math.max(2, Math.ceil(w * s)), ch = Math.max(2, Math.ceil(h * s));
+      if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, s, PALC, t); t.gone = false; tex.needsUpdate = true;
+    };
     tex.onUpdate = () => { c.width = c.height = 1; };      // once on the GPU the canvas is not needed until the next redraw
-    mesh.onBeforeRender = () => { if (t.gone) t.redraw(); };
+    mesh.onBeforeRender = () => {
+      const s = sharpnessFor(finest, pxAt(mesh, reach)); if (!t.gone && s <= t.s) return;
+      if (performance.now() > inkUntil) { invalidate(); return; }
+      if (s !== t.s) tex.dispose();                         // the size of a texture on the GPU is fixed
+      t.s = s; t.redraw();
+    };
     mesh.userData.tp = t;
-    t.redraw(); TXT.add(t); parent.add(mesh); if (M) M.labs.push(mat); return t;
+    TXT.add(t); parent.add(mesh); if (M) M.labs.push(mat); return t;
   }
-  const release = g => g.traverse(o => { const t = o.userData && o.userData.tp; if (t && !t.gone) { t.tex.dispose(); t.c.width = t.c.height = 1; t.gone = true; } });
+  const release = g => g.traverse(o => { const t = o.userData && o.userData.tp; if (t && !t.gone) { t.tex.dispose(); t.c.width = t.c.height = 1; t.gone = true; t.s = 0; } });
   const roofAt = (t, x, y, z) => { t.mesh.rotation.x = -Math.PI / 2; t.mesh.position.copy(W(x + t.w / 2, y + t.h / 2, z + .14)); return t; };
   const frontAt = (t, x, y, ztop) => { t.mesh.position.copy(W(x + t.w / 2, y + .14, ztop - t.h / 2)); return t; };
   function lines(x, s, F, X, Y, color, maxW, wt) {
@@ -403,6 +441,9 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   /* ---------- colours from style.css: status colours (--st on .st-<status>) and the stage tokens ---------- */
   const probe = document.createElement('span');
   probe.className = 'stage-probe'; probe.setAttribute('aria-hidden', 'true'); host.append(probe);
+  // read at once, so never on its way from the colour before: a page that shortens every transition for less motion
+  // (the dashboard's "Less motion") gives one to what had none
+  probe.style.setProperty('transition', 'none', 'important');
   const COLORS = new Map();
   // a custom property's colour, resolved by the browser (tokens are light-dark() pairs, so the raw value is not a colour)
   function cssColor(className, prop) {
@@ -599,6 +640,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     applyWeight();
     const bufH = renderer.getDrawingBufferSize(tmpV).y, pxScale = camera === ortho ? bufH * ortho.zoom / orthoH : bufH / fovK();
     for (const m of glowMats) m.uniforms.scale.value = pxScale;
+    inkUntil = performance.now() + Math.max(8, dt * 250);  // a quarter of the time where a frame takes long
     composer.render();
     // controls.update() fires 'change', whose invalidate() may already have asked for the next frame:
     // ask once, or the copies double every frame while the camera moves

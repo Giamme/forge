@@ -772,7 +772,7 @@ def _repo_of(path):
     """The repository the run's own `repo` file names, or None."""
     try:
         with open(os.path.join(path, 'repo'), encoding='utf-8') as handle:
-            line = handle.readline().strip()
+            line = handle.readline().rstrip('\r\n')
     except (OSError, UnicodeDecodeError):
         return None
     return _directory(line)
