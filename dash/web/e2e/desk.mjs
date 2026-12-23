@@ -98,9 +98,10 @@ export async function desk(page, { step, fail, go, drawn, run }) {
   const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.xterm-rows')).fontSize))
   await page.locator('.xterm').first().click()
   const usual = await size()
+  const saved = page.waitForResponse((answer) => answer.request().method() === 'PUT' && answer.url().endsWith('/app/prefs/terminal.font-size'), { timeout: 15_000 }).then(() => true, () => false)
   await keys.press('ControlOrMeta+Equal')
   await page.waitForFunction((was) => parseFloat(getComputedStyle(document.querySelector('.xterm-rows')).fontSize) > was, usual, { timeout: 10_000 }).catch(() => fail(`the terminal's text stayed at ${usual} px`))
-  await page.waitForLoadState('networkidle') // the setting is saved
+  if (!(await saved)) fail('the size of the terminal’s text was never saved')
   await page.reload()
   await page.locator('.xterm-rows').first().waitFor()
   await drawn() // until then the browser gives a page no key
