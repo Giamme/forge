@@ -157,7 +157,7 @@ const KEY_LABEL: Record<string, string> = {
   'max-parallel': 'Tasks at once',
   'pre-review-tests': 'Tests before a review',
   'pre-review-parallel': 'Test slots',
-  'max-attempts': 'Attempt cap',
+  'max-attempts': 'Tries at most',
   'converge-window': 'Converge window',
   summaries: 'Summaries',
   'summaries-model': 'Summaries model',

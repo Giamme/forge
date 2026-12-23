@@ -193,7 +193,7 @@ export function lastMerged(run: Pick<RunDetail, 'tasks'>, other: string | null):
 
 // reviewWords names the review a finding comes from: "review, try 2 · opus:xhigh".
 export function reviewWords(review: { kind: string; attempt: number | null; spec: string | null }): string {
-  const kind = review.kind === 'final' ? 'final review' : review.kind === 'shadow' ? 'shadow review' : 'review'
+  const kind = review.kind === 'final' ? 'final review' : review.kind === 'shadow' ? 'second review' : 'review'
   return [kind + (review.attempt !== null ? `, try ${review.attempt}` : ''), review.spec].filter(Boolean).join(' · ')
 }
 
