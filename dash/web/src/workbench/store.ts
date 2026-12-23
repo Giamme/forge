@@ -395,6 +395,7 @@ export class WorkbenchStore {
         endTabDrag()
         this.dropFromHeader(panel, event.group, event.position)
       }),
+      listen(window, 'focusin', (event) => this.noteKeys(event.target)),
       listen(window, 'pointerdown', (event) => {
         if ((event.target as Element | null)?.closest?.('.dv-sash, [class*="dv-resize-handle-"]')) this.resizing = true
       }),
@@ -965,9 +966,7 @@ export class WorkbenchStore {
     if (!api || !this.holdsPanels()) return
     const side = REGION_SIDE[region]
     if (api.getEdgeGroup(side) && api.isEdgeGroupVisible(side)) {
-      const held = this.holdsKeys(side)
-      api.setEdgeGroupVisible(side, false)
-      if (held) this.giveKeysBack()
+      this.closeDock(api, side)
     } else {
       ensureRegion(api, region)
       this.showDock(side)
@@ -978,9 +977,14 @@ export class WorkbenchStore {
     this.scheduleSave()
   }
 
-  // The drawer is opened to type in its terminal: it takes the keys as it opens, and as it closes they go back to
-  // where they were.
-  private keysWere: HTMLElement | null = null
+  // The drawer is opened to type in its terminal: it takes the keys as it opens. As a dock closes that has them, they
+  // go back to what had them last outside it: what is typed must never go to a terminal that is out of sight.
+  private readonly keysWere = new Map<DockSide, HTMLElement>()
+
+  private noteKeys(at: EventTarget | null) {
+    if (!(at instanceof HTMLElement) || at === document.body || at.closest('[data-base-ui-portal]')) return
+    for (const side of ['left', 'right', 'bottom'] as const) if (!this.dockGroup(side)?.element.contains(at)) this.keysWere.set(side, at)
+  }
 
   private dockGroup(side: DockSide): DockviewGroupPanel | undefined {
     const dock = this.api?.getEdgeGroup(side)
@@ -995,15 +999,18 @@ export class WorkbenchStore {
     const group = this.dockGroup(side)
     const panel = group?.activePanel
     if (!group || !panel) return
-    const at = document.activeElement
-    this.keysWere = at instanceof HTMLElement && at !== document.body ? at : null
     panel.api.setActive()
     if (!focusPanel(panel.id) && !panel.id.startsWith('terminals')) focusGroup(group.element, null)
   }
 
-  private giveKeysBack() {
-    const was = this.keysWere
-    this.keysWere = null
+  private closeDock(api: DockviewApi, side: DockSide) {
+    const held = this.holdsKeys(side)
+    api.setEdgeGroupVisible(side, false)
+    if (held) this.giveKeysBack(side)
+  }
+
+  private giveKeysBack(side: DockSide) {
+    const was = this.keysWere.get(side)
     if (was?.isConnected) was.focus()
     if (was && document.activeElement === was) return
     this.centreGroup().activePanel?.api.setActive()
@@ -1019,7 +1026,7 @@ export class WorkbenchStore {
     const shown = api.isEdgeGroupVisible('right')
     if (narrowWindow.detailOver()) {
       this.paneShown.set(this.key, shown)
-      if (shown) api.setEdgeGroupVisible('right', false)
+      if (shown) this.closeDock(api, 'right')
       return
     }
     const wide = this.paneShown.get(this.key)
@@ -2860,6 +2867,7 @@ export class WorkbenchStore {
   private showDock(side: DockSide) {
     const api = this.api
     if (!api) return
+    this.noteKeys(document.activeElement) // an extension's frame tells no one that it has them
     api.setEdgeGroupVisible(side, true)
     const group = api.getEdgeGroup(side)
     if (group?.isCollapsed()) group.expand()
@@ -3042,9 +3050,12 @@ export class WorkbenchStore {
     return this.key
   }
 
-  // giveKeys gives the keys to the panel in front (lib/keys-home.ts).
+  // giveKeys gives the keys to the panel in front (lib/keys-home.ts). A dock that a command of the palette closed is
+  // out of sight: from there they go back to where they were.
   giveKeys() {
-    this.focusActiveTab()
+    const at = this.api?.activeGroup?.api.location
+    if (at?.type === 'edge' && !this.dockVisible(at.position as DockSide)) this.giveKeysBack(at.position as DockSide)
+    else this.focusActiveTab()
   }
 
   // keepKeys does when nothing has them: after a key moved the panel on the page or closed the one that had them, or

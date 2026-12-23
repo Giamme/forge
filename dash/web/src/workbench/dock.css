@@ -261,6 +261,12 @@
   visibility: hidden;
 }
 
+/* What is out of sight, the closed drawer and detail pane and what a panel shown whole covers, takes no keys: Tab
+   passes it by, and nothing typed goes there. */
+.dv-split-view-container > .dv-view-container > .dv-view:not(.visible) {
+  visibility: hidden;
+}
+
 /* What the tour's card names (Z29, Tour.tsx): a ring in the route's colour, never a coloured edge. */
 [data-tour-mark] {
   outline: var(--ring-line);

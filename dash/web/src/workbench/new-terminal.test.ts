@@ -115,6 +115,39 @@ describe('the drawer', () => {
     expect(field).toHaveFocus()
   })
 
+  // The palette has the keys while its command runs, and gives them back to the terminal as it goes: out of sight by
+  // then, and what was typed next went there.
+  it('gives them back to where they were too when a command of the palette closes it', () => {
+    const { m } = mount('#/runs/k1/tasks')
+    m.store.openPanel('terminals')
+    m.store.run({ kind: 'region', region: 'drawer' })
+    const field = document.body.appendChild(document.createElement('input'))
+    field.focus()
+    const terminal = takes('terminals', m.api.getPanel('terminals')!.group.element)
+    m.store.run({ kind: 'region', region: 'drawer' })
+    expect(terminal).toHaveFocus()
+    const palette = document.body.appendChild(document.createElement('input'))
+    palette.dataset.baseUiPortal = ''
+    palette.focus()
+    m.store.run({ kind: 'region', region: 'drawer' })
+    expect(palette).toHaveFocus()
+    palette.remove()
+    m.store.giveKeys()
+    expect(field).toHaveFocus()
+  })
+
+  it('gives them back as well when a new terminal took them', async () => {
+    const { m } = mount('#/runs/k1/tasks')
+    const field = document.body.appendChild(document.createElement('input'))
+    field.focus()
+    m.store.run({ kind: 'terminal' })
+    await settled()
+    const terminal = m.api.getPanel('terminals')!.group.element.appendChild(document.createElement('textarea'))
+    terminal.focus()
+    m.store.run({ kind: 'region', region: 'drawer' })
+    expect(field).toHaveFocus()
+  })
+
   it('leaves the keys where they are when it closes and has none', () => {
     const { m } = mount('#/runs/k1/tasks')
     m.store.openPanel('terminals')
