@@ -141,10 +141,17 @@ export class Library {
 
   // make writes a new script and answers its path.
   async make(steps, script, by) {
-    const taken = new Set(this.scripts.map(({ path }) => path.toLowerCase()))
-    const path = free(`${fileName(script.title)}.md`, (name) => taken.has(name.toLowerCase()))
-    await steps.run({ title: `New script ${script.title}`, by }, (work) => work.create(path, write(script)))
+    let path
+    await steps.run({ title: `New script ${script.title}`, by }, async (work) => {
+      path = await work.create(this.open(`${fileName(script.title)}.md`), write(script))
+    })
     return path
+  }
+
+  // open has a step name a file as asked (work.create, work.move), with a number behind it where a script has that name.
+  open(path) {
+    const known = new Set(this.scripts.map((one) => one.path.toLowerCase()))
+    return (taken) => free(path, (one) => known.has(one.toLowerCase()) || taken(one))
   }
 
   // folders are where the project keeps its sounds, the one with the most first.

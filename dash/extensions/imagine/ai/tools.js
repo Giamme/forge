@@ -40,9 +40,10 @@ export function toolsOf(desk, { forge, room, library }) {
   async function keeping(bench, { ref, drawing, src }, place, input) {
     const { files, by, project } = bench
     const { file, width, height } = await fit(await blobOf({ src, name: ref }), { ...howOf(input, place.kind), tool: drawing.model })
-    await files.write([{ path: place.path, file, old: place.old }], { by, title: `Keep ${nameOf(place.path)}` })
-    await library.set([ref], (one) => keptIn(one, { project: project.id, path: place.path }))
-    return `${place.path}: ${pixels({ width, height })}, ${bytes(file.size)}${file.size > HEAVY ? `. That is heavy for a page: format ${bench.usual}, a lower quality or a smaller width make it lighter` : ''}`
+    const piece = { path: place.path, file, old: place.old }
+    await files.write([piece], { by, title: () => `Keep ${nameOf(piece.path)}` })
+    await library.set([ref], (one) => keptIn(one, { project: project.id, path: piece.path }))
+    return `${piece.path}: ${pixels({ width, height })}, ${bytes(file.size)}${file.size > HEAVY ? `. That is heavy for a page: format ${bench.usual}, a lower quality or a smaller width make it lighter` : ''}`
   }
 
   return {
@@ -135,15 +136,17 @@ export function toolsOf(desk, { forge, room, library }) {
             continue
           }
           taken.add(path.toLowerCase())
-          pieces.push({ path, file: other, was: file.size, ...(replace && { old: key }) })
-          lines.push(`${how}${check ? '' : path === key ? '' : `, as ${path}`}`)
+          const piece = { path, file: other, was: file.size, ...(replace && { old: key }) }
+          pieces.push(piece)
+          lines.push(() => `${how}${check || piece.path === key ? '' : `, as ${piece.path}`}`)
         }
+        const said = () => lines.map((line) => (typeof line === 'function' ? line() : line))
         const spared = pieces.reduce((sum, { was, file }) => sum + was - file.size, 0)
-        if (check) return [...lines, pieces.length ? `Nothing was written. Together they would be ${bytes(Math.max(0, spared))} lighter.` : 'Nothing was written.'].join('\n')
+        if (check) return [...said(), pieces.length ? `Nothing was written. Together they would be ${bytes(Math.max(0, spared))} lighter.` : 'Nothing was written.'].join('\n')
         if (pieces.length) await files.write(pieces, { by, title: pieces.length > 1 ? `Make ${pieces.length} pictures lighter` : `Make ${nameOf(pieces[0].path)}` })
         const moved = pieces.filter(({ path, old }) => old && old !== path)
         return [
-          ...lines,
+          ...said(),
           ...(replace && pieces.length ? [`The project’s pictures weigh ${bytes(Math.max(0, spared))} less.`] : []),
           ...(moved.length ? [`These have another name now, so whatever names the old one must be changed: ${listed(moved.map(({ old, path }) => `${old} → ${path}`), 20)}`] : []),
         ].join('\n')
