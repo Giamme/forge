@@ -36,6 +36,7 @@ import {
   type ProjectRow,
 } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
+import { listed } from '@/lib/words'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
 import { Bar, Choices, Foot, Label, Say } from './library-parts'
 import { MemoryLines } from './memory-lines'
@@ -159,11 +160,6 @@ function Kind({ kind, children }: { kind: string; children: React.ReactNode }) {
       </ul>
     </section>
   )
-}
-
-// listed joins words as a sentence does: "the planner, the dwarves and the reviewers".
-function listed(words: string[]): string {
-  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 }
 
 function LearningItem({

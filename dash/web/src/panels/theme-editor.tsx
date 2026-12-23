@@ -121,11 +121,10 @@ export function ThemeEditor({
     else own[token] = value
     change({ ...theme, [mode]: own }, `${mode}.${token}`)
   }
-  const setShared = (token: string, value: string) => {
-    const own = { ...theme.shared }
-    if (value === '') delete own[token]
-    else own[token] = value
-    change({ ...theme, shared: own }, token)
+  // An empty value goes back to the base theme's.
+  const setShared = (values: Record<string, string>) => {
+    const own = Object.entries({ ...theme.shared, ...values }).filter(([, value]) => value !== '')
+    change({ ...theme, shared: Object.fromEntries(own) }, Object.keys(values).join())
   }
   // Every text that does not read gets the lightness it needs, in both modes, and keeps its hue.
   const makeReadable = () =>
@@ -239,7 +238,7 @@ export function ThemeEditor({
               ))}
             </datalist>
             {shared('Faces', query).map((t) => (
-              <SharedRow key={t.name} token={t} value={sharedValue(theme, t.name)} own={!!theme.shared?.[t.name]} onChange={(v) => setShared(t.name, v)} />
+              <SharedRow key={t.name} token={t} value={sharedValue(theme, t.name)} own={!!theme.shared?.[t.name]} onChange={(v) => setShared({ [t.name]: v })} />
             ))}
           </fieldset>
           <TypeTable draft={theme} query={query} onChange={setShared} />
@@ -254,7 +253,7 @@ export function ThemeEditor({
               <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
                 <legend className="mb-1 p-0 text-row text-ink-strong">{LAYOUT_WORDS[group]}</legend>
                 {rows.map((t) => (
-                  <SharedRow key={t.name} token={t} value={sharedValue(theme, t.name)} own={!!theme.shared?.[t.name]} onChange={(v) => setShared(t.name, v)} />
+                  <SharedRow key={t.name} token={t} value={sharedValue(theme, t.name)} own={!!theme.shared?.[t.name]} onChange={(v) => setShared({ [t.name]: v })} />
                 ))}
               </fieldset>
             )
@@ -264,7 +263,7 @@ export function ThemeEditor({
       {part === 'emphasis' && (
         <div className="flex flex-col gap-1">
           {shared('Emphasis', query).map((t) => (
-            <ChoiceRow key={t.name} token={t} value={sharedValue(theme, t.name)} own={!!theme.shared?.[t.name]} onChange={(v) => setShared(t.name, v)} />
+            <ChoiceRow key={t.name} token={t} value={sharedValue(theme, t.name)} own={!!theme.shared?.[t.name]} onChange={(v) => setShared({ [t.name]: v })} />
           ))}
         </div>
       )}
@@ -284,7 +283,7 @@ function shared(group: SharedToken['group'], query: string): SharedToken[] {
 
 // TypeTable is the type styles, one row each: size, weight, line height, tracking, and for labels and
 // mono text the face and the case. The row's name is set in its own style.
-function TypeTable({ draft, query, onChange }: { draft: ThemeDef; query: string; onChange: (token: string, value: string) => void }) {
+function TypeTable({ draft, query, onChange }: { draft: ThemeDef; query: string; onChange: (values: Record<string, string>) => void }) {
   const styles = [...new Set(SHARED_TOKENS.filter((t) => t.group === 'Type').map((t) => t.of!))]
   const rows = styles.filter((style) => !query || `${style} ${label(style)}`.toLowerCase().includes(query))
   const cell = (style: string, prop: string) => SHARED_TOKENS.find((t) => t.name === `${style}-${prop}`)
@@ -316,7 +315,7 @@ function TypeTable({ draft, query, onChange }: { draft: ThemeDef; query: string;
                 const t = cell(style, prop)
                 return (
                   <td key={prop} className="border-t border-rule px-1 py-1">
-                    {t ? <Field token={t} value={sharedValue(draft, t.name)} onChange={(v) => onChange(t.name, v)} /> : <span className="text-muted-foreground">—</span>}
+                    {t ? <Field token={t} value={sharedValue(draft, t.name)} onChange={(v) => onChange({ [t.name]: v })} /> : <span className="text-muted-foreground">—</span>}
                   </td>
                 )
               })}
@@ -326,7 +325,7 @@ function TypeTable({ draft, query, onChange }: { draft: ThemeDef; query: string;
                   size="icon-sm"
                   aria-label={`Reset ${label(style)}`}
                   disabled={!own}
-                  onClick={() => props.forEach((p) => draft.shared?.[`${style}-${p}`] && onChange(`${style}-${p}`, ''))}
+                  onClick={() => onChange(Object.fromEntries(props.map((p) => [`${style}-${p}`, ''])))}
                 >
                   <Icon name="refresh" size={12} />
                 </Button>
