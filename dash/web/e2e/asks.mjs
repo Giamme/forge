@@ -1,6 +1,6 @@
-// What the steps of the extensions that work with gh share (github.mjs, ci.mjs): waiting without a locator that waits by itself,
-// the app's dialog before a command, an AI's call of a tool, and what axe finds in a frame.
-import { spawn } from 'node:child_process'
+// What the steps of the extensions share: waiting without a locator that waits by itself, an extension's page in a
+// project, the app's dialog before a command, an AI's call of a tool, and what axe finds in a frame.
+import { spawn, spawnSync } from 'node:child_process'
 import { onScreen, pressOn, still, until as tries } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -23,6 +23,20 @@ export async function pageOf(page, extension, title, ready) {
   await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
   await onScreen(element)
   return frame
+}
+
+// openIn has the app as it runs now show the page of an extension (`key`, its `panel` and that one's `title`) in the
+// project at `dir`. `how` is how the app was started last, else `open` would start another in its place.
+export async function openIn({ page, bin, env, dir, key, panel, title, ready }, ...how) {
+  const link = new URL(spawnSync(bin, ['open', '--no-browser', ...how], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 }).stdout.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)[0])
+  const ask = (method, path, body) => fetch(link.origin + path, { method, headers: { 'X-Forge-Dash-Token': link.searchParams.get('token'), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then((answer) => answer.json())
+  // Forge's data can come a while after the app itself.
+  const id = await until(async () => (await ask('GET', '/api/projects')).projects?.find((one) => one.root === dir)?.id, 30)
+  await ask('PUT', '/app/prefs/projects.picked', id)
+  await ask('POST', '/app/extensions/enable', { key })
+  const extension = key.split(':')[1]
+  await page.evaluate((hash) => (location.hash = hash), `#/extensions/${extension}/${panel}`)
+  return pageOf(page, extension, title, ready)
 }
 
 // serious is what axe finds in a frame, in the app's look of now.

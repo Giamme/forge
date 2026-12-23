@@ -43,6 +43,37 @@ it('shows the newest three at once: one before them could not be pressed', async
   expect(hidden[0]).toHaveClass('data-limited:hidden')
 })
 
+it('goes by itself while the user works in an extension’s page, and waits for one who is in another program', () => {
+  vi.useFakeTimers()
+  const front = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  render(
+    <Toaster>
+      <iframe title="Speak" />
+    </Toaster>,
+  )
+  // into has the keyboard go into the frame: all that the page hears of it is that its window has lost it. (jsdom's own
+  // window is not the one that the tests have, so the event says whose it is.)
+  const into = () => {
+    act(() => void toast.add({ title: 'Kept' }))
+    screen.getByTitle('Speak').focus()
+    act(() => void window.dispatchEvent(Object.assign(new FocusEvent('blur'), { composedPath: () => [window] })))
+  }
+  into()
+  act(() => vi.advanceTimersByTime(4000))
+  expect(screen.getByText('Kept')).toBeInTheDocument()
+  act(() => vi.advanceTimersByTime(3000))
+  expect(screen.queryByText('Kept')).toBeNull()
+  front.mockReturnValue(false)
+  into()
+  act(() => vi.advanceTimersByTime(60_000))
+  expect(screen.getByText('Kept')).toBeInTheDocument()
+  // Back again, and the keyboard is still in the frame: the page hears nothing.
+  front.mockReturnValue(true)
+  act(() => vi.advanceTimersByTime(7000))
+  expect(screen.queryByText('Kept')).toBeNull()
+  vi.useRealTimers()
+})
+
 it('goes once what it offers is pressed', async () => {
   const undo = vi.fn()
   render(<Toaster />)

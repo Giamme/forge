@@ -22,6 +22,7 @@ const (
 	CapPointerLock = "pointer-lock"
 	CapClipboard   = "clipboard"
 	CapLargeFiles  = "large-files"
+	CapSound       = "sound"
 )
 
 // Can says whether the extension declares the capability.
