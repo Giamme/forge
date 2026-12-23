@@ -1,8 +1,9 @@
-// The palette's places and items (Z27, "palette by destination"): every result here goes to one
-// address and shows it. Go to holds the areas, the tabs of the run and the project picked, the items of the
-// sidebars, the user's own views on the bar and the addresses visited last; Runs, Tasks, Projects, Skills,
-// Agents, Models and Harnesses hold the items. One name leads to one address (distinct in palette-search.ts
-// tells same-named results apart). The commands are Palette.tsx's: they do something rather than go somewhere.
+// The palette's places and items (Z27, "palette by destination"): every result here goes to one address. Go to
+// holds the areas, the tabs of the run and the project picked, the items of the sidebars, the user's own views on
+// the bar and the addresses visited last; Runs, Tasks, Projects, Skills, Agents, Models and Harnesses hold the
+// items. One name leads to one address (distinct in palette-search.ts tells same-named results apart). Terminals,
+// which are in a tile or in the drawer, are shown where they are. The commands are Palette.tsx's: they do something
+// rather than go somewhere.
 import type { LampState } from '@/components/forge/states'
 import type { IconName } from '@/components/icons'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
@@ -23,6 +24,7 @@ export interface PaletteNav {
   pickRun(run: string): void // picked, the page stays
   pickTask(task: string, run: string): void
   openPanelBeside(id: string): void
+  showTerminal(id: string, beside: boolean): void // where it is, or beside what the page shows
 }
 
 // A view the user pinned to the bar (contract 7).
@@ -54,6 +56,7 @@ export interface PaletteData {
   agents: readonly { id: string; name: string; about?: string | null }[]
   models: readonly string[] // aliases
   harnesses: readonly { id: string; lamp: LampState; about: string }[]
+  terminals: readonly { id: string; name: string; about: string; lamp: LampState; running: boolean; asks?: string; words: string }[] // in the order to list them
   areaPanels: ReadonlyMap<AreaId, string> // an area whose panel of its name opens beside on Ctrl Enter
   current?: string // the address shown: not offered as a recent one
 }
@@ -66,6 +69,8 @@ const TASK_NOTES: Record<string, string> = {
 }
 
 const RECENT = 6 // recent addresses offered
+const BESIDE = 'open beside' // what Ctrl Enter does with a place that has a panel
+const PICK = 'pick it and stay here' // with a run or a task
 
 function runMeta(run: RunSummary): string {
   const merged = (run.counts.MERGED ?? 0) + (run.counts.PASS ?? 0)
@@ -82,24 +87,26 @@ export function runAddress(run: RunSummary): string {
 
 export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] {
   const items: PaletteItem[] = []
-  const place = (item: Omit<PaletteItem, 'group' | 'act'> & { address: string; beside?: () => void }): PaletteItem => {
-    const { beside, ...rest } = item
-    return { group: 'Go to', ...rest, act: (b) => (b && beside ? beside() : nav.go(item.address)) }
+  const place = (item: Omit<PaletteItem, 'group' | 'act' | 'beside'> & { address: string; panel?: string }): PaletteItem => {
+    const { panel, ...rest } = item
+    if (!panel) return { group: 'Go to', ...rest, act: () => nav.go(item.address) }
+    return { group: 'Go to', ...rest, beside: BESIDE, act: (beside) => (beside ? nav.openPanelBeside(panel) : nav.go(item.address)) }
   }
 
-  // The areas, with their keys.
+  // The areas, with their keys. New run is a command, Start a new run.
   for (const def of AREAS) {
+    if (def.id === 'new') continue
     const index = BAR_AREAS.indexOf(def)
-    const panel = data.areaPanels.get(def.id)
     items.push(
       place({
         id: `area:${def.id}`,
         title: def.title,
         icon: def.icon,
         address: def.root,
-        keys: index >= 0 ? shortcut({ kind: 'area', index }) : def.id === 'new' ? shortcut({ kind: 'new-run' }) : undefined,
+        keys: index >= 0 ? shortcut({ kind: 'area', index }) : undefined,
         words: 'go to area',
-        beside: panel ? () => nav.openPanelBeside(panel) : undefined,
+        offer: index >= 0 ? index : undefined,
+        panel: data.areaPanels.get(def.id),
       }),
     )
   }
@@ -108,7 +115,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
   for (const { id, app } of data.extensions) {
     if (!app) continue
     items.push(
-      place({ id: `app:${id}`, title: app.title, icon: app.icon, address: app.address, qualifier: 'app', words: 'app extension go to', beside: () => nav.openPanelBeside(app.open) }),
+      place({ id: `app:${id}`, title: app.title, icon: app.icon, address: app.address, qualifier: 'app', words: 'app extension go to', panel: app.open }),
     )
   }
 
@@ -139,7 +146,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
           address: format(pageAddress(PAGE_BY_ID[page], params, tab.id)),
           qualifier: which,
           byName: true,
-          beside: () => nav.openPanelBeside(tab.panel),
+          panel: tab.panel,
         }),
       )
     }
@@ -190,7 +197,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
           qualifier: e.name,
           meta: e.name,
           words: 'open the panel extension',
-          beside: () => nav.openPanelBeside(p.id),
+          panel: p.id,
         }),
       )
     }
@@ -215,6 +222,21 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
     items.push(place({ id: `settings:${t.id}`, title: t.title, icon: 'sliders', address: `#/settings/${t.id}`, qualifier: 'Settings', meta: 'settings', words: 'settings' }))
   }
 
+  data.terminals.forEach((terminal, index) =>
+    items.push({
+      id: `terminal:${terminal.id}`,
+      group: 'Terminals',
+      title: terminal.name,
+      meta: terminal.about,
+      lamp: terminal.lamp,
+      note: terminal.asks ? { text: terminal.asks, alert: true } : undefined,
+      words: `terminal session ${terminal.words}`,
+      offer: terminal.running ? index : undefined, // one that ended is found by typing
+      beside: BESIDE,
+      act: (beside) => nav.showTerminal(terminal.id, beside),
+    }),
+  )
+
   // Runs, newest first. Two of one goal are told apart by when they started, and so are their tasks.
   const titles = new Map<string, number>()
   for (const run of data.runs) titles.set(runTitle(run), (titles.get(runTitle(run)) ?? 0) + 1)
@@ -232,6 +254,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
       words: `${run.run_id ?? ''} ${run.key} ${run.repo_branch ?? ''}`,
       address: runAddress(run),
       qualifier: startOf(run),
+      beside: PICK,
       act: (beside) => (beside ? nav.pickRun(run.key) : nav.go(runAddress(run))),
     })
   }
@@ -251,6 +274,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
         words: `${runTitle(run)} ${run.repo ?? ''} ${taskLook(task).word}`,
         address,
         qualifier: runName(run),
+        beside: PICK,
         act: (beside) => (beside ? nav.pickTask(task.id, run.key) : nav.go(address)),
       })
     }
@@ -317,10 +341,22 @@ function withRecent(items: PaletteItem[], data: PaletteData, nav: PaletteNav): P
       continue
     }
     const title = nameOf(address, data)
-    if (title) recent.push({ id: `recent:${address}`, group: 'Go to', title, icon: 'undo', address, words: 'recent', act: () => nav.go(address) })
+    if (title) recent.push({ id: `recent:${address}`, group: 'Go to', title, ...markOf(address, data), address, words: 'recent', act: () => nav.go(address) })
   }
   const moved = new Set(recent.map((item) => item.id))
   return [...recent, ...items.filter((item) => !moved.has(item.id))]
+}
+
+// markOf is what stands before an address that has no result of its own: the lamp of the run or the project it is
+// about, else its area's picture.
+function markOf(address: string, data: PaletteData): Pick<PaletteItem, 'lamp' | 'icon'> {
+  const a = parse(address)
+  const r = a && resolve(a)
+  const run = data.runs.find((x) => x.key === r?.params.run)
+  if (run) return { lamp: RUN_STATES[runState(run)].lamp }
+  const project = data.projects.find((x) => x.id === r?.params.project)
+  if (project) return { lamp: project.lamp }
+  return { icon: AREAS.find((area) => area.id === r?.page.area)?.icon ?? 'arrow' }
 }
 
 // nameOf names what an address shows: the area or page, the item, the tab, the selection, as the

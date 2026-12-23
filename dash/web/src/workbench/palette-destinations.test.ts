@@ -34,6 +34,10 @@ function data(over: Partial<PaletteData> = {}): PaletteData {
       { id: 'claude', lamp: 'green', about: '2.4.0 · found' },
       { id: 'opus', lamp: 'off', about: 'not installed' }, // a harness named as a model
     ],
+    terminals: [
+      { id: 't1', name: 'claude · opus', about: 'Fix the login tests · payments-api', lamp: 'hollow-red', running: true, asks: 'asks you something', words: 'claude /src/payments-api' },
+      { id: 't2', name: 'zsh', about: 'payments-api', lamp: 'green', running: false, words: 'zsh /src/payments-api' },
+    ],
     areaPanels: new Map([['projects', 'projects']]),
     ...over,
   }
@@ -45,6 +49,7 @@ function nav() {
     pickRun: vi.fn<PaletteNav['pickRun']>(),
     pickTask: vi.fn<PaletteNav['pickTask']>(),
     openPanelBeside: vi.fn<PaletteNav['openPanelBeside']>(),
+    showTerminal: vi.fn<PaletteNav['showTerminal']>(),
   }
 }
 
@@ -60,8 +65,8 @@ describe('the palette by destination', () => {
     expect(names('Tasks').filter((t) => t.startsWith('token-model'))).toHaveLength(2) // one per run, told apart
   })
 
-  it('shows an address on every place and item, and none on a command', () => {
-    const items = destinations(data(), nav())
+  it('has an address for every place and item', () => {
+    const items = destinations(data({ terminals: [] }), nav())
     expect(items.length).toBeGreaterThan(30)
     for (const item of items) expect(item.address, item.title).toMatch(/^#\//)
     const byId = Object.fromEntries(items.map((i) => [i.id, i]))
@@ -76,6 +81,27 @@ describe('the palette by destination', () => {
     expect(byId['model:sonnet'].address).toBe('#/library/models/registry?model=sonnet')
     expect(byId['library:library/skills:marketplace'].title).toBe('Skills · Marketplace')
     expect(byId['workspace:w1'].title).toBe('Skills · workspace') // the Library's Skills keeps its name
+  })
+
+  it('shows a terminal where it is, or beside on Ctrl Enter, and says which one asks something', () => {
+    const n = nav()
+    const [claude, zsh] = destinations(data(), n).filter((i) => i.group === 'Terminals')
+    expect(claude).toMatchObject({ title: 'claude · opus', meta: 'Fix the login tests · payments-api', note: { text: 'asks you something', alert: true }, offer: 0, beside: 'open beside' })
+    expect(claude.address).toBeUndefined() // it is in a tile or in the drawer
+    expect(zsh.offer).toBeUndefined() // it ended: found by typing
+    claude.act(false)
+    claude.act(true)
+    expect(n.showTerminal.mock.calls).toEqual([
+      ['t1', false],
+      ['t1', true],
+    ])
+  })
+
+  it('says what Ctrl Enter does where it is something else', () => {
+    const byId = Object.fromEntries(destinations(data(), nav()).map((i) => [i.id, i]))
+    expect(byId['area:projects'].beside).toBe('open beside')
+    expect(byId['run:k1'].beside).toBe('pick it and stay here')
+    expect(byId['settings:terminals'].beside).toBeUndefined()
   })
 
   it('holds the tabs of the run and of the project picked, and opens one beside on Ctrl Enter', () => {

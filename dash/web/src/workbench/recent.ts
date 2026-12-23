@@ -1,4 +1,4 @@
-// The addresses visited last, for the palette's Go to (Z27): the last first, each once, while the app
+// The addresses visited last and the commands used last, for the palette (Z27): the last first, each once, while the app
 // runs. A selection inside a page (?task=, ?t=) counts as the page it is on, as Back does.
 import { format, samePath, parse } from './address'
 
@@ -38,3 +38,19 @@ export function track(recent: RecentAddresses, store: { subscribe(listener: () =
 
 // recentAddresses is the app's one list.
 export const recentAddresses = new RecentAddresses()
+
+// UsedCommands are the commands picked last in the palette, the last first, by their results' ids: it offers them again
+// before anything is typed.
+export class UsedCommands {
+  private list: string[] = []
+
+  use(id: string) {
+    this.list = [id, ...this.list.filter((other) => other !== id)].slice(0, KEEP)
+  }
+
+  all(): readonly string[] {
+    return this.list
+  }
+}
+
+export const usedCommands = new UsedCommands()

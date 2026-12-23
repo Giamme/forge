@@ -1,5 +1,5 @@
 // Where a dialog gives the keys back to as it closes: to what had them, unless what was done in it has given them to
-// something in the page already (a new terminal, the drawer that a command opened).
+// something else already (a new terminal, the drawer that a command opened, the field of a dialog that it asks in).
 //
 // An extension's frame has them back through its window. Base UI gives focus back to the element that had it, which
 // for a frame is iframe.focus(): after that, Chrome leaves the page's document.activeElement on that frame even once
@@ -17,10 +17,11 @@ export function useFinalFocus<T>(given: FinalFocus<T>): FinalFocus<T> {
   return () => !taken(opener) && returnFocus(opener)
 }
 
-// taken says whether something in the page has the keys by now: neither a popup, whose they were, nor what opened it.
+// taken says whether something else has the keys by now: something in the page or in a popup that is open, not the one
+// that closes, whose they were, nor what opened it.
 function taken(opener: Element | null): boolean {
   const at = document.activeElement
-  return !!at && at !== document.body && at !== opener && !at.closest('[data-base-ui-portal]')
+  return !!at && at !== document.body && at !== opener && (!at.closest('[data-base-ui-portal]') || !!at.closest('[data-open]'))
 }
 
 // returnFocus answers Base UI's finalFocus: false once it has put the focus back into a frame itself.

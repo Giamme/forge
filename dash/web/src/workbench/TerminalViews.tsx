@@ -165,6 +165,15 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
   )
 }
 
+// NameViewDialog is the dialog alone, for the palette: a new view (view null), or a view's new name.
+export function NameViewDialog({ store, asking, onDone }: { store: WorkbenchStore; asking: { view: TerminalViewDef | null } | null; onDone(): void }) {
+  return (
+    <AlertDialog open={asking !== null} onOpenChange={(open) => !open && onDone()}>
+      <AlertDialogContent>{asking && <NameView store={store} views={store.terminalViews()} view={asking.view} onDone={onDone} />}</AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
 // NameView names a new view, or a view anew.
 function NameView({ store, views, view, onDone }: { store: WorkbenchStore; views: TerminalViewDef[]; view: TerminalViewDef | null; onDone(): void }) {
   return (

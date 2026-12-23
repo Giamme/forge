@@ -1,12 +1,13 @@
 // The command palette and the keys sheet in the whole page (board 19, by destination since Z27): Ctrl K
-// opens it, a search finds places, commands and items, each place with its address; Enter goes there or
-// runs the command, Ctrl Enter opens an area's panel beside or picks a run, and no key acts while the
-// user types.
+// opens it on a short list, a search finds places, commands and items, and its foot says where the one marked
+// leads; Enter goes there or runs the command, Ctrl Enter opens an area's panel beside or picks a run, and no key
+// acts while the user types.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/App'
 import type { ManifestPiece } from '@/lib/extensions'
 import { PrefsStore } from '@/lib/prefs'
+import type { TerminalInfo } from '@/lib/terminals'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { report } from '@/test/harnesses'
 import { harbor } from '@/test/pieces'
@@ -34,8 +35,12 @@ const RUNS = [
   }),
 ]
 
+const session = (id: string, over: Partial<TerminalInfo> = {}): TerminalInfo => ({
+  id, title: 'zsh', command: ['zsh'], dir: '/src/payments-api', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0, ...over,
+})
+
 async function renderApp(prefs: Record<string, unknown> = {}) {
-  stubFetch({
+  const asked = stubFetch({
     '/app/prefs': { 'setup.done': true, ...prefs },
     '/app/layouts': { layouts: [], read_only: false },
     '/api/projects': { projects: [{ id: 'p1', name: 'payments-api', root: '/src/payments-api', exists: true, runs: 3, live: 1 }] },
@@ -46,7 +51,7 @@ async function renderApp(prefs: Record<string, unknown> = {}) {
   const ws = FakeWebSocket.last()
   act(() => ws.open())
   act(() => ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs: RUNS }) }))
-  return { event: (topic: string, data: unknown) => act(() => ws.deliver({ type: 'event', topic, data })) }
+  return { asked, event: (topic: string, data: unknown) => act(() => ws.deliver({ type: 'event', topic, data })) }
 }
 
 async function openPalette() {
@@ -64,7 +69,34 @@ function type(input: HTMLElement, text: string) {
   fireEvent.change(input, { target: { value: text } })
 }
 
+// The address of the result marked, at the palette's foot.
+const foot = () => document.querySelector('[data-slot=palette-address]')?.textContent
+const names = (options: HTMLElement[]) => options.map((option) => option.textContent!.replace(/\s+/g, ' ').trim())
+
 describe('the command palette', () => {
+  it('opens on a short list: the areas while few places were visited, a few commands, and the terminals', async () => {
+    const { event } = await renderApp()
+    const { dialog } = await openPalette()
+    event('harnesses', report())
+    event('terminals', {
+      sessions: [session('p-a', { nth: 1 }), session('p-b', { title: 'claude · payments-api', harness: 'claude', said: 'Fix the login tests', turn: 'asks', unseen: true }), session('p-c', { running: false, exit_code: 0 })],
+      read_only: false,
+    })
+    const groups = Object.fromEntries(
+      within(dialog)
+        .getAllByRole('group')
+        .map((group) => [group.textContent!.match(/^(Go to|Do|Terminals)/)![1], names(within(group).getAllByRole('option'))]),
+    )
+    expect(Object.keys(groups)).toEqual(['Go to', 'Do', 'Terminals'])
+    expect(groups['Go to']).toEqual(['Runs Alt Shift 2', 'Projects Alt Shift 3', 'Terminals Alt Shift 4', 'Library Alt Shift 5', 'Extensions Alt Shift 6']) // Home is shown
+    // what waits comes first: a task's decision and the terminal that asks
+    expect(groups.Do[0]).toBe('Go to what waits for you, one after the other 2 waiting Alt Shift A')
+    expect(groups.Do.slice(1, 3)).toEqual(['Start a new run Alt Shift N', 'Open a new terminal Alt Shift T'])
+    expect(groups.Do[3]).toMatch(/^Open \w+/) // a harness of this machine
+    expect(groups.Terminals).toEqual(['claude Fix the login tests · payments-api asks you something', 'zsh 1 payments-api']) // not the one that ended
+    expect(within(dialog).queryByText(/results?$/)).toBeNull()
+  })
+
   it('opens on Ctrl K and on the header field, finds a run by its words, and Enter opens it on its page', async () => {
     await renderApp()
     const { dialog, input } = await openPalette()
@@ -74,7 +106,8 @@ describe('the command palette', () => {
     expect(result).toHaveTextContent('asset-sync · 4 merged')
     expect(result).toHaveTextContent('Needs decision')
     expect(within(dialog).getByText('2 results')).toBeInTheDocument() // the run, and its task by the run's words
-    expect(result).toHaveTextContent('#/runs/k2') // its address
+    expect(result).not.toHaveTextContent('#/runs') // its address is at the foot, once
+    await waitFor(() => expect(foot()).toBe('#/runs/k2'))
     expect(within(dialog).getAllByRole('group')[0]).toHaveAccessibleName('Runs')
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search or run a command' })).toBeNull())
@@ -148,7 +181,7 @@ describe('the command palette', () => {
       .filter((o) => /^Projects\b/.test(o.textContent ?? ''))
     expect(projects).toHaveLength(1)
     expect(within(dialog).queryByRole('option', { name: /Open the Projects panel/ })).toBeNull() // no pair of a screen and a panel
-    expect(projects[0]).toHaveTextContent('#/projects')
+    await waitFor(() => expect(foot()).toBe('#/projects'))
     fireEvent.click(projects[0], { ctrlKey: true })
     await waitFor(() => expect([...document.querySelectorAll('[data-slot=panel-tab], .dv-tab')].map((t) => t.textContent)).toContain('Projects'))
   })
@@ -157,7 +190,8 @@ describe('the command palette', () => {
     await renderApp()
     const { dialog, input } = await openPalette()
     type(input, 'skills')
-    const option = await within(dialog).findByRole('option', { name: /^Skills\b.*#\/library\/skills$/ })
+    const option = await within(dialog).findByRole('option', { name: 'Skills' })
+    await waitFor(() => expect(foot()).toBe('#/library/skills'))
     fireEvent.click(option)
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/library\/skills/))
     act(() => {
@@ -165,8 +199,10 @@ describe('the command palette', () => {
     })
     await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
     const again = (await openPalette()).dialog
-    const first = within(within(again).getAllByRole('group')[0]).getAllByRole('option')[0]
-    expect(first).toHaveTextContent(/^Skills.*#\/library\/skills/)
+    const recent = within(again).getByRole('group', { name: 'Recent' })
+    expect(within(again).getAllByRole('group')[0]).toBe(recent)
+    expect(names(within(recent).getAllByRole('option'))[0]).toMatch(/^Skills\b/)
+    await waitFor(() => expect(foot()).toMatch(/^#\/library\/skills/)) // marked: Enter goes back there
   })
 
   it('goes to a tab of the run picked, by its name', async () => {
@@ -177,7 +213,8 @@ describe('the command palette', () => {
     await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
     const { dialog, input } = await openPalette()
     type(input, 'verification')
-    const option = await within(dialog).findByRole('option', { name: /^Verification Webhook retries with backoff #\/runs\/k2\/verification$/ })
+    const option = await within(dialog).findByRole('option', { name: /^Verification Webhook retries with backoff$/ })
+    await waitFor(() => expect(foot()).toBe('#/runs/k2/verification'))
     fireEvent.click(option)
     await waitFor(() => expect(window.location.hash).toBe('#/runs/k2/verification'))
   })
@@ -192,10 +229,10 @@ describe('the command palette', () => {
     await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
     const { dialog, input } = await openPalette()
     type(input, 'harbor')
-    const names = (await within(dialog).findAllByRole('option')).map((o) => o.textContent!.replace(/\s+/g, ' ').trim())
-    expect(names).toContain('Ask Harbor Harbor · retry-backoff')
-    expect(names).toContain('Deploy this run Harbor · Webhook retries with backoff')
-    expect(names.filter((n) => n.startsWith('Watch it'))).toEqual([]) // a row's own entry stays with the row
+    const shown = names(await within(dialog).findAllByRole('option'))
+    expect(shown).toContain('Ask Harbor Harbor · retry-backoff')
+    expect(shown).toContain('Deploy this run Harbor · Webhook retries with backoff')
+    expect(shown.filter((n) => n.startsWith('Watch it'))).toEqual([]) // a row's own entry stays with the row
     fireEvent.click(within(dialog).getByRole('option', { name: /^Deploy this run/ }))
     await waitFor(() => expect([...document.querySelectorAll('[data-slot=panel-tab], .dv-tab')].map((t) => t.textContent)).toContain('Deploys'))
   })
@@ -205,10 +242,65 @@ describe('the command palette', () => {
     const { dialog, input } = await openPalette()
     event('harnesses', report())
     type(input, 'opencode')
-    const option = await within(dialog).findByRole('option', { name: /^opencode 1\.19\.6 · found #\/library\/harnesses\/installed\?harness=opencode$/ })
+    const option = await within(dialog).findByRole('option', { name: /^opencode 1\.19\.6 · found$/ })
+    await waitFor(() => expect(foot()).toBe('#/library/harnesses/installed?harness=opencode'))
     fireEvent.click(option)
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/library\/harnesses/))
     await waitFor(() => expect(document.querySelector('[data-harness=opencode]')).toHaveAttribute('aria-selected', 'true'))
+  })
+
+  it('asks for a name in a dialog of its own, whose field has the keys', async () => {
+    await renderApp()
+    for (const [query, title, role] of [
+      ['new workspace', 'New workspace', 'alertdialog'],
+      ['new view', 'New view', 'alertdialog'],
+      ['save this page', 'Save as a workspace', 'alertdialog'],
+      ['pin this page', 'Add a view to the bar', 'dialog'],
+    ]) {
+      const { input } = await openPalette()
+      type(input, query)
+      await waitFor(() => expect(foot()).toBe('')) // a command, which has no address
+      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+      const dialog = await screen.findByRole(role, { name: title })
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search or run a command' })).toBeNull())
+      await waitFor(() => expect(within(dialog).getByRole('textbox'), title).toHaveFocus())
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole(role)).toBeNull())
+    }
+  })
+
+  it('finds a terminal by what it says and shows it, and names one or ends it', async () => {
+    const { event, asked } = await renderApp()
+    event('terminals', { sessions: [session('p-d', { nth: 1 }), session('p-e', { nth: 2, said: 'Fix the login tests' })], read_only: false })
+    const first = await openPalette()
+    type(first.input, 'login tests')
+    fireEvent.click(await within(first.dialog).findByRole('option', { name: 'zsh 2 Fix the login tests · payments-api' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show the drawer' })).toHaveAttribute('aria-pressed', 'true')) // it has no tile: the drawer
+    await waitFor(() => expect(document.querySelector('[data-slot=terminals] [data-chosen]')).toHaveTextContent(/^zsh 2/))
+
+    const second = await openPalette()
+    type(second.input, 'zsh 2') // by its name one finds it, not what can be done with it
+    expect(names(await within(second.dialog).findAllByRole('option'))).toEqual(['zsh 2 Fix the login tests · payments-api'])
+    type(second.input, 'rename zsh 2')
+    fireEvent.click(await within(second.dialog).findByRole('option', { name: 'Rename the terminal… zsh 2 · Fix the login tests' }))
+    const naming = await screen.findByRole('alertdialog', { name: /Rename zsh 2/ })
+    await waitFor(() => expect(within(naming).getByRole('textbox')).toHaveFocus())
+    fireEvent.click(within(naming).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+
+    const third = await openPalette()
+    type(third.input, 'end zsh 1')
+    fireEvent.click(await within(third.dialog).findByRole('option', { name: 'End the terminal zsh 1 · payments-api' })) // a shell at its prompt: nothing to ask
+    await waitFor(() => expect(asked.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([path]) => path)).toEqual(['/app/terminals/p-d']))
+  })
+
+  it('says what a command would do now, and forgets no slip of the finger', async () => {
+    await renderApp()
+    const { dialog, input } = await openPalette()
+    type(input, 'undo')
+    expect(names(await within(dialog).findAllByRole('option'))).toContain('Undo the last change to the page nothing to undo Ctrl Z')
+    type(input, 'maximse')
+    expect(await within(dialog).findByRole('option', { name: /^Maximise the panel, or restore it/ })).toBeInTheDocument()
   })
 
   it('starts a run from a sentence: New run holds it as the goal', async () => {
