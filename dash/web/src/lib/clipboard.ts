@@ -34,8 +34,17 @@ async function appClipboard(text: string) {
   await api.post('/app/clipboard', { text })
 }
 
-export async function copyText(text: string): Promise<void> {
-  const ways = inDesktop() ? [appClipboard, browserClipboard, copyCommand] : [browserClipboard, copyCommand, appClipboard]
+export function copyText(text: string): Promise<void> {
+  return tryEach(text, inDesktop() ? [appClipboard, browserClipboard, copyCommand] : [browserClipboard, copyCommand, appClipboard])
+}
+
+// copyFromProgram puts there what a program in a terminal copied for the user. The copy command takes the keys
+// for a moment, which that program would see: it is left out.
+export function copyFromProgram(text: string): Promise<void> {
+  return tryEach(text, inDesktop() ? [appClipboard, browserClipboard] : [browserClipboard, appClipboard])
+}
+
+async function tryEach(text: string, ways: ((text: string) => Promise<void> | void)[]): Promise<void> {
   let last: unknown = null
   for (const way of ways) {
     try {

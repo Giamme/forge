@@ -235,6 +235,16 @@ func Run(ctx context.Context, cfg Config) error {
 		OnChange: func(list []term.Info) {
 			hub.Publish("terminals", server.TerminalList{Sessions: list, Max: terminals.Max(), ReadOnly: terminals.ReadOnly()})
 		},
+		OnNews: func(news term.News) {
+			if center := notes.Load(); center != nil {
+				center.TerminalNote(terminalNews(news))
+			}
+		},
+		OnSeen: func(id string) {
+			if center := notes.Load(); center != nil {
+				center.TerminalSeen(id)
+			}
+		},
 	})
 	hub.Publish("terminals", server.Terminals(terminals))
 

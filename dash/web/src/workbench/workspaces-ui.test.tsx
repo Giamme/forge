@@ -126,8 +126,8 @@ describe("a workspace's own entries of the page's menu", () => {
     await user.click((await entries(user)).getByRole('menuitem', { name: 'Rename…' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Rename' })
     const field = within(dialog).getByRole('textbox', { name: 'Name' })
-    await user.clear(field)
-    await user.type(field, 'Night desk')
+    await waitFor(() => expect(field).toHaveFocus())
+    await user.keyboard('Night desk') // over the name there is, which is selected
     await user.click(within(dialog).getByRole('button', { name: 'Rename' }))
     await waitFor(() => expect(m.store.workspaceName(id)).toBe('Night desk'))
   })
@@ -171,8 +171,8 @@ describe('the run a workspace shows', () => {
     await act(async () => m.store.addFromHeader('tasks'))
     await user.click(await screen.findByRole('button', { name: 'Shows No run picked' }))
     const menu = within(await screen.findByRole('menu'))
-    // The one at work first, each with its repository.
-    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Rotate the keyspayments-api', 'Export invoicespayments-api'])
+    // The one at work first, each with its repository and when it last changed.
+    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/^Rotate the keyspayments-api · .+ ago$/), expect.stringMatching(/^Export invoicespayments-api · .+ ago$/)])
     await user.click(menu.getByRole('menuitem', { name: /Export invoices/ }))
     expect(window.location.hash).toMatch(/\?run=k1$/)
     expect(await screen.findByRole('button', { name: 'Shows Export invoices' })).toBeInTheDocument()
@@ -180,7 +180,8 @@ describe('the run a workspace shows', () => {
 })
 
 describe('an empty workspace', () => {
-  it('says how a panel gets there: by Add panel, as only one page shows at a time', async () => {
+  it('has a key for its first panel: the list of the page header opens, and stays as the page fills', async () => {
+    const user = userEvent.setup()
     const m = renderShell()
     await act(() => m.store.newWorkspace('Desk', { blank: true }))
     render(
@@ -188,9 +189,15 @@ describe('an empty workspace', () => {
         <Watermark {...({} as IWatermarkPanelProps)} />
       </WorkbenchProvider>,
     )
-    const words = screen.getByText('This workspace is empty').parentElement!
-    expect(words).toHaveTextContent('Add panel in the page header puts any panel here.')
-    expect(words).not.toHaveTextContent(/drag/)
+    const empty = screen.getByText('This workspace is empty').parentElement!
+    expect(empty).toHaveTextContent('What you arrange here is kept under its name.')
+    await user.click(within(empty).getByRole('button', { name: 'Add panel' }))
+    const list = await screen.findByRole('dialog', { name: 'Add a panel to this page' })
+    await user.type(within(list).getByRole('combobox', { name: 'Find a panel' }), 'chats{Control>}{Enter}{/Control}')
+    expect(m.api.getPanel('chats')).toBeDefined()
+    expect(screen.getByRole('dialog', { name: 'Add a panel to this page' })).toBeInTheDocument()
+    act(() => m.store.go('#/home')) // it is about the page that shows
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a panel to this page' })).toBeNull())
   })
 })
 

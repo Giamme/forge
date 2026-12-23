@@ -5,25 +5,37 @@
 import * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { useFrameSafeFinalFocus } from '@/lib/frame-focus'
+import { DialogOpen, useDialogKeys } from '@/lib/dialog-keys'
+import { KeysGoHome } from '@/lib/keys-home'
 import { useHeld } from '@/lib/unasked'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
 function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  return (
+    <DialogOpen value={!!props.open}>
+      <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+    </DialogOpen>
+  )
 }
 
 function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
   return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
 }
 
-function AlertDialogContent({ className, children, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
-  const backTo = useFrameSafeFinalFocus(finalFocus)
-  const popup = React.useRef<HTMLDivElement>(null)
+interface AlertDialogContentProps extends Omit<AlertDialogPrimitive.Popup.Props, 'ref'> {
+  guarded?: boolean
+  ref?: React.RefObject<HTMLDivElement | null>
+}
+
+function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ref, ...props }: AlertDialogContentProps) {
+  const own = React.useRef<HTMLDivElement>(null)
+  const popup = ref ?? own // who opens it may want the box too
+  const keys = useDialogKeys(popup, guarded ? popup : initialFocus, finalFocus)
   const held = useHeld(guarded, () => popup.current?.ownerDocument.defaultView)
   return (
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>
+      <KeysGoHome />
       <AlertDialogPrimitive.Backdrop
         data-slot="alert-dialog-overlay"
         className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--fd-motion-base) data-ending-style:opacity-0 data-starting-style:opacity-0"
@@ -35,8 +47,7 @@ function AlertDialogContent({ className, children, finalFocus, guarded = false, 
           className,
         )}
         ref={popup}
-        initialFocus={guarded ? popup : undefined}
-        finalFocus={backTo}
+        {...keys}
         {...props}
       >
         {guarded ? (

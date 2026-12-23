@@ -20,7 +20,6 @@ const CURRENT = 'layout.current'
 const CHANGED = 'layouts.changed'
 const LOCKED = 'layouts.locked' // today: one switch; here: one per page
 const PLACES = 'layouts.places' // today: by layout; here: by page
-const BY_PROJECT = 'layouts.byProject'
 const RAIL_LABELS = 'rail.labels'
 const PAGES_CHANGED = 'pages.changed'
 const SHAPE = /^layout\.([a-z0-9-]+)$/
@@ -56,7 +55,7 @@ export function workspaceIdOf(layout: string): string {
 
 // isOld says whether a setting is one of today's shell's.
 function isOld(key: string): boolean {
-  return key === CURRENT || key === CHANGED || key === BY_PROJECT || key === RAIL_LABELS || SHAPE.test(key)
+  return key === CURRENT || key === CHANGED || key === RAIL_LABELS || SHAPE.test(key)
 }
 
 // planV1 is the move, from the settings (read, and the names of all of them) and the user's saved
@@ -124,7 +123,6 @@ export function planV1(read: (key: string) => unknown, keys: string[], saved: { 
     shapes,
     places: oldPlaces,
     locked: lockedOld ? read(LOCKED) : undefined,
-    byProject: read(BY_PROJECT),
     railLabels: read(RAIL_LABELS),
   }
   const out: [string, unknown][] = [[V1_KEY, v1], ...set]

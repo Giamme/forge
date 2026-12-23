@@ -1,8 +1,11 @@
 // The Terminals page's row under the page header (Z21): its views as tabs, "Scratch", "Deploys", each
-// an address of its own (#/terminals/<view>); New view; the view's menu (Rename, Duplicate, Delete);
-// and the six tilings, each a change with Undo.
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+// an address of its own (#/terminals/<view>), which scroll when there are more than fit; New view; the view's menu
+// (Rename, Duplicate, its place in the row, Delete), which a right click on its tab opens too, as a double click
+// renames it; and the six tilings, each a change with Undo.
+import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '@/components/icons'
+import { NameForm } from '@/components/name-form'
+import { useTabRow } from '@/components/tab-row'
 import { Tip } from '@/components/tooltip-button'
 import {
   AlertDialog,
@@ -20,23 +23,22 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { FieldError } from '@/components/ui/field'
 import { Glide } from '@/components/ui/glide'
-import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
-import { working } from '@/lib/forge'
-import { useRun, useRuns } from '@/lib/live'
+import { useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { runTitle } from '@/lib/runview'
 import { atWork } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { format } from './address'
 import { PAGE_BY_ID, pageAddress } from './pages'
+import { PointMenu } from './PieceMenu'
+import { RunItems } from './RunItems'
 import type { WorkbenchStore } from './store'
 import { MAX_VIEW_NAME, PRESETS, viewNameProblem, viewsOf, VIEWS_KEY, type TerminalViewDef } from './terminal-views'
+import { pointOf, type Point } from './use-pieces'
 
 const anything = (value: unknown): value is unknown => value !== undefined
 
@@ -48,12 +50,29 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
   const views = viewsOf(kept)
   const current = store.terminalView()
   const [asking, setAsking] = useState<Asking>(null)
+  const [menu, setMenu] = useState<{ view: TerminalViewDef; point: Point } | null>(null)
+  const { ref: row, className: scrolls } = useTabRow<HTMLDivElement>([current?.id, ...views.map((view) => view.name)].join('\n'))
   const locked = store.locked()
   const tiles = store.tilesHere().length
+  const entries = (view: TerminalViewDef) => (
+    <>
+      <DropdownMenuItem onClick={() => setAsking({ kind: 'rename', view })}>Rename…</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => store.duplicateTerminalView(view.id)}>Duplicate</DropdownMenuItem>
+      <DropdownMenuItem disabled={view.id === views[0]?.id} onClick={() => store.moveTerminalView(view.id, -1)}>
+        Move left
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={view.id === views.at(-1)?.id} onClick={() => store.moveTerminalView(view.id, 1)}>
+        Move right
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={views.length === 1} onClick={() => setAsking({ kind: 'delete', view })}>
+        Delete…
+      </DropdownMenuItem>
+    </>
+  )
   return (
     <div data-slot="page-tabs-row" className="flex flex-wrap items-center gap-x-2 px-2 pb-1.5">
       <div className="flex min-w-0 flex-[1_1_200px] items-center gap-0.5">
-        <div role="tablist" aria-label="Views" data-slot="page-tabs" className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.5">
+        <div ref={row} role="tablist" aria-label="Views" data-slot="page-tabs" className={cn(scrolls, 'flex min-w-0 items-center gap-0.5 p-0.5')}>
           <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
           {views.map((view) => {
             const on = view.id === current?.id
@@ -66,11 +85,17 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
                 aria-selected={on}
                 aria-current={on ? 'page' : undefined}
                 data-tab={view.id}
+                data-chosen={on || undefined}
                 tabIndex={on ? 0 : -1}
                 onClick={(event) => {
                   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                   event.preventDefault()
                   store.go(href)
+                }}
+                onDoubleClick={() => setAsking({ kind: 'rename', view })}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  setMenu({ view, point: pointOf(event) })
                 }}
                 onKeyDown={(event) => {
                   if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
@@ -102,13 +127,7 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
                 <Icon name="more" size={14} />
               </DropdownMenuTrigger>
             </Tip>
-            <DropdownMenuContent align="start">
-              <DropdownMenuItem onClick={() => setAsking({ kind: 'rename', view: current })}>Rename…</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => store.duplicateTerminalView(current.id)}>Duplicate</DropdownMenuItem>
-              <DropdownMenuItem disabled={views.length === 1} onClick={() => setAsking({ kind: 'delete', view: current })}>
-                Delete…
-              </DropdownMenuItem>
-            </DropdownMenuContent>
+            <DropdownMenuContent align="start">{entries(current)}</DropdownMenuContent>
           </DropdownMenu>
         )}
       </div>
@@ -128,6 +147,11 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
         </span>
         <FollowMenu store={store} />
       </span>
+      {menu && (
+        <PointMenu point={menu.point} onClose={() => setMenu(null)}>
+          {entries(menu.view)}
+        </PointMenu>
+      )}
       <AlertDialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         <AlertDialogContent>
           {asking?.kind === 'delete' ? (
@@ -141,48 +165,31 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
   )
 }
 
+// NameViewDialog is the dialog alone, for the palette: a new view (view null), or a view's new name.
+export function NameViewDialog({ store, asking, onDone }: { store: WorkbenchStore; asking: { view: TerminalViewDef | null } | null; onDone(): void }) {
+  return (
+    <AlertDialog open={asking !== null} onOpenChange={(open) => !open && onDone()}>
+      <AlertDialogContent>{asking && <NameView store={store} views={store.terminalViews()} view={asking.view} onDone={onDone} />}</AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
 // NameView names a new view, or a view anew.
 function NameView({ store, views, view, onDone }: { store: WorkbenchStore; views: TerminalViewDef[]; view: TerminalViewDef | null; onDone(): void }) {
-  const [name, setName] = useState(view?.name ?? '')
-  const [problem, setProblem] = useState<string | null>(null)
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    const wrong = viewNameProblem(name, views, view?.id)
-    if (wrong) return setProblem(wrong)
-    if (view) store.renameTerminalView(view.id, name)
-    else store.addTerminalView(name)
-    onDone()
-  }
   return (
-    <form onSubmit={submit} className="contents">
-      <AlertDialogBody>
-        <AlertDialogTitle>{view ? `Rename ${view.name}` : 'New view'}</AlertDialogTitle>
-        <AlertDialogDescription>
-          {view ? 'The view keeps its tiles and its address.' : 'A view of its own: its tiles, arranged as you leave them. It starts empty.'}
-        </AlertDialogDescription>
-        <label className="label-small text-muted-foreground" htmlFor="view-name">
-          Name
-        </label>
-        <Input
-          id="view-name"
-          autoFocus
-          value={name}
-          maxLength={MAX_VIEW_NAME}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? 'view-name-problem' : undefined}
-          onChange={(event) => {
-            setName(event.target.value)
-            setProblem(null)
-          }}
-        />
-        {problem && <FieldError id="view-name-problem">{problem}</FieldError>}
-      </AlertDialogBody>
-      <AlertDialogFooter>
-        <span className="flex-1" />
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <Button type="submit">{view ? 'Rename' : 'Make the view'}</Button>
-      </AlertDialogFooter>
-    </form>
+    <NameForm
+      title={view ? `Rename ${view.name}` : 'New view'}
+      about={view ? 'The view keeps its tiles and its address.' : 'A view of its own: its tiles, arranged as you leave them. It starts empty.'}
+      action={view ? 'Rename' : 'Make the view'}
+      name={view?.name}
+      longest={MAX_VIEW_NAME}
+      problem={(name) => viewNameProblem(name, views, view?.id)}
+      onName={(name) => {
+        if (view) store.renameTerminalView(view.id, name)
+        else store.addTerminalView(name)
+      }}
+      onDone={onDone}
+    />
   )
 }
 
@@ -211,32 +218,18 @@ function DeleteView({ store, view, onDone }: { store: WorkbenchStore; view: Term
   )
 }
 
-// FollowMenu is "Follow a run": the runs at work first, then the latest; a pick shows the view that
-// follows that run, made when there is none.
+// FollowMenu is "Follow a run": a pick shows the view that follows that run, made when there is none.
 function FollowMenu({ store }: { store: WorkbenchStore }) {
-  const runs = useRuns()
-  const list = useMemo(() => {
-    const all = runs.value?.runs ?? []
-    const busy = all.filter((r) => working(r))
-    const rest = all.filter((r) => !working(r)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
-    return [...busy, ...rest].slice(0, 12)
-  }, [runs.value])
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
         Follow a run
         <Icon name="chev-d" size={12} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="w-[440px]">
         <DropdownMenuGroup>
           <DropdownMenuLabel>A view whose tiles are the run's tasks at work</DropdownMenuLabel>
-          {list.length === 0 && <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs.' : 'forge lists no run.'}</DropdownMenuItem>}
-          {list.map((run) => (
-            <DropdownMenuItem key={run.key} onClick={() => store.followRun(run.key, runTitle(run))}>
-              <span className="min-w-0 flex-1 truncate">{runTitle(run)}</span>
-              {working(run) && <DropdownMenuShortcut>at work</DropdownMenuShortcut>}
-            </DropdownMenuItem>
-          ))}
+          <RunItems onPick={(run) => store.followRun(run.key, runTitle(run))} />
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

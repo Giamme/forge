@@ -406,6 +406,47 @@ func TestTheDataServerStoppingIsToldOncePerStop(t *testing.T) {
 	}
 }
 
+func TestATerminalHasOneNoteThatWaitsUntilItIsSeen(t *testing.T) {
+	f := newFixture(t)
+	f.c.TerminalNote(TerminalNews{ID: "t1", Title: "claude waits for you", Meta: "web", Lamp: "hollow-red", Waits: true})
+	f.c.TerminalNote(TerminalNews{ID: "t2", Title: "npm test is done", Lamp: "off"})
+	f.c.TerminalNote(TerminalNews{ID: "t1", Title: "claude asks you something", Meta: "web", Lamp: "hollow-red", Waits: true})
+	notes := f.c.List().Notes
+	if len(notes) != 2 || notes[0].Title != "claude asks you something" || notes[0].Terminal != "t1" || !notes[0].Waiting ||
+		notes[1].Title != "npm test is done" || notes[1].Waiting {
+		t.Fatalf("%+v", notes)
+	}
+	if fresh := f.lastFresh(); len(fresh) != 1 || fresh[0] != notes[0].ID {
+		t.Fatalf("fresh %v", fresh)
+	}
+	// Seen: what waited has nothing left to say, what happened is read.
+	f.c.TerminalSeen("t1")
+	if got := f.c.List(); got.Unread != 1 || len(got.Notes) != 1 || got.Notes[0].Terminal != "t2" {
+		t.Fatalf("%+v", got)
+	}
+	f.c.TerminalSeen("t2")
+	if got := f.c.List(); got.Unread != 0 || len(got.Notes) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	sent := len(f.sent)
+	f.c.TerminalSeen("t1")
+	f.c.TerminalSeen("t2")
+	if len(f.sent) != sent {
+		t.Fatal("a note seen before changes nothing")
+	}
+	// The terminals end with the app: after a restart nothing of them waits.
+	f.c.TerminalNote(TerminalNews{ID: "t3", Title: "codex waits for you", Waits: true})
+	f.open()
+	if notes := f.c.List().Notes; len(notes) != 1 || notes[0].Terminal != "t2" {
+		t.Fatalf("%+v", notes)
+	}
+	f.settings["notifications.terminal"] = false
+	f.c.TerminalNote(TerminalNews{ID: "t4", Title: "claude waits for you", Waits: true})
+	if notes := f.c.List().Notes; len(notes) != 1 {
+		t.Fatalf("the user turned them off: %+v", notes)
+	}
+}
+
 func TestReadingAndClearing(t *testing.T) {
 	f := newFixture(t)
 	f.look(working("a1", task{"t1", "RUNNING", ""}), working("b2", task{"t1", "RUNNING", ""}))
@@ -417,7 +458,10 @@ func TestReadingAndClearing(t *testing.T) {
 	if got := f.c.MarkRead(nil, true); got.Unread != 0 {
 		t.Fatalf("%+v", got)
 	}
-	if got := f.c.Clear(); len(got.Notes) != 0 {
+	if got := f.c.Clear([]string{notes[1].ID, "gone"}); len(got.Notes) != 1 || got.Notes[0].ID != notes[1].ID {
+		t.Fatalf("what is named stays: %+v", got)
+	}
+	if got := f.c.Clear(nil); len(got.Notes) != 0 {
 		t.Fatalf("%+v", got)
 	}
 	f.open()
