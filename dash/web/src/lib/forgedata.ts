@@ -62,6 +62,7 @@ interface Read {
   version: unknown // what the answer in live was read for
   reading: unknown // what is being read now
   ticket: number // the newest request: older answers are dropped
+  asked: number // when that was, epoch ms
   pending?: Promise<void> // the request for reading, until it ends
   lost: boolean // nobody was there to answer it: read again once somebody is
   listeners: Set<() => void>
@@ -228,6 +229,7 @@ export class ForgeData {
     if (!force && read.reading === version) return read.pending ?? Promise.resolve()
     if (!force && read.reading === NONE && read.version === version) return Promise.resolve()
     read.reading = version
+    read.asked = this.now()
     const ticket = ++read.ticket
     const up = this.up
     read.pending = this.get(path).then(
@@ -262,6 +264,16 @@ export class ForgeData {
     return read.pending
   }
 
+  // refresh reads path again, unless it was asked for at since (epoch ms) or later. The answer that it has stays until the
+  // new one is there. See lib/fresh.ts.
+  refresh(path: string, since: number) {
+    const read = this.reads.get(path)
+    if (!read?.shape || read.asked >= since) return
+    const version = read.reading === NONE ? read.version : read.reading
+    if (version === NEVER) return // the next panel that shows it reads it anyway
+    void this.read(path, read.shape, version, true)
+  }
+
   // follow hears when forge's data server runs. It starts after the app, by seconds on a slow computer, and starts
   // anew when forge is updated: a page that asks meanwhile is refused, and nothing else would make it ask again.
   private follow() {
@@ -284,7 +296,7 @@ export class ForgeData {
   private entry(path: string): Read {
     let read = this.reads.get(path)
     if (!read) {
-      read = { live: LOADING, version: NEVER, reading: NONE, ticket: 0, lost: false, listeners: new Set(), used: ++this.uses }
+      read = { live: LOADING, version: NEVER, reading: NONE, ticket: 0, asked: -Infinity, lost: false, listeners: new Set(), used: ++this.uses }
       this.reads.set(path, read)
     }
     return read

@@ -1,13 +1,13 @@
 // studio.js: what the parts of the page share: the project's drawings and which of them are marked, the results that are
 // no files yet, the drawing that is open, and how a change is made and told. gallery.js, details.js, make.js and the
 // editor's parts draw it.
+import { Steps } from '../~kit/steps.js'
 import * as acts from '../doc/acts.js'
 import { Aside } from '../doc/aside.js'
 import { Doc } from '../doc/doc.js'
 import { folderOf, HOME, Library, nameOf } from '../doc/library.js'
 import { viewOf } from '../doc/measure.js'
 import { called, rename, selectorOf } from '../doc/names.js'
-import { Steps } from '../doc/steps.js'
 import { Asks } from '../doc/asks.js'
 import { Takes } from '../doc/takes.js'
 import { idle, soon } from './soon.js'

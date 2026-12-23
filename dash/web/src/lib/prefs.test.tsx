@@ -1,8 +1,11 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Toaster } from '@/components/ui/toast'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { applyTheme, isThemeChoice, STORAGE_KEY } from '@/theme/theme'
+import { RequestError } from './api'
 import { PrefsStore, usePref } from './prefs'
 
 afterEach(() => {
@@ -15,7 +18,7 @@ function slowSaves() {
   const sent: { key: string; value: unknown; done(): void; fail(): void }[] = []
   const save = (key: string, value: unknown) =>
     new Promise<void>((resolve, reject) => {
-      sent.push({ key, value, done: resolve, fail: () => reject(new Error('offline')) })
+      sent.push({ key, value, done: resolve, fail: () => reject(new RequestError(500, 'no space left on device')) })
     })
   return { sent, store: new PrefsStore(save) }
 }
@@ -162,6 +165,39 @@ describe('PrefsStore', () => {
     warn.mockRestore()
   })
 
+  it('knows what it could not save and why, until it is saved', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let full = true
+    const saved: Record<string, unknown> = {}
+    const store = new PrefsStore((key, value) => (full ? Promise.reject(new RequestError(500, 'no space left on device')) : Promise.resolve((saved[key] = value))))
+    await Promise.all([store.set('theme', 'dark'), store.set('app.ui-scale', 100)])
+    expect(store.unsaved).toEqual({ keys: ['theme', 'app.ui-scale'], why: 'no space left on device' })
+    // what the app tells meanwhile does not save it by itself
+    store.replace({})
+    expect(saved).toEqual({})
+    full = false
+    await store.again()
+    expect(store.unsaved).toBeNull()
+    expect(saved).toEqual({ theme: 'dark', 'app.ui-scale': 100 })
+    expect(store.get('theme')).toBe('dark')
+    warn.mockRestore()
+  })
+
+  it('saves what it could not once the app answers again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let away = true
+    const save = vi.fn(() => (away ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve()))
+    const store = new PrefsStore(save)
+    await store.set('theme', 'dark')
+    expect(store.unsaved?.why).toMatch(/does not answer/)
+    away = false
+    store.replace({ theme: 'light' }) // the app is back, and tells its settings
+    await waitFor(() => expect(store.unsaved).toBeNull())
+    expect(save).toHaveBeenLastCalledWith('theme', 'dark')
+    expect(store.get('theme')).toBe('dark')
+    warn.mockRestore()
+  })
+
   it('goes on with the defaults when the settings cannot be read', () => {
     const store = new PrefsStore(() => Promise.resolve())
     const changed = vi.fn()
@@ -170,6 +206,45 @@ describe('PrefsStore', () => {
     store.giveUp()
     expect(store.loaded).toBe(true)
     expect(changed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the notice of a setting that was not saved', () => {
+  it('says why, tries again, can be put away, and goes once it is saved', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let why = 'no space left on device'
+    const fetch = stubFetch({
+      '/app/prefs': {},
+      'PUT /app/prefs/theme': () => (why ? new Response(JSON.stringify({ error: 'failed', detail: why }), { status: 500 }) : {}),
+    })
+    const store = new PrefsStore()
+    render(
+      <Toaster>
+        <Providers socket={fakeSocket()} prefs={store}>
+          <p>the page</p>
+        </Providers>
+      </Toaster>,
+    )
+    await waitFor(() => expect(store.loaded).toBe(true))
+    await act(() => store.set('theme', 'dark'))
+    expect(await screen.findByText('A setting was not saved')).toBeVisible()
+    expect(screen.getByText('no space left on device')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' })) // no better: it says so again
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
+    expect(await screen.findByText('A setting was not saved')).toBeVisible()
+    await userEvent.click(screen.getByLabelText('Dismiss')) // put away: not again for the same reason
+    await waitFor(() => expect(screen.queryByText('A setting was not saved')).toBeNull())
+    await act(() => store.set('theme', 'light'))
+    expect(screen.queryByText('A setting was not saved')).toBeNull()
+    expect(store.get('theme')).toBe('light')
+    why = 'permission denied'
+    await act(() => store.set('theme', 'dark'))
+    expect(await screen.findByText('permission denied')).toBeVisible()
+    why = ''
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByText('A setting was not saved')).toBeNull())
+    expect(store.unsaved).toBeNull()
+    vi.mocked(console.warn).mockRestore()
   })
 })
 

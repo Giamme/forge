@@ -8,7 +8,9 @@ import type { LampState } from '@/components/forge/states'
 import { repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { usePrefsStore, type PrefsStore } from './prefs'
-import { arr, bool, int, literal, nullable, num, obj, optional, str, unknown, type Infer } from './shape'
+import { standingOf } from './profile-words'
+import { useSetup, type Routing } from './setup'
+import { arr, bool, int, literal, nullable, num, obj, optional, str, type Infer } from './shape'
 import { eventLines, type Line } from './transcript'
 
 export const PlannedTask = obj('planned task', {
@@ -423,37 +425,29 @@ export function planRequest(draft: Draft) {
   }
 }
 
-// ---- forge's model profiles, for the settings (GET /app/setup, read once for every panel)
-
-const ProfileRow = obj('profile', { name: str, default: bool, body: optional(unknown) })
-const SetupAnswer = obj('setup', {
-  profiles: obj('profiles', { default: nullable(obj('default profile', { name: nullable(str) })), profiles: arr(ProfileRow) }),
-  setup: optional(obj('setup answers', { answers: optional(obj('answers', { routing: optional(unknown) })) })),
-})
-
-export interface Routing {
-  dwarf?: Record<string, string[]>
-  qa?: Record<string, string[]>
-  planner?: string
-}
+// ---- forge's model profiles, for the settings (GET /app/setup)
 
 export interface ProfileChoice {
   name: string
   default: boolean
+  odd: boolean // written by hand in a way that forge refuses
   routing?: Routing
 }
 
 // useProfiles are forge's model profiles, and whether forge's own settings route models with no profile
 // (`forge config` routing): without either, the planner's tasks get no dwarf, and forge stops before
 // the table.
-export function useProfiles(): { value?: ProfileChoice[]; error?: string; routed: boolean } {
-  const [live] = useRead('/app/setup', SetupAnswer)
-  const rows = live.value?.profiles.profiles
-  const routing = live.value?.setup?.answers?.routing
+// stops is why a run that names no profile stops at once, when the default is one that forge cannot take.
+export function useProfiles(): { value?: ProfileChoice[]; error?: string; routed: boolean; stops?: string } {
+  const { value: setup, error } = useSetup()
+  const profiles = setup?.profiles
+  const routing = setup?.setup?.answers?.routing
+  const standing = profiles && standingOf(profiles.default?.name, profiles.profiles)
   return {
-    value: rows?.map((row) => ({ name: row.name, default: row.default, routing: (row.body as { routing?: Routing } | undefined)?.routing })),
-    error: live.error,
+    value: profiles?.profiles.map((row) => ({ name: row.name, default: row.default, odd: !!row.problems?.length, routing: row.body?.routing })),
+    error,
     routed: typeof routing === 'object' && routing !== null && Object.keys(routing).length > 0,
+    stops: standing?.stops ? standing.text : undefined,
   }
 }
 

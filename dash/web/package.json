@@ -15,7 +15,7 @@
     "kit": "node scripts/kit.mjs",
     "typecheck": "tsc -b",
     "lint": "eslint --max-warnings 0 . && npm run lint:extensions",
-    "lint:extensions": "cd .. && eslint --max-warnings 0 -c web/eslint.extensions.config.js internal/extensions",
+    "lint:extensions": "cd .. && eslint --max-warnings 0 -c web/eslint.extensions.config.js internal/extensions extensions",
     "test": "vitest run",
     "licenses": "node scripts/licenses.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run licenses",

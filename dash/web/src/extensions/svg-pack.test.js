@@ -12,7 +12,7 @@ import { filesFor, foldersIn, goalOf, ico, notesOf, remembered, wordsFor } from 
 import { partsOf } from '../../../internal/extensions/builtin/svg/doc/parts.js'
 import { placesOf } from '../../../internal/extensions/builtin/svg/doc/places.js'
 import { Source } from '../../../internal/extensions/builtin/svg/doc/tile.js'
-import { Steps } from '../../../internal/extensions/builtin/svg/doc/steps.js'
+import { Steps } from '../../../internal/extensions/kit/steps.js'
 import { AppIcons } from '../../../internal/extensions/builtin/svg/view/pack.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
