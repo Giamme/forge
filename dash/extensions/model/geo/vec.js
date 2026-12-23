@@ -155,7 +155,15 @@ export function partsOf(m) {
 // seatOf is where a matrix puts something as a scene writes it down: { position, rotation, scale }, to so many places.
 export function seatOf(m, places = 5) {
   const { position, turn, scale } = partsOf(m)
-  return { position: rounded(position, places), rotation: rounded(anglesOf(turn), places - 2), scale: rounded(scale, places) }
+  return { position: rounded(position, places), rotation: rounded(plainAngles(anglesOf(turn)), places - 2), scale: rounded(scale, places) }
+}
+
+// plainAngles says a turn in the one of its two ways that turns less: half round is [0, 180, 0] and not [180, 0, 180].
+export function plainAngles([x, y, z]) {
+  const over = (angle) => (angle > 0 ? angle - 180 : angle + 180)
+  const other = [over(x), (y < 0 ? -180 : 180) - y, over(z)]
+  const much = (angles) => angles.reduce((sum, angle) => sum + Math.abs(angle), 0)
+  return much(other) < much([x, y, z]) - 0.01 ? other : [x, y, z]
 }
 
 // product is a * b: what b does first, and a after it.

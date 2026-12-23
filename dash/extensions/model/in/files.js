@@ -1,8 +1,9 @@
 // files.js: 3D files of others: .glb, .gltf and .obj. One is read once and gives a mesh of all that is in it, or of
 // one part by its name, with the materials it brings. apart.js makes objects of its parts, and clips of its movements.
 import { hexOf } from '../doc/fields.js'
-import { determinant } from '../geo/vec.js'
-import { GLTFLoader, MeshoptDecoder, OBJLoader, Vector3, mergeVertices } from '../vendor/three.js'
+import { MATERIAL } from '../doc/looks.js'
+import { determinant, round } from '../geo/vec.js'
+import { GLTFLoader, MeshoptDecoder, OBJLoader, Vector3 } from '../vendor/three.js'
 
 export const KINDS = ['glb', 'gltf', 'obj']
 export const kindOfFile = (path) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
@@ -228,8 +229,9 @@ export function meshOf(file, part = null, alone = false) {
     if (others.has(one)) return
     if (one.isMesh && one.geometry.attributes.position) {
       let { geometry } = one
+      // One that does not say how light falls on it is flat, triangle by triangle.
       if (!geometry.attributes.normal) {
-        geometry = geometry.index ? geometry : mergeVertices(geometry)
+        geometry = geometry.index ? geometry.toNonIndexed() : geometry
         geometry.computeVertexNormals()
       }
       count += geometry.attributes.position.count
@@ -297,6 +299,48 @@ export function meshOf(file, part = null, alone = false) {
     runs.push({ start: from, count: start - from, material })
   }
   return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name) }
+}
+
+// paintOf is what bodies of a file are made of, as a material of a scene: { name, look }. Or null: for several, for colours
+// at their corners, and for one that has more to it than doc/looks.js can say, such as a picture.
+export function paintOf(file, meshes) {
+  const [material, ...others] = new Set(meshes.flatMap((mesh) => mesh.material))
+  if (!material || others.length || meshes.some(({ geometry }) => geometry.attributes.color)) return null
+  file.paints ??= new Map()
+  if (!file.paints.has(material)) file.paints.set(material, saidOf(material))
+  const look = file.paints.get(material)
+  const name = material.name?.trim() || 'Material'
+  // Model writes what is made of nothing as Plain: it is made of nothing again.
+  return look && (name !== 'Plain' || Object.keys(look).length) ? { name, look } : null
+}
+
+// What three.js knows of a surface and we have no word for has to be as it is anyway.
+const UNSAID = { iridescence: 0, anisotropy: 0, dispersion: 0, retroreflectivity: 0, specularIntensity: 1, attenuationDistance: Infinity }
+const NEARLY = 0.05 // that much more or less gloss on varnish or cloth nobody sees
+
+// saidOf is a material of three.js in the fields of doc/looks.js that are not as they are anyway, or null where they do
+// not say all of it. world.js draws it from them as it draws the material itself.
+function saidOf(material) {
+  if (Object.values(material).some((value) => value?.isTexture) || material.alphaTest > material.opacity) return null
+  const { three, both: _, map: __, ...look } = lookOf(material, new Map())
+  if (three?.isMeshPhysicalMaterial) {
+    if (Object.entries(UNSAID).some(([key, of]) => (three[key] ?? of) !== of) || three.specularColor.getHex() !== 0xffffff) return null
+    if (three.clearcoat && Math.abs(three.clearcoatRoughness - 0.08) > NEARLY) return null
+    if (three.sheen) {
+      // Ours is a part of a lighter kind of its colour.
+      const rim = three.color.clone().multiplyScalar(0.6).addScalar(0.3)
+      const parts = ['r', 'g', 'b'].map((c) => (three.sheenColor[c] * three.sheen) / rim[c])
+      if (Math.max(...parts) - Math.min(...parts) > 0.01 || (parts[0] && Math.abs(three.sheenRoughness - 0.5) > NEARLY)) return null
+      look.sheen = parts[1]
+    }
+  }
+  const out = {}
+  for (const [key, { kind, of, min = 0, max = kind === 'part' ? 1 : Infinity }] of Object.entries(MATERIAL)) {
+    const value = typeof look[key] === 'number' ? round(look[key], 4) : look[key]
+    if (typeof value === 'number' && !(value >= min && value <= max)) return null
+    if (value !== undefined && value !== of) out[key] = value
+  }
+  return out
 }
 
 // lookOf is a material of three.js as ours: its numbers, and its pictures as they came.

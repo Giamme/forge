@@ -10,7 +10,7 @@ import { write } from '../../../extensions/model/doc/format.js'
 import { GROUPS, MATERIAL, READY, readyFor } from '../../../extensions/model/doc/looks.js'
 import { find, namesOf, readScene } from '../../../extensions/model/doc/scene.js'
 import { Builder, placed } from '../../../extensions/model/geo/build.js'
-import { anglesOf, inverse, matrixOf, moved, partsOf, product, turnOf } from '../../../extensions/model/geo/vec.js'
+import { anglesOf, inverse, matrixOf, moved, partsOf, plainAngles, product, seatOf, turnOf } from '../../../extensions/model/geo/vec.js'
 import { sceneOf } from './model-kit.js'
 
 const near = (a, b, by = 1e-3) => a.forEach((n, i) => expect(Math.abs(n - b[i]), `${a} is not ${b}`).toBeLessThan(by))
@@ -315,6 +315,11 @@ describe('movement', () => {
 describe('the sums', () => {
   it('angles, turns and matrices come back as they went in', () => {
     for (const angles of [[10, 20, 30], [-80, 45, 170], [0, 89, 0], [90, 0, 0]]) near(turnOf(anglesOf(turnOf(angles))), turnOf(angles)) // prettier-ignore
+    // The same turn in the way that is easier to read.
+    const turnedBy = (angles) => matrixOf([0, 0, 0], turnOf(angles), [1, 1, 1])
+    for (const angles of [[180, 0, 180], [-180, 10, -180], [170, -20, 175], [10, 20, 30], [180, 0, 0]]) near(turnedBy(plainAngles(angles)), turnedBy(angles)) // prettier-ignore
+    expect([plainAngles([-180, 10, -180]), plainAngles([10, 20, 30])]).toEqual([[0, 170, 0], [10, 20, 30]]) // prettier-ignore
+    expect(seatOf(turnedBy([0, 170, 0])).rotation).toEqual([0, 170, 0])
     const m = matrixOf([1, 2, 3], turnOf([20, 30, 40]), [2, 3, -4])
     near(product(m, inverse(m)), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
     const { position, turn, scale } = partsOf(m)

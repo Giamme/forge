@@ -18,7 +18,7 @@ import { STARTERS } from '../starter/list.js'
 import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
 import { momentsFor, sheet, sideFor, sidesFor, timesOf } from './look.js'
-import { TOPICS, boxSay, clipSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, point, quoted, sizeSay, worldSay } from './words.js'
+import { TOPICS, boxSay, broughtSay, clipSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, point, quoted, sizeSay, worldSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const LINES = 14 // objects told of after a change
@@ -156,7 +156,11 @@ export function toolsOf(desk, { picture, starter, shown }) {
         if (as === 'file') return cut(doc.text, 'Read some objects as json.')
         const picked = objects?.length ? known(scene, objects).map((name) => find(scene, name).object) : null
         if (as === 'json') return cut(jsonOf(picked ?? scene.objects), 'Name some objects.')
-        if (as === 'materials') return cut([worldSay(scene.world), 'Its materials:', ...Object.keys(scene.materials).map((name) => `- ${lookSay(scene, name)}`)].join('\n'), '')
+        if (as === 'materials') {
+          const own = Object.keys(scene.materials).map((name) => `- ${lookSay(scene, name)}`)
+          const brought = broughtSay(scene, (object) => bench.builder.of(object, scene)?.looks)
+          return cut([worldSay(scene.world), own.length ? 'Its materials:' : 'It has no materials of its own.', ...own, ...(brought.length ? ['From its 3D files, on what has no material of the scene:', ...brought.map((one) => `- ${one}`)] : [])].join('\n'), '')
+        }
         if (as === 'clips') return cut(Object.entries(scene.clips).flatMap(([name, clip]) => [clipSay(name, clip), JSON.stringify(clip.tracks)]).join('\n') || 'Nothing moves in it yet: motion and animate make a clip.', '')
         const space = bench.space(doc)
         const lines = outline(picked ?? scene.objects, space.where, { depth })
@@ -281,7 +285,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const doc = await bench.doc(there?.path ?? bench.last.get(bench.by))
         bench.tell(there ? `Write ${doc.name} anew` : `New model: ${doc.name}`, { path: doc.folder, show: true })
         const head = there ? `${doc.name} is written anew. undo brings back what was there.` : `${doc.path} is there now.${slugOf(name) !== doc.name ? ` There was a model of that name: this one is ${doc.name}. replace true writes over one.` : ''}`
-        return tell(bench, doc, { names: [], fresh: bench.found(doc.scene) }, { head: [head, ...leftSay(left), ...takenSay(made)], look })
+        return tell(bench, doc, { names: [], fresh: bench.found(doc.scene) }, { head: [head, ...(left ? looksSay(Object.keys(base.materials)) : []), ...leftSay(left), ...takenSay(made)], look })
       })
     },
 
@@ -685,9 +689,11 @@ const takenSay = ({ names, notes }) => {
   return [...notes, ...(other.length ? [`Of another name now, as theirs was taken: ${other.map(([from, to]) => `${from} is ${to}`).join(', ')}.`] : [])]
 }
 
-// leftSay is what a 3D file has that is not in the model, and apartSay what came of one that was taken apart.
+// leftSay is what a 3D file has that is not in the model, looksSay the materials that came of it, and apartSay all that
+// came of one that was taken apart.
 const leftSay = (left) => (left?.length ? [`Not in it, as Model has nothing for them: ${listed(left)}.`] : [])
-const apartSay = (name, { names, clips, left }) => [`${name} is a group of its parts now: ${listed(names)}.`, ...(clips.length ? [`It brought ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}.`] : []), ...leftSay(left)]
+const looksSay = (looks) => (looks?.length ? [`Its materials are the scene's now, and a change of one is on all that have it: ${listed(looks)}.`] : [])
+const apartSay = (name, { names, clips, looks, left }) => [`${name} is a group of its parts now: ${listed(names)}.`, ...(clips.length ? [`It brought ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}.`] : []), ...looksSay(looks), ...leftSay(left)]
 
 // clipIn is the clip that a name means.
 function clipIn(scene, said) {

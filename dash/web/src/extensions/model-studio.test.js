@@ -47,7 +47,7 @@ async function opened(has = {}) {
   serve(lab)
   const toasts = []
   Object.assign(lab.bridge, { worker })
-  lab.bridge.ui.toast = async (what) => void toasts.push(what.title)
+  lab.bridge.ui.toast = async ({ title, description }) => void toasts.push([title, description].filter(Boolean).join('. '))
   const studio = Object.assign(new Studio(lab.bridge), { stage: view() })
   await studio.start(SHOP)
   const picked = async () => {
@@ -109,7 +109,9 @@ describe('a 3D file of the project', () => {
     const { studio, scene, steps, boxed } = await opened({ 'assets/deep.glb': await file(cart().map((one) => ({ ...one, position: [0, -400, 0], scale: [1000, 1000, 1000] }))) })
     await modelOf(studio, CART)
     expect([studio.doc.folder, studio.readOnly]).toEqual(['models/cart', false])
-    expect(scene('cart').objects[0]).toEqual({ name: 'Bed', position: [0, 0.5, 0], shape: 'file', file: CART, part: 'Bed' })
+    // What it is made of comes along: one change of it is on all that have it.
+    expect(scene('cart').objects[0]).toEqual({ name: 'Bed', position: [0, 0.5, 0], shape: 'file', file: CART, part: 'Bed', material: 'Wood' })
+    expect(scene('cart').materials.Wood).toEqual(LOOKS.Wood)
     expect(scene('cart').clips.roll.tracks.Axle.rotation.at(-1)).toEqual([1, [0, 0, -360]])
     expect(studio.steps.list.map((one) => one.title)).toEqual(['New model: Cart'])
     await modelOf(studio, 'assets/deep.glb')
@@ -122,7 +124,7 @@ describe('a 3D file of the project', () => {
 
 describe('a 3D file in a model', () => {
   it('is taken apart where it stands, as one step', async () => {
-    const { studio, text: says, boxed } = await opened()
+    const { studio, text: says, boxed, toasts } = await opened()
     await studio.open('models/desk-lamp')
     const before = says(LAMP)
     await fileIn(studio, CART)
@@ -135,6 +137,8 @@ describe('a 3D file in a model', () => {
     expect(names(studio.scene.objects)).toEqual(['Foot', { Cart: [{ 'Cart parts': ['Bed', { Axle: ['Wheel'] }] }] }])
     expect(Object.keys(studio.scene.clips)).toEqual(['roll'])
     expect([...studio.open_]).toEqual(['Cart', 'Cart parts'])
+    expect(toasts).toEqual(['Cart is a group of its parts now. It brought the movement roll and 2 materials.'])
+    expect(studio.scene.materials).toMatchObject(LOOKS)
     close(await boxed(), was)
     for (let i = 0; i < 3; i++) await studio.back()
     expect(says(LAMP)).toBe(before)

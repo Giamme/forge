@@ -85,6 +85,21 @@ export const lookSay = (scene, name) => {
   return `${name}: ${saidBy(scene.materials[name], MATERIAL).join(', ') || 'plain'}; ${users.length ? `on ${listed(users, 8)}` : 'on nothing'}`
 }
 
+// broughtSay are the materials that 3D files bring, on whatever has none of the scene: a line each. looksOf(object) gives
+// those of an object, by their names.
+export function broughtSay(scene, looksOf) {
+  const all = new Map()
+  walk(scene, (object) => {
+    if (object.shape !== 'file' || object.material) return
+    for (const [name, look] of Object.entries(looksOf(object) ?? {})) {
+      const key = look.three ?? `${object.file} ${name}`
+      if (!all.has(key)) all.set(key, { name, look, file: object.file, on: [] })
+      all.get(key).on.push(object.name)
+    }
+  })
+  return [...all.values()].map(({ name, look: { map, maps, ...look }, file, on }) => `${name} of ${file}: ${[...saidBy(look, MATERIAL), ...(map || maps ? ['with pictures of its own'] : [])].join(', ') || 'plain'}; on ${listed(on, 8)}`)
+}
+
 export const worldSay = (world) => `The world: ${Object.entries(filled(WORLD, world)).map(([key, one]) => `${key} ${one}`).join(', ')}`
 
 // headOf is a model in a line. at is { box, triangles }.
@@ -134,7 +149,7 @@ export const TOPICS = {
     '  look (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it',
     '  modifiers ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.',
   ],
-  shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then.', ...fieldsSay(FILE)],
+  shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, but for one with pictures, or with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
   joins: () => [
     'A group with "join" is one body made of what lies in it. Its children stay: change one, and it is joined anew. The tool group makes one of objects that are there.',
     ...table(JOINS),

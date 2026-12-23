@@ -34,7 +34,8 @@ the timeline, or record: move the time, move the part. A model can have many cli
 
 **Bring something.** Drop a `.glb`, `.gltf` or `.obj` on it, a drawing (`.svg`), which gets a thickness, or a picture.
 A 3D file comes in one piece. Take it apart, and each of its parts is an object that you can move, recolour or leave
-out, and the movements it has are clips in your timeline, mostly in the few keys that somebody drew them with.
+out; its paint is a material of the model, and a change of it is on all that has it; and the movements it has are clips
+in your timeline, mostly in the few keys that somebody drew them with.
 
 **Look at any 3D file of the project.** The first page shows them all. A press opens one as it is, with its parts, its
 materials and its movements, and writes nothing. "Make a model of it" makes one of its parts, for you to go on with.

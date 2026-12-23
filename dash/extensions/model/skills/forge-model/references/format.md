@@ -178,7 +178,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `smooth` (true or false; when left out false): shades it as one smooth surface
 - `flat` (true or false; when left out false): draws every face flat, for a low-poly look
 
-**file**: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then.
+**file**: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, but for one with pictures, or with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.
 
 - `file` (a text): a .glb, .gltf or .obj file, by its path in the project
 - `part` (a text): only this part of it, by the name the file gives it, with the parts that lie in it

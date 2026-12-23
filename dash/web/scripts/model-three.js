@@ -95,4 +95,3 @@ export {
 export { GLTFLoader } from 'three-0188/examples/jsm/loaders/GLTFLoader.js'
 export { OBJLoader } from 'three-0188/examples/jsm/loaders/OBJLoader.js'
 export { MeshoptDecoder } from 'three-0188/examples/jsm/libs/meshopt_decoder.module.js'
-export { mergeVertices } from 'three-0188/examples/jsm/utils/BufferGeometryUtils.js'

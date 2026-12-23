@@ -42,8 +42,12 @@ function desk(files = ONE, { open = false } = {}) {
   const lab = project(files)
   serve(lab)
   const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: starterOf, shown: async (call, data) => (await call.bus.send({ topic: 'done', data }), open) })
-  // Without a picture: this page draws none.
-  const call = (name, input = {}, as = 'Claude Code') => tools[name]({ ...(manifest.tools[name].input?.properties.look ? { look: false } : {}), ...input }, { ...lab.bridge, by: as })
+  // Without a picture: this page draws none. The app hands on no call with a field that the tool does not have.
+  const call = async (name, input = {}, as = 'Claude Code') => {
+    const { properties = {} } = manifest.tools[name].input ?? {}
+    for (const field of Object.keys(input)) if (!properties[field]) throw new Error(`${name} has no field ${field}`)
+    return tools[name]({ ...(properties.look ? { look: false } : {}), ...input }, { ...lab.bridge, by: as })
+  }
   const has = (value) => lab.bridge.store.set({ key: 'picked', scope: 'project', value })
   const steps = async () => (await lab.bridge.store.get({ key: 'steps', scope: 'project' })).value.list
   return { ...lab, tools, call, has, steps, done: () => lab.told.filter((one) => one.topic === 'done').map((one) => one.data) }
@@ -181,7 +185,7 @@ describe('an AI builds', () => {
     await call('create', { name: 'second', from: 'desk-lamp', objects: [{ name: 'Foot', shape: 'box' }] })
     expect(scene('second').objects.map((one) => one.name)).toEqual(['Foot', 'Arm', 'Foot 2'])
     await call('create', { name: 'chair', from: 'chair.obj' })
-    expect(scene('chair').objects).toEqual([{ name: 'Seat', shape: 'file', file: 'assets/Chair.obj', part: 'Seat' }])
+    expect(scene('chair').objects).toEqual([{ name: 'Seat', shape: 'file', file: 'assets/Chair.obj', part: 'Seat', material: 'Material' }])
     const before = scene('second')
     expect(await call('create', { name: 'second', objects: [{ name: 'Only', shape: 'box', origin: 'bottom' }], replace: true })).toContain('second is written anew. undo brings back what was there.')
     expect(scene('second').objects.map((one) => one.name)).toEqual(['Only'])
@@ -428,12 +432,33 @@ describe('an AI brings things in and out', () => {
     expect(scene('cart').clips.roll.tracks).toHaveProperty('Axle')
     expect(await call('change', { objects: [{ name: 'Bed', material: 'oak' }] })).toContain('Bed: file')
     const told = await call('bring', { model: 'desk-lamp', file: 'cart.glb', apart: true, size: 0.4 })
-    expect(told).toContain('Cart is a group of its parts now: Cart parts.\nIt brought the clip roll.')
+    expect(told).toContain('Cart is a group of its parts now: Cart parts.\nIt brought the clip roll.\n')
     expect(outline(scene('desk-lamp').objects).at(-1)).toEqual({ Cart: [{ 'Cart parts': ['Bed', { Axle: ['Wheel'] }] }] })
     await call('bring', { model: 'desk-lamp', file: 'cart.glb', name: 'Other' })
     expect(await call('ungroup', { model: 'desk-lamp', object: 'Other' })).toMatch(/^Other is taken apart: Bed 2, Axle 2\.\nOther is a group of its parts now/)
     expect(await call('bring', { model: 'desk-lamp', file: 'ball.glb', apart: true })).toContain('ball.glb is all one piece: it is one object.')
     await expect(call('ungroup', { model: 'desk-lamp', object: 'Ball' })).rejects.toThrow('ball.glb is all one piece: there are no parts in it to take apart')
+  })
+
+  it('and what they are made of: one change of the paint is on all that have it', async () => {
+    const paint = { Paint: { color: '#c23a2b', roughness: 0.5 }, Brass: { color: '#d9ad5c', metalness: 1 } }
+    const buoy = [{ name: 'Float', shape: 'sphere', material: 'Paint' }, { name: 'Bell', shape: 'sphere', position: [0, 1, 0], material: 'Brass' }, { name: 'Mark', shape: 'box', position: [0, 2, 0], material: 'Paint' }] // prettier-ignore
+    const { call, scene } = desk({ ...ONE, 'assets/buoy.glb': await cart(buoy, { materials: paint }) })
+    expect(await call('create', { name: 'green-buoy', from: 'buoy.glb' })).toContain("Its materials are the scene's now, and a change of one is on all that have it: Paint, Brass.")
+    expect(scene('green-buoy').materials).toEqual(paint)
+    expect(await call('read', { as: 'materials' })).toMatch(/Its materials:\n- Paint: color #c23a2b, roughness 0\.5; on .*Float.*Mark.*\n- Brass: .*on .*Bell/)
+    await call('material', { name: 'Paint', set: { color: '#1f8a55' } })
+    expect(scene('green-buoy').materials).toEqual({ ...paint, Paint: { color: '#1f8a55', roughness: 0.5 } })
+    // In one piece they stay the file's, and what is made of them says so.
+    await call('bring', { model: 'desk-lamp', file: 'buoy.glb', name: 'Buoy' })
+    const told = await call('read', { model: 'desk-lamp', as: 'materials' })
+    expect(told).toContain('From its 3D files, on what has no material of the scene:\n- Paint of assets/buoy.glb: color #c23a2b, roughness 0.5; on Buoy\n- Brass of assets/buoy.glb: color #d9ad5c, metalness 1; on Buoy')
+    // One that has a material of the scene gives it to its parts.
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Buoy', material: 'oak' }] })
+    await call('ungroup', { model: 'desk-lamp', object: 'Buoy' })
+    const parts = scene('desk-lamp').objects.at(-1).children
+    expect(parts.map((one) => [one.name, one.material])).toEqual([['Float', 'oak'], ['Bell', 'oak'], ['Mark', 'oak']]) // prettier-ignore
+    expect(Object.keys(scene('desk-lamp').materials)).not.toContain('Paint')
   })
 
   it('a .glb with its movement, an .stl, beside the model or where it says', async () => {

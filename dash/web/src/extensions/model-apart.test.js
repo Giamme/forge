@@ -6,7 +6,9 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { poseAt, valueAt } from '../../../extensions/model/anim/clip.js'
+import { filled } from '../../../extensions/model/doc/fields.js'
 import { stemOf, wordsOf } from '../../../extensions/model/doc/library.js'
+import { MATERIAL } from '../../../extensions/model/doc/looks.js'
 import { EMPTY, readObject, readScene, walk } from '../../../extensions/model/doc/scene.js'
 import { take } from '../../../extensions/model/doc/take.js'
 import { boxAround, placed } from '../../../extensions/model/geo/build.js'
@@ -47,6 +49,27 @@ describe('one of our own', () => {
       }
     }
   })
+})
+
+// told is a material with every field, to so many places as a file keeps.
+const told = (look) => Object.fromEntries(Object.entries(filled(MATERIAL, look)).map(([key, value]) => [key, typeof value === 'number' ? Math.round(value * 1000) / 1000 : value]))
+
+it.each(readdirSync(STARTERS).filter((name) => name.endsWith('.json')))('%s: every part has its material again, by its name', async (name) => {
+  const { scene } = readScene(readFileSync(join(STARTERS, name), 'utf8'))
+  const { scene: other } = await scened(glbOf(scene, await built(scene)), 'assets/it.glb', { dress: true })
+  const now = objectsOf(other)
+  let count = 0
+  const go = (object, over) => {
+    const material = object.material ?? over
+    if (object.shape && now[object.name]?.shape) {
+      count++
+      expect(now[object.name].material, object.name).toBe(material)
+      expect(told(other.materials[material]), material).toEqual(told(scene.materials[material]))
+    }
+    for (const child of object.join ? [] : (object.children ?? [])) go(child, material)
+  }
+  for (const object of scene.objects) go(object)
+  expect(count).toBeGreaterThan(5)
 })
 
 it.each(readdirSync(STARTERS).filter((name) => name.endsWith('.json')))('%s: every movement has the keys again that it was drawn with', async (name) => {
@@ -214,6 +237,49 @@ describe('one as others write them', () => {
     expect(plain.got.count).toBe(1)
   })
 
+  it('its materials become those of the scene, as far as those can say them', async () => {
+    const materials = [
+      { name: 'Paint', pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1], metallicFactor: 0, roughnessFactor: 0.4 } },
+      { name: 'Paint', pbrMetallicRoughness: { baseColorFactor: [0, 0, 1, 1], metallicFactor: 0, roughnessFactor: 0.4 } },
+      { name: 'Varnish', extensions: { KHR_materials_clearcoat: { clearcoatFactor: 0.8, clearcoatRoughnessFactor: 0.03 } } },
+      { name: 'Frost on varnish', extensions: { KHR_materials_clearcoat: { clearcoatFactor: 0.8, clearcoatRoughnessFactor: 0.6 } } },
+      { name: 'Soap', extensions: { KHR_materials_iridescence: { iridescenceFactor: 1 } } },
+      { name: 'Red silk', extensions: { KHR_materials_sheen: { sheenColorFactor: [1, 0, 0], sheenRoughnessFactor: 0.5 } } },
+      { name: 'Leaf', alphaMode: 'BLEND', doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 0.5], metallicFactor: 0 } },
+      { pbrMetallicRoughness: { metallicFactor: 0.25 } },
+    ]
+    const json = JSON.parse(new TextDecoder().decode(gltfOf({ nodes: [...materials.map((_, i) => ({ name: `Part ${i + 1}`, mesh: i })), { name: 'Two', mesh: 8 }, { name: 'Again', mesh: 0 }], materials: [...materials.map((_, i) => [i]), [0, 2]] })))
+    const { scene, got } = await scened(new TextEncoder().encode(JSON.stringify({ ...json, materials })), 'assets/all.gltf', { dress: true })
+    expect(scene.objects.map((one) => one.material)).toEqual(['Paint', 'Paint 2', 'Varnish', undefined, undefined, undefined, 'Leaf', 'Material', undefined, 'Paint'])
+    expect(scene.materials).toEqual({
+      Paint: { color: '#ff0000', roughness: 0.4 },
+      'Paint 2': { color: '#0000ff', roughness: 0.4 },
+      Varnish: { color: '#ffffff', metalness: 1, roughness: 1, clearcoat: 0.8 },
+      Leaf: { color: '#ffffff', roughness: 1, opacity: 0.5 },
+      Material: { color: '#ffffff', metalness: 0.25, roughness: 1 },
+    })
+    expect(got.materials).toEqual(scene.materials)
+    // Nobody asked for them: then each part is as it is in the file, or all are of the one that somebody chose.
+    const as = async (of) => (await scened(gltfOf(car), 'assets/car.gltf', of)).got
+    expect((await as({})).materials).toEqual({})
+    expect(JSON.stringify((await as({})).objects)).not.toContain('material')
+    const brass = await as({ dress: true, material: 'brass' })
+    expect([brass.materials, objectsOf({ objects: brass.objects }).Door.material]).toEqual([{}, 'brass'])
+  })
+
+  it('one that says nothing of the light on it is flat, triangle by triangle', async () => {
+    const shelf = new Shelf(async () => gltfOf({ nodes: [{ name: 'Rock', mesh: 0 }] }))
+    const { positions, normals, index } = await shelf.load('rock.gltf')
+    const at = (list, i) => [...list.slice(i * 3, i * 3 + 3)]
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(positions, index[i + k]))
+      const [u, v] = [b, c].map((p) => p.map((n, k) => n - a[k]))
+      const out = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      const long = Math.hypot(...out)
+      for (const k of [0, 1, 2]) at(normals, index[i + k]).forEach((n, axis) => expect(n).toBeCloseTo(out[axis] / long, 5))
+    }
+  })
+
   it('what has the name of its mesh alone goes by that, and what lies beside a .gltf is read with it', async () => {
     const json = JSON.parse(new TextDecoder().decode(gltfOf({ nodes: [{ mesh: 0 }, { mesh: 0, translation: [1, 0, 0] }] })))
     json.meshes[0].name = 'Big rock.001'
@@ -292,16 +358,21 @@ describe('a file of the project', () => {
     expect(await at(-3)).toMatchObject({ count: 1, left: [], scene: { objects: [{ name: 'Rock', position: [0, -3, 0] }] } })
   })
 
-  it('begins a model as it is, or in a group that lifts it onto the ground and gives it a size', async () => {
-    const from = async (nodes) => (await modelFrom(shelfOf({ nodes }), 'assets/oldRock_2.gltf')).scene
-    expect(await from(two.nodes)).toMatchObject({ objects: [{ name: 'Left' }, { name: 'Right' }] })
-    expect(await from([{ name: 'Rock', mesh: 0, translation: [0, -3, 0] }])).toMatchObject({ objects: [{ name: 'Old Rock 2', position: [0, 3, 0], children: [{ name: 'Rock' }] }] })
+  it('begins a model as it is, or lifted onto the ground and of a size that things have', async () => {
+    const from = async (json) => (await modelFrom(shelfOf(json), 'assets/oldRock_2.gltf')).scene
+    const rock = (more) => ({ name: 'Rock', mesh: 0, ...more })
+    expect(await from(two)).toMatchObject({ objects: [{ name: 'Left' }, { name: 'Right' }] })
+    expect(await from({ nodes: [rock()] })).not.toHaveProperty('floor')
+    // One thing is lifted itself; several, or one that a movement has in its place, are in a group for it.
+    const own = { name: 'Rock', shape: 'file', file: 'assets/oldRock_2.gltf', part: 'Rock', material: 'Paint' }
+    expect((await from({ nodes: [rock({ translation: [2, -3, 0] })] })).objects).toEqual([{ ...own, position: [2, 0, 0] }])
+    expect(await from({ nodes: two.nodes.map((one) => ({ ...one, translation: [0, -3, 0] })) })).toMatchObject({ objects: [{ name: 'Old Rock 2', position: [0, 3, 0], children: [{ name: 'Left' }, { name: 'Right' }] }] })
+    const falls = [{ name: 'fall', tracks: [[0, 'translation', [0, 1], [[0, -3, 0], [0, -4, 0]]]] }] // prettier-ignore
+    expect(await from({ nodes: [rock({ translation: [0, -3, 0] })], animations: falls })).toMatchObject({ objects: [{ name: 'Old Rock 2', position: [0, 3, 0], children: [{ name: 'Rock', position: [0, -3, 0] }] }] })
     // Its longest side is 0.4 of whatever it was made in.
-    const [{ name, position, scale, children }] = (await from([{ name: 'Rock', mesh: 0, translation: [0, -500, 0], scale: [1000, 1000, 1000] }])).objects
-    expect([name, children.length]).toEqual(['Old Rock 2', 1])
-    scale.forEach((n) => expect(n).toBeCloseTo(1 / 400, 6))
-    expect(position[1]).toBeCloseTo(500 / 400, 4)
-    expect(await from([{ name: 'Rock', mesh: 0 }])).not.toHaveProperty('floor')
+    const [{ position, scale }] = (await from({ nodes: [rock({ translation: [0, -500, 0], scale: [1000, 1000, 1000] })] })).objects
+    ;[scale].flat().forEach((n) => expect(n).toBeCloseTo(2.5, 6))
+    expect(position).toEqual([0, 0, 0])
   })
 
   it('stands taken apart as it stood in one piece, also made smaller and set on a side of it', async () => {
@@ -309,8 +380,8 @@ describe('a file of the project', () => {
     const load = (...of) => shelf.load(...of)
     const object = readObject({ name: 'Pair', shape: 'file', file: 'pair.gltf', size: 0.2, origin: 'bottom', position: [1, 2, 3], rotation: [0, 90, 0] }, { used: new Set(), say: () => () => {} })
     const whole = { ...EMPTY, objects: [object] }
-    const { scene, names, clips, left } = await unpack(shelf, whole, 'Pair')
-    expect([names, clips, left, outline(scene.objects)]).toEqual([['Pair parts'], [], [], [{ Pair: [{ 'Pair parts': ['Left', 'Right'] }] }]])
+    const { scene, names, clips, looks, left } = await unpack(shelf, whole, 'Pair')
+    expect([names, clips, looks, left, outline(scene.objects)]).toEqual([['Pair parts'], [], ['Paint'], [], [{ Pair: [{ 'Pair parts': ['Left', 'Right'] }] }]])
     near(boxAround(placed(scene, await built(scene, load))), boxAround(placed(whole, await built(whole, load))), 5)
     expect(whole.objects[0].shape).toBe('file')
   })
