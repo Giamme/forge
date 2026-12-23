@@ -3,6 +3,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { write as writeScene } from '../../../extensions/model/doc/format.js'
 import { changesOf, differences, fieldsOf, textsOf } from '../../../extensions/model/doc/run.js'
+import { find } from '../../../extensions/model/doc/scene.js'
+import { Outliner } from '../../../extensions/model/view/outliner.js'
 import { Version, openRun, strip, told } from '../../../extensions/model/view/versions.js'
 import { render } from '../../../internal/extensions/kit/html.js'
 import { gitProject } from './git-project.js'
@@ -170,6 +172,16 @@ describe('a model as a run left it', () => {
     expect(studio).toMatchObject({ pane: 'materials', look: 'enamel', doc: { side: 'before' } })
     nod.click()
     expect(studio.show).toHaveBeenCalledWith({ clip: 'nod' })
+  })
+
+  it('is marked in the list of its objects, also on a group that is closed', async () => {
+    const studio = studioOf()
+    await openRun(studio, 'k1', 'models/lamp')
+    const list = new Outliner(Object.assign(studio, { marks: studio.doc.marks, open_: new Set(['Lamp']) }), document.createElement('div'), {})
+    const tones = () => Object.fromEntries(['Lamp', 'Foot', 'Eraser'].map((name) => [name, list.row(find(studio.doc.scene, name).object, 0).tone]))
+    expect(tones()).toEqual({ Lamp: undefined, Foot: 'new', Eraser: 'new' })
+    studio.open_.clear()
+    expect(tones()).toEqual({ Lamp: 'new', Foot: 'new', Eraser: 'new' })
   })
 
   it('leads from one to the next, and to the model of the project', async () => {

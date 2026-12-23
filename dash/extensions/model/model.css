@@ -643,6 +643,12 @@ input.title:focus:not([readonly]) {
   font: 12px / 18px var(--fd-font-sans);
   resize: vertical;
 }
+/* A note is as high as its words, where the browser can do that. */
+textarea.words {
+  field-sizing: content;
+  min-height: 46px;
+  max-height: 226px;
+}
 :is(input, textarea).words:focus {
   border-color: var(--fd-route);
 }

@@ -88,7 +88,7 @@ export class Outliner {
       open: children?.length ? studio.open_.has(name) : undefined,
       takes: !object.light && !object.camera,
       dim: hidden,
-      tone: studio.marks.includes(name) ? 'new' : undefined,
+      tone: this.touched(object) ? 'new' : undefined,
       actions: studio.readOnly
         ? []
         : [
@@ -96,6 +96,11 @@ export class Outliner {
             { id: 'hidden', icon: hidden ? 'eye-off' : 'eye', title: hidden ? 'Show it' : 'Hide it', on: !!hidden },
           ],
     }
+  }
+
+  // touched says whether somebody has just changed an object, or something in a group that is closed.
+  touched({ name, children = [] }, closed = !this.studio.open_.has(name)) {
+    return this.studio.marks.includes(name) || (closed && children.some((one) => this.touched(one, true)))
   }
 
   found() {

@@ -24,7 +24,10 @@
     }
   ],
   "background": "background.html",
-  "commands": [{ "id": "open", "title": "Open Model", "open": "studio" }],
+  "commands": [
+    { "id": "open", "title": "Open Model", "open": "studio" },
+    { "id": "new-empty", "title": "New 3D model", "open": "studio", "context": { "make": "empty" }, "needs": "project" }
+  ],
   "pieces": [
     { "id": "changed", "slot": "run.sections", "kind": "section", "title": "Models", "icon": "box", "page": "pieces.html", "state": true },
     { "id": "models", "slot": "project.sections", "kind": "section", "title": "Models", "icon": "box", "page": "pieces.html", "state": true },
