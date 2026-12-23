@@ -3,7 +3,7 @@
 The [dashboard app](dashboard.md) takes extensions: panels of your own beside the app's, keys and
 marks inside its own panels, and whole apps, each with a page, a document in your project and an AI
 beside it. They read forge's runs, run the commands they declare, and tell the bell when something
-happens. Four come built in (GitHub, CI, Design and Architecture); you can make your own in a few
+happens. Five come built in (GitHub, CI, Design, SVG Studio and Architecture); you can make your own in a few
 minutes, or have your AI make one.
 
 An extension is a folder with a `forge-extension.json` and plain web files. There is no build step,
