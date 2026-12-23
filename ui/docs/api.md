@@ -1793,7 +1793,7 @@ for them only unknown keys and runs the catalog does not hold are `404`. Every w
 `run` (the plan-wide controls; `qa_threshold` is the effective level and `qa_threshold_source` is `set` or `default`), `tasks` (per task: `status`, `difficulty` (`low`, `medium`, `high` or `null`), `dwarf`, `qa`, `qa_threshold`,
 `retry_budget`, `retries_used`, `pin`, `escalation_stop`, `escalation_next`), `log`, `tiers` (per
 difficulty `low`/`medium`/`high`: `tasks`, `pending` (not started yet) and the `dwarf` and `qa` specs those
-pending tasks use, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
+pending tasks use, subtasks counted at every level, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
 ({spec: "gpt-6.2-sol on codex"} for every spec the tasks name), `agents` (the plan's agents, #239: `null` for a
 plan without `agents.json`, else `{roles: {dwarf: {any?, low?, medium?, high?}, qa: {...}}, agents: {name: {mode,
 fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked}, qa: {...},
@@ -1805,8 +1805,9 @@ is needed to read it. Of `run` the page also reads `max_parallel` (1–64 or `nu
 (`graceful`, `now` or `null`) while live, and `infra_paused` while live: one
 `{scope, class, harness, model, tasks, cycle, until, exhausted}` per paused scope (`scope` is
 `all`, `harness:<h>` or `model:<h>/<m>`; `until` an epoch, `exhausted` true once its retries are
-spent). `log` is the newest `control.log` lines first; a scheduler's answer to a queued request
-is a line with `actor: "scheduler"`, the request's `request` id, `outcome` (`applied` or
+spent). `log` is the newest `control.log` lines first, those of the sub-plans among them: there a subtask is
+named by its path (`"task": "cart/cart-code"`), and a line about a whole sub-plan has the path of the task that was
+split. A scheduler's answer to a queued request is a line with `actor: "scheduler"`, the request's `request` id, `outcome` (`applied` or
 `refused`) and `reason`.
 
 ### `POST /api/runs/<key>/controls`

@@ -703,12 +703,17 @@ forge control accept "$PLAN/tasks/config/sub" docs --reason "…" --approved
 A run that is still going enters the task again by itself, within a second or so. One that has
 ended goes on with `forge handoff resume "$PLAN"`, or `forge-parallel.sh run "$PLAN"`.
 
-`run --retry-failed N` and `--infra-retries M` apply to the subtasks too. Retrying the task
-itself continues its subtasks: accepted decisions are kept and no subtask is made twice.
+`run --retry-failed N` and `--infra-retries M` apply to the subtasks too, and so does what
+`forge control` sets for the whole run: a limit or a switch holds for a task's subtasks from their next
+attempt on, and `models` and `agents` change the ones that have not started along with the other
+tasks of that difficulty. What you set for one task (`--task`) is that task's own; to set it for a
+subtask, name the subtask's plan. Retrying the task itself continues its subtasks: accepted
+decisions are kept and no subtask is made twice.
 
 **Reading the tree.** `forge runs tree <plan-dir>` prints every level with each node's status,
 decision and reason, and where each sub-plan is. `forge control show`, `forge handoff` and
-`forge watch` list subtasks by path (`config/docs`). forge-ui shows the tree on the task, with
+`forge watch` list subtasks by path (`config/docs`); the recent changes that `forge control show` lists
+include those made to a subtask in its own plan. forge-ui shows the tree on the task, with
 the decision, who made it, its reason, the model, the tokens and the diff of every node. A
 subtask is a task of its sub-plan, so every command that takes a plan dir and a task id works
 on it: `forge control pin <plan-dir>/tasks/config/sub docs sol:high`.

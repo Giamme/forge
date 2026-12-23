@@ -10,7 +10,9 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
+import unittest
 from pathlib import Path
 
 import test_control_requests as control_fixtures
@@ -315,6 +317,33 @@ class HeldAboveTests(control_fixtures.Base):
         self.assertEqual((proc.returncode, self.status('one'), self.status('two')), (0, 'MERGED', 'MERGED'), out)
 
 
+class BudgetTests(unittest.TestCase):
+    """run_split_task on its own, with a stand-in for the script that it runs the sub-plan with."""
+
+    def given(self, **files):
+        """What a sub-plan's run is told, in a run that began with --retry-failed 1 and --infra-retries 3."""
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp)
+            sub = plan / 'tasks/x/sub'
+            sub.mkdir(parents=True)
+            for path, text in ((plan / 'repo', tmp), (plan / 'run_id', 'r'), (sub / 'run_id', 'r--x'), (sub / 'waves.tsv', '1'),
+                               (sub / 'tasks.tsv', 'a\n'), (plan / 'self.sh', 'printf "%s " "$@" > "${2%/tasks/*}/told"\n'),
+                               *((plan / name, value) for name, value in files.items())):
+                path.write_text(text + '\n')
+            script = ('note() { :; }; all_ids() { :; }; source "$1/scripts/forge-lib-decompose.sh"; git() { :; }; '
+                      'forge_git() { return 1; }; forge_decompose_py() { :; }; SELF="$2/self.sh"; '
+                      'run_split_task "$2" x "$2/tasks/x" "$2" base 1')
+            subprocess.run(['bash', '-c', script, 'bash', str(ROOT), tmp], timeout=60,
+                           env=dict(os.environ, FORGE_TREE_CAP='4', FORGE_RUN_RETRY_FAILED='1', FORGE_RUN_INFRA_RETRIES='3'))
+            return (plan / 'told').read_text().split()[2:]
+
+    def test_the_subtasks_get_the_runs_budgets_as_they_are_when_they_begin(self):
+        head = ['--no-forecast', '--max-parallel', '4']
+        self.assertEqual(self.given(), [*head, '--retry-failed', '1', '--infra-retries', '3'])
+        # The files that `forge control set` writes in a run at work.
+        self.assertEqual(self.given(retry_budget='5', infra_budget='0'), [*head, '--retry-failed', '5'])
+
+
 class NoRunTests(split_fixtures.SplitCase):
     def control(self, *args):
         return subprocess.run([sys.executable, str(CONTROL), *map(str, args)], capture_output=True, text=True,
@@ -378,5 +407,4 @@ class NoRunTests(split_fixtures.SplitCase):
 
 
 if __name__ == '__main__':
-    import unittest
     unittest.main()

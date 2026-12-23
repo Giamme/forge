@@ -228,8 +228,8 @@ forge control skills PLAN TASK +S -S =S [--role qa] [--clear]   # force, block, 
 ```
 
 `forge control agents` is to agents what `forge control models` is to models: each `low`, `medium` or
-`high` task that has not started gets the agent (`none`, `inherit`) as its own, and tasks already
-started keep theirs. `forge control show` lists each task's agent and skill changes under
+`high` task that has not started, subtasks included, gets the agent (`none`, `inherit`) as its own, and
+tasks already started keep theirs. `forge control show` lists each task's agent and skill changes under
 `agents and skills:` (`agents` in `--json`, with each tier's agents under `tiers`).
 
 ## In forge-ui
