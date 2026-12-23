@@ -230,9 +230,8 @@ export class Layers {
     const items = moved.filter((m) => m.key && m.frame === moved[0].frame).map((m) => this.itemAt(idOf(m)))
     const place = this.itemAt(to)
     const { body } = place.page
-    const first = where === 'after' && this.opened.has(to)
-    const holder = !place.node ? body : where === 'into' || first ? place.node : place.node.parent
-    const index = !place.node || where === 'into' || first ? (first ? 0 : Infinity) : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
+    const holder = !place.node ? body : where === 'into' ? place.node : place.node.parent
+    const index = !place.node || where === 'into' ? Infinity : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
     if (place.file === items[0].file && items.some((item) => inside(holder, item.node))) return undefined
     const names = items.length === 1 ? studio.called(items[0]) : `${items.length} things`
     this.told = '' // what they went into opens, though the same things stay picked

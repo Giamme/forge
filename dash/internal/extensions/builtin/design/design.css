@@ -1612,7 +1612,7 @@ dialog h2 {
   border-color: var(--fd-ink-strong);
 }
 .sizes > label:has(:focus-visible) {
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 1px;
 }
 .help[open] {

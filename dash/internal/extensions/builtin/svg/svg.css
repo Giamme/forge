@@ -151,9 +151,6 @@
   box-shadow: 0 0 0 1px var(--fd-rule);
   color: var(--fd-ink-2);
 }
-.first > .drawing > i:nth-child(3) {
-  color: var(--pick);
-}
 .ways {
   display: flex;
   flex-wrap: wrap;
@@ -367,15 +364,18 @@ input.title:focus {
   border: 0;
   border-radius: 3px;
   background: transparent;
-  color: var(--pick-ink);
+  color: var(--fd-ink);
   font: inherit;
   text-align: left;
+  text-decoration: underline var(--fd-rule-2);
   text-overflow: ellipsis;
+  text-underline-offset: 3px;
   white-space: nowrap;
   cursor: pointer;
 }
 .more:hover {
-  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+  text-decoration-color: currentColor;
 }
 h3 > .more {
   font-weight: 400;
@@ -1225,7 +1225,7 @@ svg-compare .says {
   margin-top: 6px;
 }
 .zone > input:focus-visible + .fd-key {
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 2px;
 }
 .picking h2 {
@@ -1507,7 +1507,7 @@ dd.path {
     0 0 0 3px var(--pick);
 }
 .tries-of > button:focus-visible {
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 3px;
 }
 

@@ -1,7 +1,7 @@
 // Design's page: the project's boards, and the one that is open on a canvas, between what is on it and what a
 // person can say of the thing they picked. The board itself is doc/, what draws and changes it view/; the
 // AI's tools are in background.js.
-import { chord, isTyping, isWriting } from './~kit/controls.js'
+import { chord, isTyping, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
 import { pictureOf, toBlob } from './~kit/picture.js'
@@ -230,9 +230,6 @@ const busy = () => !studio.board || !!studio.editing || !!play.at || !!document.
 const THEIRS = /^(Shift )?(Tab|Enter|Escape| |Home|End|Arrow\w+)$/
 
 let matches = false // Shift went with the keys that paste: the browser's event does not say it
-// undoes says that a key takes a step back or puts it back, though a field has the focus: nobody is in the middle of a
-// word there.
-const undoes = (event) => /^Ctrl (Z|Y|Shift Z)$/.test(chord(event)) && !isWriting()
 document.addEventListener('keydown', (event) => {
   matches = chord(event) === command('paste-match').keys
   if (event.defaultPrevented) return

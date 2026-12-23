@@ -1,7 +1,7 @@
 // SVG Studio's page: the project's drawings on a wall, one of them open on a canvas, and the ways to make a new one. A
 // drawing itself is doc/, its geometry geo/, a picture turned into one trace/; what shows and changes them here is
 // view/; the AI's tools are in background.js.
-import { chord, isTyping } from './~kit/controls.js'
+import { chord, isTyping, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, render } from './~kit/html.js'
 import { nameOf } from './doc/library.js'
@@ -290,7 +290,7 @@ const uses = ({ target }, keys) => (target.closest('a, button, summary') ? /^(En
 const busy = () => !studio.loaded || !!studio.editing || !!document.querySelector('dialog[open]')
 
 document.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || busy() || isTyping(event.target)) return undefined
+  if (event.defaultPrevented || busy() || (isTyping(event.target) && !undoes(event))) return undefined
   const keys = chord(event)
   const run = (work) => (event.preventDefault(), studio.attempt(work))
   if (studio.place === 'gallery') return IN_GALLERY[keys] || KEYS[keys] ? run(IN_GALLERY[keys] ?? KEYS[keys]) : undefined
