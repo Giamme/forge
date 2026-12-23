@@ -191,10 +191,10 @@ page's type check, lint, tests and licence check, then `go vet` and `go test`.
 | Dependencies | `cd dash && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...`, and `npm audit --omit=dev` in `dash/web` | Dependencies, Linux |
 
 The app's own window is WebKit on macOS and Linux, and some faults show only there. On Linux, `WebKitWebDriver`
-(package `webkit2gtk-driver`) opens the app's link in GTK's MiniBrowser, for scripts, pictures and keys; `xdotool`
-does the drags, in small steps. Three things that WebKit does otherwise: `mix-blend-mode` over a terminal's text covers
-it; under the interface size's zoom `scrollLeft` is a whole number, so what reads it and writes it back creeps; a drop
-counts only where the pointer moved once more after it came in.
+(package `webkitgtk-webdriver`, before Ubuntu 26.04 `webkit2gtk-driver`) opens the app's link in GTK's MiniBrowser,
+for scripts, pictures and keys; `xdotool` does the drags, in small steps. Three things that WebKit does otherwise:
+`mix-blend-mode` over a terminal's text covers it; under the interface size's zoom `scrollLeft` is a whole number, so
+what reads it and writes it back creeps; a drop counts only where the pointer moved once more after it came in.
 
 The end-to-end pass needs Google Chrome (or `FORGE_DASH_E2E_CHROME=/path/to/chrome`) and Python 3; it
 keeps its HOME, XDG folders and runs in one temporary folder, and keeps that folder, with a screenshot,
