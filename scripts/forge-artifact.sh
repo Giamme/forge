@@ -91,6 +91,48 @@ forge_export_tree() ( # source repository, tree, destination; no archive attribu
   git -C "$1" read-tree "$2" && git -C "$1" checkout-index --all --force --prefix="$3/"
 )
 
+# --- the commits forge makes ---
+# Its commits and merges are the record of a run: made by itself, on forge/ branches, in worktrees of its own, and
+# judged by the task's review and the run's checks. What a repository sets up for the commits of a person stays out of
+# them. A commit hook looks for tools a worktree may not have, wants another kind of message, or changes files after
+# their diff was taken for the review, and one that lives in the repository may be one the task has just written; a
+# signature says that the user made the commit, and can ask for a passphrase while nobody is there; a resolution that
+# git remembers (rerere) is one that nobody reviewed. FORGE_COMMIT_HOOKS=on leaves the hooks and the signature to git.
+forge_git() { # forge_git <git arguments>: git for a commit or a merge of forge's own
+  if [ "${FORGE_COMMIT_HOOKS:-off}" = on ]; then git -c rerere.enabled=false "$@"
+  else git -c rerere.enabled=false -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; fi
+}
+
+# forge_merge <worktree> <git merge arguments>: a merge in the user's name, or in forge's where git knows no name for
+# the user, and would refuse it.
+forge_merge() {
+  local wt="$1"; shift
+  if git -C "$wt" var GIT_COMMITTER_IDENT >/dev/null 2>&1; then forge_git -C "$wt" merge "$@"
+  else forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge "$@"; fi
+}
+
+# forge_worktree_add <repo> <worktree> <the rest of git worktree add's arguments>: a post-checkout hook does run, for it
+# may be what sets a worktree up. git passes its failure on as its own, though the worktree is there and whole by then:
+# that is a hook that failed, not a worktree that is missing.
+forge_worktree_add() {
+  local repo="$1" wt="$2" had=0; shift 2
+  [ ! -e "$wt/.git" ] || had=1
+  git -C "$repo" worktree add "$wt" "$@" && return 0
+  [ "$had" = 0 ] && [ -e "$wt/.git" ] && git -C "$wt" rev-parse -q --verify HEAD >/dev/null 2>&1 || return 1
+  echo "the repository's post-checkout hook failed; the worktree is used as it is"
+}
+
+# forge_commit_hooks <repo>: the commit hooks that git would run there, one a line.
+forge_commit_hooks() (
+  cd "$1" 2>/dev/null && dir="$(git rev-parse --git-path hooks 2>/dev/null)" || exit 0
+  for name in pre-commit prepare-commit-msg commit-msg pre-merge-commit; do
+    [ -x "$dir/$name" ] || continue
+    # husky puts a stand-in for every hook in .husky/_ and the repository's own beside that folder.
+    case "$dir" in */_) [ -f "$dir/../$name" ] || continue ;; esac
+    printf '%s\n' "$name"
+  done
+)
+
 forge_review_snapshot() ( # source, baseline tree, final tree, destination
   local src="$1" base="$2" tree="$3" dest="$4"
   [ ! -e "$dest" ] || exit 1

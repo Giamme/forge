@@ -146,6 +146,8 @@ func TestTheEndOfARunSaysHowItWent(t *testing.T) {
 			want: "red | Failed: Orders | shop · prices ended without changing anything"},
 		"all of them broke":  {end: run{tasks: three("ERROR", "FAIL", "FAIL")}, want: "red | Failed: Orders | shop · all 3 tasks failed"},
 		"one clashed":        {end: run{tasks: three("MERGED", "CONFLICT", "MERGED")}, want: "red | Failed: Orders | shop · prices clashes with work merged before it"},
+		"git said no to one": {end: run{tasks: three("MERGED", "CONFLICT", "MERGED")}, more: map[string]any{"tasks": []map[string]any{{"id": "prices", "stopped": map[string]any{"why": "conflict", "files": []string{}, "said": "fatal: No space left on device"}}}},
+			want: "red | Failed: Orders | shop · prices is ready, but git could not merge it"},
 		"more of them broke": {end: run{tasks: three("ERROR", "TIMEOUT", "MERGED")}, want: "red | Failed: Orders | shop · 2 of 3 tasks failed"},
 		"two clashed":        {end: run{tasks: three("MERGED", "CONFLICT", "CONFLICT")}, want: "red | Failed: Orders | shop · prices and orders clash with work merged before them"},
 		"one review cannot read two of them": {end: run{tasks: three("IMPLEMENTED", "IMPLEMENTED", "MERGED")},
@@ -487,6 +489,9 @@ func TestWhatTheUserHasDoneWithADoneRunIsTold(t *testing.T) {
 		"the review is unclear":      {command: "review", exit: 5, end: func(r *run) { r.review = "UNKNOWN" }, want: "red | The final review has no clear verdict" + goal, kind: Review, outcome: stateFailed},
 		"taken in":                   {command: "integrate", exit: 0, end: func(r *run) { r.landed = "main" }, want: "green | Taken into main" + goal + " · 1 task", kind: RunEnded},
 		"the same lines":             {command: "integrate", exit: 6, more: landing("conflict"), want: "red | Not taken into main" + goal + " · main and this run changed the same lines", kind: RunEnded},
+		"git says no": {command: "integrate", exit: 6, more: map[string]any{"integration": map[string]any{
+			"integrations": []map[string]any{{"at": t0.Unix(), "state": "refused", "branch": "main", "said": "gpg: signing failed: No secret key"}}}},
+			want: "red | Not taken into main" + goal + " · git could not merge it: gpg: signing failed: No secret key", kind: RunEnded},
 		"fail together":              {command: "integrate", exit: 5, more: landing("checks"), want: "red | Not taken into main" + goal + " · the checks fail on both together", kind: RunEnded},
 		"asks for changes first": {command: "integrate", exit: 5, more: landing("review"), end: func(r *run) { r.review = "FAIL" },
 			want: "red | Not taken into main" + goal + " · the final review asks for changes", kind: RunEnded, outcome: stateFailed},

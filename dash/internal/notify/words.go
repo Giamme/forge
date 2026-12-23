@@ -272,10 +272,12 @@ func brokenIn(run summary, read func() *detail) string {
 	return someOf(len(broken), run.total()) + " failed"
 }
 
-// whyFailed says more of a task that failed than its status does.
+// whyFailed says more of a task that broke than its status does.
 func (d *detail) whyFailed(task taskState) string {
 	own := d.task(task.ID)
 	switch {
+	case task.Status == "CONFLICT" && own.Stopped != nil && len(own.Stopped.Files) == 0 && own.Stopped.Said != "":
+		return "is ready, but git could not merge it"
 	case d == nil || task.Status != "FAIL":
 		return ""
 	case own.Stopped != nil && own.Stopped.Why == "empty":
@@ -480,6 +482,11 @@ func landNote(run summary, own *launch, d *detail, at int64) *Note {
 	switch try.State {
 	case "conflict":
 		why = branchOf(branch) + " and this run changed the same lines"
+	case "refused":
+		why = "git could not merge it"
+		if try.Said != "" {
+			why += ": " + try.Said
+		}
 	case "checks":
 		why = "the checks fail on both together"
 	case "review":

@@ -419,10 +419,11 @@ const Integration = obj('integration', {
       name: str,
       at: num,
       ended: nullable(num),
-      state: nullable(str), // trying, conflict, checks, review, moved, merged; null from an older forge
+      state: nullable(str), // trying, conflict, refused, checks, review, moved, merged; null from an older forge
       branch: nullable(str),
       commit: nullable(str),
       conflicts: arr(str),
+      said: optional(nullable(str)), // of one that git refused: git's reason
     }),
   ),
 })
@@ -487,6 +488,7 @@ export const RunLanding = obj('RunLanding', {
   has: nullable(bool), // whether it holds the run's work already, however it got there
   dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })), // forge takes nothing in over these
   change: nullable(obj('what the run changed', { files: int, added: int, removed: int })),
+  hooks: optional(nullable(arr(str))), // the commit hooks it has, which forge's own commits leave out; absent from an older forge
 })
 export type RunLanding = Infer<typeof RunLanding>
 

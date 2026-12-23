@@ -1142,7 +1142,7 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 **Exit codes:** `0` ok · `2` usage or validation · `3` precondition (not a git repo, …), and `run` on a strict brief plan with open questions (nothing starts) ·
 `4` **`plan` only: the plan gates sent work back** (see below); **`auto`:** the planner failed, its reply was refused, or the gates sent items back a second time ·
 `5` some task failed QA (including one `--on-decision accept` merged with its findings open), the
-combined verification failed, or a task is still waiting for an answer or a decision · `6` integration conflict ·
+combined verification failed, or a task is still waiting for an answer or a decision · `6` integration conflict, or a merge that git did not make ·
 `8` **paused on an infrastructure failure** (`capacity`, `rate_limit`, `usage_limit`, `budget`,
 `auth`, `network`, `provider_down`, `empty` or `cancelled`; an old run may say `quota`): no
 attempt was spent and nothing was judged — fix a "needs you" cause, or run the same command again.

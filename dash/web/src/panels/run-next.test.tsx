@@ -50,6 +50,15 @@ describe('what comes next, on the run page', () => {
     expect(place()).toBeNull()
   })
 
+  it('says that a pre-commit hook of the repository does not run on it', async () => {
+    for (const [hooks, said] of [[['pre-commit', 'commit-msg'], true], [['commit-msg'], false], [undefined, false]] as const) {
+      await next(done(), { ...LANDING, hooks })
+      await userEvent.click(await key('Take it into main'))
+      expect(!!within(await screen.findByRole('alertdialog')).queryByText(/The repository's pre-commit hook does not run on it\.$/)).toBe(said)
+      cleanup()
+    }
+  })
+
   it('takes a finished run into the branch that is checked out', async () => {
     const { bodies } = await next(done())
     expect(await screen.findByText('Both tasks are in and the checks pass.')).toBeInTheDocument()

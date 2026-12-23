@@ -641,7 +641,8 @@ Every RunSummary field, plus:
   executions (`null` while one is unfinished or there is none).
   `state`, `branch` and `commit` come from `integrate.result` and `conflicts` (at most 50 paths) from
   `conflict.files`: the three are `null` and `conflicts` is `[]` for one that did not get that far or was made by an
-  older forge.
+  older forge. With the state `refused` (git did not make the merge, though no file conflicts) `said` is its reason,
+  the last line of `merge.log`, or `null`.
 - `final_review` is the newest FinalReviewSummary (review and integrate dirs together, by the
   epoch in the name), or `null`; `final_reviews` lists the newest 20, newest first. That newest
   review's `outdated` is its own. `final_review_outdated` stays the published review's flag, so
@@ -875,7 +876,8 @@ Every RunSummary field, plus:
   last line, the log's mtime. Every value but the call is `null` when unknown.
 - `stopped`: what only the run dir tells of why the task stopped, absent when it has nothing to add:
   `{"why": "conflict", "files", "tried"}` for `CONFLICT` (at most 50 lines of `conflict.files`; `tried`: a retry had
-  the implementer resolve it, in `remerge.d/`, and it did not hold), `{"why": "empty"}` for a `FAIL` whose last attempt
+  the implementer resolve it, in `remerge.d/`, and it did not hold; when no file conflicts, git did not make the merge,
+  and `said` is its reason, from `merge.out`), `{"why": "empty"}` for a `FAIL` whose last attempt
   changed nothing new (`noretry`), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
@@ -1496,7 +1498,7 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 ```json
 {"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false,
  "dirty": {"total": 2, "paths": ["README.md", "notes.txt"]},
- "change": {"files": 12, "added": 340, "removed": 25}}
+ "change": {"files": 12, "added": 340, "removed": 25}, "hooks": ["pre-commit"]}
 ```
 
 - `gone`: the run's repository is not there (the other fields are `null`).
@@ -1506,6 +1508,9 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 - `dirty`: what is changed and not committed, on which `integrate` refuses, without forge's own `.forge/memory.md` and
   `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say.
 - `change`: the files and lines the run changed in all, `.forge` left out; `null` before the first merge.
+- `hooks`: the commit hooks the repository has (of `pre-commit`, `prepare-commit-msg`, `commit-msg` and
+  `pre-merge-commit`). They do not run on forge's own commits, so what they check has not been checked; `[]` where
+  `FORGE_COMMIT_HOOKS=on` has forge run them.
 
 ## Models
 

@@ -139,7 +139,7 @@ $PLANS_U_JOURNAL"
 plans_make_integration() { # plans_make_integration <repo> <branch> <commit> <wt>
   git -C "$1" branch "$2" "$3" >/dev/null 2>&1 || return 1
   PLANS_U_BR="$2"
-  git -C "$1" worktree add "$4" "$2" >/dev/null 2>&1 || return 1
+  forge_worktree_add "$1" "$4" "$2" >/dev/null 2>&1 || return 1
   PLANS_U_WT="$4"
 }
 
@@ -333,7 +333,7 @@ plans_chain_store() { # plans_chain_store <plan> <repo> <run id>
 plans_chain_tree() { # plans_chain_tree <plan> <repo>
   local tree="$1/planner.tree" err
   plans_chain_tree_drop "$1" "$2"
-  err="$(git -C "$2" worktree add --detach "$tree" "$CHAIN_BASE" 2>&1 >/dev/null)" \
+  err="$(forge_worktree_add "$2" "$tree" --detach "$CHAIN_BASE" 2>&1 >/dev/null)" \
     || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s' "$err" | tail -1)" 3
   populate_submodules "$2" "$tree" "$1" planner >&2
   rm -f "$1/submodules.txt"
@@ -953,7 +953,7 @@ Retry or accept them (or split them off into their own plan) first." 3
   local mlog="$NEW/.merge.log" files merged_names="${S_NAME[0]}"
   i=1
   while [ "$i" -lt "$n" ]; do
-    if ! git -C "$NEWINT" -c user.name=forge -c user.email=forge@local \
+    if ! forge_git -C "$NEWINT" -c user.name=forge -c user.email=forge@local \
          merge --no-ff -m "forge: combine ${S_NAME[$i]}" "${S_TIP[$i]}" > "$mlog" 2>&1; then
       files="$(git -C "$NEWINT" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')"
       git -C "$NEWINT" merge --abort >/dev/null 2>&1

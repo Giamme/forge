@@ -1503,10 +1503,21 @@ _TERMINAL_CODES = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 _SAID_BYTES = 16384
 
 
+# What git puts around the reason: lines for programs, and those that only say that it stopped.
+_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;')
+
+
 def _plain_lines(text):
-    """The lines a person can read of a log: no blank ones, no colour codes, none of a harness's own JSON."""
+    """The lines a person can read of a log: no blank ones, no colour codes, none of a harness's own JSON, nor what
+    git puts around its reason."""
     lines = (_TERMINAL_CODES.sub('', line).strip() for line in re.split(r'[\r\n]+', text or ''))
-    return [line for line in lines if line and not line.startswith('{"')]
+    return [line for line in lines if line and not line.startswith('{"') and not line.startswith(_GIT_ASIDE)]
+
+
+def _git_said(reader, name):
+    """Why git did not make a merge, by the last line of what it printed."""
+    lines = _plain_lines(reader.text(name, _SAID_BYTES))
+    return reader.cap(lines[-1], name, _DETAIL_CAP) if lines else None
 
 
 def _last_said(reader, prefix):
@@ -1528,11 +1539,14 @@ def _last_said(reader, prefix):
 def _stopped(reader, prefix, status):
     """task['stopped'], what only the run dir tells of why the task stopped, absent when it has nothing to add:
     {why: 'conflict', files, tried} for a merge that conflicted (`tried`: its retry could not bring the two
-    together either), {why: 'empty'} for a last attempt that changed nothing new (forge does not retry it by
+    together either) and {why: 'conflict', files: [], tried, said} for one that git did not make for another reason,
+    {why: 'empty'} for a last attempt that changed nothing new (forge does not retry it by
     itself), {why: 'error', said} for the last words of one that broke."""
     if status == 'CONFLICT':
         files = [line.strip() for line in (reader.text(prefix + '/conflict.files') or '').splitlines() if line.strip()]
-        return dict(why='conflict', files=files[:50], tried=reader.exists(prefix + '/remerge.d/dwarf.cmd'))
+        said = None if files else _git_said(reader, prefix + '/merge.out')
+        return dict(why='conflict', files=files[:50], tried=reader.exists(prefix + '/remerge.d/dwarf.cmd'),
+                    **(dict(said=said) if said else {}))
     if status == 'FAIL' and reader.exists(prefix + '/noretry'):
         return dict(why='empty')
     if status == 'ERROR':
@@ -2984,12 +2998,14 @@ def _integration(reader, tasks, integrations, reviews, published):
         if review is not None:
             ends.append(review['ended'])
         result = executions.parse_resolved(reader.text(name + '/integrate.result'))
+        state = result.get('state') or None
         conflicts = [line.strip() for line in (reader.text(name + '/conflict.files') or '').splitlines() if line.strip()]
         entries.append(dict(name=name, at=at, verification_status=reader.word(name + '/verification.status'),
                             final_review=name + '/final-review' if review is not None else None,
                             ended=max(ends) if ends and None not in ends else None,
-                            state=result.get('state') or None, branch=result.get('branch') or None,
-                            commit=result.get('commit') or None, conflicts=conflicts[:50]))
+                            state=state, branch=result.get('branch') or None,
+                            commit=result.get('commit') or None, conflicts=conflicts[:50],
+                            **(dict(said=_git_said(reader, name + '/merge.log')) if state == 'refused' else {})))
     return dict(base=base, accepted=accepted, merged=merged, integrations=entries)
 
 
@@ -4110,7 +4126,8 @@ def run_landing(path, source='plan'):
     found = landing.landing(reader.line('repo'), reader.line('integration.base'), accepted)
     if landing.seen_in(accepted) != seen:
         _SUMMARIES.drop(reader.dir)     # its `landed`: no file of the run says that somebody merged it by hand
-    return dict(found or dict(branch=None, has=None, dirty=None, change=None), run=run_key(reader.path), gone=found is None)
+    return dict(found or dict(branch=None, has=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
+                gone=found is None)
 
 
 def run_diff(path, source='plan'):

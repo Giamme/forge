@@ -121,14 +121,14 @@ do_group() (
     group_end "$G" "$round" ERROR "$qa"; return 0
   fi
   group_candidate_remove "$PLAN" "$REPO" "$cand"
-  if ! git -C "$REPO" worktree add --detach "$cand" "$base" > "$G/merge.out" 2>&1; then
+  if ! forge_worktree_add "$REPO" "$cand" --detach "$base" > "$G/merge.out" 2>&1; then
     note "group $gid: could not create the candidate worktree — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0
   fi
   forge_worktree_event created "$PLAN" "$REPO" "$cand" - candidate
   printf '%s\n' "$base" > "$G/candidate.base"
   for id in "${ids[@]}"; do
-    if ! git -C "$cand" -c user.name=forge -c user.email=forge@local \
+    if ! forge_git -C "$cand" -c user.name=forge -c user.email=forge@local \
          merge --no-ff -m "forge: group $gid candidate: $id" "$(cat "$PLAN/tasks/$id/reviewed.commit")" >> "$G/merge.out" 2>&1; then
       git -C "$cand" diff --name-only --diff-filter=U > "$G/conflict.files" 2>/dev/null
       git -C "$cand" merge --abort >/dev/null 2>&1
@@ -607,7 +607,7 @@ merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not
     } > "$PLAN/tasks/$id/.qa.last.merge.tmp"
   done
 
-  if ! git -C "$int_wt" merge --no-ff -m "forge: merge group $gid ($ids_csv)" "$commit" >/dev/null 2>&1; then
+  if ! forge_merge "$int_wt" --no-ff -m "forge: merge group $gid ($ids_csv)" "$commit" > "$G/merge.out" 2>&1; then
     # Which files collided is kept, and the abort erases it. No member is merged: nothing is promoted partly.
     git -C "$int_wt" diff --name-only --diff-filter=U > "$G/conflict.files" 2>/dev/null
     git -C "$int_wt" merge --abort >/dev/null 2>&1

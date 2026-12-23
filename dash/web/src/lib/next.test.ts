@@ -72,6 +72,10 @@ describe('what comes next on a run', () => {
       text: 'cart is ready, but work merged before it changed the same lines.',
       why: 'In a.py, b.py and 2 more.',
     })
+    expect(nextOf(run([failed('cart', { status: 'CONFLICT', stopped: { why: 'conflict', files: [], said: 'fatal: No space left on device' } })]), NOW)).toMatchObject({
+      text: 'cart is ready, but git could not merge it.',
+      words: 'fatal: No space left on device',
+    })
   })
 
   it('says once what several tasks share, and tries them all again', () => {
@@ -305,6 +309,9 @@ describe('what comes next on a run', () => {
     for (const exit of [0, 5, 6]) expect(tried('review', exit, 'x')?.text).toBe('The task is in and the checks pass.')
     // One that was ended from outside left no word.
     expect(tried('review', null, null, { launch: { command: 'review', at, ended: null, exit: null, said: null } })).toMatchObject({ text: 'The final review could not start.', why: expect.stringContaining('Its process is gone') })
+    // One that wrote down how it went did begin, whatever its exit code.
+    const moved = { base: null, accepted: null, integrations: [{ name: 'integrate-1', at, ended: at + 5, state: 'moved', branch: 'main', commit: null, conflicts: [] }] }
+    expect(tried('integrate', 3, 'branch or working tree changed during verification', { integration: moved })).toMatchObject({ text: 'main moved on while the checks ran, so the run is not in it yet.' })
     // What holds it now, or a later try, says more.
     expect(tried('integrate', 3, 'x', {}, landing({ dirty: { total: 1, paths: ['README.md'] } }))).toMatchObject({ text: 'The task is in and the checks pass.', held: true })
     expect(tried('review', 2, 'x', { final_review: { verdict: 'PASS', published: true, at: NOW - 5 } as RunDetail['final_review'] })?.text).toBe('The task is in. The checks and the final review pass.')
@@ -322,6 +329,14 @@ describe('what comes next on a run', () => {
       )
     expect(tried('conflict', { conflicts: ['src/cart.py'] })).toMatchObject({ lamp: 'red', text: 'main and this run changed the same lines.', why: expect.stringContaining('In src/cart.py.'), tried: NOW, act: { do: 'by-hand' }, also: [{ do: 'take-in' }, { do: 'see' }] })
     expect(tried('checks')).toMatchObject({ text: 'The checks fail on main and this run together.', why: 'Nothing changed in main.' })
+    expect(tried('refused', { said: 'gpg: signing failed: No secret key' })).toMatchObject({
+      lamp: 'red',
+      text: 'git could not merge this run into main.',
+      words: 'gpg: signing failed: No secret key',
+      why: 'Nothing changed in main. You can merge it by hand: a terminal opens with the line typed for you.',
+      act: { do: 'by-hand' },
+      also: [{ do: 'take-in' }, { do: 'see' }],
+    })
     expect(tried('review')).toMatchObject({ act: { do: 'fix', of: 'review' }, also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'take-in' }] })
     expect(tried('moved')).toMatchObject({ lamp: 'hollow-amber', text: 'main moved on while the checks ran, so the run is not in it yet.' })
     expect(tried('merged')?.text).toBe('The task is in and the checks pass.')

@@ -112,12 +112,13 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
     case 'take-in': {
       const branch = landing?.branch ?? 'your branch'
       const other = run.repo_branch && landing?.branch && run.repo_branch !== landing.branch ? ` The run started from ${run.repo_branch}; ${branch} is the one checked out now.` : ''
+      const hook = landing?.hooks?.includes('pre-commit') ? " The repository's pre-commit hook does not run on it." : ''
       const [reviewer] = reviewersOf(run)
       const reviewed = !!run.final_review?.published && !run.final_review.outdated
       return {
         ...base,
         title: `Take this run into ${branch}?`,
-        text: `forge merges it with a copy of ${branch} and runs the checks on both together. ${branch === 'your branch' ? 'Your branch' : branch} moves only when they pass.${before && !before.landed ? ` The work of ${quoted(before.title)}, which it goes on from, comes with it.` : ''}${other}`,
+        text: `forge merges it with a copy of ${branch} and runs the checks on both together. ${branch === 'your branch' ? 'Your branch' : branch} moves only when they pass.${before && !before.landed ? ` The work of ${quoted(before.title)}, which it goes on from, comes with it.` : ''}${other}${hook}`,
         request: { kind: 'run.integrate', plan: run.key },
         choice:
           reviewer && !reviewed

@@ -85,7 +85,9 @@ export function whatBroke(task: Task, many = false): { what: string; why?: strin
   const its = many ? 'their' : 'its'
   switch (task.status) {
     case 'CONFLICT': {
-      const files = task.stopped?.files ?? []
+      const { files = [], said } = task.stopped ?? {}
+      // git said no, and no file conflicts: the disk is full, say.
+      if (!files.length && said) return { what: `${many ? 'are' : 'is'} ready, but git could not merge ${many ? 'them' : 'it'}`, words: said }
       const [is, it, apart] = many ? ['are', 'them', ', and their models could not bring them together'] : ['is', 'it', ', and its model could not bring the two together']
       return {
         what: `${is} ready, but work merged before ${it} changed the same lines${task.stopped?.tried ? apart : ''}`,
@@ -256,9 +258,11 @@ function notStarted(run: RunDetail): Next | null {
   const launch = run.launch
   const refused = launch && REFUSED[launch.command]
   if (!refused || (launch.exit !== null && ANSWERS.includes(launch.exit))) return null
-  const since = Math.max(run.final_review?.at ?? 0, run.integration?.integrations[0]?.at ?? 0)
-  // A later try says how things stand; one that ended without a word was ended from outside.
-  if (since > launch.at + 1) return null
+  const last = run.integration?.integrations[0]
+  // A later try says how things stand, and so does this one where it wrote down how it went. One that ended without a
+  // word was ended from outside.
+  if (Math.max(run.final_review?.at ?? 0, last?.at ?? 0) > launch.at + 1) return null
+  if (launch.command === 'integrate' && last?.state && last.state !== 'trying' && last.at >= launch.at - 1) return null
   const words = lastWord(launch.said)
   return { lamp: 'red', text: refused.text, tried: launch.at, words: words ?? undefined, why: words ? undefined : 'Its process is gone: the computer went to sleep or restarted, or something ended it.', act: refused.act, also: [] }
 }
@@ -279,6 +283,15 @@ function notTaken(run: RunDetail): Next | null {
         ...next,
         text: `${Branch} and this run changed the same lines.`,
         why: joined(last.conflicts.length > 0 && `In ${some(last.conflicts)}.`, 'Bring the two together by hand: a terminal opens with the line typed for you.'),
+        act: { do: 'by-hand' },
+        also: [{ do: 'take-in' }, ...next.also],
+      }
+    case 'refused':
+      return {
+        ...next,
+        text: `git could not merge this run into ${branch}.`,
+        words: last.said ?? undefined,
+        why: `${kept} You can merge it by hand: a terminal opens with the line typed for you.`,
         act: { do: 'by-hand' },
         also: [{ do: 'take-in' }, ...next.also],
       }

@@ -259,6 +259,14 @@ class AtWork(Rows):
         (plan / 'tasks/t3/dwarf.out').unlink()
         self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], 'forge: t3: dwarf dispatch failed')
 
+    def test_a_merge_that_git_did_not_make_says_why(self):
+        rows = [('t1', '-', 'a.py', 'CONFLICT')]
+        said = 'error: gpg failed to sign the data\nfatal: failed to write commit object\n'
+        stopped = self.detail(rows, tasks__t1__conflict_dot_files='', tasks__t1__merge_dot_out=said)['tasks'][0]['stopped']
+        self.assertEqual(stopped, {'why': 'conflict', 'files': [], 'tried': False, 'said': 'error: gpg failed to sign the data'})
+        F.write(self.base / 'plan/tasks/t1/conflict.files', 'a.py\n')                         # one that collides tells its files
+        self.assertNotIn('said', reader.detail(self.base / 'plan')['tasks'][0]['stopped'])
+
     def test_the_sessions_of_a_merges_retry_are_the_tasks_own(self):
         rows = [('t1', '-', 'a.py', 'MERGED')]
         self.detail(rows)

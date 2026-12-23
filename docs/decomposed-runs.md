@@ -240,8 +240,9 @@ the polling the skill avoids; these two are not.
 
 `integrate` refuses without `--approved`, and refuses on a dirty working tree. Each one leaves
 `integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or what stopped it:
-`conflict`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it takes in
-(`target`) and the `commit` your branch is at now; after a conflict `conflict.files` lists the files. The one that
+`conflict`, `refused`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it
+takes in (`target`) and the `commit` your branch is at now; after a conflict `conflict.files` lists the files, and
+`refused` is a merge git did not make for another reason, such as a signature it could not make (`merge.log`). The one that
 merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the
 commit in `accepted.integration`.
 A task that turns out to be several pieces can be split into subtasks without editing the plan:

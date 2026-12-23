@@ -177,8 +177,9 @@ type launch struct {
 // landing is a try to take a run into the user's branch.
 type landing struct {
 	At     float64 `json:"at"`
-	State  string  `json:"state"` // conflict, checks, review, moved or merged
+	State  string  `json:"state"` // conflict, refused, checks, review, moved or merged
 	Branch string  `json:"branch"`
+	Said   string  `json:"said"` // git's reason, of one it refused
 }
 
 type taskDetail struct {
@@ -189,7 +190,9 @@ type taskDetail struct {
 	Cap        *int      `json:"attempt_cap"`
 	Infra      *stop     `json:"infra"`
 	Stopped    *struct {
-		Why string `json:"why"` // conflict, empty or error
+		Why   string   `json:"why"`   // conflict, empty or error
+		Files []string `json:"files"` // of a conflict: none when git did not merge it for another reason
+		Said  string   `json:"said"`  // that reason
 	} `json:"stopped"`
 }
 
