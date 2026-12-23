@@ -139,9 +139,10 @@ export function copyOf({ name, text }, as, ground = null) {
 
 // copyAll puts a copy of each file beside it, or with a ground one that is seen on it.
 export async function copyAll({ steps, library }, paths, by, { ground = null } = {}) {
-  const files = await Promise.all(paths.map(async (path) => ({ path, text: await library.text(library.entry(path)) })))
   const out = []
   await steps.run({ title: ground ? `Make ${many(paths)} for a ${ground} ground` : `Copy ${many(paths)}`, by }, async (work) => {
+    // As the files are now: what the library has of one is from its last look, before a change just made in the editor.
+    const files = await Promise.all(paths.map(async (path) => ({ path, text: (await work.look(path))?.text ?? (await library.text(library.entry(path))) })))
     for (const { path, text } of files) {
       const as = spelling(library.namesIn(folderOf(path)))
       const copy = copyOf({ name: nameOf(path), text }, as, ground)
