@@ -1,8 +1,8 @@
 // doc.js: a drawing that is open: what it says now, what its file says, and what others write in it meanwhile. The
 // editor and the AI's tools both change a drawing through here, so that it is written and taken back the same way.
-import { diff, patch } from '../~kit/patch.js'
+import { diff, merge } from '../~kit/patch.js'
+import { CLASH, touches } from '../~kit/steps.js'
 import { Draft, Drawing } from './drawing.js'
-import { CLASH, touches } from './steps.js'
 
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const PAST = 40 // drawings kept as they were
@@ -51,7 +51,7 @@ export class Doc {
     const [was, mine] = [this.disk, this.text]
     this.disk = there
     if (there === was || there === mine) return { changed: false, clash: false }
-    const both = mine === was || mine === null ? there : patch(mine, diff(was, there))
+    const both = mine === null ? there : merge(was, mine, there)
     this.say(both ?? there)
     return { changed: true, clash: both === null }
   }
@@ -92,7 +92,7 @@ export class Doc {
     const before = this.text
     let drawing = next instanceof Draft ? next.drawing : next
     if (next instanceof Draft && next.base.text !== before) {
-      const both = patch(before, diff(next.base.text, drawing.text))
+      const both = merge(next.base.text, drawing.text, before)
       if (both === null) throw new Error(CLASH)
       drawing = drawing.follow(both)
     }

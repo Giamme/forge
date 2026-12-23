@@ -12,7 +12,7 @@ Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows tho
 | Folder | What it is |
 |---|---|
 | `geo/` | Numbers, matrices, paths: their commands, booleans, curves through points, what a line covers. It knows nothing of drawings |
-| `doc/` | A drawing and what can become of it. `xml.js` reads the text, `drawing.js` gives its elements their keys and turns a change into edits of the text, `edit.js` is what a hand or an AI does, `held.js` knows what must keep its own numbers meanwhile. On it stand `check.js`, `tidy.js`, `family.js` (what a folder's drawings share), `export.js`, `tile.js` and `pack.js` (an app's icons), `run.js` (what a run changed). `library.js`, `steps.js` and `takes.js` are the project's drawings, what was done to them, and the results that are no files yet |
+| `doc/` | A drawing and what can become of it. `xml.js` reads the text, `drawing.js` gives its elements their keys and turns a change into edits of the text, `edit.js` is what a hand or an AI does, `held.js` knows what must keep its own numbers meanwhile. On it stand `check.js`, `tidy.js`, `family.js` (what a folder's drawings share), `export.js`, `tile.js` and `pack.js` (an app's icons), `run.js` (what a run changed). `library.js` and `takes.js` are the project's drawings and the results that are no files yet; what was done to them is the kit's `steps.js` |
 | `trace/` | The tracer: a picture's pixels in, a drawing out |
 | `model/` | The small model. `room.js` is where it works, `writer.js` how it writes one token after the other, `text.js` what becomes a drawing of that, `door.js` how the page asks for it |
 | `view/` | What is seen. `studio.js` holds what is open and marked and is how everything acts; the gallery, the canvas, the ways to make a drawing and the panes stand beside it. What looks at pixels is here too (`picture.js`, `pixels.js`, `tile.js`), and the AI's tools use it |
@@ -29,7 +29,7 @@ What holds it together:
 - **The files are the truth.** A drawing is what its file says. An edit is a range of that text and what comes in its
   place, in the spelling the file has, so the rest stays to the byte. A key goes with an element from one version to the
   next, also when somebody else wrote the next one, and no file ever says it.
-- **Each act is one step**, in somebody's name, over as many files as it takes (`acts.js`, `steps.js`). There is one
+- **Each act is one step**, in somebody's name, over as many files as it takes (`acts.js`, the kit's `steps.js`). There is one
   list for the project, and the editor, the gallery and the tools add to it. A person can take back everybody's steps, an
   AI only its own.
 - **An edit changes nothing else that is seen.** An element that a `<use>` draws again, or that is animated, keeps its

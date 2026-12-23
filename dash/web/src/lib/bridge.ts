@@ -11,13 +11,23 @@ export function sandboxOf(capabilities: readonly string[] | undefined): string {
   return capabilities?.includes('pointer-lock') ? 'allow-scripts allow-forms allow-pointer-lock' : 'allow-scripts allow-forms'
 }
 
+// What lets a frame play sound with no click in it, once the person has clicked anywhere in the app: a key in the
+// app's header is such a click, and so is the one that began a run which now has ended.
+const SOUND = 'autoplay *'
+
 // allowOf is the frame's permissions policy: nothing, but what a capability gives it. The frame's origin
 // is opaque, which only * names; the address is the extension's own, and it cannot navigate away.
 export function allowOf(capabilities: readonly string[] | undefined): string {
   const allow: string[] = []
   if (capabilities?.includes('fullscreen')) allow.push('fullscreen *')
   if (capabilities?.includes('clipboard')) allow.push('clipboard-read *', 'clipboard-write *')
+  if (capabilities?.includes('sound')) allow.push(SOUND)
   return allow.join('; ')
+}
+
+// allowUnseen is the same for a page nobody sees: at most to be heard.
+export function allowUnseen(capabilities: readonly string[] | undefined): string {
+  return capabilities?.includes('sound') ? SOUND : ''
 }
 
 export interface FrameHello<P> {

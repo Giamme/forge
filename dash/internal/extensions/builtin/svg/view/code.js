@@ -2,7 +2,7 @@
 // does not read, the last drawing that did stays, and the line that is wrong says why. The caret picks the element it is
 // in, and what is picked on the canvas is marked here.
 import { html, render } from '../~kit/html.js'
-import { diff, patch } from '../~kit/patch.js'
+import { merge } from '../~kit/patch.js'
 import { layout } from '../doc/tidy.js'
 import { lineOf } from '../doc/xml.js'
 import { bytes } from './words.js'
@@ -174,9 +174,8 @@ export class Code {
   // take brings into the field what somebody else wrote in the drawing while a person typed here. Where that is the same
   // place, what is typed stays.
   take(there) {
-    const theirs = diff(this.from, there)
+    const both = merge(this.from, this.text, there, { wins: true })
     this.from = there
-    const both = patch(this.text, theirs) ?? theirs.reduce((text, one) => patch(text, [one]) ?? text, this.text)
     if (both !== this.text) this.put(both)
   }
 

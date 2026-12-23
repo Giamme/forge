@@ -6,7 +6,7 @@ import * as css from './css.js'
 import * as json from './json.js'
 import { Page } from './markup.js'
 import { apply } from '../~kit/css.js'
-import { diff, patch } from '../~kit/patch.js'
+import { diff, merge, patch } from '../~kit/patch.js'
 
 export const FOLDER = 'design/boards'
 
@@ -374,7 +374,7 @@ export class Board {
     if (there === null) this.disk.delete(path)
     else this.disk.set(path, there)
     if (there === mine) return { changed: false, clash: false }
-    const both = mine === was ? there : merged(was, there, mine)
+    const both = mine === was ? there : merged(was, mine, there)
     const clash = both === undefined
     this.say(path, clash ? there : both)
     return { changed: true, clash }
@@ -629,8 +629,8 @@ function withStep({ list, at }, step) {
   return i === at ? { list: list.with(i, step), at: at + 1 } : { list: [...list.slice(0, at), step], at: at + 1 }
 }
 
-// merged is a text with what one draft made of it, on top of what it says by now: undefined where that is the same place.
-const merged = (was, text, now) => (was === null || text === null || now === null ? undefined : (patch(now, diff(was, text)) ?? undefined))
+// merged is a file with two changes of it, null for none: undefined where both are at the same place, or one took it away.
+const merged = (was, mine, theirs) => (was === null || mine === null || theirs === null ? undefined : (merge(was, mine, theirs) ?? undefined))
 
 // difference is what a step keeps of one file.
 function difference(path, old, now) {

@@ -316,16 +316,10 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 	}
 }
 
-// The forge-extension skill's worked examples pass the check with no problem and no warning, and the
-// skill names only verbs that exist.
-func TestTheSkillsExamplesPassTheCheck(t *testing.T) {
-	sandbox(t)
-	skill := filepath.Join("..", "..", "skills", "forge-extension")
-	examples, _ := filepath.Glob(filepath.Join(skill, "examples", "*"))
-	if len(examples) < 2 {
-		t.Fatalf("examples: %v", examples)
-	}
-	code, out, _ := runCLI(append([]string{"ext", "check", "--json"}, examples...)...)
+// passTheCheck fails when one of these folders is not an extension without a problem and without a warning.
+func passTheCheck(t *testing.T, folders []string) {
+	t.Helper()
+	code, out, _ := runCLI(append([]string{"ext", "check", "--json"}, folders...)...)
 	var checks map[string]checked
 	if code != 0 || json.Unmarshal([]byte(out), &checks) != nil {
 		t.Fatalf("check: %d %s", code, out)
@@ -335,6 +329,36 @@ func TestTheSkillsExamplesPassTheCheck(t *testing.T) {
 			t.Errorf("%s: %+v", path, r)
 		}
 	}
+}
+
+// Forge's own extensions for the index (dash/extensions) pass the check, too, and each says what it is and what others
+// made of it: whoever installs one gets its folder and nothing around it.
+func TestTheIndexsExtensionsPassTheCheck(t *testing.T) {
+	sandbox(t)
+	folders, _ := filepath.Glob(filepath.Join("..", "..", "extensions", "*"))
+	if len(folders) == 0 {
+		t.Fatal("no extension in dash/extensions")
+	}
+	passTheCheck(t, folders)
+	for _, folder := range folders {
+		for _, name := range []string{"README.md", "THIRD_PARTY_NOTICES.md"} {
+			if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+}
+
+// The forge-extension skill's worked examples pass the check with no problem and no warning, and the
+// skill names only verbs that exist.
+func TestTheSkillsExamplesPassTheCheck(t *testing.T) {
+	sandbox(t)
+	skill := filepath.Join("..", "..", "skills", "forge-extension")
+	examples, _ := filepath.Glob(filepath.Join(skill, "examples", "*"))
+	if len(examples) < 2 {
+		t.Fatalf("examples: %v", examples)
+	}
+	passTheCheck(t, examples)
 	text, err := os.ReadFile(filepath.Join(skill, "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)

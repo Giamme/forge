@@ -172,6 +172,22 @@ func TestFilesOfAKindAreChangedOneByOne(t *testing.T) {
 	}
 }
 
+func TestASoundIsWrittenWithItsCaptions(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("speaking", `{"forge_dash_extension": 1, "id": "speaking", "name": "Speaking", "capabilities": ["sound"],
+	  "panels": [{"id": "main", "title": "Speaking", "page": "index.html", "role": "main"}],
+	  "app": {"icon": "layers", "open": "main", "opens": ["md", "srt"]},
+	  "permissions": {"files": {"read": ["md"], "write": ["wav", "vtt", "srt"]}}}`, "index.html")
+	for _, name := range []string{"audio/intro.vtt", "audio/intro.srt"} {
+		if _, err := l.call(e.Key, "files.write", `{"folder": ".", "path": "`+name+`", "text": "WEBVTT\n"}`); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, ok := FileTypes[filepath.Ext(name)]; !ok {
+			t.Errorf("%s is no file type that a page is given", name)
+		}
+	}
+}
+
 func TestAnExtensionWithNoKindsHasNoWholeProject(t *testing.T) {
 	l := newLab(t, nil)
 	e := l.on("filing", filing, "index.html")

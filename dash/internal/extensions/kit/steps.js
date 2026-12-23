@@ -1,8 +1,14 @@
-// steps.js: what was done to a project's drawings, to take it back. One list for the project, which the extension's
-// store keeps: the gallery, the editor and the AI's tools all add to it, and each undoes what is its own to undo.
-import { diff, patch } from '../~kit/patch.js'
+// steps.js: what was done to a project's files, to take it back: for an extension whose document is files that others
+// write too. One list for the project, which the extension's store keeps, so that a page and the AI's tools both add to it
+// and each step says who made it: import { Steps } from './~kit/steps.js'.
+//
+//   const steps = await Steps.open(forge, { folder: 'notes' })
+//   await steps.run({ title: 'Rename it', by: 'You' }, (work) => work.move('a.md', 'b.md'))
+//   await steps.undo(), await steps.redo()                 // or only what touches a file: steps.undo(touches('b.md'))
+//
+// An undo takes back what the step did, not what others wrote in the same file since.
+import { diff, merge, patch } from './patch.js'
 
-export const at = (path) => ({ folder: '.', path })
 const PLACE = { key: 'steps', scope: 'project' }
 const KEPT = 600_000 // characters of steps kept
 const AT_ONCE = 6 // files read at once
@@ -18,15 +24,16 @@ const gone = (path) => Object.assign(new Error(`${path} is not there any more`),
 
 // Work is a step being made. Each method does what it says at once, and notes how that is taken back.
 class Work {
-  constructor(files) {
+  constructor(files, at) {
     this.files = files
+    this.at = at
     this.notes = []
   }
 
   // look reads a file as it is now: {text, version}, or null where there is none.
   async look(path) {
     try {
-      const { text = '', version } = await this.files.read(at(path))
+      const { text = '', version } = await this.files.read(this.at(path))
       return { text, version }
     } catch (error) {
       if (error.kind === 'unavailable') return null
@@ -50,7 +57,7 @@ class Work {
   // somebody looked, '' for none: once the file says something else, put writes nothing and answers false.
   async put(path, text, version) {
     try {
-      await this.files.write({ ...at(path), text, version })
+      await this.files.write({ ...this.at(path), text, version })
       return true
     } catch (error) {
       if (error.kind === 'changed') return false
@@ -59,7 +66,7 @@ class Work {
   }
 
   // turn gives a file the text that make answers for the one it has, null for none: {was, text}. When somebody else
-  // writes it at the same moment, make is asked again about what they left.
+  // writes it at the same moment, make is asked again about what they left. The caller notes what it changed.
   async turn(path, make) {
     for (;;) {
       const there = await this.look(path)
@@ -74,7 +81,7 @@ class Work {
   async write(path, text, on = null) {
     const { was, text: now } = await this.turn(path, (there) => {
       if (there === null) throw gone(path)
-      const next = on === null || on === there ? text : patch(there, diff(on, text))
+      const next = on === null ? text : merge(on, text, there)
       if (next === null) throw new Error(CLASH)
       return next
     })
@@ -86,17 +93,17 @@ class Work {
   async create(path, content) {
     const taken = typeof content === 'string' ? !(await this.put(path, content, '')) : await this.has(path)
     if (taken) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
-    if (typeof content !== 'string') await this.files.put({ ...at(path), data: content })
+    if (typeof content !== 'string') await this.files.put({ ...this.at(path), data: content })
     this.notes.push({ path, made: true, trash: null })
   }
 
   async remove(path) {
-    const { trash } = await this.files.remove(at(path))
+    const { trash } = await this.files.remove(this.at(path))
     this.notes.push({ path, made: false, trash })
   }
 
   async move(path, to) {
-    await this.files.move({ ...at(path), to })
+    await this.files.move({ ...this.at(path), to })
     this.notes.push({ path: to, from: path })
   }
 }
@@ -131,17 +138,20 @@ async function fits(own, files, back) {
   for (const [i, name] of names.entries()) if (name) texts.set(name, turned(files[i], name, texts.get(name), back))
 }
 
+// touches lets through the steps that have to do with a file.
 export const touches = (path) => (step) => step.files.some((file) => file.path === path || file.from === path)
 
 export class Steps {
-  constructor(bridge) {
+  // folder is one of the folders that the manifest declares, or "." for the files of its kinds wherever they are.
+  constructor(bridge, { folder = '.' } = {}) {
     this.bridge = bridge
+    this.at = (path) => ({ folder, path })
     this.list = []
     this.busy = Promise.resolve() // what changes files waits its turn
   }
 
-  static async open(bridge) {
-    const steps = new Steps(bridge)
+  static async open(bridge, how) {
+    const steps = new Steps(bridge, how)
     await steps.load()
     return steps
   }
@@ -174,7 +184,7 @@ export class Steps {
   // id the step that this one goes on with.
   run({ title, by, join = null, id = () => null }, work) {
     return this.queue(async () => {
-      const own = new Work(this.bridge.files)
+      const own = new Work(this.bridge.files, this.at)
       let step = null
       try {
         await work(own)
@@ -208,7 +218,7 @@ export class Steps {
     await this.load()
     const step = back ? this.undoes(of) : this.redoes(of)
     if (!step) return null
-    const own = new Work(this.bridge.files)
+    const own = new Work(this.bridge.files, this.at)
     const files = (back ? step.files.toReversed() : step.files).map((file) => ({ ...file }))
     const texts = new Map()
     const moved = []
@@ -219,13 +229,13 @@ export class Steps {
           texts.set(file.path, (await own.turn(file.path, (text) => turned(file, file.path, text, back))).text)
         } else if (file.from) {
           const [now, to] = back ? [file.path, file.from] : [file.from, file.path]
-          await this.bridge.files.move({ ...at(now), to })
+          await this.bridge.files.move({ ...this.at(now), to })
           moved.push([now, to])
           texts.set(now, null)
           texts.set(to, undefined)
         } else if (file.made === back) {
           try {
-            file.trash = (await this.bridge.files.remove(at(file.path))).trash
+            file.trash = (await this.bridge.files.remove(this.at(file.path))).trash
           } catch (error) {
             // Somebody deleted it: it is gone, as it should be.
             if (error.kind !== 'unavailable') throw error
@@ -233,7 +243,7 @@ export class Steps {
           texts.set(file.path, null)
         } else {
           try {
-            await this.bridge.files.restore({ ...at(file.path), trash: file.trash })
+            await this.bridge.files.restore({ ...this.at(file.path), trash: file.trash })
           } catch (error) {
             throw /^(unavailable|invalid)$/.test(error.kind) ? new Stuck(error.message) : error
           }
@@ -245,7 +255,7 @@ export class Steps {
       if (!(error instanceof Stuck)) throw error
       // It is in the way of those behind it.
       await this.change(() => void (this.list = this.list.filter((one) => one.id !== step.id)))
-      throw new Error(`“${step.title}” cannot be ${back ? 'undone' : 'done again'}: ${error.message}`)
+      throw new Error(`“${step.title}” cannot be ${back ? 'undone' : 'done again'}: ${error.message}`, { cause: error })
     }
     const next = { ...step, undone: back ? Date.now() : 0, files: back ? files.toReversed() : files }
     await this.change(() => {

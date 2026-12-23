@@ -2,7 +2,7 @@
 // moment, every page of one that is being checked (forge dash ext check --live).
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
-import { brokenOf, sandboxOf } from '@/lib/bridge'
+import { allowUnseen, brokenOf, sandboxOf } from '@/lib/bridge'
 import { useExtensions, type Extension } from '@/lib/extensions'
 import { useSocket, useTopic } from '@/lib/live'
 import { BACKGROUND } from './extension-frames'
@@ -13,7 +13,7 @@ function Unseen({ entry, ...frame }: { entry: Extension } & ComponentProps<'ifra
     <iframe
       data-extension={entry.id}
       sandbox={sandboxOf(entry.manifest?.capabilities)}
-      allow=""
+      allow={allowUnseen(entry.manifest?.capabilities)}
       referrerPolicy="no-referrer"
       tabIndex={-1}
       className="absolute top-0 left-0 block h-[900px] w-[1440px] border-0"

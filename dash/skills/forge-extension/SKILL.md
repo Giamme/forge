@@ -91,9 +91,14 @@ Either may also have these. Read the page before you use one:
      path, text})` (2 MB at most; no dot files; refused in read-only mode). Call
      `forge.files.watch({folder})` once, then `forge.on('files.changed', …)` fires within a second
      of any change. An entry's `href` loads the file in the page, as an image's `src` for example.
+   - A page may be open in two windows, and the background page changes the same things for an AI. Never
+     write what you made from an older read: `forge.store.update({key, scope}, (value) => next)` and
+     `forge.files.update({folder, path}, (text) => next)` ask your function again when somebody else was
+     faster. It gets `undefined` where there is nothing yet, and answering `undefined` changes nothing.
    - A refusal throws an error with a `kind`: permission, invalid, unavailable, timeout, busy,
-     too_large or cancelled. `cancelled` means the person said no. Show the error. Never leave a
-     promise uncaught: the app lists that as a problem.
+     too_large, changed or cancelled. `cancelled` means the person said no, and `changed` that another
+     version is there by now. Show the error. Never leave a promise uncaught: the app lists that as a
+     problem.
    - The picked project may be none, or one whose folder is gone (`missing: true`): say so, and offer
      nothing that needs it.
    - Draw with the kit's elements, which wear the app's theme in every mode, and take every colour and
