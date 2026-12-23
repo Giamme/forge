@@ -87,7 +87,7 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. It is
   called directly; what the session adds in which a person types `/forge` is
   [measured on its own](#forge-typed-in-a-session). The CLI and the models behind the aliases are pinned for
-  the whole loop.
+  the whole loop, to the versions that `registry.tsv` names since 23 December 2026.
 - **Same conditions.** Setups run on the same projects in the same batch, several at a time on one machine.
   Cost does not depend on the load, and wall time does: a crowded machine slows every test a session runs. So a
   table also gives **model time**, what the runs' sessions spent waiting for the model, which the load leaves
@@ -411,7 +411,7 @@ real bugs that the hidden tests do not cover, and fixed them: a script link that
 that writes through a check for read-only SQL, corrected model code that ran without the cleaning its first version
 got. So the review stays, and has to be cheap.
 
-The same was done with 32 security runs of iterations 10 to 27. One result changed, and for the better: a builder of
+The same was done with 38 security runs of iterations 10 to 28. One result changed, and for the better: a builder of
 `superset` had let a write inside a `WITH` clause pass as read-only SQL, and its reviewer closed that.
 
 A reviewer ran the implementer's tests again, because it is told not to trust the implementer's report. Twenty
