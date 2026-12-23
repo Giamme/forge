@@ -56,7 +56,8 @@
       "default": "mine that fail"
     },
     "every": {
-      "title": "Look for news while the page is open",
+      "title": "Look for news",
+      "help": "While the page is open.",
       "type": "choice",
       "options": ["every minute", "every 5 minutes", "only when I refresh"],
       "default": "every minute"

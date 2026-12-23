@@ -1,8 +1,9 @@
 // changes.js: what a pull request or one of its commits changes: the files as a tree, each with its lines, in one
 // column or side by side. A press on a line's number writes a comment on it, which waits in the review.
 import { guard, html, live, nothing, repeat } from '../~kit/html.js'
-import { besides, digest, marksOf, parseDiff, WRITTEN } from '../hub/diff.js'
+import { besides, digest, marksOf, parseDiff, toldOf, WRITTEN } from '../hub/diff.js'
 import { isFor } from '../hub/draft.js'
+import { spelled } from '../hub/hidden.js'
 import { placed, placeOf, rangeOf, saysOf, spanOf } from '../hub/places.js'
 import { pictureType } from '../hub/read.js'
 import { spotOf } from '../hub/suggest.js'
@@ -95,7 +96,7 @@ function tree(page, files, seen, sha) {
     }
     for (const file of node.files) {
       const saw = !sha && seen[file.path] === printOf(file)
-      rows.push({ id: file.path, depth, title: file.path.split('/').at(-1), icon: saw ? 'check' : KINDS[file.kind][0], note: file.plus || file.minus ? `+${file.plus} −${file.minus}` : '', dim: saw })
+      rows.push({ id: file.path, depth, title: spelled(file.path.split('/').at(-1)), icon: saw ? 'check' : KINDS[file.kind][0], note: file.plus || file.minus ? `+${file.plus} −${file.minus}` : '', dim: saw })
     }
   }
   walk(root, '', 0)
@@ -116,11 +117,13 @@ function fileOf(page, pull, file, { seen, wide, sha, many, own, writing }) {
   const notes = (pull.threads ?? []).filter((one) => one.path === file.path).map((one) => (sha ? inCommit(file, one) : one)).filter(Boolean)
   const loose = notes.filter((one) => one.line === null)
   const [, word] = KINDS[file.kind]
+  const { facts, warns } = toldOf(file)
   return html`<section class="file" id=${fileId(file.path)} aria-label=${file.path} ?data-open=${open}>
     <header>
       <button type="button" class="fold" aria-expanded=${open} aria-label=${open ? `Fold ${file.path}` : `Open ${file.path}`} @click=${() => page.flag(id, !open)}>${icon(open ? 'chevron-down' : 'chevron-right', 14)}</button>
       <button type="button" class="words path" title="Copy the name" @click=${() => page.copy(file.path)}>${file.from ? html`<span>${file.from} → </span>` : nothing}${named(file.path)}</button>
       ${word ? html`<fd-badge>${word}</fd-badge>` : nothing}
+      ${warns.length ? html`<fd-badge variant="warn">look twice</fd-badge>` : nothing}
       ${notes.length + own.length ? html`<span class="talks" title="Comments on its lines">${icon('message', 12)}${notes.length + own.length}</span>` : nothing}
       <span class="fd-spacer"></span>
       ${delta(file.plus, file.minus)}
@@ -128,10 +131,10 @@ function fileOf(page, pull, file, { seen, wide, sha, many, own, writing }) {
       ${tool('ellipsis', 'More', (event) => fileMenu(page, pull, file, event.currentTarget, sha), { size: 15 })}
     </header>
     ${!open ? nothing : many && !writing && !isDrawn(page, file) ? html`<div class="far" style=${`height:${Math.max(LINE, page.near.room(fileId(file.path), 38 + (asked ? lines * LINE : 90)) - 38)}px`}></div>` : html`
-      ${file.mode ? html`<p class="fd-caption">Its rights changed from ${file.mode[0]} to ${file.mode[1]}.</p>` : nothing}
+      ${facts.length || warns.length ? html`<div class="loose">${warns.map((says) => html`<p class="notice">${icon('alert', 14)}<span>${says}</span></p>`)}${facts.length ? html`<p class="fd-caption">${facts.join(' ')}</p>` : nothing}</div>` : nothing}
       ${loose.length ? html`<div class="loose">${loose.map((one) => thread(page, pull, one))}</div>` : nothing}
       ${lost(page, pull, file, { own: own.filter((one) => one.lost), writing: writing?.lost ? writing : null })}
-      ${file.binary && pictureType(file.path) ? pictures(page, pull, file, sha) : file.binary ? html`<p class="fd-caption">Not a text: there are no lines to show.</p>` : file.cut ? html`<p class="fd-caption">GitHub does not give the lines of a change this large.</p>` : !lines ? html`<p class="fd-caption">${file.kind === 'added' || file.kind === 'deleted' ? 'It has no lines: it is empty, or not a text.' : 'Only its name or its rights changed.'}</p>` : asked ? linesOf(page, pull, file, { wide, notes, own, writing, sha }) : html`<div class="long"><p>${WRITTEN.test(file.path) ? 'Programs write this file.' : 'This is a long change.'}</p>${key(`Show its ${plural(lines, 'line')}`, () => page.flag(`long ${id}`, true))}</div>`}`}
+      ${file.binary && pictureType(file.path) ? pictures(page, pull, file, sha) : file.binary ? html`<p class="fd-caption">Not a text: there are no lines to show.</p>` : file.cut ? html`<p class="fd-caption">GitHub does not give the lines of a change this large.</p>` : !lines ? nothing : asked ? linesOf(page, pull, file, { wide, notes, own, writing, sha }) : html`<div class="long"><p>${WRITTEN.test(file.path) ? 'Programs write this file.' : 'This is a long change.'}</p>${key(`Show its ${plural(lines, 'line')}`, () => page.flag(`long ${id}`, true))}</div>`}`}
   </section>`
 }
 
@@ -149,7 +152,7 @@ function pictures(page, pull, file, sha) {
 
 export const named = (path) => {
   const at = path.lastIndexOf('/') + 1
-  return html`<span>${path.slice(0, at)}</span><b>${path.slice(at)}</b>`
+  return html`<span>${lineOf(path.slice(0, at), null)}</span><b>${lineOf(path.slice(at), null)}</b>`
 }
 
 function fileMenu(page, pull, file, at, sha) {

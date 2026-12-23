@@ -1,5 +1,7 @@
 // ties.js: which of forge's runs belong to which pull request and issue. Nothing is kept for it: a run's work is
 // on a branch of its own name, and a run from an issue says so in its goal.
+import { bare } from './hidden.js'
+import { asShown } from './shown.js'
 import { cutTo, firstLine } from './words.js'
 
 const DONE = new Set(['MERGED', 'PASS', 'ACCEPTED', 'NOCHANGES'])
@@ -71,9 +73,10 @@ export function loneRuns(runs, { pulls, base, since = 0, local = null }, now = D
 const GOAL = 10_000 // letters that the app takes of a goal
 
 // goalOf is what a run from an issue is asked for: its title and number, its text as far as there is room, its address.
+// Whoever wrote the issue can be a stranger, so a run gets what the person saw of it, and no more.
 export function goalOf({ title, number, body, url }) {
-  const [head, foot] = [`${title} (#${number})`, url ? `The GitHub issue: ${url}` : '']
-  return [head, cutTo((body ?? '').trim(), GOAL - head.length - foot.length - 4), foot].filter(Boolean).join('\n\n')
+  const [head, foot] = [`${bare(title)} (#${number})`, url ? `The GitHub issue: ${url}` : '']
+  return [head, cutTo(bare(asShown(body ?? '')).trim(), GOAL - head.length - foot.length - 4), foot].filter(Boolean).join('\n\n')
 }
 
 // findingLine is how forge's own list of findings knows an issue again: its script puts the same line in.

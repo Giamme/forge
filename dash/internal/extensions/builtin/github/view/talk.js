@@ -1,6 +1,7 @@
 // talk.js: a pull request's or an issue's conversation: its description, what was said and done since, and the
 // field to answer in.
 import { html, nothing, repeat } from '../~kit/html.js'
+import { asShown } from '../hub/shown.js'
 import { aboutOf } from '../hub/suggest.js'
 import { quoted, talkOf } from '../hub/talk.js'
 import { cutTo, firstLine, plural } from '../hub/words.js'
@@ -74,7 +75,7 @@ function sayMenu(page, item, entry, at) {
     words && { title: 'Copy its words', icon: 'copy', run: () => page.copy(entry.body) },
     { title: 'Copy the link', icon: 'link', run: () => page.copy(entry.url || item.url) },
     { title: 'Open on GitHub', icon: 'external-link', run: () => page.visit(entry.url || item.url) },
-    { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`About what ${entry.who} wrote on #${item.number}:\n\n${quoted(cutTo(entry.body, 4000))}`) },
+    { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`About what ${entry.who} wrote on #${item.number}:\n\n${quoted(cutTo(asShown(entry.body).trim(), 4000))}`) },
     mine && null,
     mine && { title: entry.opening ? 'Edit the description' : 'Edit', icon: 'pencil', run: () => page.edit(entry.id, { text: entry.body, was: entry.body }) },
     mine && !entry.opening && { title: 'Delete', icon: 'trash', danger: true, run: () => page.act('comment-delete', { host: desk.repo.host, repo: desk.repo.slug, where: entry.thread ? 'pulls' : 'issues', comment: String(entry.number) }, 'The comment is gone') },

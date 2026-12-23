@@ -4,6 +4,7 @@ import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
 import { restOf } from './hub/gh.js'
+import { bare } from './hub/hidden.js'
 import { calledOf } from './hub/past.js'
 import { nameOf } from './hub/shapes.js'
 import { branchesOf, workOf } from './hub/ties.js'
@@ -161,7 +162,7 @@ const tell = soon(() => {
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
   once('actions', { actions: desk.repo ? [key('home', { on: !shown, disabled: false }), key('chat', { label: 'Ask' }), ...(desk.may ? [key('start', { label: 'Start' })] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, one]) => ({ id, title: one.title })) }, forge.commands.set)
-  once('chat', { chat: CHAT, items: saysNow(page) }, forge.chat.context)
+  once('chat', { chat: CHAT, items: saysNow(page).map((one) => ({ ...one, title: bare(one.title), text: bare(one.text) })) }, forge.chat.context)
   keepSoon()
 }, 120)
 

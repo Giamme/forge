@@ -5,6 +5,7 @@ import { isFor, isTyped, reviewOf } from '../hub/draft.js'
 import { readFailed } from '../hub/failed.js'
 import { only } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
+import { bare } from '../hub/hidden.js'
 import { keep, keptOf } from '../hub/kept.js'
 import { placed, rangeOf, saysOf } from '../hub/places.js'
 import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
@@ -94,7 +95,7 @@ export class Page {
     this.forge.ui.copy({ text }).then(() => this.forge.ui.toast({ title: 'Copied', lamp: 'green' })).catch((error) => this.desk.fail(error, 'It was not copied'))
   }
   ask(text) {
-    this.forge.chat.open({ chat: CHAT, ...(text && { text }) }).catch((error) => this.desk.fail(error, 'The chat did not open'))
+    this.forge.chat.open({ chat: CHAT, ...(text && { text: bare(text) }) }).catch((error) => this.desk.fail(error, 'The chat did not open'))
   }
   startRun(issue) {
     this.desk.all(issue).then((whole) => this.forge.ui.startRun({ goal: goalOf(whole) })).catch((error) => this.desk.fail(error))
@@ -592,7 +593,7 @@ export class Page {
 
   mend(pull, check, log) {
     const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}.${this.alike(pull, check, log)} It failed${log.step ? ` in "${log.step}"` : ''}:`, asBlock(log.told), `The pull request: ${pull.url}`].join('\n\n')
-    this.forge.ui.startRun({ goal }).catch((error) => this.desk.fail(error))
+    this.forge.ui.startRun({ goal: bare(goal) }).catch((error) => this.desk.fail(error))
   }
 
   // ---- forms

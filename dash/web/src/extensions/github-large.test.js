@@ -232,7 +232,7 @@ describe('changes', () => {
     expect(logo).toContain('After')
     expect(font).toContain('Not a text: there are no lines to show.')
     expect(empty).toContain('It has no lines: it is empty, or not a text.')
-    expect(moved).toContain('Only its name or its rights changed.')
+    expect(moved).toContain('Only its name changed.')
   })
 
   it('of one commit among more than a hundred are found by its words, and of all of them again', async () => {
