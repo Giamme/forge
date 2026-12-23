@@ -19,6 +19,7 @@ import { isTyping, Place } from './view/keys.js'
 import { listPane, TITLES } from './view/list.js'
 import { CHAT, Page, readingOf } from './view/page.js'
 import { Picker } from './view/picker.js'
+import { Press } from './view/press.js'
 import { runPane, TABS as RUN_TABS } from './view/run.js'
 import { Starter } from './view/start.js'
 import { broken, nothingHere, strip } from './view/state.js'
@@ -44,12 +45,14 @@ addEventListener('focus', () => place.mend(paneOf()))
 
 let drawing = false
 let afters = []
-// draw has the page drawn once, however many ask in one go; after is done when it stands.
+const pressed = new Press()
+// draw has the page drawn once, however many ask in one go, and not while the mouse is down on something; after is done
+// when it stands.
 function draw(after) {
   if (after) afters.push(after)
   if (drawing) return
   drawing = true
-  queueMicrotask(() => {
+  pressed.over(() => {
     drawing = false
     now()
     const all = afters
