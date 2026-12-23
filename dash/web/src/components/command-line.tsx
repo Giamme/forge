@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 // Words keeps the words of a command whole at the end of a line, where a browser parts --dry-run after its hyphens. One
 // that is longer than the line goes on in the next. What is selected and copied is the command as it is.
-function Words({ text }: { text: string }) {
+export function Words({ text }: { text: string }) {
   return text.split(/(\s+)/).map((word, i) =>
     i % 2 || !word ? (
       word

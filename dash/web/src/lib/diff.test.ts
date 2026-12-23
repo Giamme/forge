@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { diffDetail, diffFile } from '@/test/diffs'
 import { execution, runDetail, task } from '@/test/runs'
 import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, oddOf, oddWords, placeOf, reviewWords, whereOf } from './diff'
+import type { Task } from './forge'
 import { problemsOf } from './shape'
 
 describe('diffModel', () => {
@@ -194,6 +195,14 @@ describe('diff sources', () => {
     expect(why('no diff in the review prompt', task(), 'execution')).toContain('This review kept no diff')
     expect(why('something new', task(), 'execution')).toBe('No diff to show. forge-ui says: something new.')
     expect(why(null, task(), 'execution')).toBe('No diff to show. forge-ui found none.')
+  })
+
+  it('says that no file changed where a diff is there and empty, unless its task is still at it', () => {
+    const empty = (kind: string, of?: Task) => Object.values(noDiff({ available: true, reason: null, warnings: [], source: { kind, id: of?.id ?? 'k1', which: 'current', execution: null, attempt: 1, file: null } }, of)).join('. ')
+    expect(empty('task', task({ id: 'prices', status: 'FAIL', executions: [execution()] }))).toBe('No file changed. prices left every file as it was.')
+    expect(empty('run')).toBe('No file changed. Every file is as it was.')
+    expect(empty('task', task({ id: 'prices', status: 'RUNNING' }))).toBe('No changes yet. prices is at work. Its changes show here once they go to review.')
+    expect(empty('execution', task({ id: 'prices', status: 'RUNNING' }))).toBe('No file changed. prices left every file as it was.')
   })
 
   it('knows the task that merged last, for a task that has no diff', () => {

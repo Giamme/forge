@@ -156,8 +156,11 @@ export function defaultDiff(run: Pick<RunDetail, 'key' | 'kind' | 'tasks'>, pick
 }
 
 // noDiff says in plain words why a diff is not there: forge-ui's own reason is a short note, often the name of
-// the file that is missing. task is the one whose diff it would be; merged says that some work of the run is in.
-export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'>, task: Task | undefined, merged = false): { title: string; text: string } {
+// the file that is missing. One that is there and empty changed nothing. task is the one whose diff it would be; merged
+// says that some work of the run is in.
+export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'> & { available?: boolean }, task: Task | undefined, merged = false): { title: string; text: string } {
+  const working = detail.source.kind === 'task' && !!task && taskGroup(task) === 'work'
+  if (detail.available && !working) return { title: 'No file changed', text: task ? `${task.id} left every file as it was.` : 'Every file is as it was.' }
   const reason = detail.reason ?? ''
   if (reason.startsWith('not inlined')) {
     return { title: 'Too large to keep', text: 'forge keeps no copy of a diff over 400 KB. Its reviewer read it in the worktree.' }
@@ -169,9 +172,8 @@ export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'
   }
   if (detail.source.kind === 'run') return wholeMissing(reason, merged)
   if (!task || detail.source.kind !== 'task') return { title: 'No diff to show', text: reason ? `forge-ui says: ${reason}.` : 'forge-ui found none.' }
-  const works = taskGroup(task) === 'work'
-  if (works || !task.executions.length) {
-    return { title: 'No changes yet', text: `${task.id} ${works ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
+  if (working || !task.executions.length) {
+    return { title: 'No changes yet', text: `${task.id} ${working ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
   }
   return { title: 'No changes kept', text: `${task.id} stopped before its changes went to review.` }
 }
