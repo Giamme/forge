@@ -459,7 +459,8 @@ nothing when there is none. Every other response keeps
   an answer) has it and no task `RUNNING`; a run that stopped has not.
 - `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
   epoch or `null`. Absent before that, and again once the run accepted more work since. A merge made any other way
-  (by hand, through a pull request) is not known here: `RunLanding.has` asks git.
+  (by hand, through a pull request) is known here, with `at` `null`, once `GET /api/runs/<key>/landing` found the work
+  in the branch: this list asks git nothing itself.
 - `removed`: `null`, or `{name, since, note}` for a run made with a part of forge that no longer
   exists (today `name` `Fractal`, `since` `0.23`). Such a run is read as any other and nothing can
   run it again: the page shows `note` and offers no control that would.
@@ -1052,6 +1053,9 @@ The group endpoint returns that summary plus the review itself:
   `attempt_start + 1` (`attempt_start` when `resume` is set); else, while running, the
   task's `attempt` (a solo run: one more than its `attempts.tsv` rows). Children take their
   parent's; a shadow's is its dir's attempt; anything else is `null`.
+- `purpose`: `"merge"` for the `dwarf` and `qa` of a `CONFLICT`'s retry (`tasks/<id>/remerge.d/`): the implementer puts
+  the task's finished work together with what merged before it, and the reviewer reads the result. It is no attempt of
+  its own: `attempt` is the task's. Absent on any other execution; a `now` of one has it too.
 - `model`: from the `<role>.resolved` copy (a running execution without one: the owner dir's
   live `<role>.resolved`); `spec` is `alias[:effort]`, `effort` is `null` for
   `<harness default>`. `null` for the pipeline roles and when there is no alias.

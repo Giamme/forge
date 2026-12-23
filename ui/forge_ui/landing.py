@@ -38,6 +38,10 @@ class _Kept:
                     self.items.popitem(last=False)
         return value
 
+    def drop(self, key):
+        with self.lock:
+            self.items.pop(key, None)
+
 
 _HAS, _SIZES, _DIFFS = _Kept(_KEPT), _Kept(_KEPT), _Kept(8)
 
@@ -69,6 +73,15 @@ def _has(repo, head, accepted):
         code, _ = _git(repo, 'merge-base', '--is-ancestor', accepted, head)
         return {0: True, 1: False}.get(code)
     return _HAS.get((head, accepted), ask)
+
+
+# accepted commit -> the branch that was seen to have it: work merged by hand leaves no word in forge's own files.
+_SEEN = _Kept(_KEPT)
+
+
+def seen_in(accepted):
+    """The branch `landing` found this run's work in, else None. It is known from when somebody looked."""
+    return _SEEN.get(accepted, lambda: None) if commit(accepted) else None
 
 
 def _dirty(repo):
@@ -118,7 +131,13 @@ def landing(repo, base, accepted):
         return None
     head, branch = lines[0], lines[1]
     base, accepted = commit(base), commit(accepted)
-    return dict(branch=None if branch == 'HEAD' else branch, has=_has(repo, head, accepted) if accepted else None,
+    branch = None if branch == 'HEAD' else branch
+    has = _has(repo, head, accepted) if accepted else None
+    if has and branch:
+        _SEEN.get(accepted, lambda: branch)
+    elif has is False and seen_in(accepted) == branch:
+        _SEEN.drop(accepted)
+    return dict(branch=branch, has=has,
                 dirty=_dirty(repo), change=_size(repo, base, accepted) if base and accepted else None)
 
 

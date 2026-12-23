@@ -238,6 +238,30 @@ class AtWork(Rows):
         (plan / 'tasks/t3/dwarf.out').unlink()
         self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], 'forge: t3: dwarf dispatch failed')
 
+    def test_the_sessions_of_a_merges_retry_are_the_tasks_own(self):
+        rows = [('t1', '-', 'a.py', 'MERGED')]
+        self.detail(rows)
+        plan, owner = self.base / 'plan', self.base / 'plan/tasks/t1'
+        spec = ('sonnet', 'medium', 'claude')
+        task, dwarf, fixes, reads = (F.uid(n) for n in (1, 2, 3, 4))
+        F.execution(owner, f'task-{task}', 0, 100)
+        F.execution(owner, f'dwarf-{dwarf}', 10, 60, parent=f'task-{task}', spec=spec, last='done')
+        merge = owner / 'remerge.d'
+        F.execution(merge, f'dwarf-{fixes}', 500, 520, spec=spec, last='done')
+        F.execution(merge, f'qa-{reads}', 520, 540, spec=('opus', 'high', 'claude'), last='VERDICT: PASS\n')
+        found = {item['id']: item.get('purpose') for item in reader.detail(plan)['tasks'][0]['executions']}
+        self.assertEqual(found, {f'task-{task}': None, f'dwarf-{dwarf}': None, f'dwarf-{fixes}': 'merge', f'qa-{reads}': 'merge'})
+        self.assertNotIn('purpose', next(i for i in reader.detail(plan)['tasks'][0]['executions'] if i['id'] == f'dwarf-{dwarf}'))
+        # At work: the task says so, and one step of the two runs.
+        F.write(owner / 'status', 'RUNNING\n')
+        F.execution(merge, f'qa-{reads}', 520)
+        now = reader.detail(plan)['tasks'][0]['now']
+        self.assertEqual((now['role'], now['execution'], now['purpose']), ('qa', f'qa-{reads}', 'merge'))
+        # Its transcript is read from the merge's own folder.
+        catalog = reader.Catalog(plans=[plan], registry=False)
+        transcript = server.api_get(catalog, f'/api/runs/{reader.run_key(plan)}/executions/dwarf-{fixes}/transcript')
+        self.assertEqual((transcript['execution'], transcript['role']), (f'dwarf-{fixes}', 'dwarf'))
+
     def test_how_an_integrate_went(self):
         name = 'integrate-1760601800-77'
         data = self.detail(integration_dot_base='a' * 40 + '\n', **{

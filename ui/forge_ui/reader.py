@@ -816,12 +816,13 @@ def _summary(reader, source):
 
 def _landed(reader):
     """{branch, at} of the last `forge integrate` that took this run in (`integrated`, a copy of its integrate.result),
-    while the commit it took is still all the run accepted; else None."""
-    if not reader.exists('integrated'):
-        return None
-    record = executions.parse_resolved(reader.text('integrated'))
-    if not record.get('target') or record['target'] != reader.line('accepted.integration'):
-        return None
+    while the commit it took is still all the run accepted. Else the branch it was seen in, merged by hand (landing.py),
+    with no `at`; else None."""
+    accepted = reader.line('accepted.integration')
+    record = executions.parse_resolved(reader.text('integrated')) if reader.exists('integrated') else {}
+    if not record.get('target') or record['target'] != accepted:
+        branch = landing.seen_in(accepted)
+        return dict(branch=branch, at=None) if branch else None
     try:
         at = _finite(float(record.get('at') or ''))
     except ValueError:
@@ -1084,6 +1085,8 @@ def _now(reader, owner_dir, execs):
         return None
     now = dict(role=item['role'], execution=item['id'], attempt=item['attempt'], phase=item['phase'],
                phase_started=item['phase_started'], started=item['started'], last_output_at=None, call=None)
+    if item.get('purpose'):
+        now['purpose'] = item['purpose']
     if agent is not None:
         rel = posixpath.join(_dispatch_dir(owner_dir, agent), agent['role'] + '.log')
         reader.stat(rel)                       # the page redraws while the agent writes

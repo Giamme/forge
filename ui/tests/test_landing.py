@@ -66,8 +66,18 @@ class Landing(unittest.TestCase):
         self.assertEqual([f['status'] for f in self.get('diff')['files']], ['modified', 'added', 'renamed'])
 
     def test_it_is_there_however_it_got_there(self):
+        self.assertNotIn('landed', self.catalog.runs()[0])
         self.git('merge', '-q', '--no-ff', '-m', 'By hand', self.accepted)
         self.assertTrue(self.get('landing')['has'])
+        # The list says so too, once somebody looked. It takes it back when the branch has it no more.
+        self.assertEqual(self.catalog.runs()[0]['landed'], {'branch': 'main', 'at': None})
+        self.git('checkout', '-q', '-b', 'older', self.base)
+        self.assertFalse(self.get('landing')['has'])
+        self.assertEqual(self.catalog.runs()[0]['landed'], {'branch': 'main', 'at': None})
+        self.git('checkout', '-q', 'main')
+        self.git('reset', '-q', '--hard', self.base)
+        self.assertFalse(self.get('landing')['has'])
+        self.assertNotIn('landed', self.catalog.runs()[0])
 
     def test_what_forge_would_refuse_on(self):
         (self.repo / 'a.txt').write_text('mine\n')
