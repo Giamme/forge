@@ -493,9 +493,14 @@ export function usePalettes(options: { apply?: boolean } = {}) {
     },
     [store],
   )
+  // forgetUnread deletes what cannot be read. What it answers with puts that back.
   const forgetUnread = useCallback(() => {
-    const now = readThemes(store.get(CUSTOM_KEY))
-    void store.set(CUSTOM_KEY, toStore(now.themes, { ...now, unread: [] }))
+    const before = readThemes(store.get(CUSTOM_KEY))
+    void store.set(CUSTOM_KEY, toStore(before.themes, { ...before, unread: [] }))
+    return () => {
+      const now = readThemes(store.get(CUSTOM_KEY))
+      void store.set(CUSTOM_KEY, toStore(now.themes, { ...now, unread: [...now.unread, ...before.unread] }))
+    }
   }, [store])
   const current = useMemo(() => themeById(id, custom), [id, custom])
   const draft = useSyncExternalStore(subscribePreview, () => preview, () => null)

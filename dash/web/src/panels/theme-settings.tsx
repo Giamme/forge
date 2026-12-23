@@ -169,7 +169,14 @@ export function ThemeSettings() {
           <Button variant="link" size="sm" onClick={() => saveText('unread.forge-theme.json', JSON.stringify(unread.length === 1 ? unread[0] : unread, null, 2) + '\n')}>
             Save a copy
           </Button>
-          <Button variant="link" size="sm" onClick={forgetUnread}>
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => {
+              const putBack = forgetUnread()
+              toast.add({ title: `${plural(unread.length, 'theme')} deleted`, actionProps: { children: 'Undo', onClick: putBack } })
+            }}
+          >
             Delete
           </Button>
         </p>
