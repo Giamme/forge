@@ -41,10 +41,10 @@ import { ThemePreview } from './theme-preview'
 // The editor's groups of colours, in the order a person looks for them; a token no group names lands in
 // Other, so a new token is never out of reach.
 const GROUPS: { title: string; tokens: string[] }[] = [
-  { title: 'Surfaces', tokens: ['desk', 'module', 'module-2', 'panel-head', 'key', 'key-hover', 'field', 'drop-zone', 'scrim'] },
+  { title: 'Surfaces', tokens: ['desk', 'module', 'module-2', 'panel-head', 'key', 'key-hover', 'field', 'groove', 'drop-zone', 'scrim'] },
   { title: 'Text', tokens: ['ink-strong', 'ink', 'ink-2', 'muted', 'alert-ink', 'warn-ink'] },
-  { title: 'Lines', tokens: ['rule', 'rule-2'] },
-  { title: 'Accent', tokens: ['route', 'route-ink', 'plate', 'plate-ink'] },
+  { title: 'Lines', tokens: ['rule', 'rule-2', 'tile-line'] },
+  { title: 'Accent', tokens: ['route', 'route-ink', 'plate', 'plate-ink', 'mark'] },
   {
     title: 'Lamps and warnings',
     tokens: ['lamp-off', 'lamp-green', 'lamp-amber', 'lamp-red', 'lamp-wait', 'lamp-edge', 'lit-green', 'lit-amber', 'lit-red', 'lit-wait', 'warn-wash', 'warn-rule'],
@@ -508,7 +508,7 @@ function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (file: Fol
     <section aria-label="The themes folder" className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <span className="text-row text-ink-strong">In the themes folder</span>
-        <span className="min-w-0 truncate mono-meta text-muted-foreground" title={listing.dir}>
+        <span className="min-w-0 truncate mono-code text-muted-foreground" title={listing.dir}>
           {listing.dir}
         </span>
         <Tip label="Read the folder again">

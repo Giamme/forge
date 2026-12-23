@@ -89,7 +89,8 @@ export function TerminalView({
       ...initial(),
       allowProposedApi: true, // the search add-on's match highlights
       fontFamily: monoFont(),
-      lineHeight: 1.2,
+      // The face's own line, so that the boxes and blocks a program draws meet from line to line.
+      lineHeight: 1,
       cursorBlink: true,
       cursorInactiveStyle: 'outline',
       theme: readTheme(),

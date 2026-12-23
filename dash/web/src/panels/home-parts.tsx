@@ -7,9 +7,9 @@ import { useCommands } from '@/workbench/context'
 export function Section({ title, count, action, className, children }: { title: string; count?: number; action?: ReactNode; className?: string; children: ReactNode }) {
   return (
     <section aria-label={title} className={cn('@container/section flex-none overflow-hidden rounded-panel border border-rule bg-module', className)}>
-      <header className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-b border-rule bg-panel-head py-1 pr-2 pl-3">
-        <h2 className="m-0 text-[13px] font-semibold text-ink-strong">{title}</h2>
-        {count !== undefined && <span className="font-mono text-[12px] text-muted-foreground">{count}</span>}
+      <header className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 pr-2.5 pb-0.5 pl-3.5">
+        <h2 className="m-0 text-panel text-ink-strong">{title}</h2>
+        {count !== undefined && <span className="mono-meta text-muted-foreground">{count}</span>}
         <span className="flex-1" />
         {action}
       </header>

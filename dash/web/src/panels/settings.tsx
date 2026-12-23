@@ -57,7 +57,7 @@ function Item({ current = false, onClick, children }: { current?: boolean; onCli
         onClick={onClick}
         className={cn(
           'flex min-h-[30px] w-full cursor-pointer items-center border-0 bg-transparent px-3 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
-          current ? 'bg-module-2 font-semibold text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]' : 'text-ink-2 hover:text-ink',
+          current ? 'font-semibold tile-on' : 'text-ink-2 hover:text-ink',
         )}
       >
         {children}

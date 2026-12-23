@@ -40,7 +40,7 @@ import { narrowWindow, useNarrow } from '@/workbench/narrow'
 import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
-import { Plate } from '@/components/forge/plate'
+import { Brand } from '@/components/forge/mark'
 import { heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
@@ -188,8 +188,8 @@ function LoadedDesk() {
     <WorkbenchProvider store={store}>
       {blocker && status ? (
         <div className="flex h-full min-w-[1024px] flex-col">
-          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 border-b border-rule bg-desk px-2.5 box-border">
-            <Plate size="brand">Forge</Plate>
+          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
+            <Brand />
             <span className="flex-1" />
             <Bell />
             <AppMenu />
@@ -206,7 +206,7 @@ function LoadedDesk() {
           className="relative flex h-full min-w-[720px] overflow-hidden"
           data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
         >
-          <AreaBar waiting={waiting} />
+          <AreaBar waiting={waiting} working={working} />
           {layoutsLoaded && <Sidebar />}
           <div className="flex min-w-0 flex-1 flex-col">
             {layoutsLoaded && <PageHeader />}

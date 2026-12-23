@@ -1,6 +1,7 @@
-// The status bar: what is true of the whole app, in mono. Left: the connection and the data server,
-// runs at work, how fresh forge's data is, and answers from forge the app does not understand. Right:
-// read-only, the address shown (a click copies it), forge's version (its folder on hover; Settings has both).
+// The status bar: what is true of the whole app, quietly. Left: the connection and the data server, in one word
+// while both are well (a tip says each), runs at work, how old forge's data is once it is not fresh, and answers from
+// forge the app does not understand. Right: read-only, the address shown (a click copies it), forge's version (its
+// folder on hover; Settings has both).
 // Between them, what the extensions have under way: the one long job of a frame (jobs.*), with its Stop, the
 // models on their way, and the items extensions set (ui.status), each named by its extension on hover.
 import { useEffect, useRef } from 'react'
@@ -21,7 +22,7 @@ import { format } from './address'
 import { useAddress, useWorkbench } from './context'
 
 const DATA: Record<DataServerState, [LampState, string]> = {
-  up: ['green', 'forge data'],
+  up: ['green', 'forge data up'],
   starting: ['amber', 'forge data starting'],
   down: ['red', 'forge data down'],
   stopped: ['off', 'forge data stopped'],
@@ -42,36 +43,28 @@ export function StatusBar({ connection, status, working, waiting, address = true
   const forge = status?.forge
   // Without a usable forge there is no data server to speak of: the forge item on the right says why.
   const data = status && forge?.state === 'found' ? DATA[status.data_server.state] : undefined
+  const well = connection === 'open' && status?.data_server.state === 'up'
   return (
     <footer
       data-slot="status-bar"
-      className="flex min-h-status flex-wrap items-center gap-x-4 gap-y-0.5 border-t border-rule bg-desk px-2.5 font-mono text-[12px] text-muted-foreground box-border"
+      className="flex min-h-status flex-wrap items-center gap-x-4 gap-y-0.5 bg-desk px-3.5 mono-meta text-muted-foreground box-border"
     >
-      <span className="inline-flex items-center gap-1.5">
-        {connection === 'open' ? (
-          <>
-            <Lamp state="green" decorative />
-            live
-          </>
-        ) : (
-          <>
-            <Lamp state="hollow-amber" decorative />
-            {connection === 'connecting' ? 'connecting' : 'reconnecting'}
-          </>
-        )}
+      <span className="inline-flex items-center gap-1.5" title={well ? 'This window hears the app, and the app reads forge.' : undefined}>
+        <Lamp state={connection === 'open' ? 'green' : 'hollow-amber'} decorative />
+        {connection === 'open' ? 'Live' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
       </span>
-      {data && (
-        <span className="inline-flex items-center gap-1.5" title={status?.data_server.error}>
+      {data && status?.data_server.state !== 'up' && (
+        <span className="inline-flex items-center gap-1.5 text-ink-2" title={status?.data_server.error}>
           <Lamp state={data[0]} decorative />
           {data[1]}
-          {status?.data_server.state === 'down' && status.data_server.retry_in ? `, retry in ${status.data_server.retry_in}s` : ''}
+          {status?.data_server.state === 'down' && status.data_server.retry_in ? `, retry in ${status.data_server.retry_in} s` : ''}
         </span>
       )}
       {working !== undefined && <span>{working === 1 ? '1 run working' : `${working} runs working`}</span>}
       {!!waiting && (
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-ink hover:underline"
+          className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 mono-meta text-ink hover:underline"
           onClick={() => store.go('#/home')}
         >
           <Lamp state="hollow-red" decorative />
@@ -115,7 +108,7 @@ function AddressItem() {
             () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
           )
         }
-        className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 hover:text-ink-strong hover:underline"
+        className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 mono-code text-[11px] text-muted-foreground transition-colors hover:text-ink-strong"
       >
         {here}
       </button>
@@ -138,7 +131,7 @@ function JobItem() {
         disabled={job.stopping}
         aria-label={`Stop: ${job.title}`}
         onClick={() => stopJob(job.id)}
-        className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] text-ink hover:underline disabled:cursor-default disabled:text-muted-foreground disabled:no-underline"
+        className="cursor-pointer border-0 bg-transparent p-0 mono-meta text-ink hover:underline disabled:cursor-default disabled:text-muted-foreground disabled:no-underline"
       >
         {job.stopping ? 'stopping' : 'Stop'}
       </button>
@@ -165,7 +158,7 @@ function ComingItems() {
         const address = listedAddress(m.extension)
         if (address) store.go(address)
       }}
-      className="inline-flex max-w-[44ch] cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 font-mono text-[12px] text-muted-foreground hover:text-ink"
+      className="inline-flex max-w-[44ch] cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 mono-meta text-muted-foreground hover:text-ink"
     >
       <Lamp state={m.state === 'getting' ? 'amber' : 'hollow-amber'} decorative />
       <span className="truncate text-ink-2">{m.title}</span>
@@ -209,13 +202,16 @@ function ExtensionItems() {
   ))
 }
 
-// Freshness is when the app last read forge's run list, counted every second.
+// Freshness is when the app last read forge's run list, once that is a while ago: it is read every few seconds, and a
+// clock that counts them would only tick.
+const STALE = 30_000
+
 function Freshness() {
   const data = useForgeData()
-  const now = useNow()
+  const now = useNow(5000)
   const at = data.updatedAt('runs')
-  if (at === undefined) return null
-  return <span data-slot="freshness">updated {ago(now - at)}</span>
+  if (at === undefined || now - at < STALE) return null
+  return <span data-slot="freshness">read {ago(now - at)}</span>
 }
 
 // Mismatches names the answers from forge that do not have the shape this app expects: a forge newer

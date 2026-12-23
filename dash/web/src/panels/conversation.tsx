@@ -11,6 +11,7 @@
 // that.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Clock } from '@/components/forge/readout'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Kbd } from '@/components/ui/kbd'
 import { Button } from '@/components/ui/button'
@@ -158,11 +159,7 @@ function Head({
         {step?.attempt !== null && step?.attempt !== undefined && <span className="mono-meta text-muted-foreground">attempt {step.attempt}</span>}
         <Model spec={spec} />
         {step?.model?.harness && <span className="mono-meta text-muted-foreground">{step.model.harness}</span>}
-        {time !== null && (
-          <span data-glass="" className="rounded-small px-1.5 font-mono text-[12px]">
-            {duration(time)}
-          </span>
-        )}
+        {time !== null && <Clock>{duration(time)}</Clock>}
       </span>
       <span className="flex-1" />
       <TaskField run={run} target={target} onTask={onTask} onReview={(execution) => onChoose(execution, null)} />
@@ -684,8 +681,8 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
               ))}
               {counts && (
                 <>
-                  <span className="font-mono text-[12px] text-add-ink">+{counts.add}</span>
-                  <span className="font-mono text-[12px] text-del-ink">−{counts.del}</span>
+                  <span className="mono-meta text-add-ink">+{counts.add}</span>
+                  <span className="mono-meta text-del-ink">−{counts.del}</span>
                 </>
               )}
               {changes.length > 0 && <Tag>{changes.join(', ')}</Tag>}

@@ -185,7 +185,7 @@ function Foot({ children, title, note, line }: { children: React.ReactNode; titl
         <div className="text-[13px] font-semibold text-ink-strong">{title}</div>
         {note && <div className="mt-0.5 text-[12px] text-muted-foreground">{note}</div>}
         {line && (
-          <div className="truncate mono-meta text-muted-foreground" title={line}>
+          <div className="truncate mono-code text-muted-foreground" title={line}>
             {line}
           </div>
         )}
@@ -297,7 +297,7 @@ function Started({ plan }: { plan: Plan }) {
           New run
         </Button>
       </EmptyContent>
-      {run?.log && <span className="mt-1 max-w-full truncate mono-meta text-muted-foreground">{run.log}</span>}
+      {run?.log && <span className="mt-1 max-w-full truncate mono-code text-muted-foreground">{run.log}</span>}
     </Empty>
   )
 }

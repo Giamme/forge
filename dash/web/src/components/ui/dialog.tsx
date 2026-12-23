@@ -19,13 +19,13 @@ function DialogContent({ className, children, top, finalFocus, ...props }: Dialo
       <KeysGoHome />
       <DialogPrimitive.Backdrop
         data-slot="dialog-overlay"
-        className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0"
+        className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--fd-motion-base) data-ending-style:opacity-0 data-starting-style:opacity-0"
       />
       <DialogPrimitive.Viewport className={cn('fixed inset-0 z-50 flex justify-center overflow-hidden px-6 pb-6', top ? 'items-start pt-14' : 'items-center pt-6')}>
         <DialogPrimitive.Popup
           data-slot="dialog-content"
           className={cn(
-            'relative flex max-h-full w-[min(640px,100%)] flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0',
+            'relative flex max-h-full w-[min(640px,100%)] flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none opens',
             className,
           )}
           finalFocus={backTo}
@@ -39,7 +39,7 @@ function DialogContent({ className, children, top, finalFocus, ...props }: Dialo
 }
 
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
-  return <DialogPrimitive.Title data-slot="dialog-title" className={cn('m-0 text-[18px] leading-tight font-semibold text-ink-strong', className)} {...props} />
+  return <DialogPrimitive.Title data-slot="dialog-title" className={cn('m-0 text-[17px] leading-tight font-semibold text-ink-strong', className)} {...props} />
 }
 
 function DialogDescription({ className, ...props }: DialogPrimitive.Description.Props) {
@@ -51,7 +51,7 @@ function DialogClose(props: DialogPrimitive.Close.Props) {
 }
 
 function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="dialog-footer" className={cn('flex flex-wrap items-center gap-1.5 border-t border-rule bg-panel-head px-3 py-2.5', className)} {...props} />
+  return <div data-slot="dialog-footer" className={cn('flex flex-wrap items-center gap-1.5 px-4 pt-1 pb-3.5', className)} {...props} />
 }
 
 export { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle }

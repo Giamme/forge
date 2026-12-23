@@ -1,7 +1,8 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
-import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
+import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
 import { DockviewReact, type DockviewApi, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { watchTheme } from '@/lib/bridge-theme'
 import { keysHome } from '@/lib/keys-home'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
@@ -37,14 +38,18 @@ const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> =
 const THEME: DockviewTheme = {
   name: 'forge',
   className: 'dockview-theme-forge',
-  gap: 6,
   dndOverlayMounting: 'absolute',
   dndPanelOverlay: 'group',
 }
 
-// On the page of an extension that is an app of its own, the panels stand edge to edge with a line between
-// them (dock.css, data-app-page): the page is the app, not a desk of panels.
-const APP_THEME: DockviewTheme = { ...THEME, name: 'forge-app', gap: 1 }
+// The space between two panels is the theme's own (its gutter, as around them), which dockview wants as a number.
+const gutter = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fd-gutter')) || 8
+
+function useDockTheme(): DockviewTheme {
+  const [gap, setGap] = useState(gutter)
+  useEffect(() => watchTheme(() => setGap(gutter())), [])
+  return useMemo(() => ({ ...THEME, gap }), [gap])
+}
 
 // A click on the open tab of a dock leaves the dock open. dockview folds a dock then, as VS Code's
 // panel does, which hides the very panel the user clicked to look at; the header's dock keys show and
@@ -144,19 +149,18 @@ export function Workbench() {
   useNarrow()
   useDetailOver(store, root)
   const over = detailOver(store)
-  const app = !!store.appShown()
+  const theme = useDockTheme()
   return (
     <DeskClicks
       ref={root}
       className="h-full w-full"
       onClickCapture={keepDocksOpen}
-      data-app-page={app || undefined}
       data-detail-over={over.over || undefined}
       style={over.over ? over.style : undefined}
     >
       <DockviewReact
         className="h-full w-full"
-        theme={app ? APP_THEME : THEME}
+        theme={theme}
         components={PANEL_COMPONENTS}
         defaultTabComponent={Tab}
         rightHeaderActionsComponent={HeaderActions}
