@@ -43,7 +43,6 @@ SCRIPTS = ISSUES.parent
 CACHE_S = 300
 ONLINE_S = 60                    # the online listing may take this long before the offline one is read instead
 COUNT_S = 0.3                    # how long the page's project list waits for findings nobody has counted yet
-GIVE_WAY_S = 0.1                 # how long the count waits, before each task, for other requests to be answered
 _MEMORY_MAX = 32 << 20           # a memory file over this is not read, as forge_memory_list has it
 _SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 _STATE = {}
@@ -570,9 +569,8 @@ class Screen:
 
     def _give_way(self):
         """The count is in nobody's way: it waits while a page waits for something else, though not for long."""
-        until = time.monotonic() + GIVE_WAY_S
-        while getattr(self.server, 'busy', 0) > self.waiting and time.monotonic() < until:
-            time.sleep(0.005)
+        if self.server is not None:
+            self.server.give_way(self.waiting)
 
     def _count(self, runs):
         """Read the findings of these runs, one at a time and without the lock, so that the pages are answered."""

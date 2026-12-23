@@ -4159,6 +4159,7 @@ def _with_repo(result, identity):
 class Catalog:
     def __init__(self, plans=(), roots=(), registry=True, registry_dir=None):
         self.options = dict(plans=tuple(plans), roots=tuple(roots), registry=registry, registry_dir=registry_dir)
+        self.give_way = lambda waiting: None    # a server puts its own here
 
     def runs(self):
         runs = [_with_repo(summary, identity) for _path, _source, summary, identity in summaries(discover(**self.options))]
@@ -4304,4 +4305,4 @@ class Catalog:
 
     def models(self):
         from forge_ui import models  # it reads runs through this module
-        return models.collect(discover(**self.options))
+        return models.collect(discover(**self.options), self.give_way)

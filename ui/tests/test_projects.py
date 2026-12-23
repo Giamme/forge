@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import patch
 
 from forge_ui import projects as P, reader
+from forge_ui.server import _Server
 import run_fixture as F
 
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t',
@@ -178,21 +179,21 @@ class CountingTests(unittest.TestCase):
 
     def test_the_count_waits_while_a_page_waits_for_something_else(self):
         server = SimpleNamespace(busy=1)
+        server.give_way = lambda waiting: _Server.give_way(server, waiting, 30)
         screen = P.Screen(server)
-        with patch.object(P, 'GIVE_WAY_S', 30):
-            self.assertIs(screen.listing(self.catalog, patience=-1)['counting'], True)
-            counting = screen.counting
-            counting.join(0.3)
-            self.assertTrue(counting.is_alive())
-            self.assertEqual(screen.runs, {})
-            server.busy = 0
-            counting.join(30)
-            self.assertFalse(counting.is_alive())
-            self.assertEqual(len(screen.runs), 2)
-            # A list that waits for the count is no reason for the count to wait.
-            screen, server.busy = P.Screen(server), 1
-            self.assertNotIn('counting', screen.listing(self.catalog, patience=20))
-            self.assertEqual(screen.waiting, 0)
+        self.assertIs(screen.listing(self.catalog, patience=-1)['counting'], True)
+        counting = screen.counting
+        counting.join(0.3)
+        self.assertTrue(counting.is_alive())
+        self.assertEqual(screen.runs, {})
+        server.busy = 0
+        counting.join(30)
+        self.assertFalse(counting.is_alive())
+        self.assertEqual(len(screen.runs), 2)
+        # A list that waits for the count is no reason for the count to wait.
+        screen, server.busy = P.Screen(server), 1
+        self.assertNotIn('counting', screen.listing(self.catalog, patience=20))
+        self.assertEqual(screen.waiting, 0)
 
     def test_a_run_that_is_gone_is_forgotten(self):
         self.screen.listing(self.catalog)
