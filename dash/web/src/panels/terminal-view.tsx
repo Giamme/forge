@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { copyFromProgram, copyText } from '@/lib/clipboard'
 import { openOutside } from '@/lib/outside'
+import { turns } from '@/lib/terminal-turns'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
 import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
@@ -191,20 +192,21 @@ export function TerminalView({
       }),
     ]
 
+    const out = turns.join(term, () => held)
     const stream = new TerminalStream(session.id, {
-      write: (data, done) => term.write(data, done),
+      write: (data, done) => out.write(data, done),
       // In xterm's order, after the output it still has to draw: a sequence that broke off there ends (CAN), and
       // the cursor, which xterm's own reset leaves hidden, shows.
       reset: (state) => {
-        term.write('\x18', () => term.reset())
-        term.write(`\x1b[?25h${state}`)
+        out.write('\x18', () => term.reset())
+        out.write(`\x1b[?25h${state}`)
       },
       exited: (code) => setExit(code),
       closed: () => setGone(true),
       notice: (text) => setNotice(text),
       state: (state) => setConnection(state),
       // After the output written before it, in xterm's order.
-      answer: (on, now) => term.write('', () => {
+      answer: (on, now) => out.write('', () => {
         answering = on
         live = now
       }),
@@ -297,6 +299,7 @@ export function TerminalView({
       leaveBox()
       for (const subscription of [...subscriptions, ...handlers]) subscription.dispose()
       stream.stop()
+      out.leave()
       parts.current = null
       term.dispose()
     }
