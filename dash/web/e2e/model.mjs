@@ -689,6 +689,7 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
     'the help': ['Escape', '?'],
     'a model that does not read': ['Escape', () => window.model.studio.open('models/broken')],
   }
+  if (!(await until(() => studio(() => window.model.studio.running === false), 30))) fail('Model still says that its AI is at work, half a minute after its last words')
   const theme = (await app('GET', '/app/prefs/theme')).body?.value
   const wrong = []
   await page.mouse.move(800, 990) // on nothing
@@ -705,7 +706,6 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
       }
       // What comes to lie where the pointer was last seen in the page tells after a moment what it is: a wheel ends that.
       await frame.evaluate(() => window.dispatchEvent(new Event('wheel')))
-      await frame.waitForFunction(() => document.getAnimations().every((moving) => moving.playState !== 'running'), null, { polling: 50 })
       await drawn(frame)
       wrong.push(...(await serious(frame, axe)).map((found) => `${name}, ${mode}: ${found}`))
     }
