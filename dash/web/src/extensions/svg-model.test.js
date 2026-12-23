@@ -42,6 +42,8 @@ describe('the model', () => {
     const paths = files.map((file) => file.path)
     for (const path of Object.values(FILES)) expect(paths).toContain(path)
     for (const part of ['see', 'know', 'write']) expect(paths).toContain(FILES[part] + WEIGHTS)
+    // The app takes a file only with this hash: a row of zeros, say, is that of none.
+    for (const { path, sha256 } of files) expect(new Set(sha256).size, path).toBeGreaterThan(8)
     // The wasm is of the version whose script is in vendor/.
     const script = readFileSync(own('vendor/ort.webgpu.bundle.min.mjs'))
     expect(createHash('sha256').update(script).digest('hex')).toBe('c90275ffcd0e74e8929f527840ce9339399bfd45f11a74887e4b81a893907b70')
@@ -182,6 +184,38 @@ describe('a drawing that is being written', () => {
     expect(finished(CUP, PICTURE)).toBe('<svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">\n  <g id="cup">\n    <path fill="#c33" d="M100 36.7h200v117.2H100z"/>\n    <path fill="#fff" d="M117.2 56.3h39.1v17.5h-39.1z"/>\n  </g>\n</svg>')
     expect(finished('<svg viewBox="0 0 2048 2048"><g id="cup">', PICTURE)).toBeNull()
     expect(finished('I cannot', PICTURE)).toBeNull()
+  })
+
+  it('is what the model really says, of a picture of a house', () => {
+    // Its words for a picture of 640 by 480, as its own files gave them (2026-12-23, on a processor), a window left out.
+    const said = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g id="background">
+    <path fill="#e6f1fc" d="M0 128H1024V896H0Z"/>
+  </g>
+  <g id="sun">
+    <circle cx="840" cy="282" r="88" fill="#fac333"/>
+  </g>
+  <g id="roof">
+    <path fill="#c14b38" d="M239 474 482 273 722 474Z"/>
+  </g>
+  <g id="windows">
+    <path fill="#79b3d8" stroke="#f0e4c6" d="M328 529H402V601H328Z" stroke-width="1"/>
+  </g>
+</svg>`
+    expect(finished(said, { width: 640, height: 480 })).toBe(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">
+  <g id="background">
+    <path fill="#e6f1fc" d="M0 0h640v480H0z"/>
+  </g>
+  <g id="sun">
+    <circle cx="525" cy="96.3" r="55" fill="#fac333"/>
+  </g>
+  <g id="roof">
+    <path fill="#c14b38" d="M149.4 216.3 301.3 90.6l150 125.7z"/>
+  </g>
+  <g id="windows">
+    <path fill="#79b3d8" stroke="#f0e4c6" d="M205 250.6h46.3v45H205z" stroke-width=".6"/>
+  </g>
+</svg>`)
   })
 
   it('goes round in circles when it says the same again and again', () => {
