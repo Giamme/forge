@@ -318,7 +318,7 @@
           },
           "html": {
             "type": "string",
-            "description": "What stands in its <body>, or a whole page. HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its name in Lucide: its lines are drawn for you",
+            "description": "What stands in its <body>, or a whole page. HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its name in Lucide: its lines are drawn for you. A picture of the project goes by its path, as <img src=\"public/logo.svg\">",
             "maxLength": 400000
           },
           "css": {
@@ -409,7 +409,7 @@
           },
           "html": {
             "type": "string",
-            "description": "HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its name in Lucide: its lines are drawn for you",
+            "description": "HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its name in Lucide: its lines are drawn for you. A picture of the project goes by its path, as <img src=\"public/logo.svg\">",
             "maxLength": 400000
           },
           "component": {
