@@ -167,23 +167,28 @@ function clear({ planes }, i, { corners }, j, square) {
 
 // gapOf is how near two skins come to one another: { far, from, to }, with the places on the one and on the other; far
 // is 0 where they touch or cross. One that is no wider than `stop` is not looked at more closely, and null is given
-// when it is wider than `most`.
-export function gapOf(a, b, { stop = 0, most = Infinity } = {}) {
+// when it is wider than `most`. Of two round things that are far apart nearly all triangles have to be looked at to know it
+// to the hair, and hardly any to know it about: after `looks` pairs of them one that is a little too wide will do.
+const LITTLE = 0.03 // of the gap itself
+export function gapOf(a, b, { stop = 0, most = Infinity, looks = Infinity } = {}) {
   if (!a.top || !b.top) return null
   let best = { square: most * most, from: null, to: null }
+  let limit = best.square // what is no nearer than this is not looked at
+  let left = looks
   const enough = stop * stop
   const stack = [[a.top, b.top, between(a.top, b.top)]]
   while (stack.length) {
     const [one, two, far] = stack.pop()
-    if (far > best.square || (best.from && (best.square <= enough || far === best.square))) continue
+    if (far > limit || (best.from && (best.square <= enough || far === best.square))) continue
     if (!one.left && !two.left) {
       for (let i = one.from; i < one.to; i++) {
         let first = null
         for (let j = two.from; j < two.to; j++) {
-          if (farther(a.ends, i * 6, b.ends, j * 6, best.square) || clear(a, i, b, j, best.square) || clear(b, j, a, i, best.square)) continue
+          if (farther(a.ends, i * 6, b.ends, j * 6, limit) || clear(a, i, b, j, limit) || clear(b, j, a, i, limit)) continue
           first ??= a.triangle(i)
           const found = apart(first, b.triangle(j))
           if (found.square < best.square || (!best.from && found.square <= best.square)) best = found
+          limit = best.from && --left < 0 ? best.square * (1 - LITTLE) ** 2 : best.square
         }
       }
       continue

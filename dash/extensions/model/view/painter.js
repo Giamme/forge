@@ -44,6 +44,7 @@ import {
   WebGLRenderer,
 } from '../vendor/three.js'
 import { Pace } from './pace.js'
+import { Programs } from './programs.js'
 import { HIGH, SKIES, WIDE, lampsOf, pictureOf } from './skies.js'
 
 export const SAMPLES = 96 // pictures whose mean is shown when all is still
@@ -269,6 +270,7 @@ export class Painter {
     this.skies = new Map()
     this.taken = 0
     this.pace = new Pace(gl)
+    this.card = new Programs(this.renderer.info)
 
     this.rig = new Group()
     this.key = new DirectionalLight('#ffffff', 1)
@@ -585,7 +587,7 @@ export class Painter {
 
   // programs is how many the card has made for this painter so far.
   get programs() {
-    return this.renderer.info.programs.length
+    return this.card.made
   }
 
   // size has the picture of the page be so large, with so many dots for each px.
@@ -611,6 +613,7 @@ export class Painter {
     this.taken = 0
     this.shown = { of, camera, film, image: film.get('live').texture }
     this.finish(options)
+    this.card.keep()
   }
 
   // finish puts the picture of the page on its canvas.
@@ -623,6 +626,7 @@ export class Painter {
   mark(world, options) {
     if (!this.shown || this.last !== world) return false
     this.finish(options, true)
+    this.card.keep()
     return true
   }
 
@@ -645,6 +649,7 @@ export class Painter {
       this.finish(options, again)
     }
     if (!soft && this.taken < most) pace.ask(this.taken - taken)
+    this.card.keep()
     return this.taken
   }
 
@@ -702,6 +707,7 @@ export class Painter {
     this.many = n
     this.taken = 0
     this.last = null // the next picture in the page has to make its shadows anew
+    this.card.keep()
     return this.read(film.get('out'))
   }
 

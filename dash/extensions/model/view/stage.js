@@ -113,6 +113,7 @@ export class Stage {
     this.slow = false // whether the model is too much to draw it whole while it moves
     this.late = 0 // how many pictures in a row were late, on a graphics card
     this.heavy = false // whether the model is too much to draw it ever finer
+    this.first = true // whether the card has not been given all of it yet
     this.pictures?.forget()
     const kept = this.kept.get(doc.folder)
     this.eye.state = kept ?? START
@@ -279,11 +280,14 @@ export class Stage {
       }
     }
     this.look()
-    // A picture that needs programs which are not made yet takes longer than the next one will.
+    // The first picture of a model takes longer than the next one will, and so does one that needs programs which are not
+    // made yet.
+    const { first } = this
+    if (world.count().objects && !this.studio.builder.waiting.size) this.first = false
     const programs = painter?.programs
     if (painter) painter.show(world, eye, { ...this.options(), small }, this.moved)
     else this.camera()
-    this.after = painter?.programs === programs ? 3 : 0
+    this.after = !first && painter?.programs === programs ? 3 : 0
     this.moved = false
     this.over.draw()
   }

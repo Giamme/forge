@@ -47,6 +47,8 @@ it('asks a quick card for ever more, and a slow one for no more than it draws wh
   expect(heaps(slow, pace, 60).slice(0, 4)).toEqual([4, 2, 1, 1])
   expect(pace.each).toBeGreaterThan(25)
   expect(pace.each).toBeLessThanOrEqual(45)
+  pace.begin()
+  expect(pace.each).toBe(0) // another model may be a light one
   // It is quicker again once whatever else the card had to do is over.
   slow.each = 0.2
   expect(heaps(slow, pace, 12).at(-1)).toBe(64)

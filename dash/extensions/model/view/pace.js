@@ -13,6 +13,11 @@ export class Pace {
 
   // begin is told that another picture gets finer from here: what was asked for before says nothing about this one.
   begin() {
+    this.each = 0
+    this.forget()
+  }
+
+  forget() {
     if (this.asked) this.gl.deleteSync(this.asked.sync)
     this.asked = null
   }
@@ -37,7 +42,7 @@ export class Pace {
     if (now - asked.at < QUICK) this.many = Math.min(this.many * 2, MOST)
     else if (asked.waits > LATE) this.many = Math.max(this.many >> 1, 1)
     this.each = asked.waits / asked.count
-    this.begin()
+    this.forget()
     return true
   }
 }
