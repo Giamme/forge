@@ -6,6 +6,9 @@ import { fileOf } from './things.js'
 // many says how many there are of something: '1 file', '1,240 files'.
 export const many = (count, one, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`
 
+// KINDS says of a link, or of a road, by what one uses the other where no plain import does (atlas.js RANK).
+export const KINDS = { type: 'types only', const: 'values only', name: 'by name in a text', call: 'over its addresses', sent: 'by messages', said: 'written on the map', late: 'loaded when needed' }
+
 // listOf says parts in a sentence, the first few of them: [{part}, ', ', {part}, ' and ', {part}].
 export const listOf = (parts) => parts.slice(0, 4).flatMap((part, i) => [...(i ? [i === Math.min(parts.length, 4) - 1 && parts.length <= 4 ? ' and ' : ', '] : []), { part }]).concat(parts.length > 4 ? [` and ${parts.length - 4} more`] : [])
 
@@ -158,6 +161,9 @@ function papersOf(atlas) {
     return out
   })
 }
+
+// closed ends a sentence of others that has no end, before another one follows.
+export const closed = (text) => (/[.!?:;…。！？][)"'”»]?$/.test(text.trimEnd()) ? text.trimEnd() : `${text.trimEnd()}.`)
 
 // aboutOf is what a part is for: {text, from}, from being 'map' for what was written there, else the file that says it,
 // with its line: its own package or README, or a paper that lists it.

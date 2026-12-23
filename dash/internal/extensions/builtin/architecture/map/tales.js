@@ -101,9 +101,9 @@ export function thingWords(atlas, { path, thing, one, deep }, { most = 40 } = {}
   section('Made after', bases.map((base) => `- ${base.path ? `${calledOf(base)} (${placeOf(base)})` : base.name}`))
   section('Made after it', made.map((other) => `- ${calledOf(other)} (${placeOf(other)})`))
   section('Used by', (used ?? []).map((use) => `- ${calledOf(use)} (${use.path}:${use.line})${use.through ? `, over ${use.through}` : ''}`))
-  if (!used?.length) out.push('', 'Nothing in the project uses it by its name.')
+  if (!used?.length) out.push('', left ? 'Nothing that was looked into uses it by its name.' : 'Nothing in the project uses it by its name.')
   if (tests) out.push('', `${many(tests, 'test file')} ${tests === 1 ? 'uses' : 'use'} it.`)
-  if (left) out.push('', `${many(left, 'file')} that use its file were not looked into: search the files for its name.`)
+  if (left) out.push('', `${many(left, 'file')} that ${left === 1 ? 'uses' : 'use'} its file ${left === 1 ? 'was' : 'were'} not looked into: search the files for its name.`)
   return out.join('\n')
 }
 
@@ -111,7 +111,7 @@ export function thingWords(atlas, { path, thing, one, deep }, { most = 40 } = {}
 
 // reachWords tells it (felt.js), of a comparison or of a part one may want to change: what says which.
 export function reachWords(atlas, felt, what, { most = 40 } = {}) {
-  const { of, doors, tests, untold, nodes, starts, left } = felt
+  const { of, doors, tests, untold, nodes, starts, left, unread } = felt
   const [read, all] = felt.some ?? [0, 0]
   const far = (calls) => (calls ? many(calls, 'call') + ' away' : of ? 'the place itself' : 'changed itself')
   const near = [...nodes.values()].filter((node) => node.far > 0).sort((a, b) => a.far - b.far)
@@ -120,7 +120,7 @@ export function reachWords(atlas, felt, what, { most = 40 } = {}) {
     const thing = id ? things?.[places.get(id)] : null
     return `${thing ? nameOfThing(thing) : id || baseOf(path)} (${placeOf({ path, thing })})`
   }
-  const out = [`# What ${of ? `a change of ${what}` : what} reaches`, `${feltIn(felt) || 'No page, address or command leads to it'}. ${near.length ? `${many(near.length, 'function')} ${near.length === 1 ? 'calls' : 'call'} it, up to ${many(near.at(-1).far, 'call')} away.` : 'Nothing calls it.'}`]
+  const out = [`# What ${of ? `a change of ${what}` : what} reaches`, `${feltIn(felt) || 'No page, address or command leads to it'}. ${near.length ? `${many(near.length, 'function')} ${near.length === 1 ? 'calls' : 'call'} it, up to ${many(near.at(-1).far, 'call')} away.` : unread ? 'Nothing that was looked into calls it.' : 'Nothing calls it.'}`]
   const section = (title, rows) => rows.length && out.push('', `${title}:`, ...some(rows, most))
   section('Where somebody comes in and feels it', doors.map(({ door, far: calls, was }) => `${doorRow(atlas, door)}, ${was === 'new' ? 'new' : far(calls)}`))
   section('Who calls it, the nearest first', near.map((node) => `- ${nameAt(node)}, ${far(node.far)}`))
@@ -128,6 +128,7 @@ export function reachWords(atlas, felt, what, { most = 40 } = {}) {
   section('No test comes to', untold.map((start) => `- ${nameAt(start)}`))
   if (!starts.length) out.push('', of ? 'There is nothing in it that runs.' : 'No function changed in a way that can be felt: only words, comments or what no code calls.')
   if (left) out.push('', `${many(left, 'function')} more were not followed.`)
+  if (unread) out.push('', `${many(unread, 'file')} that ${unread === 1 ? 'uses' : 'use'} a file on the way ${unread === 1 ? 'was' : 'were'} not looked into: search them for the names above.`)
   if (read < all) out.push('', `Of ${many(all, 'changed file')} ${read} were read.`)
   return out.join('\n')
 }

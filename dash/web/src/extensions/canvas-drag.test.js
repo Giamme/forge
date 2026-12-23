@@ -72,7 +72,7 @@ describe('a press on an edge that did not pull it', () => {
     const studio = { ...picks(), picked: [heading] }
     let under = words
     const canvas = Object.assign(Object.create(Board.prototype), {
-      studio, at: () => null, item: () => under, boxOf: () => ({ x: 0, y: 0, width: 100, height: 20 }),
+      studio, at: () => null, item: () => under, ownOf: () => ({ x: 0, y: 0, width: 100, height: 20 }),
       contains: (outer, item) => outer === item || outer === main,
       stage: { at: { zoom: 0.5 }, world: ({ clientX: x, clientY: y }) => ({ x: x * 2, y: y * 2 }) },
     })

@@ -158,7 +158,7 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 |---|---|
 | `forge.panel.set({ title, dirty, badge })` | the open document's name in the header, with a dot while it is not saved |
 | `forge.panel.actions({ actions })` | up to 8 keys in the header, with a menu where one has it; a press comes back as `panel.action`. A press with the pointer leaves the keyboard with your page, and a field being typed in takes its value first |
-| `forge.menu(event, entries)` | the app's own menu at that point: titles, icons, keys, ticks, menus inside |
+| `forge.menu(event, entries)` | the app's own menu at that point: titles, icons, keys, ticks, menus inside. Write keys as `Ctrl D`: a Mac shows ⌘D, in `data-keys` too |
 | `forge.ui.confirm(…)`, `forge.ui.prompt(…)` | the app's own dialogs |
 | `forge.commands.set({ commands })` | commands in Ctrl K while the page is open |
 | `forge.ui.save({ name, data })` | a file among your downloads |
@@ -672,7 +672,7 @@ A page comes in once, when it stands: the kit holds it back while it still asks 
 project, its state, its files) and while it draws, 400 ms at the most, so nobody sees it built up. A program, the
 network or a model takes longer: say in the page what it waits for.
 
-Beside it are thirteen modules, for a page that needs them:
+Beside it are fifteen modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -686,6 +686,8 @@ Beside it are thirteen modules, for a page that needs them:
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since; two changes of one text made into one |
 | `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
 | `~kit/snap.js` | where boxes line up while a person moves them, and the lines to show |
+| `~kit/cursor.js` | the arrows over the sides and corners of a box, which lean as it does |
+| `~kit/ramp.js` | the colours of a gradient on a bar, `fd-ramp`, to pull, add and take away |
 | `~kit/picture.js` | an element of the page as a picture, to save or for an AI to look at |
 | `~kit/icons.js` | the drawings of the icons |
 | `~kit/lucide.js` | every icon of Lucide, for a page that puts icons in what it makes |
@@ -838,13 +840,14 @@ on.
 
 **Design** is where you draw screens, by hand and with an AI on the same canvas. Its document is a board:
 a folder of the project, `design/boards/<board>/`, that git keeps like any other. A frame on the canvas is a
-page of plain HTML and CSS, so what you draw is what a run can build from, and nothing is exported.
+page of plain HTML and CSS, so what you draw is what a run can build from, and nothing is exported. **New design
+board** in Ctrl K begins one from anywhere in the app.
 
 | File | What it holds |
 |---|---|
 | `board.json` | the board's name, what it designs, and where each frame stands |
 | `frames/*.html` | a page for each screen, or for each state of one |
-| `components/*.html`, `components.css` | what comes back on several pages, and what dresses it |
+| `components/*.html`, `components.css` | what comes back on several pages, and what dresses it and its variants |
 | `tokens.css` | the colours, type, spacing and corners that every page shares |
 | `assets/` | pictures and fonts |
 | `comments.json` | the notes pinned on the frames |
@@ -852,20 +855,72 @@ page of plain HTML and CSS, so what you draw is what a run can build from, and n
 **On the canvas** you pick, move, resize, draw, group and link things, and edit words where they stand. Things
 in a row or a column move within it, with a line that shows where; what stands free lines up with what is
 near. A hand edit changes the few characters of HTML or CSS it is about and leaves the rest of the file as it
-was. Every step can be taken back, also after a restart of the app. `?` lists the keys: they are the ones
-design tools share: V, T, R and F, Space to pan, Ctrl D to duplicate and again to go on the same way, 4 and 5 for an
-opacity of 45 %.
+was. Every step can be taken back, also after a restart of the app.
+
+`?` lists the keys: they are the ones design tools share. V, T, R and F are the tools, Space pans, Ctrl D duplicates and
+again goes on the same way, 4 and 5 make an opacity of 45 %, Shift H and Shift V flip. A text that is picked takes Ctrl B,
+Ctrl I and Ctrl U, and Ctrl Shift > and < bring its type to the board's next size. N goes to the next frame. Ctrl F finds
+a layer on any frame, and Shift I something to put in: Enter takes the first.
 
 - **Layers and the inspector**: a page's elements as a tree, and each one's place, size, layout, type, fill,
-  border and shadow. Any value can take a token. Words you look for there can be replaced on every frame at once.
+  border, each side of it on its own, and shadow. Any value can take a token. Words you look for in the layers can be
+  replaced on every frame at once.
+- **Laying out**: put things where you like, and press Shift A on the frame, a box or several of them. What stands side by
+  side becomes a row and even rows a grid, nested as they stand, and nothing moves: the gaps and the room around them stay,
+  as tokens where one fits. A card takes in the picture and the words that lie on it. What is in the middle of a page, or at
+  its foot, is so at any size.
+- **Boxes**: a box (R) that you draw around things takes them in where they stand. What stands free and is dragged onto a box
+  goes into it, with Alt a copy of it does, and with Ctrl it stays on the page.
+- **What stands free** holds on to the left and the top of its box. **Right**, **Left & right** or **Centre** in the pane, and
+  the like for the way down, has it hold on to that where the box is wider or higher: dashed lines show it, and moving or
+  sizing the thing keeps it.
+- **Turning**: pull just outside a corner of what you picked, one thing or several. It goes by whole degrees, with Shift by
+  fifteen and with Ctrl by tenths. What is turned keeps its own width and height, and its handles lean with it: a side
+  goes the way the thing lies, and the one across stays where it is.
+- **Other sizes**: a press adds the same page as a phone, a tablet or a desktop shows it. What has no room there gives way at
+  once, at that width alone: a row goes one under another, links stand closer or go on in the next line, a grid has fewer
+  columns, what says a width takes the room there is, wide edges get narrow, and on a phone large type gets smaller. The
+  first frame of a page is for every size, and a change on another one holds up to its width alone, "Up to 768 px", unless
+  you choose **Every size** in the pane. **Only here** lists what is said for that width, and a press takes it back. Words,
+  and what is new, are on all of them. What you make too wide there later, the check names, and a press puts it right.
+- **Some words of a text**: choose them while you write, and a bar over them makes them bold, italic, underlined or struck
+  out, gives them a colour, and has them lead to a frame or an address. Ctrl K asks where to, Tab goes to the bar, and
+  Ctrl Z takes a step back while you go on writing.
+- **Fills, shadows and blurs**: each is a row, the first in front, with an editor beside the pane: a gradient with its
+  colours on a bar, a picture of the board, the project or your computer that covers the box or repeats as tiles, a
+  shadow, a blur. What stands in a shorthand such as `background` is changed in its place, and what the editor cannot
+  read stays as it was written.
+- **Colours in it**: for a frame, a box with things in it or several things the pane lists every colour they have, as tokens
+  and written out. Change one, and it changes wherever those things say it, and nowhere else. The number beside it picks them.
+- **Handles for the insides**: point at the box you picked and pull the line in its padding, the one in a gap, or the
+  dot in a corner. They catch on the board's tokens. Alt takes the side across along, or one corner alone; Ctrl goes free.
+- **Several at once**: pull the box around what you picked, elements or frames. Things in a row keep their gaps, and what
+  stands free keeps its part of the box. Ctrl and an arrow size what is picked by a pixel, with Shift by ten. A pull with
+  Alt leaves a copy, which lines up with its original.
+- **Sizes**: with F in hand the right pane has the sizes of phones, tablets and desktops, a slide, posts and paper, to
+  press. A slide, a post and a sheet of paper keep their height, and the check says what does not fit.
 - **Locks**: a locked element (Ctrl Shift L, or its lock in the layers) stays where it is: the pointer goes past
   it, and an AI's tools leave it alone until you unlock it.
+- **Columns**: Shift G lays the frame you are at out on columns, as its width usually has them. Set how many, their gap,
+  the margin and their width in the pane. What you move, size or draw lines up with their edges; Shift G hides them.
 - **Rulers and guides**: Shift R shows the rulers. Drag a guide out of one, and what you move or draw on that
   frame lines up with it.
-- **Tokens and components**: a token you change shows on every frame that uses it. The copies of a component
-  follow it, and keep the words, icons, pictures and links that are their own. Ctrl Alt A picks everything built like
-  what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of one component. A new
-  board can begin with the colours and the type of another.
+- **Tokens**: a token you change shows on every frame that uses it. A new board can begin with the colours and the type
+  of another.
+- **Components**: the copies of a component follow it, in how it looks, also under the pointer, and in what it holds.
+  They keep the words, icons, pictures and links that are their own, and what you styled on one copy alone. Ctrl Alt A
+  picks everything built like what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of
+  one component. A component's own frame is a look at it: as large as the component, with which it grows, and whose size its
+  edges set. To name it there names the component, and Delete puts the frame away; the component stays under Assets.
+- **Another in its place**: the name in the pane, "A copy of button" or "Icon truck", opens the others. What you point at
+  shows on the board, and a press takes it. A copy that becomes one of another component keeps its place, its words, its
+  pictures, its links, and the variant it was where the other has such a one. A double press on an icon, or Enter, asks for
+  another too. Ctrl Shift R puts there what you copied: it stands among the same neighbours, or free and held by the same side.
+- **Variants**: a quiet button, a small one. With a copy picked, the pane has a list for each property of its component.
+  **Make a variant of how it looks** turns what you styled on that copy into a variant, for others to be too. The
+  component shows all of its variants as pictures: press one to change it, or a second with Shift to say what the two
+  look like together. A variant is a rule of `components.css`, `.button[data-kind="quiet"]`, and a copy that is one says
+  `data-kind="quiet"`: that is what a run builds from.
 - **Assets**: the board's pictures and fonts, those the project keeps elsewhere, such as its logo, its icons and its
   photos, and 2,199 line icons, to press or to drag in. What the project has is copied to the board when you use it, and
   an icon in the colour of the text has it on the page too. Drop a picture or a font file on the board, and every page
@@ -873,8 +928,9 @@ opacity of 45 %.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.
-- **Check**: words that are hard to read, what sticks out, small targets, fields with no label, dead links, a typeface
-  that nobody has, and what a merge left to settle.
+- **Check**: words that are hard to read or run together, what sticks out or is squeezed by its row, small targets, fields
+  with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is not, and what a merge left
+  to settle.
 - **Pictures**: any frame or element as a PNG, to save or to attach to a message.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
   laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
@@ -883,7 +939,8 @@ opacity of 45 %.
 
 **With an AI.** The Designer, in the chat beside the canvas, has 25 tools: it reads the board and what you have
 picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
-changes shows on your canvas as it happens, with its name, as one step you can take back. The view goes along
+changes shows on your canvas as it happens, with its name, as one step you can take back. What it changes on the frame of
+a phone holds there alone, too, and it is told so. The view goes along
 to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
 zoom, turns that off. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
 in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill
@@ -1001,8 +1058,9 @@ main lines are drawn, and the others when you look at a part (`A` draws them all
 **The ways through the code.** Wherever something comes in, be it an address that is asked, a page that opens, a command,
 a message or a program that starts, Flows follows it from function to function, down to the tables it reads and the
 services it calls. A page is followed through its components, in React, Vue, Svelte and Astro, and through what Next.js,
-Nuxt, SvelteKit or Remix loads for it. `K` plays it on the map, `N` goes to the next step. Open the code of one with **Read it**, and it goes
-along with you from step to step. Keep a way, and it is a flow of the project that you can put in your own words.
+Nuxt, SvelteKit or Remix loads for it. Where the server draws the page, as with Rails, Laravel or Django, the way ends at
+the template that is shown. `K` plays it on the map, `N` goes to the next step. Open the code of one with **Read it**, and
+it goes along with you from step to step. Keep a way, and it is a flow of the project that you can put in your own words.
 **Follow it** does the same from any function you pick.
 
 **What a change reaches.** `W` on a file or a function shows who would feel a change of it: what calls it, what calls
@@ -1050,11 +1108,14 @@ Any AI you run in a terminal can have the same tools (see [Tools for your AI](#t
 part answers and another calls, messages, tables, and the systems behind the packages. It knows JavaScript and TypeScript
 (in Vue, Svelte and Astro files too), Python, Go, Rust, Java, Kotlin, Scala, Groovy, C#, PHP, Ruby, Elixir, C, C++,
 Objective-C, Swift, Dart, Lua, Zig, Haskell, Perl, shell scripts, CSS, HTML, SQL, Prisma, Protocol Buffers, GraphQL and
-Terraform. Nothing of the project is run and nothing leaves the machine. The folders are on the map at once; a project
-of 1,500 source files takes three to four seconds the first time, and one after that. Of a project with more than 24,000
-source files it reads that many, some of every folder. What a program puts together only while it runs, such as a plugin
-found by its name, no reading of the code shows: write such a link down by hand. Imports that lead nowhere are listed
-under Health, where you say which folder a short name stands for.
+Terraform. The pages a server draws are on the map with the code that shows them: ERB, Haml, Slim, Blade, Twig, Jinja,
+Liquid, Handlebars, EJS, Pug, HEEx, JSP, FreeMarker and Go's templates. Nothing of the project is run and nothing leaves
+the machine. The folders are on the map at once; a project of 1,500 source files takes three to four seconds the first
+time, and one after that. Of a project with more than 24,000 source files it reads that many, some of every folder. Of a
+clone that left its files on the server (`git clone --filter`), git fetches those of the version you look at, many at
+once. What a program puts together only while it runs, such as a plugin found by its name, no reading of the code shows:
+write such a link down by hand. Imports that lead nowhere are listed under Health, where you say which folder a short name
+stands for.
 
 What it has read it keeps on this computer, up to 150 MB for all projects together, so that only what changed is read
 again. The extension's page under Manage says how much that is, and deletes it.
@@ -1417,6 +1478,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-select` | A small menu to pick one value from. | `disabled`: present when it cannot be changed; `label`: its accessible name; `placeholder`: shown when the value is none of the options (default Mixed); `value`: the picked value | `disabled`: true or false; `options`: [{value, title, group}]; `value`: the picked value | `change`: detail {value}: another was picked |
 | `fd-segmented` | A few choices side by side, as words or icons; the arrow keys move between them. | `clearable`: present when a second press picks none (the value is then null); `disabled`: present when it cannot be changed; `label`: its accessible name; `value`: the picked value | `disabled`: true or false; `options`: [{value, title, icon, keys}]; `value`: the picked value, or null | `change`: detail {value}: another was picked |
 | `fd-color` | A colour: a chip that opens a picker (shade, hue, opacity, the screen, the document's own colours) beside a field that takes any CSS colour, or a token by its name. | `clearable`: present when it may be empty; `disabled`: present when it cannot be changed; `label`: its accessible name; `placeholder`: shown when there is none (default None); Mixed says that several have not the same; `value`: a CSS colour, or var(--token) | `disabled`: true or false; `shows`: the colour a var(--token) stands for, by the function el.resolve; `swatches`: [{value, title, token, shows}]: the document's own colours, offered first; those with a token are listed with their names; `value`: the colour, or null | `change`: detail {value, token}: once, when it is done; `input`: detail {value}: while it moves |
+| `fd-ramp` | The colours of a gradient on a bar, for a page that imports ./~kit/ramp.js beside the kit: a stop is pulled along it, a press between two makes another, and the keys do the same. | `disabled`: present when it cannot be changed; `label`: its accessible name; `least`: how few stops may stay (2) | `at`: which of them is picked; `disabled`: true or false; `resolve`: what a stop's colour stands for, a var(--token) say: (color, stop) => a colour; `space`: how a browser mixes them, as CSS says it: in oklab; `stops`: [{at, color}], at from 0 to 1; whatever else one holds stays with it; `takeOut(i)`: takes a stop away: the one that is picked, unless another is named | `change`: detail {value, at}: the stops in their order, once, when it is done; those from before, and {back: true}, when Escape took it back; `input`: detail {value, at}: the stops, while one is pulled; `pick`: detail {value}: another stop was picked |
 | `fd-search` | A search field: Escape empties it. | `label`: its accessible name (default the placeholder); `placeholder`: shown when it is empty; `value`: the text | `value`: the text | `change`: detail {value}: Enter; `input`: detail {value}: the text changed |
 | `fd-progress` | How far something is. | `label`: what it is, for a screen reader; `value`: from 0 to 1; left out when it is not known |  |  |
 | `fd-popover` | A small panel that opens beside a control and closes with Escape or a press outside. |  | `opened`: whether it shows; `close()`: closes it; `open(anchor, {side, align, gap})`: shows it at an element or at {x, y}; side is bottom, top, left or right | `close`: it closed |
@@ -1427,7 +1489,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | On any element | What it does |
 |---|---|
 | `data-keys` | beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⌘ ⇧ G |
-| `data-tip` | on any element: its tooltip |
+| `data-tip` | on any element: its tooltip, left out where the element says the same in full |
 | `data-tip-side` | top, bottom, left or right |
 
 ### The kit's classes and modules
@@ -1451,7 +1513,9 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/forge-kit.js` | forge (the bridge), connect, applyTheme, ForgeError, dots() (how many dots of the screen a px of the page is: what a canvas needs to be sharp), and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device(). |
 | `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back. |
 | `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. Its place is where somebody is, to be kept, and back(place) goes there in a window of any size. |
+| `~kit/ramp.js` | &lt;fd-ramp>, the colours of a gradient on a bar; colorAt(stops, at, shows): the colour a gradient has at a place. |
 | `~kit/snap.js` | snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle. |
+| `~kit/cursor.js` | sizing(side, degrees): the arrow over a side or a corner of a box that may be turned; turning(corner, degrees): the one for turning it there. |
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
@@ -1463,7 +1527,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; keysBack(view, panes) gives the keys back to a canvas once a control in the panes beside it has done what it is for, so that the next letter is a tool; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
 
 ### Errors and limits
 

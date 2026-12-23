@@ -44,7 +44,7 @@ describe('imports', () => {
     ['All.cs', `\uFEFFglobal using Shop.Core;`, ['Shop.Core (global)']],
     ['b.rs', `use crate::db;\nmod inner {\n    use super::Top;\n    use super::super::near;\n    use super::side::X;\n}\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::fake;\n}\nuse crate::last;`, ['crate::db', 'super::near', 'self::side::X', 'crate::last']],
     ['a.php', `<?php\nnamespace App;\nuse App\\Models\\{User, Order as O};\nuse Stripe\\Charge;\nrequire_once __DIR__ . '/boot.php';\n#[Attr]\n# use No\\Thing;`, ['App\\Models\\User', 'App\\Models\\Order', 'Stripe\\Charge', './boot.php']],
-    ['a.rb', `require 'json'\nrequire_relative '../lib/cart'\nclass Order\n  Billing::Invoice.new\nend`, ['json', './../lib/cart', 'Billing::Invoice (const)']],
+    ['a.rb', `require 'json'\nrequire_relative '../lib/cart'\nclass Order\n  Billing::Invoice.new\nend`, ['json', './../lib/cart', 'Order Billing::Invoice (const)']],
     ['a.ex', `defmodule Shop.Cart do\n  alias Shop.{Order, Item}\n  import Ecto.Query\nend`, ['Shop.Order', 'Shop.Item', 'Ecto.Query']],
     ['a.cpp', `#include "cart.h"\n#  include <vector>\n// #include "no.h"`, ['cart.h', 'vector']],
     ['a.swift', `import Core\n@testable import struct Shop.Cart`, ['Core', 'Shop']],
@@ -92,9 +92,17 @@ describe('what a file offers', () => {
     ['a router with an address of its own', 'a.py', `router = APIRouter(prefix="/items", tags=["items"])\n@router.get("/{id}")\ndef one(): ...\n@app.command()\ndef load_all(): ...`, ['route: GET /items/{id}', 'command: load-all']],
     ['Django', 'shop/urls.py', `urlpatterns = [path('orders/', views.orders)]`, ['route: ANY /orders/']],
     ['Go', 'a.go', `package a\nfunc f() { mux.HandleFunc("GET /orders/{id}", h); r.Post("/orders", h); os.Getenv("PORT") }`, ['route: GET /orders/{id}', 'route: POST /orders', 'setting: PORT']],
-    ['groups of routes in Go', 'a.go', `package a\nfunc f() {\n\tv1 := r.Group("/v1")\n\tv1.GET("/orders", list)\n\tr.Route("/cart", func(r chi.Router) {\n\t\tr.Post("/pay", pay)\n\t})\n\tr.Get("/up", up)\n}\nvar cmd = &cobra.Command{Use: "serve [port]"}`, ['route: GET /v1/orders', 'route: POST /cart/pay', 'route: GET /up', 'command: serve']],
+    ['groups of routes in Go', 'a.go', `package a\nfunc f() {\n\tv1 := r.Group("/v1")\n\tv1.GET("/orders", list)\n\tr.Route("/cart", func(r chi.Router) {\n\t\tr.Post("/pay", pay)\n\t\tr.Group("/{id}", func() {\n\t\t\tr.Delete("", drop)\n\t\t}, signedIn)\n\t})\n\tr.Get("/up", up)\n}\nvar cmd = &cobra.Command{Use: "serve [port]"}`, ['route: GET /v1/orders', 'route: POST /cart/pay', 'route: DELETE /cart/{id}', 'route: GET /up', 'command: serve']],
     ['Rust', 'a.rs', `let app = Router::new().route("/orders", get(list));\n#[post("/pay")]\nfn pay() { std::env::var("KEY") }`, ['route: GET /orders', 'route: POST /pay', 'setting: KEY']],
     ['Spring', 'A.java', `@RequestMapping("/orders")\npublic class Orders {\n  @GetMapping("/{id}")\n  Order one() {}\n}`, ['route: GET /orders/{id}']],
+    [
+      'ASP.NET by the names of a controller and its methods',
+      'A.cs',
+      `public class OrderController : Controller {\n  [HttpGet]\n  public async Task<IActionResult> Pay(int id) {}\n  [HttpPost]\n  [ValidateAntiForgeryToken]\n  public async Task<IActionResult> PayAsync(Pay pay, string button) {}\n  [Authorize]\n  public IActionResult Index() => View();\n  [NonAction]\n  public ActionResult Helper() {}\n  [HttpGet("/up")]\n  public string Up() {}\n  public int Count() => 1;\n}`,
+      ['route: GET /Order/Pay', 'route: POST /Order/Pay', 'route: ANY /Order', 'route: GET /up'],
+    ],
+    ['ASP.NET: the first page', 'A.cs', `class HomeController(ILogger log) : Controller {\n  public ViewResult Index() => View();\n}`, ['route: ANY /']],
+    ['Python: a mock is no address', 'test_a.py', `@mock.patch("shop.pay.send")\ndef test_a(send): ...\n@patch('sys.stdout')\ndef test_b(out): ...\n@app.patch('/orders')\ndef change(): ...`, ['route: PATCH /orders']],
     ['ASP.NET', 'A.cs', `[Route("api/[controller]")]\npublic class OrdersController {\n  [HttpGet("{id}")]\n  public Order One() {}\n}`, ['route: GET /api/orders/{id}']],
     ['groups of routes in ASP.NET', 'A.cs', `var api = app.MapGroup("api/orders").HasApiVersion(1.0);\napi.MapPut("/cancel", Cancel);\napp.MapGet("/up", Up);\npublic DbSet<Order> Orders { get; set; }`, ['route: PUT /api/orders/cancel', 'route: GET /up', 'table: Orders']],
     ['Ktor and Retrofit', 'A.kt', `import io.ktor.server.routing.*\nfun Route.orders() {\n  route("/orders") {\n    get("/{id}") { }\n    post { }\n  }\n}\ninterface Api {\n  @GET("orders/{id}")\n  suspend fun one(): Order\n}`, ['route: GET /orders/{id}', 'route: POST /orders', 'call: GET orders/{id}']],
@@ -127,12 +135,39 @@ describe('what a file offers', () => {
 
 describe('kinds of files', () => {
   it('tells tests, what others wrote and what a program made', () => {
-    expect(['src/a.test.ts', 'tests/a.py', 'pkg/a_test.go', 'src/AppTest.java', 'e2e/a.mjs', 'test_x.py', 'src/cart/tests.rs', 'src/cart_tests.rs'].every(isTest)).toBe(true)
-    expect(['src/latest.ts', 'src/contest/a.py', 'src/attest.go'].some(isTest)).toBe(false)
+    expect(['src/a.test.ts', 'tests/a.py', 'pkg/a_test.go', 'src/AppTest.java', 'e2e/a.mjs', 'test_x.py', 'src/cart/tests.rs', 'src/cart_tests.rs', 'src/side.test.helpers.tsx', 'packages/test-utils/a.ts', 'src/test_helpers/a.rb'].every(isTest)).toBe(true)
+    expect(['src/latest.ts', 'src/contest/a.py', 'src/attest.go', 'src/test.config/a.ts', 'src/testutility/a.ts'].some(isTest)).toBe(false)
     expect(['node_modules/x/a.js', 'web/dist/a.js', 'vendor/a.go', 'a.min.js', 'api.pb.go', 'x.d.ts'].every(isTheirs)).toBe(true)
     expect(['src/a.js', 'src/distance/a.js'].some(isTheirs)).toBe(false)
     expect(factsOf('a.go', '// Code generated by x. DO NOT EDIT.\npackage a').made).toBe(true)
     expect(factsOf('a.go', 'package a\n// nothing generated here').made).toBeUndefined()
+  })
+  it('takes a file for the work of a program only where a comment at its head says so of the file', () => {
+    const made = (path, text) => Boolean(factsOf(path, text).made)
+    const by = [
+      ['a.ts', '/**\n * @generated SignedSource<<1>>\n */\nexport const a = 1'],
+      ['a.ts', "'use strict'\n/* eslint-disable */\n// This file is auto-generated, do not edit it by hand\nexport const a = 1"],
+      ['a.go', 'package a\n\n// Automatically generated from the schema.\nfunc A() {}'],
+      ['a.py', '"""\nGenerated by a program. Do not edit this file.\n"""\nclass A: ...'],
+      ['a.rb', '# This file is auto-generated from the current state of the database.\nclass A\nend'],
+      ['a.php', '<?php\n/* do not modify */\nclass A {}'],
+      ['A.cs', '// <auto-generated/>\nclass A {}'],
+    ]
+    expect(by.filter(([path, text]) => !made(path, text))).toEqual([])
+    const by_hand = [
+      // The one that writes such files, a letter that is sent by itself, a word on one function, and on something else.
+      ['write.go', 'package a\n\nconst head = `// Code generated by a. DO NOT EDIT.`\nfunc Write() {}'],
+      ['mailer.rb', "class Mailer\n  # The footer says that it is an auto-generated letter\n  def footer = 'This is an auto-generated email, do not reply'\nend"],
+      ['a.ts', 'export function a() {}\n// This code is auto-generated by the bundler where it is needed\nexport function b() {}'],
+      ['a.ts', '// Reads the generated files and makes one of them\nexport const a = 1'],
+      ['a.ts', '// The keys are generated, do not change the order of two\nexport const a = 1'],
+    ]
+    expect(by_hand.filter(([path, text]) => made(path, text))).toEqual([])
+  })
+  it('and one that many files were packed into', () => {
+    expect(factsOf('a.js', '/******/ (() => { // webpackBootstrap\n/******/ var __webpack_modules__ = ({})})()\nexport const a = 1').made).toBe(true)
+    expect(factsOf('a.js', 'require=(function e(t,n,r){function s(o,u){return 1}})({1:[function(a,b,c){}]})').made).toBe(true)
+    expect(factsOf('plugin.js', "// Hands webpack's own `require` on\nexport const name = '__webpack_require__'").made).toBeUndefined()
   })
   it('knows one that is run by itself', () => {
     expect(factsOf('a.py', `def main(): ...\nif __name__ == '__main__':\n  main()`).starts).toBe(true)

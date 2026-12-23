@@ -3,17 +3,12 @@
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { Board, FOLDER } from '../doc/board.js'
 import { copyBoard, dropBoard, looksOf, newBoard } from '../doc/begin.js'
-import { PRESETS } from './commands.js'
+import { named } from '../doc/sizes.js'
 import { bytesIn } from './files.js'
 import './preview.js'
 import { Shelf } from './shelf.js'
 
-const SIZES = [
-  { ...PRESETS[0], id: 'phone' },
-  { ...PRESETS[2], id: 'tablet' },
-  { ...PRESETS[3], id: 'laptop' },
-  { ...PRESETS[4], id: 'desktop' },
-]
+const SIZES = ['phone', 'tablet', 'laptop', 'desktop', 'slide'].map(named)
 const SAID = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 function ago(at) {
   const by = (at - Date.now()) / 1000
@@ -34,7 +29,7 @@ export class Boards {
 
   draw() {
     const { studio } = this
-    render(studio.board ? nothing : this.page(), this.el)
+    render(studio.board || studio.opening ? nothing : this.page(), this.el)
   }
 
   page() {
@@ -144,9 +139,11 @@ export class Boards {
     })
   }
 
-  // ask is the form of a new board.
+  // ask is the form of a new board. The app's list of commands asks for it too, whatever is shown here.
   ask() {
     const { studio } = this
+    if (studio.readOnly) return studio.fail(new Error('The app runs read-only: nothing can be changed'))
+    if (document.querySelector('dialog.ask')) return undefined
     const said = { title: '', about: '', size: 'laptop', like: '' }
     const others = studio.boards.filter((one) => !one.broken)
     const dialog = Object.assign(document.createElement('dialog'), { className: 'ask' })
@@ -157,11 +154,12 @@ export class Boards {
       dialog.busy = true
       studio.attempt(async () => {
         try {
-          const { width, height } = SIZES.find((size) => size.id === said.size)
+          const { width, height } = named(said.size)
           const title = said.title.trim()
           const like = said.like && (await Board.peek(studio.own, said.like))
           const name = await newBoard(studio.own, { title, about: said.about.trim(), ...(like && (await looksOf(like, bytesIn(like)))), frame: { title: 'Home', width, height } })
           dialog.close()
+          studio.tab = 'layers'
           await this.go(name)
           if (draws) await studio.bridge.chat.send({ chat: 'designer', text: `Design the board ${name}, "${title}". ${said.about.trim()}\nIts first frame, home, is ${width} × ${height}. Start with the screens that tell the story, and say what you left out.` })
         } finally {
@@ -171,7 +169,7 @@ export class Boards {
     }
     const show = () =>
       render(
-        html`<form method="dialog" @submit=${make(false)}>
+        html`<form method="dialog" @submit=${make(false)} @keydown=${(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && (event.preventDefault(), event.currentTarget.requestSubmit())}>
           <header><h2>New board</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
           <fd-field label="Its name"><input required maxlength="80" placeholder="Checkout" .value=${live(said.title)} @input=${(event) => ((said.title = event.target.value), show())} /></fd-field>
           <fd-field label="What it should be" help="Who it is for, what they do on it, how it should feel. Your AI reads this first."><textarea rows="4" maxlength="2000" .value=${live(said.about)} @input=${(event) => ((said.about = event.target.value), show())}></textarea></fd-field>
@@ -182,8 +180,8 @@ export class Boards {
             ? html`<fd-field label="Its colours and type"><select @change=${(event) => (said.like = event.target.value)}><option value="">A fresh set</option>${others.map((one) => html`<option value=${one.name}>The ones of ${one.title}</option>`)}</select></fd-field>`
             : nothing}
           <footer>
-            <button type="button" class="fd-key" ?disabled=${!said.title.trim() || !said.about.trim()} data-tip="It starts from what you wrote" @click=${make(true)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer draw it</button>
             <button type="submit" class="fd-key" data-variant="primary" ?disabled=${!said.title.trim()}>Make the board</button>
+            <button type="button" class="fd-key" ?disabled=${!said.title.trim() || !said.about.trim()} data-tip="It starts from what you wrote" @click=${make(true)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer draw it</button>
           </footer>
         </form>`,
         dialog,
@@ -192,6 +190,6 @@ export class Boards {
     dialog.addEventListener('close', () => dialog.remove())
     document.body.append(dialog)
     dialog.showModal()
-    dialog.querySelector('input').focus()
+    return dialog.querySelector('input').focus()
   }
 }

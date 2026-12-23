@@ -93,8 +93,14 @@ export function stage(id, page = ownFile(id, 'index.html')) {
     el.dataset.opened = on
     el.dispatchEvent(Object.assign(new Event('toggle'), { newState: on ? 'open' : 'closed' }))
   }
-  HTMLElement.prototype.showPopover = function () { shows(this, true) }
+  // One that opens closes the others, and so does a press beside it. A tip closes none.
+  const dismiss = (at) => $$('[popover="auto"][data-opened="true"]').filter((one) => !one.contains(at) && !one.anchor?.contains(at)).forEach((one) => one.hidePopover())
+  HTMLElement.prototype.showPopover = function () {
+    if (this.getAttribute('popover') === 'auto') dismiss(this)
+    shows(this, true)
+  }
   HTMLElement.prototype.hidePopover = function () { shows(this, false) }
+  document.addEventListener('click', ({ target }) => dismiss(target), true)
   Object.defineProperty(customElements.get('fd-popover').prototype, 'opened', { get() { return this.dataset.opened === 'true' } })
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')) }

@@ -2,15 +2,17 @@
 // written in the other files. The scan says which file uses which; from here on one gets from a function to the next,
 // also through a file that only passes names on, a field of another class, and a type to the class made after it.
 import { breath, pace } from './breath.js'
-import { broughtAs, packageIn, spread, typeIn, typesIn, usesOf, wiredOf } from './calls.js'
+import { broughtAs, lastOf, packageIn, shown, spread, typeIn, typesIn, usesOf, wiredOf } from './calls.js'
 import { insideOf } from './inside.js'
-import { factsOf, isComponent, isTest, languageOf } from './languages.js'
+import { factsOf, isComponent, isTest, isView, languageOf } from './languages.js'
 import { baseOf, dirOf } from './resolve.js'
 import { standsIn, Types } from './types.js'
 
 const HELD = 900 // files held at once; the one asked for the longest ago is the first to go
 const FAR = 6 // steps a name is followed, from file to file
 const CALLERS = 80 // files read to say who uses what is in one
+const SAYING = 240 // and of those that say the name one asks for, where more use the file
+const THROUGH = 16_000_000 // bytes looked through for that name
 const MAKERS = 40 // files read to find what is made after a type
 const KEEPERS = 12 // files that keep one in a field, through which others may use it: of more it is a tool of all
 const ANSWERS = 12 // classes made after a type, one of which may be meant alone: of more it never is
@@ -32,6 +34,7 @@ const kept = (make) => {
 }
 const stemOf = kept((path) => baseOf(path).replace(/\.[^.]+$/, ''))
 const keyOf = ({ path, id }) => `${path}#${id}`
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // Files that are there to pass on what others hold.
 const isDoor = kept((path) => /(?:^|\/)(?:index\.[cm]?[jt]sx?|__init__\.py|mod\.rs|lib\.rs)$/.test(path))
 // moduleOf is how a file is called where it is taken as a whole: models for db/models/__init__.py.
@@ -78,6 +81,10 @@ export class Deep {
   async one(path) {
     return (await this.read([path]))[0]
   }
+  // isTest tells it of a file by its name, or by who uses it (helpers.js).
+  isTest(path) {
+    return this.state.files.get(path)?.test ?? isTest(path)
+  }
   gather() {
     const paths = []
     const work = breath().then(() => {
@@ -108,7 +115,7 @@ export class Deep {
       for (const path of line) {
         for (const { to } of this.linksFrom(path)) {
           if (out.size >= NEXT) return [...out]
-          if (out.has(to) || this.all.has(to) || isTest(to)) continue
+          if (out.has(to) || this.all.has(to) || this.isTest(to)) continue
           out.add(to)
           some.push(to)
         }
@@ -139,8 +146,10 @@ export class Deep {
     const { state } = this
     const inside = insideOf(path, raw)
     const said = wiredOf(state.wires, path)
-    const wired = said.calls || said.tables ? spread(said, state.facts.get(path)?.offers ?? [], factsOf(path, raw, { every: true }).offers) : said
-    const uses = usesOf({ path, inside, links: this.linksFrom(path), facts: state.facts, wired, types: this.types })
+    const links = this.linksFrom(path)
+    const every = said.calls || said.tables || links.some(({ to }) => isView(to)) ? factsOf(path, raw, { every: true }) : null
+    const wired = said.calls || said.tables ? spread(said, state.facts.get(path)?.offers ?? [], every.offers) : said
+    const uses = usesOf({ path, inside, links: every ? shown(links, every.uses) : links, facts: state.facts, wired, types: this.types })
     // The one class of a file is no thing of it: what it stands for is kept beside them.
     const keeps = inside.through ? (wired.tables ?? []).filter(({ line }) => !inside.things.some(({ top, end }) => line >= top && line <= end)) : []
     return { path, language: languageOf(path), raw, ...inside, uses, keeps, places: new Map(inside.things.map((one, i) => [one.id, i])) }
@@ -189,12 +198,14 @@ export class Deep {
 
   // typeOf is the place of a class or a type in a file: -1 for the one the file is all about, null when it is not there.
   typeOf(one, name) {
-    if (one.through && (one.through.name.split('.').pop() === name || (name === SELF && one.through.given))) return -1
-    const at = one.things.findIndex((thing) => thing.over < 0 && (thing.name === name || (name === SELF && thing.given) || thing.names?.includes(name)))
+    if (one.through && (lastOf(one.through.name) === name || (name === SELF && one.through.given))) return -1
+    const at = one.things.findIndex((thing) => thing.over < 0 && (thing.name === name || (name === SELF && thing.given) || thing.names?.includes(name) || (BOXES.has(thing.kind) && lastOf(thing.name) === name)))
     if (at >= 0) return at
     // What a component gives is the whole of it, by whatever name it goes elsewhere.
     if (isComponent(one.language) && (name === SELF || /^[A-Z]/.test(name))) return -1
-    const inner = one.things.findIndex((thing) => thing.name === name && (thing.kind === 'class' || thing.kind === 'type'))
+    // A helper of Rails goes by its own name, whatever module it stands in.
+    const helper = one.language === 'rb' && /^[a-z_]/.test(name)
+    const inner = one.things.findIndex((thing) => thing.name === name && (helper || thing.kind === 'class' || thing.kind === 'type'))
     return inner >= 0 ? inner : null
   }
   // thingAt is the smallest thing of a file that a line belongs to; -1 for none.
@@ -213,12 +224,20 @@ export class Deep {
   leads(use, far = 0) {
     if (far) return this.follow(use, far)
     // Many use the same: the answer stays as long as the file is there that it names.
-    const key = `${use.path}\n${use.of ?? ''}\n${use.name ?? ''}\n${use.field ?? ''}\n${use.answered ?? ''}`
+    const key = `${use.path}\n${use.of ?? ''}\n${use.name ?? ''}\n${use.field ?? ''}\n${use.answered ?? ''}${use.any ? `\n${use.any.map(({ path }) => path).join()}` : ''}`
     const known = this.known.get(key)
     if (known && (this.all.has(known.path) || !this.state.files.has(known.path))) return known
-    const found = this.follow(use, far)
+    const found = use.any ? this.among(use) : this.follow(use, far)
     if (!found.wants) this.known.set(key, found)
     return found
+  }
+  // among is where a class of Ruby has something from: of any of the modules it includes, or of what it is made after.
+  among({ any, ...use }) {
+    for (const one of any) {
+      const found = this.follow({ ...use, ...one }, 1)
+      if (found.wants || found.sure) return found
+    }
+    return this.follow(use, 1)
   }
   follow({ path, name = '', of = '', field, answered }, far) {
     const one = this.all.get(path)
@@ -304,8 +323,15 @@ export class Deep {
         const found = type && this.types.all(type).get(name)
         if (found?.type && !found.over && (found.path !== one.path || found.type !== type)) return this.leads({ path: found.path, name, of: found.type.name }, far + 1)
       }
-      for (const base of this.basesOf(one, holder)) {
-        const found = this.classOf(one, base, far + 1)
+      const bases = this.basesOf(one, holder)
+      for (const base of one.language === 'rb' ? [...bases].reverse() : bases) {
+        let found = this.classOf(one, base, far + 1)
+        // Admin::Order may be made after Order, another one of the same name.
+        if (one.language === 'rb' && found?.one === one && found.at === holder) {
+          const other = this.onward(one, base, { name: base }, far + 1)
+          const there = other && !other.wants && this.all.get(other.path)
+          found = there ? { one: there, at: other.id ? there.places.get(other.id) : -1 } : other
+        }
         if (found?.wants) return found
         if (!found || (found.one === one && found.at === holder)) continue
         const own = this.member(found.one, found.at, name, far + 2)
@@ -327,7 +353,7 @@ export class Deep {
       return to ? this.leads({ ...use, path: to, ...(use.of === name ? { of: inner } : { name: inner }) }, far + 1) : null
     }
     const { facts } = this.state
-    const defines = (path) => facts.get(path)?.names.some(([, own]) => own === name)
+    const defines = (path) => facts.get(path)?.names.some(([, own]) => own === name || (one.language === 'rb' && lastOf(own) === name))
     const ways = this.linksFrom(one.path)
     const brought = broughtAs(one, name)
     const from = brought && ways.find(({ at }) => at.some(([line]) => line === brought.line))?.to
@@ -342,7 +368,7 @@ export class Deep {
       const found = this.leads({ ...use, path: from, ...(use.of === name ? { of: brought.name } : { name: brought.name }) }, far + 1)
       if (found.wants || found.sure) return found
     }
-    const said = ways.filter(({ at }) => at.some(([, , names]) => names?.includes(name)))
+    const said = ways.filter(({ at }) => at.some(([, , names]) => names?.includes(name) || (one.language === 'rb' && names?.some((own) => lastOf(own) === name))))
     const own = ways.filter(({ to, at }) => stemOf(to) === name && at.some(([, , names]) => names?.includes(SELF)))
     // from db import models, where what is asked for is models.Order.
     const open = ways.filter(({ to, at }) => (at.some(([, , names]) => !names || names.includes('*')) && (defines(to) || (isDoor(to) && isDoor(one.path)))) || (at.some(([, , names]) => names?.includes(moduleOf(to))) && (defines(to) || isDoor(to))))
@@ -421,10 +447,16 @@ export class Deep {
       const place = own && this.typeOf(own, name)
       const given = place !== null && !!(place < 0 ? own?.through : own?.things[place])?.given
       const out = []
+      // Ruby says such a name with the modules around it, or some of them: Account::Suspensions.
+      const ruby = own?.language === 'rb'
       const look = async (one) => {
         for (const [i, thing] of one ? [[-1, one.through], ...one.things.entries()] : []) {
           if (!BOXES.has(thing?.kind) || !thing.bases) continue
-          const said = one === own || files.get(one.path) ? thing.bases.includes(name) : await this.after(one, thing.bases, name, path, place)
+          const said = ruby
+            ? await this.after(one, thing.bases.filter((base) => lastOf(base) === name), null, path, place)
+            : one === own || files.get(one.path)
+              ? thing.bases.includes(name)
+              : await this.after(one, thing.bases, name, path, place)
           if (said && !(one === own && i === place)) out.push({ path: one.path, id: i < 0 ? '' : thing.id })
         }
       }
@@ -435,9 +467,9 @@ export class Deep {
       for (let doors = [path], far = 0; doors.length && far < CHAIN && looked.length < MAKERS && out.length <= most; far++) {
         for (const door of doors) {
           for (const { from, at } of this.linksTo(door)) {
-            const names = at.flatMap(([, , some]) => some ?? ['*'])
+            const names = at.flatMap(([, , some]) => (ruby ? some?.map(lastOf) : some) ?? ['*'])
             const plain = names.includes(name) || names.includes('*')
-            if (from !== path && !files.has(from) && !isTest(from) && (plain || (given && names.includes(SELF)) || names.includes(moduleOf(door)))) files.set(from, plain && door === path)
+            if (from !== path && !files.has(from) && !this.isTest(from) && (plain || (given && names.includes(SELF)) || names.includes(moduleOf(door)))) files.set(from, plain && door === path)
           }
         }
         const some = new Set(doors)
@@ -453,10 +485,11 @@ export class Deep {
       return out
     })
   }
-  // after says whether one of some names in a file is that of a class of another one, whose name is called.
+  // after says whether one of some names in a file is that of a class of another one, whose name is called: null where
+  // only names that may be it are asked about.
   async after(one, names, called, path, place) {
     for (const name of names) {
-      if (name !== called && !broughtAs(one, name)) continue
+      if (called !== null && name !== called && !broughtAs(one, name)) continue
       const found = await this.settled(() => this.classOf(one, name))
       if (found?.one.path === path && found.at === place) return true
     }
@@ -480,7 +513,7 @@ export class Deep {
         for (const [i, one] of ones.entries()) {
           if (!one) continue
           const place = makers[i].id ? one.places.get(makers[i].id) : -1
-          const own = (place < 0 ? one.through : one.things[place])?.name.split('.').pop()
+          const own = lastOf((place < 0 ? one.through : one.things[place])?.name)
           const found = await this.settled(() => this.member(one, place, name, 0))
           const there = found?.sure && found.id ? this.all.get(found.path) : null
           if (!there || there.things[there.places.get(found.id)].asks) next.push({ path: one.path, name: own })
@@ -508,7 +541,7 @@ export class Deep {
     for (const base of far < CHAIN ? (own.bases ?? []) : []) {
       const found = await this.settled(() => this.classOf(one, base))
       if (!found && one.language === 'rs') continue
-      if (!found || (await this.asksFor(found.one.path, (found.at < 0 ? found.one.through : found.one.things[found.at]).name.split('.').pop(), name, far + 1))) return true
+      if (!found || (await this.asksFor(found.one.path, lastOf((found.at < 0 ? found.one.through : found.one.things[found.at]).name), name, far + 1))) return true
     }
     return false
   }
@@ -517,7 +550,7 @@ export class Deep {
   async offspring(path) {
     const one = await this.one(path)
     const types = one ? [...(one.through ? [['', one.through]] : []), ...one.things.map((thing) => [thing.id, thing])].filter(([, { kind }]) => kind === 'class' || kind === 'type') : []
-    for (const [id, thing] of types.slice(0, MAKERS)) this.made.set(`${path}#${id}`, await this.makers(path, thing.name.split('.').pop()))
+    for (const [id, thing] of types.slice(0, MAKERS)) this.made.set(`${path}#${id}`, await this.makers(path, lastOf(thing.name)))
   }
 
   // standing lists the classes and types of a file, and their methods, that answer for an interface or another class
@@ -580,23 +613,61 @@ export class Deep {
   }
 
   // users finds who uses what is in a file, over the whole project: { by: Map(id -> [{ path, id, line, lines, times,
-  // how, through }]), left }, through being the interface that was asked for it, and left how many files that use it were
-  // not looked into, as there are too many.
-  async users(path) {
-    return this.once(`users ${path}`, async () => {
-      const { by, left } = await this.asking(path)
+  // how, through }]), left, whole }, through being the interface that was asked for it, and left how many files that use it
+  // were not looked into, as there are too many. With names (calledAs) only what is called so is asked for: where very
+  // many use the file, those that say one of them are read then. whole tells that none was left out, for any name.
+  async users(path, names = null) {
+    const known = this.found.get(path)
+    if (known && (!names || known.whole)) return known
+    const got = await this.once(`users ${path}${names ? ` ${names.join(' ')}` : ''}`, async () => {
+      const own = await this.asking(path, names)
+      const by = new Map(own.by)
+      let { left, whole } = own
       const isIn = (use, file, box) => use.path === file && (box === '' || use.id === box || use.id.startsWith(`${box}.`))
       for (const { id, path: other, as, asked, name, of, by: box } of await this.standing(path)) {
-        const theirs = [...((await this.asking(other)).by.get(as) ?? []), ...this.within(other, as)]
+        // Who makes the class itself says the name of the one over it.
+        const asking = await this.asking(other, names && (id === of ? [...names, name] : names))
+        left += asking.left
+        whole &&= asking.whole
+        const theirs = [...(asking.by.get(as) ?? []), ...this.within(other, as)]
         // It does not use itself by saying what it is made after.
         const some = theirs
           .filter((use) => !isIn(use, path, of) && (box === undefined || isIn(use, other, box)) && (asked === undefined ? !use.asked || as === '' : use.asked === asked))
           .map((use) => ({ ...use, through: name }))
         if (some.length) by.set(id, [...(by.get(id) ?? []), ...some])
       }
-      this.found.set(path, { by, left })
-      return { by, left }
+      return { by, left, whole }
     })
+    if (!names || got.whole) this.found.set(path, got)
+    return got
+  }
+  // usersOf is the same for one thing of a file, with those that say its name where very many use the file. It is kept
+  // beside what was found for the file: of, Map(id -> what was found).
+  async usersOf(path, id) {
+    const all = await this.users(path)
+    const one = this.all.get(path)
+    const inside = (own) => own === id || own.startsWith(`${id}.`)
+    const names = all.left ? this.calledAs(one, one?.things.map((thing) => thing.id).filter(inside) ?? []) : null
+    if (!names) return all
+    const got = await this.users(path, names)
+    ;(all.of ??= new Map()).set(id, got)
+    return got
+  }
+  // calledAs are the names by which others ask for some things of a file; null where that may be any: for the file as a
+  // whole, for what it gives without a name, and for what a component or a page is made of.
+  calledAs(one, ids) {
+    if (!one || !ids.length || isComponent(one.language) || isView(one.path)) return null
+    const names = new Set()
+    for (const id of ids) {
+      const thing = one.things[one.places.get(id)]
+      if (!thing || thing.given) return null
+      for (const name of [thing.name, ...(thing.names ?? [])]) {
+        // Ruby sets a value by the same name that gives it.
+        const said = lastOf(name ?? '')?.replace(/=$/, '')
+        if (/^[\w$#]+[!?]?$/.test(said)) names.add(said)
+      }
+    }
+    return names.size ? [...names].sort() : null
   }
   // within are the uses of a thing by the others of its own file.
   within(path, id) {
@@ -608,9 +679,26 @@ export class Deep {
       return some.map(({ line, lines, times, how, hows, name }) => ({ path, id: one.things[i].id, line, lines, times, how, hows, ...(name && { asked: name }) }))
     })
   }
-  // asking is the same without what is asked of an interface, and of its own file only what comes back over another.
-  async asking(path) {
-    return this.once(`asking ${path}`, async () => {
+  // likely are those of some files that are read to see whether they use another one: all, or where that is too many first
+  // those that say one of the names, then those that may only hand it on, and more as long as there is room. left is how
+  // many that may use it are not among them.
+  async likely(files, most, says) {
+    if (files.length <= most) return { some: files, left: 0 }
+    if (!says) return { some: files.slice(0, most), left: files.length - most }
+    let room = THROUGH
+    const through = files.filter((path) => (room -= this.state.all.get(path)?.size ?? 0) > 0)
+    const texts = await this.texts(this.state, through)
+    const saying = new Set(through.filter((path) => says.test(texts.get(path) ?? '')))
+    const others = files.filter((path) => !saying.has(path)).sort((a, b) => isDoor(b) - isDoor(a))
+    return { some: [...[...saying].slice(0, SAYING), ...others.slice(0, Math.max(0, most - saying.size))], left: Math.max(0, saying.size - SAYING) + files.length - through.length }
+  }
+  // asking is the same as users without what is asked of an interface, and of its own file only what comes back over
+  // another.
+  async asking(path, names = null) {
+    const known = this.kept.get(`asking ${path}`)
+    if (known && (!names || (await known).whole)) return known
+    const got = await this.once(`asking ${path}${names ? ` ${names.join(' ')}` : ''}`, async () => {
+      const says = names && new RegExp(`(?<![\\w$])(?:${names.map(literal).join('|')})(?![\\w$])`)
       const by = new Map()
       const looked = new Map([[path, null]]) // with what is in them: others may be read before these are asked
       const through = new Set([path]) // the file, those that pass on what is in it, and those of the classes made after it
@@ -619,27 +707,28 @@ export class Deep {
       looked.set(path, own)
       // Of a method that stands in another file than its type one hears where the type is used.
       const kinds = (own ? [...(own.through ? [own.through] : []), ...own.things] : []).filter(({ kind }) => BOXES.has(kind))
-      const types = new Set(kinds.map(({ name }) => name.split('.').pop()))
+      const types = new Set(kinds.map(({ name }) => lastOf(name)))
       const gone = own?.language === 'go' ? [...types].map((name) => this.types.at(dirOf(path), name)).filter(Boolean) : null
       const homes = gone?.map((type) => this.types.home(type)).filter((one) => one && one !== path) ?? []
       homes.forEach((one) => through.add(one))
       // Go says of each field and function what it holds or gives back.
-      for (const type of gone ?? []) for (const one of this.types.keepers(type)) if (one !== path && !isTest(one)) keepers.add(one)
+      for (const type of gone ?? []) for (const one of this.types.keepers(type)) if (one !== path && !this.isTest(one)) keepers.add(one)
       if (keepers.size && keepers.size <= KEEPERS) await this.read([...keepers])
-      let left = 0
+      let [left, whole] = [0, true]
       const look = async (next, most) => {
         for (let turn = 0; next.length && turn < 4; turn++) {
           const files = [...new Set(next.flatMap((one) => this.linksTo(one).map(({ from }) => from)))].filter((one) => !looked.has(one))
-          files.sort((a, b) => isTest(a) - isTest(b))
-          left += Math.max(0, files.length - most)
-          const some = files.slice(0, most)
+          files.sort((a, b) => this.isTest(a) - this.isTest(b))
+          const { some, left: rest } = await this.likely(files, most, says)
+          left += rest
+          whole &&= some.length === files.length
           next = []
           for (const [i, one] of (await this.read(some)).entries()) {
             looked.set(some[i], one)
             if (one && this.passes(one, through)) {
               through.add(one.path)
               next.push(one.path)
-            } else if (one && !gone && types.size && !isTest(one.path) && this.keeps(one, types)) keepers.add(one.path)
+            } else if (one && !gone && types.size && !this.isTest(one.path) && this.keeps(one, types)) keepers.add(one.path)
           }
           if (!next.length && keepers.size && keepers.size <= KEEPERS && turn < 3) {
             next = [...keepers]
@@ -653,7 +742,7 @@ export class Deep {
       await look(heirs, CALLERS / 2)
       await this.worked(looked.values())
       const some = [...looked].flatMap(([from, one]) => {
-        return (one?.uses ?? []).flatMap((uses, i) => uses.filter((use) => through.has(use.path) || (use.field && keepers.has(use.path))).map((use) => [from, one.things[i].id, use]))
+        return (one?.uses ?? []).flatMap((uses, i) => uses.filter((use) => through.has(use.path) || use.any?.some(({ path: one }) => through.has(one)) || (use.field && keepers.has(use.path))).map((use) => [from, one.things[i].id, use]))
       })
       await this.led(some.map(([, , use]) => use))
       for (const [from, id, use] of some) {
@@ -664,8 +753,10 @@ export class Deep {
         const said = { path: from, id, line, lines, times, how, hows, ...(!found.sure && !found.lost && use.of && { asked: use.name }) }
         by.get(found.id)?.push(said) ?? by.set(found.id, [said])
       }
-      return { by, left }
+      return { by, left, whole }
     })
+    if (got.whole) this.once(`asking ${path}`, () => got)
+    return got
   }
   // heirs are the files of the classes that are made after one of a file, also over others: Set of paths. Of a class with a
   // crowd of them only those that were found so far.
@@ -675,9 +766,9 @@ export class Deep {
     const kinds = own ? [[-1, own.through], ...own.things.entries()].filter(([at, thing]) => thing?.kind === 'class' && has.has(at)) : []
     for (const [, { name }] of kinds.slice(0, MAKERS)) {
       const been = new Set()
-      for (let some = [{ path: own.path, name: name.split('.').pop() }], far = 0; some.length && far < CHAIN && been.size <= ANSWERS; far++) {
+      for (let some = [{ path: own.path, name: lastOf(name) }], far = 0; some.length && far < CHAIN && been.size <= ANSWERS; far++) {
         const all = (await Promise.all(some.map((one) => this.makers(one.path, one.name, ANSWERS)))).flat()
-        some = all.filter((one) => !been.has(keyOf(one)) && been.add(keyOf(one))).map(({ path, id }) => ({ path, name: (id ? id : this.all.get(path)?.through?.name)?.split('.').pop() }))
+        some = all.filter((one) => !been.has(keyOf(one)) && been.add(keyOf(one))).map(({ path, id }) => ({ path, name: lastOf(id ? id : this.all.get(path)?.through?.name) }))
         for (const one of some) if (one.path !== own.path) out.add(one.path)
       }
     }

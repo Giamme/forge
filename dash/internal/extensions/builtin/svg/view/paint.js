@@ -1,9 +1,10 @@
 // paint.js: how what is picked is painted: its fill, its line, a gradient's stops. Each value is written where the
 // drawing says it now: on the shape, or on the group that says it for all in it.
 import { html, live, nothing, typing } from '../~kit/html.js'
+import '../~kit/ramp.js'
 import { colorsOf, paint as dye, recolor } from '../doc/colors.js'
 import { read, write } from '../doc/color.js'
-import { angleOf, begin, gradientOf, idIn, setAngle, setKind, setStops, stopAt, stopsOf, usersOf } from '../doc/gradient.js'
+import { angleOf, begin, gradientOf, idIn, setAngle, setKind, setStops, stopsOf, usersOf } from '../doc/gradient.js'
 import { drawnKids, isGroup, isShape, kindOf, targetOf } from '../doc/measure.js'
 import { dress, stylesOf } from '../doc/style.js'
 import { plain } from '../geo/number.js'
@@ -202,52 +203,17 @@ export class Paint {
     const title = 'Change a gradient'
     const say = (stops, how) => studio.attempt(() => studio.edit(title, (draft) => setStops(draft, node.key, stops), how))
     const shape = this.of(name).find((leaf) => gradientOf(drawing, this.styles.get(leaf, name)) === node)
-    const pull = (event, i) => {
-      this.stop = i
-      studio.draw()
-      if (studio.readOnly) return
-      const bar = event.currentTarget.parentElement
-      const box = bar.getBoundingClientRect()
-      const listening = new AbortController()
-      let next = null
-      event.currentTarget.setPointerCapture(event.pointerId)
-      const on = (type, work) => bar.addEventListener(type, work, { signal: listening.signal })
-      on('pointermove', (e) => {
-        const to = Math.round(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * 100) / 100
-        if (to === (next ?? list)[i].at) return
-        next = list.map((one, k) => (k === i ? { ...one, at: to } : one))
-        say(next, { live: true })
-      })
-      on('pointerup', () => {
-        listening.abort()
-        if (!next) return
-        this.stop = [...next].sort((a, b) => a.at - b.at).indexOf(next[i])
-        say(next)
-      })
-      on('pointercancel', () => (listening.abort(), studio.doc.show(null), studio.draw()))
-    }
-    const add = (event) => {
-      if (event.target !== event.currentTarget || studio.readOnly) return
-      const box = event.currentTarget.getBoundingClientRect()
-      const to = Math.round(((event.clientX - box.left) / box.width) * 100) / 100
-      const next = [...list, stopAt(list, to)]
-      this.stop = [...next].sort((a, b) => a.at - b.at).indexOf(next.at(-1))
-      say(next)
+    const pull = ({ detail: { value, at: k, back } }, moving) => {
+      this.stop = [...value].sort((a, b) => a.at - b.at).indexOf(value[k])
+      if (!back) return say(value.map((stop) => ('opacity' in stop ? stop : { ...stop, ...parted(stop.color) })), { live: moving })
+      studio.doc.show(null)
+      return studio.draw()
     }
     const one = list[at]
     const users = usersOf(drawing, node)
-    const sorted = [...list].sort((a, b) => a.at - b.at)
     return html`<div class="fd-wide gradient">
-        <div class="ramp" data-tip="Press for another stop" style=${`--ramp: linear-gradient(90deg, ${sorted.map((s) => `${css(s)} ${s.at * 100}%`).join(', ') || 'transparent, transparent'})`} @pointerdown=${add}>
-          ${list.map((stop, i) => html`<button type="button" aria-label=${`Stop at ${Math.round(stop.at * 100)} %`} aria-pressed=${i === at} style=${`left: ${stop.at * 100}%; --shows: ${css(stop)}`} @pointerdown=${(event) => pull(event, i)} @keydown=${(event) => {
-            const by = { ArrowLeft: -0.01, ArrowRight: 0.01 }[event.key]
-            const gone = /^(Delete|Backspace)$/.test(event.key) && list.length > 1
-            if (!by && !gone) return
-            event.preventDefault()
-            event.stopPropagation()
-            say(gone ? list.filter((_, k) => k !== i) : list.map((s, k) => (k === i ? { ...s, at: Math.min(1, Math.max(0, Math.round((s.at + by) * 100) / 100)) } : s)))
-          }} @focus=${() => this.stop !== i && ((this.stop = i), studio.draw())}></button>`)}
-        </div>
+        <fd-ramp label="Stops of the gradient" least="1" ?disabled=${studio.readOnly} .resolve=${(_, stop) => css(stop)} .stops=${list} .at=${live(at)}
+          @pick=${({ detail }) => ((this.stop = detail.value), studio.draw())} @input=${(event) => pull(event, true)} @change=${(event) => pull(event, false)}></fd-ramp>
         ${one
           ? html`<div class="fd-line">
               <fd-color class="fd-grow" label="The colour of this stop" ?disabled=${studio.readOnly} .resolve=${shows} .swatches=${this.swatches()} .value=${live(one.opacity < 1 ? css(one) : one.color)}

@@ -106,7 +106,7 @@ export function thingPane(pane, id) {
       : users.length
         ? list('Used by', 'used', users, (use) => thingKey(studio, use, { note: where(use, path), line: { path: use.path, line: use.line, side: use.was === 'gone' ? 'before' : side } }))
         : html`<div class="fd-section"><h3>Used by<span class="fd-spacer"></span><small>${doors.length ? 'who asks for it' : ties.tests ? 'tests only' : alone ? 'whoever takes the file' : 'nothing by its name'}</small></h3></div>`}
-    ${ties.left ? html`<p class="fd-caption pad">${plural(ties.left, 'more file')} use what is in this file. These were not looked into.</p>` : nothing}
+    ${ties.left ? html`<p class="fd-caption pad">${plural(ties.left, 'more file')} ${ties.left === 1 ? 'uses' : 'use'} what is in this file. ${ties.left === 1 ? 'It was' : 'They were'} not looked into.</p>` : nothing}
     ${list('Made after', 'bases', ties.bases.filter((base) => base.path), (base) => thingKey(studio, base, { note: where(base, path) }))}
     ${list('Made after it', 'made', ties.made, (made) => thingKey(studio, made, { note: where(made, path) }))}`
 }

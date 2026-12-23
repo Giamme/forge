@@ -22,8 +22,6 @@ export function jvm(text, lines, out) {
   }
   each(text, lines, /@Table\(\s*(?:name\s*=\s*)?"(\w+)"|@Entity\([^)]*?\btableName\s*=\s*"(\w+)"/g, ([, name, other], line) => out.offer(line, 'table', name ?? other))
   if (!/@Table\(/.test(text)) each(text, lines, /@Entity(?:\(\s*\))?\s+(?:@\w+(?:\((?:[^()]|\([^()]*\))*\))?\s+)*(?:(?:public|open|data|final|abstract)\s+)*class\s+(\w+)/g, ([, name], line) => out.offer(line, 'table', name))
-  // What a controller of Spring returns is the name of a template.
-  if (/@Controller\b/.test(text)) each(text, lines, /(?:\breturn|=)\s+"((?:[\w-]+\/)*[\w-]+)"\s*;/g, ([, name], line) => out.use(line, `${name}.html`, 'name'))
   each(text, lines, /\bgetenv\(\s*"(\w+)"/g, ([, name], line) => out.offer(line, 'setting', name))
   each(text, lines, /\bcomposable(?:<[^>\n]*>)?\(\s*(?:route\s*=\s*)?"([^"\n]+)"/g, ([, path], line) => out.offer(line, 'page', path.startsWith('/') ? path : `/${path}`))
   // composable<OrderRoute> { ... }, entry<OrderNavKey> { ... }: a screen has the name of what leads to it.

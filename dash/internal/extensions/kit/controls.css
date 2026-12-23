@@ -658,9 +658,11 @@ fd-progress[data-unknown] > i {
 }
 
 /* ---- popover, colour */
+/* A browser says fit-content for its height; in WebKit a grid is as high as the window with that. */
 fd-popover {
   position: fixed;
   inset: auto;
+  height: auto;
   margin: 0;
   padding: var(--fd-space-2);
   border: 1px solid var(--fd-rule-2);
@@ -717,6 +719,51 @@ fd-color > .fd-chip[data-none]::before {
 }
 fd-color > .fd-chip[data-mixed]::before {
   background: linear-gradient(135deg, var(--fd-muted) 50%, var(--fd-rule-2) 50%);
+}
+/* The colours of a gradient (ramp.js). */
+fd-ramp {
+  display: block;
+  padding: 3px 7px;
+}
+fd-ramp > div {
+  position: relative;
+  height: 20px;
+  border-radius: 4px;
+  background:
+    var(--ramp),
+    repeating-conic-gradient(#d5d8de 0% 25%, #ffffff 0% 50%) 0 0 / 10px 10px;
+  box-shadow: 0 0 0 1px var(--fd-rule-2);
+  cursor: copy;
+  touch-action: none;
+}
+fd-ramp > div > button {
+  position: absolute;
+  top: -3px;
+  width: 14px;
+  height: 26px;
+  margin: 0 0 0 -7px;
+  padding: 0;
+  border: 2px solid var(--fd-module);
+  border-radius: 4px;
+  outline: 0;
+  background:
+    linear-gradient(var(--of), var(--of)),
+    repeating-conic-gradient(#d5d8de 0% 25%, #ffffff 0% 50%) 0 0 / 6px 6px;
+  box-shadow: 0 0 0 1px var(--fd-muted);
+  cursor: ew-resize;
+  touch-action: none;
+}
+fd-ramp > div > button[data-picked] {
+  z-index: 1;
+  box-shadow: 0 0 0 2px var(--fd-ink-strong);
+}
+fd-ramp > div > button:focus-visible {
+  z-index: 2;
+  box-shadow: 0 0 0 2.5px var(--fd-route);
+}
+fd-ramp[disabled] > div,
+fd-ramp[disabled] > div > button {
+  cursor: default;
 }
 .fd-picker {
   width: 236px;
@@ -811,13 +858,15 @@ fd-color > .fd-chip[data-mixed]::before {
 .fd-swatches[data-named] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  max-height: 176px;
+  max-height: none;
   margin: 10px -4px -4px;
 }
 .fd-picker > fd-search {
   margin-top: 10px;
 }
+/* Half a row more than six: it can be seen that there are others. */
 .fd-picker > fd-search + .fd-swatches {
+  max-height: 182px;
   margin-top: 4px;
   padding-top: 0;
   border-top: 0;

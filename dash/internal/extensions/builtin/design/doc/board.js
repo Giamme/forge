@@ -114,12 +114,12 @@ export class Draft {
     const text = this.text(path)
     if (text === null) return null
     const page = this.pages.get(path) ?? this.board.pageOf(path)
-    return page?.text === text ? page : (page?.follow(text) ?? Page.of(text))
+    return page?.text === text ? page : (page?.follow(text) ?? Page.of(text, path))
   }
 
   // write gives a file its whole text; null takes it away.
   write(path, text) {
-    if (text !== null && /\.html$/.test(path)) this.pages.set(path, this.text(path) === null ? Page.of(text) : this.page(path).follow(text))
+    if (text !== null && /\.html$/.test(path)) this.pages.set(path, this.text(path) === null ? Page.of(text, path) : this.page(path).follow(text))
     this.texts.set(path, text)
   }
 
@@ -175,8 +175,9 @@ export class Draft {
     if (i < 0) return
     this.edit('board.json', json.remove(this.text('board.json'), ['frames', i]))
     if (start === id) this.edit('board.json', json.remove(this.text('board.json'), ['start']))
-    // Another size of the same page keeps the file.
-    if (!frames.some((f, j) => j !== i && f.file === frames[i].file)) this.write(frames[i].file, null)
+    // Another size of the same page keeps the file, and a component is there without a frame.
+    const { file } = frames[i]
+    if (!file.startsWith('components/') && !frames.some((f, j) => j !== i && f.file === file)) this.write(file, null)
   }
 }
 
@@ -246,7 +247,7 @@ export class Board {
     if (page?.text === text) return page
     // A page that comes back, as by an undo, is the one it was: its elements keep their keys.
     const was = this.past.find((one) => one.path === path && one.page.text === text)
-    return this.turn(path, was?.page ?? page?.follow(text) ?? Page.of(text))
+    return this.turn(path, was?.page ?? page?.follow(text) ?? Page.of(text, path))
   }
 
   // turn puts another page, or none, in the place of a file's.
@@ -595,6 +596,16 @@ export class Board {
   // undo takes the last step back and redo does it again: each answers the step, or null when there is none.
   undo = () => this.queue(() => this.go(true))
   redo = () => this.queue(() => this.go(false))
+  // goTo takes steps back, or does them again, until so many are done, and tells of each. A change made meanwhile comes after it.
+  goTo = (n, tell) =>
+    this.queue(async () => {
+      while (this.steps.at !== n) {
+        const back = this.steps.at > n
+        const step = await this.go(back)
+        if (!step) return
+        tell(step, back)
+      }
+    })
 
   // stuck takes out a step that is in the way of those behind it, and says why it could not be taken.
   async stuck(step, back, why) {

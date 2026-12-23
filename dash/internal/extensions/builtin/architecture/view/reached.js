@@ -19,7 +19,7 @@ export function reached(pane, felt) {
   const { studio } = pane
   const { atlas } = studio
   if (!felt) return nothing
-  const { of, doors, tests, untold, nodes, starts, left, some, busy, done } = felt
+  const { of, doors, tests, untold, nodes, starts, left, unread: closed, some, busy, done } = felt
   const compared = !of
   const others = nodes.size - starts.length
   const far = Math.max(0, ...[...nodes.values()].map((node) => node.far))
@@ -30,7 +30,9 @@ export function reached(pane, felt) {
       ? `${plural(others, 'function')} ${others === 1 ? 'calls' : 'call'} ${compared ? 'what changed' : 'it'}${far > 1 ? `, up to ${calls(far)} away` : ''}${left ? ', and more' : ''}.`
       : compared
         ? 'Nothing else in the project calls what changed.'
-        : 'Nothing in the project calls it by its name.'
+        : closed
+          ? 'Nothing that was looked into calls it by its name.'
+          : 'Nothing in the project calls it by its name.'
   const door = ({ id, door, far, was }) => html`<div class="to"><button
       type="button"
       class="use"
@@ -47,7 +49,8 @@ export function reached(pane, felt) {
       compared ? 'Felt in' : 'A change is felt in',
       html`${doors.length ? html`<div class="tos">${pane.some(`felt ${of}`, doors, door, 10)}</div>` : nothing}
         ${busy ? looking : html`<p class="fd-caption">${doors.length ? '' : `No page, address or command leads ${compared ? 'to what changed' : 'here'}. `}${said}</p>`}
-        ${done && some && some[0] < some[1] ? html`<p class="fd-caption">Told by the first ${number(some[0])} of ${number(some[1])} files.</p>` : done && unread ? html`<p class="fd-caption">Told by the ${number(files - unread)} files that are read, of ${number(files)}.</p>` : nothing}`,
+        ${done && some && some[0] < some[1] ? html`<p class="fd-caption">Told by the first ${number(some[0])} of ${number(some[1])} files.</p>` : done && unread ? html`<p class="fd-caption">Told by the ${number(files - unread)} files that are read, of ${number(files)}.</p>` : nothing}
+        ${done && closed ? html`<p class="fd-caption">${plural(closed, 'more file')} ${closed === 1 ? 'uses' : 'use'} a file on the way. ${closed === 1 ? 'It was' : 'They were'} not looked into.</p>` : nothing}`,
       { count: doors.length },
     )}
     ${tests.length ? pane.section('Tests that call it', html`<div class="tos">${pane.some(`tests ${of}`, tests, test, 5)}</div>`, { count: tests.length }) : nothing}

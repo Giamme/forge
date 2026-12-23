@@ -45,7 +45,7 @@ export class Forms {
       <datalist id="refs"><option value="now">As it is on the disk</option>${(this.refs ?? []).slice(0, 200).map((ref) => html`<option value=${ref.name}>${ref.about}</option>`)}</datalist>
       <label class="fd-line check"><input type="checkbox" name="base" checked /><span>Only what the second did since it left the first</span></label>
       ${this.wrong ? html`<p class="wrong" role="alert">${this.wrong}</p>` : nothing}
-      <div class="keys end"><button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => this.close()}>Cancel</button><button type="submit" class="fd-key" data-size="small" data-variant="primary">Compare</button></div>
+      <div class="keys"><button type="submit" class="fd-key" data-size="small" data-variant="primary">Compare</button><button type="button" class="fd-key" data-size="small" @click=${() => this.close()}>Cancel</button></div>
     </form>`
   }
   async compare(event) {

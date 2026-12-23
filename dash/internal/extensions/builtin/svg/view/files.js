@@ -55,7 +55,9 @@ export async function drop(studio, takes) {
 }
 
 export async function copyText(studio, entries) {
-  const texts = await Promise.all(entries.map((entry) => studio.library.text(entry)))
+  // The open drawing says already what its file, or the library, may not yet.
+  const { doc, library } = studio
+  const texts = await Promise.all(entries.map((entry) => (doc?.path === entry.path ? doc.text : library.text(entry))))
   await studio.bridge.ui.copy({ text: texts.map((text) => text.trim()).join('\n') })
   studio.say(entries.length === 1 ? 'Copied' : `${upper(drawings(entries.length))} copied`)
 }
