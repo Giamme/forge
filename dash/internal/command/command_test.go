@@ -481,6 +481,61 @@ func TestTheDecisionOfAGroupTriesItsTasksAgainThenGoesOn(t *testing.T) {
 	}
 }
 
+func TestAPartOfASplitTaskIsReachedInItsOwnPlan(t *testing.T) {
+	h := newHarness(t, "echo")
+	sub := func(path ...string) string {
+		return Quote(filepath.Join(append([]string{"/work/runs/plan one"}, path...)...))
+	}
+	cart, deep := sub("tasks", "cart", "sub"), sub("tasks", "cart", "sub", "tasks", "code", "sub")
+	const goesOn = `forge handoff resume '/work/runs/plan one' --harness forge-dash`
+	cases := []struct {
+		request string
+		steps   []string
+	}{
+		{`{"kind":"control.answer","run":"p1","task":"cart/code","text":"cents","go_on":true}`,
+			[]string{"forge control retry " + cart + " code --answer-file - --wait --actor ui", goesOn}},
+		{`{"kind":"control.retry","run":"p1","task":"cart/code/tax","stop_checks":true,"go_on":true}`,
+			[]string{`forge control stop '/work/runs/plan one' --now --actor ui`,
+				"forge control retry " + deep + " tax --wait --actor ui", goesOn}},
+		{`{"kind":"control.accept","run":"p1","tasks":["cart/code","prices"],"reason":"fine"}`,
+			[]string{"forge control accept " + cart + " code --reason=fine --approved --wait --actor ui",
+				`forge control accept '/work/runs/plan one' prices --reason=fine --approved --wait --actor ui`}},
+		{`{"kind":"group.retry","run":"p1","group":"w1","retry":["cart/code","prices"],"go_on":true}`,
+			[]string{`forge group retry '/work/runs/plan one' w1`, "forge control retry " + cart + " code --wait --actor ui",
+				`forge control retry '/work/runs/plan one' prices --wait --actor ui`, goesOn}},
+		{`{"kind":"control.steer","run":"p1","task":"cart/code","text":"use the v2 client"}`,
+			[]string{"forge control steer " + cart + " code --file - --actor ui"}},
+		{`{"kind":"control.set","run":"p1","key":"qa-threshold","value":"P1","task":"cart/code"}`,
+			[]string{"forge control set " + cart + " qa-threshold P1 --task code --actor ui"}},
+		{`{"kind":"control.decide","run":"p1","task":"cart/code","choice":"retry=1","reason":"close"}`,
+			[]string{"forge control retry " + cart + " code --decide retry=1 --reason=close --approved --wait --actor ui"}},
+		{`{"kind":"control.pin","run":"p1","task":"cart/code","spec":"opus:high"}`,
+			[]string{"forge control pin " + cart + " code opus:high --actor ui"}},
+		{`{"kind":"control.unpin","run":"p1","task":"cart/code"}`, []string{"forge control unpin " + cart + " code --actor ui"}},
+		{`{"kind":"control.agent","run":"p1","task":"cart/code","agent":"backend"}`,
+			[]string{"forge control agent " + cart + " code backend --actor ui"}},
+		{`{"kind":"control.skills","run":"p1","task":"cart/code","force":["tdd"]}`,
+			[]string{"forge control skills " + cart + " code +tdd --actor ui"}},
+		{`{"kind":"control.done","run":"p1","task":"cart/deploy","evidence":"deployed"}`,
+			[]string{"forge control done " + cart + " deploy --evidence=deployed --actor ui"}},
+	}
+	for _, c := range cases {
+		if got, want := h.prepare(c.request).Line, strings.Join(c.steps, "\n"); got != want {
+			t.Errorf("%s\n got  %s\n want %s", c.request, got, want)
+		}
+	}
+	for _, task := range []string{"cart/", "/cart", "cart//code", "cart/..", "cart/../../other", `cart\\code`, "cart/-x", strings.Repeat("a/", 9) + "a"} {
+		request := `{"kind":"control.retry","run":"p1","task":"` + task + `"}`
+		if _, err := h.runner.Prepare(context.Background(), []byte(request)); err == nil || !strings.Contains(err.Error(), "task is not a task's id") {
+			t.Errorf("%s: %v", request, err)
+		}
+	}
+	_, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart/code"]}`))
+	if err == nil || !strings.Contains(err.Error(), "tasks must hold task ids") {
+		t.Errorf("a part is no member of the run's group: %v", err)
+	}
+}
+
 func TestAChangeThatFailsDoesNotGoOn(t *testing.T) {
 	h := newHarness(t, "fail")
 	state := h.prepare(`{"kind":"control.retry","run":"p1","task":"t1","go_on":true}`)
