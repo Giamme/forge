@@ -366,9 +366,14 @@ func (m *Manager) send(ctx context.Context, e Extension, f Fetch) (FetchResult, 
 	return out, nil
 }
 
+// lookThrough is the most time a host's lookup may take when a proxy would connect to it.
+const lookThrough = 2 * time.Second
+
 // transport reaches public addresses only: it resolves each host itself, refuses one that leads to a
 // local address, and connects to the address it checked, not to a second lookup's answer. Through a
-// proxy the proxy connects; the broker still looks at where the host leads.
+// proxy the proxy connects; the broker still looks at where the host leads. In many a company only the
+// proxy can look up a host outside: one that this computer does not know is then the proxy's to find, and
+// what it finds has to prove with its certificate that it is that host.
 func (n netConfig) transport() *http.Transport {
 	proxies := sync.Map{}
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
@@ -381,7 +386,10 @@ func (n netConfig) transport() *http.Transport {
 					port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
 				}
 				proxies.Store(net.JoinHostPort(u.Hostname(), port), true)
-				if _, err := n.check(r.Context(), r.URL.Hostname()); err != nil {
+				ctx, done := context.WithTimeout(r.Context(), lookThrough)
+				defer done()
+				var unknown *net.DNSError
+				if _, err := n.check(ctx, r.URL.Hostname()); err != nil && !errors.As(err, &unknown) {
 					return nil, err
 				}
 			}

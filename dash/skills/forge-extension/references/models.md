@@ -37,5 +37,8 @@ const device = await forge.models.device()            // { gpu, name, half, buff
 - Say it with `forge.jobs.start({ title })`: one job runs at a time in the app, and another is told `busy`. Stop
   within a step when `jobs.stop` comes. Show what is done so far.
 - Free what the model holds when it has been idle for some minutes, and when the page is hidden for long.
+- A frame plays sound only after a click in it. With the capability `sound` it does after a click anywhere in the
+  app, the background page too. Before that `audio.play()` rejects with a `NotAllowedError`: say it, or show the
+  words instead.
 - With no model, or no graphics card, the extension still does something useful. Say what is missing in one
   line, with `device.reason`.
