@@ -19,6 +19,9 @@
 // user has pressed in a page of it for certain; and that shows by the time at the latest: a press in a frame
 // makes the app's page active too, for five seconds, so once those of any press from before are over, it was
 // one in the frame.
+//
+// Nobody presses in a page that is out of sight. One that was pressed in may take the focus by itself for as long as
+// that press counts, also from behind another tab (out-of-sight.ts gives it back).
 
 const LASTS = 5000 // ms that a press keeps a page active, in every browser
 
@@ -36,6 +39,9 @@ const watched = new WeakSet<Window>()
 // inChrome says that the browser says of a message whether somebody pressed in the page that sent it: Chrome and Edge.
 export const inChrome = () => 'userActivation' in MessageEvent.prototype
 
+// inSight says whether a frame shows: its panel is in front, and it was not left (last-moment.ts).
+export const inSight = (frame: HTMLIFrameElement) => frame.checkVisibility?.({ visibilityProperty: true }) ?? true
+
 function pressNoted(frame: HTMLIFrameElement) {
   frameInput = { frame, at: ++counter }
   unpressed.delete(frame)
@@ -44,7 +50,7 @@ function pressNoted(frame: HTMLIFrameElement) {
 
 function noteFrame(doc: Document) {
   const active = doc.activeElement
-  if (active instanceof HTMLIFrameElement && active !== giving) pressNoted(active)
+  if (active instanceof HTMLIFrameElement && active !== giving && inSight(active)) pressNoted(active)
 }
 
 // watchInput starts watching win: once per window.
@@ -118,5 +124,5 @@ export function lastInputIn(frame: HTMLIFrameElement): boolean | 'soon' {
     if (performance.now() - Math.max(givenTime, pageInputTime) <= LASTS) return !inChrome() && 'soon'
     pressNoted(frame)
   }
-  return active === frame || (frameInput?.frame === frame && frameInput.at > pageInput)
+  return (active === frame && inSight(frame)) || (frameInput?.frame === frame && frameInput.at > pageInput)
 }

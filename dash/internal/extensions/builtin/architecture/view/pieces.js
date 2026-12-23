@@ -33,7 +33,7 @@ const picks = hello.piece?.kind === 'provider'
 let context = hello.context ?? {}
 let project = null
 const aside = new Aside(() => forge.worker('./worker.js', { name: 'reader' }))
-let desk = new Desk(forge, { aside })
+let desk = null // of the project
 let shown = null // what the page shows, once it is read
 let wrong = '' // why it could not be
 
@@ -241,7 +241,7 @@ async function look() {
   const mine = ++turn
   try {
     const now = await forge.project.get()
-    if (now?.root !== project?.root) [desk, shown] = [new Desk(forge, { aside }), null]
+    if (now?.root !== project?.root) [desk, shown] = [new Desk(forge.for(now), { aside }), null]
     project = now
     if (!project || project.missing) throw new Error(project ? 'The project’s folder is not there.' : 'No project is picked.')
     await desk.open()

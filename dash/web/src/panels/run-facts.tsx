@@ -25,10 +25,10 @@ export function FindingCounts({ totals }: { totals: Totals }) {
   if (!totals.found) return null
   return (
     <KeyValue name="Findings">
-      {totals.findings.map((n, p) =>
+      {[...totals.findings, totals.unrated].map((n, p) =>
         n ? (
           <span key={p} className="inline-flex items-center gap-1">
-            <Severity p={p as 0 | 1 | 2 | 3} />
+            <Severity p={p < 4 ? (p as 0 | 1 | 2 | 3) : null} />
             <span className="mono-meta">{n}</span>
           </span>
         ) : null,

@@ -17,7 +17,7 @@ import type { Socket } from '@/lib/socket'
 import { hearPresses, playSound, pressedInFrame } from '@/lib/sounds'
 import { talkOver } from '@/lib/windows'
 import { pressIn, pressOnPage } from '@/test/frames'
-import { renderPanel, type PanelHarness } from '@/test/panel'
+import { noDock, renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
 import { appHears, contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
@@ -128,8 +128,8 @@ beforeEach(async () => {
   syncPanels([extension()])
   h = await renderPanel(
     <>
-      <ExtensionPanel api={fakeApi('ext.draw.canvas')} containerApi={undefined as never} params={{}} />
-      <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={undefined as never} params={{}} />
+      <ExtensionPanel api={fakeApi('ext.draw.canvas')} containerApi={noDock} params={{}} />
+      <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={noDock} params={{}} />
       <BackgroundFrames />
       <LiveTools />
       <HeaderKeys panel="ext.draw.canvas" />

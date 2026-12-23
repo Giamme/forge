@@ -35,6 +35,20 @@ async function clickInto(f: HTMLIFrameElement) {
 }
 
 describe('where the last input went', () => {
+  it('is no page that is out of sight, though it can take the focus by itself', async () => {
+    const hidden = frame()
+    let seen = false
+    hidden.checkVisibility = () => seen
+    await clickInto(hidden)
+    expect(lastInputIn(hidden)).toBe(false)
+    // What was pressed in it before counts on: a link may open once its page is behind another one.
+    seen = true
+    await clickInto(hidden)
+    seen = false
+    active = null
+    expect(lastInputIn(hidden)).toBe(true)
+  })
+
   it('stays in the frame clicked when the app gives the focus back to the page', async () => {
     const a = frame()
     const field = document.createElement('input')
