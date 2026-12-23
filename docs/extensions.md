@@ -629,6 +629,11 @@ text.text = 'Fixes #12\n\n- [x] The form\n- [ ] The session'
 app's own are. A panel can be narrow, with a chat beside it on a laptop: an `<fd-pane-key>` with a `room` has a
 side pane give way there, and lie over the middle when a person asks for it.
 
+A few classes give a text the app's looks: `mono-code` for a path, a command or an id, `mono-value` for one that stands
+alone, and `mono-meta` for the quiet detail beside a name, such as an age or a count. What moves takes as long as things
+in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motion-base` for what opens and
+`--fd-motion-slow` for a pane that comes in.
+
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
 its value and what the field is about, so that words typed for one thing are never kept for another:

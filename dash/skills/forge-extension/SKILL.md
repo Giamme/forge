@@ -103,7 +103,9 @@ Either may also have these. Read the page before you use one:
      nothing that needs it.
    - Draw with the kit's elements, which wear the app's theme in every mode, and take every colour and
      size from its tokens (`var(--fd-ink)`, `var(--fd-module)`, `var(--fd-space-3)`): a colour of your own
-     is wrong in half of the themes. Set text as text: set `textContent`, or an element's property,
+     is wrong in half of the themes. A path, a command or an id wears the class `mono-code`, a quiet
+     detail such as an age `mono-meta`, and what moves takes `var(--fd-motion-fast)` or
+     `--fd-motion-base`. Set text as text: set `textContent`, or an element's property,
      never `innerHTML` with data. A page that redraws itself uses `html.js` (lit-html), whose values are
      always text. On an `fd-button`, pass the words as its children in the HTML, and use `disabled` and
      `label`. Never set the button's `textContent` from script.

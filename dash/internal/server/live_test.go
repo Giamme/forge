@@ -20,7 +20,7 @@ func TestAPageInAFrameStartsWithItsScript(t *testing.T) {
 		}
 	}
 	if got, want := string(withWatch([]byte("<!doctype html>\n<html><head><title>A</title>"), "/ext/a/KEY/")), `<!doctype html>
-<html><head><script>` + watchScript + `</script><script src="/ext/a/KEY/~kit/watch.js"></script><title>A</title>`; got != want {
+<html><head><script>`+watchScript+`</script><script src="/ext/a/KEY/~kit/watch.js"></script><title>A</title>`; got != want {
 		t.Errorf("an extension's own page:\n%s", got)
 	}
 	if strings.Contains(liveScript, "</") || strings.Contains(liveScript, "<!--") {
