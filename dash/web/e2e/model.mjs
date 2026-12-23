@@ -256,6 +256,7 @@ async function byKeys({ page, step, fail, frame, studio, wall, view, keys }) {
   const opensAndCloses = async (line, wanted) => {
     await keys('Shift+F10')
     await menu.getByRole('menuitem', { name: line }).first().waitFor()
+    await until(() => page.evaluate(() => !!document.activeElement?.closest('[role=menu]'))) // it shows a moment before it has the keyboard
     await keys('Escape')
     await menu.waitFor({ state: 'detached' })
     return here(wanted)

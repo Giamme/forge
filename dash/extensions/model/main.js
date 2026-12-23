@@ -174,7 +174,7 @@ function draw(part) {
     inspector.draw()
     if (pane === 'materials') materials.draw()
     else outliner.draw()
-    if (part === 'all' && !studio.doc.problem) stage.wake()
+    if (part === 'all' && !studio.doc.problem) stage.see()
   }
   render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()

@@ -289,9 +289,10 @@ export class World {
   }
 
   // ghost shows parts of joins by their names, thin, over all else: they are no bodies of their own in the picture.
-  // What is no part of a join is left out.
+  // What is no part of a join is left out. It says whether there are any, or were.
   ghost(names) {
     this.ghosts ??= new Group()
+    const had = this.ghosts.children.length > 0
     this.ghosts.clear()
     this.ghosted = new Set()
     this.ghostLook ??= new MeshBasicMaterial({ transparent: true, opacity: 0.16, depthTest: false, depthWrite: false })
@@ -309,6 +310,7 @@ export class World {
     if (this.ghosts.children.length && !this.ghosts.parent) this.three.add(this.ghosts)
     else if (!this.ghosts.children.length) this.ghosts.removeFromParent()
     this.ghosts.updateMatrixWorld(true)
+    return had || this.ghosts.children.length > 0
   }
 
   // partsOf are the bodies that a join, or a part of one, is made of, where they stand now: [{ name, made, matrix }].

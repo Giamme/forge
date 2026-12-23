@@ -168,7 +168,9 @@ What holds it together:
   new entry.
 - **One mesh for everybody** (`build.js`). What you see is what the check measures and what the `.glb` holds.
 - **It draws when something is another**, and then not again. While something moves it draws plainly; when all is still
-  it takes many pictures, each with the light from another part of the sky, and shows their mean (`painter.js`).
+  it takes many pictures, each with the light from another part of the sky, and shows their mean (`painter.js`). What is
+  pointed at or picked is an outline over the picture that is there. A computer without a graphics card gets the same
+  view: `stage.js` sees that it is slow and draws what moves at half the size.
 - **Joining runs beside the page** (`worker.js`), so that a hand is never held up. Of several orders for one object only
   the last counts.
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were

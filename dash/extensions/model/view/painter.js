@@ -1,7 +1,7 @@
 // painter.js: draws a world (world.js). While something moves it draws one plain picture a frame. When all is still it
 // takes many, each with the light from another part of the sky and the eye moved by less than a pixel, and shows
-// their mean: soft shadows, dark corners and clean edges, as light really makes them. Pictures for files, for the
-// wall and for an AI are taken the same way, at any size.
+// their mean: soft shadows, dark corners and clean edges, as light really makes them. Another outline goes over the
+// picture that is there. Pictures for files, for the wall and for an AI are taken the same way, at any size.
 import { filled } from '../doc/fields.js'
 import { WORLD } from '../doc/scene.js'
 import { boxCentre, boxSize, isNothing } from '../geo/vec.js'
@@ -102,7 +102,7 @@ void main() {
 // what is behind it, the glow about what is brighter than white, and the lines round what is picked.
 const SCREEN = `uniform sampler2D image, mask, near, wide, sky;
 uniform float exposure, glow, lines;
-uniform vec4 back;
+uniform vec4 back, spot;
 uniform int behind;
 uniform mat4 unproject;
 uniform vec3 eye, picked, pointed;
@@ -137,7 +137,7 @@ void main() {
   vec3 round = 1.0 - ( 1.0 - ground.rgb ) * ( 1.0 - encode( neutral( halo ) ) );
   vec4 o = vec4( front * a + round * ground.a * ( 1.0 - a ), a + ground.a * ( 1.0 - a ) );
   if ( ground.a < 1.0 && o.a > 0.0 ) o.rgb /= o.a;
-  if ( lines > 0.0 ) {
+  if ( lines > 0.0 && vUv.x > spot.x && vUv.y > spot.y && vUv.x < spot.z && vUv.y < spot.w ) {
     vec2 here = texture2D( mask, vUv ).rg;
     vec2 most = vec2( 0.0 );
     for ( int i = 0; i < 16; i ++ ) { float t = float( i ) * 0.39269908; most = max( most, texture2D( mask, vUv + vec2( cos( t ), sin( t ) ) * lines * texel ).rg ); }
@@ -180,6 +180,7 @@ class Film {
         wideA: () => make(width / 9, height / 9),
         wideB: () => make(width / 9, height / 9),
         out: () => make(width, height, { type: UnsignedByteType }),
+        half: () => new Film(Math.ceil(width / 2), Math.ceil(height / 2), float),
       }[name]()
       return this[`_${name}`]
     }
@@ -188,6 +189,30 @@ class Film {
   dispose() {
     for (const [key, one] of Object.entries(this)) if (key.startsWith('_')) one.dispose()
   }
+}
+
+// placeOf is where in a picture some meshes are at most, from 0 to 1: [left, low, right, high]. It is the whole of it for
+// very many, and for what reaches behind the eye.
+const WHOLE = [0, 0, 1, 1]
+function placeOf(meshes, camera) {
+  if (!meshes.length || meshes.length > 300) return WHOLE
+  const out = [1, 1, 0, 0]
+  const v = new Vector3()
+  for (const { geometry, matrixWorld } of meshes) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    const { min, max } = geometry.boundingBox
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+      if (camera.isPerspectiveCamera && -v.z <= camera.near) return WHOLE
+      v.applyMatrix4(camera.projectionMatrix)
+      const [x, y] = [(v.x + 1) / 2, (v.y + 1) / 2]
+      out[0] = Math.min(out[0], x)
+      out[1] = Math.min(out[1], y)
+      out[2] = Math.max(out[2], x)
+      out[3] = Math.max(out[3], y)
+    }
+  }
+  return out
 }
 
 const halton = (i, base) => {
@@ -249,7 +274,7 @@ export class Painter {
     const shader = (fragmentShader, uniforms) => new ShaderMaterial({ vertexShader: QUAD, fragmentShader, uniforms: Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])), depthTest: false, depthWrite: false, blending: NoBlending })
     this.mean = shader(MEAN, { past: null, now: null, share: 1 })
     this.blur = shader(BLUR, { image: null, way: new Vector2() })
-    this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
+    this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, spot: { x: 0, y: 0, z: 1, w: 1 }, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
     this.dark = new MeshBasicMaterial({ color: '#000000' })
     this.inMask = [new MeshBasicMaterial({ color: new Color(1, 0, 0) }), new MeshBasicMaterial({ color: new Color(0, 1, 0) })]
     this.colours = { back: '#0e1210', grid: '#4f5b54', lines: 1, picked: '#f4efdf', pointed: '#f4efdf', floor: '#8c9490', pool: '#c9d4ce', light: 0.09 }
@@ -375,7 +400,8 @@ export class Painter {
       u.step1.value = 10 ** Math.floor(fine)
       u.blend.value = fine - Math.floor(fine)
       u.color.value.set(this.colours.grid).convertSRGBToLinear()
-      u.strength.value = this.colours.lines
+      // A sky is there to be looked at itself.
+      u.strength.value = this.colours.lines * (w.background === 'sky' ? 0.45 : 1)
       u.round.value = { ...round, w: Math.max(size * 5, (eye?.far ?? 1) * 4) }
     }
     // The scene's own lights: the first few throw shadows.
@@ -447,11 +473,11 @@ export class Painter {
     this.renderer.render(this.flat, this.flatEye)
   }
 
-  // develop puts a picture on the canvas, or in a target.
-  develop(of, camera, film, image, target, { back, clear = false, picked = [], pointed = [], lines = 1.6 } = {}) {
+  // develop puts a picture on the canvas, or in a target. again says that what glows is in the film as it was.
+  develop(of, camera, film, image, target, { back, clear = false, picked = [], pointed = [], lines = 1.6, again = false } = {}) {
     const { w, bright, world } = of
     const texel = new Vector2(1 / film.width, 1 / film.height)
-    if (bright) {
+    if (bright && !again) {
       const [na, nb, wa, wb] = ['nearA', 'nearB', 'wideA', 'wideB'].map(film.get)
       this.glowing(world, camera, na)
       this.draw(this.blur, nb, { image: na.texture, way: new Vector2(1 / na.width, 0) })
@@ -463,7 +489,7 @@ export class Painter {
     }
     world.ghostLook?.color.set(this.colours.picked).convertSRGBToLinear()
     const outline = picked.length || pointed.length
-    if (outline) this.outline(world, camera, film.get('mask'), picked, pointed)
+    const spot = outline ? this.outline(world, camera, film.get('mask'), picked, pointed) : WHOLE
     const sky = w.background === 'sky'
     const plain = back ?? (['plain', 'clear', 'sky'].includes(w.background) ? this.colours.back : w.background)
     const [r, g, b] = rgb(plain)
@@ -480,6 +506,7 @@ export class Painter {
       exposure: w.exposure,
       glow: bright ? 0.2 : 0,
       lines: outline ? lines : 0,
+      spot: { x: spot[0] - (lines + 1) * texel.x, y: spot[1] - (lines + 1) * texel.y, z: spot[2] + (lines + 1) * texel.x, w: spot[3] + (lines + 1) * texel.y },
       back: { x: r, y: g, z: b, w: clear ? 0 : 1 },
       picked: new Vector3(...rgb(this.colours.picked)),
       pointed: new Vector3(...rgb(this.colours.pointed)),
@@ -487,10 +514,11 @@ export class Painter {
     })
   }
 
+  // outline draws only the meshes in question, each in the colour of its kind. It gives where in the picture they are.
   outline(world, camera, target, picked, pointed) {
-    // Only the meshes in question are drawn, each in the colour of its kind.
     const chosen = new Map([...world.meshesOf(pointed).map((mesh) => [mesh, this.inMask[1]]), ...world.meshesOf(picked).map((mesh) => [mesh, this.inMask[0]])])
     this.painted(world, camera, target, (mesh) => chosen.get(mesh))
+    return placeOf([...chosen.keys()], camera)
   }
 
   // glowing draws only what glows, with all else black before it.
@@ -530,6 +558,11 @@ export class Painter {
 
   // ---- in the page -------------------------------------------------------------------------------------------
 
+  // programs is how many the card has made for this painter so far.
+  get programs() {
+    return this.renderer.info.programs.length
+  }
+
   size(width, height, ratio) {
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(width, height, false)
@@ -538,18 +571,33 @@ export class Painter {
     this.film?.dispose()
     this.film = new Film(w, h, this.float && w * h < 3_000_000)
     this.taken = 0
+    this.shown = null // the last picture in the page: { of, camera, film, image }
   }
 
-  // show draws one picture at once. shadows says that something but the eye moved since the last.
-  show(world, eye, options = {}, shadows = true) {
-    const { film } = this
+  // show draws one picture at once. shadows says that something but the eye moved since the last; small draws it at half
+  // the size, for a machine that is slow at it.
+  show(world, eye, { small = false, ...options } = {}, shadows = true) {
+    const film = small ? this.film.get('half') : this.film
     const of = this.ready(world, { grid: options.grid, eye: eye.state })
-    const camera = eye.frame(film.width / film.height, world.boxOf())
+    const camera = eye.frame(this.film.width / this.film.height, world.boxOf())
     this.pass(of, camera, film.get('live'), null, shadows || this.taken > 0 || this.last !== world)
     this.last = world
     this.taken = 0
-    this.develop(of, camera, film, film.get('live').texture, null, { ...options, lines: options.lines ?? 1.6 * this.renderer.getPixelRatio() })
-    options.over?.(this.renderer, camera)
+    this.shown = { of, camera, film, image: film.get('live').texture }
+    this.finish(options)
+  }
+
+  // finish puts the picture of the page on its canvas.
+  finish(options, again = false) {
+    const { of, camera, film, image } = this.shown
+    this.develop(of, camera, film, image, null, { ...options, again, lines: (1.6 * this.renderer.getPixelRatio() * film.width) / this.film.width })
+  }
+
+  // mark draws other outlines over the picture that is there. It is false when that was made of something else.
+  mark(world, options) {
+    if (!this.shown || this.last !== world) return false
+    this.finish(options, true)
+    return true
   }
 
   // settle adds pictures to the mean for about `budget` milliseconds and shows it once there are enough. It gives how
@@ -563,8 +611,9 @@ export class Painter {
       this.add(of, camera, film, this.taken++)
     } while (this.taken < most && performance.now() < end)
     if (this.taken >= Math.min(most, 12)) {
-      this.develop(of, camera, film, this.meanOf(film, this.taken - 1).texture, null, { ...options, lines: options.lines ?? 1.6 * this.renderer.getPixelRatio() })
-      options.over?.(this.renderer, camera)
+      const again = this.shown?.film === film
+      this.shown = { of, camera, film, image: this.meanOf(film, this.taken - 1).texture }
+      this.finish(options, again)
     }
     return this.taken
   }

@@ -201,7 +201,10 @@ try {
   page.setDefaultTimeout(30_000)
   steadyHands(page)
   const errors = []
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
+  // The draft of an extension is removed below right after a save, which loads its page again: when both meet, the last
+  // thing that page hears is that its extension is not on.
+  const removed = (error) => /ForgeError: the extension is not on/.test(String(error)) && /\/ext\/build-board\//.test(error.stack ?? '')
+  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || removed(error) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)

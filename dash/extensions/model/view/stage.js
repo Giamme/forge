@@ -16,7 +16,10 @@ import { World } from './world.js'
 
 const FLIGHT = 420 // ms a flight of the eye takes
 const EDGE = 8 // px that something has to be off the view's edge to be in it
-const SLOW = 250 // ms that a finer picture may take where there is no graphics card
+// Where there is no graphics card, for how many ms a picture may be drawn: above the first, what moves is drawn at half the
+// size, and above the second what is still gets no finer.
+const SLUGGISH = 70
+const SLOW = 250
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -31,7 +34,11 @@ export class Stage {
     this.flight = null
     this.frame = 0
     this.moved = true // something but the eye is another since the last picture
-    this.dirty = true
+    this.dirty = true // the last picture is no longer right
+    this.marked = false // it is, but for what is picked in it
+    this.small = false // it is one of half the size
+    this.cost = 0 // ms that the last picture took, which shows in the frames right after it: `after` is how many more
+    this.after = 0
     this.done = 0 // pictures in the mean that shows
     this.kept = new Map() // how each model was looked at last
     this.width = this.height = 0
@@ -72,7 +79,8 @@ export class Stage {
   begin(doc) {
     this.through = null
     this.flight = null
-    this.heavy = false // whether the model is too much to draw it ever finer
+    this.slow = false // whether the model is too much to draw it whole while it moves
+    this.heavy = false // and to draw it ever finer
     this.pictures?.forget()
     const kept = this.kept.get(doc.folder)
     this.eye.state = kept ?? START
@@ -87,10 +95,26 @@ export class Stage {
     if (doc) this.kept.set(doc.folder, this.eye.state)
   }
 
-  // changed is told what is another: 'picked', 'pose', or 'eye'.
+  // changed is told what is another: 'pose', 'eye', or 'picked' for what is picked and pointed at.
   changed(what) {
-    if (what !== 'picked' && what !== 'eye') this.moved = true
+    if (what === 'picked') {
+      this.marked = true
+      return this.next()
+    }
+    if (what !== 'eye') this.moved = true
     this.wake()
+  }
+
+  // subject is what the picture shows, but for the marks in it and from where it is seen.
+  get subject() {
+    const { scene, mode, grid, clip, time } = this.studio
+    return [scene, mode, grid, clip, time]
+  }
+
+  // see is told that the studio has something new, and finds out whether that is something to draw.
+  see() {
+    if (this.subject.every((one, i) => one === this.drawn?.[i])) this.changed('picked')
+    else this.wake()
   }
 
   // update is told that the scene is another, or how it is drawn.
@@ -116,6 +140,10 @@ export class Stage {
 
   wake() {
     this.dirty = true
+    this.next()
+  }
+
+  next() {
     if (this.frame) return
     this.last = Infinity
     this.frame = requestAnimationFrame((now) => this.tick(now))
@@ -137,28 +165,45 @@ export class Stage {
       if (studio.tick(now)) this.moved = this.dirty = true
       this.ontime?.()
     }
+    if (this.after) this.judge(took)
     if (this.dirty) {
-      this.dirty = false
-      this.draw()
-      this.done = 0
+      this.draw(this.slow)
+      this.calm = now
+    } else if (this.marked) {
+      this.mark()
       this.calm = now
     } else if (!painter) {
       return
     } else if (now - this.calm > (painter.soft ? 350 : 90)) {
       // All is still: the light and the edges get finer from picture to picture. Where one takes long, a page that answers
       // is worth more.
-      if (painter.soft && this.done && took > SLOW) this.heavy = true
-      if (this.heavy) return
       const most = painter.soft ? 12 : SAMPLES
-      this.done = painter.settle(this.world, this.eye, this.options(), painter.soft ? 1 : 10, most)
-      if (this.done >= most) return
+      if (this.small) {
+        this.draw()
+        this.calm = now
+      } else {
+        if (painter.soft && this.done > 1 && took > SLOW) this.heavy = true
+        if (this.heavy || this.done >= most) return
+        this.done = painter.settle(this.world, this.eye, this.options(), painter.soft ? 1 : 10, most)
+        if (this.done >= most) return
+      }
     }
     this.frame ||= requestAnimationFrame((next) => this.tick(next))
   }
 
+  // judge finds out what a machine without a graphics card can do: the first number too many says so, and three good ones
+  // that it is quick enough.
+  judge(took) {
+    this.after--
+    this.cost = Math.max(this.cost, took)
+    if (this.small) return
+    if (this.cost > SLUGGISH || !this.after) this.slow = this.cost > SLUGGISH
+    if (this.cost > SLOW) this.heavy = true
+  }
+
   options() {
     const { studio } = this
-    return { grid: studio.grid, picked: studio.gesture?.quiet ? [] : studio.picked, pointed: studio.over && !studio.picked.includes(studio.over) ? [studio.over] : studio.marks }
+    return { grid: studio.grid, picked: studio.picked, pointed: studio.over && !studio.picked.includes(studio.over) ? [studio.over] : studio.marks }
   }
 
   // bring has the world be the scene that shows, in the pose that shows.
@@ -174,8 +219,10 @@ export class Stage {
     world.ghost(studio.picked) // the parts of joins, which are no bodies of their own in the picture
   }
 
-  draw() {
+  // draw makes the picture anew, at half the size if it is a small one.
+  draw(small = false) {
     const { painter, world, eye } = this
+    Object.assign(this, { dirty: false, marked: false, small, done: 0, cost: 0, drawn: this.subject })
     painter?.size(this.width, this.height, this.ratio)
     this.bring()
     if (this.fresh && world.count().objects) {
@@ -187,9 +234,20 @@ export class Stage {
       }
     }
     this.look()
-    if (painter) painter.show(world, eye, this.options(), this.moved)
+    // A picture that needs programs which are not made yet takes longer than the next one will.
+    const programs = painter?.programs
+    if (painter) painter.show(world, eye, { ...this.options(), small }, this.moved)
     else this.camera()
+    this.after = painter?.soft && painter.programs === programs ? 3 : 0
     this.moved = false
+    this.over.draw()
+  }
+
+  // mark draws what is picked and pointed at over the picture that is there, which stays as fine as it is.
+  mark() {
+    const { painter, world, studio } = this
+    this.marked = false
+    if (world.ghost(studio.picked) || (painter && !painter.mark(world, this.options()))) return this.draw(this.slow)
     this.over.draw()
   }
 
