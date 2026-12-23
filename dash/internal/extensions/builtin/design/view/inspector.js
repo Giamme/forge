@@ -13,7 +13,7 @@ import { said, setStyle } from '../doc/style.js'
 import { free } from './boxes.js'
 import { atSize, command, fitHeight, linkTargets, PRESETS, setLink, tidy } from './commands.js'
 import { fileOf } from './elsewhere.js'
-import { Fields } from './fields.js'
+import { Fields, OTHER, UNITS } from './fields.js'
 import { frameIcon, iconOf } from './layers.js'
 
 const MODES = [
@@ -200,10 +200,13 @@ export class Inspector {
       const mode = states.every((s) => s.mode === states[0].mode) ? states[0].mode : ''
       const lengths = held.map((h) => round(h.box?.[name] ?? 0))
       const same = lengths.every((l) => l === lengths[0])
+      // What is no length in pixels shows as it is said: 50%.
+      const odd = mode === 'fixed' && OTHER.test(states[0].value) && states.every((s) => s.value === states[0].value) ? states[0].value : null
       const set = (to, title, live) => studio.adjust(title, (draft, ready) => ready.forEach((item) => setSizing(draft, item.held, axis, ...to, studio.entry(item.held.rules))), { live, join: `size ${axis}` })
-      return html`<fd-number label=${label} tip=${upper(name)} unit="px" min="0" placeholder=${same ? nothing : 'Mixed'} ?data-soft=${mode !== 'fixed'} ?disabled=${off} .value=${live(same ? lengths[0] : null)}
-          @input=${({ detail }) => set(['fixed', detail.value], `Set the ${name}`, true)}
-          @change=${({ detail }) => set(['fixed', detail.value], `Set the ${name}`)}></fd-number>
+      const typed = (to, live) => (/^(fill|hug)$/.test(to) ? set([to, null], `${upper(to)} the ${name}`) : set(['fixed', to], `Set the ${name}`, live))
+      return html`<fd-number label=${label} tip=${upper(name)} unit="px" units=${UNITS} words="fill hug" min="0" placeholder=${same ? nothing : 'Mixed'} ?data-soft=${mode !== 'fixed'} ?disabled=${off} .value=${live(odd ?? (same ? lengths[0] : null))}
+          @input=${({ detail }) => typed(detail.value, true)}
+          @change=${({ detail }) => typed(detail.value)}></fd-number>
         <fd-select label=${`How it gets its ${name}`} ?disabled=${off} .options=${MODES} .value=${live(mode)} @change=${({ detail }) => set([detail.value, null], `${upper(detail.value)} the ${name}`)}></fd-select>`
     }
     const spot = (axis) => html`<fd-number label=${axis.toUpperCase()} tip=${axis === 'x' ? 'From the left' : 'From the top'} unit="px" ?disabled=${off} .value=${live(round(box[axis] - holder[axis]))}

@@ -11,7 +11,9 @@ const round = (n, digits = 2) => Number(n.toFixed(digits))
 // inUnit writes a length in the unit the file has there: rem stays rem, the rest is pixels.
 export const inUnit = (to, was) => (/^-?[\d.]+rem$/.test(was ?? '') ? `${round(to / 16, 4)}rem` : to === 0 ? '0' : `${round(to)}px`)
 
-const OTHER = /^-?[\d.]+(%|rem|em|vw|vh|ch)$/
+// UNITS are the units a length may be typed in beside pixels.
+export const UNITS = '% rem em vw vh ch'
+export const OTHER = /^-?[\d.]+(%|rem|em|vw|vh|ch)$/
 
 export class Fields {
   constructor(studio) {
@@ -86,7 +88,7 @@ export class Fields {
         step=${step ?? nothing}
         digits=${digits ?? nothing}
         words=${words.join(' ') || nothing}
-        units=${unit === 'px' ? '% rem em vw vh ch' : nothing}
+        units=${unit === 'px' ? UNITS : nothing}
         placeholder=${mixed ? 'Mixed' : nothing}
         ?clearable=${clears !== undefined}
         ?disabled=${off}
