@@ -27,9 +27,12 @@
   skills <plan> <task> [+S] [-S] [=S] [--role dwarf|qa] [--clear]
                                                  force (+S) or block (-S) a skill for the task's next attempt, or
                                                  drop that line (=S); without --role for both roles (#234)
-  retry <plan> <task> [--dwarf SPEC]             queue a retry of a stopped or failed task into the live run; with no
+  retry <plan> <task> [--dwarf SPEC] [--steer TEXT]
+                                                 queue a retry of a stopped or failed task into the live run; with no
                                                  run live, `forge-parallel.sh retry --no-dispatch` prepares it for the
-                                                 next `run`, and `forge handoff resume` starts that
+                                                 next `run`, and `forge handoff resume` starts that; --steer (or
+                                                 --steer-file F, - for stdin) tells its implementer something, as
+                                                 `steer` does
   retry <plan> <task> --answer TEXT              answer a NEEDS_INPUT task's question (or --answer-file F, - for stdin):
                                                  queued into the live run, which writes tasks/<id>/answer.md and
                                                  requeues the task; with no run live, `forge-parallel.sh retry
@@ -1586,7 +1589,13 @@ def steer_text(args):
     """The message --file or TEXT gives (stripped), checked as an answer is."""
     if (args.text is None) == (args.file is None):
         raise Invalid('give the message as TEXT or with --file FILE (- for stdin), not both')
-    text = args.text if args.file is None else answer_file_text(args.file)
+    return steer_message(args.text, args.file)
+
+
+def steer_message(text, path):
+    """One message for an implementer, given as text or in a file (stripped), checked as an answer is."""
+    if path is not None:
+        text = answer_file_text(path)
     text = text.strip()
     if not text:
         raise Invalid('the message is empty')
@@ -1622,6 +1631,21 @@ def cmd_steer(args):
     text = steer_text(args)
     if args.now:
         return steer_now(args, plan, text)
+    waiting = steer_queue(args, plan, text)
+    live = is_live(plan)
+    if args.json:
+        json.dump(dict(ok=True, queued=True, task=args.task, waiting=waiting, live=live, chars=len(text)), sys.stdout,
+                  indent=2)
+        sys.stdout.write('\n')
+    else:
+        print(f'queued a message for task {args.task}\'s next attempt ({waiting} waiting); it starts nothing: '
+              + ('the run gives it at the task\'s next dispatch' if live else
+                 'the next run, retry or resume of the task gives it'))
+    return 0
+
+
+def steer_queue(args, plan, text):
+    """Puts text among the messages for the task's next implementer attempt, and answers how many wait."""
     rel = f'tasks/{args.task}/{STEER_FILE}'
     with control_lock(plan):
         probe(plan, 'control.log')
@@ -1633,16 +1657,7 @@ def cmd_steer(args):
         waiting = len(steer_entries(plan, rel))
         audit(plan, args.actor, 'steer', args.task, 'steer', 'queued', None, steer_chars=len(text),
               sha256=entry['sha256'], waiting=waiting)
-    live = is_live(plan)
-    if args.json:
-        json.dump(dict(ok=True, queued=True, task=args.task, waiting=waiting, live=live, chars=len(text)), sys.stdout,
-                  indent=2)
-        sys.stdout.write('\n')
-    else:
-        print(f'queued a message for task {args.task}\'s next attempt ({waiting} waiting); it starts nothing: '
-              + ('the run gives it at the task\'s next dispatch' if live else
-                 'the next run, retry or resume of the task gives it'))
-    return 0
+    return waiting
 
 
 def steer_feeder(plan, task):
@@ -1927,9 +1942,21 @@ def retry_ready(args, plan, dwarf, decision):
     return rc
 
 
+def retry_message(args):
+    """What --steer or --steer-file says to the implementer of this retry, None when neither is given."""
+    if args.steer is None and args.steer_file is None:
+        return None
+    if args.steer is not None and args.steer_file is not None:
+        raise Invalid('give --steer or --steer-file, not both')
+    if args.answer is not None or args.answer_file is not None:
+        raise Invalid('--answer is what the implementer is told: it is not combined with --steer')
+    return steer_message(args.steer, args.steer_file)
+
+
 def cmd_retry(args):
     plan, rows = load(args.plan)
     require_task(rows, args.task)
+    message = retry_message(args)
     answer = answer_of(args)
     if answer is not None:
         refuse_task(plan, args.task)
@@ -1952,6 +1979,8 @@ def cmd_retry(args):
                       f'forge control retry {plan} {args.task} --answer TEXT')
     if dwarf:
         doctor(dwarf)
+    if message is not None:   # first: the attempt it is for reads the messages as it starts
+        steer_queue(args, plan, message)
     if not live:
         return retry_ready(args, plan, dwarf, decision)
     return queue(args, plan, 'retry', args.task, dwarf, decision)
@@ -2202,6 +2231,9 @@ def parser():
     p.add_argument('--subtasks', metavar='FILE', help='with --decide split: the subtasks, a forge-plan block or its JSON')
     p.add_argument('--answer', metavar='TEXT', help="answer a NEEDS_INPUT task's question (1 to 8000 characters)")
     p.add_argument('--answer-file', metavar='FILE', help='the answer, read from FILE (- for stdin)')
+    p.add_argument('--steer', metavar='TEXT', help=f'something to tell its implementer on this retry (1 to {STEER_MAX} '
+                   'characters), as `steer` does')
+    p.add_argument('--steer-file', metavar='FILE', help='that message, read from FILE (- for stdin)')
     p.add_argument('--reason', metavar='TEXT', help='why (a decision needs it)')
     p.add_argument('--approved', action='store_true', help='the decision is the user\'s (a decision needs it)')
     p.set_defaults(func=cmd_retry)

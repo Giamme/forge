@@ -28,7 +28,8 @@ import (
 //	                block?, role?, clear?
 //	control.pin     task, spec                  forge control pin PLAN ID SPEC
 //	control.unpin   task                        forge control unpin PLAN ID
-//	control.retry   task, dwarf?, go_on?        forge control retry PLAN ID [--dwarf SPEC]
+//	control.retry   task, dwarf?, text?, go_on? forge control retry PLAN ID [--dwarf SPEC] [--steer-file -]
+//	                                            (text: what to tell its dwarf on this try, on stdin)
 //	control.answer  task, text, go_on?          forge control retry PLAN ID --answer-file -   (the text on stdin)
 //	control.decide  task, reason,               forge control retry PLAN ID --decide CHOICE|--dwarf SPEC --reason=TEXT --approved
 //	                choice|files|dwarf,         (files: paths no task declares, --decide files+=PATH,PATH)
@@ -236,7 +237,7 @@ var kinds = map[string]kind{
 		}
 		return built{args: append([]string{"control", "unpin", run.Dir, task}, actorUI...)}, nil
 	}},
-	"control.retry": {fields: []string{"task", "dwarf", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.retry": {fields: []string{"task", "dwarf", "text", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -249,7 +250,14 @@ var kinds = map[string]kind{
 			}
 			args = append(args, "--dwarf", spec)
 		}
-		return built{args: append(args, actorUI...)}, nil
+		if q.Text == "" {
+			return built{args: append(args, actorUI...)}, nil
+		}
+		text, err := message(q.Text)
+		if err != nil {
+			return built{}, err
+		}
+		return built{args: append(append(args, "--steer-file", "-"), actorUI...), input: text}, nil
 	}},
 	"control.answer": {fields: []string{"task", "text", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)

@@ -77,6 +77,27 @@ class CommandTests(answers.Base):
         self.assertEqual(code, 3, err)
         self.assertFalse(self.call.exists())
 
+    def test_a_retry_with_a_message_leaves_it_for_the_attempt_it_starts(self):
+        self.task('f', status='FAIL')
+        with mock.patch.object(sys, 'stdin', io.TextIOWrapper(io.BytesIO(b' Round once, at the end.\n'))):
+            code, out, err = self.run_cli('retry', self.plan, 'f', '--steer-file', '-', '--actor', 'ui')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.words(), ['retry', str(self.plan), 'f', '--no-dispatch'])
+        waiting = [json.loads(line) for line in (self.plan / 'tasks' / 'f' / 'steer.jsonl').read_text().splitlines()]
+        self.assertEqual([(entry['actor'], entry['text']) for entry in waiting], [('ui', 'Round once, at the end.')])
+        self.assertEqual([(entry['action'], entry['value']) for entry in self.log()], [('steer', 'queued'), ('retry', None)])
+        self.assertNotIn('Round once', (self.plan / 'control.log').read_text())
+
+    def test_a_message_that_cannot_go_along_stops_the_retry(self):
+        self.task('f', status='FAIL')
+        self.task('q', status='NEEDS_INPUT')
+        self.task('m', status='MERGED')
+        for args, code in ((('f', '--steer', '  '), 2), (('f', '--steer', 'x' * 8001), 2), (('f', '--steer', 'x', '--steer-file', '-'), 2),
+                           (('q', '--answer', 'yes', '--steer', 'x'), 2), (('q', '--steer', 'x'), 3), (('m', '--steer', 'x'), 3)):
+            self.assertEqual(self.run_cli('retry', self.plan, *args)[0], code, args)
+        self.assertFalse(self.call.exists())
+        self.assertEqual([path for path in (self.plan / 'tasks').glob('*/steer.jsonl')], [])
+
     def test_a_decision_goes_along_with_its_reason(self):
         self.task('d', status='NEEDS_DECISION')
         code, out, err = self.run_cli('retry', self.plan, 'd', '--decide', 'retry=2', '--reason', 'one  more\ntry', '--approved')

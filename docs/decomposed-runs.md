@@ -404,6 +404,9 @@ forge control steer <plan-dir> docs "keep the old function name; callers outside
 forge control steer <plan-dir> docs --file note.md     # or --file - for stdin; 1 to 8000 characters
 ```
 
+A retry can carry the message with it: `forge control retry <plan-dir> docs --steer "keep the old name"`
+(or `--steer-file FILE`, `-` for stdin).
+
 A message starts nothing. It waits in `tasks/<id>/steer.jsonl` until the task's next implementer
 attempt starts, whatever starts it (the run's own retry, `forge control retry`, a resume), and goes
 into that attempt's prompt beside any review findings; the reviewer of that attempt sees it too, as

@@ -238,6 +238,8 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"control.retry","run":"p1","task":"t1"}`, `forge control retry '/work/runs/plan one' t1 --actor ui`},
 		{`{"kind":"control.retry","run":"p1","task":"t1","dwarf":"opus:high"}`,
 			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --actor ui`},
+		{`{"kind":"control.retry","run":"p1","task":"t1","dwarf":"opus:high","text":"round once"}`,
+			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --steer-file - --actor ui`},
 		{`{"kind":"control.answer","run":"p1","task":"t1","text":"  the value date  "}`,
 			`forge control retry '/work/runs/plan one' t1 --answer-file - --actor ui`},
 		{`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=3","reason":"the fix is\nclose"}`,
