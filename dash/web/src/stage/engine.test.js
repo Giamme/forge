@@ -388,6 +388,22 @@ describe('what lies over the stage', () => {
   })
 })
 
+// seenAgain has what tells the engine that its tab is in front again.
+function seenAgain() {
+  let seen
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(then) {
+        seen = then
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  return () => seen([{ isIntersecting: true }])
+}
+
 describe('a block of a run', () => {
   const run = (...statuses) => runDetail({ tasks: statuses.map((status, i) => task({ id: `t${i}`, status })) })
   const drawnIn = (stage) => stage.debug().nodes.flatMap(({ id, col }) => (id.startsWith('t:') ? [col] : []))
@@ -400,26 +416,30 @@ describe('a block of a run', () => {
       const color = (el.isConnected && lamps[el.className.split(' ').at(-1)]) || ''
       return { color, getPropertyValue: () => color }
     })
-    let seen
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        constructor(then) {
-          seen = then
-        }
-        observe() {}
-        disconnect() {}
-      },
-    )
+    const seen = seenAgain()
     document.body.append(host)
     const stage = await createStage(host, {})
     stage.showRun(run('MERGED', 'PENDING'))
     host.remove()
     stage.showRun(run('MERGED', 'RUNNING'))
     document.body.append(host)
-    seen([{ isIntersecting: true }])
+    seen()
     expect(drawnIn(stage)).toEqual([green, amber])
     stage.dispose()
+    host.remove()
+  })
+
+  it('is hollow by the same rule, when its state was first asked for there', async () => {
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => ({ color: '', getPropertyValue: (name) => (el.isConnected ? ({ '--stage-hollow': '1', '--st-fill': 'transparent' }[name] ?? '') : '') }))
+    const seen = seenAgain()
+    document.body.append(host)
+    const engine = await createEngine(host)
+    host.remove()
+    expect(engine.isHollow('waiting')).toBe(false)
+    document.body.append(host)
+    seen()
+    expect(engine.isHollow('waiting')).toBe(true)
+    engine.dispose()
     host.remove()
   })
 })

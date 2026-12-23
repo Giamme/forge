@@ -506,7 +506,10 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   let hollows = false;
   function isHollow(s) {
     const name = stClass(s);
-    if (hollows && !HOLLOW.has(name)) { probe.className = 'stage-probe ' + name; HOLLOW.set(name, getComputedStyle(probe).getPropertyValue('--st-fill').trim() === 'transparent'); }
+    if (hollows && !HOLLOW.has(name)) {
+      if (!probe.isConnected) { unread = true; return false; }
+      probe.className = 'stage-probe ' + name; HOLLOW.set(name, getComputedStyle(probe).getPropertyValue('--st-fill').trim() === 'transparent');
+    }
     return hollows && HOLLOW.get(name);
   }
   // a state's lamp printed on a label: a disc, or a ring for a hollow one
