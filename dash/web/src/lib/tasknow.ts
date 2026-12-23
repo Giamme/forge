@@ -123,6 +123,7 @@ export function taskGroup(task: Pick<Task, 'status' | 'accepted' | 'now' | 'wait
   const { lamp } = taskLook(task)
   if (lamp === 'green' || lamp === 'hollow-green') return 'done'
   if (lamp === 'hollow-red') return 'you'
+  if (task.status === 'IMPLEMENTED') return 'waiting' // its own work is in: forge reviews the group next
   return lamp !== 'off' || (task.waiting && HELD.has(task.waiting.kind)) ? 'stopped' : 'waiting'
 }
 

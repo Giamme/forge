@@ -96,13 +96,18 @@ describe('the run lists', () => {
     expect(runTitle({ goal: null, run_id: null, key: 'k' })).toBe('k')
     expect(runTag(waiting)).toEqual({ text: 'Needs input', alert: true })
     expect(runTag(passed)).toEqual({ text: 'Reviewed', alert: false })
-    expect(runTag(failed)).toEqual({ text: 'Review fail', alert: true })
+    expect(runTag({ ...failed, counts: { MERGED: 2 } })).toEqual({ text: 'Review asks changes', alert: true })
     expect(runTag({ ...passed, final_review_outdated: true })).toEqual({ text: 'Review outdated', alert: false })
     expect(runTag(working)).toBeNull()
-    // A plan nothing ran: one at its approval table needs you, one forge-ui does not mark does not.
+    // A plan nothing ran needs you at its approval table; one that started, or whose planning failed, did not get on.
     const planned = { counts: { PENDING: 2 }, task_count: 2 }
     expect(runTag(runSummary({ ...planned, approval: 'waiting' }))).toEqual({ text: 'Plan waiting', alert: true })
-    expect(runTag(runSummary(planned))).toEqual({ text: 'Plan waiting', alert: false })
+    expect(runTag(runSummary({ ...planned, approval: 'failed' }))).toEqual({ text: 'No plan', alert: true })
+    expect(runTag(runSummary(planned))).toEqual({ text: '0 of 2', alert: false })
+    // A run that stopped part done says how far it is, whatever its checks said of that part.
+    expect(runTag(runSummary({ counts: { MERGED: 2, FAIL: 1 }, task_count: 3, verification_status: 'PASS' }))).toEqual({ text: '2 of 3', alert: false })
+    expect(runTag(runSummary({ counts: { MERGED: 2 }, verification_status: 'FAIL' }))).toEqual({ text: 'Checks fail', alert: true })
+    expect(runTag(runSummary({ counts: { MERGED: 2 }, final_review: 'PASS', landed: { branch: 'main', at: 1 } }))).toEqual({ text: 'In main', alert: false })
     expect(runAge(working, true, NOW)).toBe('1h00m')
     expect(runAge(passed, false, NOW)).toBe('9 d ago')
   })

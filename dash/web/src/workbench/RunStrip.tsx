@@ -14,6 +14,7 @@ import { STAGE_TITLES, STAGES, stageOf } from '@/lib/stage'
 import { RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { RunNext } from '@/panels/run-next'
 import { useCommands } from './context'
 import { PieceKeys, PieceMarks } from './Pieces'
 import { usePlaced } from './use-pieces'
@@ -91,6 +92,7 @@ export function RunStrip({ runKey }: { runKey: string }) {
           )
         })}
       </ol>
+      <RunNext runKey={runKey} />
     </section>
   )
 }

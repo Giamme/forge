@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { toast } from '@/components/ui/toast'
 import {
   cancelCommand,
@@ -131,7 +132,11 @@ function CommandDialog({
   const [confirming, setConfirming] = useState<string>()
   const [cancelling, setCancelling] = useState(false)
   const [chosen, setChosen] = useState(ask.choice?.checked ?? false)
-  const request = useMemo(() => (ask.choice ? ask.choice.apply(ask.request, chosen) : ask.request), [ask, chosen])
+  const [picked, setPicked] = useState(ask.pick?.value ?? '')
+  const request = useMemo(() => {
+    const asked = ask.choice ? ask.choice.apply(ask.request, chosen) : ask.request
+    return ask.pick ? ask.pick.apply(asked, picked) : asked
+  }, [ask, chosen, picked])
 
   // The first command: the dry run, or the change itself. A choice changed before it ran prepares it again.
   useEffect(() => {
@@ -224,11 +229,11 @@ function CommandDialog({
   }
 
   const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
-  // choose changes the choice while nothing ran or was asked to run: the commands are prepared again with it.
+  // change changes the choice or the pick while nothing ran or was asked to run: the commands are prepared again with it.
   const fixed = started || confirming !== undefined
-  const choose = (on: boolean) => {
-    if (fixed || on === chosen) return
-    setChosen(on)
+  const change = (set: () => void) => {
+    if (fixed) return
+    set()
     setDry(undefined)
     setReal(undefined)
     setRefusal(undefined)
@@ -244,13 +249,25 @@ function CommandDialog({
             <AlertDialogTitle className="mt-0.5">{ask.title}</AlertDialogTitle>
           </div>
           {ask.text && <AlertDialogDescription render={<div />}>{ask.text}</AlertDialogDescription>}
+          {ask.pick && (
+            <label className="flex items-center gap-2 text-[13px] text-ink">
+              {ask.pick.label}
+              <NativeSelect value={picked} disabled={fixed} onChange={(event) => change(() => setPicked(event.target.value))}>
+                {ask.pick.options.map(({ value, text }) => (
+                  <NativeSelectOption key={value} value={value}>
+                    {text}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </label>
+          )}
           {ask.choice && (
             <label className="flex items-start gap-2 text-[13px] text-ink">
               <input
                 type="checkbox"
                 checked={chosen}
                 disabled={fixed}
-                onChange={(event) => choose(event.target.checked)}
+                onChange={(event) => change(() => setChosen(event.target.checked))}
                 className="mt-0.5 accent-[var(--fd-route)]"
               />
               <span>

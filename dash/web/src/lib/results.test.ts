@@ -13,7 +13,9 @@ describe('how a run ended', () => {
     expect(reviewOf(runSummary({ final_review: 'PASS' }))).toMatchObject({ text: 'Review passed', alert: false })
     expect(reviewOf(runSummary({ final_review: 'PASS', final_review_outdated: true }))).toMatchObject({ text: 'Review outdated' })
     expect(reviewOf(runSummary({ final_review: 'FAIL' }))).toMatchObject({ text: 'Review asks for changes', alert: true })
-    expect(verificationOf(runSummary({ verification_status: 'PASS' }))).toMatchObject({ text: 'Verified' })
+    expect(verificationOf(runSummary({ ...done, verification_status: 'PASS' }))).toMatchObject({ text: 'Checks pass', word: 'Passed' })
+    // With tasks to come, they are about what is merged so far.
+    expect(verificationOf(runSummary({ verification_status: 'PASS' }))).toMatchObject({ text: 'Checks pass so far', word: 'So far' })
     expect(verificationOf(runSummary({ verification_status: 'FAIL' }))).toMatchObject({ alert: true })
     expect(verificationOf(runSummary({ verification_status: null }))).toBeNull()
   })

@@ -2,7 +2,7 @@
 // forge-ui's meaning (runmodel.js: DONE, BAD and WAITING); the lamps follow the app's own rule that a
 // lamp means one thing (components/forge/states.ts). status.test.ts checks every word forge-ui knows.
 import type { LampState } from '@/components/forge/states'
-import { working, type RunSummary } from './forge'
+import { finalVerdict, working, type RunDetail, type RunSummary } from './forge'
 
 export interface Look {
   lamp: LampState
@@ -21,15 +21,15 @@ export const STATUS: Record<string, Look> = {
   ERROR: { lamp: 'red', word: 'error' },
   CONFLICT: { lamp: 'red', word: 'merge conflict' },
   TIMEOUT: { lamp: 'red', word: 'timed out' },
-  BLOCKED: { lamp: 'red', word: 'blocked' },
   BOUNCED: { lamp: 'red', word: 'sent back' },
   INCOMPLETE: { lamp: 'red', word: 'unfinished' },
   CUTOFF: { lamp: 'red', word: 'cut off' },
   NEEDS_INPUT: { lamp: 'hollow-red', word: 'needs your answer' },
   NEEDS_DECISION: { lamp: 'hollow-red', word: 'needs your decision' },
   EXTERNAL: { lamp: 'hollow-red', word: 'waiting on a person' },
-  IMPLEMENTED: { lamp: 'hollow-red', word: 'awaiting group review' },
+  IMPLEMENTED: { lamp: 'hollow-amber', word: 'awaiting group review' }, // forge reviews the group once all of it is in
   PENDING: { lamp: 'off', word: 'pending' },
+  BLOCKED: { lamp: 'off', word: 'blocked' }, // nothing is wrong with it: a task it waits on stopped
   UNKNOWN: { lamp: 'off', word: 'unknown' },
   INVALIDATED: { lamp: 'off', word: 'invalidated' },
   OUTDATED: { lamp: 'off', word: 'outdated' },
@@ -60,6 +60,8 @@ export function taskLook(task: { status: string; accepted: boolean }): Look {
 }
 
 const DONE = ['MERGED', 'PASS', 'NOCHANGES']
+// What a task stops on by itself; one that is blocked only waits on such a task.
+const BROKEN = ['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT']
 
 // What a run is, for its lamp and the Every run filters.
 export type RunState = 'running' | 'needs-you' | 'planned' | 'finished' | 'failed' | 'stopped'
@@ -75,14 +77,38 @@ export const RUN_STATES: Record<RunState, Look> = {
 
 const count = (counts: Record<string, number>, words: string[]) => words.reduce((sum, word) => sum + (counts[word] ?? 0), 0)
 
-export function runState(run: Pick<RunSummary, 'counts' | 'task_count' | 'verification_status'>): RunState {
-  const counts = run.counts
+type Counted = Pick<RunSummary, 'counts' | 'task_count'>
+
+// countTasks is how many tasks a run has, and how many are done, broken or not begun.
+export function countTasks(run: Counted): { total: number; done: number; broken: number; pending: number } {
+  const total = Math.max(run.task_count, Object.values(run.counts).reduce((a, b) => a + b, 0))
+  return { total, done: count(run.counts, DONE), broken: count(run.counts, BROKEN), pending: run.counts.PENDING ?? 0 }
+}
+
+// allDone: every task is in, so what the checks and the final review say is about the whole run.
+export function allDone(run: Counted): boolean {
+  const { total, done } = countTasks(run)
+  return total > 0 && done === total
+}
+
+// asksForChanges: the final review of this very work did not pass it.
+export function asksForChanges(run: Pick<RunSummary, 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): boolean {
+  const verdict = finalVerdict(run)
+  return !!verdict && verdict.toUpperCase() !== 'PASS' && !run.final_review_outdated
+}
+
+export type Stated = Counted &
+  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }
+
+export function runState(run: Stated): RunState {
   if (working(run)) return 'running'
-  if (count(counts, ['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL', 'IMPLEMENTED']) > 0) return 'needs-you'
-  const total = Math.max(run.task_count, Object.values(counts).reduce((a, b) => a + b, 0))
-  if (total === 0 || (counts.PENDING ?? 0) === total) return 'planned'
-  if (count(counts, ['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'BLOCKED']) > 0) return 'failed'
-  if (count(counts, DONE) === total) return 'finished'
+  if (count(run.counts, ['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL']) > 0) return 'needs-you'
+  const { total, done, broken, pending } = countTasks(run)
+  if (total === 0) return 'planned'
+  // One whose tasks are all to come was planned; without an approval to wait for, it ended before its first task.
+  if (pending === total) return run.approval === 'waiting' ? 'planned' : run.approval === 'failed' ? 'failed' : 'stopped'
+  if (broken > 0) return 'failed'
+  if (done === total) return run.verification_status === 'FAIL' || asksForChanges(run) ? 'failed' : 'finished'
   return 'stopped' // interrupted, stopped by the provider, or left part done
 }
 
@@ -92,7 +118,6 @@ export function runWaitingWord(run: Pick<RunSummary, 'counts'>): string | null {
   if (c.NEEDS_INPUT) return 'Needs input'
   if (c.NEEDS_DECISION) return 'Needs decision'
   if (c.EXTERNAL) return 'Needs a person'
-  if (c.IMPLEMENTED) return 'Needs group review'
   return null
 }
 

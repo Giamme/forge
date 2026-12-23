@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runSummary } from '@/test/runs'
-import { needsOf, waitsOnYou } from './needs'
+import { inAll, isAside, needsOf, stoppedOnYou, waitsOnYou } from './needs'
 
 const now = 1_765_900_600
 const waiting = (status: string) => ({ id: status, status, difficulty: 'easy', title: status, accepted: false })
@@ -11,8 +11,31 @@ describe('what waits for you', () => {
       runSummary({ task_statuses: [waiting('NEEDS_INPUT'), waiting('NEEDS_INPUT'), waiting('RUNNING')] }),
       runSummary({ task_statuses: [waiting('NEEDS_DECISION'), waiting('EXTERNAL')] }),
       runSummary({ approval: 'waiting', updated: now - 60, counts: { PENDING: 2 }, task_statuses: [] }),
+      runSummary({ updated: now - 60, counts: { MERGED: 1, FAIL: 1 }, task_statuses: [] }),
     ]
-    expect(needsOf(runs, now)).toEqual({ question: 2, decision: 1, step: 1, plan: 1 })
+    expect(needsOf(runs, now)).toEqual({ question: 2, decision: 1, step: 1, stopped: 1, plan: 1 })
+    expect(inAll(needsOf(runs, now))).toBe(6)
+  })
+
+  it('has a run that stopped before its work was done, for three days, unless it was put aside', () => {
+    const day = 86_400
+    const stopped = runSummary({ updated: now - day, counts: { MERGED: 1, INTERRUPTED: 1 } })
+    expect(stoppedOnYou(stopped, now)).toBe(true)
+    expect(stoppedOnYou({ ...stopped, updated: now - 4 * day }, now)).toBe(false)
+    expect(stoppedOnYou({ ...stopped, counts: { MERGED: 2 }, verification_status: 'FAIL' }, now)).toBe(true)
+    // At work, finished, asking, or not the user's to go on with.
+    expect(stoppedOnYou({ ...stopped, at_work: { command: 'run', at: now } }, now)).toBe(false)
+    expect(stoppedOnYou({ ...stopped, counts: { MERGED: 2 } }, now)).toBe(false)
+    expect(stoppedOnYou({ ...stopped, counts: { FAIL: 1, NEEDS_INPUT: 1 } }, now)).toBe(false)
+    expect(stoppedOnYou({ ...stopped, kind: 'solo' }, now)).toBe(false)
+    expect(stoppedOnYou({ ...stopped, parent: { key: 'p', task: 't', run_id: null, path: '/p' } }, now)).toBe(false)
+    // Put aside, it comes back once the run changes.
+    const aside = { [stopped.key]: now - day }
+    expect(stoppedOnYou(stopped, now, aside)).toBe(false)
+    expect(needsOf([stopped], now, aside).stopped).toBe(0)
+    expect(stoppedOnYou({ ...stopped, updated: now - day + 1 }, now, aside)).toBe(true)
+    expect(isAside(aside)).toBe(true)
+    expect([null, [], 'x', { k1: 'x' }].map(isAside)).toEqual([false, false, false, false])
   })
 
   it('tells one kind from another', () => {

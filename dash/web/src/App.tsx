@@ -7,8 +7,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
-import { working as isWorking, waitingOnYou, waitsForApproval } from '@/lib/forge'
+import { working as isWorking } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
+import { inAll, needsOf, useAside } from '@/lib/needs'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
 import { newestFirst, useProjects } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
@@ -116,8 +117,9 @@ function LoadedDesk() {
   // Counted from the live run list while the data server is up; unknown otherwise.
   const list = status?.data_server.state === 'up' ? runs.value?.runs : undefined
   const now = useNow(3_600_000) / 1000
+  const [aside] = useAside()
   const working = list?.filter(isWorking).length
-  const waiting = list?.reduce((sum, run) => sum + waitingOnYou(run) + (waitsForApproval(run, now) ? 1 : 0), 0)
+  const waiting = list && inAll(needsOf(list, now, aside))
 
   useEffect(() => {
     // While the keyboard drives the workbench (a workbench key, and no click since), the page says so

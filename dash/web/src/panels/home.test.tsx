@@ -72,7 +72,7 @@ describe('Home', () => {
     const recent = screen.getByRole('region', { name: 'Recent results' })
     const result = within(recent).getByRole('link', { name: /^Finished.*legacy XML/ })
     expect(result.getAttribute('href')).toBe('#/runs/k2/tasks')
-    expect(result).toHaveTextContent(/payments-api.*Review passed.*Verified.*2 h ago/)
+    expect(result).toHaveTextContent(/payments-api.*Review passed.*Checks pass.*2 h ago/)
     expect(within(recent).getByRole('link', { name: 'Changes of Remove the legacy XML exporter' }).getAttribute('href')).toBe('#/runs/k2/changes')
     const open = vi.spyOn(h.store, 'openRun')
     await userEvent.click(link)
