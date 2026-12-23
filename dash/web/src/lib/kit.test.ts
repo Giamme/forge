@@ -57,8 +57,19 @@ const answer = (id: number, result: unknown) => app.postMessage({ jsonrpc: '2.0'
 // slow machine it ends first.
 const heard = () => new Promise<void>((done) => (askers.push(done), app.postMessage('is that all?')))
 
+// shown says whether somebody sees the page, and waits until the kit has heard it.
+const shown = (visible: boolean) =>
+  new Promise<void>((done) => {
+    const off = kit.forge.on('visible.changed', () => {
+      off()
+      done()
+    })
+    app.postMessage({ jsonrpc: '2.0', method: 'visible.changed', params: { visible } })
+  })
+
 // A page has eight calls on their way at most: what a test leaves without an answer would hold the next one's back.
 afterEach(async () => {
+  await shown(true)
   for (await heard(); calls.length; await heard()) for (const { id } of calls.splice(0)) answer(id, {})
 })
 
@@ -132,6 +143,77 @@ describe("the kit's client", () => {
     await expect(done).rejects.toMatchObject({ name: 'ForgeError', kind: 'permission' })
   })
 
+  it('finishes what the page has begun once it is left, and says when that is done', async () => {
+    const told: { more: boolean; unsaved: boolean }[] = []
+    const was = app.onmessage!
+    app.onmessage = (event) => (event.data?.method === 'left' ? told.push(event.data.params) : was.call(app, event))
+    let now = performance.now() + 60_000 // nobody has typed for long
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const left = vi.fn()
+    const off = kit.forge.on('page.left', left)
+    const field = document.body.appendChild(document.createElement('textarea'))
+    const leave = () => {
+      told.length = 0
+      app.postMessage({ jsonrpc: '2.0', method: 'page.left', params: {} })
+    }
+    const [writing, over] = [{ more: true, unsaved: false }, { more: false, unsaved: false }]
+    try {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', ctrlKey: true, bubbles: true })) // the app's own key
+      await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('ui.key'))
+      answer(calls.at(-1)!.id, {})
+      const next = kit.forge.state.get() // answered after it
+      await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('state.get'))
+      answer(calls.at(-1)!.id, {})
+      await next
+      now += 200
+      // What a page that is left asks for in vain need not be caught by it, nor by a script of it that still starts.
+      const reason = Object.assign(new Error('nobody sees this page any more'), { kind: 'cancelled' })
+      const caught = () => [new Event('unhandledrejection', { cancelable: true }), new Event('error', { cancelable: true })].map((event) => !window.dispatchEvent(Object.assign(event, { reason, error: reason })))
+      expect(caught()).toEqual([false, false])
+      leave()
+      await vi.waitFor(() => expect(told).toEqual([over]))
+      expect(left).toHaveBeenCalledTimes(1)
+      expect(caught()).toEqual([true, true])
+
+      // What was typed is written once the hands rest: the field is left, and the page waits for that.
+      field.focus()
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      leave()
+      await vi.waitFor(() => expect(told).toEqual([writing]))
+      expect(document.activeElement).toBe(document.body)
+      now += 900
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(told).toHaveLength(1)
+      const written = kit.forge.files.write({ folder: 'notes', path: 'a.md', text: 'tea' })
+      now += 5000
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(told).toHaveLength(1)
+      answer(calls.at(-1)!.id, { version: 'v2' })
+      await written
+      now += 200
+      await vi.waitFor(() => expect(told).toEqual([writing, over]))
+
+      // A page that says that it is not saved may try again.
+      const says = async (dirty: boolean) => {
+        const said = kit.forge.panel.set({ dirty })
+        await vi.waitFor(() => expect(calls.at(-1)).toMatchObject({ method: 'panel.set', params: { dirty } }))
+        answer(calls.at(-1)!.id, {})
+        await said
+        now += 200
+      }
+      await says(true)
+      leave()
+      await vi.waitFor(() => expect(told).toEqual([{ more: true, unsaved: true }]))
+      await says(false)
+      await vi.waitFor(() => expect(told.at(-1)).toEqual(over))
+    } finally {
+      off()
+      field.remove()
+      clock.mockRestore()
+      app.onmessage = was
+    }
+  })
+
   it('changes what is stored, or a file, as it is at that moment, and asks again when somebody else was faster', async () => {
     // The app's part: a value and a file with their versions, written by somebody else once.
     const there: Record<string, { said: unknown; version: string } | undefined> = { list: { said: ['a'], version: 'v1' } }
@@ -174,6 +256,26 @@ describe("the kit's client", () => {
         throw new Error('no more')
       }),
     ).rejects.toThrow('no more')
+    app.onmessage = was
+  })
+
+  it('has the bridge for one project, whose every call names it, also those that a change is made of', async () => {
+    const said: unknown[] = []
+    const was = app.onmessage
+    app.onmessage = (event) => {
+      const { id, method, project } = event.data as { id: number; method: string; project?: string }
+      said.push([method, project])
+      answer(id, method === 'files.read' ? { text: '- tea\n', version: 'v1' } : method === 'store.get' ? { found: false, version: '' } : {})
+    }
+    const own = kit.forge.for({ id: 'shop', name: 'Shop', root: '/src/shop' })
+    await own.files.update({ folder: 'notes', path: 'today.md' }, (text: string) => `${text}- milk\n`)
+    await own.store.update({ key: 'list', scope: 'project' }, () => ['a'])
+    await own.ui.openers()
+    expect(said.splice(0)).toEqual([['files.read', 'shop'], ['files.write', 'shop'], ['store.get', 'shop'], ['store.set', 'shop'], ['ui.openers', 'shop']])
+    // Without a project it is the bridge as it always is, which works in the picked one.
+    await kit.forge.for(null).files.read({ folder: 'notes', path: 'today.md' })
+    await kit.forge.files.read({ folder: 'notes', path: 'today.md' })
+    expect(said).toEqual([['files.read', undefined], ['files.read', undefined]])
     app.onmessage = was
   })
 
@@ -683,6 +785,39 @@ describe('the keyboard in a page', () => {
     return handed.length ? `the app ${JSON.stringify([handed[0].method, (handed[0].params as { shift: boolean }).shift])}` : event.defaultPrevented ? here() : 'the browser'
   }
   const back = (from: string) => tab(from, true)
+  it('does not take it back by itself: not at once, and not while nobody sees the page', async () => {
+    page('<input id="own"><input id="other">')
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    onTestFinished(() => (clock.mockRestore(), has.mockRestore()))
+    const goes = (id: string) => (el(id).focus(), here())
+    const loses = () => {
+      away()
+      window.dispatchEvent(new Event('blur'))
+      now += 20
+    }
+    expect(goes('own')).toBe('own')
+    // The person goes on to a field of the app, and this one wants the keyboard back whenever it loses it.
+    loses()
+    expect(goes('own')).toBe('nothing')
+    expect(again()).toBe('own') // the page has it again
+    // Another field, or the same one later, is a thing of its own, and so is what a frame in the page had.
+    loses()
+    expect(goes('other')).toBe('other')
+    loses()
+    now += 400
+    expect(goes('other')).toBe('other')
+    loses()
+    has.mockReturnValue(true)
+    expect(goes('other')).toBe('other')
+
+    await shown(false)
+    expect(goes('own')).toBe('other')
+    await shown(true)
+    expect(goes('own')).toBe('own')
+  })
+
   // The app takes the keyboard out of the page for a menu of its own, and gives it back to the page's window.
   const away = () => (document.activeElement as HTMLElement).blur()
   const again = () => {

@@ -643,6 +643,16 @@ speak-wave > .heard {
   margin: 3px 8px 0 0;
 }
 
+/* ---- what a file did not get */
+#owed {
+  flex: none;
+  padding: 8px 16px;
+  border-top: 1px solid var(--fd-rule);
+}
+#owed:empty {
+  display: none;
+}
+
 /* ---- the bar that plays */
 #player {
   flex: none;

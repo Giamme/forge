@@ -284,7 +284,7 @@ function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: n
               title="Show it in the diff"
               className="flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-small border-0 bg-transparent px-1 py-1 text-left hover:bg-module-2 focus-visible:-outline-offset-2"
             >
-              {finding.severity ? <Severity p={RANK[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
+              <Severity p={finding.severity ? RANK[finding.severity] : null} className="flex-none" />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="line-clamp-3 text-body text-ink">
                   <Said text={said(finding)} />

@@ -749,12 +749,12 @@ export class WorkbenchStore {
     const to: Address = path.length ? { path, query: {} } : { path: ['home'], query: {} }
     this.history.go(to, { replace: true })
     this.showResolved(to)
-    this.sayInstead(words)
+    this.sayInstead(words, a)
   }
 
   // sayInstead tells why another page shows than the one asked for, and which.
-  private sayInstead(words: string) {
-    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved)} instead.` : undefined, data: { lamp: 'amber' } })
+  private sayInstead(words: string, asked?: Address) {
+    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved, asked?.path)} instead.` : undefined, data: { lamp: 'amber' } })
   }
 
   // leave goes from the page of an item that is gone to its area's root, in place, and says so if asked.
@@ -1660,6 +1660,15 @@ export class WorkbenchStore {
     if (arranged ? here === base.here : shape === base.shape || this.keptNow() !== base.kept) return
     void this.prefs.set(working(this.key), now)
     this.base = { kept: here, here, shape }
+  }
+
+  // keepState is for what the page of an extension wants kept with its panel once another page of the app is on: it goes
+  // into what is kept of the one it was on.
+  keepState(page: string, panel: string, state: unknown) {
+    const kept = this.prefs.get(working(page)) as SerializedDockview | undefined
+    const was = kept?.panels?.[panel]
+    if (!kept || !was || page === this.key) return
+    void this.prefs.set(working(page), { ...kept, panels: { ...kept.panels, [panel]: { ...was, params: { ...was.params, state } } } })
   }
 
   // ---- workspaces

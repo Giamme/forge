@@ -139,6 +139,8 @@ function receive(message) {
     if (message.method === 'theme.changed') applyTheme(message.params)
     if (message.method === 'keys.changed') appKeys = message.params.keys
     if (message.method === 'press.passed') passPress(message.params)
+    if (message.method === 'visible.changed') behind = !message.params.visible
+    if (message.method === 'page.left') return void leave()
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
@@ -197,10 +199,10 @@ function focused() {
 // at once waits instead of being refused.
 function pump() {
   while (port && running < LIMITS.calls && queue.length) {
-    const { id, method, params, within, transfer } = queue.shift()
+    const { id, method, params, within, project, transfer } = queue.shift()
     running++
     try {
-      port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }) }, transfer ?? [])
+      port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }), ...(project ? { project } : {}) }, transfer ?? [])
     } catch (error) {
       // What cannot be sent, such as a function, ends its own call and holds no place of another.
       const { reject, from } = over(id)
@@ -215,7 +217,45 @@ function over(id) {
   pending.delete(id)
   heard.delete(id)
   running--
+  answered = performance.now()
   return call
+}
+
+// ---- the page is left
+//
+// Its panel was closed, or another page of the app came in its place. Nobody sees it any more, and it lives on until it
+// has written what there is to write, a few seconds at most. The field is left, as if the person had gone to another one,
+// and what waits for the hands to rest does so. A page need not know of it, but for what has no use now, such as a sound:
+// forge.on('page.left', ...).
+const RESTS = 1000 // ms after the last key or press by which a page has begun to write what came of it
+const BETWEEN = 100 // ms between two calls of one change, at most
+let touched = -Infinity // when the person last typed or pressed something in the page
+let answered = -Infinity // when the app last answered a call
+let unsaved = false // the page says so of its panel (panel.set)
+
+// A key with Ctrl, Alt or Cmd is a command, such as the one that brings another page.
+const touch = ({ ctrlKey, altKey, metaKey }) => {
+  if (!ctrlKey && !altKey && !metaKey) touched = performance.now()
+}
+for (const type of ['input', 'keydown', 'pointerup']) window.addEventListener(type, touch, { capture: true })
+
+const hasMore = () => unsaved || running + queue.length + asked.size > 0 || performance.now() < Math.max(touched + RESTS, answered + BETWEEN)
+
+async function leave() {
+  // What the page asks for, but for what it writes, is refused as cancelled from now on. Nobody has to catch that. In a
+  // script that still waits for its first answers it is an error, not a promise.
+  window.addEventListener('unhandledrejection', (event) => event.reason?.kind === 'cancelled' && event.preventDefault())
+  window.addEventListener('error', (event) => event.error?.kind === 'cancelled' && event.preventDefault())
+  behind = true
+  leaveField()
+  emit('page.left', {})
+  const told = {}
+  for (;;) {
+    const more = hasMore()
+    if (more !== told.more || unsaved !== told.unsaved) port.postMessage({ jsonrpc: '2.0', method: 'left', params: Object.assign(told, { more, unsaved }) })
+    if (!more) return
+    await new Promise((done) => setTimeout(done, 50))
+  }
 }
 
 // ---- what the app asks of the page: a live tool's call, the marks of a slot
@@ -335,12 +375,13 @@ function flushProblems() {
 if (typeof window !== 'undefined' && window.forgeWatch) window.forgeWatch(tellProblem)
 else if (typeof window !== 'undefined') {
   window.addEventListener('error', (event) => {
+    if (event.error?.kind === 'cancelled') return // as in watch.js
     const file = typeof event.filename === 'string' ? event.filename.split('/').pop() : ''
     tellProblem({ message: event.message, where: file ? `${file}:${event.lineno}` : '' })
   })
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason
-    if (reason?.kind === 'cancelled') return // as in watch.js
+    if (reason?.kind === 'cancelled') return
     tellProblem({ message: `a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}` })
   })
 }
@@ -380,17 +421,18 @@ function fitSection() {
 
 // call asks one method of the app. signal ends it, transfer is what of params the app takes over, and parts hears
 // the events that come before its answer (local.stream).
-function call(method, params = {}, { signal, within, transfer, parts } = {}) {
+function call(method, params = {}, { signal, within, project, transfer, parts } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new ForgeError('cancelled', 'the call was cancelled'))
     // Bytes go beside the words: the app knows which methods take them.
     const why = unfit(Object.values(params ?? {}).filter((one) => !ArrayBuffer.isView(one)), LIMITS)
     if (why === 'deep') return reject(new ForgeError('invalid', `the parameters of a ${method} call nest over ${LIMITS.depth} levels deep`))
     if (why) return reject(new ForgeError('too_large', `a ${method} call over 1 MB`))
+    if (method === 'panel.set' && 'dirty' in Object(params)) unsaved = params.dirty === true
     const id = ++next
     pending.set(id, { resolve, reject, method, from: new Error() })
     if (parts) heard.set(id, parts)
-    queue.push({ id, method, params, within, transfer })
+    queue.push({ id, method, params, within, project, transfer })
     signal?.addEventListener('abort', () => {
       const queued = queue.findIndex((q) => q.id === id)
       if (queued >= 0) {
@@ -585,6 +627,12 @@ function* localPart({ text, bytes, event, id }, type) {
 
 // forge is the bridge, and what the kit adds to it.
 export const forge = { hello: ready, call, on, ...bridge(call), picture, worker, menu }
+
+// forge.for(project) is the bridge for one project, as project.get answers it. A change of a file takes a moment, and should
+// another project be picked meanwhile, the rest of it still goes to this one, for ten minutes:
+//   const own = forge.for(await forge.project.get())
+//   await own.files.update({ folder: 'notes', path: 'today.md' }, add)
+forge.for = (project) => bridge((name, params, options) => call(name, params, { ...options, project: project?.id }))
 
 // forge.tools.handle(name, async (input, call) => answer), on the background page, answers a live tool
 // (handler page). The answer is a text, an object, or {content: [text or a picture (forge.picture)]};
@@ -888,5 +936,22 @@ document.addEventListener('focusout', () =>
   }),
 )
 window.addEventListener('focus', () => {
+  lostAt = -Infinity
   if (document.activeElement === document.body && had?.el.isConnected) had.el.focus({ preventScroll: true, focusVisible: had.ring })
 })
+
+// The page does not take the keyboard back by itself. A browser lets it do so for some seconds after a press in it, and
+// what the person types elsewhere by then would go into it. So a field that wants the focus back as soon as it loses it
+// has it when the page has the keyboard again, and a page that nobody sees gives the focus to nothing. What a frame in
+// the page itself has, it may take back.
+const AT_ONCE = 300 // ms
+let lostAt = -Infinity // when the page lost the keyboard
+let behind = false // its panel is behind another one, or it was left
+window.addEventListener('blur', () => (lostAt = performance.now()))
+for (const { prototype } of [HTMLElement, SVGElement]) {
+  const { focus } = prototype
+  prototype.focus = function (...how) {
+    const wantsItBack = performance.now() < lostAt + AT_ONCE && !document.hasFocus() && (this === had?.el || had?.el.shadowRoot?.contains(this))
+    if (!behind && !wantsItBack) focus.apply(this, how)
+  }
+}

@@ -1,17 +1,20 @@
 // doc.js: a script that is open: what it says now, what its file says, and what others write in it meanwhile. The page and
 // the AI's tools both change a script through here, so that it is written and taken back the same way.
 import { Changes, diff } from '../~kit/patch.js'
-import { touches } from '../~kit/steps.js'
+import { Owed, touches } from '../~kit/steps.js'
 import { follow, read, write } from './script.js'
 
 export const NAME = 'name' // what a change of the script's name joins
 const REST = 600 // ms after the last key that what was typed is written
 const JOIN = 20_000 // ms: what is typed in one line within it is one step
+const CLASH = 'Somebody else changed the same line meanwhile: what they wrote stays'
 
-const missing = (path) => Object.assign(new Error(`There is no script ${path}`), { kind: 'unavailable' })
+const missing = (path) => Object.assign(new Error(`There is no script ${path}`), { kind: 'unavailable', gone: true })
 
 export class Doc {
-  constructor(steps, path) {
+  // tell is as Owed takes it. Without it a change that the file does not get is not tried again: whoever made it is told,
+  // as an AI is.
+  constructor(steps, path, tell = null) {
     this.steps = steps
     this.path = path
     this.script = null
@@ -20,10 +23,11 @@ export class Doc {
     this.changes = new Changes() // those the file does not have yet, and the last, for the next to go on with
     this.typed = null // the one that is being typed
     this.saved = Promise.resolve()
+    this.owed = tell && new Owed(this, () => this.again(), tell)
   }
 
-  static async open(steps, path) {
-    const doc = new Doc(steps, path)
+  static async open(steps, path, tell) {
+    const doc = steps.owing.find((one) => one.path === path) ?? new Doc(steps, path, tell)
     if (!(await doc.follow())) throw missing(path)
     return doc
   }
@@ -71,7 +75,7 @@ export class Doc {
   // change makes a change as one step, and has it written: work gets the script. It is there at once, and the promise is
   // of the step, or null where nothing changed.
   change(title, work, { by = 'You', join = null } = {}) {
-    this.flush()
+    this.rest()
     const before = this.text
     this.touch(work)
     return this.text === before ? Promise.resolve(null) : this.commit(this.begin({ title, by, join }, before))
@@ -96,12 +100,17 @@ export class Doc {
   // type is a change that goes on, such as words that are being written: it is there at once, and written when the hands
   // rest.
   type(title, join, work, by = 'You') {
-    if (this.typed && (this.typed.join !== join || this.typed.lost)) this.flush()
+    if (this.typed && (this.typed.join !== join || this.typed.lost)) this.rest()
     this.typed ??= this.begin({ title, by, join })
     this.touch(work)
     Object.assign(this.typed, { now: this.text, when: Date.now() })
     clearTimeout(this.typed.timer)
-    this.typed.timer = setTimeout(() => this.flush().catch(() => {}), REST)
+    this.typed.timer = setTimeout(() => this.rest(), REST)
+  }
+
+  // rest writes what was typed while nobody waits for it: tell says why the file does not get it.
+  rest() {
+    this.flush().catch(() => {})
   }
 
   // flush writes what was typed.
@@ -113,28 +122,41 @@ export class Doc {
     return this.commit(typed)
   }
 
-  // commit has a change written: a promise of the step, or null when nothing changed.
+  // again writes what the file did not get: with what is being typed, once the hands rest.
+  async again() {
+    return this.typed ? null : this.commit(this.changes.list.at(-1))
+  }
+
+  // commit has the file get a change, and those before it that it did not get: a promise of the step, or null when nothing
+  // changed.
   commit(mine) {
-    const { title, by, join, joined } = mine
-    mine.joined = null
+    const { title, by, join } = mine
     // By the time this one is written, the one it goes on with is, and has its id.
-    const run = this.steps.run({ title, by, join, id: () => joined?.id ?? null }, async (work) => {
+    const run = this.steps.run({ title, by, join, id: () => mine.joined?.id ?? null }, async (work) => {
       const { text } = await work.turn(this.path, (there) => {
         if (there === null) throw missing(this.path)
         this.meet(there)
         return this.text
       })
       this.disk = text
-      this.changes.written(mine)
-      if (mine.lost) throw new Error('Somebody else changed the same line meanwhile: what they wrote stays')
-      const hunks = diff(mine.before, mine.now)
+      const { from, lost } = this.changes.written(mine)
+      if (mine.lost) throw new Error(CLASH)
+      if (lost) this.owed?.tell(new Error(CLASH))
+      const hunks = diff(from, mine.now)
       if (hunks.length) work.notes.push({ path: this.path, hunks })
     })
     this.saved = run.catch(() => {})
-    return run.then((step) => {
-      mine.id = step?.id ?? null
-      return step
-    })
+    return run.then(
+      (step) => {
+        Object.assign(mine, { id: step?.id ?? null, joined: null })
+        this.owed?.is(null)
+        return step
+      },
+      (error) => {
+        this.owed?.is(this.changes.list.includes(mine) && !error.gone ? error : null)
+        throw error
+      },
+    )
   }
 
   // rename gives the file another name. Right after the script itself got one, both are one step.
@@ -153,19 +175,28 @@ export class Doc {
   }
 
   get undoes() {
-    return this.typed ? { title: this.typed.title } : this.steps.undoes(touches(this.path))
+    return this.changes.list.at(-1) ?? this.steps.undoes(touches(this.path))
   }
 
   get redoes() {
-    return this.typed ? null : this.steps.redoes(touches(this.path))
+    return this.changes.list.length ? null : this.steps.redoes(touches(this.path))
   }
 
   undo = () => this.go('undo')
   redo = () => this.go('redo')
 
   async go(way) {
-    await this.flush()
-    await this.saved
+    this.rest()
+    for (let saved; saved !== this.saved; ) await (saved = this.saved)
+    const { list } = this.changes
+    if (list.length) {
+      // The file did not get it: it is here alone.
+      if (way === 'redo') return null
+      const { title } = list.at(-1)
+      this.say(this.changes.undone())
+      if (!list.length) this.owed?.is(null)
+      return { title, files: [{ path: this.path, hunks: [] }] }
+    }
     this.changes.last = null
     const done = await this.steps[way](touches(this.path))
     if (!done) return null

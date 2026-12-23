@@ -13,6 +13,7 @@ import { diff, merge, patch } from './patch.js'
 const PLACE = { key: 'steps', scope: 'project' }
 const KEPT = 600_000 // characters of steps kept
 const AT_ONCE = 6 // files read at once
+const AGAIN = 5000 // ms until what a file did not get is tried again
 export const CLASH = 'Somebody else changed the same place meanwhile: what they wrote stays'
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -146,6 +147,37 @@ async function fits(own, files, back) {
 // touches lets through the steps that have to do with a file, or with a folder and what is in it.
 export const touches = (path) => (step) => step.files.some((file) => within(file.path, path) || (file.from && within(file.from, path)))
 
+// noted has keep note a step that was made, or as much of it as was made before it failed with wrong, which it throws then.
+// Where only the noting fails, as on a full disk, it says that the rest is done.
+export async function noted(keep, wrong = null) {
+  try {
+    await keep()
+  } catch (error) {
+    wrong ??= Object.assign(new Error(`This is done, but undo will not know of it: ${error.message}`, { cause: error }), { kind: error.kind })
+  }
+  if (wrong) throw wrong
+}
+
+// Owed is what the file of an open document did not get, as when the disk is full. The document keeps it, and is among
+// steps.owing, until the file has it: again writes it, every few seconds. tell is called when that begins and when it is
+// over, and with an error when what was kept is lost after all.
+export class Owed {
+  constructor(doc, again, tell) {
+    Object.assign(this, { doc, again, tell, why: null })
+  }
+
+  // is takes the reason why the file did not get the last change, or null when it has all of them.
+  is(why) {
+    const { doc, why: before } = this
+    this.why = why
+    clearTimeout(this.waits)
+    if (why) this.waits = setTimeout(() => this.again().catch((error) => error !== this.why && this.tell(error)), AGAIN)
+    if (!before === !why) return
+    doc.steps.owing = why ? [...doc.steps.owing, doc] : doc.steps.owing.filter((one) => one !== doc)
+    this.tell()
+  }
+}
+
 export class Steps {
   // folder is one of the folders that the manifest declares, or "." for the files of its kinds wherever they are. An
   // extension with files in both gives at instead, which says of a path of the project in which of them it is.
@@ -153,6 +185,7 @@ export class Steps {
     this.bridge = bridge
     this.at = at
     this.list = []
+    this.owing = [] // the open documents whose files did not get all of what they say
     this.busy = Promise.resolve() // what changes files waits its turn
   }
 
@@ -192,21 +225,26 @@ export class Steps {
     return this.queue(async () => {
       const own = new Work(this.bridge.files, this.at)
       let step = null
+      let wrong = null
       try {
         await work(own)
-      } finally {
-        if (own.notes.length) {
-          const before = id()
-          step = { id: before ?? fresh(), title: typeof title === 'function' ? title() : title, by, join, when: Date.now(), undone: 0, files: own.notes }
-          const paths = own.notes.flatMap((note) => [note.path, note.from]).filter(Boolean)
-          await this.change(() => {
-            let list = this.list.filter((one) => one.id !== before)
-            for (const { path, from } of own.notes) if (from) list = renamed(list, from, path)
-            // What was undone in these files cannot be done again on top of this.
-            this.list = [...list.filter((one) => !one.undone || !one.files.some((file) => paths.some((path) => within(file.path, path) || within(path, file.path)))), step]
-          })
-        }
+      } catch (error) {
+        wrong = error
       }
+      const { notes } = own
+      if (notes.length) {
+        const before = id()
+        step = { id: before ?? fresh(), title: typeof title === 'function' ? title() : title, by, join, when: Date.now(), undone: 0, files: notes }
+        const paths = notes.flatMap((note) => [note.path, note.from]).filter(Boolean)
+        const keep = () => {
+          let list = this.list.filter((one) => one.id !== before)
+          for (const { path, from } of notes) if (from) list = renamed(list, from, path)
+          // What was undone in these files cannot be done again on top of this.
+          this.list = [...list.filter((one) => !one.undone || !one.files.some((file) => paths.some((path) => within(file.path, path) || within(path, file.path)))), step]
+        }
+        await noted(() => this.change(keep), wrong)
+      }
+      if (wrong) throw wrong
       return step
     })
   }

@@ -98,7 +98,7 @@ export class Studio {
     }, FRESH)
     this.draw()
     if (!project || project.missing) return
-    this.desk = new Desk(this.forge, { aside: this.aside })
+    this.desk = new Desk(this.forge.for(project), { aside: this.aside }) // whichever is picked meanwhile
     await this.start()
   }
   // start shows what the page is about: the project as it is now, or what its run changed.

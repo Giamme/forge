@@ -11,16 +11,18 @@ import type { PageLoss } from './whole-page'
 export function NotStarted({ extension, name, stopped, again, compact }: { extension: string; name: string; stopped: Stopped; again: () => void; compact?: boolean }) {
   const problems = listedAddress(extension)
   const alone = useNames()
-  const { why, loss, gone } = stopped
+  const { why, loss, gone, ended } = stopped
   return (
     <div data-slot="panel-error" role="status" className="absolute inset-0 overflow-auto">
       <Empty compact={compact} className="min-h-full">
-        <EmptyIcon name={loss || gone ? 'refresh' : 'blocks'} />
+        <EmptyIcon name={loss || gone || ended ? 'refresh' : 'blocks'} />
         <EmptyTitle>
-          {name} {gone ? 'stopped' : loss ? 'did not load' : 'did not start'}
+          {name} {gone || ended ? 'stopped' : loss ? 'did not load' : 'did not start'}
         </EmptyTitle>
         {gone ? (
           <EmptyDescription>Its page does not answer any more. It is stuck, {!alone && 'or another extension’s page is, '}or the browser closed it because the memory ran out.</EmptyDescription>
+        ) : ended ? (
+          <EmptyDescription>What you typed elsewhere went into its page while it was out of sight, again and again. So the app ended it.</EmptyDescription>
         ) : loss ? (
           <EmptyDescription>{whyNot(loss)}</EmptyDescription>
         ) : (
@@ -28,7 +30,7 @@ export function NotStarted({ extension, name, stopped, again, compact }: { exten
         )}
         <EmptyContent>
           <Button size="sm" variant="outline" onClick={again}>
-            {gone ? 'Load it again' : 'Try again'}
+            {gone || ended ? 'Load it again' : 'Try again'}
           </Button>
           {problems && loss?.file !== '' && (
             <a href={problems} className={buttonVariants({ size: 'sm', variant: 'ghost' })}>
