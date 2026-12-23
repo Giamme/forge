@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { CopyKey } from '@/components/copy-key'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
-import { agentKey, agentShown, deletion, harnessLines, useAgents, useAgentsProject, useAgentsVersion, useAgentsView, usePickedAgent, whyUnread, worksAs, type Agent, type AgentList, type AgentsView } from '@/lib/agents'
+import { agentKey, deletion, harnessLines, leftOf, useAgents, useAgentShown, useAgentsProject, useAgentsVersion, useAgentsView, useChanged, usePickedAgent, whyUnread, worksAs, type Agent, type AgentList, type AgentsView } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
 import { outputJSON } from '@/lib/commands'
 import { harnessesHere } from '@/lib/skill-groups'
@@ -25,14 +25,15 @@ export default function AgentPanel() {
   const [version, changed] = useAgentsVersion()
   const [listing] = useAgents(project, version)
   const [picked, setPicked] = usePickedAgent()
+  const [agent] = useAgentShown(picked, listing.value)
+  const [written] = useChanged(project, picked)
   const [skillsVersion] = useSkillsVersion()
-  const [catalogue] = useCatalogue(skillsVersion)
+  const [catalogue] = useCatalogue(skillsVersion, project)
 
   if (failure) return <Say alert>{`forge-ui's agents helpers did not load: ${failure}.`}</Say>
   if (!view || !listing.value) return <Say busy={listing.loading}>Reading the agents.</Say>
-  const agent = agentShown(picked, listing.value.agents)
-  if (agent === 'new') return <Say>Once the new agent is saved, what it does on each harness shows here.</Say>
-  if (!agent) return <Say>{`No agent ${picked.replace(/^(user|repo):/, '')} here now: it may have been removed.`}</Say>
+  if (agent === 'new' || (!agent && leftOf(written, view))) return <Say>Once the agent is saved, what it does on each harness shows here.</Say>
+  if (!agent) return <Say>{`No agent ${picked.replace(/^(user|repo):/, '')} here now.`}</Say>
   const reason = whyUnread(agent)
   if (reason)
     return (
@@ -138,7 +139,7 @@ function Saved({
                         {ref}
                       </AddressLink>
                     ) : (
-                      <span className={cn('font-mono text-[12px]', catalogue ? 'text-warn-ink' : 'text-ink')}>{catalogue ? `${ref}, not in the catalogue` : ref}</span>
+                      <span className={cn('font-mono text-[12px]', catalogue ? 'text-warn-ink' : 'text-ink')}>{catalogue ? `${ref}, not found here` : ref}</span>
                     )}
                     {about && <span className="line-clamp-2 text-[12px] text-muted-foreground">{about}</span>}
                   </li>

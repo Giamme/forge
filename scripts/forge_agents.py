@@ -202,6 +202,21 @@ def catalogue(refresh: bool = False, repo=None) -> dict:
     return current
 
 
+def catalogue_now(repo=None) -> dict:
+    """The skills that are here now, which is what a person is told of an agent: the saved catalogue, scanned again when
+    a skill or a harness came, went or was written to since. A repository it does not cover is scanned for this answer
+    only, for a repository's agents may use its own skills."""
+    current = catalogue(repo=repo)
+    if repo and not forge_skills.covers(current, repo):
+        return forge_skills.scan(repo=repo)
+    if forge_skills.changed(current):
+        try:
+            return catalogue(refresh=True, repo=current.get('repo'))
+        except OSError:   # nowhere to save it: the one there is says most of it
+            pass
+    return current
+
+
 def resolve_skill(name: str, cat: dict):
     """(entry, problem): the one catalogue entry `name` means, or why there is none."""
     hits = forge_skills.find(cat, name)

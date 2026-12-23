@@ -125,6 +125,16 @@ export function follow(changed: Changed, agent: Agent | null, view: Pick<AgentsV
   }
 }
 
+// useChanged is what the user changed of the agent with this key, until it is saved or let go.
+export function useChanged(project: string, key: string) {
+  return useKept<Changed | null>(`agent:${project}:${key}`, null)
+}
+
+// leftOf is an agent that is not there any more, as it was, while what the user wrote of it is not saved.
+export function leftOf(changed: Changed | null, view: Pick<AgentsView, 'draftOf'>): Agent | null {
+  return changed?.of && !changed.saved && !same(changed.draft, view.draftOf(changed.of)) ? changed.of : null
+}
+
 export function agentKey(agent: Pick<Agent, 'name' | 'level'>): string {
   return `${agent.level === 'repo' ? 'repo' : 'user'}:${agent.name}`
 }
@@ -168,6 +178,24 @@ export function harnessLines(draft: Pick<Draft, 'mode' | 'fallback' | 'skills'>,
 export function agentShown(picked: string, agents: Agent[]): Agent | 'new' | null {
   if (picked === '+' || (!picked && !agents.length)) return 'new'
   return (picked ? agents.find((a) => agentKey(a) === picked) : agents[0]) ?? null
+}
+
+// An agent the app made just now, and the list that did not have it yet.
+interface Made {
+  agent: Agent
+  list: AgentList | undefined
+}
+
+// useAgentShown is agentShown for the pages: an agent made here just now is there at once, while forge is asked for the
+// list again. Its second value says that one was made.
+export function useAgentShown(picked: string, list: AgentList | undefined): [Agent | 'new' | null, (draft: Draft) => void] {
+  const [made, setMade] = useKept<Made | null>('agents:made', null)
+  const agent = agentShown(picked, list?.agents ?? []) ?? (made && made.list === list && agentKey(made.agent) === picked ? made.agent : null)
+  const make = useCallback(
+    ({ name, level, description, skills, mode, fallback, roles, instructions }: Draft) => setMade({ agent: { name, level, description, skills, mode, fallback, roles, instructions }, list }),
+    [setMade, list],
+  )
+  return [agent, make]
 }
 
 // whyUnread is what forge says of an agent's file that it cannot read, without the file's path in front.

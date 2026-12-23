@@ -25,7 +25,7 @@ export default function AgentsPanel() {
   const [version, changed] = useAgentsVersion()
   const [listing] = useAgents(project, version)
   const [skillsVersion] = useSkillsVersion()
-  const [catalogue] = useCatalogue(skillsVersion)
+  const [catalogue] = useCatalogue(skillsVersion, project)
   const [projects] = useProjects()
   const [picked, setPicked] = usePickedAgent()
   useAddressPick('agent', setPicked)

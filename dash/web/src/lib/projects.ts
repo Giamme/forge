@@ -2,15 +2,16 @@
 // (/api/projects...): each one's findings, every review finding and what happened to it, its memories
 // (the learnings forge gives its dwarves), and the triage of its findings. A project is named by
 // forge-ui's 8-hex id; the app finds its folders from that id (internal/command/library.go).
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { LampState } from '@/components/forge/states'
-import { repoOf, working, type RunSummary } from './forge'
+import { repoOf, type RunSummary } from './forge'
 import type { Live } from './forgedata'
+import { useFresh } from './fresh'
 import { useKept } from './kept'
-import { useFollow, useRead, useRuns } from './live'
+import { useFollow, useForgeData, useRead, useRuns } from './live'
 import { inAll, needsOf, useAside, type Aside } from './needs'
 import { usePref } from './prefs'
-import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
+import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer, type Shape } from './shape'
 import { useNow } from './time'
 
 export const ProjectRow = obj('project', {
@@ -114,7 +115,7 @@ export const Learning = obj('learning', {
   text: str,
   count: num,
   states: rec(str),
-  rows: optional(arr(obj('learning row', { role: optional(nullable(str)) }))), // who wrote it down, each time
+  rows: optional(arr(obj('learning row', { role: optional(nullable(str)), text: optional(nullable(str)) }))), // who wrote it down each time, and how
   last: optional(nullable(str)),
   dataset_only: optional(bool),
 })
@@ -127,7 +128,7 @@ export const MemorySource = obj('memory source', {
   root: optional(bool),
   branch: optional(nullable(str)),
   ok: optional(bool),
-  memory: optional(nullable(arr(obj('memory section', { category: str, lines: arr(unknown) })))),
+  memory: optional(nullable(arr(obj('memory section', { category: str, lines: arr(obj('memory line', { text: str })) })))),
   max_lines: optional(nullable(num)),
 })
 export type MemorySource = Infer<typeof MemorySource>
@@ -180,31 +181,54 @@ export type Triage = Infer<typeof Triage>
 
 // ---- reads
 
-// useProjects is the list of them, read again when a run is added and when one starts or ends.
+// progressOf says how far runs are, in a word that changes when there is one more, when a task goes on to another state and
+// when a review is in: what they found and learned may be more then.
+const progress = new WeakMap<readonly RunSummary[], string>()
+export function progressOf(runs: readonly RunSummary[]): string {
+  const known = progress.get(runs)
+  if (known !== undefined) return known
+  const counts = new Map<string, number>()
+  const count = (what: string, n: number) => counts.set(what, (counts.get(what) ?? 0) + n)
+  for (const run of runs) {
+    for (const [state, n] of Object.entries(run.counts)) count(state, n)
+    if (run.final_review) count(`review ${run.final_review}`, 1)
+  }
+  const word = [`${runs.length} runs`, ...[...counts].map(([what, n]) => `${what} ${n}`).sort()].join(', ')
+  progress.set(runs, word)
+  return word
+}
+
+const LIST = '/api/projects'
+
+// useProjects is the list of them, read again as the runs go on, and after the app changed what it counts.
 export function useProjects() {
   const runs = useRuns().value?.runs
-  const version = runs && `${runs.length} ${runs.filter(working).length}`
-  return useRead('/api/projects', ProjectList, version)
+  return useRead(LIST, ProjectList, runs && progressOf(runs))
 }
 
 export function useProject(id: string | null) {
-  return useRead(id ? `/api/projects/${encodeURIComponent(id)}` : null, ProjectDetail)
+  return useFresh(id ? `/api/projects/${encodeURIComponent(id)}` : null, ProjectDetail)
 }
 
-// useFindings are a project's findings, for each panel that shows them; changed() reads them again after
-// a command changed one.
-export function useFindings(id: string | null): [Live<Findings>, () => void] {
-  const [version, setVersion] = useKept(`findings:${id}:version`, 0)
-  const [live] = useRead(id ? `/api/projects/${encodeURIComponent(id)}/findings` : null, Findings, version)
-  return [live, useCallback(() => setVersion((n) => n + 1), [setVersion])]
+// useOfProject is an answer about a project that its runs add to, and that other programs change. changed() reads it again
+// after a command of the app changed it, and the list, which counts it.
+function useOfProject<T>(id: string | null, what: 'findings' | 'memories', shape: Shape<T>): [Live<T>, () => void] {
+  const data = useForgeData()
+  const [version, setVersion] = useKept(`${what}:${id}:version`, 0)
+  const root = useProjects()[0].value?.projects.find((p) => p.id === id)?.root
+  const runs = useRuns().value?.runs
+  const far = useMemo(() => (root && runs ? progressOf(runsIn(runs, root)) : ''), [root, runs])
+  const [live] = useFresh(id ? `/api/projects/${encodeURIComponent(id)}/${what}` : null, shape, `${version}: ${far}`)
+  const changed = useCallback(() => {
+    setVersion((n) => n + 1)
+    data.refresh(LIST, Date.now())
+  }, [data, setVersion])
+  return [live, changed]
 }
 
-// useMemories is what forge learned in a project; changed() reads it again.
-export function useMemories(id: string | null): [Live<Memories>, () => void] {
-  const [version, setVersion] = useKept(`memories:${id}:version`, 0)
-  const [live] = useRead(id ? `/api/projects/${encodeURIComponent(id)}/memories` : null, Memories, version)
-  return [live, useCallback(() => setVersion((n) => n + 1), [setVersion])]
-}
+// useFindings are a project's findings, for each panel that shows them, and useMemories what forge learned in it.
+export const useFindings = (id: string | null) => useOfProject(id, 'findings', Findings)
+export const useMemories = (id: string | null) => useOfProject(id, 'memories', Memories)
 
 // useTriage reads the project's triage, again every 5 s while one runs.
 export function useTriage(id: string | null, running: boolean, version?: unknown) {
@@ -364,6 +388,7 @@ export const STATE_WORD: Record<string, string> = {
 // What forge does with a learning, in words and as a lamp.
 export const LEARNING_LOOK: Record<string, { word: string; lamp: LampState }> = {
   in_memory: { word: 'Told to the agents', lamp: 'green' },
+  unwritten: { word: 'Not in memory.md now: told again once an agent has worked here', lamp: 'hollow-amber' },
   waiting: { word: 'Waits until a second run finds it too', lamp: 'hollow-amber' },
   stale: { word: 'Dropped: the path it is about is gone', lamp: 'off' },
   capped: { word: 'Left out: the memory is full', lamp: 'hollow-amber' },
@@ -374,6 +399,7 @@ export const LEARNING_LOOK: Record<string, { word: string; lamp: LampState }> = 
 
 export const CATEGORIES = ['verify', 'trap', 'finding'] as const
 export type Category = (typeof CATEGORIES)[number]
+export const isCategory = (kind: string): kind is Category => (CATEGORIES as readonly string[]).includes(kind)
 export const CATEGORY_WORD: Record<string, string> = { verify: 'Check to run', trap: 'Known trap', finding: 'Recurring finding' }
 export const CATEGORY_HEAD: Record<Category, string> = { verify: 'Checks to run', trap: 'Known traps', finding: 'Findings that recur' }
 
@@ -396,12 +422,36 @@ export const ROLES = { planner: 'The planner', dwarf: 'The dwarves', qa: 'The re
 export type Role = keyof typeof ROLES
 export const TOLD: Record<Category, readonly Role[]> = { verify: ['planner', 'dwarf'], trap: ['planner', 'dwarf', 'qa'], finding: ['planner', 'dwarf', 'qa'] }
 
-// learningState is what forge does with a learning: in memory in any checkout wins.
-export function learningState(learning: Learning): string {
+// A run is told what the memory.md of its checkout holds, whoever wrote that, and forge writes the file again from the
+// learnings at the end of each agent's work. So what is in a file that was changed by hand is told once.
+const textsOf = (learning: Learning) => [learning.text, ...(learning.rows ?? []).flatMap((row) => row.text ?? [])]
+
+const holds = (source: MemorySource, learning: Learning) =>
+  (source.memory ?? []).some((part) => part.category === learning.category && part.lines.some((line) => textsOf(learning).includes(line.text)))
+
+// learningState is what forge does with a learning: in memory in any checkout wins, where its memory.md holds it.
+export function learningState(learning: Learning, sources: MemorySource[]): string {
   const states = Object.values(learning.states)
   if (states.length === 0) return learning.dataset_only ? 'gone' : 'dropped'
-  for (const word of ['in_memory', 'waiting', 'capped', 'stale', 'muted']) if (states.includes(word)) return word
+  const kept = sources.filter((source) => learning.states[source.path] === 'in_memory')
+  if (kept.length) return kept.some((source) => holds(source, learning)) ? 'in_memory' : 'unwritten'
+  for (const word of ['waiting', 'capped', 'stale', 'muted']) if (states.includes(word)) return word
   return states[0]
+}
+
+// A line of a memory.md that no learning has: somebody wrote it into the file, under one of its headings.
+export interface FileLine {
+  category: Category
+  text: string
+}
+
+export const sameLine = (one: { category: string; text: string }, other: { category: string; text: string }) => one.category === other.category && one.text === other.text
+
+// onlyInFile are the lines that go when forge writes memory.md again.
+export function onlyInFile({ sources, learnings }: Pick<Memories, 'sources' | 'learnings'>): FileLine[] {
+  const known = learnings.flatMap((learning) => textsOf(learning).map((text) => ({ category: learning.category, text })))
+  const lines = sources.flatMap((source) => (source.memory ?? []).flatMap(({ category, lines }) => (isCategory(category) ? lines.map(({ text }) => ({ category, text })) : [])))
+  return lines.filter((line, n) => !known.some((one) => sameLine(one, line)) && lines.findIndex((one) => sameLine(one, line)) === n)
 }
 
 export const keyOf = (learning: Learning) => `${learning.category}:${learning.key}`

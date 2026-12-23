@@ -200,6 +200,24 @@ describe('Agent editor', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('offers the skills of the picked repository to the agents of that repository, and to no other', async () => {
+    const tokens = { id: 'tokens#3', name: 'tokens', description: 'The colours of this app', harnesses: { claude: {} }, skipped: {}, installs: [{ path: '/work/shop/.claude/skills/tokens', kinds: ['project'] }] }
+    const routes = {
+      '/api/agents?project=1a2b3c4d': { ...AGENTS, repo: '/work/shop' },
+      '/api/skills?project=1a2b3c4d': { ...CATALOGUE, repo: '/work/shop', skills: [...CATALOGUE.skills, tokens] },
+      '/api/projects': { projects: [{ id: '1a2b3c4d', name: 'shop', root: '/work/shop', exists: true, runs: 1, live: 0, last: 1 }] },
+    }
+    await render(<AgentEditorPanel />, { 'agents.picked': '+', 'agents.project': '1a2b3c4d' }, routes)
+    const field = await screen.findByRole('combobox', { name: 'Skills' })
+    const offers = () => within(screen.getByRole('listbox', { name: 'Skills to add' })).getAllByRole('option').map((option) => option.textContent)
+    await waitFor(() => {
+      fireEvent.focus(field)
+      expect(offers()).toEqual(['systematic-debugging Careful debugging', 'test-driven-development Tests first'])
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'In shop' }))
+    expect(offers()).toEqual(['systematic-debugging Careful debugging', 'test-driven-development Tests first', 'tokens The colours of this app'])
+  })
+
   it('opens an agent as forge keeps it, and saves or deletes it, each asked first', async () => {
     const { bodies } = await render(<AgentEditorPanel />, { 'agents.picked': 'user:backend' })
     const name = await screen.findByLabelText('Name')
@@ -209,7 +227,7 @@ describe('Agent editor', () => {
     expect(screen.getByRole('checkbox', { name: 'Implementer' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Reviewer' })).not.toBeChecked()
     const skills = screen.getByRole('list', { name: 'Its skills' })
-    expect(within(skills).getByText('Not in the catalogue: rescan the skills, or remove it.')).toBeInTheDocument()
+    expect(within(skills).getByText('Not found here: install it, or remove it.')).toBeInTheDocument()
     expect(within(skills).getByText('opencode skips it')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled() // nothing changed yet
     fireEvent.click(screen.getByRole('button', { name: 'Remove ghost' }))
@@ -291,6 +309,44 @@ describe('An agent half edited', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
+  it('keeps what you wrote of one that was deleted elsewhere, until you make it again or let it go', async () => {
+    let kept = AGENTS
+    const { h, bodies } = await render(<AgentEditorPanel />, { 'agents.picked': 'user:backend' }, { 'GET /api/agents': () => kept })
+    fireEvent.change(await screen.findByLabelText('Description'), { target: { value: 'Back-end and jobs' } })
+    kept = { ...AGENTS, agents: [] }
+    act(() => lookAgain())
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('This agent was deleted elsewhere. What you wrote is still here: Save makes it again.'))
+    expect(screen.getByLabelText('Description')).toHaveValue('Back-end and jobs')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    expect(bodies[0]).toMatchObject({ kind: 'agents.create', name: 'backend', level: 'user', description: 'Back-end and jobs', instructions: 'Write the failing test first.' })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(await screen.findByText('No agent backend here now')).toBeInTheDocument()
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: 'All agents' }))
+    expect(open).toHaveBeenCalledWith('agents')
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }))
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue(''))
+  })
+
+  it('shows one that you made at once, before forge has read the list again', async () => {
+    let kept: typeof AGENTS | Promise<never> = AGENTS
+    const { h } = await render(<AgentEditorPanel />, { 'agents.picked': '+' }, { 'GET /api/agents': () => kept })
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'frontend' } })
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Pages' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    kept = new Promise<never>(() => {}) // forge takes its time
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Make it' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
+    h.event('command:c1', { ...prepared({ kind: 'agents.create' }), state: 'done', exit: 0 })
+    await waitFor(() => expect(h.saved.get('agents.picked')).toBe('user:frontend'))
+    await waitFor(() => expect(screen.getByLabelText('Name')).toBeDisabled()) // it is one that is kept, not a new one
+    expect(screen.getByLabelText('Name')).toHaveValue('frontend')
+    expect(screen.getByLabelText('Description')).toHaveValue('Pages')
+    expect(screen.queryByText('No agent frontend here now')).toBeNull()
+  })
+
   it('shows a saved change until forge read the agent again, then what forge keeps', async () => {
     let kept = AGENTS
     const { h } = await render(<AgentEditorPanel />, { 'agents.picked': 'user:backend' }, { 'GET /api/agents': () => kept })
@@ -317,7 +373,7 @@ describe('The picked agent', () => {
     expect(within(harnesses).getByText('Not on PATH here: openclaude, antigravity and grok. openclaude, antigravity and grok would refuse it.')).toBeInTheDocument()
     const skills = within(pane).getByRole('region', { name: 'Skills, and no others' })
     expect(within(skills).getByRole('link', { name: 'test-driven-development' })).toHaveAttribute('href', '#/library/skills/installed?skill=tdd%231')
-    expect(within(skills).getByText('ghost, not in the catalogue')).toBeInTheDocument()
+    expect(within(skills).getByText('ghost, not found here')).toBeInTheDocument()
     expect(within(pane).getByText('Write the failing test first.')).toBeInTheDocument()
     const found = within(pane).getByRole('region', { name: "forge's check" })
     expect(within(found).getByText('1 error')).toBeInTheDocument()

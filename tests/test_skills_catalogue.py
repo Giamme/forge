@@ -4,9 +4,11 @@ the setup question; and that scanning writes nothing outside forge's config."""
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import dataset_isolation  # noqa: F401  (throwaway config and data homes for this process)
@@ -35,6 +37,17 @@ def skill(folder: Path, name, description='does a thing', body='Use it well.\n',
 def link(target: Path, at: Path):
     at.parent.mkdir(parents=True, exist_ok=True)
     os.symlink(str(target), str(at), target_is_directory=True)
+
+
+def aged(root: Path) -> Path:
+    """Everything below root as written a minute ago: a clock that ticks coarsely puts no file after a scan of now."""
+    then = time.time() - 60
+    for top, dirs, files in os.walk(root, topdown=False):
+        for name in dirs + files:
+            full = os.path.join(top, name)
+            if os.path.exists(full):
+                os.utime(full, (then, then))
+    return root
 
 
 def tree(root: Path) -> dict:
@@ -76,6 +89,74 @@ class Home(unittest.TestCase):
         merged = dict(self.env, **(env or {}))
         return subprocess.run([sys.executable, str(CLI), *args], env=merged, cwd=str(cwd or self.root),
                               capture_output=True, text=True, timeout=120)
+
+
+class PagesTests(Home):
+    """`forge skills list --as-saved`, which forge's pages ask with: nobody tells them that something changed."""
+
+    def test_the_list_follows_the_folders_and_the_harnesses_and_is_the_saved_one_otherwise(self):
+        folder, path = self.home / '.claude' / 'skills', self.root / 'bin'
+        path.mkdir()
+        skill(folder / 'one', 'one')
+
+        def listed(*how):
+            done = self.cli('list', '--json', *how, env={'PATH': str(path)})
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return json.loads(done.stdout)
+
+        def names(catalogue):
+            return {e['name']: e['description'] for e in catalogue['skills']}
+
+        self.assertEqual(self.cli('scan', '--no-project', '--quiet', env={'PATH': str(path)}).returncode, 0)
+        saved = listed()
+        self.assertEqual(listed('--as-saved'), saved)   # nothing changed: not scanned again
+        skill(folder / 'two', 'two')
+        self.assertEqual(listed(), saved)   # the command line says how old its list is
+        self.assertEqual(names(listed('--as-saved')), {'one': 'does a thing', 'two': 'does a thing'})
+        skill(folder / 'two', 'two', 'does another thing')
+        self.assertEqual(names(listed('--as-saved'))['two'], 'does another thing')
+        shutil.rmtree(folder / 'one')
+        now = listed('--as-saved')
+        self.assertEqual(names(now), {'two': 'does another thing'})
+        self.assertFalse(now['installed']['codex'])
+        codex = path / ('codex.cmd' if os.name == 'nt' else 'codex')
+        codex.write_text('')
+        codex.chmod(0o755)
+        self.assertTrue(listed('--as-saved')['installed']['codex'])
+        self.assertEqual(listed('--as-saved'), listed())
+
+    def test_a_repository_that_the_saved_one_does_not_cover_is_scanned_for_that_answer_only(self):
+        repo = self.root / 'repo'
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        skill(self.home / '.claude' / 'skills' / 'mine', 'mine')
+        skill(repo / '.claude' / 'skills' / 'tokens', 'tokens')
+        self.assertEqual(self.cli('scan', '--no-project', '--quiet').returncode, 0)
+
+        def names(*how):
+            done = self.cli('list', '--json', *how)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return sorted(e['name'] for e in json.loads(done.stdout)['skills'])
+
+        self.assertEqual(names('--as-saved', '--repo', str(repo)), ['mine', 'tokens'])
+        self.assertEqual(names('--repo', str(repo)), ['mine', 'tokens'])
+        self.assertEqual(self.cli('show', 'tokens', '--repo', str(repo)).returncode, 0)
+        self.assertEqual((names(), names('--as-saved')), (['mine'], ['mine']))
+        # one that covers it is the saved one, followed as ever
+        self.assertEqual(self.cli('scan', '--repo', str(repo), '--quiet').returncode, 0)
+        self.assertEqual(names('--as-saved'), ['mine', 'tokens'])
+        skill(repo / '.claude' / 'skills' / 'sizes', 'sizes')
+        self.assertEqual(names('--as-saved', '--repo', str(repo)), ['mine', 'sizes', 'tokens'])
+        self.assertEqual(names('--as-saved'), ['mine', 'sizes', 'tokens'])
+
+    def test_a_skill_from_the_future_does_not_scan_each_time(self):
+        made = skill(self.home / '.claude' / 'skills' / 'one', 'one')
+        aged(self.root)
+        os.utime(made / 'SKILL.md', (4102444800, 4102444800))   # 2100, as an archive with a wrong clock leaves it
+        catalogue = self.scan()
+        self.assertFalse(forge_skills.changed(catalogue, env=self.env, home=self.home))
+        time.sleep(0.05)   # more than a tick of the clock
+        (made / 'reference.md').write_text('More.\n')
+        self.assertTrue(forge_skills.changed(catalogue, env=self.env, home=self.home))
 
 
 @unittest.skipIf(os.name == 'nt', 'POSIX symlinks; the Windows junction case is JunctionTests')
@@ -291,6 +372,27 @@ class CatalogueTests(Home):
         self.populate()
         forge_skills.save(self.scan(), kept)
         self.assertTrue(forge_skills.load(kept)['skills'])
+
+    def test_a_scan_is_new_enough_until_a_folder_or_a_link_changes(self):
+        shared = self.populate()
+
+        def changed(catalogue):
+            return forge_skills.changed(catalogue, env=self.env, home=self.home)
+
+        aged(self.root)
+        catalogue = self.scan()
+        self.assertFalse(changed(catalogue))
+        (self.home / '.claude' / 'skills' / 'gone').unlink()   # the broken link
+        self.assertTrue(changed(catalogue))
+        catalogue = self.scan()
+        self.assertFalse(changed(catalogue))
+        time.sleep(0.05)   # more than a tick of the clock
+        skill(shared, 'reviewer', 'reviews a pull request')   # where the links lead
+        self.assertTrue(changed(catalogue))
+        self.env['OPENCODE_DISABLE_CLAUDE_CODE_SKILLS'] = '1'   # a folder that one harness reads no more
+        self.assertTrue(changed(self.scan() | {'roots': catalogue['roots']}))
+        for part in ('skills', 'roots', 'broken'):   # one that something else wrote
+            self.assertTrue(changed(self.scan() | {part: [{}]}), part)
 
     def test_doctor_without_a_catalogue_scans_but_saves_nothing(self):
         skill(self.home / '.gemini' / 'skills' / 'gem-loose', 'gem-loose')
