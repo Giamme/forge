@@ -129,6 +129,16 @@ describe('what comes from outside', () => {
   })
 })
 
+describe('the wall', () => {
+  it('has what another program wrote as soon as a person comes to it', async () => {
+    await studio.open('icons/a.svg')
+    disk.put('icons/new.svg', LINE)
+    await disk.bridge.files.remove({ folder: '.', path: 'icons/b.svg', gone: true })
+    studio.go('gallery')
+    await vi.waitFor(() => expect(studio.library.entries.map((entry) => entry.name)).toEqual(['a', 'new']))
+  })
+})
+
 describe('a drawing that is opened', () => {
   it('is on the canvas, unless the person went on before it was read', async () => {
     await studio.open('icons/a.svg')

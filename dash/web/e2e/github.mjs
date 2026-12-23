@@ -202,7 +202,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   frame = await pageNow('Issues, GitHub')
   const names = (await tabs.allInnerTexts()).map((text) => text.replace(/\s+\d+$/, '').trim()) // Findings carries its count
   const address = await page.evaluate(() => location.hash)
-  await frame.locator('#row-issue-16').click()
+  await pressOn(page, frame.locator('#row-issue-16'))
   await frame.getByRole('button', { name: 'Start a run', exact: true }).click()
   const newRun = page.getByRole('group', { name: 'Start a run' })
   const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })

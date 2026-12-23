@@ -227,6 +227,8 @@ export class Studio {
     this.place = place
     this.draw()
     this.sayPicked()
+    // The app looks at the files of a project now and then, and of a large one seldom: the wall shows what is there now.
+    if (place === 'gallery') this.attempt(() => this.reload())
   }
 
   // open shows a drawing on the canvas, unless the person went somewhere else before it was read.
