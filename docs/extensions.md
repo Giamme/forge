@@ -417,7 +417,9 @@ also be the only one that can look the host up, as in many a company.
 **Project files.** `files.list`, `files.read`, `files.write` and `files.watch` work inside the folders
 listed in `permissions.folders`, in the picked project, never in a dot folder and never through a link
 out of it. A page can show those files as `~project/<folder>/<path>`, in a sandbox of their own, and as
-`~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them.
+`~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them. A listed
+file's `href` is that address, ready to load. One you make yourself takes each part of the path through
+`encodeURIComponent`: a name may hold a `#`, a `?` or a `%`.
 
 An extension that is for a kind of file, whatever folder it is in, names the kind instead:
 
