@@ -353,7 +353,8 @@ The rows stand under their repository, their state or their day, each heading wi
 the words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
 selected run, has the rest (repository, start, kind, model, final review), and each filter that is on stands
 over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an edge between
-two headings can be dragged. The same runs also show as blocks by repository, with a lamp for each task.
+two headings can be dragged. The same runs also show as blocks by repository, each with
+a mark for each task, how it ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 ### What comes next
