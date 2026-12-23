@@ -102,11 +102,6 @@
   border-color: var(--fd-route);
 }
 
-/* WebKit draws the app's own window on macOS and Linux. It keeps the width it first measured for a strip of tabs: none, for
-   a dock laid out before its tabs had their names, and its tabs were never seen. A strip that is a row is measured again. */
-.dockview-theme-forge .dv-tabs-and-actions-container > .dv-scrollable {
-  display: flex;
-}
 /* A tab's title stands 12px from the edge of its panel, as the panel's own words do. */
 .dockview-theme-forge .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--fd-panel-head-line);
@@ -397,13 +392,21 @@
 }
 [data-tile] > .label-plate {
   flex-shrink: 0;
-  max-width: calc(100% - 28px); /* the lamp and the gaps */
+  max-width: calc(100% - 15px); /* the lamp and its gaps, less a pixel that the zoom rounds away */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+[data-tile]:has(> [data-slot='tile-about']) > .label-plate {
+  max-width: calc(100% - 28px); /* and the gaps of what stands after the name */
+}
 @container tile-head (max-width: 640px) {
-  .dv-tabs-container:has(> .dv-tab:nth-child(4)) [data-slot='tile-about'] {
-    display: none;
+  .dv-tabs-container:has(> .dv-tab:nth-child(4)) {
+    & [data-slot='tile-about'] {
+      display: none;
+    }
+    & [data-tile] > .label-plate {
+      max-width: calc(100% - 15px);
+    }
   }
 }
