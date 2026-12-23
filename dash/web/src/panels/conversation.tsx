@@ -15,9 +15,9 @@ import { PathWords } from '@/components/forge/path-words'
 import { Clock } from '@/components/forge/readout'
 import { Reading, Say } from '@/components/say'
 import { ScrollPre } from '@/components/scroll-pre'
+import { SearchField } from '@/components/search-field'
 import { Kbd } from '@/components/ui/kbd'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Toggle } from '@/components/ui/toggle'
 import {
@@ -338,22 +338,7 @@ function Conversation({
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={keys}>
       <Bar className="gap-x-2">
-        <Input
-          ref={search}
-          type="search"
-          size="sm"
-          className="w-[min(240px,100%)]"
-          placeholder="Search what it said and ran"
-          aria-label="Search the conversation"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && query) {
-              event.stopPropagation()
-              setQuery('')
-            }
-          }}
-        />
+        <SearchField ref={search} label="Search the conversation" placeholder="Search what it said and ran" shortcut="/" value={query} onValue={setQuery} />
         <span aria-live="polite" className="mono-meta text-muted-foreground">
           {model && filtered ? `${count} of ${model.total}` : ''}
         </span>
@@ -374,18 +359,13 @@ function Conversation({
             onPressedChange={(on) => setFollow(on)}
             title="Keep the newest event in view while it runs"
           >
-            <Lamp state={follow ? 'amber' : 'off'} decorative />
             Follow
           </Toggle>
         )}
-        <span className="hidden items-center gap-1 mono-meta text-muted-foreground @[560px]:inline-flex">
-          <Kbd>/</Kbd>
-          <span>search</span>
-        </span>
       </Bar>
-      {transcript && <Meta transcript={transcript} events={model?.total ?? 0} />}
+      {transcript && !empty && <Meta transcript={transcript} events={model?.total ?? 0} />}
       {transcript && live.error && <p className="m-0 border-b border-rule px-3 py-1 text-[12px] text-warn-ink">The last read failed ({live.error}): this is what forge read before.</p>}
-      {transcript && <Warnings warnings={transcript.warnings} />}
+      {transcript && !empty && <Warnings warnings={transcript.warnings} />}
       {transcript?.format === 'text' && transcript.events.length > 0 && (
         <p className="m-0 border-b border-rule px-3 py-1 mono-meta text-muted-foreground">
           {transcript.harness ?? 'This harness'} left plain text, not a stream of events: its log is shown as it is.

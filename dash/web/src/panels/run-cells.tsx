@@ -20,7 +20,7 @@ export function RunCell({ run }: { run: RunSummary }) {
   const look = RUN_STATES[runState(run)]
   return (
     <span ref={cell} className="@container relative flex min-w-0 items-center gap-2">
-      <Lamp state={look.lamp} label={look.word} />
+      <Lamp of={run.key} state={look.lamp} label={look.word} />
       <span className="min-w-0 flex-1 truncate font-semibold text-ink-strong" title={runTitle(run)}>
         {runTitle(run)}
       </span>

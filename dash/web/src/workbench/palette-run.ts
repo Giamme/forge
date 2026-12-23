@@ -86,7 +86,7 @@ export function useRunCommands(picked: { run: string | null; task: string | null
       nameOf(act, run, landing),
       look,
       () => {
-        if (held) toast.add({ title: 'Something comes first', description: heldBy(landing) ?? next?.why, data: { lamp: 'amber' } })
+        if (held) toast.add({ title: 'Something comes first', description: heldBy(landing) ?? next?.why, data: { lamp: 'hollow-amber' } })
         else press(act, run, landing, chain)
       },
       {

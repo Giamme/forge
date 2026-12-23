@@ -152,7 +152,7 @@ function switcher(at) {
 // strip says over the canvas what is wrong with the board, and what an AI just did to it.
 function strip() {
   const { board } = studio
-  if (board.problem) return html`<div class="strip" role="status"><fd-lamp state="red"></fd-lamp><span>${board.problem}</span></div>`
+  if (board.problem) return html`<div class="strip" role="status"><fd-lamp state="red" decorative></fd-lamp><span>${board.problem}</span></div>`
   if (!board.frames.length) {
     return html`<div class="begin">
       <h2>The first frame</h2>

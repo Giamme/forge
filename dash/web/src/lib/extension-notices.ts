@@ -18,6 +18,9 @@ const told = new Map<string, number>()
 export function extensionNotice(extension: string, notice: ExtensionNotice): void {
   const n = told.get(extension) ?? 0
   told.set(extension, n + 1)
+  // Amber is the lamp of what is at work, and it beats. A notice tells of what happened: one that gives amber means a
+  // remark, which is hollow.
+  const data = notice.data?.lamp === 'amber' ? { ...notice.data, lamp: 'hollow-amber' as const } : notice.data
   // The one whose place it takes may have had a key or a lamp that this one has not.
-  toast.add({ description: undefined, data: undefined, actionProps: undefined, ...notice, id: `extension/${extension}/${n % MOST_NOTICES}` })
+  toast.add({ description: undefined, actionProps: undefined, ...notice, data, id: `extension/${extension}/${n % MOST_NOTICES}` })
 }

@@ -614,7 +614,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       toast.add({
         title: `${latest.current.entry?.name ?? id} has work that is not saved`,
         description: 'Its page stays open in the background for ten minutes, and may still save it. It ends with this window.',
-        data: { lamp: 'amber' },
+        data: { lamp: 'hollow-amber' },
       })
     const page = store.key
     const place = extensionPanelId(id, panel)

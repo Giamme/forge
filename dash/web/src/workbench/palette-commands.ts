@@ -64,7 +64,7 @@ export function pageCommands(store: WorkbenchStore, ask: (about: PaletteAsk) => 
     words: 'view own add',
     note: full ? { text: 'the bar is full' } : undefined,
     act: () => {
-      if (full) toast.add({ title: `The bar holds ${MAX_BAR_VIEWS} views at most`, description: 'Take one off first, in its menu.', data: { lamp: 'amber' } })
+      if (full) toast.add({ title: `The bar holds ${MAX_BAR_VIEWS} views at most`, description: 'Take one off first, in its menu.', data: { lamp: 'hollow-amber' } })
       else store.setBarDialog({ mode: 'add', fromPage: true })
     },
   })
@@ -76,7 +76,7 @@ export function pageCommands(store: WorkbenchStore, ask: (about: PaletteAsk) => 
     act: () =>
       void copyText(here).then(
         () => toast.add({ title: 'Address copied', description: here }),
-        () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+        () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'hollow-amber' } }),
       ),
   })
   return doing(commands)

@@ -33,6 +33,8 @@ const theirs = async (change) => {
 }
 
 beforeEach(async () => {
+  // jsdom draws no picture.
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:look', revokeObjectURL: () => {} }))
   lab = fakeBridge({ [PATH]: BELL })
   el = document.body.appendChild(document.createElement('div'))
   let inspector = null
@@ -43,7 +45,10 @@ beforeEach(async () => {
   inspector = new Inspector(studio, el, { rename: vi.fn(), more() {} })
   studio.now()
 })
-afterEach(() => document.body.replaceChildren())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
 
 it('keeps the title one is writing while an AI draws, and writes it with Enter', async () => {
   const title = write('Title', 'A bell that rings')

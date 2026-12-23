@@ -877,10 +877,9 @@ fd-markdown [data-align="right"] {
   text-align: right;
 }
 fd-markdown hr {
-  height: 1px;
   margin: var(--fd-space-4) 0;
   border: 0;
-  background: var(--fd-rule);
+  border-top: 1px solid var(--fd-rule);
 }
 fd-markdown img {
   max-width: 100%;

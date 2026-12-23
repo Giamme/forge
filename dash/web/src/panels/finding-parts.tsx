@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 const LAMP: Record<string, LampState> = {
   open: 'off',
   'to-file': 'route',
-  filed: 'amber',
+  filed: 'hollow-green', // it has an issue: dealt with here, and not mended yet
   fixed: 'green',
   swept: 'green',
   dismissed: 'off',

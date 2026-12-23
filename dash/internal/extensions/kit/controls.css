@@ -61,11 +61,10 @@ body.fd-app {
 }
 .fd-bar > hr,
 .fd-tools > hr {
-  width: 1px;
   height: 18px;
   margin: 0 5px;
   border: 0;
-  background: var(--fd-rule-2);
+  border-left: 1px solid var(--fd-rule-2);
 }
 .fd-status {
   display: flex;

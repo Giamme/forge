@@ -76,14 +76,14 @@ describe('a pull request', () => {
     expect(lines()).toEqual([
       ['green', 'june approved', ''],
       ['green', 'All 4 checks passed', ''],
-      ['amber', 'Tests passed has not reported yet', 'main needs it to pass.'],
+      ['hollow-amber', 'Tests passed has not reported yet', 'main needs it to pass.'],
       ['green', 'No conflicts with main', ''],
     ])
     expect($('.head-row [data-variant="primary"]')).toBeNull()
     press('Merge', $('.head-row'))
     await until(() => expect(document.activeElement).toBe($('#merge > .stand')))
     window.page.tab('checks')
-    expect([words($('#tab-checks')), $('#tab-checks fd-lamp').getAttribute('state')]).toEqual(['Checks5', 'amber'])
+    expect([words($('#tab-checks')), $('#tab-checks fd-lamp').getAttribute('state')]).toEqual(['Checks5', 'hollow-amber'])
     await until(() => expect(words($('.checks > .sum'))).toBe('4 passed, 1 not reported yet of 5 checks'))
     expect(words($('.checks > section'))).toBe('Not reported yet Tests passedmain waits for itrequired')
     // Nothing ran at all, as a moment after the push.
@@ -92,12 +92,12 @@ describe('a pull request', () => {
     await quiet()
     expect(words($('.checks > .sum'))).toBe('2 not reported yet of 2 checks')
     window.page.tab('talk')
-    await until(() => expect(lines()[1]).toEqual(['amber', '2 checks have not reported yet', 'Tests passed and lint. main needs them to pass.']))
+    await until(() => expect(lines()[1]).toEqual(['hollow-amber', '2 checks have not reported yet', 'Tests passed and lint. main needs them to pass.']))
   })
 
   it('leads to the conversations that have to be resolved first', async () => {
     await pull(31, { rules: { threads: true } })
-    expect(line('1 conversation')).toEqual(['amber', '1 conversation on its lines is still open', 'main needs it to be resolved.'])
+    expect(line('1 conversation')).toEqual(['hollow-amber', '1 conversation on its lines is still open', 'main needs it to be resolved.'])
     press('Go to the first')
     expect(document.activeElement.closest('.thread').id).toMatch(/^thread-./)
     await pull(31, { rules: {} })
@@ -106,7 +106,7 @@ describe('a pull request', () => {
 
   it('has to be up to date only where its branch wants that', async () => {
     await pull(30, { about: { behind: true } })
-    expect(line('main has moved on')).toEqual(['amber', 'main has moved on since', 'main needs it to be up to date.'])
+    expect(line('main has moved on')).toEqual(['hollow-amber', 'main has moved on since', 'main needs it to be up to date.'])
     expect([own('Merge').disabled, primary()]).toEqual([true, ['Merge when ready']])
     await pull(30, { rules: { strict: false }, about: { behind: true } })
     expect(line('main has moved on')).toEqual(['hollow-amber', 'main has moved on since', ''])
@@ -127,7 +127,7 @@ describe('a pull request', () => {
     shop.world.standing = () => 'BLOCKED' // as where commits have to be signed
     await window.desk.refresh()
     await quiet()
-    expect(line('A rule of main')).toEqual(['amber', 'A rule of main holds it back', 'GitHub shows which one.'])
+    expect(line('A rule of main')).toEqual(['hollow-amber', 'A rule of main holds it back', 'GitHub shows which one.'])
     press('See it on GitHub')
     expect(shop.bridge.ui.openUrl).toHaveBeenCalledWith({ url: 'https://github.com/lantern/shop/pull/30' })
   })

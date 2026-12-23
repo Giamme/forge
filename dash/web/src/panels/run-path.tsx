@@ -21,7 +21,7 @@ export function RunPath({ afterGoal = false, className }: { afterGoal?: boolean;
         if (afterGoal && i === 0) return null
         return (
           <li key={stage} className="relative flex gap-3 pb-3.5 last:pb-0">
-            {i < STAGES.length - 1 && <span aria-hidden="true" className="absolute top-6 bottom-0 left-[11px] w-px bg-rule-2" />}
+            {i < STAGES.length - 1 && <span aria-hidden="true" className="absolute top-6 bottom-0 left-[11px] border-l border-rule-2" />}
             <span
               aria-hidden="true"
               className={cn(

@@ -16,7 +16,7 @@ export function AppUpdated() {
       title: 'Forge was updated',
       description: 'This window still runs the version before.',
       timeout: 0,
-      data: { lamp: 'amber' },
+      data: { lamp: 'hollow-amber' },
       actionProps: { children: 'Load it again', onClick: () => window.location.reload() },
     })
     return () => toast.close(NOTICE)

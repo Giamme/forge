@@ -299,10 +299,9 @@ kbd {
   letter-spacing: 0.01em;
 }
 #float .split {
-  width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: var(--fd-rule);
+  border-left: 1px solid var(--fd-rule);
 }
 #legend {
   position: absolute;
@@ -926,6 +925,10 @@ fd-tree [data-tone="gone"] fd-icon {
 .row fd-icon {
   color: var(--fd-muted);
 }
+/* A lamp has the room of the icon that stands there in other rows: the line under it begins where the name does. */
+.row > .top > fd-lamp {
+  margin-inline: calc((14px - var(--fd-size-lamp)) / 2);
+}
 .row > .top > b {
   flex: 1;
   min-width: 0;
@@ -1198,8 +1201,7 @@ button.line:hover {
   top: 0;
   bottom: 0;
   left: 11px;
-  width: 1px;
-  background: var(--fd-rule-2);
+  border-left: 1px solid var(--fd-rule-2);
   content: "";
 }
 .stops > li:first-child::before {

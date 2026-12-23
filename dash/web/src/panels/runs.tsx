@@ -3,9 +3,9 @@
 // All lists every run. Picking a run shows it in the panels that follow the selection; Enter or a
 // double click opens it in the Run layout.
 import { useCallback, useMemo, useState } from 'react'
+import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
 import { Icon } from '@/components/icons'
 import { Reading } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
@@ -41,15 +41,7 @@ export default function RunsPanel() {
   return (
     <div data-slot="runs-panel" className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b border-rule px-2.5 py-1.5">
-        <Input
-          size="sm"
-          type="search"
-          aria-label="Filter runs"
-          placeholder="Filter"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          className="min-w-[60px] flex-1"
-        />
+        <SearchField label="Filter runs" value={text} onValue={setText} className="max-w-none min-w-[60px]" />
         <ToggleGroup size="sm" aria-label="Which runs" value={[scope]} onValueChange={(v) => v[0] && setScope(v[0])}>
           <ToggleGroupItem value="active">Active</ToggleGroupItem>
           <ToggleGroupItem value="all">All</ToggleGroupItem>

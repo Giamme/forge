@@ -14,6 +14,7 @@ import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { PieceMarks, RowKeys } from '@/workbench/Pieces'
 import { useRowSlot } from '@/workbench/use-pieces'
+import { WorkClock } from './run-parts'
 import type { RunViewProps } from './run-table'
 import { useRunKeys } from './use-run-keys'
 
@@ -122,7 +123,7 @@ const RunBlock = memo(function RunBlock({ run, id, selected, faded, now, onPick,
           <PieceMarks placed={placed} plain className="flex-wrap" />
           <span className="mt-auto flex min-w-0 items-center justify-between gap-2">
             <Strip tasks={tasks} label={stripLabel(tasks)} room={ROOM} />
-            <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, state === 'running', now)}</span>
+            {state === 'running' ? <WorkClock run={run} /> : <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}
           </span>
         </span>
       </div>
