@@ -22,11 +22,13 @@ import { minutesOf } from '@/lib/controls'
 import { repoName, repoOf, working, type RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useAppStatus, useRun } from '@/lib/live'
+import { removalWords, type Removal } from '@/lib/removal'
 import { workOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
 import { countTasks } from '@/lib/status'
 import { ago, clock, span, useNow } from '@/lib/time'
+import { quoted } from '@/lib/words'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { Note } from './controls-parts'
 import { RunNext } from './run-next'
@@ -253,10 +255,9 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
           <AlertDialogDescription>
             One HTML file that opens in any browser, without the app: the goal, the tasks, their models and times, and each finding’s headline.
           </AlertDialogDescription>
-          <span className="label-small text-muted-foreground">Leave in</span>
           <Check
             id={`export-texts-${run.key}`}
-            label="Prompts, reports, logs and diffs"
+            label="With prompts, reports, logs and diffs"
             help="They can hold code, secrets and private notes."
             checked={texts}
             onChange={setTexts}
@@ -288,6 +289,15 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
   )
 }
 
+function Removed({ words }: { words: Removal }) {
+  return (
+    <>
+      <p className="m-0">{words.text}</p>
+      {words.lost && <p className="m-0 mt-1 text-alert-ink">{words.lost}</p>}
+    </>
+  )
+}
+
 // DeleteDialog: the choices of a delete. Its key hands them to the confirm dialog, which runs the dry run
 // first and shows what would go, and runs the delete, with the same choices, only once asked again.
 function DeleteDialog({
@@ -309,11 +319,16 @@ function DeleteDialog({
     onOpenChange(false)
     ask({
       title: 'Delete this run?',
-      text: `${runTitle(run)}. What it taught forge stays in the dataset${archive ? ', and its files go to the archive' : ''}.`,
+      text: `${quoted(runTitle(run))}. What it taught forge stays.`,
       action: 'Delete',
       request: { kind: 'runs.rm', run: run.key, archive, worktrees, branches },
-      dryRun: true,
+      dryRun: 'now',
       destructive: true,
+      closeOnDone: true, // the run is gone from the page, and from every list
+      summary: (state) => {
+        const words = state.dry_run ? removalWords(state.output.map((part) => part.text).join(''), { archive, worktrees, branches }) : null
+        return words && <Removed words={words} />
+      },
       onDone: onDeleted,
     })
   }

@@ -29,8 +29,8 @@ export interface Ask {
   choice?: AskChoice
   pick?: AskPick
   // dryRun: the request runs as a dry run first (dry_run: true), and its action only after that dry run
-  // ended well and the user confirmed again.
-  dryRun?: boolean
+  // ended well and the user confirmed again. 'now': the key that led here asked for the dry run, so it starts by itself.
+  dryRun?: boolean | 'now'
   destructive?: boolean // the action key is the red one
   // wait: an update of a harness. While a session or a forge agent uses the harness it waits, and runs
   // once nothing does (no update starts under a running session); the dialog says what it waits for.

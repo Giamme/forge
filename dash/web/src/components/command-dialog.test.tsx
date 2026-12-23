@@ -257,6 +257,19 @@ describe('the confirm dialog', () => {
     await waitFor(() => expect(runs(h)).toEqual(['/app/commands/d1/run', '/app/commands/r1/run']))
   })
 
+  it('starts a dry run by itself when its own key led here, and never the change', async () => {
+    const dry = command({ id: 'd1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --dry-run', copy: 'x', dry_run: true })
+    const real = command({ id: 'r1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --yes', copy: 'y', destructive: true })
+    const h = await open(
+      { title: 'Delete this run?', action: 'Delete', destructive: true, dryRun: 'now', request: { kind: 'runs.rm', run: 'k1' } },
+      { 'POST /app/commands': (body: { dry_run?: boolean }) => (body.dry_run ? dry : real), 'POST /app/commands/d1/run': { ...dry, state: 'running' }, 'POST /app/commands/r1/run': { ...real, state: 'running' } },
+    )
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/d1/run']))
+    h.event('command:d1', { ...dry, state: 'done', exit: 0, output: [] })
+    expect(await screen.findByRole('button', { name: 'Delete' })).toBeEnabled()
+    expect(runs(h)).toEqual(['/app/commands/d1/run'])
+  })
+
   it('keeps a failure open with its last lines and exit code', async () => {
     const h = await open(threshold, {
       'POST /app/commands': command(),

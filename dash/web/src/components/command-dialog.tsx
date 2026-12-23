@@ -207,6 +207,16 @@ function CommandDialog({
     })
   }
 
+  // A dry run that was just asked for by its own key needs no second press: it changes nothing.
+  const goes = ask.dryRun === 'now' && isDryStep && canRun
+  const go = useRef(confirm)
+  useEffect(() => {
+    go.current = confirm
+  })
+  useEffect(() => {
+    if (goes) go.current()
+  }, [goes])
+
   // stopWaiting cancels an update that waits, before it ran: the topic then says it did not run.
   const stopWaiting = () => {
     if (!waiting || cancelling) return
