@@ -1,0 +1,44 @@
+# A throwaway probe: what Model's steps in Chrome do to a Mac on which the app's own window opens after them. The branch
+# goes when it has answered.
+name: Mac window probe
+on:
+  push:
+    branches: [ci/mac-window]
+permissions:
+  contents: read
+concurrency:
+  group: mac-window
+  cancel-in-progress: true
+jobs:
+  probe:
+    name: The app's window after Model's steps
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache-dependency-path: dash/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: npm ci
+        working-directory: dash/web
+        run: npm ci
+      - name: Build the page
+        working-directory: dash/web
+        run: npm run build
+      - name: Build the binary
+        working-directory: dash
+        run: go build -trimpath -o bin/forge-dash .
+      - name: Ask
+        run: bash probe/mac-window.sh
