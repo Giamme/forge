@@ -1,0 +1,27 @@
+# A throwaway probe: where a Mac draws the buttons of the app's own window, and what the page hears under its title bar.
+# The branch goes when it has answered.
+name: Mac title bar probe
+on:
+  push:
+    branches: [ci/mac-lights]
+permissions:
+  contents: read
+concurrency:
+  group: mac-lights
+  cancel-in-progress: true
+jobs:
+  probe:
+    name: The title bar of the app's window on a Mac
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/window/go.sum
+      - name: Ask
+        run: bash probe/probe.sh

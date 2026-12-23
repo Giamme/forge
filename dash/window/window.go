@@ -95,6 +95,16 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 	if d.size.Maximised {
 		start = application.WindowStateMaximised
 	}
+	bar, strip := application.MacTitleBarHidden, 28
+	switch os.Getenv("FORGE_PROBE") {
+	case "hidden0":
+		strip = 0
+	case "compact0":
+		bar, strip = application.MacTitleBarHiddenInset, 0
+		bar.ToolbarStyle = application.MacToolbarStyleUnifiedCompact
+	case "unified0":
+		bar, strip = application.MacTitleBarHiddenInsetUnified, 0
+	}
 	d.win = d.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:            "forge",
 		Title:           title,
@@ -110,8 +120,8 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		// system's buttons and edges stay: Wails hides the buttons of a frameless macOS window.
 		Frameless: frameless(runtime.GOOS),
 		Mac: application.MacWindow{
-			TitleBar:                application.MacTitleBarHidden,
-			InvisibleTitleBarHeight: 28,
+			TitleBar:                bar,
+			InvisibleTitleBarHeight: strip,
 			// What an extension says aloud by itself (a run has ended) comes with no click before it.
 			WebviewPreferences: application.MacWebviewPreferences{EnableAutoplayWithoutUserAction: application.Enabled},
 		},
