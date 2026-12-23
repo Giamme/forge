@@ -43,7 +43,7 @@ import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
-import { aboutPanel, heldByDialog, match } from '@/workbench/keys'
+import { aboutPanel, goesOn, heldByDialog, match } from '@/workbench/keys'
 import { markHere } from '@/workbench/mark-here'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
@@ -156,6 +156,7 @@ function LoadedDesk() {
       // With nothing of the page's to undo, the key is the browser's.
       if ((command.kind === 'undo' && !store.canUndo()) || (command.kind === 'redo' && !store.canRedo())) return
       event.preventDefault()
+      if (event.repeat && !goesOn(command)) return
       root.dataset.keyboard = 'on'
       store.run(command)
       if (event.view && event.view !== window && !aboutPanel(command)) comeForward(event.view)

@@ -3,7 +3,7 @@ import * as keys from './keys'
 import { markHere } from './mark-here'
 
 beforeEach(() => {
-  vi.spyOn(keys, 'platform').mockReturnValue('linux')
+  vi.spyOn(keys, 'platform').mockReturnValue('other')
   document.body.innerHTML = `
     <nav><a href="#x" id="side">Sidebar</a></nav>
     <div class="dv-groupview"><div class="dv-content-container"><button id="other">Other panel</button></div></div>

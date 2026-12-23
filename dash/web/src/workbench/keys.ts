@@ -319,6 +319,12 @@ export function match(event: KeyboardEvent, mac = isMac()): Command | undefined 
   return !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || freeInField(chord, event, mac) ? command : undefined
 }
 
+// goesOn says whether a command goes on while its key is held down: one that goes a step at a time. The others open,
+// close or switch something, once for each press.
+export function goesOn({ kind }: Command): boolean {
+  return ['zoom', 'undo', 'redo', 'focus', 'move', 'next-tab', 'previous-tab'].includes(kind)
+}
+
 // takenByApp says whether a chord is one of the app's own (or a second chord of one): an extension's
 // key never takes it.
 export function takenByApp(chord: Chord): boolean {

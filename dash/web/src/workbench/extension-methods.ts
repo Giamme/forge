@@ -529,6 +529,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
         altKey: alt,
         shiftKey: shift,
         metaKey: meta,
+        repeat: flag(params, 'repeat', false),
         bubbles: true,
         cancelable: true,
       })
