@@ -1,7 +1,7 @@
 // adding.js: where a new thing goes: one from the assets, a picture, or what was copied (gestures.js says what a thing is).
 import { flowOf, isFree } from '../doc/box.js'
-import { addFrame } from '../doc/edit.js'
-import { elements, takes } from '../doc/markup.js'
+import { addFrame, isLocked } from '../doc/edit.js'
+import { elements, takes, value } from '../doc/markup.js'
 import { addAt, FRAME, letGo, placeAt, put, write } from './gestures.js'
 
 // spotOf is where a new frame stands: in the middle of what a person sees. Where others are in the way it says nothing,
@@ -26,16 +26,27 @@ function newFrameOf(studio, thing, title) {
   )
 }
 
+// holds says that a box of a page has room for one more among those it holds.
+const holds = (page, node) => takes(page.text, node) && elements(node).length > 0
+
+// middleOf is the box that the things of a page stand in: its <main>, or the only one there is. Else it is the page.
+function middleOf(page) {
+  const all = elements(page.body)
+  const mains = all.filter((node) => node.tag === 'main')
+  const box = mains.length === 1 ? mains[0] : all.length === 1 ? all[0] : null
+  return box && holds(page, box) && !isLocked(box) && value(box, 'data-component') === null ? box : page.body
+}
+
 // target is where a new thing goes: into the box that is picked when it holds others, after a thing that does
-// not, or at the end of the frame's page.
+// not, or at the end of what the frame's page holds.
 export function target(studio) {
   const { one, frames } = studio
   const frame = one?.frame ?? frames[0] ?? (studio.board.frames.length === 1 ? studio.board.frames[0] : null)
   const page = frame && studio.board.page(frame.file)
   if (!page) return null
   const at = (parent, index) => ({ frame, file: frame.file, parent: parent.key, index })
-  if (!one) return at(page.body, Infinity)
-  if (takes(page.text, one.node) && elements(one.node).length) return at(one.node, Infinity)
+  if (!one) return at(middleOf(page), Infinity)
+  if (holds(page, one.node)) return at(one.node, Infinity)
   return at(one.node.parent, elements(one.node.parent).indexOf(one.node) + 1)
 }
 

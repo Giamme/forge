@@ -222,6 +222,9 @@ describe('what is picked', () => {
     expect(target(on.studio)).toMatchObject({ parent: on.key('main'), index: 2 })
     on.studio.pick([{ frame: 'cart' }])
     expect(target(on.studio)).toMatchObject({ file: 'frames/cart.html', parent: on.key('body', 'cart') })
+    // A page's things stand in its main box, so the next one does too.
+    on.studio.pick([{ frame: 'home' }])
+    expect(target(on.studio)).toMatchObject({ file: 'frames/home.html', parent: on.key('main'), index: Infinity })
   })
 })
 
