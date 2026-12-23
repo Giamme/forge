@@ -330,7 +330,8 @@ and each is on the card:
 
 A browser lets no page be heard before you have clicked in the app once, so right after a start a page may have to
 wait: an `AudioContext` is `suspended` then. Safari, and forge's own window on Linux, ask for more: a click in that very
-page, and an `<audio>` element that was loaded at the click. `~kit/sound.js` has such elements ready.
+page, and an `<audio>` element that was loaded at the click. `~kit/sound.js` has such elements ready. Nobody can click in
+a background page, so there the app's own page plays the sound: `new AppPlayers(forge)` of the same module.
 
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
 `forge.state` 64 KB with each panel, and `own-files` whole files.
@@ -1147,6 +1148,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `jobs.start` | none | the page | Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id} |
 | `jobs.progress` | none | the page | How far it is: {id, done, text}; done from 0 to 1, left out when it is not known |
 | `jobs.end` | none | the page | It ended: {id} |
+| `sound.play` | none | the page | With the capability sound: the app’s own page plays a sound once, for a page nobody sees, which Safari never lets be heard. {data} is a WAV, Ogg or MP3 file as an ArrayBuffer, a typed array or a Blob, 32 MB at most. Answers {id, seconds} when it begins, or {refused: true} as long as nobody has pressed anything in the app |
+| `sound.stop` | none | the page | Stops one: {id} |
 | `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text} |
 | `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer |
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
@@ -1179,6 +1182,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `local.part` | local | The next part of that answer: {call, text} for a line, with event and id for an event of a text/event-stream, or {call, bytes}, an ArrayBuffer, for anything that is not text |
 | `models.changed` | none | A model started, came on, ended or went: {models}, as models.list |
 | `jobs.stop` | none | The user pressed Stop on the job: {id} |
+| `sound.over` | none | A sound of sound.play has ended, or was stopped: {id} |
 | `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in |
 | `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
 | `task.status` | runs | A task's status changed: data {run, project, task, status, before} |
@@ -1264,7 +1268,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places. |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text) \| create \| remove \| move), undo(touches(path)), redo(…). An undo takes back what the step did, not what others wrote since. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
-| `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. |
+| `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read; inside(said, project) is a path as an AI says it, as one of the project. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |

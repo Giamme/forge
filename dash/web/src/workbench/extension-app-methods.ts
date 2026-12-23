@@ -1,8 +1,8 @@
 // The bridge's methods that make a page an app of its own (contracts 6, 7 and 11 of the extensions plan):
 // the app's menus and dialogs, saving a file, the panel's tab and the page header's keys, commands for the
 // palette, the channel between the extension's frames, files as bytes, its models, the programs of this
-// computer it talks to, its long jobs and its chats. The rest is extension-methods.ts, which puts the two
-// together.
+// computer it talks to, its long jobs, its sounds and its chats. The rest is extension-methods.ts, which puts
+// the two together.
 import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, isBytes, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
@@ -18,6 +18,7 @@ import { inputFor, lastInputIn } from '@/lib/frame-input'
 import { endJob, progressJob, startJob } from '@/lib/jobs'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
 import { saveBytes, saveText } from '@/lib/save'
+import { playSound } from '@/lib/sounds'
 import { MOST_SAID } from '@/lib/socket'
 import { tellApp, tellFrames, tellHere } from './extension-frames'
 import type { FrameEnv } from './extension-methods'
@@ -25,6 +26,8 @@ import { extensionPanelId, registry } from './registry'
 
 const MAX_KEYS = 8
 const MAX_COMMANDS = 40
+const MAX_SOUND = 32 << 20
+const MAX_SOUNDS = 4 // at once, of one page
 
 // resultOf is the broker's answer, or its refusal thrown.
 export function resultOf(answer: BrokerAnswer): unknown {
@@ -159,6 +162,8 @@ export function appMethods(env: FrameEnv): PageMethods {
       throw new BridgeError('unavailable', error instanceof Error ? error.message : String(error))
     }
   }
+
+  const sounds = new Set<string>() // the ids of those that play
 
   // The extension's own local programs, as its pages see them.
   const program = (programs: readonly LocalState[] | undefined, id: string) => {
@@ -396,6 +401,39 @@ export function appMethods(env: FrameEnv): PageMethods {
       const { done } = params
       if (done !== undefined && done !== null && (typeof done !== 'number' || !(done >= 0 && done <= 1))) throw new BridgeError('invalid', 'done is from 0 to 1')
       return { going: progressJob(text(params, 'id', 64), { done: typeof done === 'number' ? done : undefined, text: text(params, 'text', 120, false) || undefined }) }
+    },
+
+    'sound.play': async (params, call) => {
+      if (!env.extension()?.manifest?.capabilities?.includes('sound')) throw new BridgeError('permission', 'the manifest does not ask for the capability sound')
+      const { data } = params
+      if (!isBytes(data)) throw new BridgeError('invalid', 'data is the sound as a file: a WAV, an Ogg or an MP3')
+      if (('size' in data ? data.size : data.byteLength) > MAX_SOUND) throw new BridgeError('too_large', 'a sound is 32 MB at most')
+      if (sounds.size >= MAX_SOUNDS) throw new BridgeError('busy', `${MAX_SOUNDS} sounds of this page play already`)
+      const id = `sound ${call.id}`
+      sounds.add(id)
+      const over = () => {
+        if (!sounds.delete(id)) return
+        call.emit('sound.over', { id })
+        call.keep(id, null)
+      }
+      try {
+        const sound = await playSound(data, over)
+        if (!sound) {
+          sounds.delete(id)
+          return { refused: true }
+        }
+        if (sounds.has(id)) call.keep(id, sound.stop)
+        return { id, seconds: sound.seconds }
+      } catch {
+        sounds.delete(id)
+        throw new BridgeError('invalid', 'the browser cannot play this sound')
+      }
+    },
+
+    'sound.stop': (params, call) => {
+      const id = text(params, 'id', 80)
+      if (sounds.has(id)) call.keep(id, null)
+      return {}
     },
 
     'chat.open': (params, call) => {

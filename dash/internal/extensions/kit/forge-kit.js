@@ -551,6 +551,12 @@ window.addEventListener('keydown', (event) => {
   call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
 })
 
+// A press in this page lets the app's own page be heard as well, which plays what a background page says (sound.play). For
+// Safari it is a press in this page alone, and only a message to the window hands it on.
+for (const name of ['click', 'keydown']) {
+  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed' }, '*'), true)
+}
+
 // ---- files
 
 // A file that is let go of where nothing takes it stays where it is: the browser would open it in the page's
