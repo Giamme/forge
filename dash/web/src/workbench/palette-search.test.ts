@@ -55,6 +55,12 @@ describe('the palette search', () => {
     expect(isGoal('#/runs/k2 and more')).toBe(false)
   })
 
+  it('puts a setting after a command or a task that is found as well', () => {
+    const items = [item('Settings', 'Shell', 'Terminals'), item('Do', 'Open a shell'), item('Settings', 'Retro notes', 'forge configuration'), item('Tasks', 'retry-backoff')]
+    expect(search(items, 'shell').sections.map((s) => s.value)).toEqual(['Do', 'Settings'])
+    expect(search(items, 'retr').sections.map((s) => s.value)).toEqual(['Tasks', 'Settings'])
+  })
+
   it('puts the group with the best match first', () => {
     const items = [
       item('Runs', 'Webhook retries with backoff'),

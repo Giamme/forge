@@ -158,7 +158,9 @@ function ranked(items: PaletteItem[], scoreOf: (item: PaletteItem) => number | n
   const sections = GROUPS.filter((group) => groups.has(group)).map((group) => {
     const list = groups.get(group)!.sort((a, b) => a.score - b.score || a.at - b.at)
     const shown = list.slice(0, SHOWN.typed).map((r) => r.item)
-    return { section: { value: group, items: shown, ...(list.length > shown.length ? { all: list.length } : {}) }, best: list[0].score }
+    // A setting gives way to a command or a task found as well: "shell" opens one before it leads to which one opens.
+    const best = list[0].score + (group === 'Settings' ? 1 : 0)
+    return { section: { value: group, items: shown, ...(list.length > shown.length ? { all: list.length } : {}) }, best }
   })
   // The group with the best match first.
   sections.sort((a, b) => a.best - b.best || GROUPS.indexOf(a.section.value) - GROUPS.indexOf(b.section.value))
