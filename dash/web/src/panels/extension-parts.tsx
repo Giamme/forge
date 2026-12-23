@@ -66,7 +66,7 @@ export function NoExtension({ here, what }: { here: ExtensionHere; what: string 
   if (here.slug)
     return (
       <Say>
-        No extension is named <span className="mono-meta text-ink">{here.slug}</span> here. <AddressLink href="#/extensions/manage">All extensions</AddressLink>
+        No extension is named <span className="mono-code text-ink">{here.slug}</span> here. <AddressLink href="#/extensions/manage">All extensions</AddressLink>
       </Say>
     )
   if (!here.extensions.length) return <Say>There is no extension yet, so nothing to show here.</Say>

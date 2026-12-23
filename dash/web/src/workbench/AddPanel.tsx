@@ -19,7 +19,7 @@ export function AddPanel({ store }: { store: WorkbenchStore }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tip label="Add a panel to this page">
-        <PopoverTrigger render={<Button variant="outline" size="sm" disabled={!store.canAddPanel()} />}>
+        <PopoverTrigger render={<Button variant="ghost" size="sm" disabled={!store.canAddPanel()} />}>
           <Icon name="plus" size={13} />
           Add panel
         </PopoverTrigger>
@@ -102,7 +102,7 @@ function Panels({ store, onDone }: { store: WorkbenchStore; onDone: () => void }
                       key={def.id}
                       value={def}
                       onClick={(event) => add(def, event.ctrlKey || event.metaKey)}
-                      className="flex cursor-pointer items-start gap-2.5 px-3 py-1.5 outline-none select-none data-highlighted:bg-key data-highlighted:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]"
+                      className="flex cursor-pointer items-start gap-2.5 px-3 py-1.5 outline-none select-none data-highlighted:tile-on"
                     >
                       <Icon name={def.icon} size={15} className="mt-0.5 flex-none text-muted-foreground" />
                       <span className="flex min-w-0 flex-1 flex-col">

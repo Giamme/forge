@@ -423,20 +423,20 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
                 onClick={() => goFile(i)}
                 className={cn(
                   'flex w-full cursor-pointer items-center gap-1.5 border-0 border-b border-rule bg-transparent px-2.5 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
-                  i === spot.file && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+                  i === spot.file && 'tile-on',
                 )}
               >
                 <PathName path={pathOf(file)} stacked className={cn('flex-1', i === spot.file ? 'text-ink-strong' : 'text-ink-2')} />
                 {model.count[i] > 0 && (
                   <span
-                    className={cn('rounded-small border border-rule-2 px-1 font-mono text-[11px]', TONE[model.worst[i] ?? 'P3'])}
+                    className={cn('rounded-small border border-rule-2 px-1 text-[11px] tabular-nums', TONE[model.worst[i] ?? 'P3'])}
                     aria-label={`${model.count[i]} ${model.count[i] === 1 ? 'finding' : 'findings'}`}
                   >
                     {model.count[i]}
                   </span>
                 )}
-                <span className="font-mono text-[11px] text-add-ink">+{file.additions}</span>
-                <span className="font-mono text-[11px] text-del-ink">−{file.deletions}</span>
+                <span className="mono-meta text-add-ink">+{file.additions}</span>
+                <span className="mono-meta text-del-ink">−{file.deletions}</span>
               </button>
             </li>
           ))}
@@ -558,7 +558,7 @@ function FileHead({ file, count, current, first }: { file: DiffFile; count: numb
       className={cn(
         'flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule bg-panel-head px-3 py-1.5',
         !first && 'mt-1 border-t',
-        current && 'shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+        current && 'shadow-[inset_0_0_0_1px_var(--fd-tile-line)]',
       )}
     >
       <h3 className="m-0 min-w-0 flex-1 font-mono text-[13px] font-semibold [overflow-wrap:anywhere] text-ink-strong">
@@ -566,8 +566,8 @@ function FileHead({ file, count, current, first }: { file: DiffFile; count: numb
       </h3>
       {STATUS_WORD[file.status] && <span className="mono-meta text-muted-foreground">{STATUS_WORD[file.status]}</span>}
       {count > 0 && <span className="mono-meta text-muted-foreground">{count === 1 ? '1 finding' : `${count} findings`}</span>}
-      <span className="font-mono text-[12px] text-add-ink">+{file.additions}</span>
-      <span className="font-mono text-[12px] text-del-ink">−{file.deletions}</span>
+      <span className="mono-meta text-add-ink">+{file.additions}</span>
+      <span className="mono-meta text-del-ink">−{file.deletions}</span>
     </div>
   )
 }

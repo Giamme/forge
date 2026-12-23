@@ -497,8 +497,9 @@ Every page can load the app's kit from `~kit/`:
 </script>
 ```
 
-It brings the theme's tokens (the page follows the app's theme, light and dark), a client for every
-bridge method, and elements that look like the app's own. [The kit's elements](#the-kits-elements) lists
+It brings the theme's tokens (the page follows the app's theme, light and dark, its typefaces, and how long
+things move, which is not at all for a person who asked for less motion), a client for every bridge method,
+and elements that look like the app's own. [The kit's elements](#the-kits-elements) lists
 them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, `fd-diff`, `fd-markdown`,
 `fd-empty` and the rest. For an app: numbers you drag, sliders, switches, menus to pick from, colours with
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
@@ -843,7 +844,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `name` | string | yes | not empty; at most 60 characters | Shown as plain text. |
 | `about` | string |  | at most 600 characters | One paragraph, shown as plain text on the consent card. |
 | `version` | string |  | `^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$` |  |
-| `app` | object |  |  | Makes the extension an app of its own inside forge: an icon on the area bar, and a page laid out as this says, edge to edge, with the sidebar closed. |
+| `app` | object |  |  | Makes the extension an app of its own inside forge: an icon on the area bar, and a page laid out as this says over the whole width, with the sidebar closed. |
 | `app.detail` | list of string |  | each `^[a-z][a-z0-9-]{0,31}$`; at most 8 | Panels and chats of the extension in the page's detail pane, on the right, in order. |
 | `app.detail_open` | boolean |  |  | The detail pane starts shown; it starts hidden when left out. |
 | `app.drawer` | list of string |  | each `^[a-z][a-z0-9-]{0,31}$`; at most 8 | Its panels in the page's drawer, at the bottom. |
@@ -1139,7 +1140,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-lamp` | A state, with its word for a screen reader. Green is done, amber running, red failed; hollow means waiting on a person. | `label`: the word a screen reader says (default: the state's word); `state`: off, green, amber, red, hollow-green, hollow-amber, hollow-red or route |  |  |
 | `fd-strip` | A run's tasks as a row of blocks, with their count for a screen reader. | `label`: what a screen reader says (default: the count and the states); `states`: the lamps' states, separated by spaces or commas |  |  |
 | `fd-plate` | The engraved name plate a panel's heading wears. |  |  |  |
-| `fd-readout` | A value on glass, with its label and unit. | `label`: what the value is; `unit`: its unit; `value`: the value |  |  |
+| `fd-readout` | A value that stands alone, with its label and unit. | `label`: what the value is; `unit`: its unit; `value`: the value |  |  |
 | `fd-badge` | A small mark beside a title. | `variant`: warn for a warning; none for a plain mark |  |  |
 | `fd-button` | A button (a real &lt;button> inside). One primary button per panel. | `disabled`: present when it cannot be pressed; `label`: its accessible name when its text is only an icon; `pressed`: true or false, for a button that stays down; `size`: small; `type`: submit inside a form; button otherwise; `variant`: primary, ghost or danger; none for the plain key | `disabled`: true or false |  |
 | `fd-field` | A labelled field around one input, select or textarea, with help and an error tied to it. | `error`: what is wrong with the value; `help`: a line under it; `label`: the field's label |  |  |

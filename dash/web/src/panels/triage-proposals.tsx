@@ -195,7 +195,7 @@ function NamedFinding({ fp, finding, busy }: { fp: string; finding: Finding | un
         {p !== null && <Severity p={p} className="mt-px flex-none" />}
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] leading-[18px] break-words text-ink-strong">{summaryOf(finding)}</span>
-          {finding.location && <span className="block truncate mono-meta text-muted-foreground">{finding.location}</span>}
+          {finding.location && <span className="block truncate mono-code text-muted-foreground">{finding.location}</span>}
         </span>
       </button>
     </li>
