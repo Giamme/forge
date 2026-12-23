@@ -142,8 +142,8 @@ describe('copying', () => {
     expect(clip.getData('text/plain')).toBe('<p id="b">B</p>')
     on.pick(['p'], 'cart')
     await paste(on.studio, clip)
-    expect(await text('cart')).toMatch(/<p id="p">Bag<\/p>\s*<p id="b">B<\/p>/)
-    expect(await text('cart')).toMatch(/p \{\s*margin: 0;?\s*\}/)
+    // What the first page says of every paragraph is said of this one.
+    expect(await text('cart')).toMatch(/<p id="p">Bag<\/p>\s*<p id="b" style="margin: 0">B<\/p>/)
   })
   it('takes words, HTML and whole pages from elsewhere', async () => {
     const from = (words) => ({ files: [], getData: (type) => (type === 'text/plain' ? words : '') })

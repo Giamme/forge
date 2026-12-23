@@ -2,8 +2,8 @@
 // page, and the style, words and attributes of elements found by a selector.
 import * as css from '../doc/css.js'
 import { slug } from '../doc/board.js'
-import { linkSheet } from '../doc/components.js'
 import { added, addressOf, clean, does, insertHtml, linkTo, nameOf, rename, replaceWith, setAttribute, setHtml } from '../doc/edit.js'
+import { linkSheet } from '../doc/links.js'
 import { cut, elements, escapeText, insert, isText, parse, takes, walk } from '../doc/markup.js'
 import { addCss, addRule, onElement, ownRule, rulesOf, said, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'

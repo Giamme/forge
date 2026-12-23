@@ -1,8 +1,8 @@
 // tokens.js: the board's design tokens, to change where they are said: every frame that uses one follows.
 // Colours that are written out stand below them, to be named.
 import { html, live, nothing, render, repeat, typing } from '../~kit/html.js'
+import { tokensFile } from '../doc/links.js'
 import { dropToken, nameColor, rawColors, renameToken, resolve, setToken, usesOf } from '../doc/tokens.js'
-import { tokensFile } from '../doc/components.js'
 
 const KINDS = [
   { id: 'color', title: 'Colours', name: '--accent-2', value: '#7a5af0' },

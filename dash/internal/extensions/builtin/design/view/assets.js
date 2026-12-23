@@ -3,8 +3,9 @@
 // drag where it is let go.
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { slug } from '../doc/board.js'
-import { componentsOf, copiesOf, dropComponent, fits, linkSheet, markupOf, SHEET } from '../doc/components.js'
+import { componentsOf, copiesOf, dropComponent, fits, markupOf } from '../doc/components.js'
 import { isUsed, setAttribute } from '../doc/edit.js'
+import { linkSheet, SHEET } from '../doc/links.js'
 import { add, command, extensionOf } from './commands.js'
 import { edit, pickCopies } from './copies.js'
 import { askFiles, keepFiles } from './files.js'

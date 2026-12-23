@@ -1,8 +1,8 @@
 // fonts.js: the typefaces a board brings: font files in its folder, each said by an @font-face of its
 // stylesheets, so that a page shows them in a browser as it does on the canvas.
 import * as css from './css.js'
-import { tokensFile } from './components.js'
 import { addressOf, within } from './edit.js'
+import { tokensFile } from './links.js'
 
 const facesIn = (items) => [...css.walk(items)].filter((item) => item.kind === 'at' && item.name === 'font-face' && item.items)
 const said = (face, name) => css.declOf(face, name)?.value.trim() ?? null

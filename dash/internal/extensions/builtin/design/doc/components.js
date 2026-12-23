@@ -3,18 +3,16 @@
 // they are (data-component). When the component changes, its copies follow and keep what is their own: their
 // words, pictures, links, and what was styled on them.
 import * as css from './css.js'
-import { slug, unique } from './board.js'
-import { pack } from './carry.js'
+import { written } from './dress.js'
 import { unlocked } from './edit.js'
-import { attr, classes, elements, insert, isText, outer, Page, replace, setAttr, value, walk } from './markup.js'
-import { addRule, classNames, selectorOf } from './style.js'
+import { linkSheet, SHEET } from './links.js'
+import { attr, classes, elements, isText, outer, Page, replace, setAttr, value, walk } from './markup.js'
 
-export const SHEET = 'components.css'
 const FILE = /^components\/([A-Za-z0-9_-][A-Za-z0-9._-]*)\.html$/
 // What a copy may say for itself, wherever it stands in it.
 const OWN = ['src', 'srcset', 'alt', 'href', 'value', 'placeholder', 'checked', 'disabled', 'selected', 'title', 'aria-label', 'data-locked', 'style']
 // What of an element's style is about its place, not its look: a copy's, not the component's.
-const PLACE = /^(position|inset|left|top|right|bottom|margin(-.*)?|z-index|align-self|justify-self|flex|flex-(grow|shrink|basis)|order|grid-(row|column|area)(-.*)?|rotate)$/
+export const PLACE = /^(position|inset|left|top|right|bottom|margin(-.*)?|z-index|align-self|justify-self|flex|flex-(grow|shrink|basis)|order|grid-(row|column|area)(-.*)?|rotate)$/
 
 export const nameIn = (path) => FILE.exec(path)?.[1] ?? null
 export const fileOf = (name) => `components/${name}.html`
@@ -41,115 +39,11 @@ export function copiesOf(from, name) {
     .flatMap((file) => nodesOf(from.page(file)).filter((node) => value(node, 'data-component') === name).map((node) => ({ file, key: node.key })))
 }
 
-// linkSheet has a page link a stylesheet of its board, before what the page says itself.
-export function linkSheet(draft, file, path) {
-  const page = draft.page(file)
-  const links = [...walk(page.root)].filter((n) => n.type === 'element' && n.tag === 'link' && /stylesheet/i.test(value(n, 'rel') ?? ''))
-  const depth = file.split('/').length - 1
-  const href = `${'../'.repeat(depth)}${path}`
-  if (links.some((n) => value(n, 'href')?.replace(/^\.\//, '') === href)) return
-  const html = `<link rel="stylesheet" href="${href}" />`
-  const { head } = page
-  if (links.length) {
-    const last = links.at(-1)
-    draft.edit(file, insert(page.text, last.parent, elements(last.parent).indexOf(last) + 1, html))
-  } else if (head) {
-    const first = elements(head).findIndex((n) => n.tag === 'style')
-    draft.edit(file, insert(page.text, head, first < 0 ? Infinity : first, html))
-  } else {
-    const at = elements(page.root)[0]?.start ?? 0
-    draft.edit(file, [{ start: at, end: at, text: `${html}\n` }])
-  }
-}
-
-// tokensFile is the sheet of the board's tokens, which every page links: a new one where there is none.
-export function tokensFile(draft) {
-  const { tokensPath, texts } = draft.board
-  if (tokensPath) return tokensPath
-  for (const file of texts.keys()) if (file.endsWith('.html') && draft.text(file) !== null) linkSheet(draft, file, 'tokens.css')
-  return 'tokens.css'
-}
-
-const page = (name, links, html) => `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>${name}</title>
-${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join('')}  </head>
-  <body>
-${html
-  .split('\n')
-  .map((line) => (line ? `    ${line}` : line))
-  .join('\n')}
-  </body>
-</html>
-`
-
 // markupOf is the HTML of a component for a copy, with its name on it. What is locked in the component is not in
 // its copies: each has locks of its own.
 export function markupOf(one) {
   const copy = Page.of(unlocked(outer(one.page.text, one.node)))
   return copy.edit(setAttr(copy.text, elements(copy.root)[0], 'data-component', one.name)).text
-}
-
-const without = (style, test) => css.inline(style).items.filter((d) => d.kind === 'decl' && test(d.name)).map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`).join('; ')
-
-// makeComponent makes an element of a frame a component, and the element its first copy: what its page said
-// of its look goes to components.css. It answers the component's name.
-export function makeComponent(draft, view, key, title) {
-  const { file } = view
-  const taken = componentsOf(draft).map((one) => one.name)
-  const name = unique(slug(title, 40) || 'component', (n) => taken.includes(n))
-  const packed = pack(view, [key])
-  if (draft.text(SHEET) === null) draft.write(SHEET, '')
-  let made = Page.of(packed.dressed)
-  const root = () => elements(made.root)[0]
-  const own = value(root(), 'style') ?? ''
-  const place = without(own, (prop) => PLACE.test(prop))
-  // What stood on its tags becomes rules, each by a class.
-  const used = classNames(draft)
-  for (const { key: at } of [root(), ...walk(root())].filter((n) => n.type === 'element')) {
-    const node = made.node(at)
-    const style = value(node, 'style')
-    if (style === null) continue
-    const top = node === root()
-    const decls = css.inline(top ? without(style, (prop) => !PLACE.test(prop)) : style).items.filter((d) => d.kind === 'decl')
-    made = made.edit(setAttr(made.text, node, 'style', null))
-    if (!decls.length) continue
-    const id = unique(top ? name : `${name}-${slug(classes(node)[0] ?? node.tag)}`, (n) => used.has(n))
-    used.add(id)
-    made = made.edit(setAttr(made.text, made.node(at), 'class', [...classes(made.node(at)), id].join(' ')))
-    addRule(draft, file, `.${id}`, Object.fromEntries(decls.map((d) => [d.name, d.value])), SHEET)
-  }
-  for (const attribute of ['id', 'data-component']) made = made.edit(setAttr(made.text, root(), attribute, null))
-  moveRules(draft, file, packed.rules)
-  const links = [draft.board.tokensPath, SHEET].filter(Boolean)
-  draft.write(fileOf(name), page(name, links, unlocked(made.text)))
-  linkSheet(draft, file, SHEET)
-  const now = draft.page(file)
-  let copy = Page.of(made.text)
-  copy = copy.edit(setAttr(copy.text, elements(copy.root)[0], 'data-component', name))
-  if (place) copy = copy.edit(setAttr(copy.text, elements(copy.root)[0], 'style', place))
-  draft.edit(file, replace(now.text, now.node(key), copy.text))
-  return name
-}
-
-// moveRules takes rules of a page's own to components.css, where the page finds them again.
-function moveRules(draft, file, rules) {
-  const there = new Set()
-  for (const rule of css.walk(css.parse(draft.text(SHEET)).items)) if (rule.kind === 'rule') there.add(selectorOf(rule))
-  for (const { path, selector, wraps, decls } of rules) {
-    if (path) continue
-    if (!wraps.length && !there.has(selector)) addRule(draft, file, selector, Object.fromEntries(decls), SHEET)
-    if (wraps.length) continue
-    for (const node of [...walk(draft.page(file).root)].filter((n) => n.type === 'element' && n.tag === 'style')) {
-      const sheet = draft.sheet(file, node)
-      const rule = [...css.walk(css.parse(sheet.text).items)].find((r) => r.kind === 'rule' && !r.parent && selectorOf(r) === selector)
-      if (!rule) continue
-      sheet.edit(css.dropBlock(sheet.text, rule))
-      break
-    }
-  }
 }
 
 const nth = (node) => elements(node.parent).filter((n) => n.tag === node.tag).indexOf(node)
@@ -247,7 +141,7 @@ export function reset(draft, file, key) {
   const one = componentsOf(draft).find((c) => c.name === value(node, 'data-component'))
   if (!one) throw new Error('its component is not on the board any more')
   let made = Page.of(markupOf(one))
-  const place = without(value(node, 'style') ?? '', (prop) => PLACE.test(prop))
+  const place = css.inline(value(node, 'style') ?? '').items.filter((d) => d.kind === 'decl' && PLACE.test(d.name)).map((d) => `${d.name}: ${written(d)}`).join('; ')
   if (place) made = made.edit(setAttr(made.text, elements(made.root)[0], 'style', place))
   draft.edit(file, replace(now.text, node, made.text))
 }

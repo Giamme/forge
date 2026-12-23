@@ -2,8 +2,9 @@
 // leave it with a copy. The assets, the inspector, the menu and the keys do it through here.
 import { html, nothing } from '../~kit/html.js'
 import { slug, unique } from '../doc/board.js'
-import { componentsOf, copiesOf, detach, fileOf, makeComponent, nameIn, reset } from '../doc/components.js'
+import { componentsOf, copiesOf, detach, fileOf, nameIn, reset } from '../doc/components.js'
 import { spotFor } from '../doc/edit.js'
+import { makeComponent } from '../doc/making.js'
 import { value } from '../doc/markup.js'
 
 export async function make(studio) {
