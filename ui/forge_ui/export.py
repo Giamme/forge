@@ -62,8 +62,8 @@ _TEXT_KEYS = frozenset(('prompt', 'last', 'request', 'log_tail', 'dwarf_tail', '
 # keys that are private text only under one parent: a person's --reason on each decision (`reason` elsewhere is
 # a short machine word, such as a sweep's dropped-finding reason, and stays); the --reason of each adoption too.
 # A task header's goal and criteria are paragraphs of the prompt; the run's own `goal` (its title) stays.
-# A group's goal (the planner's line in groups.tsv) and the first line of its decision.md are private too,
-# on the run's `groups` list and on GET …/groups/<gid>. A group's title stays. A task's `decision` is an
+# A group's goal (the planner's line in groups.tsv), the first line of its decision.md and the findings it asks
+# about are private too, on the run's `groups` list and on GET …/groups/<gid>. A group's title stays. A task's `decision` is an
 # object under `tasks` (its `text` is already in _TEXT_KEYS); it is not this string.
 # A brief question's why, the choices in options, its default and the answer a person typed are private
 # only under `questions` and `parked` (`text` is already in _TEXT_KEYS). `scope`, `state` and `id` stay.
@@ -71,7 +71,7 @@ _TEXT_KEYS = frozenset(('prompt', 'last', 'request', 'log_tail', 'dwarf_tail', '
 # group, hash and the truncation flag stay. `reason` under `affected` is a short machine word and stays.
 _TEXT_KEYS_UNDER = {'decisions': frozenset(('reason',)), 'adoptions': frozenset(('reason',)),
                     'adoption': frozenset(('reason',)), 'header': frozenset(('goal', 'criteria')),
-                    'groups': frozenset(('goal', 'decision')),
+                    'groups': frozenset(('goal', 'decision', 'asks')),
                     'questions': frozenset(('why', 'options', 'default', 'answer')),
                     'parked': frozenset(('why', 'options', 'default', 'answer')),
                     'proposals': frozenset(('summary', 'diff', 'reason'))}

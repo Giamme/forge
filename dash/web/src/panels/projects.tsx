@@ -7,9 +7,7 @@ import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
-import { Icon } from '@/components/icons'
-import { Tip } from '@/components/tooltip-button'
-import { Button } from '@/components/ui/button'
+import { AgainKey } from '@/components/again-key'
 import { Input } from '@/components/ui/input'
 import { aboutProject } from '@/lib/extension-pieces'
 import type { RunSummary } from '@/lib/forge'
@@ -88,11 +86,7 @@ export default function ProjectsPanel() {
           {projects.length} {projects.length === 1 ? 'project' : 'projects'}
         </span>
         <GridColumnsMenu table={table} id="projects" />
-        <Tip label="Read the projects again">
-          <Button variant="ghost" size="icon-sm" aria-label="Read the projects again" onClick={again}>
-            <Icon name="refresh" size={14} />
-          </Button>
-        </Tip>
+        <AgainKey label="Read the projects again" onAgain={again} />
       </div>
       <div className="min-h-0 flex-1">
         <DataGrid

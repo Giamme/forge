@@ -13,7 +13,7 @@ export interface PanelGroup {
 }
 
 // The part of the panels no page holds.
-const PART: Record<string, AreaId> = { 'needs-you': 'home', runs: 'runs', chats: 'new', settings: 'settings' }
+const PART: Record<string, AreaId> = { 'needs-you': 'home', runs: 'runs', files: 'runs', chats: 'new', settings: 'settings' }
 
 const FROM_EXTENSIONS = 'From extensions'
 

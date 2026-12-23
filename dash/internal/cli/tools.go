@@ -141,6 +141,9 @@ func (c *extCmd) tools(ctx context.Context, project string) int {
 		if t.Page {
 			line, _, _ = strings.Cut(t.Description, "\n")
 		}
+		if t.Problem != "" {
+			line = "does not answer, its page did not start: " + t.Problem
+		}
 		fmt.Fprintf(c.stdout, "%s  %s (%s)\n    %s\n", t.Name, t.Title, kind, line)
 	}
 	return launcher.ExitOK

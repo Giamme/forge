@@ -34,10 +34,11 @@ export class Elsewhere {
     return one.list
   }
 
-  // entries are the lines of a menu, or the keys of a pane, that lead there: {title, icon, run}.
-  entries(path) {
+  // entries are the lines of a menu, or the keys of a pane, that lead there: {title, icon, run}. A path is one of the
+  // board, or of the project when it is not the board's own.
+  entries(path, { own = true } = {}) {
     const { studio } = this
-    const file = `${FOLDER}/${studio.board.name}/${path}`
+    const file = own ? `${FOLDER}/${studio.board.name}/${path}` : path
     return this.of(path).map(({ id, title, icon }) => ({ title: `Open in ${title}`, icon, run: () => studio.attempt(() => studio.bridge.ui.open({ file, with: id })) }))
   }
 }

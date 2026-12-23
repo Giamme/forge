@@ -1,13 +1,10 @@
-// Finish line (E14, boards 11 and 21): what a user does with a run once it is over. How it ended; three
-// readings (integration, verification, final review); and the keys: Retro (its report and notes), Handoff
-// (who drives it, the notes left for the next session, and a new note), Details (its folder, repository,
-// settings and forge's version), Export (one HTML file, as forge-ui exports it) and Delete (`forge runs
-// rm`: its dry run first, then the delete, each shown before it runs). One of the first three is open from
-// the start: the retro of a run that has one, else the notes left for the next session, else the details.
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { Lamp } from '@/components/forge/lamp'
-import type { LampState } from '@/components/forge/states'
-import { KeyValue } from '@/components/key-value'
+// What stays of a run (E14, boards 11 and 21). RunRecord is the last part of the run page's Controls: its retro, the
+// notes for whoever goes on with it, where it lives and how it was made, a copy to share (one HTML file, as forge-ui
+// exports it) and its end (`forge runs rm`: its dry run first, then the delete, each shown before it runs). Finish line
+// is the same as a panel for a workspace, under how the run ended and what to do with it now.
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { CopyKey } from '@/components/copy-key'
+import { Fold } from '@/components/fold'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -25,284 +22,210 @@ import { minutesOf } from '@/lib/controls'
 import { repoName, repoOf, working, type RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useAppStatus, useRun } from '@/lib/live'
+import { removalWords, type Removal } from '@/lib/removal'
+import { workOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
-import { clock, span, useNow } from '@/lib/time'
+import { countTasks } from '@/lib/status'
+import { ago, clock, span, useNow } from '@/lib/time'
+import { quoted } from '@/lib/words'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { Note } from './controls-parts'
+import { RunNext } from './run-next'
+import { SettingRow, SettingsColumn, SettingsGroup } from './setting-parts'
 
-type Part = 'retro' | 'handoff' | 'details'
-
-const partOf = (run: RunDetail): Part => (run.retro ? 'retro' : run.handoff?.notes.length ? 'handoff' : 'details')
+const atWork = (run: RunDetail) => working(run) || !!run.scheduler?.live
 
 export default function FinishLinePanel() {
   const [picked] = usePickToDraw()
-  const commands = useCommands()
   const live = useRun(picked.run)
-  // null until the user opens or closes one
-  const [chosen, setChosen] = useKept<Part | 'none' | null>(`finish:${picked.run}`, null)
-  const [exporting, setExporting] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   const now = useNow(60_000)
   const run = live.value
   if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
-  const busy = working(run) || !!run.scheduler?.live
-  const merged = run.tasks.filter((t) => t.status === 'MERGED').length
-  const total = run.tasks.length
-  const start = run.timeline.started ?? run.created
-  const end = busy ? now / 1000 : (run.timeline.ended ?? run.updated)
-  const part = chosen === null ? partOf(run) : chosen === 'none' ? null : chosen
-  const toggle = (next: Part) => setChosen(part === next ? 'none' : next)
+  const busy = atWork(run)
+  const { total, done } = countTasks(run)
+  const took = workOf(run, now / 1000)
+  const end = busy ? null : (run.timeline.ended ?? run.updated)
+  const facts = [repoName(repoOf(run)), `${done} of ${total} done`, took === null ? null : span(took), end ? `ended ${clock(end, now)}` : null]
   return (
-    <div data-slot="finish-line" className="flex h-full min-h-0 flex-col overflow-auto">
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-3.5 pt-3 pb-2.5">
-        <div className="min-w-0 flex-[1_1_300px]">
-          <h2 className="m-0 text-[15px] leading-5 font-semibold text-ink-strong">
-            {busy ? 'Still at work' : total > 0 && merged === total ? 'Finished' : merged ? 'Ended part done' : 'Ended before a task merged'}
-          </h2>
-          <div className="mt-0.5 mono-meta text-muted-foreground">
-            {[
-              repoName(repoOf(run)),
-              `${merged} of ${total} merged`,
-              start && end ? span(end - start) : null,
-              !busy && end ? `ended ${clock(end, now)}` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </div>
+    <SettingsColumn key={run.key} slot="finish-line">
+      <div className="flex flex-col gap-2">
+        <div>
+          <h2 className="m-0 text-panel text-ink-strong">{busy ? 'Still at work' : total > 0 && done === total ? 'Finished' : done ? 'Ended part done' : 'Ended before a task was done'}</h2>
+          <p className="m-0 mt-0.5 mono-meta text-muted-foreground">{facts.filter(Boolean).join(' · ')}</p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <PartKey part="retro" open={part} onClick={toggle}>
-            Retro
-          </PartKey>
-          <PartKey part="handoff" open={part} onClick={toggle}>
-            Handoff
-          </PartKey>
-          <PartKey part="details" open={part} onClick={toggle}>
-            Details
-          </PartKey>
-          <Button size="sm" variant="outline" onClick={() => setExporting(true)}>
-            Export
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            disabled={busy}
-            title={busy ? 'The run is at work: stop it before you delete it' : 'Delete this run, after a dry run'}
-            onClick={() => setDeleting(true)}
-          >
-            Delete
-          </Button>
-        </div>
+        <RunNext runKey={run.key} />
       </div>
-      <div className="flex flex-wrap items-stretch gap-1.5 px-3.5 pb-3">
-        <Integration run={run} merged={merged} />
-        <Verification run={run} />
-        <FinalReview run={run} />
-      </div>
-      {part === 'retro' && <RetroPart run={run} />}
-      {part === 'handoff' && <HandoffPart run={run} now={now} />}
-      {part === 'details' && <DetailsPart run={run} />}
+      <RunRecord run={run} />
+    </SettingsColumn>
+  )
+}
+
+// RunRecord is what stays of a run, and what to do with it.
+export function RunRecord({ run }: { run: RunDetail }) {
+  const commands = useCommands()
+  const [exporting, setExporting] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const id = useId()
+  const busy = atWork(run)
+  return (
+    <SettingsGroup id="run-record" title="The run itself">
+      {run.retro && (
+        <Row>
+          <Fold name="run-retro" title="Retro" meta={retroMeta(run.retro)} first>
+            <Retro retro={run.retro} />
+          </Fold>
+        </Row>
+      )}
+      <Row>
+        <Fold name="run-notes" title="Notes for the next session" meta={run.handoff?.notes_total || undefined} first={!!run.handoff?.notes.length}>
+          <Notes run={run} />
+        </Fold>
+      </Row>
+      <Row>
+        <Fold name="run-facts" title="Where it lives, and how it was made">
+          <Facts run={run} />
+        </Fold>
+      </Row>
+      <SettingRow id={`${id}-export`} label="A copy to share" about="One HTML file that opens in any browser, without the app.">
+        <Button size="sm" variant="outline" onClick={() => setExporting(true)}>
+          Export
+        </Button>
+      </SettingRow>
+      <SettingRow
+        id={`${id}-delete`}
+        label="Delete the run"
+        about={busy ? 'It is at work: stop it first.' : 'Its files go, and what it taught forge stays. First you see what would go.'}
+      >
+        <Button size="sm" variant="destructive" disabled={busy} onClick={() => setDeleting(true)}>
+          Delete
+        </Button>
+      </SettingRow>
       <ExportDialog run={run} open={exporting} onOpenChange={setExporting} />
       <DeleteDialog run={run} open={deleting} onOpenChange={setDeleting} onDeleted={() => commands.runDeleted(run.key)} />
-    </div>
+    </SettingsGroup>
   )
 }
 
-function PartKey({ part, open, onClick, children }: { part: Part; open: Part | null; onClick: (part: Part) => void; children: ReactNode }) {
-  return (
-    // aria-controls only names a part that is on the page: a closed part is not rendered.
-    <Button
-      size="sm"
-      variant="outline"
-      aria-expanded={open === part}
-      aria-controls={open === part ? `finish-${part}` : undefined}
-      onClick={() => onClick(part)}
-    >
-      {children}
-    </Button>
-  )
+const Row = ({ children }: { children: ReactNode }) => <div className="border-b border-rule px-4 py-2 last:border-b-0">{children}</div>
+
+type RetroOf = NonNullable<RunDetail['retro']>
+
+function retroMeta(retro: RetroOf): string {
+  return `${retro.notes} ${retro.notes === 1 ? 'note' : 'notes'}`
 }
 
-function Reading({ lamp, name, value, detail }: { lamp: LampState; name: string; value: string; detail?: string | null }) {
-  return (
-    <div className="flex min-w-0 flex-[1_1_150px] flex-col gap-0.5 rounded-small border border-rule bg-module-2 px-3 py-2">
-      <div className="flex items-center gap-[7px]">
-        <Lamp state={lamp} decorative />
-        <span className="label-small text-muted-foreground">{name}</span>
-      </div>
-      <div className="text-[15px] leading-5 font-semibold text-ink-strong">{value}</div>
-      {detail && <div className="truncate mono-meta text-muted-foreground">{detail}</div>}
-    </div>
-  )
-}
-
-const FAILED = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'BLOCKED', 'INCOMPLETE', 'CUTOFF'])
-
-function Integration({ run, merged }: { run: RunDetail; merged: number }) {
-  const total = run.tasks.length
-  const failed = run.tasks.filter((t) => FAILED.has(t.status)).length
-  const lamp: LampState = total > 0 && merged === total ? 'green' : failed ? 'red' : working(run) ? 'amber' : 'off'
-  const value = total > 0 && merged === total ? 'Every task merged' : `${merged} of ${total} merged`
-  const detail = [failed ? `${failed} failed` : null, run.repo_branch ? `into ${run.repo_branch}` : null].filter(Boolean).join(' · ')
-  return <Reading lamp={lamp} name="Integration" value={value} detail={detail} />
-}
-
-const VERIFIED: Record<string, [LampState, string]> = {
-  PASS: ['green', 'Passed'],
-  FAIL: ['red', 'Failed'],
-  RUNNING: ['amber', 'Running'],
-  ERROR: ['red', 'Error'],
-}
-
-function Verification({ run }: { run: RunDetail }) {
-  const status = run.verification?.status ?? run.verification_status
-  const [lamp, value] = (status && VERIFIED[status]) || ['off', status ? status.toLowerCase() : 'Not run']
-  return <Reading lamp={lamp} name="Verification" value={value} detail={run.verification?.command} />
-}
-
-function FinalReview({ run }: { run: RunDetail }) {
-  const review = run.final_review
-  if (!review) return <Reading lamp="off" name="Final review" value="None" />
-  const verdict = review.verdict
-  const lamp: LampState = verdict === 'PASS' ? 'green' : verdict ? 'red' : review.state === 'running' ? 'amber' : 'off'
-  const found = review.findings?.confirmed ?? 0
-  const detail = [review.spec, found ? `${found} ${found === 1 ? 'finding' : 'findings'}${review.findings?.worst ? `, worst ${review.findings.worst}` : ''}` : 'no finding', review.outdated ? 'outdated' : null]
-    .filter(Boolean)
-    .join(' · ')
-  return <Reading lamp={lamp} name="Final review" value={verdict ? (verdict === 'PASS' ? 'Pass' : verdict.toLowerCase()) : review.state} detail={detail} />
-}
-
-function PartSection({ id, title, children }: { id: Part; title: string; children: ReactNode }) {
-  return (
-    <section id={`finish-${id}`} aria-label={title} className="flex flex-col gap-2.5 border-t border-rule px-3.5 py-3">
-      <h3 className="m-0 text-[15px] leading-5 font-semibold text-ink-strong">{title}</h3>
-      {children}
-    </section>
-  )
-}
-
-function RetroPart({ run }: { run: RunDetail }) {
-  const retro = run.retro
-  if (!retro) {
-    return (
-      <PartSection id="retro" title="Retro">
-        <p className="m-0 text-[13px] text-ink-2">
-          This run kept no retro. forge writes one for the runs after <code className="font-mono text-[12px]">forge config set retro on</code>.
-        </p>
-      </PartSection>
-    )
-  }
+function Retro({ retro }: { retro: RetroOf }) {
   const counts = [
-    `${retro.notes} ${retro.notes === 1 ? 'note' : 'notes'}`,
-    retro.user ? `${retro.user} you can fix` : null,
-    retro.forge ? `${retro.forge} forge can fix` : null,
+    retro.user ? `${retro.user} for you to fix` : null,
+    retro.forge ? `${retro.forge} for forge to fix` : null,
     retro.unsure ? `${retro.unsure} unsure` : null,
     retro.blocking ? `${retro.blocking} blocking` : null,
   ].filter(Boolean)
   return (
-    <PartSection id="retro" title="Retro">
-      <div className="mono-meta text-muted-foreground">{counts.join(' · ')}</div>
+    <div className="flex flex-col gap-2">
+      {counts.length > 0 && <p className="m-0 mono-meta text-muted-foreground">{counts.join(' · ')}</p>}
       {retro.text ? (
-        <ScrollPre label="The retro's report" className="m-0 max-h-[360px] overflow-auto rounded-small border border-rule bg-module-2 p-2.5 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-ink">
+        <ScrollPre label="The retro's report" className="m-0 max-h-[360px] overflow-auto mono-code whitespace-pre-wrap text-ink">
           {retro.text}
         </ScrollPre>
       ) : (
-        <p className="m-0 text-[13px] text-ink-2">No report yet: forge writes retro.md when the run ends.</p>
+        <p className="m-0 text-body text-ink-2">forge writes its report when the run ends.</p>
       )}
-    </PartSection>
+    </div>
   )
 }
 
-function HandoffPart({ run, now }: { run: RunDetail; now: number }) {
+const APP = 'forge-dash' // this app, as forge names it when it drives a run
+
+// Notes are what sessions leave for the next one that goes on with the run, and the way to leave one.
+function Notes({ run }: { run: RunDetail }) {
   const ask = useAsk()
   const [text, setText] = useKept(`handoff:${run.key}`, '')
+  const now = useNow(60_000)
+  const field = useId()
   const handoff = run.handoff
-  const driver = handoff?.driver
+  const driver = handoff?.driver && handoff.driver.harness !== APP ? handoff.driver : null
   const add = (event: FormEvent) => {
     event.preventDefault()
     const note = text.trim()
     if (!note) return
     ask({
       title: 'Leave this note for the next session?',
-      text: 'forge adds it to the run’s handoff notes, which the next session that takes the run reads first.',
+      text: 'The next session that goes on with this run reads it first.',
       action: 'Add note',
       request: { kind: 'handoff.note', run: run.key, text: note },
+      closeOnDone: true,
       onDone: () => setText(''),
     })
   }
   return (
-    <PartSection id="handoff" title="Handoff">
-      <p className="m-0 text-[13px] text-ink-2">
-        {driver
-          ? `${driver.harness}${driver.session ? ` session ${driver.session}` : ''} drives this run, since ${clock(driver.since, now)}; last seen ${span(now / 1000 - driver.last_seen)} ago${driver.stale ? ', so another session may take it over' : ''}.`
-          : 'No session drives this run now.'}
-      </p>
-      {handoff && handoff.notes.length > 0 ? (
-        <ol aria-label="Handoff notes, newest first" className="m-0 flex list-none flex-col gap-1 p-0">
+    <div className="flex flex-col gap-2.5">
+      {driver && (
+        <p className="m-0 text-body text-ink-2">
+          {driver.harness} has driven this run since {clock(driver.since, now)}, and was last seen {ago(now - driver.last_seen * 1000)}.{driver.stale ? ' Another session may take it over.' : ''}
+        </p>
+      )}
+      {handoff && handoff.notes.length > 0 && (
+        <ol aria-label="Notes, newest first" className="m-0 flex list-none flex-col gap-1.5 p-0">
           {handoff.notes.map((note, index) => (
-            <li key={`${note.at ?? 0}:${index}`} className="flex gap-2 text-[13px]">
+            <li key={`${note.at ?? 0}:${index}`} className="flex gap-3 text-body">
               <span className="min-w-[38px] flex-none mono-meta whitespace-nowrap text-muted-foreground">{clock(note.at, now)}</span>
-              <span className="w-[60px] flex-none truncate mono-meta text-muted-foreground">{note.actor ?? '?'}</span>
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap text-ink">{note.text}</span>
+              <span className="max-w-[90px] flex-none truncate mono-meta text-muted-foreground">{note.actor === 'ui' ? 'you' : note.actor}</span>
             </li>
           ))}
-          {handoff.notes_total > handoff.notes.length && (
-            <li className="mono-meta text-muted-foreground">and {handoff.notes_total - handoff.notes.length} older, in handoff.notes.jsonl</li>
-          )}
+          {handoff.notes_total > handoff.notes.length && <li className="mono-meta text-muted-foreground">and {handoff.notes_total - handoff.notes.length} older, in handoff.notes.jsonl</li>}
         </ol>
-      ) : (
-        <p className="m-0 mono-meta text-muted-foreground">No note yet.</p>
       )}
-      <form className="flex flex-col gap-1.5" onSubmit={add}>
-        <label htmlFor={`handoff-${run.key}`} className="sr-only">
+      <form className="flex flex-col items-start gap-1.5" onSubmit={add}>
+        <label htmlFor={field} className="sr-only">
           A note for the next session
         </label>
-        <Textarea
-          id={`handoff-${run.key}`}
-          rows={2}
-          maxLength={2000}
-          placeholder="What the next session should know"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <div>
-          <Button type="submit" size="sm" variant="outline" disabled={!text.trim()}>
-            Add note
-          </Button>
-        </div>
+        <Textarea id={field} rows={2} maxLength={2000} placeholder="What the next session should know" value={text} onChange={(event) => setText(event.target.value)} />
+        <Button type="submit" size="sm" variant="outline" disabled={!text.trim()}>
+          Add note
+        </Button>
       </form>
-    </PartSection>
+    </div>
   )
 }
 
-function DetailsPart({ run }: { run: RunDetail }) {
+function Facts({ run }: { run: RunDetail }) {
   const status = useAppStatus()
   const s = run.settings
-  const profile = s.profile ? `${s.profile.name} (${s.profile.level})${s.profile.overridden.length ? `, changed: ${s.profile.overridden.join(', ')}` : ''}` : null
-  const rows: [string, ReactNode][] = [
-    ['Run', run.run_id ?? run.key],
-    ['Kind', run.kind === 'solo' ? 'Solo' : 'Plan'],
-    ['Folder', run.path],
-    ['Repository', [run.repo_root ?? run.repo, run.repo_branch].filter(Boolean).join(' · ') || '—'],
-    ['Started', run.created ? new Date(run.created * 1000).toLocaleString() : '—'],
-    ['Threshold', s.qa_threshold ?? '—'],
-    ['Timeout', s.timeout === null ? "each model's own" : `${minutesOf(s.timeout)} min`],
-    ['At once', s.max_parallel === null ? '—' : String(s.max_parallel)],
-    ['Final review', s.final_qa ?? '—'],
-    ['Profile', profile ?? '—'],
-    ['forge', status?.forge.version ? `${status.forge.version}${status.forge.root ? ` · ${status.forge.root}` : ''}` : '—'],
+  const start = run.timeline.started ?? run.created
+  const took = atWork(run) ? null : workOf(run, 0)
+  const profile = s.profile ? `${s.profile.name}${s.profile.overridden.length ? `, with its own ${s.profile.overridden.join(', ')}` : ''}` : null
+  const repo = run.repo_root ?? run.repo
+  const facts: { name: string; value: string | null | undefined; copy?: string; code?: boolean }[] = [
+    { name: 'Run', value: run.run_id ?? run.key, copy: 'its id', code: true },
+    { name: 'Folder', value: run.path, copy: 'the path of its folder', code: true },
+    { name: 'Repository', value: repo, copy: 'the path of its repository', code: true },
+    { name: 'Branch', value: run.repo_branch, code: true },
+    { name: 'Started', value: start ? new Date(start * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null },
+    { name: 'Took', value: took === null ? null : span(took) },
+    { name: 'Profile', value: profile },
+    { name: 'Reviews block from', value: s.qa_threshold },
+    { name: 'Time limit', value: s.timeout === null ? null : `${minutesOf(s.timeout)} min` },
+    { name: 'Tasks at once', value: s.max_parallel === null ? null : String(s.max_parallel) },
+    { name: 'Final review by', value: s.final_qa, code: true },
+    { name: 'forge', value: status?.forge.version ?? null },
   ]
   return (
-    <PartSection id="details" title="Details">
-      <div>
-        {rows.map(([name, value]) => (
-          <KeyValue key={name} name={name}>
-            <span className="min-w-0 font-mono text-[12px] [overflow-wrap:anywhere]">{value}</span>
-          </KeyValue>
-        ))}
-      </div>
-    </PartSection>
+    <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-1">
+      {facts.map(({ name, value, copy, code }) =>
+        value ? (
+          <div key={name} className="contents">
+            <dt className="text-body text-muted-foreground">{name}</dt>
+            <dd className={`m-0 min-w-0 [overflow-wrap:anywhere] text-ink ${code ? 'mono-code' : 'text-body'}`}>
+              {value}
+              {copy && <CopyKey text={value} what={copy} className="-my-1.5 ml-1" />}
+            </dd>
+          </div>
+        ) : null,
+      )}
+    </dl>
   )
 }
 
@@ -332,10 +255,9 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
           <AlertDialogDescription>
             One HTML file that opens in any browser, without the app: the goal, the tasks, their models and times, and each finding’s headline.
           </AlertDialogDescription>
-          <span className="label-small text-muted-foreground">Leave in</span>
           <Check
             id={`export-texts-${run.key}`}
-            label="Prompts, reports, logs and diffs"
+            label="With prompts, reports, logs and diffs"
             help="They can hold code, secrets and private notes."
             checked={texts}
             onChange={setTexts}
@@ -367,6 +289,15 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
   )
 }
 
+function Removed({ words }: { words: Removal }) {
+  return (
+    <>
+      <p className="m-0">{words.text}</p>
+      {words.lost && <p className="m-0 mt-1 text-alert-ink">{words.lost}</p>}
+    </>
+  )
+}
+
 // DeleteDialog: the choices of a delete. Its key hands them to the confirm dialog, which runs the dry run
 // first and shows what would go, and runs the delete, with the same choices, only once asked again.
 function DeleteDialog({
@@ -388,11 +319,16 @@ function DeleteDialog({
     onOpenChange(false)
     ask({
       title: 'Delete this run?',
-      text: `${runTitle(run)}. What it taught forge stays in the dataset${archive ? ', and its files go to the archive' : ''}.`,
+      text: `${quoted(runTitle(run))}. What it taught forge stays.`,
       action: 'Delete',
       request: { kind: 'runs.rm', run: run.key, archive, worktrees, branches },
-      dryRun: true,
+      dryRun: 'now',
       destructive: true,
+      closeOnDone: true, // the run is gone from the page, and from every list
+      summary: (state) => {
+        const words = state.dry_run ? removalWords(state.output.map((part) => part.text).join(''), { archive, worktrees, branches }) : null
+        return words && <Removed words={words} />
+      },
       onDone: onDeleted,
     })
   }

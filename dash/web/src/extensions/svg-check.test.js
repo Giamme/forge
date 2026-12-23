@@ -81,6 +81,9 @@ describe('what shows only somewhere', () => {
   it('is scripts, things from other places, pixels, letters and colours of a page', () => {
     const scripts = of(`<script>go()</script><a href="javascript:go()"><g onclick="go()">${FULL}</g></a>`)
     expect(fixed(scripts, 'script')).toBe(of(`<a><g>${FULL}</g></a>`).text)
+    // All that the app refuses to have brought into a project, however it is written.
+    const more = of(`<foreignObject><iframe src="a.html"><script>go()</script></iframe></foreignObject><animate attributeName="onclick" to="go()"/><a xlink:href="java&#10;script:go()">${FULL}</a><image href="data:text/html,x"/><handler type="text/ecmascript"/>`)
+    expect(fixed(more, 'script')).toBe(of(`<foreignObject></foreignObject><a>${FULL}</a><image/>`).text)
     expect(say(of(`<style>@import url(https://fonts.example.com/a.css);</style>${FULL}<image href="https://cdn.example.net/a.png" width="4" height="4"/>`), 'loads')).toBe('It takes something from cdn.example.net and fonts.example.com: shown as a picture, it loads nothing.')
     expect(ids(of(`${FULL}<image href="data:image/png;base64,AA" width="4" height="4"/>`))).toContain('pixels')
     expect(say(of(`${FULL}<text x="4" y="12" font-family="'Inter Tight', sans-serif">Hi</text>`), 'font')).toContain('“Inter Tight”')

@@ -53,7 +53,6 @@ import forge_proc  # noqa: E402
 import forge_storage  # noqa: E402
 
 OK, REFUSED, BUSY, FAILED = 0, 2, 3, 4
-RECENT_S = 3600
 
 
 def _rm():
@@ -92,24 +91,6 @@ def repo_of(start: Path) -> Path:
     return start.resolve()
 
 
-def last_change(path: str) -> float:
-    """The newest mtime among the run dir's top-level entries and its task dirs (lock files aside)."""
-    newest = 0.0
-    for directory in (path, os.path.join(path, 'tasks')):
-        try:
-            with os.scandir(directory) as listing:
-                for entry in listing:
-                    if entry.name.endswith('.lock'):
-                        continue          # opened by every command that checks it: the lock, not its file, says a run is live
-                    try:
-                        newest = max(newest, entry.stat(follow_symlinks=False).st_mtime)
-                    except OSError:
-                        continue
-        except OSError:
-            continue
-    return newest
-
-
 class Outcome:
     def __init__(self, run_dir, quiet):
         self.data = dict(run_dir=run_dir, run_id=None, repo=None, status=None, steps=[], size_bytes=None, bytes_freed=0,
@@ -132,6 +113,15 @@ def event(run, name, **values):
                 data=dict(values, name=name, blobs={}))
 
 
+def keeps_snapshots(args) -> bool:
+    return args.auto and os.environ.get('FORGE_KEEP_SNAPSHOTS', '0') == '1'
+
+
+def nothing_in(found, args) -> bool:
+    return not (found['parts'] or found['strays'] or (found['snapshots']['items'] and not keeps_snapshots(args))
+                or (args.logs and found['logs']['compressible']))
+
+
 def compact_one(run_dir, args, batch) -> tuple[Outcome, int]:
     """One run dir. Returns its outcome and the exit code it would give on its own."""
     rm = _rm()
@@ -146,14 +136,23 @@ def compact_one(run_dir, args, batch) -> tuple[Outcome, int]:
         out.step('check', False, str(error))
         return out, REFUSED
     out.data.update(run_dir=run.path, run_id=run.run_id, repo=run.repo)
-    if batch and time.time() - last_change(run.path) < RECENT_S:
+    if batch and time.time() - forge_storage.last_change(run.path) < forge_storage.RECENT_S:
         out.data['status'] = 'recent'
         out.step('check', True, 'skipped: changed less than an hour ago')
         return out, OK
-    if args.older_than is not None and time.time() - last_change(run.path) < args.older_than * 86400:
+    if args.older_than is not None and time.time() - forge_storage.last_change(run.path) < args.older_than * 86400:
         out.data['status'] = 'recent'
         out.step('check', True, 'skipped: changed less than %g day(s) ago' % args.older_than)
         return out, OK
+    if batch:
+        # Of many runs most have nothing to take back: they are not locked for it, so that a start or a retry of one of
+        # them is never refused, and a plan that waits for its approval stays as it is.
+        found = forge_storage.scan(run.path)
+        if nothing_in(found, args):
+            out.data.update(status='nothing', size_bytes=found['total'])
+            out.step('check', True, '%s dir, run id %s, %s: nothing to take back' % (
+                run.kind, run.run_id, forge_storage.size_text(found['total'])))
+            return out, OK
     fd = None
     try:
         if not args.dry_run:
@@ -170,7 +169,7 @@ def compact_one(run_dir, args, batch) -> tuple[Outcome, int]:
             out.step('lock', not batch, 'skipped: scheduler.live names a live process (pid %d)' % pid)
             return out, BUSY
         found = forge_storage.scan(run.path)
-        keep_snapshots = args.auto and os.environ.get('FORGE_KEEP_SNAPSHOTS', '0') == '1'
+        keep_snapshots = keeps_snapshots(args)
         snaps = [] if keep_snapshots else found['snapshots']['items']
         logs = found['logs']['compressible'] if args.logs else []
         out.data.update(size_bytes=found['total'], strays=found['strays'])

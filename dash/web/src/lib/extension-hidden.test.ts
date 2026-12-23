@@ -53,4 +53,13 @@ describe('hidden pieces', () => {
     expect(panelsOf(github).map((p) => p.panel)).toEqual(['prs', 'detail'])
     expect(commandsOf(github, new Map()).commands.map((c) => c.title)).toEqual(['Show the detail'])
   })
+
+  it('hides nothing of an extension that is called as something every object has', () => {
+    // Its id is looked up in the user's setting: what an object inherits is not there.
+    expect(isHidden('constructor', 'panel:main', {})).toBe(false)
+    expect(withPiece({}, 'constructor', 'panel:main', true)).toEqual({})
+    const one = withPiece({}, 'constructor', 'panel:main', false)
+    expect(Object.entries(one)).toEqual([['constructor', ['panel:main']]])
+    expect(isHidden('constructor', 'panel:main', one)).toBe(true)
+  })
 })

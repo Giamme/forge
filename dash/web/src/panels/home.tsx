@@ -1,17 +1,20 @@
 // Home (Z11, the Main board): one feed, no sidebar. The composer of the next run, what waits for you, and
 // how the last runs ended; beside them the runs at work with what each agent does now, how the runs of the
 // last weeks ended, and the cards of the registry (workbench/home-cards.ts). Every item is a link to its
-// address. With no run yet, the feed shows three ways to start and how a run goes.
+// address. With no run yet, the feed shows three ways to start and how a run goes. The composer is there at
+// once; the rest comes together, as high as it stays.
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
-import { repoName, repoOf, waitingOnYou, waitsForApproval, type RunSummary } from '@/lib/forge'
-import { useRuns } from '@/lib/live'
-import { needsOf, type Need } from '@/lib/needs'
+import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { useRunsRead } from '@/lib/live'
+import { inAll, type Need } from '@/lib/needs'
 import { useUnlistedPlans } from '@/lib/plans'
+import { useProjects } from '@/lib/projects'
 import { endingOf, reviewOf, verificationOf, type Verdict } from '@/lib/results'
 import { runAge, runTitle } from '@/lib/runview'
+import { useSettled } from '@/lib/settled'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -21,11 +24,12 @@ import { runHref } from '@/workbench/pages'
 import { FirstRun } from './first-run'
 import { HarnessesCard, ProjectsCard } from './home-cards'
 import { AddressLink, More, ROW, Section } from './home-parts'
-import { AtWork } from './home-work'
+import { AtWork, DETAILED } from './home-work'
 import { NeedKinds, NeedsYouList } from './needs-you'
 import { NextRunComposer } from './next-run'
 import { RunActivity } from './run-activity'
 import { RunPath } from './run-path'
+import { useNeeds, type Needs } from './use-needs'
 
 // How many recent results the feed lists; the Runs area has them all.
 const RECENT = 6
@@ -33,15 +37,18 @@ const RECENT = 6
 const newest = (a: RunSummary, b: RunSummary) => (b.updated ?? 0) - (a.updated ?? 0)
 
 export default function HomePanel() {
-  const runs = useRuns()
+  const needs = useNeeds()
   const now = useNow(60_000)
   const cards = useHomeCards()
-  const list = runs.value?.runs
+  const list = needs.runs
   // Plans being made: forge works on them, and its run list does not hold them yet.
   const planning = useUnlistedPlans().filter((plan) => plan.state === 'planning')
   const none = !!list && list.length === 0 && planning.length === 0
   const working = (list ?? []).filter((run) => runState(run) === 'running').sort(newest)
   const ended = (list ?? []).filter((run) => endingOf(run)).sort(newest)
+  const [projects] = useProjects()
+  const workRead = useRunsRead(working.slice(0, DETAILED).map((run) => run.key))
+  const settled = useSettled(needs.ready && workRead && !projects.loading)
   return (
     <div data-slot="home" className="@container/home h-full min-h-0 overflow-auto">
       <div className="grid grid-cols-1 items-start gap-1.5 @[900px]/home:grid-cols-[minmax(0,1fr)_minmax(340px,400px)]">
@@ -49,50 +56,54 @@ export default function HomePanel() {
           <section aria-label="Start a run" className="flex-none">
             <NextRunComposer label="Goal for a new run" placeholder="What should Forge build? A sentence, or a short spec." />
           </section>
-          {none ? (
+          {!settled ? (
+            <p className="m-0 px-3.5 py-3 text-body text-muted-foreground" aria-busy="true">
+              Reading forge&apos;s runs.
+            </p>
+          ) : none ? (
             <>
               <WaysToStart />
               <FirstRun />
             </>
           ) : (
             <>
-              <NeedsYou runs={list} now={now} />
+              <NeedsYou needs={needs} />
               <Results runs={list && ended} now={now} />
             </>
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          {none ? (
-            <Section title="How a run goes">
-              <RunPath className="px-3 py-3" />
-            </Section>
-          ) : (
-            <>
-              <AtWork runs={working} plans={planning} loading={!list} now={now} />
-              {ended.length > 0 && (
-                <Section title="How runs ended" action={<span className="px-1 text-[12px] text-muted-foreground">Last 4 weeks</span>}>
-                  <RunActivity runs={ended} now={now} />
-                </Section>
-              )}
-            </>
-          )}
-          {cards.map(({ id, Card }) => (
-            <Card key={id} />
-          ))}
-        </div>
+        {settled && (
+          <div className="flex min-w-0 flex-col gap-1.5">
+            {none ? (
+              <Section title="How a run goes">
+                <RunPath className="px-3 py-3" />
+              </Section>
+            ) : (
+              <>
+                <AtWork runs={working} plans={planning} loading={!list} now={now} />
+                {ended.length > 0 && (
+                  <Section title="How runs ended" action={<span className="px-1 text-[12px] text-muted-foreground">Last 4 weeks</span>}>
+                    <RunActivity runs={ended} now={now} />
+                  </Section>
+                )}
+              </>
+            )}
+            {cards.map(({ id, Card }) => (
+              <Card key={id} />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
 // NeedsYou is what waits for you, with how much of it and which kind to show.
-function NeedsYou({ runs, now }: { runs: RunSummary[] | undefined; now: number }) {
+function NeedsYou({ needs }: { needs: Needs }) {
   const [only, setOnly] = useState<Need | null>(null)
-  const counts = needsOf(runs ?? [], now / 1000)
-  const waiting = (runs ?? []).reduce((sum, run) => sum + waitingOnYou(run) + (waitsForApproval(run, now / 1000) ? 1 : 0), 0)
   return (
-    <Section title="Needs you" count={runs ? waiting : undefined} action={<NeedKinds counts={counts} value={only} onChange={setOnly} />}>
-      <NeedsYouList only={only} />
+    <Section title="Needs you" count={needs.runs ? inAll(needs.counts) : undefined} action={<NeedKinds counts={needs.counts} value={only} onChange={setOnly} />}>
+      <NeedsYouList needs={needs} only={only} />
     </Section>
   )
 }

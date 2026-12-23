@@ -133,6 +133,10 @@ var roleOfHome = map[string]string{"center": "main", "right": "detail", "bottom"
 // the app cannot use (a scope is for a page's tab, so it needs role main).
 func placeWarnings(m *Manifest) []Problem {
 	var out []Problem
+	if len(m.Panels)+len(m.Commands)+len(m.Layouts)+len(m.Chats)+len(m.Pieces)+len(m.Tools)+len(m.On)+len(m.Models) == 0 {
+		out = append(out, Problem{File: ManifestName, Problem: "it adds nothing to the app: no panel, command, piece, chat, tool, trigger, workspace or model",
+			Fix: "declare what it adds: a panel is a page of its own (forge dash ext new NAME writes one)"})
+	}
 	for i, p := range m.Panels {
 		at := pointer("/panels", i)
 		if p.Home != "" && p.Role == "" {

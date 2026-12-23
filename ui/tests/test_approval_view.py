@@ -1,7 +1,8 @@
 """forge-ui's view of a plan that waits for its approval (#328): planned, and nothing has run.
 
-The run summary says so with `approval: "waiting"`, and leaves the field out on every other plan, so the
-JSON of a plan that ran does not change. The dashboard app's Needs you lists such plans.
+The run summary says so with `approval: "waiting"`, with "failed" when the planning ended badly, and leaves the
+field out on every other plan, so the JSON of a plan that ran does not change. The dashboard app's Needs you lists
+such plans.
 """
 from pathlib import Path
 import shutil
@@ -43,9 +44,13 @@ class ApprovalViewTests(unittest.TestCase):
 
     def test_a_planning_that_forge_run_plan_saw_fail_does_not_wait(self):
         (self.plan / 'plan.done').write_text('2\n')
-        self.assertNotIn('approval', summarize(self.plan))
+        self.assertEqual(summarize(self.plan)['approval'], 'failed')
         (self.plan / 'plan.done').write_text('0\n')
         self.assertEqual(summarize(self.plan)['approval'], 'waiting')
+        # Started all the same (by hand): it is a run like any other.
+        (self.plan / 'plan.done').write_text('2\n')
+        (self.plan / 'run.start').write_text('1765966500\n')
+        self.assertNotIn('approval', summarize(self.plan))
 
     def test_a_task_that_left_pending_or_merged_means_the_plan_ran(self):
         task = self.plan / 'tasks' / 'reader'

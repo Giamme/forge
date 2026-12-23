@@ -5,11 +5,13 @@ import { Steps } from '../~kit/steps.js'
 import * as acts from '../doc/acts.js'
 import { Aside } from '../doc/aside.js'
 import { Doc } from '../doc/doc.js'
+import { betterOn } from '../doc/inks.js'
 import { folderOf, HOME, Library, nameOf } from '../doc/library.js'
 import { viewOf } from '../doc/measure.js'
 import { called, rename, selectorOf } from '../doc/names.js'
 import { Asks } from '../doc/asks.js'
 import { Takes } from '../doc/takes.js'
+import { Ground } from './ground.js'
 import { idle, soon } from './soon.js'
 
 export const YOU = 'You'
@@ -34,6 +36,7 @@ export class Studio {
     this.parts = new Set()
     this.frame = 0
     this.ground = 'light' // what the drawings are shown on
+    this.under = new Ground(this) // what the open one is shown on
     this.checker = false // whether the ground shows where they are see-through
     this.size = 104 // of a drawing in the gallery
     this.iconSize = 64 // of an icon of the set
@@ -50,6 +53,7 @@ export class Studio {
     this.ring = { many: 5, inner: 0.5 } // of the last polygon or star: its corners, and how deep they are cut
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
     this.follows = true // whether the view goes along with that
+    this.design = null // the app's extension for boards, {title, icon}, while it is on
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.clear()
@@ -80,6 +84,7 @@ export class Studio {
     this.doc = null // the drawing that is open
     this.picked = [] // the keys of its elements that are
     this.tool = 'select'
+    this.stop = 0 // which stop of a gradient is picked
     this.over = null // the key of the one under the pointer
     this.gesture = null // what a hand is doing on the canvas
     this.editing = null // the text whose words are being written: {key, end, lay}
@@ -167,9 +172,9 @@ export class Studio {
   // fileOf is the file that a result became, while it is there.
   fileOf = (take) => (take.kept ? this.library.entry(take.kept) : null)
 
-  // pictureOf is the picture that a result was drawn from: one of the project's, or the copy that was kept of another;
-  // null where there is none, or no more.
-  pictureOf = (take) => (take.from && this.library.pictures.find((one) => one.path === take.from)) || (take.picture ? { name: take.from, address: take.picture } : null)
+  // pictureOf is the picture that a result was drawn from: one of the project's, or {name, take} where a copy was kept of
+  // another; null where there is none, or no more.
+  pictureOf = (take) => (take.from && this.library.pictures.find((one) => one.path === take.from)) || (take.copied || take.picture ? { name: take.from, take } : null)
 
   // folder is where something new goes: the folder that shows, that of what is marked, or the project's own.
   get folder() {
@@ -221,7 +226,9 @@ export class Studio {
     this.went++
     this.place = place
     this.draw()
-    this.tellPicked()
+    this.sayPicked()
+    // The app looks at the files of a project now and then, and of a large one seldom: the wall shows what is there now.
+    if (place === 'gallery') this.attempt(() => this.reload())
   }
 
   // open shows a drawing on the canvas, unless the person went somewhere else before it was read.
@@ -231,11 +238,12 @@ export class Studio {
     if (went !== this.went) return doc
     this.leave()
     this.doc = doc
+    this.under.take(betterOn(doc.drawing), path)
     this.place = 'edit'
     this.marked = new Set([path])
     this.lead = path
     this.draw()
-    this.tellPicked()
+    this.sayPicked()
     return doc
   }
 
@@ -284,6 +292,7 @@ export class Studio {
   pick(keys) {
     const next = [...new Set(keys)].filter((key) => this.doc?.drawing.get(key))
     this.held = null
+    if (next.join() !== this.picked.join()) this.stop = 0
     this.picked = next
     this.draw()
     this.tellPicked()
@@ -296,6 +305,7 @@ export class Studio {
   }
 
   // sayPicked writes down what the person has before them, for the AI's tools to work on: the first of many, and how many.
+  // Another drawing is said at once, or an AI that asks in the same moment hears of the one before; picks wait a little.
   sayPicked() {
     const { project, bridge, doc } = this
     if (!project || !this.loaded) return
@@ -427,7 +437,9 @@ export class Studio {
     this.code?.leave()
     const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
     this.keep()
-    await this.reload()
+    // What it did to the open drawing shows; anything else is read again.
+    const only = doc && step?.files.every((file) => file.hunks && file.path === doc.path)
+    if (!only) await this.reload()
     this.stepping = null
     if (step && !doc) {
       const there = step.files.map((file) => (undo ? (file.from ?? file.path) : file.path)).filter((path) => this.library.entry(path))

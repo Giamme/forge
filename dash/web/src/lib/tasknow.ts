@@ -1,101 +1,145 @@
-// Where a task is, in words (the Tasks panel's State column): what a running agent does and for how long,
-// flagged once its log has been quiet five minutes; why a task that does not run waits. The words are
-// forge-ui's (checksview.js), so the two read the same.
+// Where a task is, in words (the Tasks panel's State column, the sidebar, Home): what its agent does now and for how
+// long, flagged once its log has been quiet five minutes; what a task that does not run waits for; how one ended that
+// stopped. forge-ui says the same in its own words (checksview.js), closer to the scheduler's.
 import type { LampState } from '@/components/forge/states'
-import type { Task } from './forge'
-import { INFRA_CAUSES, taskLook } from './status'
+import { decisionOf, questionOf } from './asks'
+import { triesOn, type Task, type TaskNow } from './forge'
+import { whatBroke } from './next'
+import { INFRA_CAUSES, isBroken, isDone, taskLook } from './status'
 import { duration, span } from './time'
 
 const QUIET = 300 // seconds of silence before a log is flagged
-const ROLE: Record<string, string> = { dwarf: 'Dwarf', qa: 'Reviewer', task: 'Task', solo: 'Run' }
 
 export interface NowText {
-  text: string // the first line: what it does, or why it waits
-  detail?: string // the second line, in mono: the command and its time
-  quiet?: string // "log quiet 6 min": the agent may be stuck
-  tasks?: { id: string; stopped: boolean }[] // the tasks it waits on
+  text: string // what it does, what it waits for, or how it ended
+  code?: string // the command it runs
+  detail?: string // what is behind that: for how long, the question, why it failed
+  quiet?: string // "quiet for 6 min": the agent may be stuck
+  tasks?: { id: string; stopped: boolean }[] // the tasks it waits for
   tone: 'live' | 'wait' | 'stop' | 'done'
 }
 
 const firstLine = (text: string | null | undefined) => (text ?? '').split('\n').find((line) => line.trim())?.trim() ?? ''
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const small = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+
+const CHECKS: Record<string, string> = { test: 'Runs the tests', typecheck: 'Checks the types', lint: 'Runs the linter', build: 'Builds it' }
+const READS = /^(read|grep|glob|ls|search|list)/i
+const EDITS = /^(edit|write|multiedit|apply_patch|notebookedit)/i
+// The runner's own steps around the model's work (scripts/forge-dispatch.sh, forge-lib-task.sh).
+const PHASES: Record<string, string> = {
+  preparation: 'Gets ready',
+  preflight: 'Gets ready',
+  dispatch: 'Gets ready',
+  model: 'Thinks',
+  snapshot: 'Saves its work',
+  verification: 'Runs the checks',
+  complete: 'Finishes',
+}
+
+// doing is what an agent does now, for how long, and the command behind it.
+function doing(n: TaskNow, now: number): { text: string; code?: string; detail?: string } {
+  const call = n.call
+  if (call) {
+    const what = firstLine(call.command)
+    const text = call.check ? (CHECKS[call.check] ?? 'Runs a check') : what ? 'Runs a command' : READS.test(call.tool ?? '') ? 'Reads the code' : EDITS.test(call.tool ?? '') ? 'Edits a file' : call.tool ? `Uses ${call.tool}` : 'Works'
+    return { text, code: what || undefined, detail: call.started ? duration(now - call.started) : undefined }
+  }
+  return { text: PHASES[n.phase ?? ''] ?? 'Thinks', detail: n.phase_started ? duration(now - n.phase_started) : undefined }
+}
 
 function scopeText(scope: string | undefined, model: string | null | undefined, harness: string | null | undefined): string {
   if (!scope || scope === 'all') return scope === 'all' ? 'every model' : 'its model'
-  if (scope.startsWith('model:')) return `model ${model || scope.slice(6)}${harness ? ` on ${harness}` : ''}`
-  if (scope.startsWith('harness:')) return `harness ${harness || scope.slice(8)}`
+  if (scope.startsWith('model:')) return `${model || scope.slice(6)}${harness ? ` on ${harness}` : ''}`
+  if (scope.startsWith('harness:')) return harness || scope.slice(8)
   return scope
 }
 
-// nowText says where task is at now (epoch seconds).
-export function nowText(task: Task, now: number): NowText {
+// waitsOn are the tasks of its run that hold one which nothing says anything of: in a run that stopped, or that has
+// not begun.
+export function waitsOn(task: Pick<Task, 'deps'>, all: readonly Pick<Task, 'id' | 'status'>[]): { id: string; stopped: boolean }[] {
+  return task.deps.flatMap((id) => {
+    const other = all.find((t) => t.id === id)
+    return other && !isDone(other.status) ? [{ id, stopped: isBroken(other.status) }] : []
+  })
+}
+
+// nowText says where task is at now (epoch seconds); all are the tasks of its run, when they are at hand.
+export function nowText(task: Task, now: number, all: readonly Task[] = []): NowText {
   const n = task.now
   if (n) {
-    const who = ROLE[n.role ?? ''] ?? (n.role || 'Task')
     const silent = n.last_output_at ? now - n.last_output_at : null
-    const quiet = silent !== null && silent > QUIET ? `log quiet ${silent < 3600 ? `${Math.floor(silent / 60)} min` : span(silent)}` : undefined
-    const call = n.call
-    if (call) {
-      const what = firstLine(call.command) || call.tool || call.kind
-      const since = call.started ? ` · ${duration(now - call.started)}` : ''
-      return {
-        text: call.check ? `${who} is running a ${call.check}` : call.tool && !call.command ? `${who} is using ${call.tool}` : `${who} is running a command`,
-        detail: `${what}${since}`,
-        quiet,
-        tone: 'live',
-      }
-    }
-    // Between calls: the runner's phase (preparation, dispatch, verification...), as forge-ui words it.
-    if (n.phase) return { text: `${who} · ${n.phase}`, detail: n.phase_started ? `for ${duration(now - n.phase_started)}` : undefined, quiet, tone: 'live' }
-    return { text: `${who} is thinking or writing`, quiet, tone: 'live' }
+    const quiet = silent !== null && silent > QUIET ? `quiet for ${silent < 3600 ? `${Math.floor(silent / 60)} min` : span(silent)}` : undefined
+    const what = doing(n, now)
+    // What a reviewer runs is behind the word that matters: the work is done, and somebody reads it.
+    if (n.role === 'qa') return { text: 'In review', code: what.code, detail: [small(what.text), what.detail].filter(Boolean).join(' · '), quiet, tone: 'live' }
+    if (n.purpose === 'merge') return { text: 'Settles a conflict', code: what.code, detail: what.detail, quiet, tone: 'live' }
+    return { ...what, quiet, tone: 'live' }
   }
-  const w = task.waiting
+  // The retry policy may have stopped it too: what waits then is the person's decision.
+  const w = task.status === 'NEEDS_DECISION' ? null : task.waiting
   if (w) {
     switch (w.kind) {
       case 'deps': {
         const stopped = new Set(w.stopped ?? [])
-        return { text: 'Waits on', tasks: (w.on ?? []).map((id) => ({ id, stopped: stopped.has(id) })), tone: 'wait' }
+        return { text: 'Waits for', tasks: (w.on ?? []).map((id) => ({ id, stopped: stopped.has(id) })), tone: 'wait' }
       }
       case 'overlap':
-        return { text: 'Shares files with', tasks: (w.on ?? []).map((id) => ({ id, stopped: false })), tone: 'wait' }
+        return { text: 'Waits for', tasks: (w.on ?? []).map((id) => ({ id, stopped: false })), detail: 'they change the same files', tone: 'wait' }
       case 'slot':
-        return { text: `No free slot: ${String(w.running ?? '?')} of ${String(w.max_parallel ?? '?')} running`, tone: 'wait' }
+        return { text: 'Waits for room', detail: `${String(w.running ?? '?')} of ${String(w.max_parallel ?? '?')} at work`, tone: 'wait' }
       case 'drained':
-        return { text: 'Drained: nothing new starts until the run resumes', tone: 'stop' }
+        return { text: 'Held', detail: 'nothing new starts until the run goes on', tone: 'stop' }
       case 'stopping':
-        return { text: w.mode === 'now' ? 'The run is stopping now' : 'The run stops once its running tasks end', tone: 'stop' }
+        return { text: 'Held', detail: 'the run is stopping', tone: 'stop' }
       case 'brief': {
         const asked = w.questions ?? []
-        return { text: asked.length ? `Waits for your answer to ${asked.join(', ')}` : 'Waits for its brief questions to be written', tone: 'wait' }
+        return { text: asked.length ? `Waits for your answer to ${asked.join(', ')}` : 'Waits for its questions', tone: 'wait' }
       }
       case 'next':
-        return { text: "Starts at the scheduler's next turn", tone: 'wait' }
+        return { text: 'Starts next', tone: 'wait' }
       case 'stale':
-        return { text: 'Stopped: no live scheduler', detail: w.command, tone: 'stop' }
+        return { text: 'Waits for the run to go on', tone: 'stop' }
       case 'infra': {
         const cause = w.class ? (INFRA_CAUSES[w.class] ?? w.class) : null
         const until = w.exhausted ? null : w.until
-        return {
-          text: `Paused: ${scopeText(w.scope, w.model, w.harness)}${cause ? ` · ${cause}` : ''}`,
-          detail: w.needs_you ? (w.hint ? `needs you: ${w.hint}` : 'needs you') : until ? (until > now ? `resumes in ${duration(until - now)}` : 'resuming') : undefined,
-          tone: 'stop',
-        }
+        const when = w.needs_you ? (w.hint ? `needs you: ${w.hint}` : 'needs you') : until ? (until > now ? `goes on in ${duration(until - now)}` : 'goes on now') : null
+        return { text: 'Paused', detail: [`${scopeText(w.scope, w.model, w.harness)}${cause ? ` ${cause}` : ''}`, when].filter(Boolean).join(' · '), tone: 'stop' }
       }
-      case 'escalation': {
-        const attempts = typeof w.attempts === 'number' ? ` after ${plural(w.attempts, 'attempt')}` : ''
-        return { text: `Stopped by the retry policy${attempts}${w.model ? ` on ${w.model}` : ''}`, tone: 'stop' }
-      }
+      case 'escalation':
+        return { text: typeof w.attempts === 'number' ? `Stopped after ${w.attempts === 1 ? '1 try' : `${w.attempts} tries`}` : 'Stopped', detail: w.model ?? undefined, tone: 'stop' }
     }
   }
-  if (task.status === 'NEEDS_INPUT' && task.needs_input) return { text: 'Needs your answer', detail: firstLine(task.needs_input), tone: 'wait' }
-  if (task.status === 'NEEDS_DECISION' && task.decision) {
-    return { text: 'Needs your decision', detail: task.decision.reasons[0] ?? firstLine(task.decision.text), tone: 'wait' }
+  if (task.status === 'NEEDS_INPUT') return { text: 'Needs your answer', detail: task.needs_input ? questionOf(task).title : undefined, tone: 'wait' }
+  if (task.status === 'NEEDS_DECISION') return { text: 'Needs your decision', detail: decisionOf(task).title.replace(`${task.id} `, ''), tone: 'wait' }
+  if (task.status === 'EXTERNAL') return { text: 'Waits for you', detail: 'a step outside forge', tone: 'wait' }
+  switch (task.status) {
+    case 'FAIL':
+      return { text: 'Failed', detail: whatBroke(task).what.replace(/^failed /, ''), tone: 'done' }
+    case 'ERROR':
+      return { text: 'Stopped', detail: 'with an error', tone: 'done' }
+    case 'TIMEOUT':
+      return { text: 'Ran out of time', tone: 'done' }
+    case 'CONFLICT': {
+      const files = task.stopped?.files ?? []
+      return { text: 'Merge conflict', detail: files.length ? `in ${files.length > 1 ? `${files[0]} and ${files.length - 1} more` : files[0]}` : undefined, tone: 'done' }
+    }
+    case 'UNKNOWN':
+      return { text: 'No clear verdict', tone: 'done' }
+    case 'INVALIDATED':
+      return { text: 'Needs a new review', tone: 'done' }
+    case 'BLOCKED':
+    case 'PENDING': {
+      const on = waitsOn(task, all)
+      if (on.length) return { text: 'Waits for', tasks: on, tone: 'wait' }
+      return { text: triesOn(task) ? 'Waits for its next try' : 'Not started', tone: 'wait' }
+    }
   }
-  return { text: taskLook(task).word, tone: 'done' }
+  const { word } = taskLook(task)
+  return { text: word.charAt(0).toUpperCase() + word.slice(1), tone: 'done' }
 }
 
-// The State column's order, forge-ui's: running, then what starts soonest, then what waits on others,
-// then what is held, then what stopped; a task that neither runs nor waits comes last.
+// The State column's order: running, then what starts soonest, then what waits for others, then what is held, then what
+// stopped; a task that neither runs nor waits comes last.
 const RANK: Record<string, number> = { next: 1, slot: 2, overlap: 2, brief: 2, deps: 3, infra: 4, drained: 5, stopping: 5, escalation: 6, stale: 6 }
 
 export function nowRank(task: Pick<Task, 'now' | 'waiting'>): number {
@@ -107,7 +151,7 @@ export function nowRank(task: Pick<Task, 'now' | 'waiting'>): number {
 // or a provider, waiting for its turn, or done.
 export type TaskGroup = 'work' | 'you' | 'stopped' | 'waiting' | 'done'
 
-export const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
+const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
   { id: 'work', word: 'At work', lamp: 'amber' },
   { id: 'you', word: 'Needs you', lamp: 'hollow-red' },
   { id: 'stopped', word: 'Stopped', lamp: 'red' },
@@ -115,23 +159,42 @@ export const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
   { id: 'done', word: 'Done', lamp: 'green' },
 ]
 
+export type Grouped = Pick<Task, 'status' | 'accepted' | 'now' | 'waiting'>
+
+// countGroups is how many of these tasks are in each state, those with any, and keep, one that is picked. What a person
+// or a provider stopped is not red: nothing of it broke.
+export function countGroups(tasks: readonly Grouped[], keep?: string): { id: TaskGroup; word: string; lamp: LampState; n: number }[] {
+  const counts = new Map<TaskGroup, number>()
+  for (const task of tasks) counts.set(taskGroup(task), (counts.get(taskGroup(task)) ?? 0) + 1)
+  const broke = tasks.some((task) => taskGroup(task) === 'stopped' && taskLook(task).lamp === 'red')
+  return TASK_GROUPS.filter(({ id }) => counts.has(id) || keep === id).map((group) => ({ ...group, lamp: group.id === 'stopped' && !broke ? 'hollow-amber' : group.lamp, n: counts.get(group.id) ?? 0 }))
+}
+
 // The waits that end only once somebody or something acts: a retry, a login, a scheduler.
 const HELD = new Set(['infra', 'escalation', 'stale'])
 
-export function taskGroup(task: Pick<Task, 'status' | 'accepted' | 'now' | 'waiting'>): TaskGroup {
+export function taskGroup(task: Grouped): TaskGroup {
   if (task.now || task.status === 'RUNNING') return 'work'
   const { lamp } = taskLook(task)
   if (lamp === 'green' || lamp === 'hollow-green') return 'done'
   if (lamp === 'hollow-red') return 'you'
+  if (task.status === 'IMPLEMENTED') return 'waiting' // its own work is in: forge reviews the group next
   return lamp !== 'off' || (task.waiting && HELD.has(task.waiting.kind)) ? 'stopped' : 'waiting'
 }
 
-// taskTime is how long a task has taken: from its first step to its last, or to now while it runs.
-export function taskTime(task: Task, now: number): number | null {
-  const starts = task.executions.map((e) => e.started).filter((t): t is number => t !== null)
-  if (!starts.length) return null
-  const start = Math.min(...starts)
-  if (task.status === 'RUNNING') return now - start
-  const ends = task.executions.map((e) => e.ended).filter((t): t is number => t !== null)
-  return ends.length ? Math.max(...ends) - start : null
+// taskTime is how long agents worked on a task: the time of its steps, each second once, up to now while one runs. The
+// hours between two tries are nobody's work.
+export function taskTime(task: Pick<Task, 'executions' | 'status'>, now: number): number | null {
+  const spans = task.executions
+    .flatMap((step) => (step.started === null ? [] : [{ from: step.started, to: step.ended ?? (step.state === 'running' ? now : step.started) }]))
+    .sort((a, b) => a.from - b.from)
+  if (!spans.length) return null
+  let total = 0
+  let end = -Infinity
+  for (const { from, to } of spans) {
+    if (to <= end) continue
+    total += to - Math.max(from, end)
+    end = to
+  }
+  return Math.max(0, total)
 }

@@ -4,7 +4,8 @@ import { check, inTurn } from './check.js'
 import { colorKey, colorsOf, recolor } from './colors.js'
 import { Draft, Drawing } from './drawing.js'
 import { apart, traits } from './family.js'
-import { folderOf, free, nameOf, pathOf, spelling } from './library.js'
+import { forGround } from './inks.js'
+import { folderOf, free, nameOf, pathOf, plainName, spelling } from './library.js'
 
 const many = (paths, word = 'drawing') => (paths.length === 1 ? nameOf(paths[0]) : `${paths.length} ${word}s`)
 const invalid = (message) => Object.assign(new Error(message), { kind: 'invalid' })
@@ -22,7 +23,7 @@ export async function change({ steps }, paths, { title, by }, fn) {
       const next = (await fn(draft, path)) ?? draft
       const now = next instanceof Drawing ? next.text : next.drawing.text
       if (now === text) continue
-      await work.write(path, now)
+      await work.write(path, now, text)
       changed.push(path)
     }
   })
@@ -55,18 +56,28 @@ export const mend = (at, paths, id, by, { set = null } = {}) =>
   change(at, paths, { title: id ? 'Mend a problem' : (changed) => `Mend ${many(changed)}`, by }, (draft, path) => mended(draft, id, { name: nameOf(path), set }))
 
 // create makes files of texts: [{name, text, folder, over}], in a folder unless one has its own, each with a name nobody
-// has, written as the others there are. over is the path of a file that one takes the place of. It answers their paths.
-export async function create({ steps, library }, folder, files, by, title = null) {
+// has, written as the others there are. over is the path of a file that one takes the place of. With some, one that the
+// app refuses, which does not read as a drawing or is too large, does not keep the others out. It answers their paths, and
+// what is left out: {name, error} each.
+export async function create({ steps, library }, folder, files, by, title = null, { some = false } = {}) {
   const paths = []
+  const left = []
   const as = (of) => spelling(library.namesIn(of))
-  const step = await steps.run({ title: title ?? `Add ${files.length === 1 ? as(files[0].folder ?? folder).write(files[0].name) : `${files.length} drawings`}`, by }, async (work) => {
+  const added = () => `Add ${files.length === 1 ? as(files[0].folder ?? folder).write(files[0].name) : many(paths)}`
+  const step = await steps.run({ title: title ?? added, by }, async (work) => {
     for (const { name, text, folder: own = folder, over = null } of files) {
       const path = over ?? free(own, as(own).write(name), (one) => library.has(one) || paths.includes(one), as(own))
-      await (over ? work.write(path, text) : work.create(path, text))
-      paths.push(path)
+      try {
+        await (over ? work.write(path, text) : work.create(path, text))
+        paths.push(path)
+      } catch (error) {
+        if (!some || !/^(invalid|permission|too_large)$/.test(error.kind)) throw error
+        left.push({ name, error })
+      }
     }
+    if (!paths.length) throw left[0].error
   })
-  return { step, paths }
+  return { step, paths, left }
 }
 
 // put makes files of texts and of bytes, {path, content} each, in the place of those that are there.
@@ -118,15 +129,24 @@ export const removeAll = ({ steps }, paths, by) =>
     for (const path of paths) await work.remove(path)
   })
 
-// copyAll puts a copy of each file beside it.
-export async function copyAll({ steps, library }, paths, by) {
+// copyOf is a file's name and text for a copy of it. One for a ground, light or dark, is seen there, and is called so.
+export function copyOf({ name, text }, as, ground = null) {
+  if (!ground) return { name: as.after(name, 'copy'), text }
+  const draft = new Draft(new Drawing(text))
+  forGround(draft, ground)
+  return { name: as.after(as.after(plainName(name), 'on'), ground), text: draft.drawing.text }
+}
+
+// copyAll puts a copy of each file beside it, or with a ground one that is seen on it.
+export async function copyAll({ steps, library }, paths, by, { ground = null } = {}) {
   const files = await Promise.all(paths.map(async (path) => ({ path, text: await library.text(library.entry(path)) })))
   const out = []
-  await steps.run({ title: `Copy ${many(paths)}`, by }, async (work) => {
+  await steps.run({ title: ground ? `Make ${many(paths)} for a ${ground} ground` : `Copy ${many(paths)}`, by }, async (work) => {
     for (const { path, text } of files) {
       const as = spelling(library.namesIn(folderOf(path)))
-      const to = free(folderOf(path), as.after(nameOf(path), 'copy'), (one) => library.has(one) || out.includes(one), as)
-      await work.create(to, text)
+      const copy = copyOf({ name: nameOf(path), text }, as, ground)
+      const to = free(folderOf(path), copy.name, (one) => library.has(one) || out.includes(one), as)
+      await work.create(to, copy.text)
       out.push(to)
     }
   })

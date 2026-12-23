@@ -6,8 +6,8 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { CommandLine } from '@/components/command-line'
 import { CopyKey } from '@/components/copy-key'
+import { AgainKey } from '@/components/again-key'
 import { Icon } from '@/components/icons'
-import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -82,11 +82,7 @@ export default function ForgeConfigPanel() {
           ]}
           onChange={setWhich}
         />
-        <Tip label="Read the configuration again (forge config show)">
-          <Button variant="ghost" size="icon-sm" aria-label="Read the configuration again" onClick={changed}>
-            <Icon name="refresh" size={14} />
-          </Button>
-        </Tip>
+        <AgainKey label="Read the configuration again" tip="Read the configuration again (forge config show)" onAgain={changed} />
       </div>
       <UnreadConfig errors={[...(show.value.decide?.errors ?? []), ...(show.value.profiles?.errors ?? [])]} onAgain={changed} />
       <SettingsGroup

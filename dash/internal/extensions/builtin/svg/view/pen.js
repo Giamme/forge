@@ -1,5 +1,6 @@
 // pen.js: the pen: a click is a corner, a drag a smooth point with its handles. It goes on from an open end of the shape
-// that is picked, closes on its first point, and ends with Enter or Esc. What it draws is one step.
+// that is picked, closes on its first point, and ends with Enter, Esc or a click on its last point. What it draws is one
+// step.
 import { nothing, svg } from '../~kit/html.js'
 import { insideOf, kindOf, pathOf } from '../doc/measure.js'
 import { draw as start } from '../doc/shape.js'
@@ -28,13 +29,15 @@ export class Pen {
     return this.points.length > 0
   }
 
-  // near says that a place of the drawing is under the pointer.
-  near({ x, y }, event) {
+  // away is how far a place of the drawing is from the pointer, in px, and near says that it is under it.
+  away({ x, y }, event) {
     const { stage, el } = this.canvas
     const box = el.getBoundingClientRect()
     const at = stage.view(x, y)
-    return Math.hypot(at.x - event.clientX + box.left, at.y - event.clientY + box.top) <= REACH
+    return Math.hypot(at.x - event.clientX + box.left, at.y - event.clientY + box.top)
   }
+
+  near = (one, event) => this.away(one, event) <= REACH
 
   // ends are the open ends of the shape that is picked, which the pen can go on from: {key, run, last, x, y}.
   ends() {
@@ -48,7 +51,11 @@ export class Pen {
   // aim is where a press puts the next point.
   aim(event) {
     const { canvas, points } = this
-    if (points.length > 1 && this.near(points[0], event)) return { ...place(points[0]), end: 'close', lines: [] }
+    if (points.length > 1) {
+      const [first, last] = [points[0], points.at(-1)].map((one) => ({ ...place(one), away: this.away(one, event) }))
+      if (last.away <= REACH && last.away <= first.away) return { x: last.x, y: last.y, end: 'last', lines: [] }
+      if (first.away <= REACH) return { x: first.x, y: first.y, end: 'close', lines: [] }
+    }
     if (!points.length) {
       const end = this.ends().find((one) => this.near(one, event))
       if (end) return { x: end.x, y: end.y, end, lines: [] }
@@ -72,7 +79,7 @@ export class Pen {
   }
 
   down(event) {
-    const { canvas, points } = this
+    const { points } = this
     const aim = this.aim(event)
     if (aim.end?.key) {
       const { key, all, run, last } = aim.end
@@ -82,22 +89,22 @@ export class Pen {
       this.points.at(-1).out = null
       return this.pull(event, this.points.length - 1)
     }
-    if (aim.end === 'close') return this.pull(event, 0, true)
+    if (aim.end === 'close') return this.pull(event, 0, { closes: true })
+    if (aim.end === 'last') return this.pull(event, points.length - 1, { click: () => this.end() })
+    // One point is no line yet: another one in its place takes it up again.
+    if (points.length && this.near(points[0], event)) return this.pull(event, 0)
     points.push({ x: aim.x, y: aim.y, in: null, out: null })
-    canvas.studio.pick([])
+    this.studio.pick([])
     return this.pull(event, points.length - 1)
   }
 
-  // pull has a drag from a point that was just put make its handles: both, or with Alt only the one ahead.
-  pull(event, at, closes = false) {
+  // pull has a drag from a point make its handles: both, or with Alt only the one ahead. A click leaves it a corner.
+  pull(event, at, { closes = false, click = () => (closes ? this.close() : this.show()) } = {}) {
     const { canvas, studio } = this
     const point = this.points[at]
     const had = point.in
     canvas.drag(event, {
-      click: () => {
-        if (closes) this.close()
-        else this.show()
-      },
+      click,
       move: ({ to, shift, alt, free }) => {
         const end = shift ? straight(point, to) : spotAt(canvas, to, [{ x: point.x, y: point.y, width: 0, height: 0 }], { free })
         const mirror = [2 * point.x - end.x, 2 * point.y - end.y]

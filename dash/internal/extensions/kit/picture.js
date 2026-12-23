@@ -36,33 +36,53 @@ export async function pictureOf(element, { box = null, scale = window.devicePixe
   const top = inShadow ? root.host : document.documentElement
   const [outer, inner] = [top.getBoundingClientRect(), element.getBoundingClientRect()]
   // Something around it may have scaled it.
-  const zoom = top.offsetWidth ? outer.width / top.offsetWidth : 1
-  const at = { x: (inner.x - outer.x) / zoom, y: (inner.y - outer.y) / zoom, width: inner.width / zoom, height: inner.height / zoom }
-  const size = { width: Math.max(1, Math.ceil(outer.width / zoom), Math.ceil(at.x + at.width)), height: Math.max(1, Math.ceil(outer.height / zoom), Math.ceil(at.y + at.height)) }
+  const by = top.offsetWidth ? outer.width / top.offsetWidth : 1
+  const at = { x: (inner.x - outer.x) / by, y: (inner.y - outer.y) / by, width: inner.width / by, height: inner.height / by }
+  const size = { width: Math.max(1, Math.ceil(outer.width / by), Math.ceil(at.x + at.width)), height: Math.max(1, Math.ceil(outer.height / by), Math.ceil(at.y + at.height)) }
   const part = box ? { x: at.x + box.x, y: at.y + box.y, width: box.width, height: box.height } : at
   if (part.width < 1 || part.height < 1) throw new Error('There is nothing to see of it: it has no size')
   const drawn = Math.min(scale, most / part.width, most / part.height)
 
+  // What a shadow root holds is made larger itself where the browser cannot scale all of it: it knows no size of a window.
+  const zoom = inShadow && drawn !== 1 && !(await shadowsScale()) ? drawn : 1
   const files = new Map()
-  const image = await imageOf(root, inShadow, size, files)
+  const image = await imageOf(root, inShadow, size, files, zoom)
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(part.width * drawn)), height: Math.max(1, Math.round(part.height * drawn)) })
   const context = canvas.getContext('2d')
   if (background) {
     context.fillStyle = background
     context.fillRect(0, 0, canvas.width, canvas.height)
   }
-  context.scale(drawn, drawn)
-  context.drawImage(image, -part.x, -part.y, size.width, size.height)
+  context.scale(drawn / zoom, drawn / zoom)
+  context.drawImage(image, -part.x * zoom, -part.y * zoom, size.width * zoom, size.height * zoom)
   return canvas
 }
 
-// imageOf is a page, or what a shadow root holds, as an SVG image of its size.
-async function imageOf(root, inShadow, { width, height }, files) {
+// shadowsScale says that a picture which is drawn larger has the shadows of its page where they belong. WebKit leaves
+// them as far off as they were.
+let scales = null
+const shadowsScale = () =>
+  (scales ??= (async () => {
+    const image = new Image()
+    const box = 'width: 4px; height: 4px; box-shadow: 8px 0 #000'
+    image.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG}" width="16" height="4"><foreignObject width="16" height="4"><div xmlns="${HTML}" style="${box}"></div></foreignObject></svg>`)}`
+    try {
+      await image.decode()
+      const context = Object.assign(document.createElement('canvas'), { width: 32, height: 8 }).getContext('2d')
+      context.drawImage(image, 0, 0, 32, 8)
+      return context.getImageData(20, 4, 1, 1).data[3] > 0
+    } catch {
+      return true
+    }
+  })())
+
+// imageOf is a page, or what a shadow root holds, as an SVG image of its size, times zoom.
+async function imageOf(root, inShadow, { width, height }, files, zoom) {
   const css = await Promise.all([...sheetsOf(root), ...(inShadow ? fontsOf(document) : [])].map(({ text, base }) => packed(text, base, files)))
   const doc = document.implementation.createDocument(SVG, 'svg')
   const svg = doc.documentElement
-  svg.setAttribute('width', width)
-  svg.setAttribute('height', height)
+  svg.setAttribute('width', width * zoom)
+  svg.setAttribute('height', height * zoom)
   // The page's own root is not this image's: what :root says goes by what it wears.
   for (const { name, value } of document.documentElement.attributes) if (/^(class|data-|lang|dir)/.test(name)) svg.setAttribute(name, value)
   const style = doc.createElementNS(SVG, 'style')
@@ -75,7 +95,7 @@ async function imageOf(root, inShadow, { width, height }, files) {
     // What a shadow root holds takes its ink and its type from around it.
     const around = getComputedStyle(root.host)
     holder = page.appendChild(doc.createElementNS(HTML, 'div'))
-    holder.setAttribute('style', HANDED.map((name) => `${name}: ${around.getPropertyValue(name)}`).join('; '))
+    holder.setAttribute('style', [...HANDED.map((name) => `${name}: ${around.getPropertyValue(name)}`), ...(zoom === 1 ? [] : [`zoom: ${zoom}`])].join('; '))
   }
   const tasks = []
   for (const child of inShadow ? root.childNodes : [document.documentElement]) {

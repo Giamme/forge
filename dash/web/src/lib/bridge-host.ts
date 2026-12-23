@@ -8,6 +8,7 @@
 // The other way round, ask sends the frame a request of the app's (REQUESTS: a live tool's call, a
 // slot's marks), which the page's kit answers over the same port. What the frame calls while it answers
 // one, naming it (for), works in that request's scope: the project the AI works in.
+import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
 
 export class BridgeError extends Error {
@@ -210,9 +211,7 @@ export class BridgeHost {
       }
       if (method === 'problem' && params && typeof params === 'object' && this.problems < 10) {
         this.problems++
-        const { message: said, where } = params as Params
-        const text = `${typeof where === 'string' && where ? `${where.slice(0, 200)}: ` : ''}${typeof said === 'string' ? said.slice(0, 300) : 'an error'}`
-        this.options.report('script', 'script', text)
+        this.options.report('script', 'script', problemText(params as Params))
       }
       return
     }

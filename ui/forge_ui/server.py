@@ -51,6 +51,8 @@ _ENVIRONMENT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/environment')
 _REVIEW_DIFF_PATH = re.compile(_REVIEW_PATH.pattern + '/diff')
 _ADOPTION_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/adoptions/(adopt-[0-9]+-[0-9]+)')
 _ADOPTION_DIFF_PATH = re.compile(_ADOPTION_PATH.pattern + '/diff')
+_LANDING_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/landing')
+_RUN_DIFF_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/diff')
 _FILES_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/files')
 _FINDINGS_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/findings')
 _EXPORT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/export')
@@ -171,6 +173,12 @@ def api_get(catalog, path):
     match = _ENVIRONMENT_PATH.fullmatch(path)
     if match:
         return catalog.environment(match.group(1))
+    match = _LANDING_PATH.fullmatch(path)
+    if match:
+        return catalog.landing(match.group(1))
+    match = _RUN_DIFF_PATH.fullmatch(path)
+    if match:
+        return catalog.run_diff(match.group(1))
     match = _FILES_PATH.fullmatch(path)
     if match:
         return catalog.files(match.group(1))

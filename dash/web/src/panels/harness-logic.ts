@@ -18,6 +18,7 @@ import {
   type Report,
   type Use,
 } from '@/lib/harnesses'
+import { useKept } from '@/lib/kept'
 import { usePref } from '@/lib/prefs'
 import { ago } from '@/lib/time'
 
@@ -89,6 +90,20 @@ export function installAsk(id: string, action: Action, onDone?: Ask['onDone']): 
     request: { kind: 'harness.install', harness: id, channel: action.channel ?? '' },
     onDone,
   }
+}
+
+const NO_CHANNELS: Record<string, string> = {}
+
+// useInstall is what an Install key runs, the same in This harness, on the harness's row and on its card: the channel
+// chosen in This harness, else the first the app can run itself, else one to follow by hand. It is undefined when
+// there is none for this system. The second value chooses a channel.
+export function useInstall(report: Report | undefined): [(id: string) => Action | undefined, (id: string, channel: string) => void] {
+  const [channels, setChannels] = useKept('harness:channels', NO_CHANNELS)
+  const of = (id: string) => {
+    const installs = report?.install[id] ?? []
+    return installs.find((action) => action.channel === channels[id]) ?? installs.find((action) => !action.manual) ?? installs[0]
+  }
+  return [of, (id, channel) => setChannels((now) => ({ ...now, [id]: channel }))]
 }
 
 // linkAsk is forge install: it links forge into every harness it finds.

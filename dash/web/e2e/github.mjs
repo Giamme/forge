@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
-import { pressOn, tabThrough } from './hands.mjs'
+import { pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
 
@@ -143,7 +143,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await goTo(`#/runs/${encodeURIComponent(login.key)}`)
   const key = page.locator('button[data-piece="github/run"]')
   const says30 = await shown(key, /#30/)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const section = page.getByRole('region', { name: 'Pull request' })
   await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
   const inside = section.frameLocator('iframe')

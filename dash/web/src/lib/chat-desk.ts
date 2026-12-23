@@ -4,7 +4,7 @@
 // extension's chat (lib/extension-chats.ts). A desk outlives the panel that shows it. The talk itself is
 // forge's (lib/chats.ts).
 import { useSyncExternalStore } from 'react'
-import { chatApi, useChat, type Chat, type ChatItem, type Sending } from './chats'
+import { chatApi, isNewer, useChat, type Chat, type ChatItem, type Sending } from './chats'
 
 // The most a message carries, as the app's server has it (internal/chats/message.go).
 export const MAX_CONTEXT = 8000
@@ -29,6 +29,9 @@ export interface Picture {
   url: string // a data: address, which is what the app's page may show
 }
 
+// Doing is what a chat's keys ask for beside a message: another try, a draft of the goal, or no answer any more.
+export type Doing = 'again' | 'goal' | 'stop'
+
 export interface Desk {
   text: string
   attached: readonly ContextItem[] // picked from extensions, for the next message
@@ -39,11 +42,12 @@ export interface Desk {
   send: string | null // words an extension's page sends for the user (chat.send), for the panel to send
   focus: number // counts up when the composer is to take the keys
   sending: Sending | null // the message on its way
+  doing: Doing | null // what a key of the chat asked for, until forge has it
   answered: Chat | null // the chat as the last thing done with it answered: shown until it is read again
   problem: string | null
 }
 
-const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, send: null, focus: 0, sending: null, answered: null, problem: null }
+const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, send: null, focus: 0, sending: null, doing: null, answered: null, problem: null }
 
 const desks = new Map<string, Desk>()
 const listeners = new Set<() => void>()
@@ -81,21 +85,22 @@ export function useDesk(place: string): Desk {
 // again.
 export function useDeskChat(desk: Desk, key: string | null) {
   const live = useChat(key)
-  const newer = desk.answered?.key === key && desk.answered.messages.length > (live.value?.messages.length ?? -1)
+  const newer = desk.answered?.key === key && isNewer(desk.answered, live.value)
   return { live, chat: (newer ? desk.answered : live.value) ?? null }
 }
 
 export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-// actIn does something with the chat a desk shows, and keeps what it answered or what went wrong with it.
-export async function actIn(place: string, what: () => Promise<Chat>, failed: string): Promise<Chat | null> {
-  changeDesk(place, { problem: null })
+// actIn does something with the chat a desk shows, and keeps what it answered or what went wrong with it. The chat
+// shows doing meanwhile: forge takes a moment to start or stop a model.
+export async function actIn(place: string, what: () => Promise<Chat>, failed: string, doing: Doing | null = null): Promise<Chat | null> {
+  changeDesk(place, { problem: null, doing })
   try {
     const answered = await what()
-    changeDesk(place, { answered, chat: answered.key, model: null })
+    changeDesk(place, { answered, chat: answered.key, model: null, doing: null })
     return answered
   } catch (error) {
-    changeDesk(place, { problem: `${failed}: ${wordsOf(error)}` })
+    changeDesk(place, { problem: `${failed}: ${wordsOf(error)}`, doing: null })
     return null
   }
 }
@@ -147,14 +152,20 @@ export interface Outgoing {
 // chat, or null.
 export async function sendFrom(place: string, { text, items = [], to, model, project, extension }: Outgoing): Promise<Chat | null> {
   const { pictures, attached } = deskAt(place)
-  const all = within([...items, ...attached].slice(0, MAX_ITEMS), MAX_CONTEXT)
+  const about = [...items, ...attached].slice(0, MAX_ITEMS)
+  const looks = about.flatMap((item) => (item.image ? [{ item, image: item.image }] : [])).slice(0, MAX_PICTURES - pictures.length)
+  // Each says first which of the pictures shows it, by the name that forge gives them.
+  const told = about.map((item) => {
+    const n = looks.findIndex((look) => look.item === item)
+    return n < 0 ? item : { ...item, text: [`picture-${pictures.length + n + 1} shows it.`, item.text].filter(Boolean).join('\n') }
+  })
+  const all = within(told, MAX_CONTEXT)
   const context = all.map((i) => ({ title: i.title, ...(i.text ? { text: i.text } : {}), ...(i.icon ? { icon: i.icon } : {}) }))
   changeDesk(place, { text: '', attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url) } })
   const sent = await actIn(
     place,
     async () => {
-      const looks = all.flatMap((i) => (i.image ? [{ image: i.image, title: i.title }] : [])).slice(0, MAX_PICTURES - pictures.length)
-      const images = [...pictures, ...(await Promise.all(looks.map((l) => pictureFrom(l.image, l.title))))].map((p) => ({ data: bytesOf(p.url) }))
+      const images = [...pictures, ...(await Promise.all(looks.map(({ item, image }) => pictureFrom(image, item.title))))].map((p) => ({ data: bytesOf(p.url) }))
       const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(extension ? { extension } : {}) }
       if (!to) return chatApi.create(project, model, text, more)
       return chatApi.say(to.key, text, model === to.model ? undefined : model, extension ? { ...more, repo: project } : more)

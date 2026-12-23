@@ -31,9 +31,10 @@ a person to listen. Each pass follows the same script, on forge-ui's demo runs
 1. Home: go through Runs, Needs you and Start a run with Tab and with Alt Shift and the arrows. Each
    stop says its name and role; a run row says its goal and how far its tasks are.
 2. Open a run (Enter on its row). In Tasks, the arrows move through the rows, and each row says its
-   task, its state in words and its attempt.
-3. Finish line › Handoff › Add note: the confirm dialog says its title and the command it would run;
-   Escape closes it and the focus is back on Add note.
+   task, its state in words and its try. A run that asks something, stops or ends while its page is
+   open says so by itself, in the line under its stages.
+3. Controls › Notes for the next session › Add note: the confirm dialog says its title and the command
+   it would run; Escape closes it and the focus is back on Add note.
 4. Terminals: with Settings › Terminals › Screen readers on, open a terminal, type `echo hello`, and
    hear the answer; Alt Shift and an arrow leave the terminal.
 5. Ctrl K: the palette says how many results there are and which one is highlighted; Enter opens it.

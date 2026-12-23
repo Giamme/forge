@@ -2,8 +2,6 @@
    person's hand is one of the theme's chart colours, which shows on a light ground and on a dark one. */
 :root {
   --pick: var(--fd-chart-1);
-  /* The same as words, and under words: it can be read on the desk, and the desk's colour on it. */
-  --pick-ink: color-mix(in srgb, var(--pick) 60%, var(--fd-ink-strong));
   --measure: var(--fd-chart-5);
   --theirs: var(--fd-chart-2);
 }
@@ -173,7 +171,8 @@ svg-look > img,
 .wall[data-lines="2"] .name {
   display: -webkit-box;
   height: 28px;
-  margin: 5px 0 3px;
+  margin: 5px -3px 3px;
+  padding: 0;
   font-size: 11px;
   line-height: 14px;
   white-space: normal;

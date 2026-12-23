@@ -28,8 +28,7 @@ type Target = { all: true } | { project: ProjectRow }
 
 export default function DiskPanel() {
   const { view, failure } = useStorageView()
-  const [version, setVersion] = useState(0)
-  const { live, measure } = useStorage(version)
+  const { live, measure } = useStorage()
   const [projects] = useProjects()
   const [asking, setAsking] = useState(false)
   const ask = useAsk()
@@ -58,15 +57,12 @@ export default function DiskPanel() {
   const compact = (target: Target) =>
     ask({
       title: 'all' in target ? 'Compact every finished run?' : `Compact the finished runs of ${target.project.name}?`,
-      text: 'Packs review snapshots, which nothing reads once a review ended, and gzips log copies. Every run stays viewable; an active run is skipped.',
+      text: 'Packs review snapshots, which nothing reads once a review ended, and gzips log copies. Every run stays viewable. One that is at work, or changed in the last hour, is left for later.',
       action: 'Compact',
       dryRun: true,
       request: 'all' in target ? { kind: 'disk.compact', all: true } : { kind: 'disk.compact', project: target.project.id },
       summary: (state) => <CompactSummary state={state} view={view} />,
-      onDone: () => {
-        void measure()
-        setVersion((n) => n + 1)
-      },
+      onDone: () => void measure(),
     })
 
   return (
@@ -93,7 +89,7 @@ export default function DiskPanel() {
           </Button>
         </div>
         {measuring && !!answer.progress?.of && <Progress value={answer.progress.done / answer.progress.of} aria-label="Measured" />}
-        {data && <CanGo bytes={view.summary(data).reclaimable} view={view} onCompact={() => compact({ all: true })} />}
+        {data && <CanGo {...view.summary(data)} view={view} onCompact={() => compact({ all: true })} />}
       </section>
       {(answer.state === 'error' || answer.state === 'unavailable') && <Say alert>Could not measure: {answer.error || 'unknown error'}.</Say>}
       {!data && !measuring && answer.state === 'ready' && <Say>forge has nothing on disk to measure.</Say>}
@@ -122,14 +118,15 @@ function Measuring({ progress, again }: { progress?: { done: number; of: number 
   return <>Measuring: every file is visited, so this takes a while.</>
 }
 
-// CanGo is what compacting takes back, with the command that does it.
-function CanGo({ bytes, view, onCompact }: { bytes: number; view: StorageView; onCompact(): void }) {
-  if (bytes <= 0) return <p className="m-0 text-[13px] text-ink-2">Nothing can go now: every finished run is packed.</p>
+// CanGo is what compacting takes back now, with the key that does it, and what it leaves for later.
+function CanGo({ reclaimable, later, view, onCompact }: { reclaimable: number; later: number; view: StorageView; onCompact(): void }) {
+  const waits = later > 0 && `${view.humanBytes(later)} ${reclaimable > 0 ? 'more ' : ''}can go later, from runs that are at work or changed in the last hour.`
+  if (reclaimable <= 0) return <p className="m-0 text-[13px] text-ink-2">{waits ? `Nothing can go now. About ${waits}` : 'Nothing can go now: every finished run is packed.'}</p>
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-key bg-module-2 px-3.5 py-3">
       <p className="m-0 min-w-0 flex-1 basis-[300px] text-body text-ink-2">
-        <span className="font-semibold text-ink-strong">About {view.humanBytes(bytes)} can go</span> by packing the review snapshots and the logs of finished runs. Every run stays
-        viewable.
+        <span className="font-semibold text-ink-strong">About {view.humanBytes(reclaimable)} can go</span> by packing the review snapshots and the logs of finished runs. Every run stays
+        viewable.{waits && ` ${waits}`}
       </p>
       <Button onClick={onCompact}>Compact</Button>
     </div>
@@ -185,7 +182,7 @@ function Projects({ data, view, byRoot, onCompact }: { data: StorageData; view: 
   const top = repos.slice(0, MOST)
   if (!top.length) return null
   const canGo = new Map<string, number>()
-  for (const run of data.runs) if (run.repo) canGo.set(run.repo, (canGo.get(run.repo) ?? 0) + run.reclaimable)
+  for (const run of data.runs) if (run.repo && !run.held) canGo.set(run.repo, (canGo.get(run.repo) ?? 0) + run.reclaimable)
   const runs = new Map<string, number>()
   for (const run of data.runs) if (run.repo) runs.set(run.repo, (runs.get(run.repo) ?? 0) + 1)
   const keys = top.some((g) => g.repo && byRoot.has(g.repo) && (canGo.get(g.repo) ?? 0) > 0)
@@ -234,7 +231,7 @@ function Largest({ data, view, now }: { data: StorageData; view: StorageView; no
               key={row.path}
               title={row.path}
               name={run ? <AddressLink href={runHref(run.key)}>{runTitle(run)}</AddressLink> : <span className="mono-code">{row.run_id ?? row.path.split('/').pop()}</span>}
-              note={[view.repoName(row.repo), row.updated ? ago(now - row.updated * 1000) : null, row.reclaimable > 0 ? `${view.humanBytes(row.reclaimable)} can go` : null]
+              note={[view.repoName(row.repo), row.updated ? ago(now - row.updated * 1000) : null, row.reclaimable > 0 ? `${view.humanBytes(row.reclaimable)} can go${row.held ? ' later' : ''}` : null]
                 .filter(Boolean)
                 .join(' · ')}
               of={row.total / top[0].total}

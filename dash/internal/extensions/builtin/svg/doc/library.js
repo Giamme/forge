@@ -26,6 +26,10 @@ export const fileName = (words, most = 60) =>
     .slice(0, most)
     .replace(/^-+|-+$/g, '') || 'drawing'
 
+// FOR is the end of a name that says which ground a drawing is for, such as that of logo-on-dark, mark_light and SignWhite.
+const FOR = /(?:[-_ .](?:on[-_ ])?(?:light|dark|white|black|inverse|inverted)|(?:On)?(?:Light|Dark|White|Black|Inverse|Inverted))$/
+export const plainName = (name) => name.replace(FOR, '') || name
+
 // The ways names are written: how one looks, and how a word goes on it.
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
 const SPELLINGS = [
@@ -56,6 +60,9 @@ export function free(folder, name, taken, { after } = SPELLINGS[0]) {
   }
 }
 
+// other is the ground that a drawing is not seen as well on.
+export const other = (better) => (better === 'light' ? 'dark' : 'light')
+
 export class Library {
   // aside does what takes a while: here, unless it was given another thread.
   constructor(bridge, aside = new Aside()) {
@@ -67,12 +74,18 @@ export class Library {
     this.read = new Map() // path -> {stamp, text: Promise, drawing, facts}
     this.sets = new Map() // folder -> {stamp, set}
     this.chosen = null // the folder that somebody chose for new drawings
+    this.asked = 0 // how often the project was listed, and the listing that is held
+    this.held = 0
   }
 
-  // load lists the project's drawings, and answers whether anything is another than before.
+  // load lists the project's drawings, and answers whether anything is another than before. A listing that comes after
+  // one that was asked for later is out of date.
   async load() {
+    const turn = ++this.asked
     const list = (kinds) => this.bridge.files.list({ folder: '.', kinds })
     const [drawings, pictures, { found, value }] = await Promise.all([list(['svg']), list(PICTURES), this.bridge.store.get(CHOSEN)])
+    if (turn < this.held) return false
+    this.held = turn
     this.chosen = found ? value : null
     const stamps = (entries) => entries.map(stampOf).join('\n')
     const before = stamps(this.entries) + stamps(this.pictures)
@@ -182,11 +195,25 @@ export class Library {
   }
 
   // problems are what is wrong with a drawing by its facts, and what sets it apart from those beside it. How much of its
-  // page it fills is for a set to say, where it has the size of one: a cross is smaller than a house.
-  problems(entry, { traits, problems }) {
+  // page it fills is for a set to say, where it has the size of one: a cross is smaller than a house. One that cannot be
+  // seen on a dark ground is told so once, and not that the others take the colour of the text too. One that is lost on
+  // one ground in part is told so while no other version of it stands beside it.
+  problems(entry, { traits, problems, better }) {
     const set = this.set(entry.folder)
     const sized = traits && set?.shared.size?.value === traits.size
-    return [...problems.filter((one) => !(sized && one.id === 'room')), ...apart(traits, set).map(told)]
+    const inked = set?.shared.paint?.value === 'currentcolor' && problems.some((one) => one.id === 'ground' && one.title)
+    const whole = problems.some((one) => one.id === 'ground')
+    const lost = better && !this.paired(entry) ? other(better) : null
+    return [
+      ...problems.filter((one) => !(sized && one.id === 'room')).map((one) => (lost && one.id === 'ground' && !one.title ? { ...one, ground: lost } : one)),
+      ...apart(traits, set).filter((one) => !(inked && one.id === 'set-paint')).map(told),
+      ...(lost && !whole ? [{ id: 'other-ground', lamp: 'info', say: `On a ${lost} ground part of it can hardly be seen.`, nodes: [], ground: lost }] : []),
+    ]
+  }
+
+  // paired says that a drawing is one of two, for the two grounds, by its name or by that of one beside it.
+  paired({ name, folder }) {
+    return plainName(name) !== name || this.entries.some((entry) => entry.folder === folder && entry.name !== name && plainName(entry.name) === name)
   }
 
   // home is where a new drawing goes: the folder that somebody chose for them, else the one where the project keeps most
