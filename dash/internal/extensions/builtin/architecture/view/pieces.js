@@ -250,7 +250,8 @@ async function look() {
     if (mine !== turn) return
     ;[shown, wrong] = [said, '']
   } catch (error) {
-    if (mine !== turn) return
+    // Where the page is left while it reads there is nobody to tell.
+    if (mine !== turn || error.kind === 'cancelled') return
     console.error(error)
     wrong = String(error.message)
   }

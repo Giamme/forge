@@ -3,7 +3,7 @@
 // and rules. Names, words, layers and rules are written here.
 import { html, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
-import { aboutOf, labelOf, packOf, plainLabel, refOf, titleOf } from '../map/names.js'
+import { aboutOf, KINDS, labelOf, packOf, plainLabel, refOf, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { languagesOf, OFFERS } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
@@ -13,7 +13,7 @@ import { pictureOf } from './pictures.js'
 import { reached, reachKey } from './reached.js'
 import { absent, atStop, overTime } from './story.js'
 import { followKey, insideList, thingPane } from './thing.js'
-import { address, broken, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey, unreadOf } from './words.js'
+import { address, broken, evidence, linesOf, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey, unreadOf } from './words.js'
 
 const FEW = 8
 const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i
@@ -73,6 +73,7 @@ export class Inspector {
     const pack = packOf(atlas, id)
     const turns = history && (file ? (history.turns.get(id) ?? 0) : 0)
     const inner = file ? insideList(studio, id) : []
+    const lines = linesOf(studio, part)
     return html`
       <header class="who">
         <button type="button" class="picture" aria-label="Choose its picture" data-tip="Choose its picture" ?disabled=${readOnly || file} @click=${(event) => studio.ask('icon', event.currentTarget, { id })}><fd-icon name=${pictureOf(atlas, id)} size="18"></fd-icon></button>
@@ -81,7 +82,7 @@ export class Inspector {
       </header>
       <div class="pad">
         ${this.words(about, ['parts', key, 'about'], { said: said.about, name: 'What it is for', ask: `What is \`${id}\` for? Read it, then name and describe it on the map.` })}
-        <p class="facts">${pack && pack !== labelOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}<span>${plural(part.lines, 'line')}</span>${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${turns === 1 ? 'once' : `${number(turns)} times`}</span>` : nothing}</p>
+        <p class="facts">${pack && pack !== labelOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}${lines ? html`<span>${lines}</span>` : nothing}${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${turns === 1 ? 'once' : `${number(turns)} times`}</span>` : nothing}</p>
         ${this.languages(part)}
         ${unreadOf(studio, id)}
         ${compare ? this.counts(part) : nothing}
@@ -284,7 +285,7 @@ export class Inspector {
         ${partKey(studio, to)}
       </header>
       <div class="pad">
-        <p class="facts"><span>${plural(uses.length, 'line')}</span><span>in ${plural(new Set(uses.map((use) => use.path)).size, 'file')}</span>${road.soft ? html`<span>types only</span>` : nothing}</p>
+        <p class="facts"><span>${plural(uses.length, 'line')}</span><span>in ${plural(new Set(uses.map((use) => use.path)).size, 'file')}</span>${KINDS[road.kind] ? html`<span>${KINDS[road.kind]}</span>` : nothing}</p>
         ${news?.new || news?.gone ? html`<p class="counts">${news.new ? html`<span data-was="new">${plural(news.new, 'new link')}</span>` : nothing}${news.gone ? html`<span data-was="gone">${number(news.gone)} gone</span>` : nothing}</p>` : nothing}
         ${back ? html`<button type="button" class="more" @click=${() => studio.pickRoad(to, from)}>${titleOf(atlas, to)} uses ${titleOf(atlas, from)} too: ${plural(back.links.length, 'link')}</button>` : nothing}
         ${names.size ? html`<p class="names">${[...names].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([name, times]) => html`<code>${name}${times > 1 ? html`<i>${times}</i>` : nothing}</code>`)}${names.size > 14 ? html`<small>and ${names.size - 14} more</small>` : nothing}</p>` : nothing}
@@ -329,7 +330,7 @@ export class Inspector {
     return html`
       <header class="who"><span class="picture"><fd-icon name="boxes" size="18"></fd-icon></span><b class="name">${ids.length} parts</b></header>
       <div class="pad">
-        ${ids.map((id) => partKey(studio, id, { note: atlas.get(id).lines ? plural(atlas.get(id).lines, 'line') : '' }))}
+        ${ids.map((id) => partKey(studio, id, { note: atlas.get(id).lines ? linesOf(studio, atlas.get(id)) : '' }))}
         <div class="keys">
           <button type="button" class="fd-key" data-size="small" @click=${() => studio.map.fit(ids)}><fd-icon name="maximize" size="14"></fd-icon>Look at them</button>
           ${talkKey(studio, 'Ask about them', `How do ${ids.map((id) => refOf(atlas, id)).join(' and ')} work together?`)}
@@ -352,13 +353,18 @@ export class Inspector {
     const systems = atlas.outside().filter((one) => one.sort !== 'package')
     const used = root.parts.length > 1 ? this.mostUsed() : []
     const bare = !desk.book.there
+    const lines = linesOf(studio, root)
     return html`
       <header class="who"><span class="picture"><fd-icon name="boxes" size="18"></fd-icon></span><b class="name">${studio.project.name}</b><small class="where">${broken(studio.project.root)}</small></header>
       <div class="pad">
         ${this.words(aboutOf(atlas, ''), ['about'], { said: book.about || undefined, name: 'What the project is' })}
-        <p class="facts"><span>${plural(root.files, 'file')}</span><span>${plural(root.lines, 'line')}</span></p>
+        <p class="facts"><span>${plural(root.files, 'file')}</span>${lines ? html`<span>${lines}</span>` : nothing}</p>
         ${this.languages(root)}
-        ${root.unread ? html`<p class="fd-caption">${number(root.files - root.unread)} of them are read, as many of each large part as of the others. The rest is read where you look closer.</p>` : nothing}
+        ${studio.state?.away
+          ? unreadOf(studio, '', `This clone left ${root.unread < root.files ? 'the others' : 'them'} on its server: git fetches them where you look closer.`)
+          : root.unread
+            ? html`<p class="fd-caption">${number(root.files - root.unread)} of them are read, as many of each large part as of the others. The rest is read where you look closer.</p>`
+            : nothing}
         ${studio.state?.left ? html`<p class="fd-caption">${plural(studio.state.left, 'more file')} ${studio.state.left === 1 ? 'has' : 'have'} no place on the map.</p>` : nothing}
         ${bare && !readOnly
           ? html`<div class="nudge"><p><b>The map knows what the code is. You know what it is for.</b> Let the Architect name the parts, say what each does and put them in layers. It is kept in docs/architecture, for all who work here.</p>
@@ -440,5 +446,5 @@ function noteOf({ links, kind, soft, was }) {
   if (kind === 'said') return 'written down'
   if (kind === 'call') return links.length === 1 ? 'by its address' : `${links.length} by address`
   if (kind === 'sent') return links.length === 1 ? 'by a message' : `${links.length} by messages`
-  return soft ? 'types only' : links.length === 1 ? '' : `${links.length} links`
+  return soft ? KINDS[kind] : links.length === 1 ? '' : `${links.length} links`
 }

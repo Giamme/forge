@@ -11,7 +11,7 @@ Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows onl
 
 | Folder | What it is |
 |---|---|
-| `read/` | What a project is at a commit, or as its files are now: what is in its files, in some thirty languages, and what uses what |
+| `read/` | What a project is at a commit, or as its files are now: what is in its files, in almost fifty languages, and what uses what |
 | `map/` | The model: the parts inside parts, and what people, the health, a comparison or a walkthrough say of them |
 | `desk.js` | One project with its states, its comparisons, its past and its book, as the page and the tools both work with it |
 | `view/` | What is seen, and how one moves in it |
@@ -23,6 +23,8 @@ reads the packages, and with `lang/bundler.js` the short names of folders in the
 like. `resolve.js` finds where an import leads, and what Nuxt brings to a file without one; `outside.js` which system
 stands behind a package, `wires.js` who calls whose addresses, `pages.js` the addresses a framework takes from the
 names of files, with what it loads for a page and lays around it, and `papers.js` what a README says of the folders.
+`lang/views.js` reads what a page that a server draws is put together from, and which page code names; `drawn.js` finds
+that page, the way each framework does. `made.js` tells what a program wrote, and `helpers.js` what only tests use.
 `hidden.js` knows the letters that do not show, for all that people and an AI are shown of the files. `scan.js` puts it
 together: a *state*. `shares.js` gives every folder its share where there are more files than are read. `keep.js` keeps
 what was read. The work goes on in threads of its own (`aside.js`, `worker.js`).
@@ -32,15 +34,20 @@ each of them uses. Both are asked when somebody looks into a file, not when the 
 `lang/gotypes.js` know what a name in Go is of, `near.js` what files of one folder use of each other without an import,
 and `markup.js` the code in what a component of Vue, Svelte or Astro shows. Such a file counts as one (`isComponent`):
 who shows it runs all that is in it. `deep.js` finds, over all files, which function a call means. On it stand
-`walk.js`, which goes from a place on to what happens there, and `reach.js`, which goes back to who calls it.
-`members.js` says which names of a value changed, so that a new setting is not felt by all who ask for another one.
+`walk.js`, which goes from a place on to what happens there, up to the page that is shown, and `reach.js`, which goes
+back to who calls it. `members.js` says which names of a value changed, so that a new setting is not felt by all who ask
+for another one. Ruby says no types and imports nothing: a constant is looked for in the modules around it, from the
+inside out, a class has what the modules it includes have, and `order` or `current_order` is an `Order` where the file
+knows one (`calls.js`, `habit`), but only for a method that is written there. A page of Rails calls the helpers of the
+project by their bare names, and so does one helper another (`lang/ruby.js`, `helped`).
 
 **`map/`.** `atlas.js` holds the parts and the links between them at every level, of one state or of two that are
-compared; `things.js` and `ties.js` add what is in the files that are open. On it stand `compare.js` (what a change does,
-in words), `health.js`, `cycles.js`, `rules.js`, `layered.js`, `found.js` (the walkthroughs in the code), `felt.js` (how
-far a change is felt), `past.js` (how the project grew), `crowds.js` (the groups of a crowded folder), `trunks.js` (its
-main roads), `words.js` and `tales.js` (all of it in words, for an AI), and `book.js`, which reads and writes what people
-say: `docs/architecture/map.json`.
+compared; `steady.js` keeps a link that nobody touched from being told as new or gone because something else in the
+project changed; `things.js` and `ties.js` add what is in the files that are open. On it stand `compare.js` (what a
+change does, in words), `health.js`, `cycles.js`, `rules.js`, `layered.js`, `found.js` (the walkthroughs in the code),
+`felt.js` (how far a change is felt), `past.js` (how the project grew), `crowds.js` (the groups of a crowded folder),
+`trunks.js` (its main roads), `words.js` and `tales.js` (all of it in words, for an AI), and `book.js`, which reads and
+writes what people say: `docs/architecture/map.json`.
 
 **`view/`.** `layout.js` finds the places, `scene.js` lays folders inside folders, `paint.js` draws them flat and
 `solid.js` standing up, `map.js` moves. `camera.js` says from where one looks, `heights.js` how high a part is,
@@ -81,6 +88,10 @@ What holds it together:
   diff in git. It writes only over the version it has read: what somebody else wrote in the meantime is taken in first.
 - **The app gives an extension four reads at a time and 4 MB an answer.** `git.js` waits in line and asks in parts:
   no other file may call `forge.act`.
+- **A clone may have left files on its server** (`git clone --filter`). git fetches such a one by itself the moment
+  somebody asks what is in it, or only how long it is, and each with a call of its own. So `git.js` tells which are
+  `away`, the map has them by their names, and `bring` fetches many at once: where somebody looks closer, compares two
+  versions or opens the film. Where the server does not answer, the names stay, and nobody asks it again by itself.
 - **What one writes in on the page is a `field` of `view/fields.js`.** The page is drawn anew at any moment, when a
   file is written or an AI says something. A bare `.value=` would then take back the word that somebody is typing.
 - **What copies or saves goes through `view/hand.js`.** The app does either only for the page the last press went to. A
