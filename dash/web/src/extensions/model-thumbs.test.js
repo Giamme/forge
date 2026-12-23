@@ -2,6 +2,7 @@
 // that it names comes, changes or goes, as when somebody copies a folder into the project; one of a model, when a file that
 // it is made of does; and what was kept the last time is there at once. What draws them stands in: it reads the files.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { keyFor } from '../../../extensions/model/view/album.js'
 import { Pictures } from '../../../extensions/model/view/pictures.js'
 import { Studio } from '../../../extensions/model/view/studio.js'
 import { Thumbs } from '../../../extensions/model/view/thumbs.js'
@@ -141,4 +142,28 @@ it('the picture of a model says which one on its materials is missing, and lets 
   await comes('art/oak.png', PIXEL)
   expect(await rests('models/crate')).toEqual(expect.not.objectContaining({ left: expect.anything() }))
   expect([(await rests('models/crate')).src, clear.mock.calls.length]).toEqual(['data:image/webp,with', 2])
+})
+
+it('a file that goes on changing, as one that is just being copied, is drawn one picture at a time, and keeps no other waiting', async () => {
+  const side = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'
+  const { thumbs, drawn, comes, shows, rests } = await opened({ 'large.obj': side, 'small.obj': side })
+  const { picture } = thumbs
+  const at = { now: 0, most: 0 }
+  thumbs.picture = async (scene) => {
+    at.most = Math.max(at.most, ++at.now)
+    await new Promise((done) => setTimeout(done, 80))
+    at.now--
+    return picture(scene)
+  }
+  for (const path of ['large.obj', 'small.obj']) shows(path)
+  for (let i = 1; i <= 12; i++) {
+    await comes('large.obj', side + '# more\n'.repeat(i))
+    shows('large.obj')
+    await new Promise((done) => setTimeout(done, 30))
+  }
+  expect(shows('small.obj').src).toMatch('data:,')
+  const { key } = await rests('large.obj')
+  expect(at).toEqual({ now: 0, most: 1 })
+  expect(drawn.length).toBeLessThan(12)
+  expect(key).toBe(keyFor(thumbs.studio.library.file('large.obj')))
 })

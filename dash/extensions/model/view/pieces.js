@@ -57,6 +57,7 @@ class Shots {
   }
 
   async take(id, key, read, size) {
+    if (this.wanted.get(id) !== key) return // it changed once more, and is drawn as it is by then
     const made = await drawn(key, { read, small: async (scene) => asImage(await (await brushes()).small(scene, size)), library, shelf: async () => (await brushes()).shelf })
     if (this.wanted.get(id) === key) this.wanted.delete(id)
     this.known.set(id, made)

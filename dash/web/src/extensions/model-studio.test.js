@@ -329,6 +329,24 @@ describe('files that change while they are open', () => {
     expect(await made()).toBe(2)
   })
 
+  it('are listed as they are now, also where an answer from before comes last', async () => {
+    const { studio, bridge, comes } = await sided()
+    const { list } = bridge.files
+    let go
+    const late = new Promise((done) => (go = done))
+    bridge.files.list = async (what) => {
+      const got = await list(what)
+      await late
+      return got
+    }
+    const first = studio.reload()
+    bridge.files.list = list
+    await comes('assets/new.glb', numbers(1))
+    go()
+    await first
+    expect(studio.library.file('assets/new.glb')).toMatchObject({ kind: 'glb' })
+  })
+
   it('are looked at as they are now, each with its materials', async () => {
     const { studio, comes } = await sided({ 'assets/plate.obj': 'mtllib plate.mtl\no Plate\nusemtl Oak\nv 0 0 0\nv 1 0 0\nv 0 0 1\nf 1 3 2\n' })
     await viewFile(studio, 'assets/plate.obj')

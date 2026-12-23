@@ -48,13 +48,19 @@ export class Library {
     this.files = [] // { path, name, kind, size, modified, href }
     this.now = new Map() // the path of each file that a model is or may be made of -> which it is: when it changed, and its size
     this.heard = () => {} // is told the paths of those that came, changed or went, as who keeps what was read has to know
+    this.asked = 0 // how often it was read what is there
+    this.told = 0 // and the last of those times that an answer came
   }
 
-  // load reads what is there. It answers whether something is another than before.
+  // load reads what is there. It answers whether something is another than before. Where a later one was faster, it knows
+  // more, and this one says nothing.
   async load() {
+    const time = ++this.asked
     const [held, files] = await Promise.all([this.held(), this.findFiles(FILES)])
     const models = modelsIn(held)
     const parts = models.length || files.length ? await this.findFiles(PARTS) : []
+    if (time < this.told) return false
+    this.told = time
     const now = new Map([...held, ...parts, ...files].map((one) => [one.path, `${one.modified} ${one.size}`]))
     const others = [...new Set([...this.now.keys(), ...now.keys()])].filter((path) => this.now.get(path) !== now.get(path))
     Object.assign(this, { models, files, now })

@@ -5,6 +5,8 @@ import { Album, asImage, drawn, keyFor } from './album.js'
 import { small } from './small.js'
 import { idle } from './soon.js'
 
+const LATER = 700 // ms after which it looks again whether the wall shows
+
 export class Thumbs {
   // draw is called when more are there.
   constructor(studio, draw) {
@@ -12,6 +14,7 @@ export class Thumbs {
     this.changed = draw
     this.known = new Map() // the path of each that was drawn here -> { key, of, src, wrong, none, count, clips }
     this.wanted = new Map() // the path of each that is to be drawn -> { key, one }
+    this.going = false // whether they are being drawn
     this.album = new Album(studio.bridge, 'thumbs')
     this.album.there = (path) => !!studio.library && (studio.library.model(path) ?? studio.library.file(path)) !== null
   }
@@ -31,25 +34,41 @@ export class Thumbs {
     if (made?.key === key && this.studio.library.same(made.of)) return made
     if (this.wanted.get(one.path)?.key !== key) {
       this.wanted.set(one.path, { key, one })
-      if (this.wanted.size === 1) idle(() => this.work())
+      this.go()
     }
     // Until the new one is there, the one before stands.
     return made ?? null
   }
 
+  // go draws what is wanted, one at a time: a file that is just being copied changes many times while it is drawn.
+  async go() {
+    if (this.going) return
+    this.going = true
+    try {
+      while (this.wanted.size) {
+        await new Promise(idle)
+        await this.work()
+      }
+    } finally {
+      this.going = false
+    }
+  }
+
   async work() {
     const { studio } = this
     const { stage, library } = studio
-    if (!stage || stage.lost || !this.wanted.size) return
-    if (studio.place !== 'wall') return void setTimeout(() => this.work(), 700)
-    const [[path, { key, one }]] = this.wanted
+    if (!stage || stage.lost || studio.place !== 'wall') return new Promise((done) => setTimeout(done, LATER))
+    const [first] = this.wanted
+    if (!first) return // another project was opened
+    const [path, { key, one }] = first
     const made = await drawn(key, { read: () => library.whole(one), small: (scene) => this.picture(scene), library, shelf: () => studio.shelf })
     if (library !== studio.library) return
-    if (this.wanted.get(path)?.key === key) this.wanted.delete(path)
+    const next = this.wanted.get(path)
+    this.wanted.delete(path)
+    if (next && next.key !== key) this.wanted.set(path, next) // it changed meanwhile: the others come first
     this.known.set(path, made)
     if (made.src) this.album.put(path, made)
     this.changed()
-    if (this.wanted.size) idle(() => this.work())
   }
 
   // tools are what a small picture is drawn with (small.js).
