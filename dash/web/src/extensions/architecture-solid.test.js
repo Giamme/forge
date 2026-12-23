@@ -367,6 +367,24 @@ describe('the map that stands up', () => {
     expect(Math.min(painter.trails[0].at(0)[1], painter.trails[0].at(1)[1])).toBeGreaterThan(y)
     expect(Number.isFinite(x)).toBe(true)
   })
+  it('has many of them thinner and fainter than a few', () => {
+    const drew = (files) => {
+      const atlas = atlasOf({ ...FILES, ...files })
+      const bow = vi.spyOn(Solid.prototype, 'bow')
+      drawn(atlas, { zoom: 'web', look: { lit: spotOfParts(atlas, atlas, ['core']), picked: ['core'] } })
+      const all = bow.mock.calls.map(([, , how]) => how)
+      bow.mockRestore()
+      return { count: all.length, width: Math.max(...all.map(({ width }) => width)), alpha: Math.max(...all.map(({ alpha }) => alpha)) }
+    }
+    const few = drew({})
+    const many = drew(Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`web/page${i}.js`, "import '../core/b.js'\n"])))
+    expect(few.count).toBeLessThan(6)
+    expect(few.width).toBeGreaterThanOrEqual(1.3)
+    expect(many.count).toBeGreaterThan(50)
+    expect(many.width).toBeLessThan(few.width * 0.75)
+    expect(many.alpha).toBeLessThan(few.alpha * 0.8)
+    expect(many.alpha).toBeGreaterThan(few.alpha * 0.45)
+  })
   it('sends what came and went through the air in a comparison, and marks what is wrong there', () => {
     const both = new Atlas({ before: readProject(FILES), after: readProject({ ...FILES, 'web/a.js': "import '../store/d.js'" }), name: 'shop', book: tidy(LAYERS) })
     const wrong = { links: new Set(both.links.filter((link) => link.was === 'new')), kept: new Map() }

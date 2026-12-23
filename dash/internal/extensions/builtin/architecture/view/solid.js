@@ -871,13 +871,15 @@ export class Solid extends Painter {
     const all = this.aired()
     if (!all.length) return
     const { colours, cards } = this
-    const quiet = all.length > 24 ? 0.6 : 1
+    // Many of them are thinner and fainter: together they would hide what they join.
+    const few = Math.min(1, 24 / all.length)
+    const [thin, quiet] = [0.4 + 0.6 * few, 0.5 + 0.5 * few]
     this.top.push(() => {
       const wrongs = []
       for (const { from, to, way, weight, wrong } of all) {
         if (!cards.has(from) || !cards.has(to)) continue
         const colour = { uses: colours.uses, used: colours.used, felt: colours.felt, new: colours.newLine, gone: colours.goneLine }[way]
-        const at = this.bow(cards.get(from), cards.get(to), { colour, width: Math.min(3.4, 1.3 + Math.log2(weight) * 0.45), alpha: 0.92 * quiet * this.standing, dash: way === 'gone' ? [6, 5] : null })
+        const at = this.bow(cards.get(from), cards.get(to), { colour, width: Math.min(3.4, 1.3 + Math.log2(weight) * 0.45) * thin, alpha: 0.92 * quiet * this.standing, dash: way === 'gone' ? [6, 5] : null })
         this.trails.push({ at: way === 'felt' ? (share) => at(1 - share) : at, long: at.long, colour })
         if (wrong) wrongs.push(at(0.5))
       }
