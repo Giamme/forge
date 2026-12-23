@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useOptionKeys } from '@/lib/option-keys'
-import { effortsOf, specOf, startEffort, usableHere, withEffort, type Choice, type ModelScan } from '@/lib/profile-draft'
+import { effortsOf, specOf, startEffort, usableHere, whyNot, withEffort, type Choice, type ModelScan } from '@/lib/profile-draft'
 import { cn } from '@/lib/utils'
 
 const part = 'cursor-pointer rounded-small px-1 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route'
@@ -40,7 +40,7 @@ export function ModelsHere({
             key={spec}
             data-spec={spec}
             className={cn('inline-flex h-[26px] max-w-full items-center rounded-small border px-0.5 font-mono text-[12px]', here ? 'border-rule-2 text-ink' : 'border-warn-ink/50 text-warn-ink')}
-            title={here ? undefined : `${spec} does not run on this machine`}
+            title={whyNot(spec, scan)}
           >
             <ModelPicker title={label} choices={choices} onPick={(next) => instead(spec, next)} name={`Another model than ${alias} for ${label}`} className={cn(part, 'min-w-0 truncate')}>
               {alias}

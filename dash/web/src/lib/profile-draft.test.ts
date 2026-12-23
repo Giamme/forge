@@ -1,7 +1,7 @@
 // A new profile from the models found: what can be picked, how a pick is named, and the body saved.
 import { describe, expect, it } from 'vitest'
 import { SCAN } from '@/test/models'
-import { bodyOf, choicesOf, copyName, draftFrom, effortsOf, problemOf, specOf, startEffort, usableHere, withEffort } from './profile-draft'
+import { bodyOf, choicesOf, copyName, draftFrom, effortsOf, hereOf, oneModel, problemOf, specOf, startEffort, usableHere, whyNot, withEffort } from './profile-draft'
 import type { Profile } from './setup'
 
 const BALANCED: Profile = {
@@ -31,7 +31,9 @@ describe('a new profile', () => {
 
   it('knows which specs run here', () => {
     expect(usableHere('opus:high', SCAN)).toBe(true)
-    expect(usableHere('sol:high', SCAN)).toBe(true) // on opencode
+    expect(usableHere('sol:high', SCAN)).toBe(false) // forge runs it on codex, though opencode has it too
+    expect(usableHere('sol:high:opencode', SCAN)).toBe(true)
+    expect(usableHere('gpt-9', SCAN)).toBe(false) // a name forge does not know, with no harness
     expect(usableHere('sol:high:codex', SCAN)).toBe(false)
     expect(usableHere('gpt-oss', SCAN)).toBe(false)
     expect(usableHere('x/y:medium:opencode', SCAN)).toBe(true)
@@ -66,6 +68,37 @@ describe('a new profile', () => {
       gates: { drift: 'shadow' },
     })
     expect(bodyOf({ ...draftFrom(null, 'mine'), dwarf: draft.dwarf }, null)).toEqual({ routing: { dwarf: draft.dwarf } })
+  })
+
+  it('says why a model does not run here, and finds it on another harness', () => {
+    expect(whyNot('opus:high', SCAN)).toBeUndefined()
+    expect(whyNot('sol:high', SCAN)).toBe('forge runs sol on codex, which is not on this machine. opencode has it too: pick it there')
+    expect(whyNot('gpt-oss', SCAN)).toBe('forge runs gpt-oss on antigravity, which is not on this machine')
+    expect(whyNot('gpt-9', SCAN)).toBe('forge does not know gpt-9, and the profile names no harness for it')
+    expect(['opus:high', 'sol:high', 'sol', 'gpt-oss'].map((spec) => hereOf(spec, SCAN))).toEqual(['opus:high', 'sol:high:opencode', 'sol:medium:opencode', null])
+  })
+
+  it('starts from a profile with its models on the harnesses that are here', () => {
+    const base: Profile = { ...BALANCED, body: { routing: { dwarf: { low: ['sol:low'], high: ['opus:high', 'gpt-oss:high'] }, planner: 'sol:high:codex' } } }
+    const draft = draftFrom(base, 'mine', SCAN)
+    expect(draft.dwarf).toEqual({ low: ['sol:low:opencode'], medium: [], high: ['opus:high', 'gpt-oss:high'] })
+    expect([draft.planner, draft.final]).toEqual(['sol:high:opencode', ''])
+    expect(draftFrom(base, 'mine').planner).toBe('sol:high:codex') // as it is, where nothing is known of the machine
+  })
+
+  it('has one model do everything, harder work at a higher effort', () => {
+    const opus = choicesOf(SCAN).find((choice) => choice.alias === 'opus')!
+    const draft = oneModel({ ...draftFrom(BALANCED, 'mine'), final: 'sonnet:max' }, opus)
+    expect(draft).toMatchObject({
+      name: 'mine',
+      dwarf: { low: ['opus:medium'], medium: ['opus:medium'], high: ['opus:high'] },
+      qa: { low: ['opus:medium'], medium: ['opus:high'], high: ['opus:high'] },
+      planner: 'opus:high',
+      final: '',
+    })
+    // one with gaps in its efforts takes the next weaker, one without efforts none
+    expect(oneModel(draftFrom(null), { ...opus, efforts: ['low', 'high'] }).dwarf).toEqual({ low: ['opus:low'], medium: ['opus:low'], high: ['opus:high'] })
+    expect(oneModel(draftFrom(null), { ...opus, efforts: [] }).planner).toBe('opus')
   })
 
   it('finds a free name for a copy', () => {

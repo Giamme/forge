@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
 import { useKept } from '@/lib/kept'
-import { bodyOf, choicesOf, draftFrom, problemOf, type Draft, type ModelScan } from '@/lib/profile-draft'
+import { bodyOf, choicesOf, copyName, draftFrom, oneModel, problemOf, type Draft, type ModelScan } from '@/lib/profile-draft'
+import { modelName } from '@/lib/profile-words'
 import { TIERS, type Profile } from '@/lib/setup'
 import { cn } from '@/lib/utils'
 import { ModelsHere } from './model-picker'
@@ -30,6 +31,15 @@ export interface SheetOf {
   name: string
 }
 
+const sameModels = (a: Draft, b: Draft) => (['dwarf', 'qa', 'planner', 'final'] as const).every((role) => JSON.stringify(a[role]) === JSON.stringify(b[role]))
+
+// freeName is a name no profile has: the one wanted, or a copy of it.
+function freeName(wanted: string, profiles: Profile[]): string {
+  const name = wanted.replace(/[^A-Za-z0-9._-]+/g, '-')
+  const taken = profiles.map((p) => p.name)
+  return taken.includes(name) ? copyName(name, taken) : name
+}
+
 const sheetKey = (of: SheetOf) => (of.edit ? `profile:${of.name}` : `profile:new:${of.from?.name ?? ''}:${of.name}`)
 
 export function ProfileSheet({
@@ -45,7 +55,7 @@ export function ProfileSheet({
   profiles: Profile[]
   scan: ModelScan | null | undefined
   onOpenChange: (open: boolean) => void
-  onSaved: () => void
+  onSaved: (name: string) => void
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -56,14 +66,19 @@ export function ProfileSheet({
   )
 }
 
-function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles: Profile[]; scan: ModelScan | null | undefined; onClose: () => void; onSaved: () => void }) {
+function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles: Profile[]; scan: ModelScan | null | undefined; onClose: () => void; onSaved: (name: string) => void }) {
   const ask = useAsk()
   // What is written stays while the window lives, until it is saved or given up with Cancel.
   const [own, setOwn] = useKept<Draft | null>(sheetKey(of), null)
-  const first = draftFrom(of.from, of.name)
+  const first = draftFrom(of.from, of.name, of.edit ? null : scan)
   const draft = own ?? first
   const set = (part: Partial<Draft>) => setOwn({ ...draft, ...part })
   const choices = choicesOf(scan)
+  const all = choices.find((choice) => sameModels(oneModel(draft, choice), draft)) // the one model that does everything in it
+  const pickOne = (key: string) => {
+    const choice = choices.find((c) => c.key === key)
+    if (choice) set({ ...oneModel(draft, choice), name: draft.name || freeName(modelName(choice.alias), profiles) })
+  }
   const base = profiles.find((p) => p.name === draft.from) ?? null
   const body = bodyOf(draft, base)
   const same = of.edit && JSON.stringify(body) === JSON.stringify(bodyOf(first, base))
@@ -79,7 +94,7 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
       closeOnDone: true,
       onDone: () => {
         setOwn(null)
-        onSaved()
+        onSaved(draft.name)
       },
     })
   }
@@ -98,7 +113,7 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
             </Named>
             <Named label="Start from">
               {(id) => (
-                <NativeSelect id={id} size="sm" value={draft.from} onChange={(e) => setOwn(draftFrom(profiles.find((p) => p.name === e.target.value) ?? null, draft.name))}>
+                <NativeSelect id={id} size="sm" value={draft.from} onChange={(e) => setOwn(draftFrom(profiles.find((p) => p.name === e.target.value) ?? null, draft.name, scan))}>
                   <NativeSelectOption value="">Nothing</NativeSelectOption>
                   {profiles.map((p) => (
                     <NativeSelectOption key={p.name} value={p.name}>
@@ -108,6 +123,22 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
                 </NativeSelect>
               )}
             </Named>
+            {choices.length > 0 && (
+              <Named label="Or one model for everything">
+                {(id) => (
+                  <NativeSelect id={id} size="sm" value={all?.key ?? ''} onChange={(e) => pickOne(e.target.value)}>
+                    <NativeSelectOption value="">Pick one</NativeSelectOption>
+                    {choices
+                      .filter((choice) => !choice.older || choice === all)
+                      .map((choice) => (
+                        <NativeSelectOption key={choice.key} value={choice.key}>
+                          {`${choice.alias} on ${choice.harness}`}
+                        </NativeSelectOption>
+                      ))}
+                  </NativeSelect>
+                )}
+              </Named>
+            )}
           </div>
         )}
         <table className="w-full border-collapse text-left">

@@ -31,7 +31,7 @@ export default function ProfilesPanel() {
       <Bar>
         <span className="text-[13px] text-ink-2">{current ? `Every run uses ${current} unless it names another.` : 'No default profile: each run names its models.'}</span>
         <span className="flex-1" />
-        <Button size="sm" variant="outline" onClick={create}>
+        <Button size="sm" variant="outline" onClick={() => create()}>
           <Icon name="plus" size={13} />
           New profile
         </Button>

@@ -79,6 +79,7 @@ export function useProfileUse(again: () => void) {
             text: 'It becomes the default profile: every run uses it unless it names another. Runs at work keep theirs.',
             action: `Use ${profile.name}`,
             request: { kind: 'profile.use', name: profile.name },
+            closeOnDone: true,
             onDone: again,
           }
         : {
@@ -86,6 +87,7 @@ export function useProfileUse(again: () => void) {
             text: 'Each run names its profile or its models then. Runs at work keep theirs.',
             action: 'Use none',
             request: { kind: 'profile.use', none: true },
+            closeOnDone: true,
             onDone: again,
           },
     )

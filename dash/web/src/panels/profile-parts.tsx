@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { poolOf, usableHere, type ModelScan } from '@/lib/profile-draft'
+import { poolOf, usableHere, whyNot, type ModelScan } from '@/lib/profile-draft'
 import { TIERS, type Profile } from '@/lib/setup'
 import { cn } from '@/lib/utils'
 import type { ProfileActions } from './use-profiles'
@@ -166,7 +166,7 @@ function Spec({ spec, scan, about }: { spec: string; scan: ModelScan | null | un
       )}
     </>
   )
-  const title = usable ? undefined : `${spec} does not run on this machine: none of its harnesses is on PATH`
+  const title = whyNot(spec, scan)
   const look = cn('min-h-7 truncate text-left font-mono text-[12px] leading-7', usable ? 'text-ink' : 'text-warn-ink')
   if (!about)
     return (

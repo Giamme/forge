@@ -61,7 +61,8 @@ export function useProfiles(profiles: Profile[], current: string | null, again: 
   }
   return {
     actions,
-    create: () => write({ edit: false, from: profiles.find((p) => p.name === current) ?? profiles[0] ?? null, name: '' }),
+    // A new one starts from the one in use, from the one given, or from nothing.
+    create: (from: Profile | null = profiles.find((p) => p.name === current) ?? profiles[0] ?? null) => write({ edit: false, from, name: '' }),
     sheet: { ...sheet, onOpenChange: (open: boolean) => setSheet((now) => ({ ...now, open })), onSaved: again },
   }
 }

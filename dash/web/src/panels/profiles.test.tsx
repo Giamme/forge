@@ -116,6 +116,30 @@ describe('profiles', () => {
     expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('')
   })
 
+  it('starts a new one with its models on the harnesses that are here, or from one model for everything', async () => {
+    const m = await render([...profiles(), { name: 'theirs', level: 'user', default: false, body: { routing: { dwarf: { low: ['sol:low'], high: ['gpt-oss:high'] } } } }])
+    fireEvent.click(screen.getByRole('button', { name: 'New profile' }))
+    const sheet = within(await screen.findByRole('dialog', { name: 'New profile' }))
+    const pick = (label: string, value: string) => fireEvent.change(sheet.getByRole('combobox', { name: label }), { target: { value } })
+    const specs = () => [...document.querySelectorAll<HTMLElement>('[role=dialog] [data-spec]')].map((chip) => chip.dataset.spec)
+    pick('Start from', 'theirs')
+    expect(specs()).toEqual(['sol:low:opencode', 'gpt-oss:high']) // codex is not here, opencode has sol too
+    expect(sheet.getByTitle('forge runs gpt-oss on antigravity, which is not on this machine')).toBeInTheDocument()
+    const one = () => sheet.getByRole('combobox', { name: 'Or one model for everything' })
+    expect(one()).toHaveValue('')
+    pick('Or one model for everything', 'claude-opus-5-5@claude')
+    expect(specs()).toEqual(['opus:medium', 'opus:medium', 'opus:high', 'opus:medium', 'opus:high', 'opus:high', 'opus:high'])
+    expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('opus') // a name to begin with
+    pick('Or one model for everything', 'github-copilot/gpt-7-sol@opencode')
+    expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('opus') // which stays
+    fireEvent.click(sheet.getByRole('button', { name: 'Remove github-copilot/gpt-7-sol from Planner' }))
+    expect(one()).toHaveValue('') // no longer that model alone
+    fireEvent.click(sheet.getByRole('button', { name: 'Create profile' }))
+    await waitFor(() => expect(posted(m)).toHaveLength(1))
+    const medium = ['github-copilot/gpt-7-sol:medium:opencode']
+    expect(posted(m)[0]).toEqual({ kind: 'profile.create', name: 'opus', body: { routing: { dwarf: { low: medium, medium, high: medium }, qa: { low: medium, medium, high: medium } } } })
+  })
+
   it('copies one under a free name', async () => {
     await render()
     await menu('balanced')
