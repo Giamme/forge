@@ -33,6 +33,15 @@ export function lineOf(manifest, action, fields = {}) {
   return { line: args.join(' '), args, stdin: one.stdin ? fields[one.stdin] : '', changes: !!one.changes }
 }
 
+const MOST = 4 << 20 // bytes of what a program writes that the app takes: past that it stops the program
+
+// taken is what a program wrote, as the app gives it to a page.
+function taken(result) {
+  if (result.stdout.length * 3 <= MOST) return { ...result, truncated: false }
+  const bytes = new TextEncoder().encode(result.stdout)
+  return bytes.length <= MOST ? { ...result, truncated: false } : { ...result, code: -1, stdout: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.slice(0, MOST)), truncated: true }
+}
+
 // shopBridge is the bridge of an extension whose project is on that GitHub. ran holds each command that was run and
 // asked those that change something; refuse makes the person say no to them.
 export function shopBridge(id, { project = { id: 'p1', name: 'shop', root: '/work/shop' }, runs = [], mode = '' } = {}) {
@@ -48,21 +57,22 @@ export function shopBridge(id, { project = { id: 'p1', name: 'shop', root: '/wor
     fake.ran.push(line)
     if (changes) fake.asked.push(stdin ? `${line} <<< ${stdin}` : line)
     const [program, ...rest] = args
-    return { ...world.run(program, rest, stdin), truncated: false }
+    return taken(world.run(program, rest, stdin))
   })
   // As in the app, there is no project's store while no project is picked.
-  const kept = (name) => async (params) => {
+  const kept = (does) => async (params) => {
     if (params.scope === 'project' && !fake.project) throw Object.assign(new Error('no project is picked, so there is no project store'), { kind: 'invalid' })
-    return bridge.store[name](params)
+    return does(params)
   }
+  const { get, set } = bridge.store
+  Object.assign(bridge.store, { get: kept(get), set: kept(set) })
   fake.bridge = {
     ...bridge,
     act,
-    store: { ...bridge.store, get: kept('get'), set: kept('set') },
     project: { get: async () => fake.project },
     runs: { list: async () => ({ runs: fake.runs }), follow: async () => ({}) },
     bus: { send: vi.fn(async () => {}) },
-    ui: Object.fromEntries(['toast', 'open', 'openUrl', 'copy', 'startRun', 'confirm', 'prompt'].map((name) => [name, vi.fn(async () => (name === 'confirm' ? { confirmed: true } : {}))])),
+    ui: Object.fromEntries(['toast', 'open', 'openUrl', 'copy', 'startRun', 'confirm', 'prompt', 'save'].map((name) => [name, vi.fn(async () => (name === 'confirm' ? { confirmed: true } : {}))])),
     pieces: { changed: vi.fn(async () => {}) },
   }
   return fake

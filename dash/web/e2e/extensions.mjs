@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf } from './asks.mjs'
+import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
@@ -201,7 +201,10 @@ try {
   page.setDefaultTimeout(30_000)
   steadyHands(page)
   const errors = []
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
+  // The draft of an extension is removed below right after a save, which loads its page again: when both meet, the last
+  // thing that page hears is that its extension is not on.
+  const removed = (error) => /ForgeError: the extension is not on/.test(String(error)) && /\/ext\/build-board\//.test(error.stack ?? '')
+  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || removed(error) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -299,6 +302,12 @@ try {
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
+    const heard = await until(async () => {
+      await window2.keyboard.press('j')
+      return innerFrame.evaluate(() => window.heard.includes('j'))
+    })
+    if (!heard) fail(`popped out, the panel does not get what is typed: ${await window2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
+    else step('what is typed in a window of its own goes into the panel, with no click in it first')
     if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 
@@ -1346,7 +1355,13 @@ try {
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')
-  fail(`the pass stopped: ${error.stack ?? error}${where ? `\n    at ${where}` : ''}`)
+  // The words of an extension's page that shows are in a frame of its own. One that does not answer is let be.
+  const pages = await Promise.all((failurePage?.frames() ?? []).slice(1).map((frame) => Promise.race([
+    frame.evaluate(() => innerHeight > 200 && document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 2000)).catch(() => ''),
+    new Promise((done) => setTimeout(done, 2000)),
+  ])))
+  const told = [where && `at ${where}`, ...pages.filter(Boolean).map((words) => `in an extension's page: ${words}`)].filter(Boolean)
+  fail([`the pass stopped: ${error.stack ?? error}`, ...told].join('\n    '))
 } finally {
   await Promise.all(pictures)
   await browser.close()
@@ -1407,9 +1422,12 @@ async function appStarter(page, axeIn, shots) {
   await page.keyboard.press('Enter')
   const field = frame.getByRole('textbox', { name: 'The text of Release plan' })
   await field.waitFor({ timeout: 10_000 })
-  await field.fill('# Release plan\n\nOn Friday.\n')
-  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}`)
-  else step('ext new --template app: a note typed on its page is a file in the project')
+  await pressOn(page, field)
+  await field.fill('# Release plan\n\nOn Monday')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Alt+Backspace' : 'Control+Backspace') // the word before
+  await page.keyboard.type('Friday.\n')
+  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}, which holds ${JSON.stringify(existsSync(file('Release plan')) && readFileSync(file('Release plan'), 'utf8'))}`)
+  else step('ext new --template app: a note typed on its page, a word of it taken back with the keys for that, is a file in the project')
 
   // Written by an AI: its tool answers in the background page, the page shows it, and it is one step to undo.
   const caller = spawn(bin, ['ext', 'call', 'team-notes__write', 'name=How it ships', 'text=# How it ships', '--by', 'Claude Code', '--project', projectDir, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] })

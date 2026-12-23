@@ -27,7 +27,7 @@ const MEANS: Record<string, string> = {
   'to-file': 'forge keeps a draft issue for it. forge issues files it on GitHub once you say so.',
   swept: 'The run fixed it itself, before it ended.',
   superseded: 'A later review of the same work did not find it again.',
-  shadow: 'A shadow review found it: a second reviewer that checks the first and holds nothing back.',
+  shadow: 'A second review found it: it checks the first, and holds nothing back.',
   unlabelled: 'Its reviewer did not say whether it is confirmed.',
 }
 

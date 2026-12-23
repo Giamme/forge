@@ -5,11 +5,11 @@ import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { Readers } from '../ai/reader.js'
 import { carried } from '../hub/carry.js'
-import { fits, parseQuery, toSearch } from '../hub/filter.js'
-import { troubleIn } from '../hub/gh.js'
+import { awayOf, fits, only, parseQuery, toSearch } from '../hub/filter.js'
+import { Gh, troubleIn } from '../hub/gh.js'
 import { pullsOfRuns } from '../hub/marks.js'
-import { stageOf, whyOf } from '../hub/next.js'
-import { listed, plural } from '../hub/words.js'
+import { held, stageOf, unsettled, wayInto, whyOf } from '../hub/next.js'
+import { clip, listed, plural } from '../hub/words.js'
 import { checksLamp, icon, key, label, mark, pill, tool, trouble, wait, when, who } from './bits.js'
 
 const EVERY = 60_000 // ms after which a section that shows is read again
@@ -24,7 +24,9 @@ const picks = hello.piece?.kind === 'provider'
 let context = hello.context ?? {}
 let wrong = null // a Trouble: why nothing could be read
 
-const tell = (error) => error.kind !== 'cancelled' && forge.ui.toast({ title: error.message, lamp: 'red' }).catch(() => {})
+// The app takes so much of a notice, and shows nothing of a longer one.
+const notice = ({ title, description }) => forge.ui.toast({ title: clip(title, 200), ...(description && { description: clip(description, 400) }), lamp: 'red' }).catch(() => {})
+const tell = (error) => error.kind !== 'cancelled' && notice({ title: error.message })
 const open = (about) => forge.ui.open({ panel: 'github', context: about }).catch(tell)
 
 // ---- on a run: its pull request
@@ -43,7 +45,8 @@ async function readRun() {
     now.repo = await reader.repo()
     const [found] = await pullsOfRuns(reader, [context])
     now.me = await reader.me()
-    now.pull = found && { ...found, ...(await reader.pull(found.number)) }
+    const [whole, checks] = found ? await Promise.all([reader.pull(found.number), reader.checks(found.number).catch(() => null)]) : []
+    now.pull = found && { ...found, ...whole, checks }
   } catch (error) {
     now.wrong = troubleIn(error)
   }
@@ -55,12 +58,10 @@ async function readRun() {
 }
 
 async function merge() {
-  const { method } = repo
   try {
-    const { code, stderr } = await forge.act('pr-merge', { number: String(pull.number), how: method, sha: pull.sha })
-    if (code) forge.ui.toast({ title: 'It was not merged', description: stderr.trim().split('\n')[0], lamp: 'red' }).catch(() => {})
+    await new Gh(forge).change('pr-merge', { number: String(pull.number), how: wayInto(pull, repo), sha: pull.sha })
   } catch (error) {
-    tell(error)
+    notice(troubleIn(error).told('It was not merged'))
   }
 }
 
@@ -78,7 +79,7 @@ function ofRun() {
   const passed = checks.filter(({ lamp }) => lamp === 'green').length
   const asked = pull.asked.filter((login) => !pull.verdicts.some((one) => one.who === login))
   const said = { approved: ['green', 'approved'], changes: ['red', 'asked for changes'] }
-  const ready = live && pull.state === 'open' && stageOf(pull, me) === 'ready' && repo.writes && !hello.read_only
+  const ready = live && pull.state === 'open' && stageOf(pull, me) === 'ready' && !held(pull) && repo.writes && !hello.read_only
   return html`<article class="pull">
     <header>${mark(pull)}<button type="button" class="words" @click=${() => open({ pr: pull.number })}>${pull.title}</button><span>#${pull.number}</span></header>
     <p>${pill(pull)}${live ? html`<span>${listed(whyOf(pull, me))}</span>` : html`<span>${pull.mergedBy ?? pull.author} ${when(pull.merged ?? pull.closed)}</span>`}</p>
@@ -112,13 +113,14 @@ async function readLists() {
 }
 
 async function search() {
-  if (!find.trim() || busy) return
+  const query = parseQuery(find)
+  if (!find.trim() || busy || awayOf(query, repo?.slug)) return
   busy = true
   draw()
   try {
     const asked = { find, kind }
     const reader = await readers.of(forge)
-    const { items } = await reader.find(kind, toSearch(parseQuery(find), { slug: repo.slug, kind, state: null }))
+    const { items } = only(query) === null ? await reader.find(toSearch(query, { slug: repo.slug, kind, state: null })) : { items: [await reader.whole(query.number)] }
     found = { ...asked, items }
   } catch (error) {
     tell(troubleIn(error))
@@ -139,7 +141,7 @@ async function attach(ones) {
     for (const [i, one] of ones.entries()) {
       const text = carried(await reader.whole(one.number, one.kind), Math.floor(left / (ones.length - i)))
       left -= text.length
-      items.push({ id: String(one.number), title: `#${one.number} ${one.title}`.slice(0, 120), icon: one.kind === 'pr' ? 'git-pull-request' : 'circle-dot', text })
+      items.push({ id: String(one.number), title: clip(`#${one.number} ${one.title}`, 120), icon: one.kind === 'pr' ? 'git-pull-request' : 'circle-dot', text })
     }
     await forge.pieces.pick({ items })
   } catch (error) {
@@ -175,12 +177,13 @@ function walk(event) {
 }
 
 function toPick() {
-  if (wrong) return html`<fd-empty heading=${wrong.message} description=${wrong.help || wrong.detail}></fd-empty>`
+  if (wrong) return html`<div class="lacks"><fd-empty heading=${wrong.message} description=${wrong.help || wrong.detail}></fd-empty>${wrong.kind === 'unpicked' ? nothing : key('Try again', anew, { icon: 'refresh-cw' })}</div>`
   const list = lists[kind]
   if (!list) return html`<div class="fd-scroll">${wait([80, 62, 74, 58, 70], 'Reading the issues')}</div>`
   const query = parseQuery(find)
+  const away = awayOf(query, repo.slug)
   const asked = found?.find === find && found.kind === kind
-  const items = asked ? found.items : list.items.filter((one) => fits(one, query, me))
+  const items = away ? [] : asked ? found.items : list.items.filter((one) => fits(one, query, me))
   const own = items.filter((one) => one.people.includes(me))
   const rest = items.filter((one) => !one.people.includes(me))
   const group = (title, all) => (all.length ? html`${title ? html`<h2>${title}</h2>` : nothing}<ul>${repeat(all, (one) => one.number, row)}</ul>` : nothing)
@@ -190,10 +193,17 @@ function toPick() {
     </div>
     <div class="fd-scroll" @keydown=${walk}>
       ${group(own.length && rest.length ? 'Yours' : '', own)}${group(own.length && rest.length ? 'All others' : '', rest)}
-      ${items.length ? nothing : html`<fd-empty heading=${find ? 'Nothing here fits' : `No open ${kind === 'pr' ? 'pull request' : 'issue'}`} description=${asked ? 'GitHub found nothing either.' : ''}></fd-empty>`}
-      ${find.trim() && !asked ? html`<div class="more">${key('Ask GitHub’s own search', search, { icon: 'search', variant: 'ghost', disabled: busy, keys: 'Enter' })}</div>` : nothing}
+      ${items.length ? nothing : html`<fd-empty heading=${away ? 'That is another repository' : find ? 'Nothing here fits' : `No open ${kind === 'pr' ? 'pull request' : 'issue'}`} description=${away ? `The address is about ${away}.` : asked ? 'GitHub found nothing either.' : ''}></fd-empty>`}
+      ${find.trim() && !asked && !away ? html`<div class="more">${key('Ask GitHub’s own search', search, { icon: 'search', variant: 'ghost', disabled: busy, keys: 'Enter' })}</div>` : nothing}
     </div>
     ${chosen.size ? html`<footer>${key('Clear', () => (chosen.clear(), draw()), { variant: 'ghost', small: false })}${key(`Attach ${chosen.size === 1 ? 'one' : chosen.size}`, () => attach([...chosen.values()]), { variant: 'primary', small: false, disabled: busy })}</footer>` : nothing}`
+}
+
+// anew reads the lists after nothing could be read.
+function anew() {
+  wrong = null
+  draw()
+  return again()
 }
 
 // ---- the page
@@ -212,6 +222,6 @@ forge.on('context.changed', (now) => {
 })
 forge.on('project.changed', () => onRun || read())
 forge.on('action.ended', again) // here, in GitHub's own page, or an AI's
-if (onRun) setInterval(() => document.hidden || Date.now() - at < EVERY || read(), 15_000)
+if (onRun) setInterval(() => document.hidden || Date.now() - at < (pull && unsettled(pull) ? 0 : EVERY) || read(), 15_000)
 draw()
 await read()

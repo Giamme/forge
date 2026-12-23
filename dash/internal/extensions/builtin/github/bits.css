@@ -119,6 +119,12 @@ time {
   margin-left: 3px;
   font-style: normal;
 }
+.news {
+  flex: none;
+  color: var(--fd-ink-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
 .label {
   display: inline-flex;
   align-items: center;
@@ -222,10 +228,17 @@ button.sha:hover {
 [data-late] {
   color: var(--fd-alert-ink);
 }
+/* Grey lines show only once the wait is one: an answer that is there at once has none before it. */
 .wait {
   display: grid;
   gap: 10px;
   padding: 4px 0;
+  animation: appear 0.2s 0.12s backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 .wait > i {
   height: 9px;
@@ -262,32 +275,53 @@ button.sha:hover {
     animation: none;
   }
 }
+/* What could not be read, and what somebody should know first: a line in the place of the thing, with a key beside it.
+   Red is for what failed in a check, not for this. */
 .trouble,
 .notice {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   margin: 12px 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--fd-rule-2);
-  border-radius: var(--fd-radius-panel);
-  background: var(--fd-module-2);
   color: var(--fd-ink-2);
 }
-.trouble > div {
-  flex: 1;
-  min-width: 0;
+:is(.trouble, .notice) > fd-icon {
+  flex: none;
+  color: var(--fd-muted);
 }
-.trouble p {
-  margin: 2px 0 0;
+:is(.trouble > p, .notice > span) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 25px);
+  margin: 0;
   overflow-wrap: anywhere;
 }
 .trouble b {
   color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.unread {
+  margin: 12px 16px;
+  color: var(--fd-muted);
 }
 .notice {
   margin: 0;
 }
 .fd-spacer {
   flex: 1;
+}
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  .bar,
+  .bar > i,
+  .label > i {
+    forced-color-adjust: none;
+  }
+  .wait > i {
+    background: GrayText;
+    forced-color-adjust: none;
+  }
 }

@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, until } from './asks.mjs'
+import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
 import { pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
@@ -57,8 +57,8 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
 
   // ---- A pull request, picked in the list: its text as GitHub shows it, its name in the app's own header.
   await frame.locator('#row-pr-31').click()
-  const read = await shown(frame.locator('.say fd-markdown').first(), /What happened/)
-  const drawn = await frame.locator('.say fd-markdown').first().evaluate((el) => ['table', 'input[type=checkbox]', 'li li'].map((what) => el.querySelectorAll(what).length))
+  const read = await shown(frame.locator('.opening fd-markdown'), /What happened/)
+  const drawn = await frame.locator('.opening fd-markdown').evaluate((el) => ['table', 'input[type=checkbox]', 'li li'].map((what) => el.querySelectorAll(what).length))
   const named = await shown(page.locator('[data-slot=page-header]'), /#31 Keep the cart when a payment fails/)
   if (!read || drawn.includes(0) || !named) fail(`#31: its text ${JSON.stringify(read)}, tables, boxes and lists in lists ${drawn}, the header ${JSON.stringify(named)}`)
   else step('picked in the list, a pull request shows with its tables, boxes and lists, and its name is in the header')
@@ -70,7 +70,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const first = await ask.shown('gh pr comment 31 --body-file -')
   await picture('comment')
   await ask.run('the comment')
-  const said = await shown(frame.locator('.say').filter({ hasText: 'Thanks, I look at it today.' }), /mira said/)
+  const said = await shown(frame.locator('.say').filter({ hasText: 'Thanks, I look at it today.' }), /mira .*Thanks, I look at it today\./)
   if (!first.includes('Thanks, I look at it **today**.') || !(await called('pr comment 31 --body-file - <<< Thanks, I look at it **today**.')) || !said) fail(`the comment: the dialog ${first}; gh ${ghCalls()}; the page ${said}`)
   else step('a comment asks first with its line and its text, and stands in the conversation once it ran')
 
@@ -87,7 +87,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await frame.getByRole('textbox', { name: 'What you want to say about all of it' }).fill('One question before it goes in.')
   const send = frame.getByRole('button', { name: 'Send the review' })
   await send.click()
-  const line = 'gh api --hostname github.com --method POST repos/lantern/shop/pulls/31/reviews --input -'
+  const line = 'gh api --hostname github.com --method POST repos/lantern/shop/pulls/31/reviews --input - --jq .html_url'
   const review = await ask.shown(line)
   await picture('review')
   await ask.cancel()
@@ -99,6 +99,19 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const there = await shown(frame.locator('.thread').filter({ hasText: 'What if the bank never answers?' }), /^(?!.*not sent yet).*mira/)
   if (!review.includes('REQUEST_CHANGES') || !kept || sent.event !== 'REQUEST_CHANGES' || sent.comments?.[0]?.line !== 19 || sent.comments[0].path !== 'src/checkout/pay.ts' || !there) fail(`the review: the dialog ${review}; kept after Cancel ${kept}; sent ${JSON.stringify(sent)}; on the line ${there}`)
   else step('a review with a comment on a line waits in the page through a Cancel, and goes as one once confirmed')
+
+  // ---- An approval needs no words, and is for the commit that was read. The way back leads to what was read before.
+  await frame.locator('#row-pr-28').click()
+  await frame.getByRole('button', { name: 'Review', exact: true }).click()
+  await frame.getByRole('radio', { name: 'Approve' }).click()
+  await send.click()
+  await ask.shown('gh api --hostname github.com --method POST repos/lantern/shop/pulls/28/reviews -f commit_id=1e08ff70f8710325d7f49e68e4441df3ab3e7415 -f event=APPROVE -F body=@- --jq .html_url')
+  await ask.run('the approval')
+  const approved = await shown(frame.locator('.reading'), /mira approved the changes/)
+  await frame.getByRole('button', { name: 'Back', exact: true }).click()
+  const returned = await shown(frame.locator('.top h1'), /^Keep the cart when a payment fails/)
+  if (!approved || !returned) fail(`an approval without words: in the conversation ${approved}; Back leads to ${returned}`)
+  else step('an approval without words goes for the commit that was read, and Back leads to the one before')
 
   // ---- An AI in any harness: it reads, it knows what the person has open, its draft waits in the page for them, and
   // what would change GitHub waits for the same dialog.
@@ -200,6 +213,8 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const tabs = page.locator('[data-slot=page-tabs] [role=tab]')
   await tabs.filter({ hasText: 'Issues' }).first().click({ timeout: 15_000 })
   frame = await pageNow('Issues, GitHub')
+  // The list of last time shows first. The one that was just filed is in the new list, and has moved the others by then.
+  await frame.locator('#row-issue-33').waitFor({ timeout: 15_000 })
   const names = (await tabs.allInnerTexts()).map((text) => text.replace(/\s+\d+$/, '').trim()) // Findings carries its count
   const address = await page.evaluate(() => location.hash)
   await pressOn(page, frame.locator('#row-issue-16'))
@@ -246,13 +261,21 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   if (wrong.length) fail(`GitHub: axe ${wrong.join('; ')}`)
   else step(`GitHub: axe finds nothing serious in ${Object.keys(at).join(', ')}, dark and light`)
 
+  // ---- High contrast takes every fill away: what is picked, shown or changed is told all the same.
+  await page.emulateMedia({ forcedColors: 'active' })
+  await frame.evaluate(() => window.page.open({ kind: 'pr', number: 31 }, { tab: 'changes' }))
+  const untold = await toldInContrast(frame, { 'the row that is picked': '.row[aria-selected="true"]', 'the part that is shown': '.tabs > button[aria-selected="true"]' }, { "a label's dot": '.row-labels i', 'the words that changed': 'code[role="cell"] mark' })
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length) fail(`GitHub in high contrast: ${untold.join('; ')}`)
+  else step('in high contrast the picked row, the shown part, the words that changed and the colours of labels are told')
+
   // ---- What gh cannot do is said over what was read before, with a key that helps.
   const mode = join(ghDir, 'gh-mode')
   writeFileSync(mode, 'signed-out')
   await frame.getByRole('button', { name: /^Refresh/ }).click()
   const out = await shown(frame.locator('#strip'), /gh is not signed in\. What you see was read/)
   await picture('signed-out')
-  await frame.getByRole('button', { name: 'Sign in in a terminal' }).click()
+  await pressOn(page, frame.getByRole('button', { name: 'Sign in in a terminal' })) // which leaves this page
   const terminal = await until(async () => ((await app('GET', '/app/terminals')).body?.sessions ?? []).find((one) => one.title.startsWith('Sign in to GitHub')))
   if (terminal) await app('DELETE', `/app/terminals/${terminal.id}`)
   // Another project, whose folder is gone; then the shop as one that is not on GitHub.

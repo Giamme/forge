@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { Button } from '@/components/ui/button'
+import { KeysGoHome } from '@/lib/keys-home'
 import { usePref, usePrefsStore } from '@/lib/prefs'
 import { useWorkbench } from './context'
 import { TOUR_DONE, TOUR_DUE, TOUR_STEPS, tour, useTourStep, type TourStep } from './tour'
@@ -19,7 +20,12 @@ export function Tour() {
     if (prefs.get(TOUR_DONE) !== true) tour.start()
   }, [prefs, due])
   if (step === null) return null
-  return <TourCard key={step} index={step} step={TOUR_STEPS[step]} done={() => void prefs.set(TOUR_DONE, true)} />
+  return (
+    <>
+      <KeysGoHome />
+      <TourCard key={step} index={step} step={TOUR_STEPS[step]} done={() => void prefs.set(TOUR_DONE, true)} />
+    </>
+  )
 }
 
 function TourCard({ index, step, done }: { index: number; step: TourStep; done: () => void }) {

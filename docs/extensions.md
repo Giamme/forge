@@ -677,27 +677,35 @@ A page has the keyboard as soon as somebody opens it with a click, from Ctrl K o
 work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
 field of yours there, and what is typed next lands in it.
 
-Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab goes through
-a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
-rest of the app.
+Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel. A text field keeps all that
+writes or edits in it, Ctrl and an arrow or Backspace among it, and on a Mac everything with Option or Control. Tab
+goes through a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
+rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and in a dialog Tab goes
+round. When a menu or a question of the app is closed, the focus is back where it was.
 
 ## GitHub
 
 **GitHub** is where you read and answer what happens in the project's repository, on a page that fills the window.
 It asks GitHub through the `gh` you signed in to, so it sees what you may see there, and the app never holds a token.
 
-- **The overview** begins with what waits for you: reviews you were asked for, pull requests of yours that can be
-  merged or need work, issues that are yours. Below are the finished runs that nobody opened a pull request for, how
-  the milestones stand, and what changed last.
+- **The overview** begins with what waits for you, however far back in the repository it is: reviews you were asked for,
+  pull requests of yours that can be merged or need work, issues that are yours. Below are the finished runs that
+  nobody opened a pull request for, how the milestones stand, and what changed last.
 - **The list** groups the pull requests by what each waits for, such as your review, a merge or more work. The search
-  field takes GitHub's own words (`author:@me`, `label:bug`, `no:assignee`), and can ask GitHub's own search too.
+  field takes GitHub's own words (`author:@me`, `label:bug`, `no:assignee`), a number or a link. Where the list does
+  not have everything, GitHub's own search looks through the rest.
 - **A conversation** reads as it does on GitHub, with its tables, boxes and pictures, and the reviews with the lines
-  they are about. At its end stands what is between a pull request and its merge, and the key that merges it.
-- **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask.
-  Pick a line, or several, and write, or suggest other lines in their place: your comments wait in the page until you
-  send them as one review.
-- **The checks** show the end of the log of the one that failed. **Ask why it failed** gives it to the maintainer, and
-  **Start a run that mends it** writes it into Start a run.
+  they are about. What came since you last looked is marked in the list and in the conversation. At its end stands
+  what is between a pull request and its merge, also what the branch it goes into wants first, and the key that merges
+  it. Where GitHub holds it back, **Merge when ready** has GitHub merge it once nothing does any more, if the repository
+  allows that.
+- **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask,
+  of all commits together or of one that you pick. Pick a line, or several, and write, or suggest other lines in their
+  place: your comments wait in the page until you send them as one review. They stay with their lines when the author
+  pushes meanwhile, and an approval is for the commit that you read. Tick a file once you have seen it: the tick stays
+  until the file changes.
+- **The checks** show what the one that failed wrote, from the line that says what went wrong, also while others still
+  run. **Ask why it failed** gives it to the maintainer, and **Start a run that mends it** writes it into Start a run.
 - **What you began to write** is kept until you send it, for each pull request and issue, also when the app is closed.
 
 `?` lists the keys. Its settings say how often it looks for news while its page is open, and whether it shows the
@@ -705,7 +713,8 @@ pictures in descriptions and comments, which come from GitHub's hosts and `img.s
 
 Nothing is changed on GitHub without the app's dialog, which shows the exact `gh` command and the text that goes with
 it. When no project is picked, `gh` is missing or signed out, the folder has no repository on GitHub or there is no
-network, the page says which it is and what helps. What it read last stays in view.
+network, the page says which it is and what helps. What it read last stays in view. In a repository that is archived,
+or where you may only read, the page says so and offers only what works. It takes any `gh` from version 2.23 on.
 
 **With an AI.** The Maintainer, in the chat beside the page, reads pull requests and issues with you, reviews the
 changes and writes the answers. It has 32 tools. What it writes waits in the page as a draft, for you to read, change
@@ -729,16 +738,19 @@ through the `gh` you signed in to, so it sees what you may see there, and the ap
 
 - **The overview** says how the main branch stands and why something fails on it, what waits for somebody's approval,
   what runs now, which other branches are broken, and how each workflow has gone of late.
-- **The list** has the branches by how they stand, the runs day by day, or the workflows. A branch shows the newest run
-  of each workflow, and the commits before it with theirs.
+- **The list** has the branches by how they stand, the runs day by day, or the workflows. It narrows to what failed, runs
+  or waits, or to what is yours, and takes the link of a run or a job. A branch shows the newest run of each workflow,
+  and the commits before it with theirs.
 - **A run that failed** begins with the reason: the test or the error, the lines of the log that say it, and the file
   and line they name. Jobs that failed of the same, such as one test on three systems, are one reason. Below stands
-  since when it fails, what was committed since it last passed, and the jobs with their steps on a line of time.
+  since when it fails, what was committed since it last passed, and the jobs with their steps on a line of time. A
+  large matrix is one line that opens. A run that could not start names the line of its file that is wrong.
 - **A log** is cut into its steps, which fold. The search goes through all of it, by words or by a pattern, and `N` goes
   to the next place where something went wrong. Pick lines by their numbers to copy them or to ask about them. While a
   job runs, you can read the steps that have ended.
 - **A workflow** shows how its last runs went and how long they took, which jobs come and go, what makes it run and
-  when it runs next, which job waits for which, and its file. You start it with the inputs it asks for.
+  when it runs next, which job waits for which, and its file. You start it with the inputs it asks for, an environment
+  picked from those the repository has.
 - **Mend it in a run** writes a failure into Start a run, with what the log says, the places it names and the commits
   since it last passed. **Run again** takes the jobs that failed, all jobs, or those that failed with a longer log.
 
@@ -748,7 +760,8 @@ also say how often the page looks for news while it is open. A press on what the
 
 Nothing is started, stopped, approved or deleted without the app's dialog, which shows the exact `gh` command. When no
 project is picked, `gh` is missing or signed out, the folder has no repository on GitHub or there is no network, the
-page says which it is and what helps. What it read last stays in view.
+page says which it is and what helps. What it read last stays in view. In a repository that is archived, or where you
+may only read, the page says so and offers only what works.
 
 **With an AI.** The Mechanic, in the chat beside the page, finds out why something failed and whether trying again would
 help. What it found stays on the failed job, with the goal of a run that mends it. It has 18 tools, and any AI you run
@@ -1356,7 +1369,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G') on every keyboard, isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
 
 ### Errors and limits
 
