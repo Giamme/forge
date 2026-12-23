@@ -39,7 +39,7 @@ const OLLAMA = {
 
 const program = (part: object = {}) => ({ extension: 'user:draw', id: 'ollama', title: 'Ollama', port: 11434, declared: 11434, state: 'running', said: '0.33.3', calls: [], ...part })
 
-function extension(): Extension {
+function extension(capabilities = ['fullscreen', 'clipboard', 'pointer-lock']): Extension {
   return {
     key: 'user:draw',
     id: 'draw',
@@ -55,7 +55,7 @@ function extension(): Extension {
       id: 'draw',
       name: 'Draw',
       background: 'background.html',
-      capabilities: ['fullscreen', 'clipboard', 'pointer-lock'],
+      capabilities,
       panels: [
         { id: 'canvas', title: 'Canvas', page: 'canvas.html', role: 'main' },
         { id: 'layers', title: 'Layers', page: 'layers.html', role: 'detail' },
@@ -161,12 +161,21 @@ describe('an extension’s frames', () => {
   it('get what their capabilities open, and are told so', () => {
     expect(canvas().getAttribute('sandbox')).toBe('allow-scripts allow-forms allow-pointer-lock')
     expect(canvas().getAttribute('allow')).toBe('fullscreen *; clipboard-read *; clipboard-write *')
+    expect(background().getAttribute('allow')).toBe('')
     // The background page is laid out, so it can measure, but takes no click and no focus.
     expect(background().parentElement).toHaveAttribute('inert')
     expect(background().parentElement).not.toHaveAttribute('hidden')
     const p = page(canvas(), 'a1')
     expect(p.hello).toMatchObject({ capabilities: ['fullscreen', 'clipboard', 'pointer-lock'], read_only: false })
     p.close()
+  })
+
+  it('are heard with no click in them where the card says so, the background page too', () => {
+    const heard = extension(['fullscreen', 'sound'])
+    act(() => syncPanels([heard]))
+    h.event('extensions', { dir: '/x', extensions: [heard] })
+    expect(canvas().getAttribute('allow')).toBe('fullscreen *; autoplay *')
+    expect(background().getAttribute('allow')).toBe('autoplay *')
   })
 
   it('hear each other, and a stored value', async () => {
@@ -562,6 +571,8 @@ describe('the models and jobs of an extension', () => {
     expect(dialog).toHaveTextContent('2.6 GB')
     expect(dialog).toHaveTextContent('huggingface.co')
     expect(dialog).toHaveTextContent('MIT')
+    // Enter gets it, not the page about it.
+    expect(screen.getByRole('button', { name: /Get it/ })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: /Get it/ }))
     expect((await got()).result).toEqual({ state: 'waiting' })
     h.event('extension-models', { models: [{ ...MODEL, state: 'ready', have: MODEL.size }, { ...MODEL, extension: 'user:other' }] })
