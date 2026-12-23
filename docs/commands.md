@@ -115,8 +115,9 @@ what is known of `cause`, `harness`, `model`, `reset_at` (epoch seconds: when a 
 to do), `words` (the line that says why), `said` (what the planner answered instead of a plan, or what the plan gates
 still miss) and `log` (the last lines a person can read). `cause` is one of the [provider's](#scriptsforge-dispatchsh),
 or `timeout`, `not_installed` (the planner's harness), `unknown_model`, `no_planner` (neither a flag nor a profile
-names one), `not_git`, `no_plan` (the planner answered without one), `refused` (its plan has a mistake), `sent_back`
-(the plan gates sent it back twice) or `unassigned` (no model is set for the difficulty of some of its tasks).
+names one), `not_git`, `no_commit` (the repository has none), `no_plan` (the planner answered without one), `refused`
+(its plan has a mistake), `sent_back` (the plan gates sent it back twice) or `unassigned` (no model is set for the
+difficulty of some of its tasks).
 
 Every state but `started` also gives `planner_events`: the planner's transcript, its last `--planner-events`
 events (30 by default), read the way forge-ui reads one. `discard` prints `{"plan_dir": …, "state": "discarded"}`. A refusal prints the plan's state with `error`

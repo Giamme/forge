@@ -184,6 +184,11 @@ class PlanTests(FrontDoorCase):
     def test_bad_command_lines_change_nothing(self):
         for args, why in [(('plan', '--goal-file', self.goal()), 'needs --repo'),
                           (('plan', '--repo', self.repo), 'needs --goal-file'),
+        with self.subTest('a repository with no commit'):
+            new = self.root / 'new'
+            subprocess.run(['git', 'init', '-q', str(new)], check=True)
+            why = failure('--planner', 'sol', *crew, repo=new)
+            self.assertEqual((why['text'], why['cause']), ('new has no commit yet.', 'no_commit'))
                           (('plan', '--repo', self.root / 'missing', '--goal-file', self.goal()), 'not a directory'),
                           (('plan', '--repo', self.repo, '--goal-file', self.goal(), '--plan-dir', self.repo / 'p'), 'inside the repository'),
                           (('show', self.root), 'not a plan dir'),
