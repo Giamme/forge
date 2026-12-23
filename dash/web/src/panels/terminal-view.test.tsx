@@ -3,7 +3,9 @@
 // view leaves nothing behind when it goes.
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TerminalInfo } from '@/lib/terminals'
 import { TerminalView, type TerminalHandle, type TerminalViewProps } from './terminal-view'
 
@@ -100,10 +102,24 @@ const xterm = vi.hoisted(() => {
       dispose() {}
     },
     SearchAddon: class {
-      onDidChangeResults = disposable
-      findNext() {}
-      findPrevious() {}
-      clearDecorations() {}
+      static asked: unknown[] = []
+      static tell: ((found: { resultIndex: number; resultCount: number }) => void) | null = null
+      static note(...what: unknown[]) {
+        this.asked.push(what)
+      }
+      onDidChangeResults = (listener: (found: { resultIndex: number; resultCount: number }) => void) => {
+        xterm.SearchAddon.tell = listener
+        return disposable()
+      }
+      findNext(text: string, options: { caseSensitive: boolean }) {
+        xterm.SearchAddon.note('newer', text, options.caseSensitive)
+      }
+      findPrevious(text: string, options: { caseSensitive: boolean }) {
+        xterm.SearchAddon.note('older', text, options.caseSensitive)
+      }
+      clearDecorations() {
+        xterm.SearchAddon.note('clear')
+      }
       activate() {}
       dispose() {}
     },
@@ -146,6 +162,7 @@ class Wire {
 beforeEach(() => {
   Wire.all = []
   xterm.FakeTerminal.all = []
+  xterm.SearchAddon.asked = []
   vi.stubGlobal('WebSocket', Wire)
 })
 
@@ -355,5 +372,76 @@ describe('a terminal view', () => {
     unmount()
     expect(term.disposed).toBe(true)
     expect(wire.closed).toBe(true)
+  })
+
+  describe('its search', () => {
+    // The panel around it says whether the search is open.
+    function Around() {
+      const [searching, setSearching] = useState(false)
+      return (
+        <TooltipProvider delay={0}>
+          <TerminalView session={SESSION} fontSize={13} scrollback={5000} searching={searching} onFocus={() => {}} onSearch={() => setSearching(true)} onSearchClose={() => setSearching(false)} onZoom={() => {}} onRestart={() => {}} onClose={() => {}} />
+        </TooltipProvider>
+      )
+    }
+    const press = (key: string, init: KeyboardEventInit = {}) => new KeyboardEvent('keydown', { key, code: `Key${key.toUpperCase()}`, cancelable: true, ...init })
+    const found = (index: number, count: number) => act(() => xterm.SearchAddon.tell?.({ resultIndex: index, resultCount: count }))
+    function open(selected = '') {
+      render(<Around />)
+      const term = xterm.FakeTerminal.all[0]
+      term.selected = selected
+      act(() => void term.keys?.(press('f', { ctrlKey: true, shiftKey: true })))
+      return { term, field: screen.getByRole<HTMLInputElement>('textbox', { name: 'Find in the terminal' }), asked: xterm.SearchAddon.asked }
+    }
+
+    it('starts from the newest match, goes up with Enter and back down with Shift Enter, and says which one shows', () => {
+      const { field, asked } = open()
+      expect(field).toHaveFocus()
+      expect(asked).toEqual([])
+      fireEvent.change(field, { target: { value: 'error' } })
+      found(11, 12)
+      expect(screen.getByRole('search')).toHaveTextContent('12 of 12')
+      fireEvent.keyDown(field, { key: 'Enter' })
+      fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+      fireEvent.keyDown(field, { key: 'ArrowUp' })
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.click(screen.getByRole('button', { name: 'Older match' }))
+      expect(asked).toEqual([['older', 'error', false], ['older', 'error', false], ['newer', 'error', false], ['older', 'error', false], ['newer', 'error', false], ['older', 'error', false]])
+      found(-1, 1000) // more than are counted
+      expect(screen.getByRole('search')).toHaveTextContent('1000+')
+      found(-1, 0)
+      expect(screen.getByRole('search')).toHaveTextContent('no match')
+    })
+
+    it('matches the case when asked, counting anew, and marks nothing once its field is empty', () => {
+      const { field, asked } = open()
+      fireEvent.change(field, { target: { value: 'Error' } })
+      const matchCase = screen.getByRole('button', { name: 'Match case' })
+      expect(matchCase).toHaveAttribute('aria-pressed', 'false')
+      fireEvent.click(matchCase)
+      expect(matchCase).toHaveAttribute('aria-pressed', 'true')
+      expect(asked).toEqual([['older', 'Error', false], ['clear'], ['older', 'Error', true]])
+      found(0, 3)
+      fireEvent.change(field, { target: { value: '' } })
+      expect(asked.at(-1)).toEqual(['clear'])
+      expect(screen.getByRole('search')).not.toHaveTextContent('3') // no count of nothing
+    })
+
+    it('looks for the word selected, keeps it for the next time, and has the keys again when it is open', () => {
+      const { term, field, asked } = open('fix-the-login')
+      expect(field).toHaveValue('fix-the-login')
+      expect([field.selectionStart, field.selectionEnd]).toEqual([0, 13]) // typing replaces it
+      expect(asked).toEqual([['older', 'fix-the-login', false]])
+      act(() => term.focus())
+      term.selected = 'two\nlines' // no word to look for
+      act(() => void term.keys?.(press('f', { ctrlKey: true, shiftKey: true })))
+      expect(field).toHaveFocus()
+      expect(field).toHaveValue('fix-the-login')
+      fireEvent.keyDown(field, { key: 'Escape' })
+      expect(screen.queryByRole('search')).toBeNull()
+      expect(term.textarea).toHaveFocus()
+      act(() => void term.keys?.(press('f', { ctrlKey: true, shiftKey: true })))
+      expect(screen.getByRole('textbox', { name: 'Find in the terminal' })).toHaveValue('fix-the-login')
+    })
   })
 })

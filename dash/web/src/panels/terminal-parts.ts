@@ -24,8 +24,9 @@ import { match, platform, type Platform } from '@/workbench/keys'
 
 const HUES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const
 
-// readTheme is the terminal's colours from the tokens, as the page has them now.
-export function readTheme(): ITheme {
+// readTheme is the terminal's colours from the tokens, as the page has them now. While one searches, the match shown,
+// which is what is selected then, stands out from the others.
+export function readTheme(searching = false): ITheme {
   const style = getComputedStyle(document.documentElement)
   const token = (name: string) => style.getPropertyValue(`--fd-${name}`).trim()
   const theme: Record<string, string> = {
@@ -33,8 +34,9 @@ export function readTheme(): ITheme {
     foreground: token('glass-ink'),
     cursor: token('glass-ink'),
     cursorAccent: token('glass'),
-    selectionBackground: token('term-selection'),
-    selectionInactiveBackground: token('term-selection-inactive'),
+    selectionBackground: token(searching ? 'term-yellow' : 'term-selection'),
+    selectionInactiveBackground: token(searching ? 'term-yellow' : 'term-selection-inactive'),
+    selectionForeground: searching ? token('glass') : '',
   }
   for (const hue of HUES) {
     theme[hue] = token(`term-${hue}`)
@@ -154,22 +156,38 @@ export function binaryBytes(data: string): Bytes {
   return bytes
 }
 
-// The search add-on's highlights, in the terminal's yellows; it takes them as #rrggbb. Without the
-// tokens (a test page) it marks a match by selecting it.
-export function searchDecorations(): ISearchDecorationOptions | undefined {
-  const style = getComputedStyle(document.documentElement)
-  const token = (name: string) => style.getPropertyValue(`--fd-${name}`).trim()
-  const match = token('term-yellow')
-  const active = token('term-bright-yellow')
-  if (!match || !active) return undefined
-  return {
-    matchBackground: match,
-    matchBorder: match,
-    matchOverviewRuler: match,
-    activeMatchBackground: active,
-    activeMatchBorder: active,
-    activeMatchColorOverviewRuler: active,
-  }
+// searchDecorations has the add-on count the matches and put an element over each, which index.css washes; the text under
+// it keeps the colours of its program.
+export function searchDecorations(): ISearchDecorationOptions {
+  const match = getComputedStyle(document.documentElement).getPropertyValue('--fd-term-yellow').trim()
+  return { matchOverviewRuler: match, activeMatchColorOverviewRuler: match }
+}
+
+// Search is what the search in a terminal's text looks for (terminal-search.tsx).
+export interface Search {
+  text: string
+  matchCase: boolean
+}
+
+export interface Matches {
+  index: number // of the one shown, counted from the oldest; -1 when it is none of those counted
+  count: number
+}
+
+// MOST_MATCHES are counted and marked: the search add-on stops there.
+export const MOST_MATCHES = 1000
+
+export function countOf({ index, count }: Matches): string {
+  if (count === 0) return 'no match'
+  if (index >= 0) return `${index + 1} of ${count}`
+  return count < MOST_MATCHES ? String(count) : `${MOST_MATCHES}+`
+}
+
+const LONGEST_WORD = 200
+
+// wordIn is the selected text as a word to look for, or null: not when it is long, or on more lines than one.
+export function wordIn(selected: string): string | null {
+  return selected.trim() && selected.length <= LONGEST_WORD && !/[\r\n]/.test(selected) ? selected : null
 }
 
 // SHOWN_KEY keeps, for a reload, the terminal that this window's drawer shows.

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import tokens from '@/theme/tokens.json'
 import type { IParser } from '@xterm/xterm'
 import { DEFAULT_FONT_SIZE } from '@/lib/terminals'
-import { binaryBytes, copiedText, folderNames, holdAnswers, keyAction, loadShown, openLink, readTheme, searchDecorations, SHOWN_KEY, textSize } from './terminal-parts'
+import { binaryBytes, copiedText, countOf, folderNames, holdAnswers, keyAction, loadShown, openLink, readTheme, searchDecorations, SHOWN_KEY, textSize, wordIn } from './terminal-parts'
 
 function key(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean } = {}) {
   return new KeyboardEvent('keydown', { code, altKey: !!mods.alt, shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta })
@@ -108,14 +108,26 @@ describe('the colours', () => {
     expect('green' in theme).toBe(false) // no token, no value: xterm keeps its own
   })
 
-  it('mark search matches in the yellows, or not at all without them', () => {
-    expect(searchDecorations()).toBeUndefined()
-    setTokens('term-yellow', 'term-bright-yellow')
-    const decorations = searchDecorations()
-    expect(decorations).toMatchObject({ matchBackground: token('term-yellow'), activeMatchBackground: token('term-bright-yellow') })
-    // The add-on reads them as #rrggbb.
-    expect(decorations?.matchBackground).toMatch(/^#[0-9a-f]{6}$/i)
-    expect(decorations?.activeMatchBackground).toMatch(/^#[0-9a-f]{6}$/i)
+  it('make the match that a search shows stand out, which is what is selected then', () => {
+    setTokens('glass', 'glass-ink', 'term-yellow', 'term-selection', 'term-selection-inactive')
+    expect(readTheme(true)).toMatchObject({ selectionBackground: token('term-yellow'), selectionInactiveBackground: token('term-yellow'), selectionForeground: token('glass') })
+    expect('selectionForeground' in readTheme()).toBe(false) // what one selects keeps its program's colours
+  })
+
+  it('leave the text of the other matches as it is: the add-on only marks where they are', () => {
+    setTokens('term-yellow')
+    expect(searchDecorations()).toEqual({ matchOverviewRuler: token('term-yellow'), activeMatchColorOverviewRuler: token('term-yellow') })
+  })
+})
+
+describe('the search', () => {
+  it('counts the matches, or says that there are more than it counts', () => {
+    expect([{ index: 11, count: 12 }, { index: -1, count: 1000 }, { index: 0, count: 0 }, { index: -1, count: 7 }].map(countOf)).toEqual(['12 of 12', '1000+', 'no match', '7'])
+  })
+
+  it('takes a word that is selected, not a page of text', () => {
+    expect(wordIn('fix-the-login')).toBe('fix-the-login')
+    for (const none of ['', '   ', 'two\nlines', 'x'.repeat(201)]) expect(wordIn(none)).toBeNull()
   })
 })
 

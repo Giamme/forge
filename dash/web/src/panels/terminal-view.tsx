@@ -14,19 +14,32 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
-import { Icon } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
-import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { copyFromProgram, copyText } from '@/lib/clipboard'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
-import { cn } from '@/lib/utils'
 import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
 import { pointOf, type Point } from '@/workbench/use-pieces'
 import { followBox, noteDrawn, watchSight } from './terminal-box'
-import { binaryBytes, copiedText, holdAnswers, keyAction, KEYS_HERE, monoFont, NEW_LINE, openLink, readTheme, searchDecorations } from './terminal-parts'
+import {
+  binaryBytes,
+  copiedText,
+  holdAnswers,
+  keyAction,
+  KEYS_HERE,
+  monoFont,
+  MOST_MATCHES,
+  NEW_LINE,
+  openLink,
+  readTheme,
+  searchDecorations,
+  wordIn,
+  type Matches,
+  type Search,
+} from './terminal-parts'
+import { TerminalSearch } from './terminal-search'
 
 export interface TerminalHandle {
   focus(): boolean // whether it has the keys now: not while its tab is only coming to the front
@@ -74,12 +87,51 @@ export function TerminalView({
   const [connection, setConnection] = useState<StreamState>('connecting')
   const [gone, setGone] = useState(false) // closed, here or in another window
   const [notice, setNotice] = useState<string | null>(null)
-  const [results, setResults] = useState<{ index: number; count: number } | null>(null)
+  const [sought, setSought] = useState<Search>({ text: '', matchCase: false }) // kept while the terminal is, for the next search
+  const [matches, setMatches] = useState<Matches | null>(null)
+  const field = useRef<HTMLInputElement>(null) // the search's
   const [asked, setAsked] = useState<{ point: Point; selected: boolean } | null>(null) // its menu, at a right click
 
+  // look looks for a word: from the match shown, up to an older one or down to a newer one, or, when it is another
+  // word, for the newest that is not below that.
+  const look = (search: Search, to: 'older' | 'newer' = 'older') => {
+    const { search: addon, term } = parts.current ?? {}
+    if (!addon || !term) return
+    if (!search.text) {
+      addon.clearDecorations()
+      term.clearSelection()
+      return setMatches(null)
+    }
+    const options = { caseSensitive: search.matchCase, decorations: searchDecorations() }
+    if (to === 'older') addon.findPrevious(search.text, options)
+    else addon.findNext(search.text, options)
+  }
+  const change = (search: Search) => {
+    if (search.matchCase !== sought.matchCase) {
+      // From the newest again. The add-on counts anew only for another word, or for one it has forgotten.
+      parts.current?.term.clearSelection()
+      parts.current?.search.clearDecorations()
+    }
+    setSought(search)
+    look(search)
+  }
+  // The word selected is the one to look for. A search that is open has the keys again.
+  const openSearch = () => {
+    const word = wordIn(parts.current?.term.getSelection() ?? '')
+    const next = word ? { ...sought, text: word } : sought
+    if (!searching) {
+      setSought(next)
+      return onSearch()
+    }
+    if (word) change(next)
+    field.current?.focus()
+    field.current?.select()
+  }
+
   const focused = useEffectEvent(onFocus)
-  const find = useEffectEvent(onSearch)
+  const find = useEffectEvent(openSearch)
   const zoomed = useEffectEvent(onZoom)
+  const theme = useEffectEvent(() => readTheme(searching))
   const inHarness = useEffectEvent(() => !!session.harness)
   const initial = useEffectEvent(() => ({ fontSize, scrollback, screenReaderMode: screenReader }))
 
@@ -97,7 +149,7 @@ export function TerminalView({
       linkHandler: { activate: (event, uri) => openLink(event, uri), allowNonHttpProtocols: false },
     })
     const fit = new FitAddon()
-    const search = new SearchAddon()
+    const search = new SearchAddon({ highlightLimit: MOST_MATCHES })
     term.loadAddon(fit)
     term.loadAddon(search)
     term.loadAddon(new WebLinksAddon(openLink))
@@ -180,7 +232,7 @@ export function TerminalView({
       term.onData((data) => stream.input(data)),
       term.onBinary((data) => stream.input(binaryBytes(data))),
       term.onResize(({ cols, rows }) => stream.resize(cols, rows)),
-      search.onDidChangeResults(({ resultIndex, resultCount }) => setResults({ index: resultIndex, count: resultCount })),
+      search.onDidChangeResults(({ resultIndex, resultCount }) => setMatches({ index: resultIndex, count: resultCount })),
     ]
 
     const leaveBox = followBox(element, () => {
@@ -201,7 +253,7 @@ export function TerminalView({
 
     // The theme: glass changes a shade between dark and light.
     const retheme = () => {
-      term.options.theme = readTheme()
+      term.options.theme = theme()
     }
     const themes = new MutationObserver(retheme)
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette-rev'] })
@@ -234,6 +286,10 @@ export function TerminalView({
     current.term.options.screenReaderMode = screenReader
     if ((host.current?.clientWidth ?? 0) > 0) current.fit.fit()
   }, [fontSize, scrollback, screenReader])
+
+  useEffect(() => {
+    if (parts.current) parts.current.term.options.theme = readTheme(searching)
+  }, [searching])
 
   useEffect(() => {
     if (!notice) return
@@ -271,18 +327,15 @@ export function TerminalView({
   return (
     <div data-slot="terminal-view" className="relative flex h-full min-h-0 flex-col bg-glass">
       {searching && (
-        <SearchBar
-          results={results}
-          onFind={(text, backwards) => {
-            const search = parts.current?.search
-            if (!search) return
-            const options = { decorations: searchDecorations(), incremental: !backwards }
-            if (backwards) search.findPrevious(text, options)
-            else search.findNext(text, options)
-          }}
+        <TerminalSearch
+          field={field}
+          search={sought}
+          matches={matches}
+          onChange={change}
+          onStep={(to) => look(sought, to)}
           onClose={() => {
             parts.current?.search.clearDecorations()
-            setResults(null)
+            setMatches(null)
             onSearchClose()
             parts.current?.term.focus()
           }}
@@ -310,7 +363,7 @@ export function TerminalView({
             <DropdownMenuShortcut>{KEYS_HERE().paste}</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => parts.current?.term.selectAll()}>Select all</DropdownMenuItem>
-          <DropdownMenuItem onClick={onSearch}>
+          <DropdownMenuItem onClick={openSearch}>
             Find…
             <DropdownMenuShortcut>{KEYS_HERE().find}</DropdownMenuShortcut>
           </DropdownMenuItem>
@@ -344,56 +397,6 @@ export function TerminalView({
           </Button>
         </div>
       )}
-    </div>
-  )
-}
-
-function SearchBar({ results, onFind, onClose }: { results: { index: number; count: number } | null; onFind(text: string, backwards: boolean): void; onClose(): void }) {
-  const [text, setText] = useState('')
-  const input = useRef<HTMLInputElement>(null)
-  useEffect(() => input.current?.focus(), [])
-  const counted = results && text ? (results.count === 0 ? 'no match' : `${results.index + 1} of ${results.count}`) : ''
-  return (
-    <div data-slot="terminal-search" role="search" className="flex items-center gap-1.5 border-b border-glass-off px-2 py-1">
-      <Icon name="search" size={14} className="text-glass-dim" />
-      <input
-        ref={input}
-        aria-label="Find in the terminal"
-        value={text}
-        placeholder="Find"
-        className={cn('h-6 min-w-0 flex-1 rounded-small border border-glass-off bg-transparent px-1.5 font-mono text-[12px] text-glass-ink outline-offset-0', 'focus-visible:border-glass-dim')}
-        onChange={(event) => {
-          setText(event.target.value)
-          if (event.target.value) onFind(event.target.value, false)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && text) {
-            event.preventDefault()
-            onFind(text, event.shiftKey)
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            onClose()
-          }
-        }}
-      />
-      <span className="min-w-16 text-right mono-meta text-glass-dim" aria-live="polite">
-        {counted}
-      </span>
-      <Tip label="Previous match" shortcut="Shift Enter">
-        <Button variant="glass" size="icon-sm" aria-label="Previous match" disabled={!text} onClick={() => onFind(text, true)}>
-          <Icon name="arrow" size={14} className="-rotate-90" />
-        </Button>
-      </Tip>
-      <Tip label="Next match" shortcut="Enter">
-        <Button variant="glass" size="icon-sm" aria-label="Next match" disabled={!text} onClick={() => onFind(text, false)}>
-          <Icon name="arrow" size={14} className="rotate-90" />
-        </Button>
-      </Tip>
-      <Tip label="Close the search" shortcut="Esc">
-        <Button variant="glass" size="icon-sm" aria-label="Close the search" onClick={onClose}>
-          <Icon name="close" size={14} />
-        </Button>
-      </Tip>
     </div>
   )
 }
