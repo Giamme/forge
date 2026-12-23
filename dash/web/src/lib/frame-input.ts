@@ -20,8 +20,9 @@
 // makes the app's page active too, for five seconds, so once those of any press from before are over, it was
 // one in the frame.
 //
-// Nobody presses in a page that is out of sight. One that was pressed in may take the focus by itself for as long as
-// that press counts, also from behind another tab (out-of-sight.ts gives it back).
+// Nobody presses in a page that is out of sight, or beneath a question of the app's. One that was pressed in may take the
+// focus by itself for as long as that press counts, also from there (out-of-sight.ts and over-frames.ts give it back).
+import { rememberKeys, tookBack } from './over-frames'
 
 const LASTS = 5000 // ms that a press keeps a page active, in every browser
 
@@ -50,7 +51,7 @@ function pressNoted(frame: HTMLIFrameElement) {
 
 function noteFrame(doc: Document) {
   const active = doc.activeElement
-  if (active instanceof HTMLIFrameElement && active !== giving && inSight(active)) pressNoted(active)
+  if (active instanceof HTMLIFrameElement && active !== giving && inSight(active) && !tookBack(active)) pressNoted(active)
 }
 
 // watchInput starts watching win: once per window.
@@ -58,6 +59,7 @@ export function watchInput(win: Window = window) {
   if (watched.has(win)) return
   watched.add(win)
   const doc = win.document
+  rememberKeys(doc)
   // The focus leaves the page for a frame; activeElement says which once the event is over.
   win.addEventListener('blur', () => win.setTimeout(() => noteFrame(doc), 0))
   // The page has it again, unless the browser just passes it through: as a window opens or comes to the front, the
