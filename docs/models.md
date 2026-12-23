@@ -189,17 +189,23 @@ so a moved alias is never a surprise. `python3 scripts/forge_models.py describe 
 the same line for any spec.
 
 **Claude models are named by exact id.** The claude and openclaude rows pass
-`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` and `claude-fable-5-2`, not the
+`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5` and `claude-fable-5-2`, not the
 claude CLI's own `opus` or `sonnet`, which the CLI moves to a newer model on its own. So the
 version that runs is the one the registry, the approval table and the statistics show, and a
 new Claude release is a registry edit like any other: move the alias and keep the old model
 under a versioned alias.
 
+**Opus 5.6 and Sonnet 5.6 need Claude Code 2.1.354 or later** (`claude update`). On an Enterprise
+plan an admin has to allow them first, and Opus 5.6 is not available under zero data retention
+unless Anthropic has agreed to it. Until then, name the models before them: `opus-5.5` and
+`sonnet-5.5`, in a spec or in a [profile](commands.md#profile-and---no-profile).
+
 Adding a model is one line in this file. Nothing else needs to change.
 
 **Moving an alias to a newer model.** Keep the old model under a versioned alias, as
-`terra-5.6` keeps gpt-5.6-terra now that `terra` is gpt-6.1-terra, and `sol-6.1` and `astra-6`
-keep gpt-6.1-sol and gpt-6-astra now that `sol` and `astra` are the 6.2 models. Each dispatch records
+`terra-5.6` keeps gpt-5.6-terra now that `terra` is gpt-6.1-terra, `sol-6.1` and `astra-6`
+keep gpt-6.1-sol and gpt-6-astra now that `sol` and `astra` are the 6.2 models, and `opus-5.5` and
+`sonnet-5.5` keep the Claude models before 5.6. Each dispatch records
 the model id it ran, so the statistics that count by alias (`forge dataset reviewers`, review
 history, forge-ui's model leaderboard) count an old `terra` dispatch under `terra-5.6`, the
 alias that resolves to its model today, and never under the newer `terra`. Without a versioned
