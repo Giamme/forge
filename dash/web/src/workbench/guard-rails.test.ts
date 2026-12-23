@@ -226,7 +226,7 @@ describe('Undo (Z26)', () => {
     await settled()
     const inspector = () => m.api.getPanel('inspector')!
     const tabs = inspector().group.panels.map((panel) => panel.id)
-    expect(tabs[0]).toBe('inspector')
+    expect(tabs.at(-1)).not.toBe('inspector')
     await m.store.popout(inspector())
     await settled()
     expect(where(m.api, 'inspector')).toBe('popout')

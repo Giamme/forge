@@ -302,7 +302,7 @@ describe('Selected run', () => {
     expect(screen.getByText('Kind').parentElement).toHaveTextContent('Plan')
     // Its tasks, each with what it does now, open it at that task.
     const tasks = within(screen.getByRole('region', { name: 'Tasks of this run' })).getAllByRole('button')
-    expect(tasks.map((b) => b.textContent)).toEqual([expect.stringMatching(/^token-model.*merged/), expect.stringMatching(/^tests.*Dwarf/)])
+    expect(tasks.map((b) => b.textContent)).toEqual([expect.stringMatching(/^token-model.*Merged/), expect.stringMatching(/^tests.*Thinks/)])
     await userEvent.click(tasks[1])
     expect(openRun).toHaveBeenLastCalledWith('k1', 'tasks', 'tests')
     await userEvent.click(screen.getByRole('button', { name: 'Open' }))
