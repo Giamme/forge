@@ -56,6 +56,7 @@ import { useWorkbench } from './context'
 import { carry } from './drag-picture'
 import { available, historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
+import { documentOf } from './documents'
 import { extensionOf, extensionPanelId, isExtensionPanel, registry, useComplete, type ExtensionApp } from './registry'
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
@@ -433,16 +434,19 @@ function AddedTabs({ store }: { store: WorkbenchStore }) {
   )
 }
 
+// addressOf is the address of a tab: of one of the page's own, or of a document that is open in it.
+const addressOf = (store: WorkbenchStore, panelId: string, def: PageTab | undefined) => (def ? store.tabAddress(def.id) : store.documentAddress(panelId))
+
 // openTab shows a page tab: its address when the page names it, else its panel.
 function openTab(store: WorkbenchStore, panelId: string, def: PageTab | undefined) {
-  const to = def ? store.tabAddress(def.id) : null
+  const to = addressOf(store, panelId, def)
   if (to) store.go(to)
   else store.api?.getPanel(panelId)?.api.setActive()
 }
 
 function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; panelId: string; def: PageTab | undefined; current: boolean }) {
   const { title, icon } = { ...registry.nameOf(panelId, store.api?.getPanel(panelId)?.title), ...(def && { title: def.title }) }
-  const to = def ? store.tabAddress(def.id) : null
+  const to = addressOf(store, panelId, def)
   const ext = !!def?.extension || !!extensionOf(panelId)
   const count = useTabCount(panelId)
   const [carried, setCarried] = useState(false)
@@ -464,6 +468,13 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
       return
     }
     openTab(store, panelId, def)
+  }
+  // The middle key closes a document, as in a browser; elsewhere it does nothing, for a link would open the app once more.
+  const onAuxClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 1) return
+    event.preventDefault()
+    const panel = store.api?.getPanel(panelId)
+    if (documentOf(panel)) panel?.api.close()
   }
   const onDragStart = (event: DragEvent<HTMLAnchorElement>) => {
     if (store.locked()) return event.preventDefault()
@@ -489,6 +500,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
         setCarried(false)
       }}
       onClick={onClick}
+      onAuxClick={onAuxClick}
       tabIndex={current ? 0 : -1}
       onKeyDown={(event) => {
         if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return

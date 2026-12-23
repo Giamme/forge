@@ -238,6 +238,35 @@ them, any AI reads them, and the page hears `files.changed` when one changes els
 `forge dash ext new NAME --template app` writes a small one that does all of this: notes in Markdown,
 with a page, four tools, a chat, and a mark on the runs that have a note.
 
+### Several documents at once
+
+A board, a drawing or a model can have a tab of its own beside the page's, so that a user has two of them open, or sees
+them side by side once they drag one there:
+
+```js
+card.onauxclick = () => forge.ui.open({ panel: 'studio', document: 'models/kettle', title: 'Kettle' })
+
+const hello = await forge.ready
+show(hello.document ?? 'all of them') // 'models/kettle' in the page of that tab, and in no other
+```
+
+`document` is what your page knows it by, such as its path. The app opens the same page for it once more, in the project
+where it was opened, and there it stays while the user picks another one. Asked for again, its tab comes to the front,
+and a `context` goes along as with any panel.
+
+The tabs are the user's. They are there again when the app starts, a closed one comes back with **Undo**, and a page
+that waits behind other tabs loads once it is in front. Up to 12 documents of a page can be open; then `ui.open` answers
+`busy`.
+
+Three things are for your page to do:
+
+- Say the name when it changes: `forge.panel.set({ title: 'Teapot' })`. When the page shows another document from then
+  on, as after a rename, say that too: `forge.panel.set({ document: 'models/teapot', title: 'Teapot' })`.
+- Keep what belongs to one document, such as the zoom, with `forge.state`: each tab has its own. What `forge.store`
+  holds is one for all of them.
+- Expect your page several times at once. Two of them may show the same document: each hears `files.changed`. If your tools
+  ask which document is open, a page tells them each time it gets the keyboard (`focus`), not only when it loads.
+
 ## Chats with an agent of its own
 
 ```json
@@ -1328,7 +1357,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
 | `runs.events` | runs | the app's server | The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open |
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
-| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI |
+| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {panel, document, title, context}, one of its own pages in a tab of its own, for one document, such as a file’s path: the page finds it in hello.document, and the tab that a document has comes to the front when it is asked for again; busy with 12 open. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI |
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
 | `ui.toast` | none | the page | A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
@@ -1341,7 +1370,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.prompt` | none | the page | Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled |
 | `ui.save` | none, after a click | the page | Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it |
 | `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
-| `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's |
+| `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's. document is another one that the page shows by now, in the tab of a document |
 | `panel.actions` | none | the page | The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action |
 | `commands.set` | none | the page | What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run |
 | `bus.send` | none | the page | Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message |

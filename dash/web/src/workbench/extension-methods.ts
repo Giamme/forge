@@ -34,6 +34,7 @@ import type { Socket } from '@/lib/socket'
 import { takeGoal } from '@/panels/take-goal'
 import { appMethods, askedOf, goTo, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
+import { frameName, MAX_DOCUMENT, MOST_DOCUMENTS } from './documents'
 import { isPanelId } from './panels'
 import { keysFree } from './panel-focus'
 import { frameChords, type Chord } from './keys'
@@ -72,6 +73,7 @@ export interface FrameEnv {
   id: string // its id
   panel: string // the panel's id in the extension
   face?: string // what its face is kept under (lib/panel-face.ts), when that is not the panel's own
+  document?: () => string | undefined // what a panel is about that is open for one document (documents.ts)
   extension: () => Extension | undefined // as the list has it now
   data: ForgeData
   store: WorkbenchStore
@@ -107,6 +109,7 @@ export interface HelloParams {
   capabilities: readonly string[]
   read_only: boolean
   keys: Chord[]
+  document?: string
   context?: unknown
   from?: string
   piece?: Pick<FramePiece, 'id' | 'slot' | 'kind' | 'fit'>
@@ -150,8 +153,10 @@ export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
     hello.context = context()
   } else if (nonce) {
     // What ui.open or a piece opened the panel with, while it was closed.
-    Object.assign(hello, contextOf(env.key, env.panel))
+    Object.assign(hello, contextOf(env.key, (env.api && frameName(env.api.id)) ?? env.panel))
   }
+  const document = env.document?.()
+  if (document) hello.document = document
   if (permissions.runs) {
     hello.project = env.project()
     hello.selection = env.store.selection.get()
@@ -234,6 +239,21 @@ function openAcross(env: FrameEnv, params: Params, call: CallContext): unknown {
   const at = { key: page.extensionKey!, page: panel, panel: page.id }
   return goTo(env, call, page.id, `${page.extensionName ?? page.title} has something to show`, () => {
     void openPageWith(env.store, at, params.context, `${env.id}/${env.piece?.id ?? env.panel}`, env.piece ? env.project()?.root : undefined)
+  })
+}
+
+// openInTab opens a document of the extension's own in a tab of its own, or goes to the tab that it has.
+function openInTab(env: FrameEnv, params: Params, call: CallContext): unknown {
+  const panel = text(params, 'panel', 128)
+  const page = registry.get(extensionPanelId(env.id, panel))
+  if (!isExtensionPanel(page) || page.chat) throw new BridgeError('invalid', `the extension has no page ${panel}: a document opens in one of its pages`)
+  const of = { document: text(params, 'document', MAX_DOCUMENT), project: rootOf(env, call) }
+  const title = shownText(params, 'title', 120, false) || of.document.split('/').pop()!
+  if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
+  if (!env.store.mayOpen(page.id, of)) throw new BridgeError('busy', `${MOST_DOCUMENTS} are open in tabs of their own already: close one first`)
+  return goTo(env, call, page.id, `${title} is there to open`, (here) => {
+    const id = env.store.openDocument(page.id, of, { title, beside: here ? env.api?.id : undefined })
+    if (id && params.context !== undefined) openedWith(env.key, frameName(id)!, params.context, env.piece?.id ?? env.panel)
   })
 }
 
@@ -365,6 +385,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
     'ui.open': (params, call) => {
       if (params.file !== undefined) return openFile(env, params, call)
       if (params.extension !== undefined && params.extension !== env.id) return openAcross(env, params, call)
+      if (params.document !== undefined) return openInTab(env, params, call)
       const panel = text(params, 'panel', 128)
       const own = extensionPanelId(env.id, panel)
       const def = registry.get(own) ?? (isPanelId(panel) ? registry.get(panel) : undefined)

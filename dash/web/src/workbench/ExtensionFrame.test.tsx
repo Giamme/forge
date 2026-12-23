@@ -14,7 +14,7 @@ import { inFull } from '@/test/in-full'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
 import { BackgroundFrames } from './BackgroundFrames'
-import { contextOf } from './extension-frames'
+import { contextOf, openedWith } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { frameChords, type Chord } from './keys'
 import { PANELS } from './panels'
@@ -65,6 +65,7 @@ function fakeApi(id: string) {
       params = next
     }),
     onDidVisibilityChange: () => ({ dispose() {} }),
+    onDidActiveChange: () => ({ dispose() {} }),
     location: { type: 'grid' },
     get renderer() {
       return renderer
@@ -428,12 +429,12 @@ describe('a page that does not answer any more', () => {
 })
 
 // connect does the kit's part: asks for the hello and answers the port, with call() over it.
-function connect() {
-  const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+function connect(title = 'Pull requests, GitHub') {
+  const frame = screen.getByTitle(title) as HTMLIFrameElement
   const target = frame.contentWindow!
   const posted = vi.spyOn(target, 'postMessage').mockImplementation(() => {})
   act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'n1' }, source: target })))
-  const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+  const [{ params: hello }, , [port]] = posted.mock.calls[0] as unknown as [{ params: object }, string, MessagePort[]]
   const replies: { id?: number; result?: unknown; error?: { data: { kind: string } } }[] = []
   port.onmessage = (event) => replies.push(event.data as never)
   let id = 0
@@ -443,7 +444,7 @@ function connect() {
     await vi.waitFor(() => expect(replies.some((r) => r.id === mine)).toBe(true))
     return replies.find((r) => r.id === mine)!
   }
-  return { call, port }
+  return { call, port, hello }
 }
 
 describe('an extension’s bridge', () => {
@@ -517,6 +518,31 @@ describe('an extension’s bridge', () => {
     expect(open).toHaveBeenLastCalledWith('start-run')
   })
 
+  it('opens one of its documents in a tab of its own, and says what is in the way of it', async () => {
+    const h = await renderFrame()
+    const open = vi.spyOn(h.store, 'openDocument').mockImplementation(() => 'ext.github.issues:00000000000000aa')
+    const { call } = connect()
+    pressIn(screen.getByTitle('Pull requests, GitHub'))
+    const kindOf = async (params: unknown) => (await call('ui.open', params)).error?.data.kind
+    const seven = { panel: 'issues', document: 'issues/7' }
+    expect((await call('ui.open', { ...seven, title: 'The login page fails', context: { at: 'comments' } })).result).toEqual({ opened: 'ext.github.issues' })
+    expect(open).toHaveBeenLastCalledWith('ext.github.issues', { document: 'issues/7', project: '' }, { title: 'The login page fails', beside: 'ext.github.prs' })
+    // The context waits for the page in the new tab, and no other page of the extension gets it.
+    expect(contextOf('user:github', 'issues')).toBeUndefined()
+    expect(contextOf('user:github', 'issues:00000000000000aa')).toEqual({ context: { at: 'comments' }, from: 'prs' })
+    // With no name given, the last part of what it is.
+    await call('ui.open', seven)
+    expect(open.mock.lastCall![2]).toMatchObject({ title: '7' })
+    expect(await kindOf({ panel: 'gone', document: 'issues/7' })).toBe('invalid')
+    expect(await kindOf({ panel: 'needs-you', document: 'issues/7' })).toBe('invalid')
+    expect(await kindOf({ ...seven, document: '' })).toBe('invalid')
+    expect(await kindOf({ ...seven, document: 'x'.repeat(1025) })).toBe('invalid')
+    expect(await kindOf({ ...seven, context: 'x'.repeat(65 << 10) })).toBe('too_large')
+    vi.spyOn(h.store, 'mayOpen').mockReturnValue(false)
+    expect(await kindOf(seven)).toBe('busy')
+    expect(open).toHaveBeenCalledTimes(2)
+  })
+
   it('opens a file on the page of the extension that is for its kind', async () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
@@ -535,6 +561,64 @@ describe('an extension’s bridge', () => {
     expect((await call('ui.open', { file: 'icons/logo.svg', with: 'svg' })).result).toEqual({ opened: 'ext.svg.main' })
     await waitFor(() => expect(open.mock.calls).toEqual([['ext.svg.main']]))
     expect(contextOf('user:svg', 'main')).toEqual({ context: { file: 'icons/logo.svg' }, from: 'file' })
+  })
+})
+
+describe('the page of a document', () => {
+  const SHOP = { id: 'p1', name: 'shop', root: '/w/shop', exists: true, runs: 0, live: 0 }
+  const TAB = 'ext.github.issues:00000000000000aa'
+  const about = { document: 'issues/7', project: '/w/shop' }
+  const projects = [SHOP, { ...SHOP, id: 'p2', name: 'site', root: '/w/site' }]
+
+  // opened shows the page of a document in a dock where its tab is in front, or behind another one.
+  async function opened(front = true) {
+    const { api: dock, unmount } = mountWorkbench()
+    onTestFinished(unmount)
+    const panel = dock.addPanel({ id: TAB, component: 'extension', title: 'Issue 7', params: about })
+    if (!front) dock.addPanel({ id: 'runs', component: 'runs', position: { referencePanel: TAB } })
+    const h = await renderFrame(panel.api, { '/api/projects': { projects }, 'POST /app/extensions/call': { result: { found: false } } }, dock)
+    return { dock, panel, h }
+  }
+
+  it('hears which one in its hello, and what it was opened with, and stays in its project', async () => {
+    openedWith('user:github', 'issues:00000000000000aa', { at: 'comments' }, 'prs')
+    const { h } = await opened()
+    const { call, hello } = connect('Issues, GitHub')
+    expect(hello).toMatchObject({ panel: 'issues', document: 'issues/7', context: { at: 'comments' }, from: 'prs' })
+    const asksIn = async () => {
+      await call('store.get', { key: 'a' })
+      const [, init] = h.fetch.mock.calls.findLast(([path]) => path === '/app/extensions/call')!
+      return (JSON.parse(String(init?.body)) as { project: string }).project
+    }
+    await vi.waitFor(async () => expect(await asksIn()).toBe('/w/shop'))
+    act(() => void h.prefs.set('projects.picked', 'p2'))
+    expect(await asksIn()).toBe('/w/shop')
+  })
+
+  it('gives its tab the document’s name, and says when it shows another one', async () => {
+    const { panel } = await opened()
+    const { call } = connect('Issues, GitHub')
+    await call('state.set', { state: { tab: 2 } })
+    expect((await call('panel.set', { title: 'The login page fails', dirty: true })).result).toEqual({})
+    expect(panel.title).toBe('The login page fails')
+    await call('panel.set', { title: null, document: 'issues/8' })
+    expect(panel.title).toBe('The login page fails')
+    expect(panel.params).toEqual({ ...about, document: 'issues/8', state: { tab: 2 } })
+    expect((await call('panel.set', { document: 'x'.repeat(1025) })).error?.data.kind).toBe('invalid')
+  })
+
+  it('is about no document where its extension has its own place', async () => {
+    await renderFrame()
+    const { call, hello } = connect()
+    expect(hello).not.toHaveProperty('document')
+    expect((await call('panel.set', { document: 'issues/8' })).error?.data.kind).toBe('unavailable')
+  })
+
+  it('loads only once its tab was in front', async () => {
+    const { panel } = await opened(false)
+    expect(document.querySelector('iframe')).toBeNull()
+    act(() => panel.api.setActive())
+    expect(screen.getByTitle('Issues, GitHub').getAttribute('src')).toBe('/ext/github/KEY/pages/issues.html')
   })
 })
 

@@ -80,6 +80,7 @@ function fakeApi(id: string) {
     getParameters: () => ({}),
     updateParameters: vi.fn(),
     onDidVisibilityChange: () => ({ dispose() {} }),
+    onDidActiveChange: () => ({ dispose() {} }),
     location: { type: 'grid' },
     renderer: 'always',
     setRenderer: vi.fn(),

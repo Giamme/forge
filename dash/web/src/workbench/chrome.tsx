@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { usePanelFace } from '@/lib/panel-face'
 import { useWorkbench } from './context'
+import { documentOf } from './documents'
 import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { InItsWindow } from './InItsWindow'
 import { shortcut } from './keys'
@@ -139,7 +140,7 @@ function MaximiseKey({ panel, name }: { panel: IDockviewPanel; name: string }) {
 
 function CloseKey({ panel, label, tip = label }: { panel: IDockviewPanel; label: string; tip?: string }) {
   const store = useWorkbench()
-  const locked = store.locked()
+  const locked = store.locked() && !documentOf(panel) // what is open is no part of the layout
   return (
     <Tip label={locked ? 'This page is locked: unlock it in the page menu to close a panel' : tip} shortcut={locked ? undefined : shortcut({ kind: 'close' })}>
       <Button variant="ghost" size="icon-sm" aria-label={label} disabled={locked} onClick={() => panel.api.close()}>

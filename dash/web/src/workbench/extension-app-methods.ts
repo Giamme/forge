@@ -24,6 +24,7 @@ import { saveBytes } from '@/lib/save'
 import { playSound } from '@/lib/sounds'
 import { MOST_SAID } from '@/lib/socket'
 import { tellApp, tellFrames, tellHere } from './extension-frames'
+import { MAX_DOCUMENT } from './documents'
 import type { FrameEnv } from './extension-methods'
 import { written } from './keys'
 import { extensionPanelId, registry } from './registry'
@@ -321,6 +322,13 @@ export function appMethods(env: FrameEnv): PageMethods {
       if ('title' in params) part.title = given(params, 'title') ? shownText(params, 'title', 120) : undefined
       if ('badge' in params) part.badge = given(params, 'badge') ? String(params.badge).slice(0, 8) : undefined
       if ('dirty' in params) part.dirty = params.dirty === true
+      // The tab of a document has the document's name, and the layout keeps both.
+      const of = env.document?.() !== undefined && env.api
+      if (of && part.title) of.setTitle(part.title)
+      if (given(params, 'document')) {
+        if (!of) throw new BridgeError('unavailable', 'the page is not open for a document: ui.open opens one in a tab')
+        of.updateParameters({ ...env.params?.(), document: text(params, 'document', MAX_DOCUMENT) })
+      }
       change(part, call)
       return {}
     },
@@ -488,7 +496,7 @@ export function appMethods(env: FrameEnv): PageMethods {
 
     'chat.context': (params, call) => {
       const chat = chatIn(params)
-      setAbout(env.id, chat, itemsOf(params))
+      setAbout(env.id, chat, itemsOf(params), panelId)
       return { running: isAnswering(env.id, chat, rootOf(env, call)) }
     },
 

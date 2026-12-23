@@ -17,6 +17,7 @@ import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import { isListed, manifestScope } from '@/lib/extensions'
+import { sameFolder } from '@/lib/projects'
 import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
 import { byKey } from '@/lib/keys-home'
@@ -65,6 +66,7 @@ import { showLanding } from './landing'
 import { build as buildTemplate, DOCK_SIDES, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
 import type { PanelDef } from './panels'
+import { documentKey, documentOf, documentsOf, MOST_DOCUMENTS, panelOf, type Document } from './documents'
 import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, isExtensionPanelId, registry, type ExtensionApp } from './registry'
 import {
   cleanName,
@@ -333,6 +335,7 @@ export class WorkbenchStore {
         this.applyLock()
         this.changed()
       }
+      this.projectPicked()
     })
     let over = narrowWindow.detailOver()
     narrowWindow.subscribe(() => {
@@ -361,6 +364,7 @@ export class WorkbenchStore {
       }),
       api.onDidActivePanelChange(() => {
         this.activeChanged()
+        this.documentUsed()
         changed()
       }),
       api.onDidActiveGroupChange((group) => {
@@ -386,6 +390,7 @@ export class WorkbenchStore {
           this.closing[panel.id] = place
           this.keepKeysSoon()
         }
+        if (documentOf(panel)) this.settle() // what is open is no change of the page's layout
         this.hideEmptyDocks()
         changed()
       }),
@@ -596,10 +601,12 @@ export class WorkbenchStore {
       this.load(r, key)
     }
     this.resolved = r
-    if (other || !this.staying) {
-      if (r.tab) this.reveal(r.tab.panel, true)
-      else this.revealNamed(r)
+    const open = this.documentAt(r, a, other)
+    if (a.query.doc && !open) {
+      a = withQuery(a, { doc: null })
+      this.history.go(a, { replace: true })
     }
+    if (other || !this.staying) this.bringFront(r, open)
     this.remember(a, r)
     if (!other) {
       if (this.frontPanel()?.id !== front) this.keepKeysSoon()
@@ -623,6 +630,13 @@ export class WorkbenchStore {
     } finally {
       this.staying = false
     }
+  }
+
+  // bringFront shows what an address names of its page: a document that is open, else its tab.
+  private bringFront(r: Resolved, open: IDockviewPanel | undefined) {
+    if (open) this.reveal(open.id)
+    else if (r.tab) this.reveal(r.tab.panel, true)
+    else this.revealNamed(r)
   }
 
   // revealNamed shows the panel an app's address names when it is no tab of the app: one of its detail pane
@@ -683,8 +697,7 @@ export class WorkbenchStore {
     this.saveNow()
     this.load(r, key)
     this.resolved = r
-    if (r.tab) this.reveal(r.tab.panel, true)
-    else this.revealNamed(r)
+    this.bringFront(r, this.documentAt(r, this.history.current()))
     this.remember(this.history.current(), r)
   }
 
@@ -871,9 +884,97 @@ export class WorkbenchStore {
     const active = api.activePanel
     if (!active || active.group.id !== this.tabsGroup) return
     const t = r.tabs.find((tab) => tab.panel === active.id)
-    if (!t || t.id === r.tab?.id) return
-    const to = this.tabAddress(t.id)
-    if (to) this.stay(() => this.history.go(to, { replace: true }))
+    const to = t ? this.tabAddress(t.id) : this.documentAddress(active.id)
+    if (!to || (t?.id === r.tab?.id && !this.address().query.doc)) return
+    this.stay(() => this.history.go(to, { replace: true }))
+  }
+
+  // ---- documents, each in a tab of its own (documents.ts)
+
+  // documentAddress is the address of a document that is open in the extension's page that is shown.
+  documentAddress(id: string): Address | null {
+    const r = this.resolved
+    const at = extensionOf(id)
+    if (!at?.key || r?.page.id !== 'extensions/panel' || r.params.extension !== at.extension) return null
+    return pageAddress(r.page, r.params, at.panel, { doc: at.key })
+  }
+
+  // documentAt is the open document that an address of an extension's page names. Who comes from another page finds the
+  // project that is picked now: one of another project waits among the tabs.
+  private documentAt(r: Resolved, a: Address, arrives = false): IDockviewPanel | undefined {
+    if (r.page.id !== 'extensions/panel' || !a.query.doc) return undefined
+    const panel = this.api?.getPanel(instanceId(extensionPanelId(r.params.extension, r.params.panel), a.query.doc))
+    const of = documentOf(panel)
+    return of && !(arrives && this.elsewhere(of)) ? panel : undefined
+  }
+
+  // openDocument shows a document of an extension's page in its tab: a new one when it is not open, among the tabs of the
+  // panel beside, else among those of the page, which shows first. It answers the tab's panel.
+  openDocument(page: string, of: Document, { title, beside }: { title?: string; beside?: string } = {}): string | undefined {
+    if (!beside || !this.api?.getPanel(beside)) this.openPanel(page)
+    const api = this.api
+    if (!api) return undefined
+    const id = panelOf(api, page, of)?.id ?? this.addDocument(api, page, of, title, beside)
+    const to = this.documentAddress(id)
+    if (to) this.go(to)
+    else this.reveal(id)
+    return id
+  }
+
+  private addDocument(api: DockviewApi, page: string, of: Document, title?: string, beside?: string): string {
+    this.inactive = true
+    try {
+      return this.quietly(() => this.openInstance(page, documentKey(api, page, of), { title, params: { ...of }, beside, direction: 'within' }))
+    } finally {
+      this.inactive = false
+      this.settle()
+    }
+  }
+
+  // mayOpen says whether a document is open in a page, or has room there.
+  mayOpen(page: string, of: Document): boolean {
+    return !this.api || !!panelOf(this.api, page, of) || documentsOf(this.api, page).length < MOST_DOCUMENTS
+  }
+
+  // A document stays about its own project. The one in use has that picked: the chat beside it, and all else in the app, is
+  // about the picked one. Once another is picked, the page itself comes to the front, with what there is in that.
+  private documentUsed() {
+    if (this.loading) return
+    const of = documentOf(this.api?.activePanel)
+    const project = of && this.projectAt(of.project)
+    if (project) this.pickProject(project)
+  }
+
+  private pickedWas: unknown
+
+  private projectPicked() {
+    const picked = this.prefs.get(PICKED_PROJECT)
+    if (picked === this.pickedWas) return
+    this.pickedWas = picked
+    const front = this.frontPanel()
+    const of = documentOf(front)
+    if (front && of && this.elsewhere(of)) this.reveal(instanceOf(front.id)!.kind)
+  }
+
+  // elsewhere: the document is in a project that is not the picked one.
+  private elsewhere({ project }: Document): boolean {
+    const id = this.projectAt(project)
+    return !!id && id !== this.projectToShow()
+  }
+
+  private projectAt(root: string): string | undefined {
+    return root ? Object.keys(this.folders).find((id) => sameFolder(this.folders[id], root)) : undefined
+  }
+
+  // bringDocuments puts the documents that were open among the tabs of a page that is laid out anew: Reset and an update of
+  // the extension change the layout, not what is open.
+  private bringDocuments(was: SerializedDockview | null) {
+    const api = this.api
+    const group = this.tabsGroup && api?.getGroup(this.tabsGroup)
+    if (!api || !group) return
+    for (const { id, title, params } of Object.values(was?.panels ?? {})) {
+      if (documentOf({ id, params }) && !api.getPanel(id)) this.add(api, id, { referenceGroup: group.id }, { title, params, inactive: true })
+    }
   }
 
   // selectionChanged keeps the address naming the run and task picked, when the page shows one: a task in
@@ -1203,7 +1304,10 @@ export class WorkbenchStore {
         this.tabsGroup = buildPage(api, r) // a workspace has no roles: empty
         this.docks.begin(api, { right: { size: REGION_SIZE.detail, part: 0 }, bottom: { size: r.page.drawerSize ?? REGION_SIZE.drawer, part: 0 } })
         this.madeFrom = defaultOf(r) ?? undefined
-        if (behind) this.keepRegions(shape as unknown as SerializedDockview)
+        if (behind) {
+          this.keepRegions(shape as unknown as SerializedDockview)
+          this.bringDocuments(shape as unknown as SerializedDockview)
+        }
       }
     } finally {
       this.loading = false
@@ -1358,7 +1462,8 @@ export class WorkbenchStore {
     void this.prefs.set(working(key), undefined)
     this.key = ''
     this.load(r, key)
-    if (r.tab) this.reveal(r.tab.panel, true)
+    this.bringDocuments(before)
+    this.bringFront(r, this.documentAt(r, this.address()))
     this.clearChanged(key)
     this.forgetPlaces(key)
     if (follow) this.setFollowed({}) // the run's tasks at work join anew
@@ -3112,10 +3217,11 @@ export class WorkbenchStore {
         return this.resolved?.page.tiles === true
       case 'split':
         return !!panel && isTile(panel.id)
+      case 'close':
+        return !!panel && !documentOf(panel)
       case 'move':
       case 'float':
       case 'popout':
-      case 'close':
         return !!panel
       default:
         return false
