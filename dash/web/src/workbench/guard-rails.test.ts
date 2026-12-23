@@ -6,6 +6,7 @@ import type { TerminalInfo } from '@/lib/terminals'
 import { fakeWindows, mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { registry } from './registry'
 import { working, type Place } from './store'
+import { gridOrder } from './terminal-views'
 import { tileId } from './tiles'
 import { describeChange, UNDO_DEPTH } from './undo-steps'
 
@@ -464,6 +465,34 @@ describe('Undo (Z26)', () => {
     const tabs = new Map<string, Place>([...before, ['changes', { at: 'grid' as const, group: 'g2', index: 1 }]])
     expect(describeChange(before, tabs, title)?.label).toBe('Moved Changes into the tabs of Map')
     expect(describeChange(before, before, title)).toBeNull()
+  })
+
+  it('names the tab that went past others, which only made room for it', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const { group } = m.api.getPanel('tasks')!
+    const tabs = group.panels.map(({ id }) => id)
+    expect(tabs.length).toBeGreaterThan(3)
+    m.api.getPanel('run-map')!.api.moveTo({ group, index: tabs.length - 1 })
+    await settled()
+    expect(group.panels.map(({ id }) => id)).toEqual([...tabs.filter((id) => id !== 'run-map'), 'run-map'])
+    expect(m.store.undoLabel()).toBe('Moved Run map')
+  })
+
+  it('takes a tab of the page dropped on an edge of the page along that edge, and back', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const main = () => gridOrder(m.api).map((group) => group.panels.map(({ id }) => id).join(' '))
+    const before = main()
+    expect(before).toHaveLength(1)
+    m.store.dropFromHeader('run-changes', undefined, 'bottom')
+    await settled()
+    expect(main()).toEqual([before[0].replace(' run-changes', ''), 'run-changes'])
+    expect(m.store.undoLabel()).toBe('Moved Changes and files beside Tasks')
+    m.store.undo()
+    expect(main()).toEqual(before)
   })
 
   it('says where several went that were dragged together', () => {

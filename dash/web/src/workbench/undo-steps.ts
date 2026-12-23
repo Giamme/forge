@@ -54,9 +54,10 @@ function shapeOf(grid: Grid): string {
 // that the places of its panels are the ones they had.
 export const rearranged = (before: Grid, after: Grid) => shapeOf(before) !== shapeOf(after)
 
-// describeChange says what changed between before and after, or null when no panel moved, came or went. whole are the
-// panels of a group that went to another place in the grid as it is.
-export function describeChange(before: Map<string, Place>, after: Map<string, Place>, titleOf: (id: string) => string, whole: string[] = []): Change | null {
+// describeChange says what changed between before and after, or null when no panel moved, came or went. told are the
+// panels that dockview says it moved: the others only made room for them. whole: a group of them went to another place
+// in the grid as it is.
+export function describeChange(before: Map<string, Place>, after: Map<string, Place>, titleOf: (id: string) => string, told: string[] = [], whole = false): Change | null {
   const gone = [...before.keys()].filter((id) => !after.has(id))
   const added = [...after.keys()].filter((id) => !before.has(id))
   const moved = [...after.keys()].filter((id) => before.has(id) && !same(before.get(id)!, after.get(id)!))
@@ -69,9 +70,10 @@ export function describeChange(before: Map<string, Place>, after: Map<string, Pl
     return a.at !== b.at || (a.at === 'grid' && b.at === 'grid' && a.group !== b.group) || (a.at === 'edge' && b.at === 'edge' && a.side !== b.side)
   })
   // Several go at once by the head that they have: to one place, and the words say where.
-  const went = changed.length ? changed : whole
-  const which = went.length ? went : moved.length <= 2 ? moved.slice(0, 1) : moved
-  if (!which.length) return null
+  const went = changed.length ? changed : whole ? told : []
+  const which = went.length ? went : moved.filter((id) => told.includes(id))
+  if (!which.length && !moved.length) return null
+  if (!which.length) which.push(...(moved.length <= 2 ? moved.slice(0, 1) : moved))
   const title = which.length === 1 ? titleOf(which[0]) : several(which)
   const to = after.get(which[0])!
   if (!which.every((id) => together(to, after.get(id)!))) return { kind: 'move', label: `Moved ${title}` }

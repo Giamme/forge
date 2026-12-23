@@ -7,7 +7,8 @@
 // page's roles the first time) and shows the tab the address names; it never adds, moves or closes a
 // panel the user placed. The user rearranges freely: each change is kept per page, can be undone, marks
 // the page Customized, and Reset puts the default back.
-import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, SerializedDockview } from 'dockview-react'
+import { positionToDirection } from 'dockview-react'
+import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, Position, SerializedDockview } from 'dockview-react'
 import { sizeIn } from '@/panels/terminal-box'
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY, zoomNow } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
@@ -1291,7 +1292,7 @@ export class WorkbenchStore {
     if (!p || !this.api || p.key !== this.key || this.loading) return
     const titleOf = (id: string) => nameOfPanel(this.api?.getPanel(id) ?? { id, title: p.arrangement.panels[id]?.title ?? registry.get(id)?.title })
     const places = this.places()
-    const change = describeChange(p.places, places, titleOf, rearranged(p.arrangement.grid, this.api.toJSON().grid) ? [...p.moved] : [])
+    const change = describeChange(p.places, places, titleOf, [...p.moved], rearranged(p.arrangement.grid, this.api.toJSON().grid))
     if (!change) {
       // With its window closed, a panel is back where Undo would have put it.
       const last = this.lastStep()
@@ -2269,15 +2270,15 @@ export class WorkbenchStore {
 
   // dropSession tiles a terminal dragged from the sidebar where it was dropped: beside a tile, as a tab of it, or
   // along an edge of the page; a terminal the view shows already moves there.
-  dropSession(info: TerminalInfo, group: DockviewGroupPanel | undefined, position: 'top' | 'bottom' | 'left' | 'right' | 'center') {
+  dropSession(info: TerminalInfo, group: DockviewGroupPanel | undefined, position: Position) {
     const api = this.api
     if (!api || this.locked()) return
     const id = tileId(info.id)
     const shown = api.getPanel(id)
-    const direction = position === 'center' ? 'within' : position === 'top' ? 'above' : position === 'bottom' ? 'below' : position
+    const direction = positionToDirection(position)
     const made = { title: info.title, params: { launch: launchOf(info) } }
     if (shown) {
-      if (!(group && group.id === shown.group.id && position === 'center')) shown.api.moveTo({ group, position })
+      this.dropPanel(shown, group, position)
     } else if (group?.activePanel) {
       this.openInstance(TILE_KIND, info.id, { ...made, beside: group.activePanel.id, direction })
     } else if (!group && direction !== 'within' && gridPanels(api).length) {
@@ -3218,15 +3219,26 @@ export class WorkbenchStore {
     if (group) panel.api.moveTo({ group, position: 'center' })
   }
 
-  // dropFromHeader puts a page tab dragged out of the page header where it was dropped: beside a group
-  // (a split) or in it (a tab).
-  dropFromHeader(panelId: string, group: DockviewGroupPanel | undefined, position: 'top' | 'bottom' | 'left' | 'right' | 'center') {
-    const api = this.api
-    const panel = api?.getPanel(panelId)
-    if (!api || !panel || this.locked()) return
-    if (group && group.id === panel.group.id && position === 'center') return
-    panel.api.moveTo({ group, position })
+  // dropFromHeader puts a page tab dragged out of the page header where it was dropped.
+  dropFromHeader(panelId: string, group: DockviewGroupPanel | undefined, position: Position) {
+    const panel = this.api?.getPanel(panelId)
+    if (!panel || this.locked()) return
+    this.dropPanel(panel, group, position)
     this.applyTabsHeader()
+  }
+
+  // dropPanel puts a panel where it was dropped: beside a group (a split), in it (a tab), or, with no group, along
+  // that edge of the page.
+  private dropPanel(panel: IDockviewPanel, group: DockviewGroupPanel | undefined, position: Position) {
+    const api = this.api!
+    if (group) {
+      if (group.id !== panel.group.id || position !== 'center') panel.api.moveTo({ group, position })
+      return
+    }
+    const main = gridPanels(api)
+    if (position !== 'center' && main.some((other) => other !== panel)) {
+      panel.api.moveTo({ group: api.addGroup({ direction: positionToDirection(position), skipSetActive: true }) })
+    } else if (!main.includes(panel)) this.moveTo(panel, 'main')
   }
 }
 

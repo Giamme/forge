@@ -224,6 +224,13 @@ describe('tilings', () => {
     expect(gridOrder(m.api).map((group) => group.activePanel?.id)).toEqual(['t3', 't1', 't2'].map(tileId))
     const [along, upper, lower] = gridOrder(m.api)
     expect(along.height).toBeGreaterThan(upper.height + lower.height - 2)
+    // One that shows already goes there too, and one alone on its page is along every edge as it is.
+    m.store.dropSession(info('t2'), undefined, 'top')
+    expect(gridOrder(m.api).map((group) => group.activePanel?.id)).toEqual(['t2', 't3', 't1'].map(tileId))
+    for (const id of ['t1', 't3']) m.api.getPanel(tileId(id))!.api.close()
+    const group = m.api.getPanel(tileId('t2'))!.group.id
+    m.store.dropSession(info('t2'), undefined, 'right')
+    expect(gridOrder(m.api).map(({ id }) => id)).toEqual([group])
   })
 })
 
