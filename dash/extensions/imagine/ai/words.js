@@ -13,6 +13,6 @@ export function madeSay({ id, words, look, width, height, model, by, at, picture
 export const fileSay = (file) => `${file.path}: ${file.width ? `${pixels(file)}, ` : ''}${bytes(file.size)}${file.moves ? ', it moves' : ''}`
 
 // tookSay is how long an engine takes here, from what it took before.
-export const tookSay = ({ draws, reads } = {}) => (draws ? `about ${lasts(draws * 1.05)} for a picture of 1024 × 1024 on this computer${reads ? `, and ${lasts(reads)} to read the model when it has rested` : ''}` : 'it has not drawn on this computer yet, so nothing is known of its speed')
+export const tookSay = ({ draws, reads, turns } = {}) => (draws ? `about ${lasts(draws * 1.05)} for a picture of 1024 × 1024 on this computer${reads ? `, and ${lasts(reads)} to read the model ${turns ? 'for new words' : 'when it has rested'}` : ''}` : 'it has not drawn on this computer yet, so nothing is known of its speed')
 
 export { bytes, many, pixels }

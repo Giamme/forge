@@ -51,7 +51,8 @@ function allOf(atlas, history) {
 
     for (const cycle of cyclesOf(atlas)) {
       const folders = cycle.parts.filter((id) => atlas.get(id).kind === 'folder').length
-      const cut = [...cycle.cut].sort((a, b) => a.links.length - b.links.length)
+      const wide = new Map(cycle.cut.map((road) => [road, usesOf(road.links).length]))
+      const cut = [...cycle.cut].sort((a, b) => wide.get(a) - wide.get(b))
       const lines = usesOf(cut.flatMap((road) => road.links))
       const [first] = cut
       add('cycle', cycle.id, folders >= 2 ? (cycle.over === '' || atlas.get(cycle.over).deep <= 2 ? 'high' : 'mid') : 'low', {
@@ -67,16 +68,17 @@ function allOf(atlas, history) {
     }
 
     // One package that goes into another by the back door: past what it offers.
-    const packs = [...after.manifests].filter(([path, said]) => said.kind === 'npm' && said.name && dirOf(path)).map(([path, said]) => [dirOf(path), said.name])
-    const packOf = (path) => packs.filter(([folder]) => path.startsWith(`${folder}/`)).sort((a, b) => b[0].length - a[0].length)[0]
+    const packs = new Set([...after.manifests].filter(([path, said]) => said.kind === 'npm' && said.name && dirOf(path)).map(([path]) => dirOf(path)))
+    const homes = new Map([['', null]]) // the package each folder is in
+    const packOf = (folder) => homes.get(folder) ?? (homes.has(folder) ? null : homes.set(folder, packs.has(folder) ? folder : packOf(dirOf(folder))).get(folder))
     const doors = new Map()
-    for (const { from, to } of packs.length > 1 ? after.links : []) {
-      const [one, two] = [packOf(from), packOf(to)]
+    for (const { from, to } of packs.size > 1 ? after.links : []) {
+      const [one, two] = [packOf(dirOf(from)), packOf(dirOf(to))]
       if (!one || !two || one === two || after.files.get(from)?.test || atlas.at(from) === null) continue
       const uses = after.facts.get(from).uses.filter(([, spec]) => /^\.\.?\//.test(spec))
-      const link = atlas.links.find((other) => other.from === from && other.to === to)
+      const link = uses.length ? atlas.from.get(from)?.find((other) => other.to === to) : null
       if (!link || !uses.some(([line]) => link.after.some((use) => use.line === line))) continue
-      const name = `${one[0]}\n${two[0]}`
+      const name = `${one}\n${two}`
       doors.get(name)?.push(link) ?? doors.set(name, [link])
     }
     for (const [name, links] of doors) {
@@ -110,7 +112,7 @@ function allOf(atlas, history) {
 
     // Very long files, and worse when they change often.
     const often = history ? [...history.turns.values()].sort((a, b) => b - a)[Math.floor(history.turns.size * 0.05)] ?? 0 : 0
-    const long = files.map((path) => ({ path, lines: atlas.files.get(path).after.lines, turns: history?.turns.get(path) ?? 0 })).filter(({ lines, path }) => lines >= BIG && !/\.(css|scss|sql|json|html)$/.test(path))
+    const long = files.map((path) => ({ path, lines: atlas.files.get(path).after.lines, turns: history?.turns.get(path) ?? 0 })).filter(({ lines, path }) => lines >= BIG && !atlas.files.get(path).after.unread && !/\.(css|scss|sql|json|html)$/.test(path))
     for (const { path, lines, turns } of long) {
       const busy = history && turns >= Math.max(8, often)
       add('long', `long ${path}`, busy ? 'mid' : 'low', {
@@ -134,12 +136,12 @@ function allOf(atlas, history) {
       })
     }
 
-    // Files nothing uses, in languages where a use shows.
+    // Files nothing uses, in languages where a use shows. Where not every file was read, one of those may use them.
     const shown = new Set(after.wires.calls.flatMap(({ from, to }) => [from, to]))
     const named = new Set([...after.manifests].flatMap(([path, said]) => [...(said.bins ?? []), said.entry, ...Object.values(said.exports ?? {}).flat()].filter(Boolean).map((one) => `${dirOf(path) ? `${dirOf(path)}/` : ''}${one.replace(/^\.\//, '')}`)))
     // A file that only tests use is counted: the links hold those too, whatever the map shows.
     const used = new Set(after.links.map(({ to }) => to))
-    const alone = files.filter((path) => {
+    const alone = after.unread ? [] : files.filter((path) => {
       const said = atlas.files.get(path).after
       return NAMED.has(languageKind(path)) && !used.has(path) && !shown.has(path) && !named.has(path) && !ENTRANCE.test(path) && !said.said.starts && said.lines >= 12 && (said.said.names.length > 0 || said.said.uses.length > 0) && dirOf(path)
     })
@@ -181,9 +183,9 @@ function allOf(atlas, history) {
       })
     }
 
-    // What the map says of parts that are no longer there.
+    // What the map says of parts that are no longer there. What somebody left off the map may come back, with its words.
     const { parts = {}, links = [], flows = [], layers = [] } = atlas.book ?? {}
-    const there = (path) => path === '' || after.paths.has(path) || atlas.at(path) !== null || /^(system|package|person):/.test(path)
+    const there = (path) => path === '' || after.paths.has(path) || atlas.at(path) !== null || atlas.hides(path) || /^(system|package|person):/.test(path)
     const stale = [...Object.keys(parts), ...links.flatMap(({ from, to }) => [from, to]), ...flows.flatMap(({ steps = [] }) => steps.flatMap(({ from, to }) => [from, to]))].filter((path) => path && !there(path))
     if (stale.length) {
       add('stale', 'stale words', 'low', {

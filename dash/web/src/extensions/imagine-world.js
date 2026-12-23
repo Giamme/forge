@@ -11,6 +11,7 @@ import { Door } from '../../../extensions/imagine/engine/door.js'
 import { Room } from '../../../extensions/imagine/engine/room.js'
 import { Library, OWN } from '../../../extensions/imagine/library/library.js'
 import { headOf } from '../../../extensions/imagine/pictures/head.js'
+import './clocks.js'
 import { fakeBridge } from './fake-bridge.js'
 
 // ---- pictures
@@ -182,11 +183,12 @@ const colored = (seed, width, height) => {
 const bytesOf = async (data) => (data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data)
 
 // imagineWorld is the app with a project in it, or with none. files: {path: text or bytes}. state is that of Imagine's own
-// model, gpu whether the window has a graphics card, program what answers for ComfyUI: {status, fetch}.
-export function imagineWorld(files = {}, { state = 'ready', gpu = true, program = null, project = { id: 'shop', name: 'Shop', root: '/home/ada/shop' } } = {}) {
+// model, gpu whether the window has a graphics card, memory how many GB the computer has, program what answers for ComfyUI:
+// {status, fetch}.
+export function imagineWorld(files = {}, { state = 'ready', gpu = true, memory = 16, program = null, project = { id: 'shop', name: 'Shop', root: '/home/ada/shop' } } = {}) {
   const [shop, own] = [fakeBridge(files, { rooted: true }), fakeBridge()]
   const { bridge } = shop
-  const world = { gpu, ...shop, own, state, toasts: [], jobs: [], menus: [], looks: [], chats: [], copied: [], confirms: true, prompts: null, saved: [], project }
+  const world = { gpu, memory, ...shop, own, state, toasts: [], jobs: [], menus: [], looks: [], chats: [], copied: [], confirms: true, prompts: null, saved: [], project }
   // Imagine's own folder is another place than the project.
   const both = {}
   for (const [name, does] of Object.entries(bridge.files)) {
@@ -213,7 +215,7 @@ export function imagineWorld(files = {}, { state = 'ready', gpu = true, program 
   })
   Object.assign(bridge, {
     models: {
-      device: async () => (world.gpu ? { gpu: true, software: false } : { gpu: false, reason: 'The browser found no graphics card.' }),
+      device: async () => (world.gpu ? { gpu: true, software: false, memory: world.memory } : { gpu: false, reason: 'The browser found no graphics card.' }),
       list: async () => ({ models: [{ id: MODEL, title: 'Bonsai Image 4B', license: 'Apache-2.0', state: world.state, have: 0, size: 3_867_865_900 }] }),
       get: vi.fn(async () => {}),
       pause: vi.fn(async () => {}),

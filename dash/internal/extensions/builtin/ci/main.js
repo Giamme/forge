@@ -399,10 +399,13 @@ forge.on('runs.changed', () => desk.followRuns().catch(() => {}))
 forge.on('action.ended', ({ action, project }) => project === desk.project?.root && action !== desk.acting && anew())
 
 draw()
-forge.ui.openers({ extension: 'github', panel: 'github' }).then(({ openers }) => {
-  page.github = openers.length > 0
-  draw()
-}, () => {})
+const meetGitHub = () =>
+  forge.ui.openers({ extension: 'github', panel: 'github' }).then(({ openers }) => {
+    page.github = openers.length > 0
+    draw()
+  }, () => {})
+meetGitHub()
+forge.on('openers.changed', meetGitHub)
 forge.runs.follow({}).catch(() => {}) // runs.changed comes from here on
 await begin(await forge.project.get(), hello.context)
 Object.assign(window, { page, desk, html }) // for the pass that drives the app in a browser

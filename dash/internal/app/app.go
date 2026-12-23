@@ -99,7 +99,6 @@ func Run(ctx context.Context, cfg Config) error {
 	hub := server.NewHub()
 	// One reader of forge's data for every page: the run list and the runs pages have open.
 	poller := &live.Poller{Hub: hub, Fast: 2 * time.Second, Slow: 5 * time.Second, Hidden: 15 * time.Second}
-	hub.OnSubscribe = func(string) { poller.Wake() }
 	hub.OnVisibility = poller.Wake
 
 	// The notifications: opened once the settings are, and told of the data server's state from the start.
@@ -207,6 +206,10 @@ func Run(ctx context.Context, cfg Config) error {
 			return center.Events(after, limit), nil
 		},
 	})
+	hub.OnSubscribe = func(topic string) {
+		poller.Wake()
+		installed.Heard(topic)
+	}
 	if note != "" {
 		logger.Print(note)
 	}

@@ -768,18 +768,15 @@ func programName(path string) string {
 	return strings.TrimSuffix(strings.TrimSuffix(name, ".exe"), ".cmd")
 }
 
-// finish records a command's end: its state, the dry run it stands for, the log and the topics.
+// finish records a command's end: the dry run it stands for, the log, its state and the topics. What an end brings
+// with it is there before that end can be seen, for who asks for the command too.
 func (r *Runner) finish(c *command, exit *int, state, detail string) {
-	plans := r.opts.Plans != nil && (strings.HasPrefix(c.kind, "run.") || c.kind == "triage.apply")
 	r.mu.Lock()
 	c.exit = exit
 	c.detail = detail
 	c.ended = r.opts.Now()
 	c.cmd = nil
 	c.waits = nil
-	if !plans {
-		c.state = state
-	}
 	if c.locked {
 		delete(r.busy, c.lock)
 		c.locked = false
@@ -797,16 +794,32 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	snapshot := c.snapshot(r.readOnly())
 	r.mu.Unlock()
 
-	if plans {
-		// Before the end is to be seen anywhere, for who asks for the command too: the page learns from it which plan
-		// a run.plan or an approved proposal made.
-		snapshot.State = state
-		key := r.opts.Plans.Ended(c.kind, c.plan, snapshot)
-		r.mu.Lock()
-		c.plan, c.state = key, state
-		snapshot = c.snapshot(r.readOnly())
-		r.mu.Unlock()
+	snapshot.State = state
+	plan := c.plan
+	if r.opts.Plans != nil && (strings.HasPrefix(c.kind, "run.") || c.kind == "triage.apply") {
+		// The page learns from the end which plan a run.plan or an approved proposal made.
+		plan = r.opts.Plans.Ended(c.kind, c.plan, snapshot)
 	}
+	if r.opts.Log != nil {
+		started := c.started
+		if started.IsZero() {
+			started = c.ended // it never ran: cancelled while it waited
+		}
+		run := c.run.Key
+		if run == "" {
+			run = plan // the plan a run.plan made: it becomes a run with this key
+		}
+		r.opts.Log.Add(Entry{
+			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: run, Task: c.task, Line: c.line,
+			State: state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(), Extension: c.extension,
+			Trigger: c.trigger,
+			Tool:    c.tool,
+		})
+	}
+	r.mu.Lock()
+	c.plan, c.state = plan, state
+	snapshot = c.snapshot(r.readOnly())
+	r.mu.Unlock()
 	if r.opts.Ended != nil {
 		r.opts.Ended()
 	}
@@ -819,20 +832,6 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	}
 	r.opts.Publish(Topic(c.id), snapshot)
 	if r.opts.Log != nil {
-		started := c.started
-		if started.IsZero() {
-			started = c.ended // it never ran: cancelled while it waited
-		}
-		run := c.run.Key
-		if run == "" {
-			run = c.plan // the plan a run.plan made: it becomes a run with this key
-		}
-		r.opts.Log.Add(Entry{
-			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: run, Task: c.task, Line: c.line,
-			State: c.state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(), Extension: c.extension,
-			Trigger: c.trigger,
-			Tool:    c.tool,
-		})
 		r.opts.Publish(RecentTopic, r.opts.Log.Recent())
 	}
 	if c.harness != "" && r.opts.Harnesses != nil {

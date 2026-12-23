@@ -441,12 +441,9 @@ function openTab(store: WorkbenchStore, panelId: string, def: PageTab | undefine
 }
 
 function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; panelId: string; def: PageTab | undefined; current: boolean }) {
-  const found = registry.get(panelId)
-  // Before the extensions are listed the tab of one has the name it was kept with, and no icon.
-  const title = def?.title ?? found?.title ?? store.api?.getPanel(panelId)?.title ?? panelId
+  const { title, icon } = { ...registry.nameOf(panelId, store.api?.getPanel(panelId)?.title), ...(def && { title: def.title }) }
   const to = def ? store.tabAddress(def.id) : null
   const ext = !!def?.extension || !!extensionOf(panelId)
-  const own = isExtensionPanel(found) ? found : undefined
   const count = useTabCount(panelId)
   const [carried, setCarried] = useState(false)
   // While it has the keys another one came to the front, by the address or a key: that one has them now.
@@ -506,7 +503,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
         carried && 'opacity-45',
       )}
     >
-      {ext && <Icon name={own?.icon ?? 'blocks'} size={12} className={cn(!own && !registry.complete && 'invisible')} />}
+      {ext && <Icon name={icon ?? 'blocks'} size={12} className={cn(!icon && 'invisible')} />}
       {title}
       {!!count && (
         <>

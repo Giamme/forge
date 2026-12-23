@@ -385,6 +385,28 @@ func TestEveryArgumentReachesForgeWhole(t *testing.T) {
 	}
 }
 
+func TestTheLogHasACommandBeforeItsEndIsSeen(t *testing.T) {
+	var logged []int
+	h := newHarness(t, "echo", func(o *Options) {
+		publish := o.Publish
+		o.Publish = func(topic string, data any) {
+			if state, ok := data.(State); ok && state.State == Done {
+				logged = append(logged, len(o.Log.Recent()))
+			}
+			publish(topic, data)
+		}
+	})
+	id := h.prepare(`{"kind":"control.drain","run":"p1"}`).ID
+	if _, err := h.runner.Start(id); err != nil {
+		t.Fatal(err)
+	}
+	h.finished(id)
+	h.runner.Close() // once it has told everybody
+	if len(logged) != 1 || logged[0] != 1 {
+		t.Errorf("as its end was told, the log had %v commands", logged)
+	}
+}
+
 func TestAnAnswerIsWrittenToForgesInput(t *testing.T) {
 	h := newHarness(t, "echo")
 	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"The value date.\nNot the booking date; see 'docs'."}`)
