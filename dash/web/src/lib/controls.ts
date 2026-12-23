@@ -15,12 +15,6 @@ export const ROLES = ['dwarf', 'qa'] as const
 export type Role = (typeof ROLES)[number]
 export const ROLE_LABEL: Record<Role, string> = { dwarf: 'dwarf', qa: 'reviewer' }
 
-// The statuses a task is retried from once it ended without passing (forge-schedule.py RETRYABLE); a
-// task the escalation policy stopped is retried too.
-const RETRYABLE = new Set(['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'INVALIDATED'])
-// A task that waits for a person is answered or decided in Needs you, never retried from here.
-const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL'])
-
 const AGENT_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/ // scripts/forge-control.py AGENT_NAME
 const SKILL_REF = /^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$/ // internal/command skillRef
 
@@ -110,14 +104,6 @@ export function taskLevel(controls: Controls, id: string): { level: Level; own: 
 export function finished(controls: Controls): boolean {
   const tasks = Object.values(controls.tasks)
   return !controls.live && tasks.length > 0 && tasks.every((t) => t.status === 'MERGED')
-}
-
-// canRetry: Retry now is offered while the run is live, for a task that ended without passing or that
-// the escalation policy stopped. Never for one that waits for a person.
-export function canRetry(controls: Controls, id: string): boolean {
-  const task = controls.tasks[id]
-  if (!controls.live || !task || task.status === 'MERGED' || WAITING.has(task.status)) return false
-  return RETRYABLE.has(task.status) || task.escalation_stop
 }
 
 // planAgent is the agent a role takes from the plan, leaving the task's own aside: the tier's, else the

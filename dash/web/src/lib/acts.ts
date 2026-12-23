@@ -126,6 +126,35 @@ function takingOver(run: RunDetail): [string, Pick<GoOn, 'take_over'>] {
   return driver ? [` ${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}: this takes it over.`, { take_over: true }] : ['', {}]
 }
 
+// Hold is what one can do with a run at work: have it start nothing new for a while, end it once its tasks at work are
+// done, or cut those off.
+export type Hold = 'pause' | 'stop' | 'stop-now'
+
+// askToHold is the dialog of that. The act carry-on ends a pause.
+export function askToHold(how: Hold, { key: run }: Pick<RunDetail, 'key'>): Ask {
+  switch (how) {
+    case 'pause':
+      return { title: 'Pause the run?', text: 'Its tasks at work finish, and nothing new starts until you let it go on.', action: 'Pause', closeOnDone: true, request: { kind: 'control.drain', run } }
+    case 'stop':
+      return {
+        title: 'Stop the run once its tasks at work are done?',
+        text: 'Nothing new starts, and the run ends without its checks unless every task is merged by then. You can go on with it later.',
+        action: 'Stop',
+        closeOnDone: true,
+        request: { kind: 'control.stop', run },
+      }
+    case 'stop-now':
+      return {
+        title: 'Stop the run now?',
+        text: 'Its tasks at work are cut off, as with Ctrl C, and the run ends without its checks. You can go on with it later.',
+        action: 'Stop now',
+        destructive: true,
+        closeOnDone: true,
+        request: { kind: 'control.stop', run, now: true },
+      }
+  }
+}
+
 const ALL = '' // every task of a group, where one is picked
 
 // askOfGroup is the dialog of one review for several tasks: which of them puts right what none of them owns, or the

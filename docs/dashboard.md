@@ -320,8 +320,11 @@ words of theirs, also with a letter or two wrong: every place (the areas, the ta
 project you are on, each sidebar's items, your views on the bar), the commands under **Do**, then
 settings, terminals, runs, tasks, projects, skills, agents, models and harnesses. **Do** has every key's
 command, what the menus of the page, its view and its terminals do (rename, duplicate, pin, add a panel,
-open a harness in the folder you are in), what the extensions offer for the run, the task or the project
-you picked, and **Undo** with what it undoes. The line at the bottom has the address of the marked place,
+open a harness in the folder you are in), and **Undo** with what it undoes. For the run you picked it has
+what that run's page offers: take it into your branch, try again, go on, have it reviewed, plan a fix or a
+follow-up, and, while it works, pause it or stop it. On the run's own page the first of these is there
+before you type. Each asks first, as its key does. What the extensions offer for the run, the task or the
+project you picked is there too. The line at the bottom has the address of the marked place,
 and what Enter does; when Ctrl Enter does something else, such as opening a panel beside the active one,
 it says so. A setting opens on its page, in sight and marked. A name always leads to one place. An address
 or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a few words
