@@ -4419,6 +4419,7 @@ def _with_repo(result, identity):
 class Catalog:
     def __init__(self, plans=(), roots=(), registry=True, registry_dir=None):
         self.options = dict(plans=tuple(plans), roots=tuple(roots), registry=registry, registry_dir=registry_dir)
+        self.give_way = lambda waiting: None    # a server puts its own here
 
     def runs(self):
         runs = [_with_repo(summary, identity) for _path, _source, summary, identity in summaries(discover(**self.options))]
@@ -4472,6 +4473,18 @@ class Catalog:
         result = read(path, *args, source=source)
         return result if _kind(path) else None
 
+    def _find_whole(self, key, read):
+        """_find for what looks at every task of the run."""
+        with self._whole(key):
+            return self._find(key, read)
+
+    @staticmethod
+    def _whole(key):
+        """One at a time for who reads all of a run: a page asks for the run, its findings and its files at the same
+        moment, and so do the notes and another window. Python lets go of its lock at every file, so three such
+        readers of 300 tasks get in each other's way for four times as long as they take one after the other."""
+        return executions._CACHE.turn(('run', key))
+
     def locate(self, key):
         """(path, kind) of the run with this key, kind 'plan' or 'solo'; None for an unknown key.
 
@@ -4487,7 +4500,7 @@ class Catalog:
         if known is None:
             return None
         found, path, source, identity = known
-        with executions._CACHE.turn(('run', key)):  # its page, the notes and another window ask at the same moment
+        with self._whole(key):
             result = _with_repo(detail(path, source=source), identity)
         result['followed_by'] = _followers(found, result['path'])
         if result['followed_by'] and 'landed' not in result:
@@ -4534,7 +4547,7 @@ class Catalog:
         return self._find(key, task_checks, task_id)
 
     def environment(self, key):
-        return self._find(key, run_environment)
+        return self._find_whole(key, run_environment)
 
     def final_review_diff(self, key, name):
         return self._find(key, final_review_diff, name)
@@ -4552,14 +4565,14 @@ class Catalog:
         return self._find(key, adoption_diff, name)
 
     def files(self, key):
-        return self._find(key, files_detail)
+        return self._find_whole(key, files_detail)
 
     def findings(self, key):
-        return self._find(key, run_findings)
+        return self._find_whole(key, run_findings)
 
     def verification_log(self, key, lane=None, k=None, first=None, retry=False):
         return self._find(key, verification_log, lane, k, first, retry)
 
     def models(self):
         from forge_ui import models  # it reads runs through this module
-        return models.collect(discover(**self.options))
+        return models.collect(discover(**self.options), self.give_way)
