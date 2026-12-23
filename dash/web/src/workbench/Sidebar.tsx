@@ -660,7 +660,7 @@ function LibraryList({ store, filter }: { store: WorkbenchStore; filter: string 
               label={`${u.id}${u.version ? ` ${u.version}` : ''}`}
               lamp="hollow-green"
               lampLabel="Update ready"
-              meta="harness"
+              meta="Harness"
               onOpen={() => {
                 pickHarness(u.id)
                 store.go(format(pageAddress(harnesses, {}, 'installed')))
@@ -746,7 +746,7 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
               href={p.href}
               label={p.title}
               icon={p.icon}
-              meta={p.scope && `this ${p.scope}`}
+              meta={p.scope && `This ${p.scope}`}
               current={r?.page.id === 'extensions/panel' && r.tab?.panel === p.id}
               onOpen={p.scope ? undefined : () => store.openPanel(p.id)}
             />

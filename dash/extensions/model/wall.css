@@ -1,9 +1,11 @@
-/* The wall of models: what makes a new one, and a card for every one there is. */
+/* The wall of models: what makes a new one, and a card for every one there is. A page to pick from, so it has the ground of
+   every other page; the darker one is for the view of an open model, and here for the pictures of them. */
 #wall {
   position: absolute;
   inset: 0;
   overflow: auto;
   scrollbar-gutter: stable;
+  background: var(--fd-module);
 }
 .wall {
   display: grid;
@@ -43,7 +45,7 @@
   min-width: 0;
   padding: 6px 6px 6px 14px;
   border-radius: var(--fd-radius-panel);
-  background: var(--fd-module);
+  background: var(--fd-field);
   box-shadow: 0 0 0 1px var(--fd-rule-2);
   transition: box-shadow 90ms;
 }
@@ -257,5 +259,5 @@
 .cards.waiting > i {
   aspect-ratio: 16 / 11;
   border-radius: var(--fd-radius-panel);
-  background: var(--fd-module);
+  background: var(--fd-stage-bg);
 }
