@@ -15,6 +15,7 @@ import { linkSheet, SHEET, tokensFile } from '../doc/links.js'
 import { makeComponent } from '../doc/making.js'
 import { elements, inside, texts, walk } from '../doc/markup.js'
 import { notesOf, pin, reply, update } from '../doc/notes.js'
+import { replaceWords } from '../doc/replace.js'
 import { addCss } from '../doc/style.js'
 import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
 import { checkBoard, checkFrame, checkOther, hasDark } from '../view/check.js'
@@ -149,6 +150,19 @@ export function toolsOf(desk, { picture }) {
         }
         if (!lines.length) return `Nothing on ${sheet.board.name} ${selector ? `fits ${selector}` : `says ${quoted(words)}`}.`
         return lines.length > 60 ? `${lines.slice(0, 60).join('\n')}\n… and ${lines.length - 60} more.` : lines.join('\n')
+      })
+    },
+
+    replace_words({ board, words, instead, frames, title }, call) {
+      return desk.on(call, board, async (sheet) => {
+        const only = frames?.map((one) => sheet.frame(one).file) ?? null
+        const draft = sheet.board.draft()
+        const { n, locked, files } = replaceWords(draft, words, instead, { only })
+        const kept = locked ? ` ${locked === 1 ? 'One place is locked by the user and stays' : `${locked} places are locked by the user and stay`}.` : ''
+        if (!n) return `Nothing ${only ? 'there' : `on ${sheet.board.name}`} says ${quoted(words)}.${kept}`
+        await sheet.commit(draft, title ?? `Say ${clip(instead, 24)} instead of ${clip(words, 24)}`, [])
+        const where = files.map(({ file, n: times }) => `${nameIn(file) ? `component:${nameIn(file)}` : sheet.board.frames.filter((one) => one.file === file).map(({ id }) => id).join(' and ') || file} ${times}`)
+        return `${count(n, 'place')} ${n === 1 ? 'says' : 'say'} ${quoted(instead)} now: ${where.join(', ')}.${kept} Longer words may stick out: check tells.`
       })
     },
 

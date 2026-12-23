@@ -44,13 +44,15 @@ the app is open, the canvas follows within a second.
 ## With the tools
 
 1. `design__boards` lists the boards; `design__read` says what is on one: its frames, components, tokens and
-   open notes. `design__new_board` makes one. "This" and "here" are what `design__selection` answers.
+   open notes. `design__new_board` makes one, with `tokens_from` in the look of another. "This" and "here" are what
+   `design__selection` answers.
 2. Tokens first, on a new board: `design__set_tokens` for the look, the dark values too if the product has a
    dark. Its `fonts` sets up a font file that you have put into the board's `assets/`.
 3. Draw with `design__add_frame` and `design__write`. Change what is there with `design__change`, not by
    writing it anew: the person's own changes would go with it. `design__copy` makes a state of a screen or the
    same screen at another size, `design__make_component` a component (`alike` for a whole list of them). An icon is
-   `<svg data-icon="truck"></svg>`, by its name in Lucide; `design__icons` finds names.
+   `<svg data-icon="truck"></svg>`, by its name in Lucide; `design__icons` finds names. `design__replace_words` says a
+   word another way on every frame.
 4. `design__look` after each change, and mend what you see. From a shell it prints where it put the picture:
    open that file.
 5. `design__check` before you say you are done: contrast, what sticks out, small targets, dead links.

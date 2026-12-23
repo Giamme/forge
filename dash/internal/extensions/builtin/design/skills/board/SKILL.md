@@ -16,7 +16,7 @@ description: How a Design board is made and changed with its tools. Its frames, 
 
 ## A new board, in this order
 
-1. `new_board`, then `set_tokens` for the look: ground, raised ground, line, text, quiet text, accent, and the
+1. `new_board`, with `tokens_from` where the project has a board to look like. Else `set_tokens` for the look: ground, raised ground, line, text, quiet text, accent, and the
    text on the accent; one or two typefaces; five or six sizes of type; a spacing scale; one or two corners.
    Give the colours a `dark` value if the product has a dark.
 2. `add_frame` for the screen that matters most, drawn whole. `look`, mend, `look`.
@@ -41,8 +41,8 @@ description: How a Design board is made and changed with its tools. Its frames, 
   belongs and none is there, draw a calm box of the right shape in a token's colour, with an icon in it.
 - Fonts too load only from the board's folder. `tokens` lists the board's own: those that are set up, and the
   files that are not yet. `set_tokens` with `fonts: ["assets/Fraunces.woff2"]` sets a file up for every page.
-  Without one, use what the system has. You cannot fetch a font: name the one you would take and let the user
-  drop its file on the canvas.
+  Without one, use what the system has: `check` tells of a typeface that nobody has, whose words then show in
+  another. You cannot fetch a font: name the one you would take and let the user drop its file on the canvas.
 - Nothing runs: no scripts. What moves or opens is another frame, or a state (`:hover`, `:focus-visible`).
 
 ## Changing a frame
@@ -52,6 +52,7 @@ description: How a Design board is made and changed with its tools. Its frames, 
 - `change` for looks, words, attributes and links. Put what belongs together into one call: it is one step.
   A selector that has a rule (`.card`) changes the rule, and so every card. To change one of them, say which:
   `.card:nth-of-type(2)`.
+- `replace_words` when a word changes everywhere, such as the name of a product: one step for all frames.
 - `write` for new parts. `where` says the place; `replace` puts yours in place of what was there. Do not write
   a whole frame anew to change a part of it: the user's own changes would go with it.
 - What `read` calls `locked` the user has put out of reach: leave it, and what is in it, as it is. The tools

@@ -671,28 +671,34 @@ page of plain HTML and CSS, so what you draw is what a run can build from, and n
 in a row or a column move within it, with a line that shows where; what stands free lines up with what is
 near. A hand edit changes the few characters of HTML or CSS it is about and leaves the rest of the file as it
 was. Every step can be taken back, also after a restart of the app. `?` lists the keys: they are the ones
-design tools share (V, T, R and F, Space to pan, Ctrl D to duplicate).
+design tools share: V, T, R and F, Space to pan, Ctrl D to duplicate and again to go on the same way, 4 and 5 for an
+opacity of 45 %.
 
 - **Layers and the inspector**: a page's elements as a tree, and each one's place, size, layout, type, fill,
-  border and shadow. Any value can take a token.
+  border and shadow. Any value can take a token. Words you look for there can be replaced on every frame at once.
 - **Locks**: a locked element (Ctrl Shift L, or its lock in the layers) stays where it is: the pointer goes past
   it, and an AI's tools leave it alone until you unlock it.
 - **Rulers and guides**: Shift R shows the rulers. Drag a guide out of one, and what you move or draw on that
   frame lines up with it.
 - **Tokens and components**: a token you change shows on every frame that uses it. The copies of a component
-  follow it, and keep the words, pictures and links that are their own.
+  follow it, and keep the words, icons, pictures and links that are their own. Ctrl Alt A picks everything built like
+  what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of one component. A new
+  board can begin with the colours and the type of another.
 - **Assets**: the board's pictures and fonts, and 2,199 icons to drag in. Drop a picture or a font file on the
   board, and every page can use it, also with no network. **Open in SVG Studio** leads from a drawing of the board
   to the place where it is drawn.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.
-- **Check**: words that are hard to read, what sticks out, small targets, fields with no label, dead links.
+- **Check**: words that are hard to read, what sticks out, small targets, fields with no label, dead links, a typeface
+  that nobody has, and what a merge left to settle.
 - **Pictures**: any frame or element as a PNG, to save or to attach to a message.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
   laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
+- **Branches**: check out a branch that does not have the open board, and Design closes it. It opens again by itself
+  once the board is back, or you put it back into the branch you are on.
 
-**With an AI.** The Designer, in the chat beside the canvas, has 24 tools: it reads the board and what you have
+**With an AI.** The Designer, in the chat beside the canvas, has 25 tools: it reads the board and what you have
 picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
 changes shows on your canvas as it happens, with its name, as one step you can take back. The view goes along
 to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the

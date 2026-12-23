@@ -46,6 +46,7 @@ export class Studio {
     this.held = null // what is picked as the board had it before a control began to move (ready), and at which turn of it
     this.editing = null // the words being edited (words.js)
     this.gesture = null // what a drag shows: guides, a line, a box
+    this.twin = null // the copies made last, and what they are copies of: {file, keys, made}
     this.marks = [] // what an AI just changed: {id, frame, key, by}
     this.links = false // whether the links between frames are drawn
     this.looks = new Map() // a step's id -> what was picked before it, and after

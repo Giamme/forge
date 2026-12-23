@@ -192,6 +192,7 @@ function moveFree(canvas, event, items, click) {
     },
     drop: () => {
       if (last.done) return carry(canvas, items, { frame: last.done.frame, boxes: last.done.boxes }, `Move ${names} to ${last.done.frame.title || last.done.frame.id}`)
+      if (last.made) studio.twin = { file, keys, made: last.made }
       studio.commit(last, `${last.made ? 'Copy' : 'Move'} ${names}`, { picks: last.made?.map((key) => ({ frame: frame.id, key })) })
       return view
     },

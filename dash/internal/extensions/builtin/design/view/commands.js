@@ -42,11 +42,21 @@ export function duplicate(studio) {
   const [{ frame, file, view }] = items
   const free = items.every((item) => isFree(view, item.key))
   const held = items.map(studio.hold)
+  const keys = items.map((item) => item.key)
+  // A copy that was moved away from what it is a copy of says where the next one goes.
+  const { twin } = studio
+  const again = twin?.file === file && `${twin.made}` === `${keys}`
+  const far = keys.map((key, i) => {
+    const [from, to] = again ? [view.box(twin.keys[i]), view.box(key)] : []
+    const by = from && to && { x: Math.round(to.x - from.x), y: Math.round(to.y - from.y) }
+    return by?.x || by?.y ? by : { x: 16, y: 16 }
+  })
   return studio.act(
     `Copy ${named(studio, items)}`,
     (draft) => {
-      const made = copyOf(draft, file, items.map((item) => item.key))
-      if (free) held.forEach((h, i) => shift(draft, { ...h, key: made[i] }, { x: 16, y: 16 }, 'element'))
+      const made = copyOf(draft, file, keys)
+      if (free) held.forEach((h, i) => shift(draft, { ...h, key: made[i] }, far[i], 'element'))
+      studio.twin = { file, keys, made }
       return made
     },
     { pick: (made) => picks(frame, made) },
@@ -310,6 +320,17 @@ export const TOOLS = [
   { id: 'note', title: 'Note', icon: 'message-circle', keys: 'C' },
 ]
 
+// faint sets how much of what is picked shows, by the number keys: 4 is 40 %, 4 and 5 soon after it 45 %, 0 all of it, and
+// 0 twice nothing.
+const SOON = 700 // ms
+const typed = { digit: '', when: 0 }
+function faint(studio, digit) {
+  const first = Date.now() - typed.when < SOON ? typed.digit : ''
+  Object.assign(typed, { digit: first ? '' : digit, when: Date.now() })
+  const share = first ? Number(first + digit) : Number(digit) * 10 || 100
+  studio.style(`Change how much of ${studio.items.length === 1 ? studio.called(studio.one) : `${studio.items.length} things`} shows`, { opacity: String(share / 100) })
+}
+
 // The browser's own copy, cut and paste come as events of the page (main.js).
 const byKeys = new Map(COMMANDS.filter((c) => !c.native).flatMap((c) => [c.keys, c.also].filter(Boolean).map((keys) => [keys, c])))
 
@@ -326,6 +347,10 @@ export function press(studio, event) {
   if (tool && (!studio.readOnly || /^(move|hand)$/.test(tool.id))) {
     studio.tool = tool.id
     studio.draw()
+    return true
+  }
+  if (/^\d$/.test(keys) && studio.items.length && !studio.readOnly) {
+    studio.attempt(() => faint(studio, keys))
     return true
   }
   const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]

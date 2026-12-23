@@ -236,6 +236,53 @@
         }
       }
     },
+    "replace_words": {
+      "title": "Replace words everywhere",
+      "description": "Says some words another way on all frames and components of a board in one step, such as a product with a new name: in texts, titles of pages, hints and labels. It finds them where a word begins, in capitals or not, and keeps the capitals.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "words": {
+            "type": "string",
+            "description": "What stands there now, such as \"basket\"",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "instead": {
+            "type": "string",
+            "description": "What to say in its place, such as \"bag\"",
+            "maxLength": 400
+          },
+          "frames": {
+            "type": "array",
+            "description": "Only these frames or components, by id, title or file, or component:<name>",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 60
+          },
+          "title": {
+            "type": "string",
+            "description": "What the step is called in the history",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "words",
+          "instead"
+        ]
+      },
+      "changes": "document"
+    },
     "add_frame": {
       "title": "Add a frame",
       "description": "Puts a new screen on the board, at a free place. It is as high as what it holds unless you give a height. For another size or a take on a frame that is there, copy it.",

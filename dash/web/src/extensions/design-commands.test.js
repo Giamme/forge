@@ -248,6 +248,20 @@ describe('the keys', () => {
     expect(await done.at(-1)).toBeNull()
     expect(await order3()).toBe('abc')
   })
+  it('of numbers say how much of a thing shows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    on.pick(['b'])
+    const shows = async (...digits) => {
+      for (const digit of digits) press(on.studio, event(digit))
+      vi.advanceTimersByTime(5000)
+      return /opacity: ([\d.]+)/.exec(await on.text())?.[1]
+    }
+    expect([await shows('4'), await shows('4', '5'), await shows('0'), await shows('0', '0'), await shows('0', '5'), await shows('7', '0')]).toEqual(['0.4', '0.45', '1', '0', '0.05', '0.7'])
+    expect(on.board.steps.list.at(-1).title).toBe('Change how much of B shows')
+    vi.useRealTimers()
+    on.pick([null])
+    expect(press(on.studio, event('4'))).toBe(false)
+  })
   it('run a command, take up a tool, or are left to the browser', () => {
     const attempt = vi.spyOn(on.studio, 'attempt')
     on.pick(['a'])
