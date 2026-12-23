@@ -10,9 +10,11 @@ import { setAbout } from '@/lib/extension-chats'
 import type { Opener } from '@/lib/extension-openers'
 import { filled, type Piece, type SlotContext } from '@/lib/extension-pieces'
 import { sameFolder, type ProjectList } from '@/lib/projects'
+import { frameName } from './documents'
 import { runAction } from './extension-commands'
 import { openedWith } from './extension-frames'
 import { goInto } from './go-into'
+import { focusPanel } from './panel-focus'
 import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import type { WorkbenchStore } from './store'
 
@@ -43,17 +45,21 @@ export interface FileContext {
   task?: string
 }
 
-// openFileWith opens a file on the page of an extension that is for its kind.
+// openFileWith opens a file on the page of an extension that is for its kind: in the tab of its own that it has there, if it
+// has one. What a run or a task made of it is not what that tab shows.
 export function openFileWith(store: WorkbenchStore, opener: Opener, { project, ...about }: FileContext): Promise<void> {
-  return openPageWith(store, opener, { ...(project ? { project } : {}), ...about }, 'file', project)
+  const document = about.run || about.task ? undefined : about.file
+  return openPageWith(store, opener, { ...(project ? { project } : {}), ...about }, 'file', project, document)
 }
 
 // openPageWith opens a page of an extension about a project, the picked one when none is named, and tells it what
-// it is opened with and by whom.
-export async function openPageWith(store: WorkbenchStore, at: Pick<Opener, 'key' | 'page' | 'panel'>, context: unknown, from: string, project?: string): Promise<void> {
+// it is opened with and by whom. document is what it is about, where that may have a tab of its own.
+export async function openPageWith(store: WorkbenchStore, at: Pick<Opener, 'key' | 'page' | 'panel'>, context: unknown, from: string, project?: string, document?: string): Promise<void> {
   if (project) await pickProjectAt(store, project)
-  if (context !== undefined) openedWith(at.key, at.page, context, from)
-  goInto(store, at.panel)
+  const tab = document ? store.openDocument(at.panel, { document, project: project ?? store.pickedFolder() }, { only: true }) : undefined
+  if (context !== undefined) openedWith(at.key, tab ? frameName(tab)! : at.page, context, from)
+  if (document) focusPanel(tab ?? at.panel) // it shows by now
+  else goInto(store, at.panel)
 }
 
 // pickProjectAt picks the project with that root folder; one forge does not list leaves the pick as it is.

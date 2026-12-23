@@ -103,22 +103,23 @@ function page(frame: HTMLIFrameElement, nonce: string) {
   act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce }, source: target })))
   const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: Record<string, unknown> }, string, MessagePort[]]
   const heard: Message[] = []
-  const answers = new Map<string, (params: Record<string, unknown>) => unknown>()
-  port.onmessage = (event) => {
+  const answers = new Map<string, (params: Record<string, unknown>, id: number | string) => unknown>()
+  port.onmessage = async (event) => {
     const m = event.data as Message
     heard.push(m)
-    if (m.id !== undefined && m.method) port.postMessage({ jsonrpc: '2.0', id: m.id, result: answers.get(m.method)?.(m.params ?? {}) ?? null })
+    if (m.id !== undefined && m.method) port.postMessage({ jsonrpc: '2.0', id: m.id, result: (await answers.get(m.method)?.(m.params ?? {}, m.id)) ?? null })
   }
   let id = 0
-  const send = (method: string, params: unknown = {}) => {
+  // within is the request of the app's that the call helps to answer.
+  const send = (method: string, params: unknown = {}, within?: number | string) => {
     const mine = ++id
-    port.postMessage({ jsonrpc: '2.0', id: mine, method, params })
+    port.postMessage({ jsonrpc: '2.0', id: mine, method, params, ...(within !== undefined && { for: within }) })
     return async () => {
       await waitFor(() => expect(heard.some((m) => m.id === mine && !m.method)).toBe(true))
       return heard.find((m) => m.id === mine && !m.method)!
     }
   }
-  const call = (method: string, params: unknown = {}) => send(method, params)()
+  const call = (method: string, params: unknown = {}, within?: number | string) => send(method, params, within)()
   const events = (name: string) => heard.filter((m) => m.method === name && m.id === undefined).map((m) => m.params)
   const tell = (method: string, params: unknown) => port.postMessage({ jsonrpc: '2.0', method, params })
   return { hello: hello.params, call, send, tell, events, answers, close: () => port.close() }
@@ -966,6 +967,26 @@ describe('an AI’s call of a live tool', () => {
     expect(open).not.toHaveBeenCalled()
     expect((await p.call('ui.confirm', { title: 'Sure?' })).error?.data.kind).toBe('unavailable')
     expect((await p.call('ui.menu', { x: 0, y: 0, items: [{ id: 'a', title: 'A' }] })).error?.data.kind).toBe('unavailable')
+    p.close()
+  })
+
+  it('opens what it shows about the project that the AI works in, once the user wants to see it', async () => {
+    act(() => h.store.setProjects(['shop', 'site'], { shop: '/src/shop', site: '/src/site' }))
+    h.store.pickProject('site')
+    const p = page(background(), 'bg5')
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const told = vi.spyOn(toast, 'add')
+    p.answers.set('tool.call', async (_params, id) => {
+      expect((await p.call('ui.open', { panel: 'canvas', context: { frame: 1 } }, id)).result).toEqual({ offered: 'ext.draw.canvas' })
+      return { content: [{ type: 'text', text: 'They have a key for it.' }] }
+    })
+    h.event('extension-tool-call', call({ id: 'c5' }))
+    await waitFor(() => expect(results()).toHaveLength(1))
+    expect(h.store.pickedFolder()).toBe('/src/site')
+    const { actionProps } = told.mock.lastCall![0] as { actionProps: { children: string; onClick: () => void } }
+    expect(actionProps.children).toBe('Show')
+    act(() => actionProps.onClick())
+    expect([h.store.pickedFolder(), open.mock.calls]).toEqual(['/src/shop', [['ext.draw.canvas']]])
     p.close()
   })
 })

@@ -909,12 +909,19 @@ export class WorkbenchStore {
   }
 
   // openDocument shows a document of an extension's page in its tab: a new one when it is not open, among the tabs of the
-  // panel beside, else among those of the page, which shows first. It answers the tab's panel.
-  openDocument(page: string, of: Document, { title, beside }: { title?: string; beside?: string } = {}): string | undefined {
-    if (!beside || !this.api?.getPanel(beside)) this.openPanel(page)
+  // panel beside, else among those of the page, which shows first. It answers the tab's panel. With only the tab that it has
+  // will do: without one the page itself shows, and there is no answer.
+  openDocument(page: string, of: Document, { title, beside, only = false }: { title?: string; beside?: string; only?: boolean } = {}): string | undefined {
+    const near = !!beside && !!this.api?.getPanel(beside)
+    if (!near) this.openPanel(page)
     const api = this.api
     if (!api) return undefined
-    const id = panelOf(api, page, of)?.id ?? this.addDocument(api, page, of, title, beside)
+    const there = panelOf(api, page, of)?.id
+    if (!there && only) {
+      if (near) this.openHere(page)
+      return undefined
+    }
+    const id = there ?? this.addDocument(api, page, of, title, beside)
     const to = this.documentAddress(id)
     if (to) this.go(to)
     else this.reveal(id)
@@ -941,7 +948,15 @@ export class WorkbenchStore {
   private documentUsed() {
     if (this.loading) return
     const of = documentOf(this.api?.activePanel)
-    const project = of && this.projectAt(of.project)
+    if (of) this.pickProjectAt(of.project)
+  }
+
+  // pickedFolder is the root folder of the project that the app is about now, or ''.
+  pickedFolder = () => this.folders[this.projectToShow() ?? ''] ?? ''
+
+  // pickProjectAt picks the project with that root folder, when it is one of the app's.
+  pickProjectAt(root: string) {
+    const project = this.projectAt(root)
     if (project) this.pickProject(project)
   }
 

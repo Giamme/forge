@@ -9,7 +9,9 @@ import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { format } from './address'
 import { WorkbenchProvider } from './context'
 import { documentOf, frameName, MOST_DOCUMENTS } from './documents'
+import { contextOf } from './extension-frames'
 import { PageHeader } from './PageHeader'
+import { openFileWith } from './press-piece'
 import { extensionOf, instanceOf, isExtensionPanelId, registry } from './registry'
 
 const PAGE = 'ext.model.studio'
@@ -108,6 +110,38 @@ describe('a document', () => {
     m.store.openDocument(PAGE, kettle, { title: 'Kettle' })
     expect(tabs(m)).toEqual(['Model', 'Kettle'])
     expect(at(m)).toContain('#/extensions/model/studio?doc=')
+  })
+
+  it('shows in the tab that it has when only that will do, and else the page itself does', () => {
+    const m = start()
+    const id = m.store.openDocument(PAGE, kettle, { title: 'Kettle', beside: PAGE })!
+    m.store.go('#/home')
+    expect(m.store.openDocument(PAGE, { ...kettle, project: `${SHOP.root}/` }, { only: true })).toBe(id)
+    expect([at(m), front(m)]).toEqual([`#/extensions/model/studio?doc=${keyOf(id)}`, 'Kettle'])
+    // From beside it, and from elsewhere.
+    expect(m.store.openDocument(PAGE, lamp, { only: true, beside: id })).toBeUndefined()
+    expect([tabs(m), front(m)]).toEqual([['Model', 'Kettle'], 'Model'])
+    m.store.go('#/home')
+    expect(m.store.openDocument(PAGE, lamp, { only: true })).toBeUndefined()
+    expect([at(m), tabs(m), front(m)]).toEqual(['#/extensions/model/studio', ['Model', 'Kettle'], 'Model'])
+  })
+
+  it('is where a file of the project opens, as it is now', async () => {
+    const m = start()
+    const cup = { document: 'art/cup.glb', project: SHOP.root }
+    const id = m.store.openDocument(PAGE, cup, { title: 'cup', beside: PAGE })!
+    const opener = { extension: 'model', key: 'user:model', page: 'studio', panel: PAGE, title: 'Model', icon: 'blocks' as const }
+    m.store.go('#/home')
+    await openFileWith(m.store, opener, { file: 'art/cup.glb' })
+    expect(front(m)).toBe('cup')
+    expect(contextOf('user:model', frameName(id)!)).toEqual({ context: { file: 'art/cup.glb' }, from: 'file' })
+    // As a run left it, it is for the page itself, and so is a file with no tab.
+    for (const about of [{ file: 'art/cup.glb', run: 'k1' }, { file: 'art/pan.glb' }]) {
+      m.store.go('#/home')
+      await openFileWith(m.store, opener, about)
+      expect(front(m)).toBe('Model')
+      expect(contextOf('user:model', 'studio')).toEqual({ context: about, from: 'file' })
+    }
   })
 
   it('is what its page shows by now, once that says so', () => {

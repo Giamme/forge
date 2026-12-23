@@ -220,8 +220,18 @@ function openFile(env: FrameEnv, params: Params, call: CallContext): unknown {
   const opener = wanted ? openers.find((o) => o.extension === wanted) : openers[0]
   if (!opener) throw new BridgeError('unavailable', wanted ? `${wanted} is not on, or does not open such a file` : `no other extension that is on opens ${file}`)
   return goTo(env, call, opener.panel, `${file.split('/').pop()} opens in ${opener.title}`, () => {
-    void openFileWith(env.store, opener, { file, project: env.piece ? env.project()?.root : undefined })
+    void openFileWith(env.store, opener, { file, project: projectFor(env, call) })
   })
+}
+
+// projectFor is the project that what a call opens is about, where that need not be the picked one: the one an AI works in
+// whose tool asks, and that of a piece in one of the app's own panels.
+const projectFor = (env: FrameEnv, call: CallContext): string | undefined => call.scope?.project || (env.piece ? env.project()?.root : undefined)
+
+function pickFor(env: FrameEnv, call: CallContext) {
+  const about = env.piece && env.project()
+  if (call.scope) env.store.pickProjectAt(call.scope.project)
+  else if (about) env.store.pickProject(about.id)
 }
 
 // pageOf is a page of another extension, when that is on and has it.
@@ -247,22 +257,25 @@ function openAcross(env: FrameEnv, params: Params, call: CallContext): unknown {
   if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
   const at = { key: page.extensionKey!, page: panel, panel: page.id }
   return goTo(env, call, page.id, `${page.extensionName ?? page.title} has something to show`, () => {
-    void openPageWith(env.store, at, params.context, `${env.id}/${env.piece?.id ?? env.panel}`, env.piece ? env.project()?.root : undefined)
+    void openPageWith(env.store, at, params.context, `${env.id}/${env.piece?.id ?? env.panel}`, projectFor(env, call))
   })
 }
 
-// openInTab opens a document of the extension's own in a tab of its own, or goes to the tab that it has.
+// openInTab opens a document of the extension's own in a tab of its own, or goes to the tab that it has. With tab: false it
+// makes none: the page itself opens where the document has no tab.
 function openInTab(env: FrameEnv, params: Params, call: CallContext): unknown {
   const panel = text(params, 'panel', 128)
   const page = registry.get(extensionPanelId(env.id, panel))
   if (!isExtensionPanel(page) || page.chat) throw new BridgeError('invalid', `the extension has no page ${panel}: a document opens in one of its pages`)
   const of = { document: text(params, 'document', MAX_DOCUMENT), project: rootOf(env, call) }
   const title = shownText(params, 'title', 120, false) || of.document.split('/').pop()!
+  const only = !flag(params, 'tab', true)
   if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
-  if (!env.store.mayOpen(page.id, of)) throw new BridgeError('busy', `${MOST_DOCUMENTS} are open in tabs of their own already: close one first`)
-  return goTo(env, call, page.id, `${title} is there to open`, (here) => {
-    const id = env.store.openDocument(page.id, of, { title, beside: here ? env.api?.id : undefined })
-    if (id && params.context !== undefined) openedWith(env.key, frameName(id)!, params.context, env.piece?.id ?? env.panel)
+  if (!only && !env.store.mayOpen(page.id, of)) throw new BridgeError('busy', `${MOST_DOCUMENTS} are open in tabs of their own already: close one first`)
+  return goTo(env, call, page.id, only ? `${page.title} has something to show` : `${title} is there to open`, (here) => {
+    pickFor(env, call)
+    const id = env.store.openDocument(page.id, of, { title, beside: here ? env.api?.id : undefined, only })
+    if (params.context !== undefined) openedWith(env.key, id ? frameName(id)! : panel, params.context, env.piece?.id ?? env.panel)
   })
 }
 
@@ -401,9 +414,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
       if (!def) throw new BridgeError('invalid', `no panel ${panel}: name one of the extension's own panels, or one of the app's`)
       if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
       return goTo(env, call, def.id, `${def.title} has something to show`, (here) => {
-        // What a piece in one of the app's own panels opens is about the piece's project.
-        const about = env.piece && env.project()
-        if (about) env.store.pickProject(about.id)
+        pickFor(env, call)
         if (def.id === own && params.context !== undefined) openedWith(env.key, panel, params.context, env.piece?.id ?? env.panel)
         // Its own panel opens beside the one that asked, on the same page; any other where it belongs.
         if (here && def.id === own && env.api) env.store.openHere(def.id)

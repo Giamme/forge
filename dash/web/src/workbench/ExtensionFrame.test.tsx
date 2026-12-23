@@ -661,7 +661,7 @@ describe('an extension’s bridge', () => {
     const kindOf = async (params: unknown) => (await call('ui.open', params)).error?.data.kind
     const seven = { panel: 'issues', document: 'issues/7' }
     expect((await call('ui.open', { ...seven, title: 'The login page fails', context: { at: 'comments' } })).result).toEqual({ opened: 'ext.github.issues' })
-    expect(open).toHaveBeenLastCalledWith('ext.github.issues', { document: 'issues/7', project: '' }, { title: 'The login page fails', beside: 'ext.github.prs' })
+    expect(open).toHaveBeenLastCalledWith('ext.github.issues', { document: 'issues/7', project: '' }, { title: 'The login page fails', beside: 'ext.github.prs', only: false })
     // The context waits for the page in the new tab, and no other page of the extension gets it.
     expect(contextOf('user:github', 'issues')).toBeUndefined()
     expect(contextOf('user:github', 'issues:00000000000000aa')).toEqual({ context: { at: 'comments' }, from: 'prs' })
@@ -676,6 +676,14 @@ describe('an extension’s bridge', () => {
     vi.spyOn(h.store, 'mayOpen').mockReturnValue(false)
     expect(await kindOf(seven)).toBe('busy')
     expect(open).toHaveBeenCalledTimes(2)
+    // In the tab that it has or on the page itself there is room, and that hears the context which shows it.
+    const there = { ...seven, tab: false, context: { at: 'top' } }
+    await call('ui.open', there)
+    expect(open.mock.lastCall![2]).toMatchObject({ only: true })
+    expect(contextOf('user:github', 'issues:00000000000000aa')?.context).toEqual({ at: 'top' })
+    open.mockReturnValue(undefined)
+    await call('ui.open', there)
+    expect(contextOf('user:github', 'issues')?.context).toEqual({ at: 'top' })
   })
 
   it('opens a file on the page of the extension that is for its kind', async () => {

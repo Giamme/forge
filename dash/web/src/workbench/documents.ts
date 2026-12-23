@@ -3,6 +3,7 @@
 // ext.<extension>.<panel>:<key>, and the layout keeps with it what it is about. It stays about its own project, whichever
 // one is picked.
 import type { DockviewApi } from 'dockview-react'
+import { sameFolder } from '@/lib/projects'
 import { extensionOf, instanceId, instanceOf } from './registry'
 
 // Document is what a tab is about.
@@ -34,7 +35,7 @@ export const documentsOf = (api: DockviewApi, page: string) => api.panels.filter
 export const panelOf = (api: DockviewApi, page: string, { document, project }: Document) =>
   documentsOf(api, page).find((panel) => {
     const of = documentOf(panel)
-    return of?.document === document && of.project === project
+    return of?.document === document && (of.project === project || sameFolder(of.project, project))
   })
 
 // frameName is what a panel's frame goes by among those of its extension: the page's name, and with it the key of the
