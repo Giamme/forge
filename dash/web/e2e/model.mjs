@@ -527,20 +527,18 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   const crate = await named('crate', 'crate')
   await frame.waitForFunction(() => window.model.studio.doc?.folder === 'models/crate' && window.model.stage.world.count().triangles === 12, null, { polling: 50 }) // the file that was looked at is called crate as well
   // drop lets go of files over the view, as a hand does that carries them in from a folder: in the middle of the top of
-  // something, or on the ground so far to its side.
-  const drop = async (files, name, aside = 0) => {
-    const [x, y] = await studio(([name, aside]) => {
+  // something, or on the ground so far to its side. It finds the place and lets go in one: the view may still draw back
+  // for what came in before.
+  const drop = (files, name, aside = 0) =>
+    view.evaluate((el, { files, name, aside }) => {
       const { stage } = window.model
       const { min, max } = stage.world.boxOf([name])
-      return stage.spot([(min[0] + max[0]) / 2 + aside, aside ? 0 : max[1], (min[2] + max[2]) / 2])
-    }, [name, aside])
-    await view.evaluate((el, { files, x, y }) => {
+      const [x, y] = stage.spot([(min[0] + max[0]) / 2 + aside, aside ? 0 : max[1], (min[2] + max[2]) / 2])
       const { left, top } = el.getBoundingClientRect()
       const dataTransfer = new DataTransfer()
       for (const { name, type, data } of files) dataTransfer.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type }))
-      for (const name of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer, clientX: left + x, clientY: top + y }))
-    }, { files, x, y })
-  }
+      for (const type of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer, clientX: left + x, clientY: top + y }))
+    }, { files, name, aside })
   await drop([{ name: 'anchor.svg', type: 'image/svg+xml', data: Buffer.from(ANCHOR).toString('base64') }], 'crate')
   const anchor = await named('crate', 'Anchor')
   await drop([{ name: 'poster.png', type: 'image/png', data: PIXEL }], 'crate', -1)
