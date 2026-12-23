@@ -1,11 +1,14 @@
 // forge configuration (H7, board 20 right): every key `forge config show` prints, in words, with who set it; a
 // choice that asks at once and a text written in place, both with the command they run; values from the environment
 // shown and never edited; and the default profile.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
+import { GATES, problemOf } from '@/lib/config'
+import { showSetting, TAB_SETTINGS } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { notOnPage } from '@/test/settings'
 import ForgeConfigPanel from './forge-config'
 
 afterEach(() => {
@@ -23,6 +26,7 @@ const SHOW = {
   decide: {
     repo: REPO,
     user_path: '/cfg/forge/decide.json',
+    providers: { ollama: { type: 'jev', local: true }, typesafe: { type: 'jev' } },
     gates: {
       drift: gate('off'),
       findings: gate('shadow', { source: 'user', provider: 'ollama', model: 'qwen3' }),
@@ -95,6 +99,11 @@ const picked = (key: string) =>
     .map((b) => b.textContent)
 
 describe('forge configuration', () => {
+  it('has each setting that is found by name', async () => {
+    await show({ 'config.project': 'p1' }, { ...SHOW, decide: { ...SHOW.decide, gates: Object.fromEntries(GATES.map((name) => [name, gate('off')])) } })
+    expect(notOnPage(TAB_SETTINGS.forge)).toEqual([])
+  })
+
   it('lists every key in words, with its value and who set it', async () => {
     await show()
     expect(row('repo.verify')).toHaveTextContent(/^Verify command\s*repo\.verify/)
@@ -122,6 +131,25 @@ describe('forge configuration', () => {
     h.comeBack()
     await screen.findByRole('region', { name: 'Every run' })
     expect(document.querySelector('[data-key="retro"]')).toBeNull() // the choice is kept
+  })
+
+  it('shows a setting one is led to, also one that is not set while only the set ones show', async () => {
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    act(() => showSetting('model-of-the-brief'))
+    await waitFor(() => expect(row('brief.model').firstElementChild).toHaveFocus())
+    expect(screen.getByRole('button', { name: /^All\s*\d+$/ })).toHaveAttribute('aria-pressed', 'true')
+    // a set one is there already
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    act(() => showSetting('verify-command'))
+    expect(row('repo.verify').firstElementChild).toHaveFocus()
+    expect(screen.getByRole('button', { name: /^Set\s*\d+$/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it("leads to the choice of a repository for a repository's setting while none is picked", async () => {
+    await show({})
+    act(() => showSetting('verify-command'))
+    expect(group('A repository’s own').getByText(/^Pick one to read and change/)).toHaveFocus()
   })
 
   it("writes a repository's key in place with the command it runs, and reads the configuration again after", async () => {
@@ -180,10 +208,56 @@ describe('forge configuration', () => {
   it('has the provider and the model of a check behind its Model key', async () => {
     await show()
     fireEvent.click(within(row('decide.gate.findings')).getByRole('button', { name: /^The model that/ }))
-    expect(within(row('decide.gate.findings')).getByRole('textbox', { name: 'Provider' })).toHaveValue('ollama')
+    const provider = within(row('decide.gate.findings')).getByRole('combobox', { name: 'Provider' })
+    expect(provider).toHaveValue('ollama')
+    fireEvent.change(provider, { target: { value: 'typesafe' } })
+    expect(screen.getByText('forge config set decide.gate.findings.provider typesafe')).toBeInTheDocument()
     const model = within(row('decide.gate.findings')).getByRole('textbox', { name: 'Model' })
     fireEvent.change(model, { target: { value: 'qwen3:8b' } })
     expect(screen.getByText('forge config set decide.gate.findings.model qwen3:8b')).toBeInTheDocument()
+  })
+
+  it('says how to add a provider while there is none, and that a check without one does nothing', async () => {
+    const config = { ...SHOW, decide: { ...SHOW.decide, providers: {}, gates: { drift: gate('shadow', { source: 'user', ready: false }) } } }
+    await show({ 'config.project': 'p1' }, config)
+    expect(row('decide.gate.drift')).toHaveTextContent('It does nothing yet: it has no provider to ask')
+    fireEvent.click(within(row('decide.gate.drift')).getByRole('button', { name: /^The model that/ }))
+    expect(within(row('decide.gate.drift')).queryByRole('combobox', { name: 'Provider' })).toBeNull()
+    expect(within(row('decide.gate.drift')).getByText(/^forge decide provider add/)).toBeInTheDocument()
+  })
+
+  it('says what forge would not take while it is typed, and leaves out the space around a value', async () => {
+    const { bodies } = await show()
+    fireEvent.click(within(row('storage.warn-gb')).getByRole('button', { name: 'Edit Warn past' }))
+    const edit = within(screen.getByRole('form', { name: 'Edit Warn past' }))
+    const field = edit.getByRole('textbox', { name: 'Warn past' })
+    expect(field).toHaveAccessibleDescription('A number of gigabytes, or off')
+    fireEvent.change(field, { target: { value: '-5' } })
+    expect(field).toBeInvalid()
+    expect(field).toHaveAccessibleDescription('Write a number of gigabytes over 0, or off.')
+    expect(edit.getByRole('button', { name: 'Set' })).toBeDisabled()
+    fireEvent.submit(screen.getByRole('form', { name: 'Edit Warn past' }))
+    fireEvent.change(field, { target: { value: ' 30 ' } })
+    expect(field).toBeValid()
+    expect(edit.getByText('forge config set storage.warn-gb 30')).toBeInTheDocument()
+    fireEvent.click(edit.getByRole('button', { name: 'Set' }))
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'config.set', key: 'storage.warn-gb', value: '30' }]))
+  })
+
+  it('knows which values forge takes', () => {
+    const known = { aliases: ['opus', 'haiku'], providers: [] }
+    const says = (key: string, value: string) => problemOf(key, value, known)
+    expect(says('storage.warn-gb', 'off')).toBeNull()
+    expect(says('storage.warn-gb', '12.5')).toBeNull()
+    for (const value of ['0', '30 GB', 'Infinity', 'many']) expect(says('storage.warn-gb', value)).toMatch(/gigabytes over 0/)
+    expect(says('repo.verify-subset', 'pytest -q {files}')).toBeNull()
+    expect(says('repo.verify-subset', 'pytest -q')).toBe('It has to hold {files} or {changed}.')
+    expect(says('brief.model', 'opus:high')).toBeNull()
+    expect(says('brief.model', 'gpt:high')).toBe('forge has no model called gpt.')
+    expect(says('brief.model', 'opus high')).toMatch(/without a space/)
+    expect(problemOf('brief.model', 'gpt:high', { aliases: [], providers: [] })).toBeNull() // no registry to go by
+    expect(says('repo.verify', '--rm')).toBe('It cannot start with a dash.')
+    expect(says('repo.verify', 'make test')).toBeNull()
   })
 
   it('shows what comes from the environment without a key to change it', async () => {
@@ -197,8 +271,41 @@ describe('forge configuration', () => {
     const profile = group('Every run').getByRole('combobox', { name: 'Profile' })
     expect(within(profile).getAllByRole('option').map((o) => o.textContent)).toEqual(['None: each run asks', 'balanced (built in)', 'lite (built in)'])
     fireEvent.change(profile, { target: { value: 'balanced' } })
-    expect(await screen.findByText('Use balanced by default?')).toBeInTheDocument()
+    expect(await screen.findByText("Route forge's runs by balanced?")).toBeInTheDocument()
     await waitFor(() => expect(bodies).toEqual([{ kind: 'profile.use', name: 'balanced' }]))
+  })
+
+  it('unsets the default profile when it is one of yours', async () => {
+    const by = (level: string) => ({ ...SHOW, profiles: { ...SHOW.profiles, default: { name: 'lite', level } } })
+    await show(undefined, by('repo')) // the repository's own is not changed from here
+    expect(screen.queryByRole('button', { name: 'Unset Profile' })).toBeNull()
+    cleanup()
+    const { bodies } = await show(undefined, by('user'))
+    fireEvent.click(screen.getByRole('button', { name: 'Unset Profile' }))
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'profile.use', none: true }]))
+  })
+
+  it('says that the default profile is not here, and offers no profile that forge cannot use', async () => {
+    const rows = [...SHOW.profiles.profiles, { name: 'odd', level: 'user', shadowed: [], default: false, problems: ['routing: not an object'] }]
+    await show(undefined, { ...SHOW, profiles: { default: { name: 'gone', level: 'user' }, profiles: rows, errors: [] } })
+    const profile = group('Every run').getByRole('combobox', { name: 'Profile' })
+    expect(profile).toHaveValue('gone')
+    expect(within(profile).getAllByRole('option').map((o) => o.textContent)).toEqual(['gone (not here)', 'balanced (built in)', 'lite (built in)', 'odd (cannot be used)'])
+    expect(within(profile).getByRole('option', { name: 'odd (cannot be used)' })).toBeDisabled()
+    expect(group('Every run').getByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
+  })
+
+  it('says what forge could not read of its files, each thing once', async () => {
+    const drift = "/cfg/forge/decide.json: gates.drift.mode 'maybe' is not one of off, shadow, on"
+    const { h } = await show(undefined, { ...SHOW, decide: { ...SHOW.decide, errors: [drift] }, profiles: { ...SHOW.profiles, errors: [drift, "user profile 'word' is not an object; skipped"] } })
+    const note = within(screen.getByRole('note', { name: 'What forge could not read' }))
+    expect(note.getByText('forge leaves out a part of its settings.')).toBeInTheDocument()
+    expect(note.getAllByText("gates.drift.mode 'maybe' is not one of off, shadow, on")).toHaveLength(1)
+    expect(note.getByText("User profile 'word' is not an object; skipped")).toBeInTheDocument()
+    const reads = () => h.fetch.mock.calls.filter(([p]) => p === '/app/config?project=p1').length
+    const before = reads()
+    fireEvent.click(note.getByRole('button', { name: 'Read again' }))
+    await waitFor(() => expect(reads()).toBeGreaterThan(before))
   })
 
   it('counts the default profile among what is set, and says whose it is', async () => {

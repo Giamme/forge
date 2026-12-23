@@ -1,30 +1,35 @@
-// The first launch (G2): three steps, each skippable, nothing written without the confirm dialog, the
-// Marketplace when no harness is found, and the workbench after it.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+// The first launch: four steps, each of which can be left as it is. The look is put on as it is picked; harnesses are
+// installed and linked, and a profile chosen or made, through the confirm dialog; the last step leads somewhere.
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Report } from '@/lib/harnesses'
+import type { ModelScan } from '@/lib/profile-draft'
 import type { Setup } from '@/lib/setup'
 import { FakeWebSocket } from '@/test/fakes'
-import { missing, report } from '@/test/harnesses'
+import { catalogue, found, missing, report } from '@/test/harnesses'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { SCAN } from '@/test/models'
 import { forgetSharedScan } from '@/lib/model-scan'
-import { runSummary } from '@/test/runs'
 import { SetupPage } from './Setup'
 
+beforeEach(() => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+})
 afterEach(() => {
   cleanup()
   forgetSharedScan()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })
 
+const RUNS_HERE: ModelScan = {
+  ...SCAN,
+  catalog: undefined,
+  models: ['opus', 'sonnet', 'haiku'].map((alias) => ({ ...SCAN.models[0], alias, model: `claude-${alias}`, runs_on: [{ harness: 'claude', model: `claude-${alias}`, efforts: [], here: true }] })),
+}
 const SETUP: Setup = {
-  setup: {
-    agents: ['claude'],
-    answers: { models: 'balanced', qa_threshold: 'P2', ui: 'ask' },
-    done: false,
-    where: { models: { change: 'forge config profile use <name> (or --none)', stored: 'decide.json default_profile' } },
-  },
+  setup: { agents: ['claude'], answers: { models: 'balanced', qa_threshold: 'P2', ui: 'ask' }, done: false },
   profiles: {
     default: { name: 'balanced', level: 'builtin' },
     profiles: [
@@ -37,164 +42,281 @@ const SETUP: Setup = {
       { name: 'lite', level: 'builtin', default: false, body: { routing: { dwarf: { low: ['haiku:low'] }, planner: 'haiku:high' } } },
     ],
   },
+  models: RUNS_HERE,
 }
+const NO_DEFAULT: Setup = { ...SETUP, profiles: { default: null, profiles: SETUP.profiles.profiles.map((p) => ({ ...p, default: false })) } }
+const NONE = report({ harnesses: ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok'].map((id) => missing(id)) })
+const PROJECT = { id: 'aaaaaaaa', name: 'payments-api', root: '/src/payments-api', exists: true, runs: 3, live: 0, last: 1_765_900_100 }
 
-const PREPARED = { id: 'c1', state: 'prepared', line: 'x', copy: 'x', output: [], prepared: 1, timeout: 1 }
+const command = (n: number) => ({ id: `c${n}`, state: 'prepared', line: 'x', copy: 'x', output: [], prepared: 1, timeout: 1 })
 
-async function render(routes: Record<string, unknown> = {}): Promise<PanelHarness> {
-  const m = await renderPanel(<SetupPage />, { routes: { '/app/setup': SETUP, 'POST /app/commands': PREPARED, ...routes } })
-  m.event('harnesses', report())
+async function render(routes: Record<string, unknown> = {}, first: Report | null = report()): Promise<PanelHarness> {
+  let commands = 0
+  const m = await renderPanel(<SetupPage />, {
+    routes: {
+      '/app/setup': SETUP,
+      '/app/models': RUNS_HERE,
+      '/app/harnesses/catalogue': catalogue(),
+      '/api/projects': { projects: [] },
+      'POST /app/commands': () => command(++commands),
+      ...routes,
+    },
+  })
+  if (first) m.event('harnesses', first)
   return m
 }
+
+const at = (step: string) => fireEvent.click(within(screen.getByRole('list', { name: 'Setup steps' })).getByRole('button', { name: step }))
+const title = () => screen.getByRole('heading', { level: 1 })
+const row = (id: string) => within(document.querySelector<HTMLElement>(`[data-harness="${id}"]`)!)
+const asked = async () => within(await screen.findByRole('alertdialog'))
 
 function posted(m: PanelHarness): unknown[] {
   return m.fetch.mock.calls.filter(([p, init]) => p === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
 }
 
+// confirm presses the key of the confirm dialog, and ends the change well: the n-th that this test asked for.
+async function confirm(m: PanelHarness, name: string, n = 1) {
+  const key = (await asked()).getByRole('button', { name })
+  await waitFor(() => expect(key).toBeEnabled())
+  fireEvent.click(key)
+  await waitFor(() => expect(m.fetch.mock.calls.some(([path]) => path === `/app/commands/c${n}/run`)).toBe(true))
+  m.event(`command:c${n}`, { ...command(n), state: 'done', exit: 0 })
+}
+
 describe('the first launch', () => {
-  it('shows the harnesses found, and links forge only through the confirm dialog', async () => {
+  it('opens on the look, and puts a theme on as it is picked', async () => {
     const m = await render()
-    expect(screen.getByRole('heading', { name: '5 harnesses found' })).toBeInTheDocument()
-    expect(screen.getByText('Step 1 of 3 · Harnesses')).toBeInTheDocument()
-    const table = within(screen.getByRole('region', { name: 'Harnesses on this machine' })).getByRole('table')
-    expect(within(table).getAllByRole('row')).toHaveLength(7)
-    expect(within(table).getByText('agy is not on PATH')).toBeInTheDocument()
-    expect(within(table).getByText('Reads the claude folder')).toBeInTheDocument()
-    fireEvent.click(within(table).getByRole('button', { name: 'Link forge' }))
-    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.link' }]))
+    expect(title()).toHaveTextContent('Welcome to Forge')
+    fireEvent.click(screen.getByRole('radio', { name: 'Slate' }))
+    expect(m.saved.get('theme.palette')).toBe('slate')
+    expect(screen.getByRole('radio', { name: 'Slate' })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Light' }))
+    expect(m.saved.get('theme')).toBe('light')
     expect(m.saved.has('setup.done')).toBe(false)
   })
 
-  it('goes step by step, back and on, and each step can be skipped', async () => {
+  it('goes on and back by its keys, by its steps and with Enter, and starts each step at its heading', async () => {
     const m = await render()
-    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
-    expect(await screen.findByRole('heading', { name: 'Models: balanced' })).toBeInTheDocument()
-    const profiles = within(screen.getByRole('region', { name: 'Model profiles' })).getByRole('table')
-    expect(within(profiles).getByText('default')).toBeInTheDocument()
-    expect(within(profiles).getByText('haiku:xhigh')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Enter' }) // nothing has the focus: on
+    expect(title()).toHaveTextContent('5 harnesses found')
+    expect(title()).toHaveFocus()
+    fireEvent.keyDown(title(), { key: 'Enter' })
+    expect(title()).toHaveTextContent('Which models do the work?')
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByRole('heading', { name: '5 harnesses found' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Projects' })) // the steps in the header
-    m.send('runs', { runs: [runSummary(), runSummary({ key: 'k2', updated: 1_765_900_100 }), runSummary({ key: 'k3', repo: '/src/catalog', repo_root: '/src/catalog' })] })
-    expect(await screen.findByRole('heading', { name: '2 projects' })).toBeInTheDocument()
-    const projects = within(screen.getByRole('region', { name: 'Projects' })).getByRole('table')
-    expect(within(projects).getByText('payments-api')).toBeInTheDocument()
-    expect(within(projects).getByText('2')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Open the dashboard/ }))
+    expect(title()).toHaveTextContent('5 harnesses found')
+    at('Start')
+    expect(title()).toHaveTextContent('Ready. What comes first?')
+    expect(within(screen.getByRole('list', { name: 'Setup steps' })).getByRole('button', { name: 'Start' })).toHaveAttribute('aria-current', 'step')
+    // on a key, Enter is that key's
+    const back = screen.getByRole('button', { name: 'Back' })
+    back.focus()
+    fireEvent.keyDown(back, { key: 'Enter' })
+    expect(title()).toHaveTextContent('Ready. What comes first?')
+    expect(m.saved.has('setup.done')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Forge' }))
     expect(m.saved.get('setup.done')).toBe(true)
+    expect(m.saved.get('tour.due')).toBe(true)
   })
 
-  it('chooses a model profile only through the confirm dialog', async () => {
-    const m = await render()
-    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Use lite' }))
-    const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText("Route forge's runs by lite?")).toBeInTheDocument()
-    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.use', name: 'lite' }]))
-  })
-
-  it("says when forge's setup cannot be read, and goes on", async () => {
-    await render({ 'GET /app/setup': new Response('{"error":"unavailable","detail":"forge setup show gave no answer within 30s"}', { status: 503 }) })
-    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
-    expect(await screen.findByRole('heading', { name: "forge's setup could not be read" })).toBeInTheDocument()
-    expect(screen.getByText('forge setup show gave no answer within 30s')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Continue to projects/ })).toBeEnabled()
-  })
-
-  it('is skipped in one key', async () => {
+  it('is skipped in one key, and the tour follows', async () => {
     const m = await render()
     fireEvent.click(screen.getByRole('button', { name: 'Skip setup' }))
-    expect(m.saved.get('setup.done')).toBe(true)
+    expect([m.saved.get('setup.done'), m.saved.get('tour.due')]).toEqual([true, true])
+  })
+})
+
+describe('the harnesses step', () => {
+  it('lists those that are here, folds the others away, and links forge through the confirm dialog', async () => {
+    const m = await render()
+    at('Harnesses')
+    expect(within(screen.getByRole('list', { name: 'Harnesses on this machine' })).getAllByRole('listitem')).toHaveLength(6) // five, and the link
+    expect(row('claude').getByText('2.1.349')).toBeInTheDocument()
+    expect(row('claude').getByRole('img', { name: 'found' })).toBeInTheDocument()
+    expect(screen.getByText('One more that forge works with').closest('details')).not.toHaveAttribute('open')
+    expect(screen.getByText("With forge's skill in openclaude, /forge works in its own sessions too.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Link forge' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.link' }]))
   })
 
-  it('points to the Marketplace when no harness is found, and opens it after', async () => {
-    const m = await render()
+  it('says what stands between a harness and forge', async () => {
+    await render({}, report({ harnesses: [found('claude', { state: 'off-path' }), found('codex', { version: undefined, broken: 'it did not start: exit status 1' })] }))
+    at('Harnesses')
+    expect(row('claude').getByText('It is at ~/.local/bin/claude, which is not on PATH. Add that folder, then scan again.')).toBeInTheDocument()
+    expect(row('codex').getByText('it did not start: exit status 1')).toBeInTheDocument()
+    expect(row('codex').getByRole('img', { name: 'does not start' })).toBeInTheDocument()
+  })
+
+  it('installs the first one in place, and then offers to sign in to it', async () => {
+    const m = await render({}, NONE)
     const go = vi.spyOn(m.store, 'go')
-    m.event('harnesses', report({ harnesses: ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok'].map((id) => missing(id)) }))
-    expect(screen.getByRole('heading', { name: 'No harness found' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Open the Marketplace' }))
-    expect(go).toHaveBeenCalledWith('#/library/harnesses/marketplace')
+    at('Harnesses')
+    expect(title()).toHaveTextContent('Add your first harness')
+    await waitFor(() => expect(row('antigravity').getByText('antigravity maker')).toBeInTheDocument())
+    expect(row('antigravity').getByText('Runs sol and luna.')).toBeInTheDocument()
+    expect(row('codex').getByText('No way to install it here')).toBeInTheDocument()
+    fireEvent.click(row('antigravity').getByRole('button', { name: 'Other ways to install antigravity' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'With Homebrew' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.install', harness: 'antigravity', channel: 'brew' }]))
+    await confirm(m, 'Install')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    m.event('harnesses', report({ harnesses: [missing('codex'), found('antigravity')] }))
+    expect(title()).toHaveTextContent('antigravity is ready')
+    expect(row('antigravity').getByText('1.0.0')).toBeInTheDocument()
+    at('Start')
+    fireEvent.click(screen.getByRole('button', { name: /^Sign in to antigravity/ }))
     expect(m.saved.get('setup.done')).toBe(true)
+    expect(m.saved.has('tour.due')).toBe(false) // it leads to its terminal, not to a tour
+    await waitFor(() => expect(m.fetch.mock.calls.some(([path]) => path === '/app/harnesses/antigravity/sessions')).toBe(true))
+    expect(go).toHaveBeenCalledWith('#/terminals')
   })
 
-  it('shows a harness that is not installed in the Harnesses layout', async () => {
+  it('shows how to install one by hand where the app cannot, on asking', async () => {
+    const manual = { copy: 'npm install -g @twigpine/openclaude', note: 'npm is not on this machine. It comes with Node.js: install that, then scan again.' }
+    await render({}, { ...NONE, install: { openclaude: [{ channel: 'npm', name: 'npm', lines: [], manual }] } })
+    at('Harnesses')
+    expect(screen.queryByText(manual.note)).toBeNull()
+    const key = row('openclaude').getByRole('button', { name: 'How to install openclaude' })
+    fireEvent.click(key)
+    expect(key).toHaveAttribute('aria-expanded', 'true')
+    expect(row('openclaude').getByText(manual.note)).toBeInTheDocument()
+    expect(row('openclaude').getByText(manual.copy)).toBeInTheDocument()
+  })
+
+  it('shows the commands to copy while the app is read-only, and says so', async () => {
     const m = await render()
-    const open = vi.spyOn(m.store, 'openPanel')
-    fireEvent.click(screen.getByRole('button', { name: 'See antigravity' }))
-    expect(m.saved.get('harness.picked')).toBe('antigravity')
-    expect(open).toHaveBeenCalledWith('harness')
-    expect(m.saved.get('setup.done')).toBe(true)
+    m.event('status', { read_only: true, data_server: { state: 'up' } })
+    m.event('harnesses', { ...report(), read_only: true })
+    at('Harnesses')
+    expect(screen.getByText('The app is read-only now: a key shows its command, to copy and run yourself.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Link forge' }))
+    expect((await asked()).getByText('Read-only: copy the command')).toBeInTheDocument()
+  })
+
+  it('does not say that there is none while it looks, and says so when that takes long or fails', async () => {
+    const m = await render({ 'POST /app/harnesses/scan': new Response('{"error":"internal","detail":"no such device"}', { status: 500 }) }, { ...NONE, harnesses: [], install: {}, scanning: true })
+    vi.useFakeTimers()
+    at('Harnesses')
+    expect(title()).toHaveTextContent('Looking for harnesses')
+    expect(screen.queryByRole('button', { name: 'Scan again' })).toBeNull()
+    act(() => vi.advanceTimersByTime(8000))
+    expect(screen.getByText(/This takes longer than it should/)).toBeInTheDocument()
+    vi.useRealTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Scan again' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The app could not look: no such device')
+    m.event('harnesses', report())
+    expect(title()).toHaveTextContent('5 harnesses found')
   })
 })
 
 describe('the models step', () => {
-  it('lists the models this machine can run, and builds a new profile from them', async () => {
-    const m = await render({ '/app/setup': { ...SETUP, models: SCAN }, '/app/models': SCAN })
-    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
-    const found = await screen.findByRole('region', { name: 'Available models' })
-    const table = await within(found).findByRole('table', { name: 'Available models' })
-    // the newest of each family, grouped by family; the older sol is counted, not shown
-    expect(within(table).getByText('claude-opus-5-5')).toBeInTheDocument()
-    expect(within(table).getByText('github-copilot/gpt-7-sol')).toBeInTheDocument()
-    expect(within(table).queryByText('github-copilot/gpt-6.2-sol')).toBeNull()
-    expect(within(table).getByText('1 older hidden')).toBeInTheDocument()
-    expect(within(table).queryByText('gpt-oss-120b')).toBeNull()
-    fireEvent.click(within(found).getByRole('checkbox', { name: 'Latest only' }))
-    expect(within(table).getByText('github-copilot/gpt-6.2-sol')).toBeInTheDocument()
-    expect(within(found).getByText(/^Scanned .* ago$/)).toBeInTheDocument()
-    // the profiles mark a model that does not run here
-    const profiles = within(screen.getByRole('region', { name: 'Model profiles' })).getByRole('table')
-    expect(within(profiles).getAllByText('(not on this machine)').length).toBeGreaterThan(0)
-
-    fireEvent.click(screen.getByRole('button', { name: 'New profile' }))
-    const sheet = await screen.findByRole('dialog')
-    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Name' }), { target: { value: 'mine' } })
-    fireEvent.change(within(sheet).getByRole('combobox', { name: 'Start from' }), { target: { value: '' } })
-    expect(within(sheet).getByText('Pick at least one implementer.')).toBeInTheDocument()
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Pick a model for Implementer, low tasks' }))
-    let picker = await screen.findByRole('listbox', { name: 'Models on this machine' })
-    // the newest only, until asked; the filter narrows by words
-    expect(within(picker).queryByRole('option', { name: /^sol/ })).toBeNull()
-    fireEvent.change(screen.getByRole('textbox', { name: 'Filter models' }), { target: { value: 'gpt sol' } })
-    expect(within(picker).getAllByRole('option')).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 older version' }))
-    fireEvent.click(within(picker).getByRole('option', { name: /^sol/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Pick' }))
-    expect(within(within(sheet).getByRole('group', { name: 'Implementer, low tasks' })).getByText('sol:medium:opencode')).toBeInTheDocument()
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Add a model to Implementer, low tasks' }))
-    picker = await screen.findByRole('listbox', { name: 'Models on this machine' })
-    fireEvent.click(within(picker).getByRole('option', { name: /^github-copilot\/gpt-7-sol/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Pick a model for Planner' }))
-    fireEvent.click(within(await screen.findByRole('listbox', { name: 'Models on this machine' })).getByRole('option', { name: /^opus/ }))
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Effort' })).getByRole('radio', { name: 'high' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Pick' }))
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Create profile' }))
-    const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText('Create the profile mine?')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(posted(m)).toEqual([
-        { kind: 'profile.create', name: 'mine', body: { routing: { dwarf: { low: ['sol:medium:opencode', 'github-copilot/gpt-7-sol:medium:opencode'] }, planner: 'opus:high' } } },
-      ]),
-    )
+  it('says in words what each profile does, and makes one the default through the confirm dialog', async () => {
+    const m = await render()
+    at('Models')
+    const profiles = within(await screen.findByRole('list', { name: 'Model profiles' }))
+    expect(profiles.getByText('Haiku writes the easy tasks, sonnet the medium ones and opus the hard ones.')).toBeInTheDocument()
+    expect(profiles.getByText('Sonnet checks the easy and medium tasks and opus the hard ones; sonnet plans.')).toBeInTheDocument()
+    expect(within(document.querySelector<HTMLElement>('[data-profile=balanced]')!).getByText('default')).toBeInTheDocument()
+    expect(profiles.queryByRole('button', { name: 'Use balanced' })).toBeNull()
+    fireEvent.click(profiles.getByRole('button', { name: 'Use lite' }))
+    expect((await asked()).getByText("Route forge's runs by lite?")).toBeInTheDocument()
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.use', name: 'lite' }]))
   })
 
-  it('asks the harnesses by itself when they were never asked, and again on Scan again', async () => {
+  it('makes a first profile of one model where none runs here, and goes on to using it', async () => {
+    const m = await render({ '/app/setup': { ...NO_DEFAULT, models: SCAN }, '/app/models': SCAN })
+    at('Models')
+    expect(await screen.findByText('forge does not know haiku or sonnet.')).toBeInTheDocument()
+    expect(screen.getByText('None of these runs with what is here')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Make one that does' }))
+    const sheet = within(await screen.findByRole('dialog'))
+    fireEvent.change(sheet.getByRole('combobox', { name: 'Or one model for everything' }), { target: { value: 'claude-opus-5-5@claude' } })
+    expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('opus')
+    fireEvent.click(sheet.getByRole('button', { name: 'Create profile' }))
+    const all = { low: ['opus:medium'], medium: ['opus:medium'], high: ['opus:high'] }
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.create', name: 'opus', body: { routing: { dwarf: all, qa: { ...all, medium: ['opus:high'] }, planner: 'opus:high' } } }]))
+    await confirm(m, 'Create')
+    expect(await screen.findByText("Route forge's runs by opus?")).toBeInTheDocument()
+    await waitFor(() => expect(posted(m)[1]).toEqual({ kind: 'profile.use', name: 'opus' }))
+  })
+
+  it('says that the default is not here and which profile forge cannot use, and offers neither', async () => {
+    const odd = { name: 'odd', level: 'user', default: false, problems: ['routing.dwarf: not an object'], body: { routing: { dwarf: 'opus' } } }
+    const file = '/home/u/.config/forge/decide.json'
+    const m = await render({
+      '/app/setup': { ...SETUP, profiles: { default: { name: 'gone', level: 'user' }, profiles: [...SETUP.profiles.profiles, odd], errors: [`${file}: gates is not an object`] } },
+    })
+    at('Models')
+    const list = within(await screen.findByRole('list', { name: 'Model profiles' }))
+    expect(list.getByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
+    expect(list.getByText('routing.dwarf: not an object')).toBeInTheDocument()
+    expect(list.queryByRole('button', { name: 'Use odd' })).toBeNull()
+    expect(list.getByRole('button', { name: 'Mend odd' })).toBeInTheDocument()
+    expect(list.getByRole('button', { name: 'Use lite' })).toBeInTheDocument()
+    expect(within(screen.getByRole('note', { name: 'What forge could not read' })).getByText('gates is not an object')).toBeInTheDocument()
+    fireEvent.click(list.getByRole('button', { name: 'Go without a default' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.use', none: true }]))
+  })
+
+  it('leads back to the harnesses when nothing runs here', async () => {
+    const nothing: ModelScan = { ...RUNS_HERE, harnesses: { claude: { binary: 'claude', path: null } }, opencode: [], models: RUNS_HERE.models.map((model) => ({ ...model, usable: false, spec: null, runs_on: model.runs_on.map((on) => ({ ...on, here: false })) })) }
+    await render({ '/app/setup': { ...NO_DEFAULT, models: nothing }, '/app/models': nothing }, NONE)
+    at('Models')
+    expect((await screen.findAllByText('It needs claude, which is not on this machine.')).length).toBe(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Add a harness' }))
+    expect(title()).toHaveTextContent('Add your first harness')
+  })
+
+  it("says when forge's profiles cannot be read, and reads them again on asking", async () => {
+    let answers = 0
+    const m = await render({ 'GET /app/setup': () => (answers++ ? SETUP : new Response('{"error":"unavailable","detail":"forge setup show gave no answer within 30s"}', { status: 503 })) })
+    at('Models')
+    expect(await screen.findByRole('alert')).toHaveTextContent("forge's profiles could not be read: forge setup show gave no answer within 30s")
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('list', { name: 'Model profiles' })).toBeInTheDocument()
+    expect(m.saved.has('setup.done')).toBe(false)
+  })
+
+  it('has the models of this machine folded away below, and asks the harnesses for them once by itself', async () => {
     const fresh = { ...SCAN, scanned_at: null }
     const m = await render({ '/app/setup': { ...SETUP, models: fresh }, '/app/models': fresh, 'POST /app/models/scan': SCAN })
-    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
-    const found = await screen.findByRole('region', { name: 'Available models' })
+    at('Models')
+    const fold = (await screen.findByText(/models you can use here$/)).closest('details')!
+    expect(fold).not.toHaveAttribute('open')
     const scans = () => m.fetch.mock.calls.filter(([p, init]) => p === '/app/models/scan' && init?.method === 'POST')
     await waitFor(() => expect(scans()).toHaveLength(1))
-    await within(found).findByText(/^Scanned /)
-    fireEvent.click(within(found).getByRole('button', { name: 'Scan again' }))
-    await waitFor(() => expect(scans()).toHaveLength(2))
+    expect(await within(fold).findByText(/^Scanned /)).toBeInTheDocument()
+    expect(within(fold).getByText('claude-opus-5-5')).toBeInTheDocument()
+  })
+})
+
+describe('the last step', () => {
+  it('leads to a new run, to the extensions, and to the projects forge has run in', async () => {
+    const projects = ['bbbbbbbb', 'cccccccc', 'dddddddd', 'eeeeeeee'].map((id, n) => ({ ...PROJECT, id, name: `older-${n}`, root: `/src/older-${n}`, last: 1000 - n }))
+    const m = await render({ '/api/projects': { projects: [...projects, PROJECT] } })
+    const go = vi.spyOn(m.store, 'go')
+    at('Start')
+    const list = within(await screen.findByRole('list', { name: 'Projects' }))
+    expect(list.getAllByRole('button').map((key) => key.textContent)).toHaveLength(4)
+    expect(list.getAllByRole('button')[0]).toHaveTextContent('payments-api')
+    expect(screen.getByText('One more is in Projects.')).toBeInTheDocument()
+    fireEvent.click(list.getAllByRole('button')[0])
+    expect(go).toHaveBeenLastCalledWith('#/projects/aaaaaaaa/runs')
+    expect(m.saved.get('setup.done')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: /^Describe a change/ }))
+    expect(go).toHaveBeenLastCalledWith('#/new/describe')
+    fireEvent.click(screen.getByRole('button', { name: /^See the extensions/ }))
+    expect(go).toHaveBeenLastCalledWith('#/extensions/manage')
+    expect(m.saved.has('tour.due')).toBe(false)
   })
 
-  it('says so when this forge cannot list the models', async () => {
-    await render({ '/app/models': { ...SCAN, catalog: undefined } })
-    fireEvent.click(screen.getByRole('button', { name: /Continue to models/ }))
-    const found = await screen.findByRole('region', { name: 'Available models' })
-    expect(await within(found).findByText(/cannot list the models its harnesses offer/)).toBeInTheDocument()
+  it('says that a run needs a harness when there is none, and leads back to them', async () => {
+    await render({}, NONE)
+    at('Start')
+    expect(title()).toHaveTextContent('Almost ready')
+    expect(screen.queryByRole('button', { name: /^Describe a change/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Add a harness/ }))
+    expect(title()).toHaveTextContent('Add your first harness')
   })
 })

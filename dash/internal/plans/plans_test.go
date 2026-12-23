@@ -294,6 +294,25 @@ func TestTheEndOfACommandUpdatesTheList(t *testing.T) {
 	if got := m.Ended("run.plan", "", printed("not json")); got != "" || len(m.Entries()) != 1 {
 		t.Errorf("an answer with no plan dir made %q", got)
 	}
+	// A plan that a triage proposed joins the list once it is approved. Its answer holds the plan itself, so the end
+	// of a long one is what is left of it.
+	approved := mkdir(t, base, "triage-1-p5")
+	dir, _ := json.Marshal(approved)
+	answer := "{\n  \"proposal\": {\n    \"id\": \"p5\",\n    \"plan_dir\": \"/not/this/one\"\n  },\n  \"changed\": [],\n" +
+		"  \"plan_dir\": " + string(dir) + ",\n  \"next\": \"forge run start\"\n}\n"
+	for name, text := range map[string]string{"whole": answer, "the end of it": answer[40:], "of Windows": strings.ReplaceAll(answer, "\n", "\r\n")} {
+		m.Forget(Key(approved))
+		if got := m.Ended("triage.apply", "", printed(text)); got != Key(approved) || len(m.Entries()) != 2 || m.Entries()[0].Dir != approved {
+			t.Errorf("%s: triage.apply made %q, entries %+v", name, got, m.Entries())
+		}
+	}
+	m.Forget(Key(approved))
+	for _, text := range []string{"{\n  \"proposal\": {},\n  \"changed\": [\"0a1b2c3d4e5f\"]\n}\n", "{\n  \"plan_dir\": \"plans/x\"\n}", "{\n  \"plan_dir\": 7\n}", ""} {
+		if got := m.Ended("triage.apply", "", printed(text)); got != "" || len(m.Entries()) != 1 {
+			t.Errorf("an approval that made no plan answered %q for %q", got, text)
+		}
+	}
+
 	before := seen.count(Topic)
 	if got := m.Ended("run.start", key, printed("{}")); got != key || seen.count(Topic) != before+1 {
 		t.Errorf("run.start: %q, %d publishes", got, seen.count(Topic)-before)

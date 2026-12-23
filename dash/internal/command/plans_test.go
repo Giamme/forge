@@ -33,7 +33,7 @@ func (f *fakePlans) Ended(kind, key string, state State) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ended = append(f.ended, kind+" "+key+" "+state.State)
-	if kind == "run.plan" && state.State == Done {
+	if (kind == "run.plan" || kind == "triage.apply") && state.State == Done {
 		return f.made
 	}
 	return key
@@ -160,6 +160,27 @@ func TestAPlanCommandTellsWhichPlanItMade(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	if told := fake.told(); len(told) != 2 || told[0] != "run.plan  done" || told[1] != "run.start 0a1b2c3d4e5f done" {
+		t.Errorf("plans were told %q", told)
+	}
+}
+
+func TestAnApprovedPlanIsNamedInTheEndOfItsApproval(t *testing.T) {
+	fake := &fakePlans{made: "f00dfeedbeef"}
+	h := newHarness(t, "echo", func(o *Options) { o.Library, o.Plans = fakeLibrary{}, fake })
+	// Turning one down makes no plan, and nobody is asked for it.
+	for _, one := range []struct{ request, plan string }{
+		{`{"kind":"triage.reject","project":"1a2b3c4d","triage":"3","proposal":"p5"}`, ""},
+		{`{"kind":"triage.apply","project":"1a2b3c4d","triage":"3","proposal":"p5","hash":"0a1b2c3d4e5f"}`, "f00dfeedbeef"},
+	} {
+		state := h.prepare(one.request)
+		if _, err := h.runner.Start(state.ID); err != nil {
+			t.Fatal(err)
+		}
+		if end := h.finished(state.ID); end.State != Done || end.Plan != one.plan {
+			t.Errorf("%s ended %s with plan %q, want %q", one.request, end.State, end.Plan, one.plan)
+		}
+	}
+	if told := fake.told(); len(told) != 1 || told[0] != "triage.apply  done" {
 		t.Errorf("plans were told %q", told)
 	}
 }

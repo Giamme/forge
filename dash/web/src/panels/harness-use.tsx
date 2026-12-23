@@ -1,35 +1,32 @@
 // In use (G4, board 8, bottom left): what uses each harness now, under the harness's name. The terminal sessions
-// running one, and forge's agents (the implementer or the reviewer of a task) that run on one. An update waits for these to end. A session
-// opens in Terminals; an agent opens in Session, the panel that follows a task's dwarf or reviewer.
+// running one, and forge's agents (the implementer or the reviewer of a task) that run on one. An update waits for
+// these to end. A session opens in Terminals; an agent opens in Session, the panel that follows a task's dwarf or
+// reviewer. With more than one harness at work, one can be looked at alone.
 import { useRef } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { HARNESS_IDS, useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
-import { usePref } from '@/lib/prefs'
+import { HARNESS_IDS, useHarnessUsage, type Use } from '@/lib/harnesses'
+import { useKept } from '@/lib/kept'
 import { showTerminal } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import type { PanelProps } from '@/workbench/panels'
-import { usePicked, whatUses } from './harness-logic'
-
-function isScope(value: unknown): value is 'all' | 'picked' {
-  return value === 'all' || value === 'picked'
-}
+import { whatUses } from './harness-logic'
+import { Bar, Choices } from './library-parts'
 
 export default function HarnessUsePanel(_props: PanelProps) {
-  const report = useHarnesses()
   const box = useRef<HTMLDivElement>(null)
   const usage = useHarnessUsage(box)
-  const [picked] = usePicked(report)
-  const [scope, setScope] = usePref<'all' | 'picked'>('harness.use.scope', 'all', isScope)
+  const [picked, setPicked] = useKept('harness-use', 'all')
   const commands = useCommands()
   const now = useNow(30_000)
-  const all = usage.uses
-  const uses = scope === 'picked' && picked ? (all ?? []).filter((use) => use.harness === picked) : (all ?? [])
+  const all = usage.uses ?? []
   // In forge's order, and after them any it does not know.
-  const harnesses = [...new Set([...HARNESS_IDS, ...uses.map((use) => use.harness)])].filter((id) => uses.some((use) => use.harness === id))
+  const atWork = [...new Set([...HARNESS_IDS, ...all.map((use) => use.harness)])].filter((id) => all.some((use) => use.harness === id))
+  const scope = atWork.includes(picked) ? picked : 'all' // the one picked may have ended meanwhile
+  const harnesses = scope === 'all' ? atWork : [scope]
+  const uses = all.filter((use) => harnesses.includes(use.harness))
 
   const open = (use: Use) => {
     if (use.kind === 'session' && use.session) {
@@ -42,25 +39,30 @@ export default function HarnessUsePanel(_props: PanelProps) {
 
   return (
     <div ref={box} data-slot="harness-use" className="@container flex h-full min-h-0 flex-col">
-      <div className="flex min-h-9 items-center gap-2 border-b border-rule px-2.5 py-1">
-        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2">{all ? usedText(uses) : 'Reading what uses them.'}</span>
-        <ToggleGroup size="sm" aria-label="Which harness" value={[scope]} onValueChange={(value) => value[0] && setScope(value[0] as 'all' | 'picked')}>
-          <ToggleGroupItem value="all">All</ToggleGroupItem>
-          <ToggleGroupItem value="picked" disabled={!picked}>
-            {picked ?? 'Picked'}
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+      <Bar>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2">{usage.uses ? usedText(uses) : 'Reading what uses them.'}</span>
+        {atWork.length > 1 && (
+          <Choices
+            label="Which harness"
+            value={scope}
+            options={[
+              { value: 'all', label: 'All', count: all.length },
+              ...atWork.map((id) => ({ value: id, label: id, count: all.filter((use) => use.harness === id).length })),
+            ]}
+            onChange={setPicked}
+          />
+        )}
+      </Bar>
       {usage.detail && (
         <p role="status" className="m-0 border-b border-rule px-3 py-1.5 text-body text-warn-ink">
           {usage.detail}
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-auto" data-scroll-key="harness-use">
-        {all && uses.length === 0 ? (
+        {usage.uses && uses.length === 0 ? (
           <Empty className="min-h-full">
             <EmptyIcon name="pulse" />
-            <EmptyTitle>Nothing uses {scope === 'picked' && picked ? picked : 'a harness'} now</EmptyTitle>
+            <EmptyTitle>Nothing uses a harness now</EmptyTitle>
             <EmptyDescription>Sessions opened in Terminals and forge's running agents show here. An update waits for them to end.</EmptyDescription>
           </Empty>
         ) : (
@@ -68,10 +70,10 @@ export default function HarnessUsePanel(_props: PanelProps) {
             const here = uses.filter((use) => use.harness === harness)
             return (
               <section key={harness} aria-label={harness}>
-                <h3 className="m-0 flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5 text-row text-ink-strong">
+                <h2 className="m-0 flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5 text-row text-ink-strong">
                   {harness}
                   <span className="text-[11px] text-muted-foreground">{here.length}</span>
-                </h3>
+                </h2>
                 <ul className="m-0 list-none p-0">
                   {here.map((use, index) => {
                     const what = whatUses(use)

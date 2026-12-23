@@ -184,7 +184,7 @@ function WhereTheyAre({ project, rows }: { project: ProjectRow; rows: Finding[] 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="border-b border-rule pb-2 last:border-b-0">
-      <h3 className="m-0 px-3 pt-2.5 pb-1 label-small text-muted-foreground">{title}</h3>
+      <h2 className="m-0 px-3 pt-2.5 pb-1 label-small text-muted-foreground">{title}</h2>
       <ul className="m-0 flex list-none flex-col gap-0.5 px-1.5 p-0">{children}</ul>
     </section>
   )

@@ -112,10 +112,13 @@ def _harnesses(body):
 def catalogue(ctx):
     ctx.route = 'skills'
     try:
-        C._query_params(ctx.query, ())
+        params = C._query_params(ctx.query, ('project',))
     except C.BadBody as exc:
         return C._invalid(str(exc))
-    return _with_home(C.map_exit(_run(ctx, 'skills', 'list', '--json', '--as-saved', limit=SCAN_TIMEOUT_S)))
+    where, error = _repo(ctx, params) if params else ([], None)
+    if error:
+        return error
+    return _with_home(C.map_exit(_run(ctx, 'skills', 'list', '--json', '--as-saved', *where, limit=SCAN_TIMEOUT_S)))
 
 
 def scan(ctx):
