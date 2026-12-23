@@ -52,11 +52,12 @@ describe('the page in the workbench place', () => {
   it('says forge was not found, where the app looked, and how to install it', () => {
     render(<BlockedPage status={missing} blocker="forge-missing" />)
     const page = screen.getByRole('region', { name: 'forge was not found' })
-    expect(within(page).getByRole('list')).toHaveTextContent('/opt/forge/home/me/.local/share/forge')
+    expect(within(page).getByRole('list', { name: 'It looked in' })).toHaveTextContent('/opt/forge/home/me/.local/share/forge')
     expect(within(page).getByRole('heading', { name: 'Install forge' })).toBeInTheDocument()
     expect(within(page).getByText('npm install -g @giamme/forge && forge install')).toBeInTheDocument()
     // Without forge, `forge dash stop` cannot run: the app's own program stops it.
     expect(within(page).getByText('forge-dash stop && forge dash open')).toBeInTheDocument()
+    expect(within(within(page).getByRole('list', { name: 'What to do' })).getAllByRole('listitem')).toHaveLength(2)
   })
 
   it('names both versions and the forge it found when forge is too old', () => {

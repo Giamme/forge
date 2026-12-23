@@ -7,6 +7,7 @@ import { Banner } from '@/components/banner'
 import { CommandLine } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
+import { EmptyIcon } from '@/components/ui/empty'
 import type { AppStatus } from '@/lib/api'
 import { extensionsOff, start } from '@/lib/extensions-off'
 import { FOUND_BY, sentence, type Blocker } from './blockers'
@@ -31,8 +32,10 @@ function page(blocker: Blocker, status: AppStatus): Page {
         lead: 'The app reads runs and makes every change through forge, so it needs forge on this machine.',
         details: forge.searched?.length ? (
           <div className="flex flex-col gap-1">
-            <span className="label-small text-muted-foreground">Looked in</span>
-            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 mono-code text-ink-2">
+            <span id="blocked-looked" className="text-body text-muted-foreground">
+              It looked in
+            </span>
+            <ul aria-labelledby="blocked-looked" className="m-0 flex list-none flex-col gap-0.5 p-0 mono-code text-ink-2">
               {forge.searched.map((dir) => (
                 <li key={dir} className="wrap-anywhere">
                   {dir}
@@ -41,7 +44,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
             </ul>
           </div>
         ) : (
-          <p className="m-0 text-body text-ink-2">
+          <p className="m-0 text-body text-muted-foreground">
             It looked on PATH and in the usual install folders, and found none.
           </p>
         ),
@@ -54,8 +57,8 @@ function page(blocker: Blocker, status: AppStatus): Page {
         title: `forge ${forge.version} is too old`,
         lead: `This app needs forge ${forge.min_version} or later.`,
         details: (
-          <p className="m-0 text-body text-ink-2">
-            It uses the forge at <span className="mono-code wrap-anywhere text-ink">{forge.root}</span>
+          <p className="m-0 text-body text-muted-foreground">
+            It uses the forge at <span className="mono-code wrap-anywhere text-ink-2">{forge.root}</span>
             {forge.source && FOUND_BY[forge.source] ? `, ${FOUND_BY[forge.source]}.` : '.'}
           </p>
         ),
@@ -82,38 +85,52 @@ function page(blocker: Blocker, status: AppStatus): Page {
   }
 }
 
+// Step is one thing to do, with its number when another comes after it or before.
+function Step({ number, title, children }: { number?: number; title: string; children: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      {number && (
+        <span aria-hidden="true" className="mt-px inline-flex size-[22px] flex-none items-center justify-center rounded-key bg-module-2 mono-meta text-ink-2">
+          {number}
+        </span>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <h2 className="m-0 text-item leading-6 text-ink-strong">{title}</h2>
+        {children}
+      </div>
+    </li>
+  )
+}
+
 export function BlockedPage({ status, blocker }: { status: AppStatus; blocker: Blocker }) {
   const { title, lead, details, steps, after } = page(blocker, status)
+  const more = steps.length > 0
   return (
-    <section data-slot="blocked-page" aria-labelledby="blocked-title" className="h-full overflow-auto">
-      <div className="flex max-w-[640px] flex-col gap-4 px-10 py-12">
+    <section data-slot="blocked-page" aria-labelledby="blocked-title" className="flex h-full overflow-auto">
+      <div className="m-auto flex w-full max-w-[600px] flex-col gap-6 px-6 py-10">
         <div className="flex flex-col gap-2">
-          <h1 id="blocked-title" className="m-0 flex items-center gap-2 text-screen text-ink-strong">
-            <Lamp state="hollow-red" decorative />
+          <EmptyIcon name="kit:alert" />
+          <h1 id="blocked-title" className="m-0 text-screen text-ink-strong">
             {title}
           </h1>
-          <p className="m-0 text-body text-ink">{lead}</p>
+          <p className="m-0 text-body text-ink-2">{lead}</p>
+          {details}
         </div>
-        {details}
-        {steps.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <h2 className="m-0 label-small text-muted-foreground">
-              {blocker === 'forge-missing' ? 'Install forge' : 'Update forge'}
-            </h2>
-            {steps.map(({ label, command }) => (
-              <div key={command} className="flex flex-col gap-1">
-                {label && <span className="text-body text-ink-2">{label}</span>}
-                <CommandLine command={command} />
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="flex flex-col gap-2">
-          <h2 className="m-0 label-small text-muted-foreground">
-            {steps.length > 0 ? 'Then open the app again' : 'Fix it, then open the app again'}
-          </h2>
-          <CommandLine command={after} />
-        </div>
+        <ol aria-label="What to do" className="m-0 flex list-none flex-col gap-5 p-0">
+          {more && (
+            <Step number={1} title={blocker === 'forge-missing' ? 'Install forge' : 'Update forge'}>
+              {steps.map(({ label, command }) => (
+                <div key={command} className="flex flex-col gap-1">
+                  {label && <span className="text-body text-ink-2">{label}</span>}
+                  <CommandLine command={command} />
+                </div>
+              ))}
+            </Step>
+          )}
+          <Step number={more ? 2 : undefined} title={more ? 'Then open the app again' : 'Fix it, then open the app again'}>
+            <CommandLine command={after} />
+          </Step>
+        </ol>
       </div>
     </section>
   )
@@ -131,27 +148,31 @@ function Countdown({ deadline }: { deadline: number }) {
   return <>{left > 0 ? `Trying again in ${left} s.` : 'Trying again now.'}</>
 }
 
+// A banner above the docks is one more sheet on the ground: as wide as they are, as round, and as far from them as they
+// are from each other.
+const ABOVE_THE_DOCKS = 'px-(--fd-gutter) pb-(--fd-gutter)'
+
 export function DataBanner({ status }: { status?: AppStatus }) {
   const data = status?.data_server
   let banner: ReactNode = null
   if (data?.state === 'down') {
     const deadline = data.retry_in ? Date.parse(data.since) + data.retry_in * 1000 : NaN
     banner = (
-      <Banner lamp={<Lamp state="red" decorative />} title="forge's data server stopped.">
+      <Banner className="rounded-panel" lamp={<Lamp state="red" decorative />} title="forge's data server stopped.">
         {data.error && <span className="text-ink-2">{sentence(data.error)} </span>}
         {Number.isFinite(deadline) && <Countdown key={deadline} deadline={deadline} />}
       </Banner>
     )
   } else if (data?.state === 'starting' && data.restarts > 0) {
     banner = (
-      <Banner lamp={<Lamp state="amber" decorative />} title="Starting forge's data server again.">
+      <Banner className="rounded-panel" lamp={<Lamp state="amber" decorative />} title="Starting forge's data server again.">
         {data.error && <span className="text-ink-2">{sentence(data.error)}</span>}
       </Banner>
     )
   }
   // The live region stays in the page, so a banner that appears in it is read out.
   return (
-    <div role="status" data-slot="data-banner" className={banner ? 'px-1.5 pt-1.5' : undefined}>
+    <div role="status" data-slot="data-banner" className={banner ? ABOVE_THE_DOCKS : undefined}>
       {banner}
     </div>
   )
@@ -162,8 +183,9 @@ export function DataBanner({ status }: { status?: AppStatus }) {
 export function NoExtensionsBanner() {
   if (!extensionsOff()) return null
   return (
-    <div data-slot="no-extensions-banner" className="px-1.5 pt-1.5">
+    <div data-slot="no-extensions-banner" className={ABOVE_THE_DOCKS}>
       <Banner
+        className="rounded-panel"
         lamp={<Lamp state="off" decorative />}
         title="This window runs without extensions."
         action={
@@ -187,8 +209,9 @@ export function ReadOnlyBanner({ status }: { status?: AppStatus }) {
   if (!status?.read_only) return null
   const flag = status.read_only_flag ?? false
   return (
-    <div data-slot="read-only-banner" className="px-1.5 pt-1.5">
+    <div data-slot="read-only-banner" className={ABOVE_THE_DOCKS}>
       <Banner
+        className="rounded-panel"
         lamp={<Lamp state="off" decorative />}
         title="Read only."
         action={

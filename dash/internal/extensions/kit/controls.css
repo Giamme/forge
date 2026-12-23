@@ -144,6 +144,33 @@ body.fd-app {
 .fd-section > summary::-webkit-details-marker {
   display: none;
 }
+/* A part that folds says so: a chevron at the end of its title, the page's own fd-icon or this one, and an answer to the
+   pointer. */
+.fd-section > summary {
+  cursor: pointer;
+}
+.fd-section > summary > fd-icon {
+  color: var(--fd-muted);
+}
+.fd-section > summary:not(:has(> fd-icon))::after {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin: 0 4px 0 6px;
+  border: solid var(--fd-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.fd-section[open] > summary:not(:has(> fd-icon))::after {
+  transform: translateY(-2px) rotate(45deg);
+}
+.fd-section > summary:hover::after {
+  border-color: var(--fd-ink-strong);
+}
+.fd-section > summary:hover > fd-icon {
+  color: var(--fd-ink-strong);
+}
 .fd-section:not([open]):is(details) {
   padding-bottom: 0;
 }
