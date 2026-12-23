@@ -30,12 +30,14 @@ export default function PlanSettingsPanel() {
 }
 
 function BesidePlan({ planKey }: { planKey: string }) {
-  const plan = usePlan(planKey).value
+  const read = usePlan(planKey)
+  const gone = read.error === 'not found' // discarded, here or in another window
+  const plan = gone ? undefined : read.value
   const waiting = plan?.state === 'waiting'
   const run = useRun(waiting ? planKey : null).value
-  // One that is being made can be planned again once it is there, and one that started is a run: what changes here
-  // then is for another goal.
-  const next = plan?.state === 'planning' || plan?.state === 'started'
+  // One that is being made can be planned again once it is there, one that started is a run, and one that is gone is
+  // nothing any more: what changes here then is for another goal.
+  const next = gone || plan?.state === 'planning' || plan?.state === 'started'
   return (
     <>
       <Settings title={next ? 'For your next plan' : 'To plan it again'} stage={!next && !!plan?.follows?.stage} before={waiting ? <PlanModels planKey={planKey} /> : undefined} />

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { useAsk, type Ask } from '@/lib/ask'
@@ -270,7 +270,7 @@ describe('the confirm dialog', () => {
     expect(runs(h)).toEqual(['/app/commands/d1/run'])
   })
 
-  it('keeps a failure open with its last lines and exit code', async () => {
+  it('says in its own words why a command of forge failed, with what it printed under it', async () => {
     const h = await open(threshold, {
       'POST /app/commands': command(),
       'POST /app/commands/c1/run': command({ state: 'running' }),
@@ -285,9 +285,21 @@ describe('the confirm dialog', () => {
         { stream: 'err', text: 'forge control: qa-threshold: P9 is not a level\n' },
       ],
     }))
-    expect(await screen.findByText('Failed: exit 3')).toBeInTheDocument()
-    expect(screen.getByText(/P9 is not a level/)).toHaveClass('text-glass-red')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed: qa-threshold: P9 is not a level')
+    const printed = screen.getByText('What forge printed, exit 3').closest('details')!
+    expect(printed).not.toHaveAttribute('open')
+    expect(within(printed).getByText(/forge control: qa-threshold: P9 is not a level/)).toHaveClass('text-glass-red')
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('keeps the last lines of any other failure in view, with its exit code', async () => {
+    const h = await open(threshold, { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running' }) })
+    await press('Apply')
+    await waitFor(() => expect(runs(h)).toHaveLength(1))
+    h.event('command:c1', command({ state: 'failed', exit: 1, output: [{ stream: 'err', text: 'forge control: it is asked\nTraceback: no such file\n' }] }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed: exit 1')
+    expect(screen.getByText(/no such file/)).toHaveClass('text-glass-red')
+    expect(screen.queryByText(/What forge printed/)).toBeNull()
   })
 
   it('says why the server refused, and lets the user try again', async () => {

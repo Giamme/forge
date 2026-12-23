@@ -31,6 +31,11 @@ describe('what happened to a task', () => {
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1 }), NOW).text).toBe('It passed its review and is merged.')
     expect(storyOf(task({ status: 'MERGED', attempt: 3, attempts_total: 3 }), NOW).text).toBe('It passed its review on try 3, and is merged.')
     expect(storyOf(task({ status: 'MERGED', accepted: true }), NOW).text).toBe('It is merged as it was, over what its review found.')
+    const kept = { actor: 'ui', at: 1, chars: 10, text: 'round once,\nat the end' }
+    expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1, steer_waiting: [kept] }), NOW).text).toBe(
+      'It passed its review and is merged. It never read what was kept for its next try: “round once, at the end”.',
+    )
+    expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1, steer_waiting: [kept, kept] }), NOW).text).toContain('It never read the 2 messages kept for its next try.')
   })
 
   it('names what it waits for, and what it does now', () => {

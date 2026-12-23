@@ -199,6 +199,14 @@ export function succeeded(state: CommandState | undefined): boolean {
   return state?.state === 'done'
 }
 
+// whyFailed is why a command of forge's failed, in its own words: the last line of its error output, which starts with
+// the command's name ("forge run start: the plan is started, …"). Null when it ended with anything else.
+export function whyFailed(state: CommandState): string | null {
+  if (state.state !== 'failed') return null
+  const said = state.output.filter((segment) => segment.stream === 'err').map((segment) => segment.text)
+  return /(?:^|\n)forge(?: [\w-]+)*: (.+)$/.exec(said.join('').trimEnd())?.[1] ?? null
+}
+
 // lastLines is the end of a command's output, for a failure: its last n lines that hold anything.
 export function lastLines(state: CommandState, n = 6): string[] {
   const lines = state.output

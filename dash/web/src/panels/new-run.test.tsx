@@ -276,6 +276,12 @@ describe('Plan settings', () => {
     expect(screen.queryByRole('button', { name: 'Plan again' })).not.toBeInTheDocument()
   })
 
+  it('offers nothing of a plan that is gone', async () => {
+    await panel(<PlanSettingsPanel />, { values: { 'newrun.plan': 'p1' } })
+    expect(await screen.findByRole('heading', { name: 'For your next plan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Plan again' })).not.toBeInTheDocument()
+  })
+
   it('plans a plan’s goal again with every setting that differs from the profile, whatever goal is being written', async () => {
     const { h, bodies } = await panel(<PlanSettingsPanel />, {
       values: { 'newrun.draft': { goal: 'Another goal', repo: '/src/blog' }, 'newrun.plan': 'p1', 'newrun.goals': [{ plan: 'p1', goal: 'Paginate the product search\n\nCursor, not offset.' }] },

@@ -6,7 +6,7 @@ import { whatBroke } from './next'
 import { isBroken, isDone, taskThatStopped } from './status'
 import { nowText, taskTime } from './tasknow'
 import { atWork, sessionSteps, startsAgain } from './transcript'
-import { listed } from './words'
+import { listed, quoted } from './words'
 
 // taskToShow is the task a run's page is about while the user has picked none: one that asks something, one that broke,
 // else the first at work or about to start again. A run that simply waits or is done is about itself.
@@ -19,19 +19,28 @@ export interface Story {
   words?: string // the last words of what broke, as it said them
 }
 
+function howItWasDone(task: Task): string {
+  const tries = triesOn(task)
+  if (task.accepted) return 'It is merged as it was, over what its review found.'
+  if (task.status === 'NOCHANGES') return 'It found nothing to change.'
+  if (task.status === 'PASS') return 'It passed its review, and forge merges it next.'
+  return tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.'
+}
+
+// neverRead is what a person kept for a next try that never came.
+function neverRead({ steer_waiting: kept = [] }: Task): string {
+  if (!kept.length) return ''
+  if (kept.length > 1) return `It never read the ${kept.length} messages kept for its next try.`
+  return `It never read what was kept for its next try${kept[0].text ? `: ${quoted(kept[0].text.trim().replace(/\s+/g, ' '))}` : ''}.`
+}
+
 // storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended.
 export function storyOf(task: Task, now: number, all: readonly Task[] = []): Story {
   if (isBroken(task.status) || task.status === 'UNKNOWN' || task.status === 'INVALIDATED') {
     const { what, why, words } = whatBroke(task)
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
   }
-  if (isDone(task.status)) {
-    const tries = triesOn(task)
-    if (task.accepted) return { text: 'It is merged as it was, over what its review found.' }
-    if (task.status === 'NOCHANGES') return { text: 'It found nothing to change.' }
-    if (task.status === 'PASS') return { text: 'It passed its review, and forge merges it next.' }
-    return { text: tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.' }
-  }
+  if (isDone(task.status)) return { text: [howItWasDone(task), neverRead(task)].filter(Boolean).join(' ') }
   const { text, code, detail, quiet, tasks, tone } = nowText(task, now, all)
   if (tasks?.length) {
     const broken = tasks.filter((t) => t.stopped).map((t) => t.id)
