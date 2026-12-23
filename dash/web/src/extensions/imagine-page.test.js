@@ -107,6 +107,33 @@ describe('drawing', () => {
     await until(() => expect(app.badge).toBeNull())
   })
 
+  it('shows what was asked for, unless one has gone on elsewhere before the answer came', async () => {
+    const { background } = studio
+    const { ask } = background
+    let answered
+    onTestFinished(() => void (background.ask = ask))
+    background.ask = async (what, data) => {
+      const answer = await ask.call(background, what, data)
+      if (what === 'draw') await new Promise((done) => (answered = done))
+      return answer
+    }
+    for (const [from, on] of [['public/img', null], ['public/img', 'site']]) {
+      press(entry(from))
+      const before = studio.library.pictures.length
+      await type(area(), 'A green cup')
+      await key(area(), 'Enter')
+      await until(() => expect(answered).toBeDefined())
+      if (on) press(entry(on))
+      answered()
+      answered = undefined
+      await until(() => expect(studio.library.pictures.length).toBe(before + studio.draft.count))
+      await until(() => expect(studio.orders).toEqual([]))
+      expect([studio.place, studio.folder]).toEqual(on ? ['files', on] : ['made', null])
+    }
+    press(entry('Made here'))
+    await drawn()
+  })
+
   it('stops when one says so', async () => {
     painter.hold = (_words, step, signal) => step === 1 && new Promise((done) => signal.addEventListener('abort', done))
     const before = cells().length

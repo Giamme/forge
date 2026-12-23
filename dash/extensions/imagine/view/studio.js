@@ -244,8 +244,9 @@ export class Studio {
       by: YOU,
       project: this.project ? { id: this.project.id, name: this.project.name } : null,
     }
+    const { went } = this
     const id = await this.background.ask('draw', wanted)
-    if (this.place !== 'made' || this.one) this.go('made')
+    if (went === this.went && (this.place !== 'made' || this.one)) this.go('made')
     return id
   }
 
