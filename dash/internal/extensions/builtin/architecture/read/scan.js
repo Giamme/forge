@@ -100,7 +100,8 @@ export function planOf(paths, { files = MOST_FILES, named = MOST_NAMED } = {}) {
 //   sketch(state): hears of all files by their names, when it takes a while to read them
 //   looks: who looks into the files (read)
 // It answers a state:
-//   { commit, now, sign, files: Map(path -> {path, blob, size, test}), facts, manifests, links, outside, lost, wires, unread, left }
+//   { commit, now, sign, files: Map(path -> {path, blob, size, test}), facts, manifests, links, outside, lost, wires,
+//     unread, left }
 // sign names what was read: two states with the same one are the same. unread is how many of the files are there by name
 // only: their facts say so, and hold no more than about how many lines they have. left is how many are not there at all.
 export async function scan({ git, keep, commit, now = null, aliases = {}, plan = planOf, also = null, sketch = null, looks, work, signal }) {

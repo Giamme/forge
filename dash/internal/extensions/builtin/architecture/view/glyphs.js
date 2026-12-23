@@ -129,8 +129,8 @@ function longOf(ctx, colours, words, weight) {
 }
 
 // fitted sets a name as large as its place lets it be, in one line or in two: {size, rows}. One that is too long even
-// in the smallest letters is cut; whole says that it was not.
-export function fitted(ctx, colours, text, { width, height, most, least = 9, weight = 600, lead = 1.2, short = text, known = false }) {
+// in the smallest letters is said in the first of its shorter ways that fits, or cut; whole says that it was not.
+export function fitted(ctx, colours, text, { width, height, most, least = 9, weight = 600, lead = 1.2, short = [], known = false }) {
   const long = (words) => longOf(ctx, colours, words, weight)
   const sizeOf = (rows) => Math.floor(Math.min(most, width / Math.max(...rows.map(long)), height / (lead * (rows.length - 1) + 1)) * 2) / 2
   let best = { size: sizeOf([text]), rows: [text] }
@@ -140,10 +140,10 @@ export function fitted(ctx, colours, text, { width, height, most, least = 9, wei
     if (size > best.size * (best.rows.length === 1 ? 1.12 : 1) || (size === best.size && best.rows.length === 2 && Math.abs(long(rows[0]) - long(rows[1])) < Math.abs(long(best.rows[0]) - long(best.rows[1])))) best = { size, rows }
   }
   if (best.size >= least) return { ...best, whole: true }
-  if (short !== text) {
-    const other = fitted(ctx, colours, short, { width, height, most, least, weight, lead, known })
+  for (const one of short) {
+    const other = fitted(ctx, colours, one, { width, height, most, least, weight, lead, known })
     if (other.whole) return { ...other, whole: false }
   }
   ctx.font = font(colours, least, { weight })
-  return { size: least, rows: [cut(ctx, short, width)], whole: false }
+  return { size: least, rows: [cut(ctx, short.at(-1) ?? text, width)], whole: false }
 }

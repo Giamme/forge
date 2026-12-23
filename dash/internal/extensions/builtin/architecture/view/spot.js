@@ -134,9 +134,9 @@ export function lensOf(atlas, lens, { colours, history }) {
     return {
       tint: (id) => {
         const share = Math.log1p(turnsOf(atlas, history, id)) / Math.log1p(most)
-        return share > 0.02 ? [colours.amber, 0.05 + share ** 2 * 0.37] : null
+        return share > 0.02 ? [colours.amber, 0.04 + share ** 2 * 0.22] : null
       },
-      legend: [{ colour: colours.amber, share: 0.1, title: 'seldom' }, { colour: colours.amber, share: 0.42, title: `up to ${most} of the last ${history.commits} commits` }],
+      legend: [{ colour: colours.amber, share: 0.08, title: 'seldom' }, { colour: colours.amber, share: 0.26, title: `up to ${most} of the last ${history.commits} commits` }],
     }
   }
   if (lens === 'tests') {

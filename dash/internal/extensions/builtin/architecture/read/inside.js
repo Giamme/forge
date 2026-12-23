@@ -30,9 +30,11 @@ export function whatIs(text) {
   const of = (some) => (isFunction(some) ? 'function' : /^class\b/.test(some) ? 'class' : some[0] === '{' ? 'object' : 'value')
   const own = of(rest)
   if (own !== 'value') return own
-  const call = /^(?:await\s+)?(?:new\s+)?[\w$.]+(?:<(?:[^<>()]|<[^<>]*>)*>)?\(\s*/.exec(rest)
-  return call ? of(rest.slice(call[0].length)) : 'value'
+  const call = /^(?:await\s+)?(?:new\s+)?([\w$.]+)(?:<(?:[^<>()]|<[^<>]*>)*>)?\(\s*/.exec(rest)
+  return call && !RUNS.test(call[1]) ? of(rest.slice(call[0].length)) : 'value'
 }
+// Those that call what they are handed at once: what they give is a value.
+const RUNS = /(?:\.(?:map|flatMap|filter|reduce|reduceRight|find|findLast|findIndex|some|every|sort|toSorted|forEach|then|catch|finally|from|fromEntries)|^(?:useMemo|useState|setTimeout|setInterval|Promise|.*\.Promise))$/
 
 // What a compiler of C is told of a function before its name looks like one itself.
 const TOLD = /__(?:attribute__|declspec)\s*\(\((?:[^()]|\([^()]*\))*\)\)|__declspec\s*\([^()]*\)/g
@@ -273,6 +275,27 @@ function placeOf(starts, place) {
 const SCRIPT = new Set(['ts', 'js', 'vue', 'svelte', 'astro'])
 const stemOf = (path) => path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
 
+// givesOf is what a script says a function gives back, from the end of what it is called with on: up to the arrow or the
+// brace its body begins with. A type can have an arrow and braces of its own.
+const TAKES = /^\s*\(\s*(?:\)|\.{3}|[{[]|[\w$]+\s*[?:,)])/
+function givesOf(text) {
+  if (!/^\s*:/.test(text)) return ''
+  const from = text.indexOf(':') + 1
+  let arrows = TAKES.test(text.slice(from)) ? 1 : 0
+  let deep = 0
+  let i = from
+  for (; i < text.length; i++) {
+    const at = text[i]
+    if (at === '=' && text[i + 1] === '>') {
+      if (!deep && !arrows--) break
+      i++
+    } else if (at === '{' && !deep && /[^\s|&]\s*$/.test(text.slice(from, i))) break
+    else if ('([{<'.includes(at)) deep++
+    else if (')]}>'.includes(at) ? !deep-- : !deep && (at === ';' || at === '=' || at === '\n')) break
+  }
+  return `: ${text.slice(from, i).trim()}`
+}
+
 // saidOf is what a thing is called with, in its first lines, what the words over it say, and what it is made after.
 function saidOf(thing, { written, lines, text, starts, id }) {
   // Its name may be the beginning of another word on the line.
@@ -285,11 +308,18 @@ function saidOf(thing, { written, lines, text, starts, id }) {
   const from = starts[thing.line - 1] + place
   let sign = ''
   if (['function', 'method', 'component'].includes(thing.kind)) {
-    const open = /^[^(\n{]{0,80}?\(/.exec(text.slice(from, from + 400))
-    const close = open ? closing(text, from + open[0].length - 1) : -1
+    const ahead = text.slice(from, from + 400)
+    const [first] = /^[^(\n{]{0,80}?\(/.exec(ahead) ?? []
+    // One that is handed to another to be made of, as memo(function Card(…) {…}), is called as that says.
+    const [more, inner] = (first && SCRIPT.has(id) && /^\s*(?:async\b\s*)?(?:function\b[^(]*\(|\(|([\w$]+)\s*=>)/.exec(ahead.slice(first.length))) || ['']
+    const lone = (SCRIPT.has(id) && /^\s*=\s*(?:async\s+)?([\w$]+)\s*=>/.exec(ahead)?.[1]) || inner
+    const open = first && !lone ? first.length + more.length - 1 : -1
+    const close = open < 0 ? -1 : closing(text, from + open)
+    if (lone) sign = `(${lone})`
     if (close > 0) {
-      const after = /^[^\n{;]*/.exec(text.slice(close + 1, close + 200))[0].replace(SCRIPT.has(id) ? /\s*(?:=>|=)\s*$/ : /\s*(?:=>|=(?!>)).*$|\s*(?::|where\b.*|throws\b.*|do)\s*$/, '')
-      const words = `${text.slice(from + open[0].length - 1, close + 1)}${after}`
+      const rest = text.slice(close + 1, close + 200)
+      const after = SCRIPT.has(id) ? givesOf(rest) : /^[^\n{;]*/.exec(rest)[0].replace(/\s*(?:=>|=(?!>)).*$|\s*(?::|where\b.*|throws\b.*|do)\s*$/, '')
+      const words = `${text.slice(from + open, close + 1)}${after}`
       sign = (id === 'cs' || id === 'razor' ? words.replace(/\[(?:[^[\]"]|"[^"]*")*\]\s*(?=[\w[])/g, '') : words).replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')').trim()
     }
   }

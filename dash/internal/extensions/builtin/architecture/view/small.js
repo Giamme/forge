@@ -47,9 +47,9 @@ export class Small {
 
   draw() {
     const { studio, canvas, ctx } = this
-    const { scene, view, map } = studio
-    // With the whole project in view it would say nothing.
-    const away = !scene || !view.minimap || this.sees()
+    const { scene, view, map, film } = studio
+    // With the whole project in view it would say nothing, and in a film that takes the view along it is in the way.
+    const away = !scene || !view.minimap || this.sees() || (film.shown && film.leads)
     canvas.toggleAttribute('data-away', away)
     if (away || !canvas.clientWidth) return
     const { colours } = map
@@ -58,7 +58,6 @@ export class Small {
     if (canvas.width !== Math.round(w * scale)) Object.assign(canvas, { width: Math.round(w * scale), height: Math.round(h * scale) })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, w, h)
-    const { film } = studio
     const changes = !!studio.compare && !film.shown
     for (const id of scene.atlas.root.parts) {
       const part = scene.atlas.get(id)

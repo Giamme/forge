@@ -4,7 +4,7 @@ import { html, nothing, ref } from '../~kit/html.js'
 import { markOf } from './film.js'
 import { toTell } from './goal.js'
 import { pictureOf } from './pictures.js'
-import { day, lasting, number, partKey, plural, sentence, talkKey } from './words.js'
+import { broken, day, lasting, number, partKey, plural, sentence, talkKey } from './words.js'
 
 const FEW = 8
 
@@ -16,11 +16,10 @@ export function story(studio, change) {
   const { past, told, at } = film
   const { stops, line, ready } = past
   const [first, last] = [stops[0], stops.at(-1)]
-  const files = ready ? past.files('') : []
   return html`<div class="fd-scroll list" @keydown=${(event) => down(film, event)}>
     <header class="about">
       <p class="fd-line"><button type="button" class="fd-tool" aria-label="Back to the project as it is" data-tip="Back" data-keys="Escape" @click=${() => film.leave()}><fd-icon name="arrow-left" size="15"></fd-icon></button><b class="fd-grow">How it grew</b></p>
-      <h2>${ready ? `From ${number(files[0])} to ${plural(files.at(-1), 'file')} in ${lasting(last.time - first.time)}` : `${plural(line.length, 'commit')} in ${lasting(last.time - first.time)}`}</h2>
+      <h2>${ready ? grown(past, lasting(last.time - first.time)) : `${plural(line.length, 'commit')} in ${lasting(last.time - first.time)}`}</h2>
       ${ready ? html`<p class="fd-caption">${plural(line.length, 'commit')}${stops.length < line.length ? `, shown at ${stops.length} of them` : ''}</p>` : nothing}
       ${ready ? html`<div class="keys">${talkKey(studio, 'Explain it', toTell(film), { variant: '' })}</div>` : nothing}
     </header>
@@ -44,6 +43,13 @@ export function story(studio, change) {
       </li>`
     })}</ol>
   </div>`
+}
+
+// grown says in one line how the whole became larger or smaller: by its files, or by its lines where those are as many.
+function grown(past, time) {
+  const [files, lines] = [past.files(''), past.lines('')].map((all) => [all[0], all.at(-1)])
+  const by = ([from, to], one) => `From ${number(from)} to ${plural(to, one)} in ${time}`
+  return files[0] !== files[1] ? by(files, 'file') : lines[0] !== lines[1] ? by(lines, 'line') : `As large as ${time} before`
 }
 
 // changes are what a stop did to the architecture, from the top.
@@ -101,7 +107,7 @@ export function absent(inspector, id) {
   const part = ever.get(id)
   const { first } = lifeOf(film, id)
   return html`
-    <header class="who"><span class="picture"><fd-icon name=${pictureOf(ever, id)} size="18"></fd-icon></span><b class="name">${part.name}</b><small class="where">${part.path}</small></header>
+    <header class="who"><span class="picture"><fd-icon name=${pictureOf(ever, id)} size="18"></fd-icon></span><b class="name">${part.name}</b><small class="where">${broken(part.path)}</small></header>
     <div class="pad"><p class="fd-caption">${film.at < first ? 'Not there yet.' : 'No longer there.'}</p></div>
     ${overTime(inspector, id)}`
 }

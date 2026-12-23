@@ -11,7 +11,8 @@ const PASS = 9 // the width of a road that passes a row
 const MOST_SPREAD = { x: 5, y: 2.1 }
 const MOST_PASSED = 260 // of more parts than this the roads are not led around
 
-// place answers {width, height, boxes: Map(id -> {x, y, width, height, row}), roads: Map(id -> {points, up, side}), rows, bands}
+// place answers
+//   {width, height, boxes: Map(id -> {x, y, width, height, row}), roads: Map(id -> {points, up, side}), rows, bands}
 //   items: [{id, width, height, band, last, base}]   band: the layer it must stand in, from the top; undefined for none
 //                                                    last: it stands under all the others
 //                                                    base: it lies under all of them, as wide as they stand

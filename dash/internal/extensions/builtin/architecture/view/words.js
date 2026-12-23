@@ -14,6 +14,14 @@ export const sizes = ({ more, less }) => html`${more ? html`<span data-was="new"
 // address is one a program calls, without the code that is in it.
 export const address = (text) => text.replace(/^ANY /, '').replace(/\$\{[^{}]*\}/g, '…').replace(/(.)\?.*$/, '$1')
 
+// faceOf is the face of a name: what one types, such as an address or a command, stands in that of code.
+const TYPED = new Set(['route', 'rpc', 'command'])
+export const faceOf = (kind) => (TYPED.has(kind) ? 'mono-code' : nothing)
+export const coded = (kind, text) => html`<span class=${faceOf(kind)}>${broken(text)}</span>`
+
+// broken is a path or an address that may go on in the next line, before a slash.
+export const broken = (text) => text.split(/(?<=[^\s/])(?=\/)/).map((word, i) => (i ? html`<wbr />${word}` : word))
+
 // within names who wrote something, as one says it within a sentence.
 export const within = (by) => (!by || by === 'Architect' ? 'the Architect' : by.replace(/^An? /, (one) => one.toLowerCase()))
 
@@ -117,7 +125,6 @@ export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '',
   </button>`
 }
 
-// share is a bar of parts with their colours: [{share, colour, title}]
 // unreadOf says how much of a part was read, where a project is too large to read all of it at once, with a key for the
 // rest. What is in a file is read as soon as one picks it.
 export function unreadOf(studio, id) {
@@ -126,4 +133,5 @@ export function unreadOf(studio, id) {
   return html`<p class="fd-line"><span class="fd-caption fd-grow">${unread === files ? 'None of its files is read yet.' : `${number(files - unread)} of its files ${files - unread === 1 ? 'is' : 'are'} read.`}</span><button type="button" class="fd-key" data-size="small" ?disabled=${!!studio.work} @click=${() => studio.attempt(() => studio.readRest(id))}>Read the rest</button></p>`
 }
 
+// shares is a bar of parts with their colours: [{share, colour, title}]
 export const shares = (all) => html`<div class="shares" role="img" aria-label=${all.map((one) => `${one.title} ${Math.round(one.share * 100)} per cent`).join(', ')}>${all.map((one) => html`<i style=${`flex-grow: ${one.share}; background: ${one.colour}`} title=${one.title}></i>`)}</div>`

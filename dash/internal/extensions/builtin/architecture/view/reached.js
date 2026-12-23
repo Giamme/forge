@@ -6,7 +6,7 @@ import { titleOfDoor } from '../map/found.js'
 import { baseOf } from '../read/resolve.js'
 import { DOOR_ICONS } from './flows.js'
 import { thingKey } from './thing.js'
-import { number, plural } from './words.js'
+import { coded, number, plural } from './words.js'
 
 // reachKey asks what a change of a part would reach; pressed again the map shows it no more.
 export const reachKey = (studio, id) => html`<button type="button" class="fd-key" data-size="small" aria-pressed=${studio.aimed === id} data-tip="What a change here would reach: pages, addresses, commands and tests" @click=${() => studio.reach(id)}><fd-icon name="radar" size="14"></fd-icon>Its reach</button>`
@@ -35,11 +35,11 @@ export function reached(pane, felt) {
       type="button"
       class="use"
       data-was=${was || nothing}
-      title=${`${door.path}:${door.line}`}
+      title=${`${titleOfDoor(atlas, door)}\n${door.path}:${door.line}`}
       @click=${() => studio.attempt(() => studio.openFelt(felt, id))}
       @pointerenter=${() => studio.attempt(() => studio.hintFelt(felt, id))}
       @pointerleave=${() => studio.hint(null)}
-    ><fd-icon name=${DOOR_ICONS[door.kind]} size="14"></fd-icon><span>${titleOfDoor(atlas, door)}</span><small>${was || (far ? calls(far) : compared ? 'changed' : 'here')}</small></button></div>`
+    ><fd-icon name=${DOOR_ICONS[door.kind]} size="14"></fd-icon>${coded(door.kind, titleOfDoor(atlas, door))}<small>${was || (far ? calls(far) : compared ? 'changed' : 'here')}</small></button></div>`
   const test = ({ path, line, to }) => html`<div class="to"><button type="button" class="use" title=${`${path}:${line}`} @click=${() => studio.peek({ path, line })}><fd-icon name="flask-conical" size="14"></fd-icon><span>${baseOf(path)}</span><small>${calls(to.far + 1)}</small></button></div>`
   const tested = [...atlas.after.files.values()].some((file) => file.test)
   return html`

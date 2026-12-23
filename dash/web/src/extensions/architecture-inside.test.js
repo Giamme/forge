@@ -48,6 +48,44 @@ export default function Page({ cart }: { cart: Cart }) {
     expect(one.things.map(({ about }) => about)).toEqual(['What a cart comes to.', 'vat takes its part.'])
     expect(one.things[0].sign).toBe('(cart: Cart): Money')
   })
+  it('with what one calls it with, also where it is handed to another to be made of', async () => {
+    const text = `export const onlyStaff = createMiddleware(async (context, next) => {
+  await next()
+})
+const Total = memo(function Total({ of, sum = 0 }: Props) { return sum })
+const single = one => one
+const typed = async (id: string): Promise<Map<string, number>> => load(id)
+const later = (id: string): (() => void) => () => {}
+const plain = (id): () => void => {
+  return () => {}
+}
+const either = (a: number): string | { x: number } => a
+function shape(a: number): { x: number } {
+  return { x: a }
+}
+function wide(
+  a: number,
+  b: string,
+): void {}
+const NAMES = LIST.map((one) => one.name)
+const slow = new Promise((go) => setTimeout(go))
+`
+    const { things } = await deepOf({ 'a.tsx': text }).one('a.tsx')
+    expect(things.map(({ name, kind, sign }) => `${kind === 'component' ? 'function' : kind} ${name}${sign ?? ''}`)).toEqual([
+      'function onlyStaff(context, next)',
+      'function Total({ of, sum = 0 }: Props)',
+      'function single(one)',
+      'function typed(id: string): Promise<Map<string, number>>',
+      'function later(id: string): (() => void)',
+      'function plain(id): () => void',
+      'function either(a: number): string | { x: number }',
+      'function shape(a: number): { x: number }',
+      'function wide(a: number, b: string): void',
+      // What only runs over a list is a value, and no function.
+      'value NAMES',
+      'value slow',
+    ])
+  })
   it.each([
     ['app/main.py', 'class Till:\n    def open(self):\n        return self.count()\n\n    def count(self):\n        return 0\n\n\n@app.post("/orders")\ndef order(cart):\n    return Till()\n', ['class Till 1-6', 'method Till.open 2-3', 'method Till.count 5-6', 'function order 10-11']],
     ['core/price.go', 'package core\n\ntype Desk struct {\n\tdb *Store\n}\n\nfunc (d *Desk) Sell() error {\n\treturn d.db.Save()\n}\n\nfunc Price() int { return 1 }\n', ['type Desk 3-5', 'method Desk.Sell 7-9', 'function Price 11-11']],

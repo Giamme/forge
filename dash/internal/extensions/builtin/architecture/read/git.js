@@ -263,7 +263,8 @@ export class Git {
     return all.reverse()
   }
 
-  // together tells what the last commits changed, file by file, merges left out: [{commit, time, who, files: [[path, lines]]}].
+  // together tells what the last commits changed, file by file, merges left out:
+  //   [{commit, time, who, files: [[path, lines]]}]
   // Where they changed more than one answer holds they are fewer. The first commit of all, or of a clone that does not
   // go back to it, brings everything at once: that is no change.
   async together(commit, count = 500) {

@@ -3,7 +3,7 @@
 // looked into and a class, and on the card of a function stands its code. Everything is drawn in the pixels of the
 // screen, so lines and words stay sharp at any zoom.
 import { SYSTEM_ICONS, THINGS } from '../map/sorts.js'
-import { aboutOf, labelOf } from '../map/names.js'
+import { aboutOf, briefly, labelOf } from '../map/names.js'
 import { endsOf } from '../map/things.js'
 import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { mix } from './colours.js'
@@ -31,6 +31,7 @@ export function shows(scene, part, at, unit, side, near = 1) {
 }
 const BAND = 26 // how far a layer reaches over and under its parts
 const LEAST = 9 // the smallest letters of a name
+const FINE = 240 // steps along a bow on the way to where it leaves the window
 const SHARES = [0.5, 0.43, 0.57, 0.36, 0.64, 0.29, 0.71, 0.22, 0.78, 0.15, 0.85, 0.08, 0.92] // of a bow, where its number may stand
 // A road that no import makes is a broken line: an address that is called, a message, and what people wrote down.
 const DASHES = { call: [7, 4], sent: [7, 3, 1.5, 3], said: [2, 4] }
@@ -568,7 +569,7 @@ export class Painter {
     const left = at.x + pad + (pic ? pic + 7 : 0)
     const rows = at.width > 112 ? Math.min(3, Math.floor((at.height - pad * 2 - foot - most * 1.3 - 6 + 5) / 24)) : 0
     const room = roomy || rows > 0 ? most * 1.3 : at.height - pad * 2 - foot + 2
-    const name = fitted(ctx, colours, labelOf(atlas, id), { width: at.x + at.width - pad - left, height: room, most, least: LEAST, ...(part.group && { short: part.short }) })
+    const name = fitted(ctx, colours, labelOf(atlas, id), { width: at.x + at.width - pad - left, height: room, most, least: LEAST, short: briefly(atlas, id) })
     const middle = roomy || rows > 0 ? at.y + pad + most * 0.62 : at.y + (at.height - foot) / 2 + (foot ? 1 : 0)
     if (pic) glyph(ctx, pictureOf(atlas, id), at.x + pad, middle - pic / 2, pic, this.faint)
     ctx.fillStyle = colours.strong
@@ -660,18 +661,18 @@ export class Painter {
     ctx.fillStyle = colours.strong
     const left = x + size + 8
     this.over(words, left, y, size, under)
-    if (right) {
-      const end = left + widthOf(ctx, words)
+    // Its size stands at the end of the line, where all of it can be seen.
+    if (right && left + widthOf(ctx, words) + 12 <= to - right + 1) {
       ctx.font = font(colours, 11)
       ctx.fillStyle = colours.muted
       ctx.textAlign = 'right'
-      this.over(facts, Math.min(at.x + at.width, Math.max(to, end + right)) - 13, y, 11, under)
+      this.over(facts, to - 13, y, 11, under)
       ctx.textAlign = 'left'
     }
     if (text && free > 52) {
       ctx.font = font(colours, 12.5)
       ctx.fillStyle = colours.ink2
-      this.over(cut(ctx, text, Math.min(760, at.width - 26)), x, y + 21, 12.5, under)
+      this.over(cut(ctx, text, Math.min(760, at.x + at.width - 13 - x)), x, y + 21, 12.5, under)
     }
   }
 
@@ -720,7 +721,9 @@ export class Painter {
       const rest = all.length - i
       // In the last row there is room left for how many more there are.
       const spare = row === rows - 1 && rest > 1 ? widthOf(ctx, more(rest - 1)) + 19 : 0
-      const words = cut(ctx, labelOf(atlas, one.id), Math.min(120, width - 14 - (x ? 0 : spare)))
+      const names = [labelOf(atlas, one.id), ...briefly(atlas, one.id)]
+      const most = Math.min(120, width - 14 - (x ? 0 : spare))
+      const words = names.find((name) => widthOf(ctx, name) <= most) ?? cut(ctx, names.at(-1), most)
       const wide = widthOf(ctx, words) + 14
       if (x && x + wide + spare > width) {
         if (row === rows - 1) {
@@ -750,7 +753,7 @@ export class Painter {
     const wide = facts.reduce((sum, [words]) => sum + widthOf(ctx, words) + 5, facts.length ? 3 : 0)
     // Without its ending a name still says which file it is.
     const words = labelOf(atlas, id)
-    const fit = (room) => fitted(ctx, colours, words, { width: room, height: tall ? most * 1.3 : at.height * 0.86, most, least: Math.min(LEAST, most), weight: 500, short: words.replace(/(.)\.[^.]+$/, '$1') })
+    const fit = (room) => fitted(ctx, colours, words, { width: room, height: tall ? most * 1.3 : at.height * 0.86, most, least: Math.min(LEAST, most), weight: 500, short: briefly(atlas, id) })
     const room = at.width - pad * 2
     let name = fit(room - wide)
     const shown = name.whole || !facts.length || was
@@ -989,21 +992,23 @@ export class Painter {
       if (last?.id === to.id && last.to === i) Object.assign(last, { to: i + 1, now: last.now || now })
       else stays.push({ id: to.id, place: this.brow(to), from: i + 1, to: i + 1, now })
     }
-    // The numbers keep off the names of the cards, and off each other.
+    // The numbers keep off the names of the cards, and off each other. On a small map they are small.
     const cards = [...new Map(steps.flatMap(({ from, to }) => [from, to]).filter(Boolean).map((one) => [one.id, this.roof(one)])).values()]
+    const high = Math.min(20, Math.max(15, Math.min(...cards.map(({ height }) => height)) * 0.55))
     const taken = []
     for (const { along, words, now } of numbers) {
-      const place = this.calm(along, cards, taken)
+      const place = this.calm(along, cards, taken, high)
       if (!place) continue
       taken.push(place)
-      this.number(place, words, now)
+      this.number(place, words, now, { high })
     }
     const room = new Map() // where the next number stands on a card
     for (const { id, place, from, to, now } of stays) {
       const x = room.get(id) ?? place[0]
-      room.set(id, x + this.number([x, place[1]], from === to ? String(from) : `${from}–${to}`, now, { left: true }) + 4)
+      room.set(id, x + this.number([x, place[1]], from === to ? String(from) : `${from}–${to}`, now, { left: true, high }) + 4)
     }
-    for (const { along, id } of new Map(off.toReversed().map((one) => [one.id, one])).values()) this.beyond(along, id, taken)
+    const names = []
+    for (const { along, id } of new Map(off.toReversed().map((one) => [one.id, one])).values()) this.beyond(along, id, taken, names)
   }
   // within says whether a place of the window can be seen: nothing lies over it.
   within([x, y], edge = 12) {
@@ -1011,16 +1016,24 @@ export class Painter {
     return x > (free.left ?? 0) + edge && x < size.width - (free.right ?? 0) - edge && y > (free.top ?? 0) + edge && y < size.height - (free.bottom ?? 0) - edge
       && lies.every((box) => x < box.x - edge || x > box.x + box.width + edge || y < box.y - edge || y > box.y + box.height + edge)
   }
-  // calm is a place on a bow for its number, as near to the middle as can be: free of cards and of other numbers. It is
-  // null where nothing of the bow can be seen.
-  calm(along, cards, taken) {
+  // calm is a place on a bow for its number, as near to the middle as can be: off the other numbers, and off the cards or
+  // over as little of one as can be. It is null where nothing of the bow can be seen.
+  calm(along, cards, taken, high = 20) {
     const seen = SHARES.map(along).filter((place) => this.within(place))
-    const apart = ([x, y]) => taken.every(([a, b]) => Math.hypot(a - x, b - y) > 23)
-    const off = ([x, y]) => cards.every((box) => x < box.x - 11 || x > box.x + box.width + 11 || y < box.y - 11 || y > box.y + box.height + 11)
-    return seen.find((place) => apart(place) && off(place)) ?? seen.find(apart) ?? seen[0] ?? null
+    const half = high / 2 + 1
+    const over = ([x, y]) => cards.reduce((sum, box) => sum + Math.max(0, Math.min(x + half, box.x + box.width) - Math.max(x - half, box.x)) * Math.max(0, Math.min(y + half, box.y + box.height) - Math.max(y - half, box.y)), 0)
+    const apart = seen.filter(([x, y]) => taken.every(([a, b]) => Math.hypot(a - x, b - y) > high + 3))
+    let best = null
+    for (const place of apart.length ? apart : seen) {
+      const much = over(place)
+      if (!best || much < best.much) best = { place, much }
+      if (!much) break
+    }
+    return best?.place ?? null
   }
-  // beyond says the name of what a bow leads to where it leaves the window, off the numbers of the steps.
-  beyond(along, id, taken) {
+  // beyond says the name of what a bow leads to where it leaves the window, off the numbers of the steps and off the
+  // names that stand there already.
+  beyond(along, id, taken, names) {
     if (this.within(along(1), 0)) return
     const { ctx, colours, atlas, size, free } = this
     const part = atlas.get(id)
@@ -1028,16 +1041,18 @@ export class Painter {
     ctx.font = font(colours, 11.5, { weight: 500 })
     const pic = part.kind === 'system' ? 17 : 0
     const width = widthOf(ctx, words) + pic + 16
-    const apart = ([x, y]) => taken.every(([a, b]) => Math.abs(a - x) > width / 2 + 13 || Math.abs(b - y) > 23)
+    const from = (x) => Math.min(size.width - (free.right ?? 0) - width - 6, Math.max((free.left ?? 0) + 6, x - width / 2))
+    const apart = ([x, y]) => taken.every(([a, b]) => Math.abs(a - x) > width / 2 + 13 || Math.abs(b - y) > 23) && names.every((one) => from(x) > one.x + one.width + 6 || from(x) + width < one.x - 6 || Math.abs(one.y - y) > 28)
     let last = null
-    for (let i = 0; i <= 60; i++) {
-      const place = along(i / 60)
+    for (let i = 0; i <= FINE; i++) {
+      const place = along(i / FINE)
       if (!this.within(place, 16)) {
         if (last) break
       } else if (!last || apart(place)) last = place
     }
     if (!last) return
-    const x = Math.min(size.width - (free.right ?? 0) - width - 6, Math.max((free.left ?? 0) + 6, last[0] - width / 2))
+    const x = from(last[0])
+    names.push({ x, y: last[1], width })
     ctx.beginPath()
     ctx.roundRect(x, last[1] - 11, width, 22, 6)
     ctx.fillStyle = colours.module2
@@ -1054,9 +1069,9 @@ export class Painter {
   roof({ box }) {
     return box
   }
-  // brow is where the numbers of the steps begin that stay on a card.
+  // brow is where the numbers of the steps begin that stay on a card: on its edge, over its name.
   brow({ box }) {
-    return [box.x + 14, box.y]
+    return [box.x + 14, box.y - 5]
   }
   // leap is the bow of a step from one card to another; it answers the place on it at a share of the way.
   leap(from, to, { colour, width, alpha, turn }) {
@@ -1087,13 +1102,13 @@ export class Painter {
   }
 
   // number is that of a step, in the middle of a place or from it to the right, and answers how wide it is.
-  number([x, y], words, now, { left = false } = {}) {
+  number([x, y], words, now, { left = false, high = 20 } = {}) {
     const { ctx, colours } = this
-    ctx.font = font(colours, 11, { weight: 600 })
-    const width = Math.max(20, widthOf(ctx, words) + 12)
-    const middle = left ? x - 10 + width / 2 : x
+    ctx.font = font(colours, Math.max(9, high * 0.55), { weight: 600 })
+    const width = Math.max(high, widthOf(ctx, words) + high * 0.6)
+    const middle = left ? x + (width - high) / 2 : x
     ctx.beginPath()
-    ctx.roundRect(middle - width / 2, y - 10, width, 20, 10)
+    ctx.roundRect(middle - width / 2, y - high / 2, width, high, high / 2)
     ctx.fillStyle = now ? colours.uses : colours.module2
     ctx.fill()
     ctx.lineWidth = 1

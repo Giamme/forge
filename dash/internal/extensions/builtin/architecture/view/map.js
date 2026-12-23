@@ -284,7 +284,8 @@ export class MapView {
   // reach is from where to where a block goes up, on the sheet.
   reach(id) {
     const low = this.scene.groundOf(id)
-    return [low, low + this.scene.riseOf(id, this.look.heights, this.isOpen(id)) * this.scene.at(id).scale]
+    const { scale } = this.scene.at(id)
+    return [low, low + this.scene.riseOf(id, this.look.heights, this.isOpen(id), scale * this.stage.at.zoom) * scale]
   }
 
   // folderAt is the smallest open folder around a place of the view that shows it whole or fills it.

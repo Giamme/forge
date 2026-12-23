@@ -5,12 +5,12 @@ import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atl
 import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
 import { between, cameraOf, DEEPEST, LOWEST, standsFor, turned } from '../../../internal/extensions/builtin/architecture/view/camera.js'
 import { fitted } from '../../../internal/extensions/builtin/architecture/view/glyphs.js'
-import { HEIGHT, heightsOf } from '../../../internal/extensions/builtin/architecture/view/heights.js'
+import { HEIGHT, heightsOf, lowered } from '../../../internal/extensions/builtin/architecture/view/heights.js'
 import { Lights } from '../../../internal/extensions/builtin/architecture/view/lights.js'
 import { MapView } from '../../../internal/extensions/builtin/architecture/view/map.js'
 import { SvgPen } from '../../../internal/extensions/builtin/architecture/view/pen.js'
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
-import { ordered, Solid } from '../../../internal/extensions/builtin/architecture/view/solid.js'
+import { crosses, ordered, Solid, topOf } from '../../../internal/extensions/builtin/architecture/view/solid.js'
 import { spotOfParts } from '../../../internal/extensions/builtin/architecture/view/spot.js'
 import { readProject } from './read-project.js'
 
@@ -93,6 +93,14 @@ describe('how high a part stands', () => {
     expect(of('core')).toBeCloseTo(Math.sqrt(atlas.get('core').lines / atlas.get('web').lines))
     expect(of('web/a.js')).toBe(1)
     expect(of('web/c.js')).toBeLessThan(0.5)
+  })
+  it('grows ever less from near by, to twice its full height', () => {
+    expect([lowered(10, 1), lowered(HEIGHT.most, 1)]).toEqual([10, HEIGHT.most])
+    const seen = [1, 2, 4, 40].map((unit) => lowered(HEIGHT.most, unit) * unit)
+    expect(seen).toEqual([...seen].sort((a, b) => a - b))
+    expect(seen.at(-1)).toBeLessThan(HEIGHT.most * 2)
+    // The larger one stays the higher one.
+    expect(lowered(30, 9)).toBeLessThan(lowered(60, 9))
   })
   it('says how much uses it, and how often it changes', () => {
     const used = heightsOf(atlas, 'used')
@@ -222,6 +230,20 @@ describe('the map that stands up', () => {
     expect(painter.cards.get('web/a.js').low).toBeGreaterThan(painter.cards.get('web').low)
     expect(painter.cards.get('web/a.js').high).toBeGreaterThan(painter.cards.get('web/c.js').high)
   })
+  it('has the name of an open folder stand on a post where a block hides it', () => {
+    const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`store/${i}.js`, lines(90)]))
+    const atlas = atlasOf({ ...FILES, ...files })
+    const name = (high) => [...drawn(atlas, { zoom: 'store', look: { heights: { of: () => high } } }).page.querySelectorAll('text')].filter((one) => one.textContent === 'store')
+    // On the floor it leans as the floor does, on a post it looks at who reads it.
+    expect(name(0).map((one) => one.hasAttribute('transform'))).toEqual([true])
+    expect(name(1).map((one) => one.hasAttribute('transform'))).toEqual([false])
+    expect(crosses({ x: 10, y: 10, width: 20, height: 10 }, [0, 0], [30, 30])).toBe(true)
+    expect(crosses({ x: 10, y: 10, width: 20, height: 10 }, [0, 0], [9, 9])).toBe(false)
+    expect(crosses({ x: 10, y: 10, width: 20, height: 10 }, [0, 15], [30, 0])).toBe(true)
+    expect(crosses({ x: 10, y: 10, width: 20, height: 10 }, [0, 5], [30, 0])).toBe(false)
+    const roof = [[0, 10], [40, 20], [30, 40], [-10, 30]]
+    expect([topOf(roof, 0, 40), topOf(roof, 20, 60), topOf(roof, 50, 60)]).toEqual([10, 15, Infinity])
+  })
   it('sends what one looks at through the air, from the block that shows it', () => {
     const atlas = atlasOf()
     const lit = spotOfParts(atlas, atlas, ['core'])
@@ -281,7 +303,7 @@ describe('a name in its place', () => {
     const cut = fit('averyveryverylongnamewithoutanyplacetobreakit', { least: 9 })
     expect(cut).toMatchObject({ size: 9, whole: false })
     expect(cut.rows[0]).toMatch(/…$/)
-    expect(fit('averyveryverylongnamex.ts', { least: 9, short: 'averyveryverylongnamex' })).toMatchObject({ rows: ['averyveryverylongnamex'], whole: false })
+    expect(fit('averyveryverylongnamex.ts', { least: 9, short: ['averyveryverylongnamex'] })).toMatchObject({ rows: ['averyveryverylongnamex'], whole: false })
   })
   it('that people know as it is does not break inside', () => {
     expect(fit('PostgreSQLPostgreSQL', { known: true }).rows).toHaveLength(1)

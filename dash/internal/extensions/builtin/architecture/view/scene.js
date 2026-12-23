@@ -6,7 +6,7 @@ import { layered } from '../map/layered.js'
 import { layerOf } from '../map/rules.js'
 import { loadOf, trunksOf } from '../map/trunks.js'
 import { cameraOf } from './camera.js'
-import { GROUND, HEIGHT, tall } from './heights.js'
+import { GROUND, HEIGHT, lowered, tall } from './heights.js'
 import { place } from './layout.js'
 import { sizeOf } from './written.js'
 
@@ -160,12 +160,13 @@ export class Scene {
 
   // ---- heights, for the map that stands up
 
-  // riseOf is how high a part's block is, in the units of the folder it stands in; one that is open is a low floor.
-  riseOf(id, heights, open = false) {
+  // riseOf is how high a part's block is, in the units of the folder it stands in, each of so many dots on the screen;
+  // one that is open is a low floor.
+  riseOf(id, heights, open = false, unit = 1) {
     const part = this.atlas.get(id)
     if (open) return HEIGHT.floor
     if (part.outside && part.kind !== 'folder') return HEIGHT.system
-    return tall(part, heights?.of(id) ?? 0.2)
+    return lowered(tall(part, heights?.of(id) ?? 0.2), unit)
   }
   // groundOf is how high over the sheet the ground lies that a part stands on, and floorOf that of an open folder.
   groundOf(id) {

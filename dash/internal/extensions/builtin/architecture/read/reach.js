@@ -23,8 +23,8 @@ export const keyOf = ({ path, id }) => `${path}#${id}`
 // starts are [{ path, id }], id '' for what no function of a file holds. doors are those of the project, each
 // { id, kind, text, path, line, by }. touched(door, lines) says of one that only some lines of a start answer whether
 // those are meant. also are files that lead to a start in a way of their own, as those that ask a table do, each by the
-// first line of it that does, with fits(use) for the others: [{ path, line, how, fits, to: { path, id } }]. news(got) tells that one more step back was taken, with what there is so far;
-// on() says whether to go on.
+// first line of it that does, with fits(use) for the others: [{ path, line, how, fits, to: { path, id } }]. news(got)
+// tells that one more step back was taken, with what there is so far; on() says whether to go on.
 export async function reach(deep, starts, { doors = [], also = [], far = FAR, most = MOST, touched = () => true, news = () => {}, on = () => true } = {}) {
   const { state } = deep
   const by = Map.groupBy(doors, (door) => answererOf(deep, door) ?? door.path)

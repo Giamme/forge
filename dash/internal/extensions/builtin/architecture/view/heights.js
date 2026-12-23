@@ -9,6 +9,9 @@ export const HEIGHT = { least: 10, most: 74, thing: 12, system: 18, floor: 8, st
 // tall is the height of a block for a share of the most. Functions are flat: it is their code one looks at, and the name of
 // their file stands behind them.
 export const tall = ({ kind }, share) => (kind === 'thing' ? HEIGHT.thing * (0.4 + 0.6 * share) : HEIGHT.least + (HEIGHT.most - HEIGHT.least) * share)
+// lowered is a height where one unit of it is so many dots on the screen: from near by a high block would hide what stands
+// behind it, so past its full height it grows ever less, to twice of that.
+export const lowered = (high, unit) => (high * unit <= HEIGHT.most ? high : (HEIGHT.most * (2 - HEIGHT.most / (high * unit))) / unit)
 // How far the ground reaches past the parts, and how much room the names of the layers have on it.
 export const GROUND = { edge: 44, names: 236 }
 

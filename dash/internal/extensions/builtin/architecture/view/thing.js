@@ -9,7 +9,7 @@ import { linesOf } from '../map/things.js'
 import { baseOf } from '../read/resolve.js'
 import { DOORS as COMES } from '../read/walk.js'
 import { reached, reachKey } from './reached.js'
-import { address, number, partKey, plural, sizes, talkKey } from './words.js'
+import { address, broken, coded, number, partKey, plural, sizes, talkKey } from './words.js'
 
 const DOORS = [
   ['route', 'globe'],
@@ -44,11 +44,11 @@ export function thingKey(studio, { path, id = '', thing = null, name = '', was =
       class="use"
       data-was=${was || nothing}
       ?data-on=${studio.picked.includes(own)}
-      title=${thing ? `${path}:${thing.line}` : path}
+      title=${thing ? `${title}\n${path}:${thing.line}` : path}
       @click=${() => studio.attempt(() => studio.into(path, { id }))}
       @pointerenter=${() => own !== null && studio.point(own)}
       @pointerleave=${() => studio.point(null)}
-    ><fd-icon name=${thing ? iconOfThing(thing) : 'file-code'} size="14"></fd-icon><span>${title}</span>${note ? html`<small>${note}</small>` : nothing}</button>${line
+    ><fd-icon name=${thing ? iconOfThing(thing) : 'file-code'} size="14"></fd-icon>${coded(thing?.kind, title)}${note ? html`<small>${note}</small>` : nothing}</button>${line
       ? html`<button type="button" class="at" title=${`Read ${line.path}:${line.line}`} @click=${() => studio.peek(line)}>:${line.line}</button>`
       : nothing}${tail}</div>`
 }
@@ -65,7 +65,7 @@ export function thingPane(pane, id) {
   const side = was === 'gone' ? 'before' : 'after'
   const [one] = THINGS[thing.kind] ?? THINGS.function
   const alone = thing.kind === 'start' || thing.kind === 'markup' || thing.kind === 'text'
-  const sign = thing.sign?.replace(/\s*=>[\s\S]*$/, '')
+  const { sign } = thing
   const doors = (thing.offers ?? []).filter(([, kind]) => DOORS.some(([door]) => door === kind))
   const settings = (thing.offers ?? []).filter(([, kind]) => kind === 'setting')
   const list = (title, name, all, draw, more) => (all.length ? pane.section(title, html`<div class="tos">${pane.some(`${name} ${id}`, all, draw, 10)}</div>`, { count: all.length, ...more }) : nothing)
@@ -75,7 +75,7 @@ export function thingPane(pane, id) {
     <header class="who">
       <span class="picture"><fd-icon name=${iconOfThing(thing)} size="18"></fd-icon></span>
       <b class="name" title=${nameOfThing(thing)}>${thingLabel(part)}</b>
-      <button type="button" class="where" title="Copy where it is" @click=${() => studio.copy(`${path}:${thing.line}`)}>${path}:${thing.line}</button>
+      <button type="button" class="where" title="Copy where it is" @click=${() => studio.copy(`${path}:${thing.line}`)}>${broken(`${path}:${thing.line}`)}</button>
     </header>
     <div class="pad">
       ${sign ? html`<p class="sign mono-code">${thing.name}${/^[(<]/.test(sign) ? '' : ' '}${sign}</p>` : nothing}

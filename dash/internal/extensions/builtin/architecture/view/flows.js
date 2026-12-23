@@ -10,7 +10,7 @@ import { nameOfRef, titleOf } from '../map/names.js'
 import { fileOf } from '../map/things.js'
 import { baseOf } from '../read/resolve.js'
 import { today } from './story.js'
-import { number, plural, talkKey } from './words.js'
+import { broken, coded, faceOf, number, plural, talkKey } from './words.js'
 
 const BEAT = 2800 // how long a step stays while a flow plays
 const HITS = 60 // that a search shows
@@ -82,7 +82,7 @@ export class Flows {
   }
   row(flow, { icon, said }) {
     const { studio } = this
-    return html`<li><button type="button" class="row" @click=${() => studio.pickStep(flow.id, -1)} @pointerenter=${() => studio.hint(flow)} @pointerleave=${() => studio.hint(null)}><span class="top"><fd-icon name=${icon} size="14"></fd-icon><b title=${flow.title}>${flow.title}</b><small>${plural(flow.steps?.length ?? 0, 'step')}</small></span>${said ? html`<span class="said">${said}</span>` : nothing}</button></li>`
+    return html`<li><button type="button" class="row" @click=${() => studio.pickStep(flow.id, -1)} @pointerenter=${() => studio.hint(flow)} @pointerleave=${() => studio.hint(null)}><span class="top"><fd-icon name=${icon} size="14"></fd-icon><b class=${faceOf(flow.door?.kind)} title=${flow.title}>${flow.door ? broken(flow.title) : flow.title}</b><small>${plural(flow.steps?.length ?? 0, 'step')}</small></span>${said ? html`<span class="said">${said}</span>` : nothing}</button></li>`
   }
 
   // fromCode are the ways the code tells of. They are worked out while somebody looks at the list, a few at a time.
@@ -114,7 +114,7 @@ export class Flows {
     if (!own.length && !doors.length) return html`<fd-empty heading="Nothing comes in by that name" description="A function can be followed too: find it under Parts, and press Follow it."></fd-empty>`
     return html`<div class="fd-scroll hits">
       ${own.map((flow) => html`<button type="button" class="hit" @click=${() => studio.pickStep(flow.id, -1)}><fd-icon name="route" size="14"></fd-icon><span>${flow.title}</span><small>${plural(flow.steps?.length ?? 0, 'step')}</small></button>`)}
-      ${doors.slice(0, HITS).map((door) => html`<button type="button" class="hit" title=${`${door.path}:${door.line}`} ?data-on=${studio.trailing === door} @click=${() => studio.attempt(() => studio.trail(door))} @pointerenter=${() => studio.point(atlas.at(door.path))} @pointerleave=${() => studio.point(null)}><fd-icon name=${DOOR_ICONS[door.kind]} size="14"></fd-icon><span>${titleOfDoor(atlas, door)}</span><small>${baseOf(door.path)}</small></button>`)}
+      ${doors.slice(0, HITS).map((door) => html`<button type="button" class="hit" title=${`${titleOfDoor(atlas, door)}\n${door.path}:${door.line}`} ?data-on=${studio.trailing === door} @click=${() => studio.attempt(() => studio.trail(door))} @pointerenter=${() => studio.point(atlas.at(door.path))} @pointerleave=${() => studio.point(null)}><fd-icon name=${DOOR_ICONS[door.kind]} size="14"></fd-icon>${coded(door.kind, titleOfDoor(atlas, door))}<small>${baseOf(door.path)}</small></button>`)}
       ${doors.length > HITS ? html`<p class="fd-caption">These fit best. More letters find the other ${number(doors.length - HITS)}.</p>` : nothing}
     </div>`
   }
@@ -127,7 +127,7 @@ export class Flows {
     const { steps, left, door } = flow
     return html`<div class="fd-scroll list">
       <header class="about">
-        <p class="fd-line named">${this.back()}<b title=${`${door.path}:${door.line}`}>${flow.title.split('/').map((word, i) => (i ? html`<wbr />/${word}` : word))}</b>
+        <p class="fd-line named">${this.back()}<b class=${faceOf(door.kind)} title=${`${door.path}:${door.line}`}>${broken(flow.title)}</b>
           ${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="Keep it" data-tip="Keep it among the written ones, to name and change it" @click=${() => studio.attempt(() => this.keep(flow))}><fd-icon name="bookmark" size="15"></fd-icon></button>`}
           <button type="button" class="fd-tool" aria-label="More about this flow" aria-haspopup="menu" @click=${(event) => this.more(flow, event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button></p>
         ${this.keys(flow)}

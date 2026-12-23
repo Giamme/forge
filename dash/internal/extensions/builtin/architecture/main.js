@@ -122,8 +122,10 @@ Object.assign(studio, {
     studio.now()
     lists.parts.focus()
   },
+  // tab goes to one of the lists, which may be shut.
   tab(tab) {
     if (!(tab in TABS)) return undefined
+    if (!sides[0].open) sides[0].set?.(true)
     if (tab !== 'flows') lists.flows.stop()
     if (tab !== 'health') studio.finding = null
     return studio.set({ tab })
@@ -235,20 +237,27 @@ function paint(what) {
 }
 
 // share says which side pane goes away first where the map would have too little room: what one reads stays. Of a
-// comparison that is what changed, on the left, else it is what is known of the picked part.
+// comparison that is what changed, on the left, else it is what is known of the picked part. One that is called for
+// then lies over the map; where the two would leave next to nothing of it, the other is away meanwhile.
 let shared = ''
 function share() {
   const words = scoped || !!studio.compare
-  const style = getComputedStyle($('app'))
-  const [left, right] = ['--left', '--right'].map((name) => parseFloat(style.getPropertyValue(name)))
-  const now = `${words} ${left} ${right}`
+  const { wide, left, right, tight } = widths()
+  const called = tight ? sides.find((key) => key.over && key.open) : null
+  const now = [words, left, right, called?.getAttribute('for')].join(' ')
   if (now === shared) return
   shared = now
   // Among a run's other panels the map is seldom as large as on its own page.
   const least = scoped ? 560 : 400
-  sides[0].setAttribute('room', words ? least - right : least)
-  sides[1].setAttribute('room', words ? least + left : least)
-  for (const key of sides) key.fits($('app').clientWidth)
+  const rooms = words ? [least - right, least + left] : [least, least]
+  sides.forEach((key, i) => key.setAttribute('room', called && key !== called ? Infinity : rooms[i]))
+  for (const key of sides) key.fits(wide)
+}
+function widths() {
+  const style = getComputedStyle($('app'))
+  const wide = $('app').clientWidth
+  const [left, right] = ['--left', '--right'].map((name) => parseFloat(style.getPropertyValue(name)))
+  return { wide, left, right, tight: wide - left - right < 320 }
 }
 
 // room tells the map what lies over its edges: the way and the tools, the code, and the panes where there is little room.
@@ -529,6 +538,11 @@ for (const id of ['left', 'right', 'code']) {
 for (const key of sides) {
   key.toggleAttribute('closed', !!kept.away?.includes(key.getAttribute('for')))
   key.addEventListener('change', () => {
+    const other = sides.find((one) => one !== key)
+    if (key.open && other.open && other.over && widths().tight) other.open = false
+    // The one that was away for the other's sake stands beside the map again.
+    if (key.open && key.getAttribute('room') === 'Infinity') key.removeAttribute('closed')
+    share()
     kept.away = sides.filter((one) => one.hasAttribute('closed')).map((one) => one.getAttribute('for'))
     keepSoon()
   })

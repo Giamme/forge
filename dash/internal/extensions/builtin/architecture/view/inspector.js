@@ -13,7 +13,7 @@ import { pictureOf } from './pictures.js'
 import { reached, reachKey } from './reached.js'
 import { absent, atStop, overTime } from './story.js'
 import { followKey, insideList, thingPane } from './thing.js'
-import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey, unreadOf } from './words.js'
+import { address, broken, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey, unreadOf } from './words.js'
 
 const FEW = 8
 
@@ -76,7 +76,7 @@ export class Inspector {
       <header class="who">
         <button type="button" class="picture" aria-label="Choose its picture" data-tip="Choose its picture" ?disabled=${readOnly || file} @click=${(event) => studio.ask('icon', event.currentTarget, { id })}><fd-icon name=${pictureOf(atlas, id)} size="18"></fd-icon></button>
         ${studio.fields.field({ of: `name of ${key}`, label: 'Its name', kind: 'name', text: labelOf(atlas, id), title: labelOf(atlas, id), readOnly, keep: (said) => studio.say('Name a part', [[['parts', key, 'title'], said === plainLabel(atlas, id) ? undefined : said || undefined]]) })}
-        <button type="button" class="where" title=${`${id}: copy it`} @click=${() => studio.copy(part.path)}>${part.path}</button>
+        <button type="button" class="where" title=${`${id}: copy it`} @click=${() => studio.copy(part.path)}>${broken(part.path)}</button>
       </header>
       <div class="pad">
         ${this.words(about, ['parts', key, 'about'], { said: said.about, name: 'What it is for', ask: `What is \`${id}\` for? Read it, then name and describe it on the map.` })}
@@ -96,7 +96,7 @@ export class Inspector {
       ${file ? reached(this, studio.felts.get(id)) : nothing}
       ${this.uses(id, 'from', 'Uses')}
       ${this.uses(id, 'to', 'Used by')}
-      ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class="line" title=${one.text} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small>${followKey(studio, one)}</li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
+      ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class=${one.kind === 'page' ? 'line words' : 'line'} title=${one.text} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small>${followKey(studio, one)}</li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
       ${findings.length ? this.section('Worth a look', html`<ul class="proof">${this.some(`findings ${id}`, findings, (one) => html`<li><button type="button" class="line words" @click=${() => { studio.set({ tab: 'health' }); studio.pickFinding(one.id) }}>${sentence(studio, one.say)}</button></li>`, 5)}</ul>`, { count: findings.length }) : nothing}
       ${file ? this.friends(id) : nothing}`
   }
@@ -345,7 +345,7 @@ export class Inspector {
     const used = root.parts.length > 1 ? this.mostUsed() : []
     const bare = !desk.book.there
     return html`
-      <header class="who"><span class="picture"><fd-icon name="boxes" size="18"></fd-icon></span><b class="name">${studio.project.name}</b><small class="where">${studio.project.root}</small></header>
+      <header class="who"><span class="picture"><fd-icon name="boxes" size="18"></fd-icon></span><b class="name">${studio.project.name}</b><small class="where">${broken(studio.project.root)}</small></header>
       <div class="pad">
         ${this.words(aboutOf(atlas, ''), ['about'], { said: book.about || undefined, name: 'What the project is' })}
         <p class="facts"><span>${plural(root.files, 'file')}</span><span>${plural(root.lines, 'line')}</span></p>

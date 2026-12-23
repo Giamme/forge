@@ -3,8 +3,9 @@
 //
 // manifestOf(path, text) answers null for a file that is not one, or some of
 //   { kind, name, about, needs: {package: version}, dev: [package] }   and by kind
-//   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at, lib, bins, away · php: roots
-//   cs: uses, usings · swift: targets · compose: services · readme, paper: parts, {path: [line, what it says of it]}
+//   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at, lib, bins, away
+//   php: roots · cs: uses, usings · swift: targets · compose: services
+//   readme, paper: parts, {path: [line, what it says of it]}
 import { bare } from './bare.js'
 import { listed, readme } from './papers.js'
 

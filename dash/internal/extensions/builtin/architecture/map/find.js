@@ -24,7 +24,8 @@ export function score(text, query) {
   return i === query.length && gaps <= query.length * 1.5 ? 12 - gaps / 4 : 0
 }
 
-// search answers the best parts, and the best things in files: {parts: [{id, title, note}], names: [{path, line, title, icon, what}]}
+// search answers the best parts, and the best things in files:
+//   {parts: [{id, title, note}], names: [{path, line, title, icon, what}]}
 export function search(atlas, words, { parts: most = 40, names: many = 40 } = {}) {
   const query = words.trim().toLowerCase()
   if (!query) return { parts: [], names: [] }

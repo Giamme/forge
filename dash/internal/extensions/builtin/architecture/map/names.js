@@ -61,6 +61,33 @@ export function plainLabel(atlas, id) {
   })
 }
 
+// briefly are shorter ways to say that name on a card with no room for it, the best first: of a file without its ending,
+// and without what most names beside it begin with, as in forge-design, forge-review and forge-voice.
+export function briefly(atlas, id) {
+  const part = atlas.get(id)
+  if (part.group) return [part.short]
+  if (part.outside || part.kind === 'thing' || atlas.said(id).title) return []
+  return atlas.once(`brief ${id}`, () => {
+    const label = plainLabel(atlas, id)
+    const stem = part.kind === 'file' ? label.replace(/(.)\.[^.]+$/, '$1') : label
+    const [start, first] = STARTS.exec(stem) ?? []
+    return [...new Set([stem, first && first === sharedStart(atlas, part.over) ? `…${stem.slice(start.length)}` : stem])].filter((name) => name !== label)
+  })
+}
+// sharedStart is the word most names in a folder begin with, up to a hyphen, a dot or a low line; '' where they do not.
+const STARTS = /^([^-_.]+)[-_.](?=.)/
+const sharedStart = (atlas, over) =>
+  atlas.once(`shared ${over}`, () => {
+    const starts = new Map()
+    const { parts } = atlas.get(over)
+    for (const id of parts) {
+      const first = atlas.get(id).group ? null : STARTS.exec(plainLabel(atlas, id))?.[1]
+      if (first) starts.set(first, (starts.get(first) ?? 0) + 1)
+    }
+    const [first, count] = [...starts].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]
+    return count >= 3 && count >= parts.length / 2 ? first : ''
+  })
+
 // thingLabel is the name of what is in a file, on its card: of small values that stand together the first two.
 // thingTitle says its class with it, as one does in a sentence: OrderStore.save.
 export function thingLabel({ name, thing }) {

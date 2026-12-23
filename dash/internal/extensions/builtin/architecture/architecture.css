@@ -781,6 +781,11 @@ fd-tree [data-tone="gone"] fd-icon {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.hit > .mono-code {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 :is(.hit, .use) > small {
   flex: 1 1.5 auto;
   min-width: 0;
@@ -860,6 +865,18 @@ fd-tree [data-tone="gone"] fd-icon {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The end of an address says as much as its beginning: it goes on in the next line. */
+.row > .top:has(> .mono-code) {
+  align-items: flex-start;
+}
+.row > .top > .mono-code {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.row > .top:has(> .mono-code) > fd-icon {
+  margin-top: 2px;
 }
 .row > .top > small {
   flex: none;
@@ -1429,6 +1446,9 @@ button.line:hover {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+.about > .named > .mono-code {
+  font-family: var(--fd-font-mono);
+}
 .call {
   display: block;
   width: 100%;
@@ -1550,6 +1570,7 @@ button.line:hover {
 .who > .picture {
   display: grid;
   grid-row: span 2;
+  align-self: start;
   place-items: center;
   width: 36px;
   height: 36px;
@@ -1577,15 +1598,13 @@ button.picture:not(:disabled):hover {
   width: auto;
 }
 .who > .where {
-  overflow: hidden;
   padding: 0;
   border: 0;
   background: none;
   color: var(--fd-muted);
   font: 11.5px / 1.4 var(--fd-font-mono);
+  overflow-wrap: anywhere;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .who > .where.words {
   color: var(--fd-ink-2);
@@ -1790,6 +1809,7 @@ button.where:hover {
 }
 .to > .use > span {
   max-width: calc(100% - 21px);
+  line-height: 26px;
 }
 .to > .use > small {
   float: right;
@@ -2105,5 +2125,48 @@ button.where:hover {
 @media (prefers-reduced-motion: reduce) {
   .turning {
     animation: none;
+  }
+}
+/* In high contrast the system paints every ground in its own colour. The map is a picture and keeps what it is drawn in,
+   and so does what tells something by its colour alone; what tells it by its length or by being filled does so in the
+   system's colours. */
+@media (forced-colors: active) {
+  #map,
+  #small,
+  #legend i,
+  .shares,
+  .tongues i,
+  .reel > .bad {
+    forced-color-adjust: none;
+  }
+  #map {
+    background: var(--fd-desk);
+  }
+  .reel .bars > i::before,
+  .years > i::before,
+  .stops > li::before,
+  .use > .weight {
+    background: GrayText;
+  }
+  .use > .weight {
+    inset: auto auto 1px 2px;
+    height: 2px;
+  }
+  .reel .bars > i[data-was]::before,
+  .reel .bars > i::after,
+  .curve > i {
+    background: CanvasText;
+  }
+  .reel .bars > i[data-on]::before,
+  .years > i[data-on]::before,
+  .stops > li[data-on]::after {
+    background: Highlight;
+  }
+  .hit[data-on],
+  .item[data-on],
+  .steps > li[data-on],
+  .code .l[data-here] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
