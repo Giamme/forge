@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { desk as deskPart } from './desk.mjs'
-import { still } from './hands.mjs'
+import { oneStepBehind, still, until } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -816,13 +816,39 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await showRun()
   const reduced = await looping()
+  const behind = [await oneStepBehind(page, '[data-slot=page-header] *')]
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await put('app.motion', 'less')
   await showRun()
   const less = await looping()
-  await put('app.motion', 'system')
+  behind.push(await oneStepBehind(page, '[data-slot=page-header] *'))
   step(`animations that keep going: ${moving}; with reduced motion ${reduced}; with Less motion ${less}`)
   if (reduced || less) fail(`animations keep going with less motion: ${reduced} (the system's), ${less} (the app's)`)
+  if (behind.some(Boolean)) fail(`with less motion what is set shows one step late: in ${behind[0]} parts of the page (the system's), ${behind[1]} (the app's)`)
+  // The 3D map reads the page's colours: what is done is green there, with less motion too.
+  const green = async () => {
+    const picture = await page.locator('[data-slot=stage]').screenshot()
+    return page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const ink = new OffscreenCanvas(image.width, image.height).getContext('2d')
+      ink.drawImage(image, 0, 0)
+      const { data } = ink.getImageData(0, 0, image.width, image.height)
+      let count = 0
+      for (let i = 0; i < data.length; i += 4) if (data[i + 1] > data[i] + 25 && data[i + 1] > data[i + 2] + 15) count++
+      return count
+    }, `data:image/png;base64,${picture.toString('base64')}`)
+  }
+  await page.getByRole('tab', { name: 'Map', exact: true }).click()
+  await page.waitForSelector('[data-slot=stage] canvas')
+  const lit = await until(async () => {
+    const seen = await green()
+    return seen > 1000 && seen
+  }, 150)
+  if (lit) step(`the 3D map has its colours with Less motion: ${lit} points of it are green`)
+  else fail(`the 3D map has no colours with Less motion: ${await green()} points of it are green`)
+  await put('app.motion', 'system')
 
   // --- A setting by its name: the sidebar's filter leads to it. A theme being made. ---
   step('a setting found by another word for it, and the theme editor')

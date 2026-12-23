@@ -237,7 +237,7 @@ func listKinds(ctx context.Context, root, href, sub string, kinds []string) (ent
 		if len(entries) >= ListMax {
 			return entries, true
 		}
-		entries = append(entries, FileEntry{Path: name, Size: info.Size(), Modified: info.ModTime().UnixMilli(), Href: href + name})
+		entries = append(entries, FileEntry{Path: name, Size: info.Size(), Modified: info.ModTime().UnixMilli(), Href: href + addressed(name)})
 	}
 	return entries, false
 }

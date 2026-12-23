@@ -57,7 +57,8 @@ These hold for every extension, built in or not:
   permission, program, host, folder or action, or for a new call to a program on your computer, the
   extension stays off until you accept a card that shows only the difference.
 - **An extension a repository carries** (in its `.forge/extensions` folder) is offered when that
-  project is picked, never turned on: cloning a repository never runs its code.
+  project is picked, never turned on: cloning a repository never runs its code. What it keeps, and a
+  token you type for it, is for that clone alone: another repository's extension with the same id has none of it.
 
 ## The built-in extensions
 
@@ -432,7 +433,9 @@ also be the only one that can look the host up, as in many a company.
 **Project files.** `files.list`, `files.read`, `files.write` and `files.watch` work inside the folders
 listed in `permissions.folders`, in the picked project, never in a dot folder and never through a link
 out of it. A page can show those files as `~project/<folder>/<path>`, in a sandbox of their own, and as
-`~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them.
+`~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them. A listed
+file's `href` is that address, ready to load. One you make yourself takes each part of the path through
+`encodeURIComponent`: a name may hold a `#`, a `?` or a `%`.
 
 An extension that is for a kind of file, whatever folder it is in, names the kind instead:
 
