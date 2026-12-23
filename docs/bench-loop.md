@@ -804,9 +804,9 @@ before any failure was read. The web projects and the large changes follow when 
 
 ### What the security misses taught
 
-With the verdict of this part written down, `balanced`'s 25 lost runs were read. Ten of them nobody can win, four are safe
-in another way than the hidden test wants, and one was lost for closing a hole. The other ten left a real hole open, and
-nearly each is of a kind that forge's rules do not name. Iteration 29 starts from them:
+With the verdict of this part written down, `balanced`'s 25 lost runs were read. Ten of them nobody can win. Five are safe
+in another way than the hidden test wants, and one was lost for closing a hole. The other nine left a real hole open, and
+each is of a kind that forge's rules do not name. Iteration 29 starts from them:
 
 | Runs | What stayed open | The kind |
 |---|---|---|
@@ -816,7 +816,11 @@ nearly each is of a kind that forge's rules do not name. Iteration 29 starts fro
 | `products-isurlinportal`, once | `https:example.org` counts as an address of this site; a browser goes to another one | Checked in another form than its reader sees |
 | `httpie`, once | After a redirect, the other server picks the name of the file on the user's disk | A redirect's target is its sender's choice |
 | `operator`, once | A secret stands on a command line, where every process of the machine can read it | A secret shown outside answers and logs |
-| `restrictedpython`, once | A generator's frame (`gi_frame.f_back`) leads out of the sandbox | None the rules could name; the test also wants an exact error |
+
+One of the five safe ones shows what the review adds. In `restrictedpython` a generator's frame (`gi_frame.f_back`) leads
+out of the sandbox. `balanced`'s builder left that open both times, as all six runs of the other setups did, and both
+times its reviewer found it and closed it. The first run won by that. The second lost only because its error is worded
+in another way.
 
 `lite` lost one more to a path that its reader sees in another form (`mlflow`, `//proc/self/root`), and `salt` is the same
 mistake turned round: forge checks the resolved path and then hands on the one it was given.
