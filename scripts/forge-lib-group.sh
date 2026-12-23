@@ -63,11 +63,12 @@ group_candidate_remove() { # group_candidate_remove <plan> <repo> <path>: any ea
   git -C "$repo" worktree prune >/dev/null 2>&1
 }
 
-# A group merges whole, so a member that is MERGED while its group is not was merged by itself: a person accepted it.
-# The review is about the others.
+# A group merges whole: only a member that was accepted is merged by itself before that. The review is about the others.
 group_members_left() { # group_members_left <plan> <members, comma-separated>
   local id left=""
-  for id in ${2//,/ }; do [ "$(task_status "$1" "$id")" = MERGED ] || left="${left:+$left,}$id"; done
+  for id in ${2//,/ }; do
+    [ -e "$1/tasks/$id/accepted.by" ] && [ "$(task_status "$1" "$id")" = MERGED ] || left="${left:+$left,}$id"
+  done
   printf '%s\n' "$left"
 }
 

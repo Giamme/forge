@@ -532,9 +532,6 @@ def _tasks(reader):
                           difficulty=difficulty, files=_list(files), dwarf=_nullable(dwarf),
                           qa=_nullable(qa), status=status,
                           merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
-        # Taken as done by a person: its last try had left no change (`accept`, scripts/forge-lib-plans.sh).
-        if accepted and executions.parse_resolved(reader.text(prefix + '/accepted.by') or '').get('change') == 'none':
-            tasks[-1]['unchanged'] = True
     _mark_stale(reader, tasks)
     return tasks
 
@@ -1185,6 +1182,17 @@ def _attempt_log(reader, name):
 
 def _public_attempt(row):
     return dict(at=row['at'], attempt=row['attempt'], status=row['status'], infra=row['infra'])
+
+
+def _tries(rows):
+    """How many attempts these rows tell of. One that the provider stopped spends none, and neither does a merge that came
+    after its attempt had a row: `accept`, or another try of the merge alone."""
+    total, last = 0, None
+    for row in rows:
+        if row['status'] == 'INFRA' or (row['status'] == 'MERGED' and row['attempt'] == last):
+            continue
+        total, last = total + 1, row['attempt']
+    return total
 
 
 def _attempt_view(reader, name, number_file):
@@ -2429,13 +2437,16 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
             pass
     logged, task['attempt'] = _attempt_view(reader, prefix + '/attempts.tsv', prefix + '/attempt')
     task['attempts'] = [_public_attempt(row) for row in logged]
-    task['attempts_total'] = sum(item['status'] != 'INFRA' for item in task['attempts'])
+    task['attempts_total'] = _tries(task['attempts'])
     task['escalations'] = _history(reader, prefix + '/escalations.tsv', True)
     qa = reader.text(prefix + '/qa.last')
     task['verdict'] = _verdict(qa)
     task['qa_tail'] = reader.cap(qa, prefix + '/qa_tail', 4000, True)
     task['dwarf_tail'] = reader.cap(reader.text(prefix + '/dwarf.last'), prefix + '/dwarf_tail', 4000, True)
     task['accepted_by'] = reader.text(prefix + '/accepted.by')
+    # Taken as done by a person: its last try had left no change (`accept`, scripts/forge-lib-plans.sh).
+    if task['accepted'] and executions.parse_resolved(task['accepted_by'] or '').get('change') == 'none':
+        task['unchanged'] = True
     task['accepted_attempt'], task['accepted_over'] = _accepted_fields(
         reader, prefix + '/accepted.by', task['accepted_by'])
     texts = {}
@@ -3101,7 +3112,7 @@ def _solo_detail(reader, source):
                 explored=False, route=[], shadow=[],
                 prompt=reader.cap(prompt, 'tasks/solo/prompt'), approach=None,
                 retry_findings=None, needs_input=None, infra=None, lateral=[], ledger=[], decision=None, decisions=[],
-                attempts_total=sum(item['status'] != 'INFRA' for item in attempts), attempt_cap=None,
+                attempts_total=_tries(attempts), attempt_cap=None,
                 qa_tail=reader.cap(qa, 'tasks/solo/qa_tail', 4000, True),
                 dwarf_tail=reader.cap(reader.text('dwarf.last'), 'tasks/solo/dwarf_tail', 4000, True),
                 executions=execs, merged_at=None, findings=executions.summary_of(qa),

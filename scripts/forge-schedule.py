@@ -1751,9 +1751,10 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         return state == 'CONFLICT' or (state == 'NEEDS_DECISION' and gread(gid, 'decision.md').startswith('reasons: oversized'))
 
     def gmembers(gid: str) -> list:
-        """The members the group's review is about. A group merges whole, so one that is MERGED before it was merged by
-        itself: a person accepted it, and the review goes on with the others."""
-        return [name for name in rgroups[gid].members if status(name) != 'MERGED']
+        """The members the group's review is about. A group merges whole: only one that was accepted is merged by itself
+        before that, and the review goes on with the others."""
+        return [name for name in rgroups[gid].members
+                if status(name) != 'MERGED' or not (plan / 'tasks' / name / 'accepted.by').exists()]
 
     def group_ready(gid: str) -> bool:
         """Every member left is IMPLEMENTED, nothing runs or merged it, and its status does not stop it: a group

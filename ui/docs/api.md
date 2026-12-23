@@ -863,7 +863,8 @@ Every RunSummary field, plus:
 - `decisions`: the rows of `tasks/<id>/decisions.tsv` as `{at, attempt, choice, reason}`, `reason` `null` when
   empty; `[]` without the file. A human's `retry=N` grants N more attempts (see `attempt_cap`).
 - `attempts_total`: the number of `attempts.tsv` rows whose status is not `INFRA`: an infrastructure stop
-  spends no attempt. `attempt` is still the highest attempt number.
+  spends no attempt. A `MERGED` row of an attempt that has one already is not counted either: the merge came after
+  it (`accept`, or a retry of the merge alone). `attempt` is still the highest attempt number.
 - `attempt_cap`: the attempt cap of the task: the plan's `max_attempts` (`8` without the file, `null` when it
   is `0`, no cap) plus the N of each `retry=N` decision; `null` when there is no cap. Solo runs have `null`.
 - `known_issues`: whether `known_issues.md` is a non-empty file.

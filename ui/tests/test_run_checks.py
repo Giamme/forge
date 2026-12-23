@@ -272,6 +272,13 @@ class AtWork(Rows):
                             tasks__t2__accepted_dot_by='task=t2\nstatus=FAIL\nreason=fine\n')['tasks']
         self.assertEqual([(t['accepted'], t.get('unchanged')) for t in tasks], [(True, True), (True, None)])
 
+    def test_a_merge_that_came_later_is_no_try_of_its_own(self):
+        rows = [('t1', '-', 'a.py', 'MERGED'), ('t2', '-', 'b.py', 'MERGED')]
+        accepted = F.tsv([(10, 1, 'FAIL', '', 'opus'), (20, 2, 'INFRA', 'network', 'opus'), (30, 2, 'FAIL', '', 'opus'), (40, 2, 'MERGED', '', 'opus')])
+        tasks = self.detail(rows, tasks__t1__attempts_dot_tsv=accepted,
+                            tasks__t2__attempts_dot_tsv=F.tsv([(10, 1, 'FAIL', '', 'opus'), (20, 2, 'MERGED', '', 'opus')]))['tasks']
+        self.assertEqual([(t['attempts_total'], len(t['attempts'])) for t in tasks], [(2, 4), (2, 2)])
+
     def test_a_merge_that_git_did_not_make_says_why(self):
         rows = [('t1', '-', 'a.py', 'CONFLICT')]
         said = 'error: gpg failed to sign the data\nfatal: failed to write commit object\n'
