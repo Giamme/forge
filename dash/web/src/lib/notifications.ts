@@ -24,6 +24,7 @@ export const Note = obj('notification', {
   task: optional(str),
   harness: optional(str),
   extension: optional(str), // the id of the extension whose note it is
+  terminal: optional(str), // the id of the terminal whose note it is
   // The page of that extension the note leads to (ui.notify), what it is told, and the project it is about.
   opens: optional(obj('opens', { panel: str, context: optional(unknown), project: optional(str) })),
   // An action a run event's trigger offers: the bell opens the confirm dialog with it. Nothing ran.
@@ -38,7 +39,7 @@ export const Note = obj('notification', {
     }),
   ),
   read: bool,
-  waiting: optional(bool), // a needs-you note whose task still waits
+  waiting: optional(bool), // a needs-you note whose task still waits, or a terminal's that waits for the person
 })
 export type Note = Infer<typeof Note>
 
@@ -61,6 +62,7 @@ export const KIND_LABELS: Record<string, string> = {
   'harness-update': 'A harness update is ready',
   'data-down': 'The data server stops',
   extension: 'An extension tells you something',
+  terminal: 'A terminal waits for you, or a long command ends in one',
 }
 
 // The setting of one kind's switch, read by the app (notifications.<kind>).
@@ -86,8 +88,9 @@ export function markRead(ids: string[] | 'all'): Promise<NoteList> {
   return api.post<NoteList>('/app/notifications/read', ids === 'all' ? { all: true } : { ids })
 }
 
-export function clearNotes(): Promise<NoteList> {
-  return api.post<NoteList>('/app/notifications/clear', {})
+// clearNotes forgets the notes but those in keep: what still waits.
+export function clearNotes(keep: string[] = []): Promise<NoteList> {
+  return api.post<NoteList>('/app/notifications/clear', { keep })
 }
 
 // lampOf is a note's lamp; a word this page does not know is unlit.
@@ -95,9 +98,9 @@ export function lampOf(note: Pick<Note, 'lamp'>): LampState {
   return (LAMP_STATES as string[]).includes(note.lamp) ? (note.lamp as LampState) : 'off'
 }
 
-// waitsOnYou: a needs-you note whose task still waits.
+// waitsOnYou: a note about something that still waits: a task, or a terminal.
 export function waitsOnYou(note: Pick<Note, 'kind' | 'waiting'>): boolean {
-  return note.kind === 'needs-you' && note.waiting === true
+  return (note.kind === 'needs-you' || note.kind === 'terminal') && note.waiting === true
 }
 
 // since is how long ago, as the bell's rows say it: now, 12m, 3h, 2d.

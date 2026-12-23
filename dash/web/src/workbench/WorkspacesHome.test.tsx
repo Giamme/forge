@@ -1,6 +1,6 @@
 // The page of all workspaces: the user's and the extensions', each as a picture of its arrangement, and the ways to a
 // new one. On a real workbench, as the dock draws it while the page holds no panel.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { IWatermarkPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import { runSummary, whole } from '@/test/runs'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { Watermark } from './chrome'
 import { WorkbenchProvider } from './context'
+import { V1_KEY } from './migrate-v1'
 import { registry } from './registry'
 import type { SavedLayout } from './saved-layouts'
 import { EARLIER_TEMPLATES, JOB_TEMPLATES } from './templates'
@@ -132,8 +133,13 @@ describe('the page of all workspaces', () => {
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Imported Desk 2' }))
   })
 
-  it('keeps the layouts of the earlier app behind a key', async () => {
+  it('keeps the layouts of the earlier app behind a key, for who had it', async () => {
+    const earlier = { name: /earlier app/ }
     show()
+    expect(screen.queryByRole('button', earlier)).toBeNull()
+    cleanup()
+    mounted!.unmount()
+    show({ values: { [V1_KEY]: { 'layout.current': 'home' } } })
     expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: `The earlier app’s layouts ${EARLIER_TEMPLATES.length}` }))
     for (const template of EARLIER_TEMPLATES) expect(screen.getByRole('button', { name: template.name })).toBeInTheDocument()

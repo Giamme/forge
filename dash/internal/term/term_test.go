@@ -70,6 +70,7 @@ type page struct {
 	out     bytes.Buffer
 	exit    *int
 	resets  []int64
+	state   string // what the last start (Attach, a reset) said the program had set before
 	answers []bool // what Answer events said, in order
 	closed  bool
 	slow    time.Duration // a pause before each ack: a page that draws slowly
@@ -77,9 +78,9 @@ type page struct {
 
 func attach(t *testing.T, s *Session, from int64) (*page, int64) {
 	t.Helper()
-	a, offset := s.Attach(from, false)
+	a, offset, state := s.Attach(from, false)
 	t.Cleanup(a.Detach)
-	return &page{t: t, a: a, buf: make([]byte, MaxFrame)}, offset
+	return &page{t: t, a: a, buf: make([]byte, MaxFrame), state: state}, offset
 }
 
 // next takes one event; false when none came in time.
@@ -99,6 +100,7 @@ func (p *page) next(timeout time.Duration) bool {
 		p.a.Ack(event.Offset + int64(len(event.Data)))
 	case Reset:
 		p.resets = append(p.resets, event.Offset)
+		p.state = event.State
 		p.out.Reset()
 	case Exit:
 		code := event.Code
@@ -333,6 +335,24 @@ func TestTheCapCountsSessionsAndAnEndedOneMakesRoom(t *testing.T) {
 	}
 	if _, err := m.Open(OpenRequest{Command: command}); !errors.Is(err, ErrTooMany) {
 		t.Fatalf("open past the cap: %v", err)
+	}
+}
+
+func TestTerminalsOfOneTitleAreNumbered(t *testing.T) {
+	m := newTestManager(t, Options{})
+	titled := func(title string) *Session { return open(t, m, OpenRequest{Command: shell(), Title: title}) }
+	first, second, third, other := titled("zsh"), titled("zsh"), titled("zsh"), titled("tests")
+	if a, b, c, d := first.Info().Nth, second.Info().Nth, third.Info().Nth, other.Info().Nth; a != 0 || b != 2 || c != 3 || d != 0 {
+		t.Fatalf("numbers %d %d %d, and %d for the one with a title of its own", a, b, c, d)
+	}
+	// One that ends leaves its number to the next, and the others keep theirs.
+	m.Close(second.ID())
+	if next := titled("zsh").Info().Nth; next != 2 || third.Info().Nth != 3 {
+		t.Fatalf("the next one is %d, the third %d", next, third.Info().Nth)
+	}
+	m.Close(first.ID())
+	if next := titled("zsh").Info().Nth; next != 0 {
+		t.Fatalf("after the first ended the next one is %d", next)
 	}
 }
 

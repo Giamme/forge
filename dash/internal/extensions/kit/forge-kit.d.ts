@@ -151,7 +151,7 @@ export interface Forge {
     prompt(params?: Params, options?: CallOptions): Promise<any>
     /** Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it. Only after a click or key in the frame. */
     save(params?: Params, options?: CallOptions): Promise<any>
-    /** Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app. */
+    /** Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app. */
     key(params?: Params, options?: CallOptions): Promise<any>
   }
   panel: {

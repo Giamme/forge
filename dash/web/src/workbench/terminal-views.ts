@@ -70,6 +70,13 @@ export function viewNameProblem(name: string, views: readonly TerminalViewDef[],
   return null
 }
 
+// shortened is a name of so many characters at most, cut after a whole word.
+function shortened(name: string, longest: number): string {
+  if (name.length <= longest) return name
+  const word = name.lastIndexOf(' ', longest - 1)
+  return `${name.slice(0, word > longest / 2 ? word : longest - 1).replace(/[\s.,:;–-]+$/, '')}…`
+}
+
 // freeName is name, with an end that ends tells for each try (none at first, then " 2", " 3"...) until no
 // view has it. A long name is cut to make room for its end, which stays whole: were the end cut, every try
 // would be the same name.
@@ -77,7 +84,7 @@ export function freeName(name: string, views: readonly TerminalViewDef[], ends: 
   const taken = new Set(views.map((view) => view.name.trim().toLowerCase()))
   for (let n = 1; ; n++) {
     const end = ends(n)
-    const next = `${name.trim().slice(0, MAX_VIEW_NAME - end.length).trimEnd()}${end}`
+    const next = `${shortened(name.trim(), MAX_VIEW_NAME - end.length)}${end}`
     if (!taken.has(next.toLowerCase())) return next
   }
 }

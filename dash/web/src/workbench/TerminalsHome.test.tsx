@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import type { RunSummary } from '@/lib/forge'
 import { PICKED_KEY, type Report } from '@/lib/harnesses'
-import { saidTitle } from '@/lib/terminal-names'
 import type { TerminalInfo } from '@/lib/terminals'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { found, missing, report } from '@/test/harnesses'
@@ -149,9 +148,8 @@ describe('a view with no tile', () => {
     })
     const rows = block('Still running 2').getAllByRole('button')
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringMatching(/^ claude\s+forge .*Show here$/), expect.stringMatching(/^ deploy\s+forge .*Go to Deploys$/)])
-    act(() => saidTitle('t1', '✳ Fix the login tests'))
+    h.send('terminals', { sessions: [info('t1', { title: 'claude · forge', harness: 'claude', said: 'Fix the login tests' })], max: 16, read_only: false })
     expect(rows[0]).toHaveTextContent(/claude Fix the login tests forge/)
-    act(() => saidTitle('t1', ''))
     await userEvent.click(rows[0])
     expect(h.api.getPanel(tileId('t1'))?.title).toBe('claude · forge')
   })

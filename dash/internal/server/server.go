@@ -218,6 +218,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/terminals", s.openTerminal)
 		s.mux.HandleFunc("DELETE /app/terminals/{id}", s.closeTerminal)
 		s.mux.HandleFunc("POST /app/terminals/{id}/type", s.typeTerminal)
+		s.mux.HandleFunc("POST /app/terminals/{id}/name", s.nameTerminal)
 		s.mux.HandleFunc("GET /app/terminals/{id}/stream", s.streamTerminal)
 	}
 	if opts.Commands != nil {

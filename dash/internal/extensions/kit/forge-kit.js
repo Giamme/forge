@@ -602,7 +602,8 @@ window.addEventListener('keydown', (event) => {
   const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
   if (!event.altKey && (editing ? EDITING : CLIPBOARD).has(event.key.toLowerCase())) return
   event.preventDefault()
-  call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
+  const { key, code, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta, repeat } = event
+  call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
 })
 
 // ---- files
