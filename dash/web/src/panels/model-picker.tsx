@@ -1,13 +1,16 @@
-// The models of one place in a profile (New profile, and changing one): each stands as a chip, its model, its effort
-// and a key that takes it out. Pressing the model gives another in its place, pressing the effort another effort. What
-// can be picked is what this machine can run; the arrow keys go through it while the filter is typed.
-import { useState, type ReactNode } from 'react'
+// Picking a model: what can be picked is what this machine can run, and the arrow keys go through it while the filter is
+// typed. ModelsHere are the models of one place in a profile (New profile, and changing one): each stands as a chip, its
+// model, its effort and a key that takes it out. Pressing the model gives another in its place, pressing the effort
+// another effort. PickModel is a key on its own, for wherever else a model is asked for.
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { useModels } from '@/lib/model-scan'
 import { useOptionKeys } from '@/lib/option-keys'
-import { effortsOf, specOf, startEffort, usableHere, whyNot, withEffort, type Choice, type ModelScan } from '@/lib/profile-draft'
+import { choicesOf, effortsOf, specOf, startEffort, usableHere, whyNot, withEffort, type Choice, type ModelScan } from '@/lib/profile-draft'
 import { cn } from '@/lib/utils'
 
 const part = 'cursor-pointer rounded-small px-1 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route'
@@ -88,6 +91,48 @@ export function ModelsHere({
   )
 }
 
+// PickModel is a key that asks for one model: label says what for, over the list, and children what the key says. onPick
+// gets it as forge names it, at a middle effort: sol:medium, or sol:medium:opencode when only opencode has it here. The
+// models are read when it opens.
+export function PickModel({ label, onPick, ...key }: { label: string; onPick: (spec: string) => void } & Omit<ComponentProps<typeof Button>, 'onClick'>) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<Button size="sm" variant="outline" {...key} />} />
+      <PopoverContent align="start" className="w-96 gap-2 p-2">
+        <PopoverTitle className="px-1">{label}</PopoverTitle>
+        <ModelsOfMachine
+          onPick={(choice) => {
+            setOpen(false)
+            onPick(specOf(choice, startEffort(choice)))
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function ModelsOfMachine({ onPick }: { onPick: (choice: Choice) => void }) {
+  const { scan, error, again } = useModels()
+  const choices = choicesOf(scan)
+  if (choices.length) return <ModelList choices={choices} onPick={onPick} />
+  if (scan) return <p className="m-0 px-1 pb-1 text-body text-ink-2">No model runs on this machine yet: install a harness first, in the Library.</p>
+  if (!error)
+    return (
+      <p aria-busy="true" className="m-0 px-1 pb-1 text-body text-muted-foreground">
+        Reading the models of this machine.
+      </p>
+    )
+  return (
+    <div className="flex flex-col items-start gap-2 px-1 pb-1">
+      <p role="alert" className="m-0 text-body text-alert-ink">{`The models could not be read: ${error}`}</p>
+      <Button size="sm" variant="outline" onClick={again}>
+        Try again
+      </Button>
+    </div>
+  )
+}
+
 function ModelPicker({ title, name, choices, onPick, className, children }: { title: string; name: string; choices: Choice[]; onPick: (spec: string) => void; className: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
@@ -125,6 +170,7 @@ function ModelList({ choices, onPick }: { choices: Choice[]; onPick: (choice: Ch
       <div className="relative flex items-center">
         <Icon name="search" size={12} className="pointer-events-none absolute left-2 text-muted-foreground" />
         <Input
+          autoFocus
           size="sm"
           aria-label="Filter models"
           placeholder="Name, family or harness"
