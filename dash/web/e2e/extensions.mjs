@@ -224,16 +224,20 @@ try {
   await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
   if ((await frameElement.getAttribute('sandbox')) !== 'allow-scripts allow-forms') fail('the frame is not sandboxed as Contract 2 says')
   const frame = await frameElement.contentFrame()
-  // Its last word is in the status bar. Playwright looking into the frame counts as a press there, so not before that.
-  await page.waitForSelector('[data-slot=extension-status]:has-text("probe ran")', { timeout: 60_000 }).then(
-    () => step('its status item shows'),
-    () => fail('its status item is not in the status bar'),
-  )
-  await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
-  const probe = await frame.evaluate(() => window.probe)
+  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame
+  // counts as a press there, and lets it open a link: so not before that.
+  const probed = async (frame, word) => {
+    await page.locator('[data-slot=extension-status]', { hasText: new RegExp(`${word}$`) }).waitFor({ timeout: 60_000 }).then(
+      () => step(`its status item shows: ${word}`),
+      () => fail(`its status item is not in the status bar: ${word}`),
+    )
+    await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
+    return frame.evaluate(() => window.probe)
+  }
+  const wrong = ([name, outcome]) => outcome !== (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')
+  const probe = await probed(frame, 'probe ran')
   for (const [name, outcome] of Object.entries(probe)) {
-    const open = ['own files', 'hello'].includes(name) || name.startsWith('bridge: ')
-    if (open ? outcome !== 'open' : outcome !== 'blocked') fail(`${name}: ${outcome}`)
+    if (wrong([name, outcome])) fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
   }
   for (const name of ['fetch /app/health', 'the websocket', 'read the parent', 'navigate the top window', 'open a window', 'a form post', 'hello',
@@ -281,7 +285,7 @@ try {
   if (afterDock !== loadedAt) fail(`docking again reloaded the frame (${loadedAt} → ${afterDock})`)
   else step('docked again without a reload')
 
-  // It pops out into a window of its own: the page there gets its hello again.
+  // It pops out into a window of its own: the page there gets its hello again, and has no more ways out than before.
   const popout = context.waitForEvent('page', { timeout: 15_000 }).catch(() => null)
   await menu('Open in its own window')
   const window2 = await popout
@@ -290,9 +294,11 @@ try {
   else {
     const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
     const innerFrame = await inner?.contentFrame()
-    const again = await innerFrame?.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 }).then((h) => h.jsonValue()).catch(() => null)
-    if (again !== 'open') fail(`after popping out, the hello: ${again}`)
-    else step('popped out, and connected again')
+    const again = innerFrame ? await probed(innerFrame, 'probe ran again') : {}
+    const bad = Object.entries(again).filter(wrong)
+    if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
+    else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
+    if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 
   // ---- The starter: a hand-written panel lists the runs, in every theme and every place.
