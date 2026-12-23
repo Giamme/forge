@@ -178,10 +178,11 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `smooth` (true or false; when left out false): shades it as one smooth surface
 - `flat` (true or false; when left out false): draws every face flat, for a low-poly look
 
-**file**: a .glb, .gltf or .obj of the project as it is
+**file**: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then.
 
 - `file` (a text): a .glb, .gltf or .obj file, by its path in the project
-- `part` (a text): only this part of it, by the name the file gives it
+- `part` (a text): only this part of it, by the name the file gives it, with the parts that lie in it
+- `alone` (true or false; when left out false): without the parts that lie in it, which are objects of their own then
 - `size` (metres; when left out 0): how long its longest side is, in metres; 0 leaves it as it is
 
 ## Joins

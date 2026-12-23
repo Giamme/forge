@@ -40,9 +40,10 @@ export class AboutLook {
     const [{ name, from }] = all
     const mixed = all.some((one) => one.name !== name)
     const look = name && scene.materials[name]
-    // A group without one has nothing to change: its parts have theirs.
+    // A group without one has nothing to change: its parts have theirs. Nor has what stands for a 3D file: the file has.
     const holds = objects.every((one) => one.children)
-    const shown = mixed || (holds && !look) ? null : (look ?? PLAIN)
+    const brings = objects.every((one) => one.shape === 'file')
+    const shown = mixed || ((holds || brings) && !look) ? null : (look ?? PLAIN)
     // What is changed where there is no material of its own makes one.
     const set = (fields, now) => {
       if (look && !from) return studio.edit(`Material ${name}`, (one) => relook(one, name, fields), { live: now })
@@ -56,21 +57,28 @@ export class AboutLook {
       studio.commit(paint(studio.doc.scene, names, { ...look, name: called }), `A material of its own for ${studio.called(names)}`)
     })
     return html`<section class="fd-section"><h3>Material</h3>
-      <button type="button" class="pick-look" aria-haspopup="menu" ?disabled=${readOnly} @click=${(event) => studio.bridge.menu(event.currentTarget, this.menu(names, name))}>
-        ${mixed || !shown ? html`<i class="ball mixed"></i>` : this.ball(shown)}<span>${mixed ? 'Several' : (name ?? (holds ? 'As its parts have' : 'None'))}${from ? html`<small>from ${from}</small>` : nothing}</span><fd-icon name="chevron-down" size="13"></fd-icon>
+      <button type="button" class="pick-look" aria-haspopup="menu" ?disabled=${readOnly} @click=${(event) => studio.bridge.menu(event.currentTarget, this.menu(names, name, brings))}>
+        ${mixed || !shown ? html`<i class="ball mixed"></i>` : this.ball(shown)}<span>${mixed ? 'Several' : (name ?? (holds ? 'As its parts have' : brings ? 'As in the file' : 'None'))}${from ? html`<small>from ${from}</small>` : nothing}</span><fd-icon name="chevron-down" size="13"></fd-icon>
       </button>
-      ${shown ? this.fields(shown, set, `${names}`) : nothing}
+      ${shown ? this.fields(shown, set, `${names}`) : brings && !mixed && names.length === 1 ? this.brought(objects[0]) : nothing}
       ${others && !readOnly ? html`<p class="fd-caption with-key">On ${others} more <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${alone}>Give ${names.length === 1 ? 'this' : 'these'} an own one</button></p>` : nothing}
     </section>`
   }
 
+  // brought lists the materials that a file brings.
+  brought(object) {
+    const { builder, scene } = this.studio
+    const looks = Object.entries(builder.of(object, scene).looks ?? {})
+    return html`<ul class="brought">${looks.slice(0, 24).map(([name, look]) => html`<li>${this.ball(look, 18)}<span>${name}</span></li>`)}</ul>${looks.length > 24 ? html`<p class="quiet">And ${looks.length - 24} more</p>` : nothing}`
+  }
+
   // menu offers the materials of the scene, and the ready ones.
-  menu(names, now) {
+  menu(names, now, brings) {
     const { studio } = this
     const give = (value, title) => () => studio.attempt(() => studio.edit(`${title} on ${studio.called(names)}`, (scene) => paint(scene, names, value)))
     const own = Object.keys(studio.scene.materials)
     return [
-      { title: 'None, as its group', checked: !now, run: give(null, 'No material') },
+      { title: brings ? 'As in the file' : 'None, as its group', checked: !now, run: give(null, 'No material') },
       ...(own.length ? [null, ...own.slice(0, 40).map((name) => ({ title: name, checked: name === now, run: give(name, name) }))] : []),
       null,
       ...Object.entries(GROUPS).map(([title, list]) => ({ title, items: list.map((name) => ({ title: name, run: give(name, name) })) })),

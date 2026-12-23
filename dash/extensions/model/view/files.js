@@ -4,12 +4,13 @@ import { html, nothing } from '../~kit/html.js'
 import { create, duplicate, put as putFile, remove } from '../doc/acts.js'
 import { baseOf, slugOf, stemOf, wordsOf } from '../doc/library.js'
 import { ordered } from '../doc/edit.js'
-import { EMPTY, namesOf, readObject, readScene } from '../doc/scene.js'
+import { EMPTY, readScene } from '../doc/scene.js'
 import { take as takeIn } from '../doc/take.js'
 import { glbOf, stlOf } from '../out/glb.js'
 import { stampOf } from '../out/stamp.js'
+import { modelFrom } from '../in/apart.js'
 import { bodiesOf } from '../in/drawing.js'
-import { KINDS, kindOfFile } from '../in/files.js'
+import { KINDS, isThing, kindOfFile } from '../in/files.js'
 import { toBlob } from '../~kit/picture.js'
 import { boxOf, boxSize } from '../geo/vec.js'
 import { isPart } from './commands.js'
@@ -17,7 +18,6 @@ import { MIMES, mimeOf, picturesOf } from './pictures.js'
 import { newSize, standing } from './spot.js'
 import { YOU } from './studio.js'
 
-const strict = (used) => ({ used, say: (where) => (_, message) => { throw new Error(`${where}: ${message}`) }, strict: false }) // prettier-ignore
 const LOTS = 40 * 1024 * 1024 // bytes of a file that is taken in
 
 export const isModel = (name) => KINDS.includes(kindOfFile(name))
@@ -33,9 +33,11 @@ const seat = (studio, spot) => (object) => {
 }
 
 // take puts parts into the open model: objects as raw as a file has them, with the materials and movements they bring.
-// With stays they lie where they lay; spot is where somebody points.
-export function take(studio, parts, title, { stays = false, spot = null } = {}) {
-  const made = takeIn(studio.doc.scene, parts, { seat: stays ? undefined : seat(studio, spot) })
+// With stays they lie where they lay; spot is where somebody points. What took a while to read says for which doc it
+// was asked: nothing comes of it when the person has gone elsewhere since.
+export function take(studio, parts, title, { stays = false, spot = null, doc = studio.doc } = {}) {
+  if (doc !== studio.doc) return []
+  const made = takeIn(doc.scene, parts, { seat: stays ? undefined : seat(studio, spot) })
   const names = made.objects.map((one) => one.name)
   studio.commit(made.scene, title, { pick: names })
   if (!stays) studio.stage.meet(names)
@@ -50,6 +52,21 @@ export function drawingIn(studio, text, name = 'Drawing', how) {
   return take(studio, made, `Add ${name}`, how)
 }
 
+// modelIn puts all of another model into the open one, as a group with its materials and movements.
+const modelIn = (studio, { objects, materials, clips }, name, title, how) => take(studio, { objects: [{ name, children: objects }], materials, clips }, title, how)
+
+// projectMenu offers the project's other models and its 3D files.
+export function projectMenu(studio) {
+  const { library, doc } = studio
+  const models = library.models.filter((one) => one.path !== doc.folder)
+  const line = (title, icon, work) => ({ title, icon, run: () => studio.attempt(work) })
+  return [
+    ...models.slice(0, 40).map((one) => line(wordsOf(one.name), 'box', async () => modelIn(studio, await library.scene(one), wordsOf(one.name), `Add ${wordsOf(one.name)}`, { doc }))),
+    ...(models.length && library.others.length ? [null] : []),
+    ...library.others.slice(0, 40).map(({ path }) => line(path, 'package', () => fileIn(studio, path))),
+  ]
+}
+
 // paste takes in what was copied: a part of a model, a whole one, or a drawing.
 export function paste(studio, text) {
   if (isPart(text)) {
@@ -59,7 +76,7 @@ export function paste(studio, text) {
   if (/<svg[\s>]/.test(text)) return drawingIn(studio, text)
   if (text.trimStart().startsWith('{')) {
     const { scene } = readScene(text)
-    return take(studio, { objects: [{ name: scene.title ?? 'Model', children: scene.objects }], materials: scene.materials, clips: scene.clips }, `Paste ${scene.title ?? 'a model'}`)
+    return modelIn(studio, scene, scene.title ?? 'Model', `Paste ${scene.title ?? 'a model'}`)
   }
   throw new Error('What was copied is no part of a model and no drawing')
 }
@@ -69,9 +86,9 @@ const bytesOf = async (file) => {
   return new Uint8Array(await file.arrayBuffer())
 }
 
-// kept writes a file that came from outside beside the open model, where its scene finds it.
-async function kept(studio, name, bytes) {
-  const { doc, library } = studio
+// kept writes a file that came from outside beside a model, where its scene finds it.
+async function kept(studio, doc, name, bytes) {
+  const { library } = studio
   const [stem, kind] = [slugOf(stemOf(name)) || 'file', kindOfFile(name)]
   let path = `${doc.folder}/parts/${stem}.${kind}`
   for (let i = 2; library.file(path) || studio.kept?.has(path); i++) path = `${doc.folder}/parts/${stem}-${i}.${kind}`
@@ -80,19 +97,19 @@ async function kept(studio, name, bytes) {
   return path
 }
 
-// fileIn puts a 3D file of the project into the open model.
-export async function fileIn(studio, path, how) {
-  const size = Math.max(...boxSize(boxOf((await studio.shelf.load(path)).positions)))
-  // Files come in every unit: what is no size for a thing gets one that fits the view.
-  const fits = size > 0.005 && size < 200
-  return take(studio, { objects: [{ name: wordsOf(stemOf(path)), shape: 'file', file: path, ...(fits ? {} : { size: newSize(studio) }) }] }, `Add ${baseOf(path)}`, how)
+// fileIn puts a 3D file of the project into the open model, in one piece. What is no size for a thing gets one that fits.
+export async function fileIn(studio, path, { doc = studio.doc, ...how } = {}) {
+  const fits = isThing(Math.max(...boxSize(boxOf((await studio.shelf.load(path)).positions))))
+  return take(studio, { objects: [{ name: wordsOf(stemOf(path)), shape: 'file', file: path, ...(fits ? {} : { size: newSize(studio) }) }] }, `Add ${baseOf(path)}`, { doc, ...how })
 }
 
 // bring takes in files from outside, one step for each: where somebody points, the second beside the first.
 export async function bring(studio, files, spot = null) {
+  studio.must()
+  const { doc } = studio
   for (const [i, file] of files.entries()) {
-    const how = { spot: spot && i ? { at: spot.at, taken: true } : spot }
-    if (isModel(file.name)) await fileIn(studio, await kept(studio, file.name, await bytesOf(file)), how)
+    const how = { doc, spot: spot && i ? { at: spot.at, taken: true } : spot }
+    if (isModel(file.name)) await fileIn(studio, await kept(studio, doc, file.name, await bytesOf(file)), how)
     else if (isDrawing(file.name)) drawingIn(studio, await file.text(), wordsOf(stemOf(file.name)), how)
     else if (isPicture(file.name)) await pictureIn(studio, file, how)
     else throw new Error(`${file.name} is no 3D file, drawing or picture: it takes .glb, .gltf, .obj, .svg, .png, .jpg and .webp`)
@@ -103,7 +120,7 @@ export async function bring(studio, files, spot = null) {
 async function pictureIn(studio, file, how) {
   const bytes = await bytesOf(file)
   const image = await createImageBitmap(new Blob([bytes], { type: mimeOf(file.name) }))
-  const map = await kept(studio, file.name, bytes)
+  const map = await kept(studio, how.doc, file.name, bytes)
   const high = newSize(studio)
   const name = wordsOf(stemOf(file.name))
   const wide = Math.round(((high * image.width) / image.height) * 1e4) / 1e4
@@ -112,25 +129,29 @@ async function pictureIn(studio, file, how) {
 
 // ---- new models
 
-// fresh makes a new model of a scene and opens it.
-export async function fresh(studio, name, scene = EMPTY) {
+// fresh makes a new model of a scene, and opens it unless the person has gone elsewhere since they asked for it: went is
+// where they were then.
+export async function fresh(studio, name, scene = EMPTY, went = studio.went) {
   const path = await studio.act((on) => create(on, name, scene, YOU))
-  return studio.open(path)
+  if (went === studio.went) return studio.open(path)
+  studio.say(`${wordsOf(baseOf(path))} is among the models now`)
+  return null
 }
 
-// modelOf makes a model that has a 3D file of the project in it.
+// modelOf makes a model of a 3D file of the project: of its parts, with the movements it brings.
 export async function modelOf(studio, path) {
-  const name = wordsOf(stemOf(path))
-  const object = readObject({ name, shape: 'file', file: path }, strict(namesOf(EMPTY)))
-  return fresh(studio, name, { ...EMPTY, objects: [object] })
+  const { went } = studio
+  const { scene } = await modelFrom(studio.shelf, path)
+  return fresh(studio, wordsOf(stemOf(path)), scene, went)
 }
 
 // dropped is what becomes of files that a person lets go of over the wall: each a model of its own.
 export async function dropped(studio, files) {
   for (const file of files) {
     if (!isModel(file.name) && !isDrawing(file.name) && !isPicture(file.name)) throw new Error(`${file.name} is no 3D file, drawing or picture`)
-    await fresh(studio, wordsOf(stemOf(file.name)))
-    await bring(studio, [file])
+    const doc = await fresh(studio, wordsOf(stemOf(file.name)))
+    if (doc) await bring(studio, [file])
+    if (!doc || doc !== studio.doc) return
     studio.stage.fit()
   }
 }
@@ -150,7 +171,9 @@ export async function removeModels(studio, models) {
 // ---- out
 
 async function bytes(studio, kind) {
-  const { scene, name, text } = studio.doc
+  const { scene, name, text, path } = studio.doc
+  // A file that is only looked at is what it is.
+  if (kind === 'glb' && kindOfFile(path) === kind) return studio.library.bytes(path)
   const title = scene.title ?? wordsOf(name)
   await studio.builder.ready(scene)
   if (kind === 'stl') return stlOf(scene, studio.builder, { title })
@@ -159,6 +182,7 @@ async function bytes(studio, kind) {
 
 // exportInto writes the model as a .glb beside its scene, for whatever uses it.
 export async function exportInto(studio) {
+  studio.must()
   const { doc } = studio
   const path = `${doc.folder}/${doc.name}.glb`
   const made = await bytes(studio, 'glb')

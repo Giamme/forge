@@ -12,4 +12,13 @@ export class Steps extends Kept {
   constructor(bridge) {
     super(bridge, { at })
   }
+
+  // names are those that a model may have now which was at a path once, as far as the steps tell.
+  names = (path) =>
+    this.list.flatMap(({ files, undone }) =>
+      files.flatMap((file) => {
+        const [was, is] = undone ? [file.path, file.from] : [file.from, file.path]
+        return was === path && is ? [is] : []
+      }),
+    )
 }

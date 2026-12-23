@@ -4,6 +4,7 @@ import { MOTIONS } from '../anim/motions.js'
 import { VIEWS } from './eye.js'
 import { command, lined, moveBy, spread } from './commands.js'
 import * as files from './files.js'
+import { viewFile } from './viewed.js'
 
 // The app draws its menus with its own icons: the page's own ones have one there that means about the same.
 const THEIRS = { 'to-ground': 'chevrons-down', pivot: 'crosshair', 'axis-3d': 'move', 'move-3d': 'move', 'scale-3d': 'scaling', 'skip-back': 'chevrons-left', record: 'circle-dot', repeat: 'refresh-cw', swing: 'move-horizontal', once: 'chevron-right', turntable: 'rotate-cw' }
@@ -57,7 +58,7 @@ export function objectMenu(studio, { ask, rename, paste }) {
     null,
     ...there(studio, ['group', 'ungroup']),
     ...under('One body of them', 'squares-unite', there(studio, ['union', 'subtract', 'intersect', 'hull', 'apart'])),
-    ...there(studio, ['separate']),
+    ...there(studio, ['unpack', 'separate']),
     ...(studio.readOnly ? [] : [...under('Line up', 'ruler', linesMenu(studio)), ...under('Have it move', 'play', motionsMenu(studio))]),
     ...there(studio, ['ground', 'pivot', 'pivot-foot']),
     null,
@@ -114,7 +115,8 @@ export function modelMenu(studio, models, { rename, ask }) {
 }
 
 export const fileMenu = (studio, file) => [
-  { title: 'Make a model of it', icon: 'box', keys: 'Enter', disabled: studio.readOnly, run: run(studio, () => files.modelOf(studio, file.path)) },
+  { title: 'Look at it', icon: 'eye', keys: 'Enter', run: run(studio, () => viewFile(studio, file.path)) },
+  { title: 'Make a model of it', icon: 'box', disabled: studio.readOnly, run: run(studio, () => files.modelOf(studio, file.path)) },
   { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: file.path })) },
 ]
 

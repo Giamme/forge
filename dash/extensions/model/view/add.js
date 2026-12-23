@@ -46,7 +46,7 @@ export function add(studio, value, { title = 'Add' } = {}) {
   if (position.some(Boolean)) object.position = position
   if (object.material && READY[object.material] && !scene.materials[object.material]) scene = withLook(scene, object.material, READY[object.material])
   if (into) need(scene, into)
-  studio.stage.fresh = false // it is as large as fits the view: that stays where the person has it
+  studio.stage.fresh = null // it is as large as fits the view: that stays where the person has it
   studio.commit(insert(scene, [ordered(object)], { into }), `${title} ${name}`, { pick: [name] })
   studio.stage.meet([name])
   return name
@@ -72,7 +72,7 @@ export function addGroup(studio) {
 }
 
 export class Add {
-  // on: { file(), then(name) }: what is done to choose a file.
+  // on: { file(), project(anchor) }: what is done to choose a file, or something that the project has.
   constructor(studio, balls, on) {
     this.studio = studio
     this.balls = balls
@@ -92,6 +92,7 @@ export class Add {
 
   open(anchor, side = 'bottom') {
     this.back = true
+    this.at = anchor
     this.draw()
     this.pop.open(anchor, { side })
     this.studio.draw()
@@ -117,10 +118,17 @@ export class Add {
           ${Object.entries(LIGHTS).map(([light, { label }]) => key(label, signOf({ light }), () => addLight(studio, light)))}
           ${key('Camera', 'camera', () => addCamera(studio))}
           ${key('Empty group', 'folder', () => addGroup(studio))}
-          ${this.on.file ? key('File or drawing', 'folder-input', () => this.on.file()) : nothing}
+          ${key('File or drawing', 'folder-input', () => this.on.file())}
+          ${this.has() ? key('From the project', 'package-open', () => this.on.project(this.at)) : nothing}
         </div>`,
       this.pop,
     )
+  }
+
+  // has says whether the project has something to bring in.
+  has() {
+    const { library, doc } = this.studio
+    return library.others.length > 0 || library.models.some((one) => one.path !== doc.folder)
   }
 
   // The arrows go through the shapes as they stand.

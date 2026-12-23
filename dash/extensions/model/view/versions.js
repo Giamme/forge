@@ -85,6 +85,28 @@ export class Version {
   follow = async () => true
   undo = async () => null
   redo = async () => null
+
+  // ---- what the page asks of a model that only shows (viewed.js has the same)
+
+  // title is what the app's tab says.
+  get title() {
+    return `${wordsOf(this.name)}, ${this.side} the run`
+  }
+
+  // told is what the AI's tools hear of it, and about what goes along with a message.
+  get told() {
+    return { place: 'run', run: this.run.goal, side: this.side, model: this.one.path }
+  }
+
+  get about() {
+    return { id: 'version', title: this.title, icon: 'box', text: `They look at the model ${this.one.path} as it was ${this.side} the run “${this.run.goal}”: ${this.says}. The project's own file may be another.` }
+  }
+
+  // why nothing of it can be changed.
+  why = 'This is the model as the run left it: open the model itself to change it'
+
+  strip = strip
+  pane = (studio, facts) => ({ icon: 'activity', title: 'What the run changed', body: told(studio, facts) })
 }
 
 // openRun shows what a run made of a model: the one at a path, or the first that it changed.
@@ -92,13 +114,13 @@ export async function openRun(studio, id, path = null) {
   const went = ++studio.went
   const { goal, list } = await changesOf(studio.bridge, { run: id })
   const known = Object.keys(HOW).flatMap((how) => list.filter((one) => one.how === how))
-  if (!known.length) return studio.say('The run changed no models', undefined, 'amber')
+  if (!known.length) return void studio.say('The run changed no models', undefined, 'amber')
   return openVersion(studio, { id, goal, list: known }, known.find((one) => one.path === path) ?? known[0], went)
 }
 
 async function openVersion(studio, run, one, went = ++studio.went) {
   if (!one.read) await textsOf(studio.bridge, [one])
-  if (went === studio.went) studio.enter(new Version(one, run))
+  return went === studio.went ? studio.enter(new Version(one, run)) : null
 }
 
 // turn shows the other side from where the eye is, with what was picked, where that is there too.

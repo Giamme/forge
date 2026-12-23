@@ -33,6 +33,11 @@ own. Hold still for a moment, and the shadows turn soft.
 the timeline, or record: move the time, move the part. A model can have many clips, each with a name.
 
 **Bring something.** Drop a `.glb`, `.gltf` or `.obj` on it, a drawing (`.svg`), which gets a thickness, or a picture.
+A 3D file comes in one piece. Take it apart, and each of its parts is an object that you can move, recolour or leave
+out, and the movements it has are clips in your timeline, mostly in the few keys that somebody drew them with.
+
+**Look at any 3D file of the project.** The first page shows them all. A press opens one as it is, with its parts, its
+materials and its movements, and writes nothing. "Make a model of it" makes one of its parts, for you to go on with.
 
 **Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
 millimetres for a printer; as a picture of the view, also without a background. When a model has changed since its
@@ -91,14 +96,14 @@ This is a whole one, a lamp that nods:
       "material": "red"
     },
     {
-      "name": "Post", "shape": "cylinder", "radius": 0.005, "height": 0.27, "position": [0, 0.018, 0],
+      "name": "Post", "shape": "cylinder", "radius": 0.005, "height": 0.285, "position": [0, 0.018, 0],
       "origin": "bottom", "material": "steel"
     },
     {
       "name": "Head", "position": [0, 0.288, 0], "rotation": [0, 0, 25],
       "children": [
         {
-          "name": "Shade", "shape": "cylinder", "radius": 0.055, "height": 0.085, "top": 0.02, "wall": 0.002,
+          "name": "Shade", "shape": "cylinder", "radius": 0.055, "height": 0.085, "top": 0.006, "wall": 0.002,
           "position": [0, 0.012, 0], "origin": "top", "material": "red"
         },
         { "name": "Bulb", "shape": "sphere", "radius": 0.018, "position": [0, -0.03, 0], "material": "bulb" },
@@ -127,7 +132,8 @@ not read, the page shows the line where it stops, and goes back to the last text
   `.glb`.
 - No bones and no skin that bends with them: groups turn about their joints, as a toy's do.
 - It makes no films. The `.glb` plays in a browser, in a game engine or in Blender, and that is where to film it.
-- Of a file that you bring in it takes the bodies and their materials, not its movements, bones or lights.
+- Of a 3D file it takes the bodies, their materials, the lights and cameras, and how the parts move. Bones, bodies that
+  change their form, points and lines stay behind, and it says so. A file packed with Draco it does not read.
 - It does not make a mesh out of a photo, and no model guesses a shape: your AI builds it from parts, as you would.
 - It needs WebGL 2, which every browser of today has. Without it, it says so, and the files stay as they are.
 
@@ -141,7 +147,7 @@ below:
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
 | `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
 | `anim/` | Where everything is at a moment of a clip, and the ready movements |
-| `out/`, `in/` | `.glb` and `.stl`; files and drawings of others |
+| `out/`, `in/` | `.glb` and `.stl`; files and drawings of others, the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 25 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The five starters, models as any other |

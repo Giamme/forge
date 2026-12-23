@@ -1,7 +1,7 @@
 // edit.js: changing a scene. Every function takes a scene and gives a new one, in which all that was not touched is
 // the same object as before; so what is drawn anew is only what changed. What cannot be done throws an Error that
 // says why.
-import { anglesOf, inverse, moved, mul, partsOf, product, round, rounded } from '../geo/vec.js'
+import { inverse, moved, mul, product, round, rounded, seatOf } from '../geo/vec.js'
 import { copiesOf, localOf, placeOf } from '../geo/build.js'
 import { SHAPES } from '../geo/shapes.js'
 import { alike, colour, colourNames, filled, readAll } from './fields.js'
@@ -200,12 +200,8 @@ const isSame = (m) => m.every((n, i) => Math.abs(n - (i % 5 ? 0 : 1)) < 1e-9)
 // new one's. Its movement goes along.
 function seated(scene, object, by) {
   if (isSame(by)) return { object, scene }
-  const place = (matrix) => {
-    const { position, turn, scale } = partsOf(product(by, matrix))
-    return { position: rounded(position, 5), rotation: rounded(anglesOf(turn), 3), scale: rounded(scale, 5) }
-  }
-  const { position, rotation, scale } = place(localOf(object))
-  const next = ordered({ ...object, position, rotation, scale })
+  const place = (matrix) => seatOf(product(by, matrix))
+  const next = ordered({ ...object, ...place(localOf(object)) })
   for (const key of Object.keys(PLACE)) if (alike(next[key], PLACE[key].of)) delete next[key]
   const turns = [0, 1, 2, 4, 5, 6, 8, 9, 10].some((i) => Math.abs(by[i] - (i % 5 ? 0 : 1)) > 1e-9)
   let out = scene
@@ -381,8 +377,7 @@ export function separate(scene, name) {
   const made = copiesOf(object).map(({ pre, post }, i) => {
     const fresh = i ? renamed(out, [plain]).objects[0] : plain
     if (i) out = insert(out, [fresh], { after: name })
-    const { position, turn, scale } = partsOf(product(product(pre, own), post))
-    const next = ordered({ ...fresh, position: rounded(position, 5), rotation: rounded(anglesOf(turn), 3), scale: rounded(scale, 5) })
+    const next = ordered({ ...fresh, ...seatOf(product(product(pre, own), post)) })
     for (const key of Object.keys(PLACE)) if (alike(next[key], PLACE[key].of)) delete next[key]
     return next
   })

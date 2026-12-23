@@ -31,6 +31,8 @@ export {
   HalfFloatType,
   HemisphereLight,
   InstancedMesh,
+  InterpolateDiscrete,
+  InterpolateLinear,
   LessEqualDepth,
   LineBasicMaterial,
   LineLoop,

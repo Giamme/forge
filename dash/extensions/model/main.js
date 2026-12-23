@@ -26,6 +26,7 @@ import { Theirs } from './view/theirs.js'
 import { Thumbs } from './view/thumbs.js'
 import { Timeline } from './view/timeline.js'
 import { openRun } from './view/versions.js'
+import { viewFile } from './view/viewed.js'
 import { Wall } from './view/wall.js'
 
 const $ = (id) => document.getElementById(id)
@@ -54,7 +55,7 @@ const balls = new Balls(stage, () => {
   studio.draw('panes')
   if (adding.opened) adding.draw()
 })
-const adding = new Add(studio, balls, { file: () => chooseFile() })
+const adding = new Add(studio, balls, { file: () => chooseFile((list) => files.bring(studio, list)), project: (anchor) => forge.menu(anchor, files.projectMenu(studio)) })
 studio.openAdd = (anchor) => adding.open(anchor ?? middleOfView())
 studio.openHelp = openHelp
 const middleOfView = () => {
@@ -77,12 +78,10 @@ new ResizeObserver(() => $('middle').style.setProperty('--below', `${$('time').o
 takeMaterials(studio)
 if (stage.hands) stage.hands.onmenu = (point) => menuHere(point)
 
-// called gives a model another name; the one that is open stays so.
+// called gives a model another name; the one that is open stays so (studio.follow).
 async function called(path, name) {
-  const open = studio.doc?.folder === path
   const to = await studio.act((on) => renameModel(on, path, name, YOU))
-  if (open) await studio.open(to)
-  else studio.mark([to])
+  if (!studio.doc) studio.mark([to])
 }
 async function askName(model) {
   const { value } = await forge.ui.prompt({ title: `Rename ${wordsOf(model.name)}`, label: 'Name', value: wordsOf(model.name), confirm: 'Rename' })
@@ -100,7 +99,7 @@ const wall = new Wall(studio, $('wall'), thumbs, {
   fresh: (id) => studio.attempt(() => fresh(id)),
   ask: (words) => studio.attempt(() => send(words)),
   open: (model) => studio.attempt(() => studio.open(model.path)),
-  file: (entry) => studio.attempt(() => files.modelOf(studio, entry.path)),
+  file: (entry) => studio.attempt(() => viewFile(studio, entry.path)),
   menu: (point, item) => {
     if (!studio.loaded) return undefined
     if (!item) return forge.menu(point, wallMenu(studio, { fresh: (id) => studio.attempt(() => fresh(id)), markAll }))
@@ -119,22 +118,29 @@ async function drawStarters() {
 
 // fresh makes a new model: an empty one, a starter, or one of a file.
 async function fresh(id) {
-  if (id === 'file') return chooseFile()
+  const { went } = studio
+  if (id === 'file') return chooseFile((list) => files.dropped(studio, list))
   if (id === 'empty') return files.fresh(studio, 'Untitled')
   const { title } = STARTERS.find((one) => one.id === id)
-  return files.fresh(studio, title, await starterOf(id))
+  return files.fresh(studio, title, await starterOf(id), went)
 }
 
-function chooseFile() {
+// chooseFile asks for files, and hands them over.
+function chooseFile(then) {
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.glb,.gltf,.obj,.svg,.png,.jpg,.jpeg,.webp', multiple: true })
-  input.addEventListener('change', () => studio.attempt(() => taken([...input.files])))
+  input.addEventListener('change', () => studio.attempt(() => then([...input.files])))
   input.click()
 }
-const taken = (list, spot) => (studio.doc ? files.bring(studio, list, spot) : files.dropped(studio, list))
+// What is let go of over a model comes into it. Elsewhere, and over what only shows, each file becomes a model of its own.
+const inModel = () => !!studio.doc && !studio.doc.fixed
+const takes = () => studio.loaded && !(inModel() ? studio.readOnly : studio.locked)
+const taken = (list, spot) => (inModel() ? files.bring(studio, list, spot) : files.dropped(studio, list))
 
 // ---- drawing it
 
 const PANES = [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: 'Materials' }]
+// A 3D file that is only looked at has no materials of a scene: those of its parts stand in the pane beside it.
+const paned = () => !studio.doc.fixed || Object.keys(studio.scene.materials).length > 0
 const turn = (pane) => {
   studio.pane = pane
   studio.draw()
@@ -143,7 +149,7 @@ const turn = (pane) => {
 function tabs() {
   render(
     html`<button type="button" class="fd-tool" aria-label="All models" data-tip="All models" data-keys="Ctrl Backspace" @click=${() => studio.go('wall')}><fd-icon name="arrow-left" size="16"></fd-icon></button>
-      <fd-segmented label="What to see of the model" .options=${PANES} .value=${live(studio.pane)} @change=${({ detail }) => turn(detail.value)}></fd-segmented>`,
+      ${paned() ? html`<fd-segmented label="What to see of the model" .options=${PANES} .value=${live(studio.pane)} @change=${({ detail }) => turn(detail.value)}></fd-segmented>` : html`<h2>Its parts</h2>`}`,
     $('tabs'),
   )
 }
@@ -152,7 +158,8 @@ function draw(part) {
   const place = studio.doc && studio.project && !studio.project.missing ? studio.place : 'wall'
   const app = $('app')
   app.dataset.place = place
-  app.dataset.pane = studio.pane
+  const pane = place === 'edit' && !paned() ? 'objects' : studio.pane
+  app.dataset.pane = pane
   app.toggleAttribute('data-broken', place === 'edit' && !!studio.doc.problem)
   if (part === 'view' && place === 'edit') {
     // While a hand moves something, its numbers go along.
@@ -164,7 +171,7 @@ function draw(part) {
     bar.draw()
     timeline.draw()
     inspector.draw()
-    if (studio.pane === 'materials') materials.draw()
+    if (pane === 'materials') materials.draw()
     else outliner.draw()
     if (part === 'all' && !studio.doc.problem) stage.wake()
   }
@@ -214,9 +221,8 @@ function about() {
   if (!studio.loaded) return []
   if (!doc) return marked().slice(0, 6).map((one) => ({ id: one.path.slice(-120), title: wordsOf(one.name), icon: 'box', text: `Marked among the models: ${one.path}` }))
   const { told } = stage
-  if (doc.fixed) return [{ id: 'version', title: `${wordsOf(doc.name)}, ${doc.side} the run`, icon: 'box', text: `They look at the model ${doc.one.path} as it was ${doc.side} the run “${doc.run.goal}”: ${doc.says}. The project's own file may be another.` }]
   return [
-    { id: 'model', title: wordsOf(doc.name), icon: 'box', text: `The model ${doc.folder} is open in Model. They look at it from turn ${told.turn}, lift ${told.lift}${studio.clip ? `; the movement ${studio.clip} is open at ${studio.time.toFixed(2)} s` : ''}.` },
+    doc.fixed ? doc.about : { id: 'model', title: wordsOf(doc.name), icon: 'box', text: `The model ${doc.folder} is open in Model. They look at it from turn ${told.turn}, lift ${told.lift}${studio.clip ? `; the movement ${studio.clip} is open at ${studio.time.toFixed(2)} s` : ''}.` },
     ...objects.slice(0, 5).map((one) => ({ id: `object ${one.name}`.slice(0, 120), title: one.name, icon: 'square-mouse-pointer', text: `Picked in it: ${one.name}\n${copied(studio, [one.name]).slice(0, 900)}` })),
   ]
 }
@@ -224,7 +230,7 @@ function about() {
 const tellChat = () => once('chat', { chat: CHAT, items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc } = studio
-  once('title', { title: doc ? `${wordsOf(doc.name)}${doc.fixed ? `, ${doc.side} the run` : ''}` : null }, forge.panel.set)
+  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? [{ id: 'new-empty', title: 'New model: empty' }, ...STARTERS.map(({ id, title }) => ({ id: `new-${id}`, title: `New model: ${title.toLowerCase()}` })), { id: 'new-file', title: 'New model from a file' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -323,7 +329,7 @@ function lands(event) {
 document.addEventListener('dragover', (event) => {
   if (!carries(event) || event.defaultPrevented) return
   event.preventDefault()
-  event.dataTransfer.dropEffect = studio.loaded && !studio.readOnly ? 'copy' : 'none'
+  event.dataTransfer.dropEffect = takes() ? 'copy' : 'none'
   lands(event)
 })
 document.addEventListener('dragleave', (event) => event.relatedTarget === null && stage.over.lands && lands(event))
@@ -331,7 +337,7 @@ document.addEventListener('drop', (event) => {
   if (!carries(event) || event.defaultPrevented) return
   event.preventDefault()
   const spot = lands(event)
-  if (studio.loaded && !studio.readOnly) studio.attempt(() => taken([...event.dataTransfer.files], spot))
+  if (takes()) studio.attempt(() => taken([...event.dataTransfer.files], spot))
 })
 
 // ---- what the page keeps: how it was left
@@ -363,7 +369,9 @@ forge.on('theme.changed', () => {
 
 // ---- which project
 
-async function begin(project, context = null) {
+// context is what the page is opened with, by the app, by a piece of our own, or as somebody else wishes: from is then
+// <extension>/<page>, and nothing is made because of it.
+async function begin(project, context = null, from = '') {
   if (project?.id !== studio.project?.id || studio.project === undefined) {
     await studio.start(project ?? null)
     if (studio.loaded) {
@@ -374,23 +382,23 @@ async function begin(project, context = null) {
     }
   }
   if (!studio.loaded || !context) return
-  if (context.run) await openRun(studio, context.run, context.model)
-  else if (context.file) await openFile(context.file)
-  else if (context.model) {
-    await studio.open(context.model)
-    studio.show(context)
-  } else if (context.make) await fresh(context.make)
+  const { file, run, model, make } = context
+  if (file || run || model) {
+    const doc = await (file ? openFile(context) : run ? openRun(studio, run, model) : studio.open(model))
+    if (doc) studio.show(context)
+  } else if (make && !from.includes('/')) await fresh(make)
 }
 
-// openFile shows a file that the app opens with this extension: a model's own, or another 3D file as a new model.
-async function openFile(path) {
-  const model = studio.library.models.find((one) => path === one.file || path === `${one.path}/${one.name}.glb`)
-  if (model) await studio.open(model.path)
-  else await files.modelOf(studio, path)
+// openFile shows a file that the app opens with this extension: the model that it was made of, as a run left it where the
+// file was looked at in one; or the file itself.
+function openFile({ file, run }) {
+  const model = studio.library.models.find((one) => file === one.file || file === `${one.path}/${one.name}.glb`)
+  if (!model) return viewFile(studio, file)
+  return run ? openRun(studio, run, model.path) : studio.open(model.path)
 }
 
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
-forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
+forge.on('opened', ({ context, from }) => studio.attempt(async () => begin(await forge.project.get(), context, from)))
 forge.on('files.changed', ({ paths = [] }) => {
   if (paths.some(files.isPicture)) {
     stage.pictures.forget()
@@ -403,5 +411,5 @@ forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && projec
 forge.on('visible.changed', (now) => void ({ visible } = now))
 forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
 studio.draw()
-await studio.attempt(async () => begin(await forge.project.get(), hello.context))
+await studio.attempt(async () => begin(await forge.project.get(), hello.context, hello.from))
 Object.assign(window, { model: { studio, stage, thumbs } }) // for the pass that drives the app in a browser

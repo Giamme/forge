@@ -126,6 +126,11 @@ describe('the check', () => {
     const turn = (to) => ({ Top: { rotation: [[0, [0, 0, 0]], [1, [0, to, 0]]] } })
     expect((await says(table, clip(turn(90)))).map((one) => one.say)).toEqual(['Top jumps each time the clip go begins again: end as it began, or have it play once or swing.'])
     expect(await says(table, clip(turn(360)))).toEqual([])
+    // One of thirty pictures a second ends one short of the whole turn, and goes on; one that has stopped there does not.
+    const film = (to, stops = 1) => clip({ Top: { rotation: [[0, [0, 0, 0], 'linear'], [stops, [0, to, 0]]] } })
+    expect(await says(table, film(348))).toEqual([])
+    expect(await says(table, film(-348))).toEqual([])
+    for (const other of [film(372), film(330), film(348, 0.9)]) expect((await says(table, other)).map((one) => one.kind)).toEqual(['jump'])
     expect(await says(table, clip(turn(90), { play: 'swing' }))).toEqual([])
     // What has gone at the end comes anew: a puff of smoke.
     expect(await says(table, clip({ Top: { position: [[0, [0, 0.72, 0]], [1, [0, 2, 0]]], scale: [[0, [1, 1, 1]], [1, [0, 0, 0]]] } }))).toEqual([])

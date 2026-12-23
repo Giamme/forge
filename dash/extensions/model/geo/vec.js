@@ -152,6 +152,12 @@ export function partsOf(m) {
   return { position: [m[12], m[13], m[14]], turn: turnUnit(turnOfAxes(x, y, cross(x, y))), scale: [sx, sy, sz] }
 }
 
+// seatOf is where a matrix puts something as a scene writes it down: { position, rotation, scale }, to so many places.
+export function seatOf(m, places = 5) {
+  const { position, turn, scale } = partsOf(m)
+  return { position: rounded(position, places), rotation: rounded(anglesOf(turn), places - 2), scale: rounded(scale, places) }
+}
+
 // product is a * b: what b does first, and a after it.
 export function product(a, b) {
   const out = new Array(16)

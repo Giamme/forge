@@ -1,5 +1,5 @@
 // files.js: 3D files of others: .glb, .gltf and .obj. One is read once and gives a mesh of all that is in it, or of
-// one part by its name, with the materials it brings. Its movements, bones and lights are left out.
+// one part by its name, with the materials it brings. apart.js makes objects of its parts, and clips of its movements.
 import { hexOf } from '../doc/fields.js'
 import { determinant } from '../geo/vec.js'
 import { GLTFLoader, MeshoptDecoder, OBJLoader, Vector3, mergeVertices } from '../vendor/three.js'
@@ -14,80 +14,145 @@ export class Shelf {
   constructor(bytesOf) {
     this.bytesOf = bytesOf
     this.files = new Map()
+    this.there = new Map() // those that were read
   }
 
-  // open reads a file: { three, parts }, or the promise of it.
+  // open reads a file, once: see readFile.
   open(path) {
     if (!this.files.has(path)) {
       const file = this.bytesOf(path).then((bytes) => readFile(bytes, path, this.bytesOf))
-      file.catch(() => this.files.delete(path)) // it may be there the next time
       this.files.set(path, file)
+      file.then(
+        (made) => this.files.get(path) === file && this.there.set(path, made),
+        () => this.files.get(path) === file && this.files.delete(path), // it may be there the next time
+      )
     }
     return this.files.get(path)
   }
 
+  // known is a file that was read already, or null.
+  known = (path) => this.there.get(path) ?? null
+
   // forget lets go of a file that changed.
-  forget = (path) => this.files.delete(path)
+  forget(path) {
+    this.files.delete(path)
+    this.there.delete(path)
+  }
 
   // load is a file, or one part of it, as a mesh: see meshOf.
-  async load(path, part = null) {
+  async load(path, part = null, alone = false) {
     const file = await this.open(path)
     file.meshes ??= new Map()
-    if (!file.meshes.has(part)) file.meshes.set(part, meshOf(file, part))
-    return file.meshes.get(part)
+    const key = `${alone ? 'alone' : 'whole'} ${part ?? ''}`
+    if (!file.meshes.has(key)) file.meshes.set(key, meshOf(file, part, alone))
+    return file.meshes.get(key)
   }
 }
 
-// readFile reads the bytes of a file. beside(path) gives those of a file that it names.
+// isThing says whether a size is one that a thing can have, in metres: files come in every unit.
+export const isThing = (size) => size > 0.005 && size < 200
+
+// readFile reads the bytes of a file: { three, images, clips, shares }: what is in it as three.js has it, the pictures of
+// its materials, its movements, and the bodies in it that are no parts by themselves. beside(path) gives the bytes of a
+// file that it names.
 export async function readFile(bytes, path, beside) {
   const kind = kindOfFile(path)
   if (!KINDS.includes(kind)) throw new Error(`${path} is no 3D file: Model reads .glb, .gltf and .obj`)
-  if (kind === 'obj') return { three: new OBJLoader().parse(new TextDecoder().decode(bytes)), images: new Map() }
-  let whole = bytes
-  if (kind === 'gltf') whole = await complete(new TextDecoder().decode(bytes), path, beside)
+  if (kind === 'obj') return { three: new OBJLoader().parse(new TextDecoder().decode(bytes)), images: new Map(), clips: [], shares: new Set() }
+  const whole = kind === 'gltf' ? await together(new TextDecoder().decode(bytes), path, beside) : bytes
   const loader = new GLTFLoader()
   loader.setMeshoptDecoder(MeshoptDecoder)
   let gltf
   try {
-    gltf = await loader.parseAsync(typeof whole === 'string' ? whole : whole.slice().buffer, '')
+    gltf = await loader.parseAsync(whole.slice().buffer, '')
   } catch (error) {
     throw new Error(/draco/i.test(error.message) ? `${path} is packed with Draco, which Model does not read: save it without` : `${path} does not read: ${error.message}`, { cause: error })
   }
   gltf.scene.updateMatrixWorld(true)
-  return { three: gltf.scene, images: await imagesOf(gltf.parser) }
+  const { associations, json } = gltf.parser
+  // One that has several materials comes as a body for each of them.
+  const shares = new Set()
+  for (const [one, { nodes, meshes }] of associations) {
+    if (nodes === undefined) one.isMesh && shares.add(one)
+    // A node without a name goes by that of its mesh.
+    else one.userData.name ??= json.meshes?.[meshes]?.name ?? ''
+  }
+  return { three: gltf.scene, images: await imagesOf(gltf.parser), clips: gltf.animations, shares }
 }
 
-// complete puts into a .gltf what lies beside it: its numbers and its pictures.
-async function complete(text, path, beside) {
+// together makes a .glb of a .gltf: its text and all that it names, its numbers and its pictures, in one.
+async function together(text, path, beside) {
   const doc = JSON.parse(text)
   const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : ''
-  for (const one of [...(doc.buffers ?? []), ...(doc.images ?? [])]) {
-    if (!one.uri || one.uri.startsWith('data:')) continue
-    const name = tidyPath(folder + decodeURIComponent(one.uri))
-    let bytes
+  const read = async (uri) => {
+    if (uri.startsWith('data:')) return dataOf(uri)
+    const name = tidyPath(folder + decodeURIComponent(uri))
     try {
-      bytes = await beside(name)
+      return await beside(name)
     } catch (error) {
       throw new Error(`${path} needs ${name}, which cannot be read (${error.message}): save the model as one .glb file`, { cause: error })
     }
-    one.uri = `data:${one.mimeType ?? 'application/octet-stream'};base64,${base64(bytes)}`
   }
-  return JSON.stringify(doc)
+  const parts = []
+  let size = 0
+  // put adds bytes and says where they begin: at a multiple of four, as the format wants it.
+  const put = (bytes) => {
+    const at = size
+    const filled = new Uint8Array(Math.ceil(bytes.length / 4) * 4)
+    filled.set(bytes)
+    parts.push(filled)
+    size += filled.length
+    return at
+  }
+  // All its buffers are one from here on, so what lies in one of them lies further on.
+  const starts = []
+  for (const { uri } of doc.buffers ?? []) starts.push(uri ? put(await read(uri)) : 0)
+  const views = (doc.bufferViews ??= [])
+  const lies = (one) => Object.assign(one, { buffer: 0, byteOffset: (one.byteOffset ?? 0) + (starts[one.buffer] ?? 0) })
+  for (const view of views) for (const one of [view, ...Object.values(view.extensions ?? {})]) if (one.buffer !== undefined) lies(one)
+  for (const image of doc.images ?? []) {
+    const { uri } = image
+    if (!uri) continue
+    const bytes = await read(uri)
+    image.mimeType ??= uri.startsWith('data:') ? uri.slice(5, uri.search(/[;,]/)) : (MIMES[kindOfFile(uri)] ?? 'image/png')
+    image.bufferView = views.push({ buffer: 0, byteOffset: put(bytes), byteLength: bytes.length }) - 1
+    delete image.uri
+  }
+  if (size) doc.buffers = [{ byteLength: size }]
+  if (!views.length) delete doc.bufferViews
+
+  const json = new TextEncoder().encode(JSON.stringify(doc))
+  const long = Math.ceil(json.length / 4) * 4
+  const out = new Uint8Array(20 + long + (size ? 8 + size : 0))
+  const words = new DataView(out.buffer)
+  const say = (at, ...list) => list.forEach((n, i) => words.setUint32(at + i * 4, n, true))
+  say(0, 0x46546c67, 2, out.length, long, 0x4e4f534a)
+  out.fill(32, 20, 20 + long)
+  out.set(json, 20)
+  if (size) say(20 + long, size, 0x004e4942)
+  let at = 28 + long
+  for (const part of parts) {
+    out.set(part, at)
+    at += part.length
+  }
+  return out
 }
 
-export const tidyPath = (path) => {
+const MIMES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', ktx2: 'image/ktx2' }
+
+function dataOf(uri) {
+  const at = uri.indexOf(',')
+  const text = uri.slice(at + 1)
+  return uri.slice(0, at).endsWith(';base64') ? Uint8Array.from(atob(text), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(text))
+}
+
+const tidyPath = (path) => {
   const out = []
   for (const part of path.split('/')) {
     if (part === '..') out.pop()
     else if (part && part !== '.') out.push(part)
   }
   return out.join('/')
-}
-
-export function base64(bytes) {
-  let text = ''
-  for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768))
-  return btoa(text)
 }
 
 // imagesOf are the pictures of a .glb as they lie in it, by the texture that three.js made of each.
@@ -100,10 +165,8 @@ async function imagesOf(parser) {
     const at = source ?? extensions?.EXT_texture_webp?.source
     const image = json.images?.[at]
     if (!image) continue
-    let bytes
-    if (image.bufferView !== undefined) bytes = new Uint8Array(await parser.getDependency('bufferView', image.bufferView)).slice()
-    else if (image.uri?.startsWith('data:')) bytes = Uint8Array.from(atob(image.uri.slice(image.uri.indexOf(',') + 1)), (c) => c.charCodeAt(0))
-    if (bytes) images.set(texture, { name: image.name || `picture ${at + 1}`, mime: image.mimeType ?? image.uri?.slice(5, image.uri.indexOf(';')), bytes })
+    const bytes = image.uri ? dataOf(image.uri) : new Uint8Array(await parser.getDependency('bufferView', image.bufferView)).slice()
+    images.set(texture, { name: image.name || `picture ${at + 1}`, mime: image.mimeType ?? image.uri.slice(5, image.uri.search(/[;,]/)), bytes })
   }
   return images
 }
@@ -111,52 +174,70 @@ async function imagesOf(parser) {
 // The loader writes names anew that have a space or a dot; the file's own is kept beside.
 const nameOf = (node) => String(node.userData?.name ?? node.name ?? '').trim()
 
-// isHelp says whether a node only holds the place of one copy, or its body turned, as our own .glb files have it (out/glb.js).
-const isHelp = (node) => (node.children.length === 1 && nameOf(node) === `${nameOf(node.children[0])} place`) || (Boolean(node.parent) && nameOf(node) === `${nameOf(node.parent)} turned`)
+// isHelp says whether a node only holds the place of one copy, its body turned, or a light the way ours shine: our own .glb
+// files have them (out/glb.js).
+const isHelp = (node) => {
+  const [name, over] = [nameOf(node), nameOf(node.parent ?? node)]
+  return (node.children.length === 1 && name === `${nameOf(node.children[0])} place`) || name === `${over} turned` || (Boolean(node.isLight) && name === `${over} light`)
+}
 
-// partsOf lists what a file is made of, by the names it gives: [{ name, depth, meshes, node }].
-export function partsOf({ three }) {
-  const parts = []
+// namedIn lists what a file has a name for: [{ name, depth, node }], each under a name that no other of it has.
+export function namedIn({ three, shares }) {
+  const out = []
   const used = new Set()
   const go = (node, depth) => {
     const own = nameOf(node)
-    let name = own
-    const named = Boolean(name) && node !== three && !isHelp(node)
+    const named = Boolean(own) && node !== three && !shares?.has(node) && !isHelp(node)
     if (named) {
+      let name = own
       for (let i = 2; used.has(name); i++) name = `${own} ${i}`
       used.add(name)
-      let meshes = 0
-      node.traverse((one) => void (one.isMesh && meshes++))
-      if (meshes) parts.push({ name, depth, meshes, node, own: Boolean(node.isMesh) || node.children.some((one) => one.isMesh && (!nameOf(one) || isHelp(one))) })
+      out.push({ name, depth, node })
     }
     for (const child of node.children) go(child, depth + (named ? 1 : 0))
   }
   go(three, 0)
-  return parts
+  return out
 }
 
+// partsOf lists the bodies that a file is made of, by the names it gives: what namedIn says of each, and how many meshes
+// it has.
+export const partsOf = (file) =>
+  namedIn(file).flatMap((one) => {
+    let meshes = 0
+    one.node.traverse((node) => void (node.isMesh && meshes++))
+    return meshes ? [{ ...one, meshes }] : []
+  })
+
 // meshOf makes one mesh of a file, or of a part of it, in its own place: { positions, normals, uvs, index, runs, looks,
-// open }. looks are its materials by name, as doc/looks.js has them; `three` in one is how three.js draws it.
-export function meshOf(file, part = null) {
+// open, parts }. alone leaves out the parts that lie in it. looks are its materials by name, as doc/looks.js has them;
+// `three` in one is how three.js draws it. parts are the names of all parts of the file.
+export function meshOf(file, part = null, alone = false) {
+  file.parts ??= partsOf(file)
   let root = file.three
   if (part) {
-    root = partsOf(file).find((one) => one.name === part)?.node
-    if (!root) throw new Error(`there is no part called ${part} in the file: it has ${partsOf(file).map((one) => one.name).slice(0, 40).join(', ') || 'no names'}`)
+    root = file.parts.find((one) => one.name === part)?.node
+    if (!root) throw new Error(`there is no part called ${part} in the file: it has ${file.parts.map((one) => one.name).slice(0, 40).join(', ') || 'no names'}`)
   }
+  const others = new Set(alone ? file.parts.map((one) => one.node).filter((node) => node !== root) : [])
   root.updateWorldMatrix(true, true)
   const back = root === file.three ? null : root.matrixWorld.clone().invert()
   const found = []
   let count = 0
-  root.traverse((one) => {
-    if (!one.isMesh || !one.geometry.attributes.position) return
-    let { geometry } = one
-    if (!geometry.attributes.normal) {
-      geometry = geometry.index ? geometry : mergeVertices(geometry)
-      geometry.computeVertexNormals()
+  const go = (one) => {
+    if (others.has(one)) return
+    if (one.isMesh && one.geometry.attributes.position) {
+      let { geometry } = one
+      if (!geometry.attributes.normal) {
+        geometry = geometry.index ? geometry : mergeVertices(geometry)
+        geometry.computeVertexNormals()
+      }
+      count += geometry.attributes.position.count
+      found.push({ geometry, matrix: back ? one.matrixWorld.clone().premultiply(back) : one.matrixWorld, materials: [one.material].flat() })
     }
-    count += geometry.attributes.position.count
-    found.push({ geometry, matrix: back ? one.matrixWorld.clone().premultiply(back) : one.matrixWorld, materials: [one.material].flat() })
-  })
+    one.children.forEach(go)
+  }
+  go(root)
   if (!count) throw new Error('there is no body in the file')
   if (count > MOST) throw new Error(`the file has ${count.toLocaleString('en')} points: ${MOST.toLocaleString('en')} at most`)
 
@@ -215,7 +296,7 @@ export function meshOf(file, part = null) {
     }
     runs.push({ start: from, count: start - from, material })
   }
-  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), open: Object.values(looks).some((look) => look.both) }
+  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name) }
 }
 
 // lookOf is a material of three.js as ours: its numbers, and its pictures as they came.

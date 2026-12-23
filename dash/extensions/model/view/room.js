@@ -13,6 +13,7 @@ export function coloursOf(el) {
   return {
     back,
     grid: token('--fd-muted', '#6f7b74'),
+    lines: light ? 0.5 : 1, // how much is seen of the grid: dark lines on light ground are seen sooner
     picked: token('--fd-route', '#8ab4f8'),
     pointed: token('--fd-route', '#8ab4f8'),
     floor: light ? '#dfe2df' : '#7d8581',

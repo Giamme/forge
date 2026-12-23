@@ -4,7 +4,7 @@
 // one sentence, and Khronos's own checker and a plain three.js viewer open the .glb of it. Files from outside come in, the
 // app's own pages show the models and what a run did to them, and an app that may only look changes nothing.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
@@ -393,7 +393,7 @@ async function fromTerminal({ step, fail, picture, bin, env, dir, read, frame, s
   const crane = 'models/crane/scene.json'
   const was = read(crane)
   const [models, wrong] = await Promise.all([call('models', {}), call('change', { model: 'crane', objects: [{ name: 'Towr', material: 'steel' }] })])
-  const listed = ['- crane: 5 objects; clip turn; the user has it open', '- broken: does not read', '1 3D file beside them, which bring puts into a model: assets/crate.obj'].every((words) => models.text.includes(words))
+  const listed = ['- crane: 5 objects; clip turn; the user has it open', '- broken: does not read', '1 3D file beside them, which look and read take by their path, and bring puts into a model: assets/crate.obj'].every((words) => models.text.includes(words))
   if (models.code || !listed || !wrong.code || !wrong.text.includes('there is no object called Towr: there are Foot, Tower, Jib, Beam, Hook') || read(crane) !== was) fail(`an AI in a terminal looks around: ${models.code} ${models.text}; a wrong name: ${wrong.code} ${wrong.text}`)
   // It hangs a lamp under the hook, where the numbers are Model's to find.
   const add = await call('add', { objects: [{ name: 'Lantern', shape: 'cylinder', radius: 0.08, height: 0.16, material: 'warm light' }] })
@@ -414,6 +414,66 @@ async function fromTerminal({ step, fail, picture, bin, env, dir, read, frame, s
   if (!(await until(() => read(crane) === was))) fail(`the AI's lantern taken back: ${read(crane)}`)
 }
 
+// aFile looks at a 3D file of the project as it is, which writes nothing, and makes a model of its parts. In another model
+// it comes in one piece, and is taken apart there; its movement comes with it.
+async function aFile({ page, step, fail, picture, at, read, frame, studio, wall, view, keys }) {
+  // The crane's own .glb is one that another program could have written.
+  const [glb, old] = ['models/crane/crane.glb', 'assets/old-crane.glb']
+  await studio(() => window.model.studio.open('models/crane'))
+  await view.focus()
+  await keys('Control+KeyE')
+  const bytes = await until(() => existsSync(at(glb)) && readFileSync(at(glb)), 20)
+  await keys('Control+KeyZ')
+  if (!bytes || !(await until(() => !existsSync(at(glb))))) return fail(`the crane written as a .glb, and taken back: ${!!bytes}`)
+  writeFileSync(at(old), bytes)
+  await studio(() => window.model.studio.go('wall'))
+  const models = readdirSync(at('models')).join()
+  await wall.locator(`[data-path="${old}"]`).click()
+  const parts = frame.locator('#objects').getByRole('treeitem')
+  await parts.filter({ hasText: 'Hook' }).waitFor({ timeout: 20_000 })
+  await frame.getByRole('button', { name: 'Play', exact: true }).click()
+  const seen = {
+    parts: (await parts.evaluateAll((all) => all.map((one) => one.dataset.id))).join(),
+    ...(await until(() => studio(() => {
+      const { playing, clip, readOnly } = window.model.studio
+      const { triangles } = window.model.stage.world.count()
+      return playing && triangles && { clip, readOnly, triangles }
+    }))),
+  }
+  await drawn(frame)
+  await picture('model-file')
+  const nothing = readdirSync(at('models')).join() === models
+  if (seen.parts !== 'Foot,Tower,Jib,Beam,Hook' || seen.clip !== 'turn' || !seen.readOnly || !nothing) fail(`a 3D file looked at: ${JSON.stringify({ ...seen, nothing })}`)
+  await frame.getByRole('button', { name: 'Make a model of it', exact: true }).click()
+  const own = 'models/old-crane/scene.json'
+  const made = await until(() => existsSync(at(own)) && JSON.parse(read(own)))
+  const beam = made?.objects.find((one) => one.name === 'Jib')?.children?.find((one) => one.name === 'Beam')
+  if (beam?.file !== old || beam.part !== 'Beam' || !made.clips?.turn?.tracks.Jib) fail(`a model of its parts: ${JSON.stringify(made)?.slice(0, 900)}`)
+
+  // Into the buoy's model: in one piece, then in its parts, and both steps back.
+  const buoy = 'models/buoy/scene.json'
+  const was = read(buoy)
+  await studio(() => window.model.studio.open('models/buoy'))
+  await view.focus()
+  await keys('Shift+KeyA')
+  await frame.locator('fd-popover.add').getByRole('button', { name: 'From the project', exact: true }).click()
+  await pressOn(page, page.getByRole('menuitem', { name: old, exact: true }))
+  const crane = () => JSON.parse(read(buoy)).objects.find((one) => one.name === 'Old crane')
+  const whole = await until(() => crane())
+  await frame.locator('#right').getByRole('button', { name: 'Take it apart', exact: true }).click()
+  const apart = await until(() => crane()?.children && JSON.parse(read(buoy)))
+  await drawn(frame)
+  await picture('model-apart')
+  const names = apart && crane().children.map((one) => one.name).join()
+  if (whole?.file !== old || whole.part || names !== 'Foot,Tower,Jib' || !apart.clips?.turn) fail(`a 3D file in a model, taken apart: ${JSON.stringify({ whole, names, clips: apart?.clips })}`)
+  await view.focus()
+  await keys('Control+KeyZ', 'Control+KeyZ')
+  if (!(await until(() => read(buoy) === was))) fail(`and that taken back: ${read(buoy)}`)
+  else step('a press on a 3D file of the project shows its parts and plays its movement, and writes nothing; a press more makes a model of them; and in another model it is taken apart where it stands')
+  rmSync(at(old))
+  return undefined
+}
+
 // fromOutside takes in what others made: the 3D file that the project has, a drawing and a picture let go of over the
 // view, a file from the computer, and a part of another model over the clipboard.
 async function fromOutside({ page, step, fail, picture, at, read, frame, studio, wall, view, keys }) {
@@ -421,7 +481,8 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   const named = (name, wanted) => until(() => existsSync(at(`models/${name}/scene.json`)) && objects(name).find((one) => one.name === wanted))
   await studio(() => window.model.studio.go('wall'))
   await wall.locator('[data-path="assets/crate.obj"]').click()
-  const crate = await named('crate', 'Crate')
+  await frame.getByRole('button', { name: 'Make a model of it', exact: true }).click()
+  const crate = await named('crate', 'crate')
   await frame.waitForFunction(() => window.model.studio.doc?.name === 'crate' && window.model.stage.world.count().triangles === 12, null, { polling: 50 })
   // drop lets go of files over the view, as a hand does that carries them in from a folder: in the middle of the top of
   // something, or on the ground so far to its side.
@@ -438,9 +499,9 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
       for (const name of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer, clientX: left + x, clientY: top + y }))
     }, { files, x, y })
   }
-  await drop([{ name: 'anchor.svg', type: 'image/svg+xml', data: Buffer.from(ANCHOR).toString('base64') }], 'Crate')
+  await drop([{ name: 'anchor.svg', type: 'image/svg+xml', data: Buffer.from(ANCHOR).toString('base64') }], 'crate')
   const anchor = await named('crate', 'Anchor')
-  await drop([{ name: 'poster.png', type: 'image/png', data: PIXEL }], 'Crate', -1)
+  await drop([{ name: 'poster.png', type: 'image/png', data: PIXEL }], 'crate', -1)
   const poster = await named('crate', 'Poster')
   await drawn(frame)
   await picture('model-dropped')
@@ -465,7 +526,7 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   await (await chooser).setFiles([{ name: 'Big Box.obj', mimeType: 'text/plain', buffer: Buffer.from(CRATE) }])
   const chosen = await named('big-box', 'Big box')
   if (chosen?.file !== 'models/big-box/parts/big-box.obj' || read(chosen.file) !== CRATE) fail(`a file from the computer: ${JSON.stringify(chosen)}`)
-  else step('a 3D file of the project becomes a model with a press; a drawing stands on the crate it is let go of on, and a picture beside it; a part goes to another model over the clipboard; a file from the computer is kept with the model it becomes')
+  else step('a drawing stands on the crate that it is let go of on, and a picture beside it; a part goes to another model over the clipboard; a file from the computer is kept with the model that it becomes')
 }
 
 // thatDoesNotRead opens the model whose file is broken: the page says where and why, the model is there as soon as
@@ -590,7 +651,7 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
   await goes.getByRole('button', { name: /^Leave out Crane/ }).first().click()
 }
 
-const PARTS = { byHand, fromWords, fromTerminal, fromOutside, thatDoesNotRead, looks, inTheApp }
+const PARTS = { byHand, fromWords, fromTerminal, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
 
 // ---- at the end of the pass, when the app was started anew
 

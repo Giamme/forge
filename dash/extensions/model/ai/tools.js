@@ -5,10 +5,11 @@ import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { FILES, baseOf, folderOf, slugOf, stemOf, wordsOf } from '../doc/library.js'
-import { EMPTY, find, kindOf, namesOf, readObject, readScene, walk } from '../doc/scene.js'
+import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
 import { boxCentre, boxSize, distance, isNothing, sub } from '../geo/vec.js'
+import { modelFrom, splits, unpack } from '../in/apart.js'
 import { bodiesOf } from '../in/drawing.js'
 import { partsOf } from '../in/files.js'
 import { glbOf, stlOf } from '../out/glb.js'
@@ -97,18 +98,30 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
   // ---- new models
 
-  // begun is the scene that a new model begins as: a starter, another model, a 3D file, or nothing.
+  // begun is what a new model begins as: { scene, left }: a starter, another model, the parts of a 3D file, or nothing.
+  // left is what of a file does not come along.
   async function begun(bench, from) {
-    if (from === undefined) return EMPTY
+    if (from === undefined) return { scene: EMPTY }
     const id = String(from).trim().toLowerCase()
-    if (STARTERS.some((one) => one.id === id)) return starter(id)
-    if (FILES.some((kind) => id.endsWith(`.${kind}`))) {
-      const path = bench.file(from, FILES)
-      const name = wordsOf(stemOf(path))
-      return { ...EMPTY, objects: [readObject({ name, shape: 'file', file: path }, { used: new Set(), say: () => () => {} })] }
-    }
+    if (STARTERS.some((one) => one.id === id)) return { scene: await starter(id) }
+    if (FILES.some((kind) => id.endsWith(`.${kind}`))) return modelFrom(bench.shelf, bench.file(from, FILES))
     const { scene } = await bench.doc(from, { reads: true })
-    return scene
+    return { scene }
+  }
+
+  // pickedSay is what the person has picked in what they look at, and how they look at it.
+  function pickedSay(bench, doc) {
+    const { picked } = bench
+    const { scene } = doc
+    const space = bench.space(doc)
+    const names = (picked.picked ?? []).filter((name) => find(scene, name))
+    const lines = []
+    if (names.length) lines.push(`Picked in it${picked.many > names.length ? `, the first ${names.length} of ${picked.many}` : ''}:`, ...names.slice(0, 20).map((name) => `- ${lineOf(find(scene, name).object, space.where(name))}`), ...(names.length <= 3 ? [jsonOf(names.map((name) => find(scene, name).object))] : []))
+    else lines.push('Nothing in it is picked.')
+    if (picked.look && scene.materials[picked.look]) lines.push(`The material ${picked.look} is open: ${lookSay(scene, picked.look)}`)
+    if (picked.clip && scene.clips[picked.clip]) lines.push(`The clip ${clipSay(picked.clip, scene.clips[picked.clip])} is open at ${plain(picked.time ?? 0)} s.`)
+    if (picked.view) lines.push(`They look at it from turn ${plain(picked.view.turn)}, lift ${plain(picked.view.lift)}: look with the view "user" shows it.`)
+    return lines
   }
 
   return {
@@ -130,7 +143,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
           if (library.models.length > 40) lines.push(`… and ${listed(library.models.slice(40).map((one) => one.name), 200)}`)
         }
         const { others } = library
-        if (others.length) lines.push(`${count(others.length, '3D file')} beside them, which bring puts into a model: ${listed(others.map((one) => `${one.path} (${sized(one.size)})`), 30)}`)
+        if (others.length) lines.push(`${count(others.length, '3D file')} beside them, which look and read take by their path, and bring puts into a model: ${listed(others.map((one) => `${one.path} (${sized(one.size)})`), 30)}`)
         lines.push(`A new one can begin as ${STARTERS.map((one) => one.id).join(', ')}, or empty.`)
         return cut(lines.join('\n'), '')
       })
@@ -138,7 +151,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     read({ model, objects, as = 'outline', depth }, call) {
       return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model, { reads: true, broken: as === 'file' })
+        const doc = await bench.doc(model, { reads: true, broken: as === 'file', files: true })
         const { scene } = doc
         if (as === 'file') return cut(doc.text, 'Read some objects as json.')
         const picked = objects?.length ? known(scene, objects).map((name) => find(scene, name).object) : null
@@ -151,8 +164,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         return cut(
           [
             headOf(doc.name, scene, bench.measured(scene)),
-            scene.about ?? '',
-            worldSay(scene.world),
+            ...(doc.file ? ['This is a 3D file as it is: create makes a model of its parts with from, and bring puts it into one.', ...leftSay(doc.left)] : [scene.about ?? '', worldSay(scene.world)]),
             ...(lines.length ? lines : ['It is empty: add puts something in.']),
             Object.keys(scene.materials).length ? `Materials: ${Object.keys(scene.materials).map((name) => lookSay(scene, name)).join(' | ')}` : '',
             ...Object.entries(scene.clips).map(([name, clip]) => `Clip ${clipSay(name, clip)}`),
@@ -174,20 +186,16 @@ export function toolsOf(desk, { picture, starter, shown }) {
           const model = library.model(picked.open)
           if (!model) return `The user had ${picked.open} open, which is not there any more.`
           const doc = await bench.doc(model.path, { reads: true })
-          const { scene } = doc
-          const space = bench.space(doc)
-          const names = (picked.picked ?? []).filter((name) => find(scene, name))
-          const lines = [`The user has a model open. ${headOf(doc.name, scene, bench.measured(scene))}`]
-          if (names.length) lines.push(`Picked in it${picked.many > names.length ? `, the first ${names.length} of ${picked.many}` : ''}:`, ...names.slice(0, 20).map((name) => `- ${lineOf(find(scene, name).object, space.where(name))}`), ...(names.length <= 3 ? [jsonOf(names.map((name) => find(scene, name).object))] : []))
-          else lines.push('Nothing in it is picked.')
-          if (picked.look && scene.materials[picked.look]) lines.push(`The material ${picked.look} is open: ${lookSay(scene, picked.look)}`)
-          if (picked.clip && scene.clips[picked.clip]) lines.push(`The clip ${clipSay(picked.clip, scene.clips[picked.clip])} is open at ${plain(picked.time ?? 0)} s.`)
-          if (picked.view) lines.push(`They look at it from turn ${plain(picked.view.turn)}, lift ${plain(picked.view.lift)}: look with the view "user" shows it.`)
-          return cut(lines.join('\n'), 'Read one of them by name.')
+          return cut([`The user has a model open. ${headOf(doc.name, doc.scene, bench.measured(doc.scene))}`, ...pickedSay(bench, doc)].join('\n'), 'Read one of them by name.')
+        }
+        if (picked?.place === 'file') {
+          if (!library.file(picked.file)) return `The user looked at ${picked.file}, which is not there any more.`
+          const doc = await bench.fileDoc(picked.file)
+          return cut([`The user looks at a 3D file of the project, not at a model. ${headOf(doc.name, doc.scene, bench.measured(doc.scene))}`, ...leftSay(doc.left), ...pickedSay(bench, doc), 'To change it, make a model of its parts: create, with from.'].join('\n'), 'Read one of them by name.')
         }
         if (picked?.place === 'run') {
           const own = library.model(picked.model)
-          return `The user looks at the model ${picked.model} as it was ${picked.side} the run ${quoted(picked.run)}, which nobody changes. ${own ? `The project's own file is the model ${own.name}, and may say something else.` : 'The project itself has no such model now.'}`
+          return `The user looks at the model ${picked.model} as it was ${picked.side} the run ${quoted(picked.run)}, which nobody changes. ${picked.picked?.length ? `Picked in it: ${listed(picked.picked)}. ` : ''}${own ? `The project's own file is the model ${own.name}, and may say something else.` : 'The project itself has no such model now.'}`
         }
         const marked = (picked?.marked ?? []).map((path) => library.model(path)?.name ?? library.file(path)?.path).filter(Boolean)
         return marked.length ? `No model is open. Marked among the models: ${listed(marked, 60)}` : 'The user has no model open and none marked.'
@@ -196,7 +204,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     look({ model, views, turn, lift, objects, only = false, names = false, mode, clip, times, grid = false }, call) {
       return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model, { reads: true })
+        const doc = await bench.doc(model, { reads: true, files: true })
         const { scene } = doc
         if (!bench.painter) return blind(bench)
         const fit = objects?.length ? known(scene, objects) : null
@@ -222,7 +230,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     measure({ model, objects }, call) {
       return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model, { reads: true })
+        const doc = await bench.doc(model, { reads: true, files: true })
         const names = known(doc.scene, objects)
         const space = bench.space(doc)
         const lines = names.map((name) => {
@@ -248,7 +256,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     check({ model }, call) {
       return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model, { reads: true })
+        const doc = await bench.doc(model, { reads: true, files: true })
         const found = bench.found(doc.scene)
         if (!found.length) return `${doc.name} is fine: the check finds nothing. It does not see how it looks: look does.`
         return [`${doc.name}: ${count(found.length, 'thing')} to look at. Some of it may be meant.`, ...found.map((one) => `- ${one.say}`)].join('\n')
@@ -259,7 +267,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     create({ name, title, about, objects = [], materials, clips, world, from, replace = false, look = true }, call) {
       return desk.on(call, async (bench) => {
-        const base = await begun(bench, from)
+        const { scene: base, left } = await begun(bench, from)
         const there = replace ? bench.library.find(name) : null
         const made = take(edit.worded(base, { title, ...(about === undefined ? {} : { about }) }), { objects, materials, clips }, { strict: true })
         const scene = world ? edit.changeWorld(made.scene, world) : made.scene
@@ -273,7 +281,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const doc = await bench.doc(there?.path ?? bench.last.get(bench.by))
         bench.tell(there ? `Write ${doc.name} anew` : `New model: ${doc.name}`, { path: doc.folder, show: true })
         const head = there ? `${doc.name} is written anew. undo brings back what was there.` : `${doc.path} is there now.${slugOf(name) !== doc.name ? ` There was a model of that name: this one is ${doc.name}. replace true writes over one.` : ''}`
-        return tell(bench, doc, { names: [], fresh: bench.found(doc.scene) }, { head: [head, ...takenSay(made)], look })
+        return tell(bench, doc, { names: [], fresh: bench.found(doc.scene) }, { head: [head, ...leftSay(left), ...takenSay(made)], look })
       })
     },
 
@@ -377,19 +385,26 @@ export function toolsOf(desk, { picture, starter, shown }) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model)
         const [name] = known(doc.scene, [object])
-        const copies = (one) => one.repeat || one.mirror
-        let left = []
-        const done = await bench.change(doc, `Take ${name} apart`, (scene) => {
-          if (copies(find(scene, name).object)) {
+        const notes = []
+        let came = []
+        const done = await bench.change(doc, `Take ${name} apart`, async (scene) => {
+          const { object: one } = find(scene, name)
+          if (one.repeat || one.mirror) {
             const made = edit.separate(scene, name)
-            left = [made.name]
+            came = [made.name]
+            return made.scene
+          }
+          if (one.shape === 'file') {
+            const made = await unpack(bench.shelf, scene, name)
+            came = made.names
+            notes.push(...apartSay(name, made))
             return made.scene
           }
           const made = edit.ungroup(scene, name)
-          left = made.names
+          came = made.names
           return made.scene
-        }, { names: () => left }) // prettier-ignore
-        return tell(bench, doc, done, { head: `${name} is taken apart: ${listed(left)}.`, look })
+        }, { names: () => came }) // prettier-ignore
+        return tell(bench, doc, done, { head: [`${name} is taken apart: ${listed(came)}.`, ...notes], look })
       })
     },
 
@@ -558,30 +573,38 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     // ---- files
 
-    bring({ model, file, svg, name, part, size, depth, into, position, look = true }, call) {
+    bring({ model, file, svg, name, part, apart = false, size, depth, into, position, look = true }, call) {
       return desk.on(call, async (bench) => {
         if ((file === undefined) === (svg === undefined)) throw new Error('Say a file of the project, or give the text of an svg.')
         const doc = await bench.doc(model)
         const path = file === undefined ? null : bench.file(file, [...FILES, 'svg'])
         const label = name ?? (path ? wordsOf(stemOf(path)) : 'Drawing')
         const whole = Math.max(...boxSize(bench.measured(doc.scene).box), 0) || 1
+        const notes = []
         let brought
-        let notes = []
+        let opens = false
         if (svg !== undefined || path.toLowerCase().endsWith('.svg')) {
           const text = svg ?? new TextDecoder().decode(await bench.library.bytes(path))
           brought = bodiesOf(text, { height: size ?? whole / 2, depth: depth ?? (size ?? whole / 2) * 0.08, bevel: (size ?? whole / 2) * 0.004, name: label })
           if (!brought.objects.length) throw new Error('There is nothing in the drawing that can be given a thickness.')
         } else {
-          const parts = partsOf(await bench.shelf.open(path)).map((one) => one.name)
+          const open = await bench.shelf.open(path)
+          const parts = partsOf(open).map((one) => one.name)
           if (part !== undefined && !parts.includes(part)) throw new Error(`${path} has no part ${part}: it has ${listed(parts, 60)}.`)
-          notes = parts.length > 1 && part === undefined ? [`Its parts: ${listed(parts, 60)}. part brings one of them by itself.`] : []
+          opens = apart && splits(open, part)
+          if (apart && !opens) notes.push(`${part ?? baseOf(path)} is all one piece: it is one object.`)
+          else if (!apart && parts.length > 1 && part === undefined) notes.push(`Its parts: ${listed(parts, 60)}. part brings one of them by itself, and apart each as an object of its own.`)
           brought = { objects: [{ name: label, shape: 'file', file: path, ...(part === undefined ? {} : { part }), ...(size === undefined ? {} : { size }) }] }
         }
         if (position) brought.objects = brought.objects.length === 1 ? [{ ...brought.objects[0], position }] : [{ name: label, position, children: brought.objects }]
         let made
-        const done = await bench.change(doc, `Bring in ${path ? baseOf(path) : label}`, (scene) => {
+        const done = await bench.change(doc, `Bring in ${path ? baseOf(path) : label}`, async (scene) => {
           made = take(scene, brought, { where: { into: into ? known(scene, [into])[0] : null } })
-          return made.scene
+          if (!opens) return made.scene
+          const [{ name: own }] = made.objects
+          const parted = await unpack(bench.shelf, made.scene, own)
+          notes.push(...apartSay(own, parted))
+          return parted.scene
         }, { names: () => made.objects.map((one) => one.name) }) // prettier-ignore
         return tell(bench, doc, done, { head: [...notes, ...takenSay(made)], look })
       })
@@ -632,15 +655,15 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     show({ model, objects, clip, view }, call) {
       return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model, { reads: true })
-        const { scene, folder, name } = doc
+        const doc = await bench.doc(model, { reads: true, files: true })
+        const { scene, folder, name, file } = doc
         const names = objects?.length ? known(scene, objects) : []
         const own = clip === undefined ? null : clipIn(scene, clip)
         const from = view === undefined ? null : sidesFor(scene, [view], { user: bench.person(doc)?.view })[0].view
         const what = names.length ? called(names) : name
         const done = bench.done(`shows ${what}`, { path: folder, names, clip: own, show: true, view: from })
         if (await shown(call, done, SHOWN)) return `The user has ${what} before them now${own ? `, and ${own} plays` : ''}.`
-        await call.ui.open({ panel: 'studio', context: { model: folder, ...(names.length ? { objects: names } : {}), ...(own ? { clip: own } : {}), ...(from ? { view: from } : {}) } })
+        await call.ui.open({ panel: 'studio', context: { [file ? 'file' : 'model']: folder, ...(names.length ? { objects: names } : {}), ...(own ? { clip: own } : {}), ...(from ? { view: from } : {}) } })
         return 'Model is not open: the user has a key in the app that opens it there.'
       })
     },
@@ -661,6 +684,10 @@ const takenSay = ({ names, notes }) => {
   const other = [...names].filter(([from, to]) => from !== to)
   return [...notes, ...(other.length ? [`Of another name now, as theirs was taken: ${other.map(([from, to]) => `${from} is ${to}`).join(', ')}.`] : [])]
 }
+
+// leftSay is what a 3D file has that is not in the model, and apartSay what came of one that was taken apart.
+const leftSay = (left) => (left?.length ? [`Not in it, as Model has nothing for them: ${listed(left)}.`] : [])
+const apartSay = (name, { names, clips, left }) => [`${name} is a group of its parts now: ${listed(names)}.`, ...(clips.length ? [`It brought ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}.`] : []), ...leftSay(left)]
 
 // clipIn is the clip that a name means.
 function clipIn(scene, said) {

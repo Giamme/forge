@@ -51,7 +51,8 @@ export const CAMERA = {
 
 export const FILE = {
   file: { kind: 'text', of: null, most: 300, about: 'a .glb, .gltf or .obj file, by its path in the project' },
-  part: { kind: 'text', of: null, most: 200, about: 'only this part of it, by the name the file gives it' },
+  part: { kind: 'text', of: null, most: 200, about: 'only this part of it, by the name the file gives it, with the parts that lie in it' },
+  alone: { kind: 'flag', of: false, about: 'without the parts that lie in it, which are objects of their own then' },
   size: { kind: 'length', of: 0, about: 'how long its longest side is, in metres; 0 leaves it as it is' },
 }
 
@@ -177,7 +178,11 @@ const others = (from, ...fields) => Object.fromEntries(Object.entries(from).filt
 
 export const readLook = (look, say) => ({ ...others(look, MATERIAL), ...readAll(MATERIAL, look, say) })
 
-export const cleanName = (name) => String(name).replace(/\s+/g, ' ').trim().slice(0, 60)
+// cleanName is a name as it may stand: one line, not too long, and no word that every object of the language has.
+export function cleanName(name) {
+  const clean = String(name).replace(/\s+/g, ' ').trim().slice(0, 60)
+  return clean in {} ? `${clean} 1` : clean
+}
 
 // freshName is a name that `used` does not have: the one asked for, or that with the next free number.
 export function freshName(used, wanted) {

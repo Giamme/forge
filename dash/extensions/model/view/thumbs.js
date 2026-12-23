@@ -65,6 +65,6 @@ export class Thumbs {
 
   async picture(scene) {
     const { bench, shelf, stage } = this.studio
-    return asImage(await small({ painter: stage.painter, pictures: stage.pictures, join: (tree, of) => bench.join(tree, of.materials), load: (path, part) => shelf.load(path, part) }, scene))
+    return asImage(await small({ painter: stage.painter, pictures: stage.pictures, join: (tree, of) => bench.join(tree, of.materials), load: (...of) => shelf.load(...of) }, scene))
   }
 }

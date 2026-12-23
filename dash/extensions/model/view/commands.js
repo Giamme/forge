@@ -1,11 +1,13 @@
 // commands.js: what a person can do to the open model, by a key, the menu under the right button, the palette or a
 // control: each command once, with its words, its key and when it is there.
 import { chord } from '../~kit/controls.js'
+import { listed } from '../ai/words.js'
 import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import { lastKey, placeIn } from '../anim/clip.js'
 import { addClip, change, duplicate, group, insert, remove, repivot, separate, setKey, setLength, track, ungroup, withClip } from '../doc/edit.js'
 import { find, freshName, kindOf, walk } from '../doc/scene.js'
 import { add, boxSize, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
+import { splits, unpack } from '../in/apart.js'
 import { MODES } from './world.js'
 
 // ---- to the objects
@@ -122,6 +124,26 @@ export const pivotTo = (foot) => (studio) => {
   const [{ name }] = studio.objects
   const { min, max } = studio.stage.world.boxOf([name])
   studio.edit(`Middle of ${name}`, (scene) => repivot(scene, name, [(min[0] + max[0]) / 2, foot ? min[1] : (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]))
+}
+
+// canUnpack says whether an object stands for a 3D file with something in it to take apart.
+export function canUnpack({ shelf }, { shape, file, part, alone }) {
+  const open = shape === 'file' && !alone && shelf.known(file)
+  return !!open && (!part || !!open.parts?.some((one) => one.name === part)) && splits(open, part ?? null)
+}
+
+// unpackPicked makes a group of a 3D file that is picked, with its parts in it.
+export async function unpackPicked(studio) {
+  const { doc, picked: [name] } = studio // prettier-ignore
+  const before = doc.scene
+  const { scene, clips, left } = await unpack(studio.shelf, before, name)
+  // Somebody may have gone on meanwhile: then it is for them to ask again.
+  if (doc !== studio.doc || doc.scene !== before) return
+  // The list shows what came of it, down to where it parts.
+  for (let { object: one } = find(scene, name); one?.children; one = one.children.length === 1 ? one.children[0] : null) studio.open_.add(one.name)
+  studio.commit(scene, `Take ${name} apart`, { pick: [name] })
+  const more = [clips.length ? `It brought the movement${clips.length === 1 ? '' : 's'} ${listed(clips)}.` : '', left.length ? `Left out: ${listed(left)}.` : ''].filter(Boolean)
+  studio.say(`${name} is a group of its parts now`, more.join(' ') || undefined)
 }
 
 export function apart(studio) {
@@ -313,6 +335,7 @@ export const COMMANDS = [
   { id: 'intersect', title: 'Keep what they share', icon: 'squares-intersect', keys: 'Alt Shift I', when: writes(on.bodies), run: (s) => joinPicked(s, 'intersect') },
   { id: 'hull', title: 'Wrap them in one skin', icon: 'package', when: writes(on.bodies), run: (s) => joinPicked(s, 'hull') },
   { id: 'apart', title: 'Leave its parts as they are', icon: 'unlink', when: writes((s) => on.one(s) && !!s.objects[0].join), run: (s) => joinPicked(s, null) },
+  { id: 'unpack', title: 'Take the file apart', icon: 'unlink', when: writes((s) => on.one(s) && canUnpack(s, s.objects[0])), run: unpackPicked },
   { id: 'separate', title: 'Make its copies objects', icon: 'layers', when: writes((s) => on.one(s) && !!(s.objects[0].repeat || s.objects[0].mirror)), run: apart },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'H', when: writes(on.any), run: (s) => toggleFlag(s, 'hidden') },
   { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Shift H', when: writes(on.any), run: (s) => toggleFlag(s, 'locked') },

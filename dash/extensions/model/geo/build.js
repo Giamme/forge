@@ -73,7 +73,7 @@ export class Builder {
     const kind = kindOf(object)
     if (kind === 'shape') return this.shape(object)
     if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), (tree) => this.join(tree, scene))
-    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, size: object.size ?? 0, origin: object.origin ?? 0 }), () => this.file(object))
+    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0 }), () => this.file(object))
     return null
   }
 
@@ -107,7 +107,7 @@ export class Builder {
       const promise = Promise.resolve()
         .then(() => work(what))
         .then(
-          (mesh) => this.keep(key, { ...settled(mesh, object.origin), open: mesh.open ?? false, looks: mesh.looks, key }),
+          (mesh) => this.keep(key, { ...settled(mesh, object.origin), open: mesh.open ?? false, looks: mesh.looks, parts: mesh.parts, key }),
           (error) => (error?.name === 'AbortError' ? null : this.keep(key, { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}` })),
         )
         .then(() => {
@@ -122,7 +122,7 @@ export class Builder {
   async file(object) {
     if (!this.load) throw new Error('files cannot be read here')
     if (!object.file) throw new Error('it names no file')
-    const mesh = await this.load(object.file, object.part ?? null)
+    const mesh = await this.load(object.file, object.part ?? null, !!object.alone)
     const { size } = filled(FILE, object)
     if (!size) return mesh
     const box = boxOf(mesh.positions)
@@ -155,7 +155,7 @@ function* allOf(scene) {
 }
 
 // settled moves a mesh so that its origin is where the object says, and has its box.
-function settled(mesh, origin) {
+export function settled(mesh, origin) {
   const box = boxOf(mesh.positions)
   if (!origin || isNothing(box)) return { mesh, box, shift: [0, 0, 0] }
   const side = typeof origin === 'string' ? SIDES[origin] : origin

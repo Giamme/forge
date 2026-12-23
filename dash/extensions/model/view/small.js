@@ -44,7 +44,7 @@ export class Brush {
 
   small(scene, how) {
     Object.assign(this.painter.colours, coloursOf(document.body))
-    return small({ painter: this.painter, pictures: this.pictures, join: (tree, of) => this.joins.join(tree, of.materials), load: (path, part) => this.shelf.load(path, part) }, scene, how)
+    return small({ painter: this.painter, pictures: this.pictures, join: (tree, of) => this.joins.join(tree, of.materials), load: (...of) => this.shelf.load(...of) }, scene, how)
   }
 
   // forget has files read anew: some of the project are others now.

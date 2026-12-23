@@ -4,16 +4,18 @@ import { html, live, nothing } from '../~kit/html.js'
 import { placeIn } from '../anim/clip.js'
 import { change, track } from '../doc/edit.js'
 import { alike, filled } from '../doc/fields.js'
+import { baseOf } from '../doc/library.js'
 import { FILE, JOIN, LIGHTS, REPEAT, SIDES, fieldsOf, find, kindOf } from '../doc/scene.js'
 import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
 import { SHAPES } from '../geo/shapes.js'
 import { round } from '../geo/vec.js'
-import { command, lined, spread } from './commands.js'
+import { canUnpack, command, lined, spread } from './commands.js'
 import { choice, control, labelOf, number, row, text, three } from './fields.js'
 import { Outline } from './outline.js'
 
 const AXES = ['x', 'y', 'z']
+const DRAWN = ['lathe', 'extrude', 'tube', 'mesh', 'file'] // these stand where their points are, not about their middle
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
 
 export class AboutObject {
@@ -163,8 +165,14 @@ export class AboutObject {
 
   // origin is the place of a shape that stands at its position and that it turns about.
   origin(object) {
-    const value = object.origin === undefined ? 'center' : typeof object.origin === 'string' ? object.origin : 'own'
-    return row('Turns about', choice({ label: 'What it turns about', disabled: this.studio.readOnly, value, options: [...Object.keys(SIDES).map((side) => ({ value: side, title: side === 'center' ? 'Its middle' : `Its ${side}` })), ...(value === 'own' ? [{ value: 'own', title: object.origin.join(', ') }] : [])], set: (origin) => this.set('Middle', { origin: origin === 'center' ? null : origin }) }), 'what stands at its place, and what it turns about')
+    const drawn = DRAWN.includes(object.shape)
+    const value = object.origin === undefined ? (drawn ? 'drawn' : 'center') : typeof object.origin === 'string' ? object.origin : 'own'
+    const options = [
+      ...(drawn ? [{ value: 'drawn', title: object.shape === 'file' ? 'As in the file' : 'Where it was drawn' }] : []),
+      ...Object.keys(SIDES).map((side) => ({ value: side, title: side === 'center' ? 'Its middle' : `Its ${side}` })),
+      ...(value === 'own' ? [{ value: 'own', title: object.origin.join(', ') }] : []),
+    ]
+    return row('Turns about', choice({ label: 'What it turns about', disabled: this.studio.readOnly, value, options, set: (origin) => this.set('Middle', { origin: origin === (drawn ? 'drawn' : 'center') ? null : origin }) }), 'what stands at its place, and what it turns about')
   }
 
   light(object) {
@@ -209,12 +217,15 @@ export class AboutObject {
     const { studio } = this
     const made = studio.builder.of(object, studio.scene)
     const has = filled(FILE, object)
-    const line = (key) => row(labelOf(key), control(FILE[key], { name: key, value: has[key] ?? '', disabled: studio.readOnly, of: object.name, set: (value, now) => this.set(labelOf(key), { [key]: value || null }, now) }), FILE[key].about)
+    const parts = [...new Set([has.part, ...(made.parts ?? [])])].filter(Boolean)
+    const other = (event) => studio.bridge.menu(event.currentTarget, studio.library.files.slice(0, 60).map(({ path }) => ({ title: path, checked: path === has.file, run: () => studio.attempt(() => this.set('File', { file: path, part: null, alone: null })) })))
     return html`<section class="fd-section"><h3>From a file</h3>
       ${made.error ? html`<p class="wrong">${made.error.replace(`${object.name}: `, '')}</p>` : nothing}
-      ${line('file')}${line('part')}
+      ${row('File', html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" title=${has.file} ?disabled=${studio.readOnly} @click=${other}><span>${baseOf(has.file ?? 'None')}</span></button>`, FILE.file.about)}
+      ${parts.length > 1 || has.part ? row('Part', choice({ label: 'Part', disabled: studio.readOnly, value: has.part ?? '', options: [{ value: '', title: 'All of it' }, ...parts.map((name) => ({ value: name, title: name }))], set: (part) => this.set('Part', { part: part || null, alone: null }) }), FILE.part.about) : nothing}
       ${row('Size', number({ tip: 'Size', unit: 'm', value: has.size || null, min: 0, clearable: true, placeholder: 'as it is', disabled: studio.readOnly, set: (value, now) => this.set('Size', { size: value || null }, now) }), FILE.size.about)}
       ${this.origin(object)}
+      ${studio.readOnly || !canUnpack(studio, object) ? nothing : html`<button type="button" class="fd-key wide-key" data-size="small" data-tip="Its parts as objects of their own, with the movements it brings" @click=${() => studio.attempt(() => command('unpack').run(studio))}>Take it apart</button>`}
     </section>`
   }
 

@@ -792,6 +792,25 @@ input.title:focus:not([readonly]) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.brought {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 2px;
+  padding: 0;
+  list-style: none;
+  color: var(--fd-ink);
+  font: 13px / 1.4 var(--fd-font-sans);
+}
+.brought > li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.brought span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .facts {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);

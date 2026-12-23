@@ -4,10 +4,12 @@ import { Desk } from '../~kit/desk.js'
 import { touches } from '../~kit/steps.js'
 import { check, fresh } from '../doc/check.js'
 import { Doc } from '../doc/doc.js'
+import { write } from '../doc/format.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
 import { Steps } from '../doc/steps.js'
 import { Bench as Joins } from '../geo/bench.js'
 import { Builder, placed } from '../geo/build.js'
+import { sceneOf } from '../in/apart.js'
 import { Shelf } from '../in/files.js'
 import { Stamps } from '../out/stamp.js'
 import { Painter } from '../view/painter.js'
@@ -16,6 +18,7 @@ import { Space } from './place.js'
 import { brokenSay, clip, listed } from './words.js'
 
 const MARKED = 12 // changes that the page points at
+const isFile = (said) => FILES.some((kind) => String(said).trim().toLowerCase().endsWith(`.${kind}`))
 
 // deskOf is where the tools find a project: its Bench, for one call after the other. worker starts a worker of the
 // extension's (forge.worker).
@@ -33,7 +36,7 @@ export class Bench {
     this.steps = new Steps(null)
     this.joins = new Joins(() => worker('./geo/worker.js', { name: 'joins' }))
     this.shelf = new Shelf((path) => this.library.bytes(path))
-    this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (path, part) => this.shelf.load(path, part) })
+    this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of) })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
     this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many))
     this.last = new Map() // who -> the model they worked on last
@@ -86,6 +89,7 @@ export class Bench {
     if (said !== undefined) {
       const found = library.find(said)
       if (found) return found
+      if (isFile(said)) throw new Error(`${this.file(said, FILES)} is a 3D file, which is not changed: look, read, measure and check take it as it is, create makes a model of it with from, and bring puts it into one.`)
       const words = String(said).toLowerCase()
       const near = library.models.filter(({ name }) => name.includes(words) || words.includes(name))
       throw new Error(`There is no model ${said}. ${library.models.length ? `There ${near.length === 1 || library.models.length === 1 ? 'is' : 'are'} ${listed((near.length ? near : library.models).map((one) => one.name), 20)}.` : 'The project has none yet: create makes one.'}`)
@@ -98,14 +102,35 @@ export class Bench {
     throw new Error(library.models.length ? `Say which model: there ${library.models.length === 1 ? 'is' : 'are'} ${listed(library.models.map((one) => one.name), 20)}.` : 'The project has no models yet: create makes one.')
   }
 
-  // doc opens a model, and has its bodies ready.
-  async doc(said, { reads = false, broken = false } = {}) {
+  // doc opens a model, and has its bodies ready. Where files will do as well, it may be a 3D file: see fileDoc.
+  async doc(said, { reads = false, broken = false, files = false } = {}) {
+    const path = files ? this.looked(said) : null
+    if (path) return this.fileDoc(path)
     const model = this.model(said, { reads })
     const doc = await Doc.open(this.steps, model.path)
     if (doc.problem && !broken) throw new Error(brokenSay(doc))
     if (!reads) this.last.set(this.by, model.path)
     await this.builder.ready(doc.scene)
     return doc
+  }
+
+  // looked is the 3D file that somebody means: the one they name, or the one that the person looks at; or null.
+  looked(said) {
+    const { picked, library, last, by } = this
+    if (said !== undefined) return isFile(said) ? this.file(said, FILES) : null
+    const path = picked?.place === 'file' ? library.file(picked.file)?.path : null
+    const own = library.model(last.get(by) ?? '')
+    if (path && own) throw new Error(`Say which one: the user looks at ${path}, and you worked on ${own.name} last.`)
+    return path ?? null
+  }
+
+  // fileDoc is a 3D file as the tools read a model: with its parts as objects, and nothing that changes it. left is what
+  // it has that Model has nothing for.
+  async fileDoc(path) {
+    const { scene, left } = await sceneOf(this.shelf, path)
+    await this.builder.ready(scene)
+    const { floor: _, ...plainly } = scene
+    return { name: path, folder: path, path, file: true, scene, left, problems: [], text: write(plainly) }
   }
 
   file(said, kinds) {
@@ -120,8 +145,8 @@ export class Bench {
     throw new Error(`There is no file ${said} that Model reads. ${files.length ? `The project has ${listed(files.map((one) => one.path), 20)}.` : 'The project has no .glb, .gltf or .obj.'}`)
   }
 
-  // person is how the person looks at a model, when it is the one they have open.
-  person = (doc) => (this.picked?.open === doc.folder ? this.picked : null)
+  // person is how the person looks at a model, or at a 3D file, when it is the one they have open.
+  person = (doc) => ((this.picked?.open ?? this.picked?.file) === doc.folder ? this.picked : null)
 
   space = (doc, pose) => new Space(doc.scene, this.builder, pose)
 

@@ -16,6 +16,7 @@ import { World } from './world.js'
 
 const FLIGHT = 420 // ms a flight of the eye takes
 const EDGE = 8 // px that something has to be off the view's edge to be in it
+const SLOW = 250 // ms that a finer picture may take where there is no graphics card
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -71,13 +72,13 @@ export class Stage {
   begin(doc) {
     this.through = null
     this.flight = null
-    this.fresh = true
+    this.heavy = false // whether the model is too much to draw it ever finer
     this.pictures?.forget()
     const kept = this.kept.get(doc.folder)
-    if (kept) {
-      this.eye.state = kept
-      this.fresh = false
-    } else this.eye.state = START
+    this.eye.state = kept ?? START
+    // One that is opened for the first time fills the view, also while more of it comes: { names, from }, what of it, and
+    // the view from where. It is null once all is there, or a hand is on the view.
+    this.fresh = kept ? null : { names: null, from: START }
     this.update()
   }
 
@@ -115,7 +116,9 @@ export class Stage {
 
   wake() {
     this.dirty = true
-    this.frame ||= requestAnimationFrame((now) => this.tick(now))
+    if (this.frame) return
+    this.last = Infinity
+    this.frame = requestAnimationFrame((now) => this.tick(now))
   }
 
   get shows() {
@@ -124,6 +127,8 @@ export class Stage {
   }
 
   tick(now) {
+    const took = now - this.last
+    this.last = now
     this.frame = 0
     if (!this.shows) return
     const { studio, painter } = this
@@ -140,7 +145,10 @@ export class Stage {
     } else if (!painter) {
       return
     } else if (now - this.calm > (painter.soft ? 350 : 90)) {
-      // All is still: the light and the edges get finer from picture to picture.
+      // All is still: the light and the edges get finer from picture to picture. Where one takes long, a page that answers
+      // is worth more.
+      if (painter.soft && this.done && took > SLOW) this.heavy = true
+      if (this.heavy) return
       const most = painter.soft ? 12 : SAMPLES
       this.done = painter.settle(this.world, this.eye, this.options(), painter.soft ? 1 : 10, most)
       if (this.done >= most) return
@@ -171,9 +179,12 @@ export class Stage {
     painter?.size(this.width, this.height, this.ratio)
     this.bring()
     if (this.fresh && world.count().objects) {
-      // A model that is opened for the first time fills the view, once all of it is there.
-      this.fresh = this.studio.builder.waiting.size > 0
-      this.eye.state = this.fitted(null, { ...START })
+      const { names, from } = this.fresh
+      this.eye.state = this.fitted(names, { ...from })
+      if (!this.studio.builder.waiting.size) {
+        this.fresh = null
+        this.tell()
+      }
     }
     this.look()
     if (painter) painter.show(world, eye, this.options(), this.moved)
@@ -200,7 +211,7 @@ export class Stage {
     this.eye.state = seenBy(matrix, filled(CAMERA, world.objectOf(through)), this.eye.state.far)
   }
 
-  fitted(names, state = this.eye.state, margin) {
+  fitted(names, state = this.eye.state, margin = names ? 0.3 : 0.16) {
     const points = this.world.pointsOf(names)
     if (!points.length && names) {
       const places = names.map((name) => this.world.middleOf(name)).filter(Boolean)
@@ -212,7 +223,11 @@ export class Stage {
   // go flies to another view: { turn, lift } of a named one, or a whole state.
   go(to, { fast = false } = {}) {
     this.through = null
-    this.fresh = false
+    if (this.fresh && !('far' in to)) {
+      this.fresh.from = { ...this.fresh.from, ...to }
+      return this.changed('eye')
+    }
+    this.fresh = null
     const next = { ...this.eye.state, ...to }
     if (fast || still() || !this.shows) {
       this.eye.state = next
@@ -239,9 +254,14 @@ export class Stage {
     this.go({ turn: name === 'top' || name === 'bottom' ? 0 : turn, lift })
   }
 
-  // fit has the view hold some objects, or all, from where it is or from a side, { turn, lift }.
+  // fit has the view hold some objects, or all, from where it is or from a side, { turn, lift }. What is not there yet it
+  // holds once that has come.
   fit(names = null, side = null) {
-    this.go(this.fitted(names, { ...(this.flight?.to ?? this.eye.state), ...side }, names ? 0.3 : 0.16))
+    this.bring()
+    const from = { ...(this.fresh?.from ?? this.flight?.to ?? this.eye.state), ...side }
+    if (!this.fresh && (!this.studio.builder.waiting.size || this.world.pointsOf(names).length)) return this.go(this.fitted(names, from))
+    Object.assign(this, { through: null, flight: null, fresh: { names, from } })
+    this.changed('eye')
   }
 
   flat(on = !this.eye.state.flat) {
@@ -264,7 +284,7 @@ export class Stage {
   taken() {
     if (this.through) this.lookThrough(null)
     this.flight = null
-    this.fresh = false
+    this.fresh = null
   }
 
   turn(dx, dy) {

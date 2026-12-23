@@ -22,9 +22,9 @@ export const slugOf = (words) =>
     .slice(0, 48)
     .replace(/-+$/, '')
 
-// wordsOf is a folder's name as a person would write it: desk-lamp is Desk lamp.
+// wordsOf is a folder's or a file's name as a person would write it: desk-lamp is Desk lamp, and DeskLamp is Desk Lamp.
 export const wordsOf = (name) => {
-  const words = name.replace(/[-_]+/g, ' ').trim()
+  const words = name.replace(/[-_]+/g, ' ').replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ').trim()
   return words ? words[0].toUpperCase() + words.slice(1) : name
 }
 
@@ -121,10 +121,10 @@ export class Library {
   }
 
   // whole reads a model of the library, with what of it does not read: { scene, problems }. Of another 3D file it makes a
-  // scene that has it in it.
+  // scene that has it in it, with the floor under it.
   async whole(one) {
     if (one.file) return readScene(new TextDecoder().decode(await this.bytes(one.file)))
-    return { scene: { ...EMPTY, objects: [{ name: wordsOf(stemOf(one.path)), shape: 'file', file: one.path }] }, problems: [] }
+    return { scene: { ...EMPTY, floor: null, objects: [{ name: wordsOf(stemOf(one.path)), shape: 'file', file: one.path }] }, problems: [] }
   }
 
   scene = async (one) => (await this.whole(one)).scene

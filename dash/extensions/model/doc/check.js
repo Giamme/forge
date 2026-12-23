@@ -1,6 +1,7 @@
 // check.js: what is likely wrong with a model and shows without a picture: parts that hang in the air, faces in the same
 // place that flicker, lamps shut in a body, clips that jump. The page and the AI's tools say the same of it. A finding
 // is { kind, names, say }; it may well be meant, so nothing is mended by itself.
+import { valueAt } from '../anim/clip.js'
 import { boxAround, placed } from '../geo/build.js'
 import { Skin, gapOf } from '../geo/near.js'
 import { boxSize, cross, dot, isNothing, length, moved, round, sub } from '../geo/vec.js'
@@ -10,6 +11,7 @@ import { unused } from './edit.js'
 
 const MOST = 60_000 // triangles of a body that are looked at closely; of a larger one only its box
 const MANY = 1500 // bodies that are set against one another
+const PICTURE = 1 / 20 // seconds between two pictures of a film, at the most
 const HEAVY = 400_000 // triangles
 const TOLD = 4 // findings of one kind that are told by themselves
 const ROUND = ['sphere', 'icosphere', 'capsule', 'torus'] // shapes that lie well when they are sunk in a little
@@ -112,7 +114,8 @@ export function check(scene, builder) {
   // ---- how the bodies stand to one another
 
   const touch = Math.max(long * 0.001, 1e-6)
-  const ground = (scene.world.ground ?? 'shadow') !== 'none'
+  // A 3D file that is only looked at stands where it likes.
+  const ground = (scene.world.ground ?? 'shadow') !== 'none' && scene.floor === undefined
   if (all.length <= MANY) {
     const sorted = all.slice().sort((a, b) => a.box.min[0] - b.box.min[0])
     const pairs = []
@@ -195,6 +198,18 @@ function flying(scene) {
   const out = new Set()
   walk(scene, (object, parent) => void (go.has(object.name) || out.has(parent?.name) ? out.add(object.name) : null))
   return out
+}
+
+// jumps says whether what plays over and over is elsewhere when it begins again. What goes on as it went is not: movements
+// that come from films end a picture short of where they began.
+function jumps(field, keys, length) {
+  const turns = field === 'rotation'
+  const [first, last, before] = [keys[0][1], keys[keys.length - 1][1], valueAt(keys, Math.max(0, length - PICTURE))]
+  return first.some((n, k) => {
+    const off = turns ? ((((n - last[k]) % 360) + 540) % 360) - 180 : n - last[k]
+    const pace = last[k] - before[k]
+    return Math.abs(off) > (turns ? 0.1 : 1e-4) && !(off * pace > 0 && Math.abs(off) <= Math.abs(pace))
+  })
 }
 
 // away says whether something has shrunk to nothing when its clip begins or ends.
@@ -302,17 +317,14 @@ function clipped(polygon, triangle) {
 // clipsOf finds what is likely wrong with the clips.
 function clipsOf(scene) {
   const out = []
-  for (const [clip, { play = 'loop', tracks }] of Object.entries(scene.clips)) {
+  for (const [clip, { length, play = 'loop', tracks }] of Object.entries(scene.clips)) {
     if (!Object.keys(tracks).length) out.push({ kind: 'still', names: [], say: `Nothing moves in the clip ${clip}.` })
     const hidden = Object.keys(tracks).filter((name) => find(scene, name)?.object.hidden)
     if (hidden.length) out.push({ kind: 'unseen', names: hidden, say: `The clip ${clip} moves ${listed(hidden)}, which ${hidden.length === 1 ? 'is' : 'are'} hidden.` })
     if (play !== 'loop') continue
     // What has shrunk to nothing when the clip ends comes anew without a jump.
-    const jumps = Object.entries(tracks).filter(([, fields]) => !away(fields) && Object.entries(fields).some(([field, keys]) => keys[0][1].some((n, k) => {
-      const off = Math.abs(keys[keys.length - 1][1][k] - n)
-      return (field === 'rotation' ? Math.min(off % 360, 360 - (off % 360)) : off) > (field === 'rotation' ? 0.1 : 1e-4)
-    }))).map(([name]) => name) // prettier-ignore
-    if (jumps.length) out.push({ kind: 'jump', names: jumps, say: `${listed(jumps)} jump${s(jumps)} each time the clip ${clip} begins again: end as it began, or have it play once or swing.` })
+    const jump = Object.entries(tracks).flatMap(([name, fields]) => (!away(fields) && Object.entries(fields).some(([field, keys]) => jumps(field, keys, length)) ? [name] : []))
+    if (jump.length) out.push({ kind: 'jump', names: jump, say: `${listed(jump)} jump${s(jump)} each time the clip ${clip} begins again: end as it began, or have it play once or swing.` })
   }
   return out
 }

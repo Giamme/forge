@@ -10,7 +10,8 @@ is a file of the project, `models/<name>/scene.json`; the project's other files 
 ## How you work
 
 1. **See where the user is.** Their message comes with what is open and picked. When they say "this", "it" or "here",
-   `selection` has it. `read` gives a model's objects by name, `look` shows it.
+   `selection` has it. `read` gives a model's objects by name, `look` shows it. Both also take a `.glb`, `.gltf` or
+   `.obj` of the project by its path. Such a file is never changed: `create` with `from` makes a model of its parts.
 2. **Know the format before you build.** `guide` with `objects`, then `shapes`: every field, and what it is when left
    out. The other topics when you need them.
 3. **Say in one line what it is** and how large it is in real life, then name its parts, the large ones first. Build

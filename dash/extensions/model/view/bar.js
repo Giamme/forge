@@ -5,7 +5,6 @@ import { command } from './commands.js'
 import { nearestView, VIEWS } from './eye.js'
 import { modesMenu, viewsMenu } from './menu.js'
 import { TOOLS } from './studio.js'
-import { strip } from './versions.js'
 import { MODES } from './world.js'
 
 const SIGNS = { material: 'circle-dot', clay: 'circle', lines: 'box', wire: 'shape-icosphere' }
@@ -32,7 +31,7 @@ export class Bar {
     }
     return html`${readOnly
         ? studio.doc.fixed
-          ? strip(studio)
+          ? studio.doc.strip(studio)
           : nothing
         : html`<div class="fd-tools" role="group" aria-label="What the hand does">
               ${Object.entries(TOOLS).map(([id, { title, icon, keys }]) => html`<button type="button" class="fd-tool" aria-pressed=${studio.tool === id} aria-label=${title} data-tip=${title} data-keys=${keys} @click=${() => ((studio.tool = id), studio.gesture?.cancel(), studio.draw())}><fd-icon name=${icon} size="16"></fd-icon></button>`)}

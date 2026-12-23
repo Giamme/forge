@@ -58,7 +58,7 @@
   "tools": {
     "models": {
       "title": "List the project’s models",
-      "description": "Every 3D model of the project with its size, its objects and its movements, which one the user has open, and the .glb, .gltf and .obj files that can be brought into one.",
+      "description": "Every 3D model of the project with its size, its objects and its movements, which one the user has open, and the .glb, .gltf and .obj files, which can be looked at as they are, or brought into a model.",
       "handler": "page"
     },
     "guide": {
@@ -84,9 +84,9 @@
         "properties": {
           "model": {
             "type": "string",
-            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "description": "The model, by its name, or a 3D file of the project, by its path. Left out: what the user has open, or the model you worked on last",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 300
           },
           "objects": {
             "type": "array",
@@ -102,7 +102,7 @@
     },
     "selection": {
       "title": "Read what the user has before them",
-      "description": "The model the user has open, the objects they picked in it with their JSON, the material and the movement they are at, and from where they look. Or what they marked among the models. Read it when they say \"this\", \"it\" or \"here\".",
+      "description": "The model or the 3D file the user has open, the objects they picked in it with their JSON, the material and the movement they are at, and from where they look. Or what they marked among the models. Read it when they say \"this\", \"it\" or \"here\".",
       "handler": "page"
     },
     "look": {
@@ -114,9 +114,9 @@
         "properties": {
           "model": {
             "type": "string",
-            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "description": "The model, by its name, or a 3D file of the project, by its path. Left out: what the user has open, or the model you worked on last",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 300
           },
           "views": {
             "type": "array",
@@ -161,9 +161,9 @@
         "properties": {
           "model": {
             "type": "string",
-            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "description": "The model, by its name, or a 3D file of the project, by its path. Left out: what the user has open, or the model you worked on last",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 300
           },
           "objects": {
             "type": "array",
@@ -185,9 +185,9 @@
         "properties": {
           "model": {
             "type": "string",
-            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "description": "The model, by its name, or a 3D file of the project, by its path. Left out: what the user has open, or the model you worked on last",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 300
           }
         }
       }
@@ -216,7 +216,7 @@
           "world": { "type": "object", "description": "Light, ground and background: see guide world" },
           "from": {
             "type": "string",
-            "description": "Begins as a starter (lamp, robot, rocket, cup, island), as another model, or as a .glb, .gltf or .obj of the project",
+            "description": "Begins as a starter (lamp, robot, rocket, cup, island), as another model, or as the parts of a .glb, .gltf or .obj of the project, with its movements",
             "minLength": 1,
             "maxLength": 300
           },
@@ -355,7 +355,7 @@
     },
     "ungroup": {
       "title": "Take a group apart",
-      "description": "Lets go what lies in a group, where it stands. Of an object that is there several times by repeat or mirror, it makes objects of their own.",
+      "description": "Lets go what lies in a group, where it stands. Of an object that is there several times by repeat or mirror, it makes objects of their own; and of one that stands for a 3D file, a group of the file’s parts, with the movements it brings.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -368,7 +368,7 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "object": { "type": "string", "description": "The group, by name", "minLength": 1, "maxLength": 200 },
+          "object": { "type": "string", "description": "The group or the object, by name", "minLength": 1, "maxLength": 200 },
           "look": { "type": "boolean", "description": "true also gives a picture of what came of it" }
         },
         "required": ["object"]
@@ -630,6 +630,7 @@
           "svg": { "type": "string", "description": "Or the SVG itself", "minLength": 10, "maxLength": 400000 },
           "name": { "type": "string", "description": "Its name in the model", "minLength": 1, "maxLength": 60 },
           "part": { "type": "string", "description": "Only this part of a 3D file", "minLength": 1, "maxLength": 200 },
+          "apart": { "type": "boolean", "description": "Each part of a 3D file as an object of its own, to change and move it, with the movements the file has" },
           "size": { "type": "number", "description": "How large its longest side is, in metres; an SVG’s height", "minimum": 0.0001, "maximum": 10000 },
           "depth": { "type": "number", "description": "An SVG’s thickness, in metres", "minimum": 1e-05, "maximum": 1000 },
           "into": { "type": "string", "description": "The group it goes into", "minLength": 1, "maxLength": 200 },
@@ -688,9 +689,9 @@
         "properties": {
           "model": {
             "type": "string",
-            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "description": "The model, by its name, or a 3D file of the project, by its path. Left out: what the user has open, or the model you worked on last",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 300
           },
           "objects": {
             "type": "array",

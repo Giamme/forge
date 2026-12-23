@@ -144,7 +144,13 @@ export class Doc {
       const { clash } = this.meet(there)
       const { text } = this // the next change may come while this is written
       if (text !== there) {
-        await work.put(this.path, text)
+        try {
+          await work.put(this.path, text)
+        } catch (error) {
+          if (error.kind !== 'too_large') throw error
+          this.say(there) // it cannot be kept, whatever comes next
+          throw new Error('The model would be over 1 MB, more than its file may hold: it stays as it was', { cause: error })
+        }
         this.disk = text
       }
       if (clash) throw new Error('Somebody else changed the same place meanwhile: what they wrote stays')

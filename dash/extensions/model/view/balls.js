@@ -22,8 +22,9 @@ export class Balls {
     this.builder = new Builder()
   }
 
-  // of is the picture of a material as an address, or null until it is there.
-  of = (look) => this.want(JSON.stringify(look), () => ({ objects: [{ name: 'Ball', shape: 'sphere', radius: 0.5, material: 'it' }], materials: { it: look } }))
+  // of is the picture of a material as an address, or null until it is there. One that came with a file is drawn as the
+  // file has it.
+  of = (look) => this.want(look.three?.uuid ?? JSON.stringify(look), () => ({ objects: [{ name: 'Ball', shape: 'sphere', radius: 0.5, material: 'it' }], materials: { it: look } }))
 
   // shape is the picture of a shape as it is when it is new.
   shape = (kind, more = {}) => this.want(`shape ${kind} ${JSON.stringify(more)} ${this.stage.painter?.colours.back}`, () => ({ objects: [{ name: 'It', shape: kind, ...more }], materials: {} }), true)

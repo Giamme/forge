@@ -30,6 +30,7 @@ You cannot see while you write, so build a model that is right by its numbers, t
 | a stone, a treetop, a gem, a cloud | `icosphere`, `flat: true`, with `noise` |
 | a limb, a pill, a cushion's edge | `capsule` |
 | anything else with corners | `mesh`: a rough cage of few faces, then `subdivide` |
+| in the project already as a `.glb`, `.gltf` or `.obj` | `bring` it, with `apart` where its parts are to change or to move |
 
 **Several into one.** `join: "subtract"` cuts all others out of the first: a mug's inside, a window, a screw hole. Let
 what cuts reach past the surface on both sides. `union` with a `blend` melts limbs into a body: the blend is about half

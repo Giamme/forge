@@ -87,32 +87,36 @@ export function baked(clip, field, keys) {
     const steps = key[2] === 'linear' ? Math.ceil(wide / 30) : Math.max(Math.ceil(long / STEP), Math.ceil(wide / 30))
     for (let step = 1; step < steps; step++) times.add(key[0] + (long * step) / steps)
   })
-  let moments = [...times].sort((a, b) => a - b).map((time) => ({ time, value: field === 'rotation' ? turnOf(valueAt(keys, time, round)) : valueAt(keys, time, round) }))
-  moments = fewer(moments, field === 'rotation' ? 1e-4 : 1e-5)
-  if (clip.play === 'swing') moments = [...moments, ...moments.slice(0, -1).reverse().map(({ time, value }) => ({ time: clip.length * 2 - time, value }))]
-  if (field === 'rotation') {
-    // Two quaternions say the same turn: each is the one nearer to that before.
-    for (let i = 1; i < moments.length; i++) if (moments[i].value.reduce((sum, n, k) => sum + n * moments[i - 1].value[k], 0) < 0) moments[i] = { ...moments[i], value: moments[i].value.map((n) => -n) }
-  }
-  return moments
+  const own = new Set(keys.map(([time]) => time))
+  const moments = [...times].sort((a, b) => a - b).map((time) => ({ time, value: field === 'rotation' ? turnOf(valueAt(keys, time, round)) : valueAt(keys, time, round), stays: own.has(time) }))
+  if (field === 'rotation') near(moments)
+  const few = fewer(moments, field === 'rotation' ? 1e-4 : 1e-5)
+  return clip.play === 'swing' ? [...few, ...few.slice(0, -1).reverse().map(({ time, value }) => ({ time: clip.length * 2 - time, value }))] : few
 }
 
-// fewer leaves out the moments that lie on the line between those beside them.
-function fewer(moments, near) {
+// near has every quaternion be the one of the two that say the same turn that is nearer to that before it.
+function near(moments) {
+  for (let i = 1; i < moments.length; i++) if (moments[i].value.reduce((sum, n, k) => sum + n * moments[i - 1].value[k], 0) < 0) moments[i].value = moments[i].value.map((n) => -n)
+}
+
+// fewer leaves out the moments that lie on a straight line between those that stay, or as near to it as `close`. One that
+// says that it stays does so all the same.
+export function fewer(moments, close) {
   if (moments.length < 3) return moments
   const out = [moments[0]]
-  let from = 0
-  for (let i = 2; i < moments.length; i++) {
-    const [a, b] = [moments[from], moments[i]]
-    const straight = moments.slice(from + 1, i).every(({ time, value }) => {
-      const t = (time - a.time) / (b.time - a.time)
-      const sign = value.length === 4 && a.value.reduce((sum, n, k) => sum + n * b.value[k], 0) < 0 ? -1 : 1
-      return value.every((n, k) => Math.abs(a.value[k] + (sign * b.value[k] - a.value[k]) * t - n) < near)
-    })
-    if (!straight) {
-      from = i - 1
-      out.push(moments[from])
+  // How steep a line from the last one that stays may be, for each number, so that it goes by all since.
+  let steep = null
+  const begin = () => (steep = moments[0].value.map(() => [-Infinity, Infinity]))
+  begin()
+  for (let i = 1; i < moments.length; i++) {
+    const { time, value } = moments[i]
+    const slope = () => value.map((n, k) => (n - out.at(-1).value[k]) / (time - out.at(-1).time))
+    if ((i > 1 && moments[i - 1].stays) || slope().some((n, k) => n < steep[k][0] || n > steep[k][1])) {
+      out.push(moments[i - 1])
+      begin()
     }
+    const wide = close / (time - out.at(-1).time)
+    slope().forEach((n, k) => (steep[k] = [Math.max(steep[k][0], n - wide), Math.min(steep[k][1], n + wide)]))
   }
-  return [...out, moments[moments.length - 1]]
+  return [...out, moments.at(-1)]
 }

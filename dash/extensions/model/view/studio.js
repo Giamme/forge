@@ -10,12 +10,14 @@ import { TRACKS, find, walk } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
+import { clamp } from '../geo/vec.js'
 import { Shelf } from '../in/files.js'
 import { Stamps } from '../out/stamp.js'
 import { soon } from './soon.js'
 
 export const YOU = 'You'
 const SAID = 60 // of what is picked that an AI is told by name
+const LATE = 400 // ms after which whoever gives a model another name has written that down
 
 export const TOOLS = {
   select: { title: 'Pick', icon: 'mouse-pointer', keys: 'V' },
@@ -40,7 +42,7 @@ export class Studio {
     this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many), () => this.draw())
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
-      load: (path, part) => this.shelf.load(path, part),
+      load: (...of) => this.shelf.load(...of),
       changed: (name) => this.built(name),
     })
     // How a person likes the page; it is kept.
@@ -82,7 +84,7 @@ export class Studio {
     this.open_ = new Set() // the groups that are open in the outliner
   }
 
-  // readOnly says that nothing can be changed: anywhere, in a model whose file does not read, or in one as a run left it.
+  // readOnly says that nothing can be changed: anywhere, in a model whose file does not read, or in one that only shows.
   get readOnly() {
     return this.locked || !!this.doc?.problem || !!this.doc?.fixed
   }
@@ -157,11 +159,11 @@ export class Studio {
   async open(path) {
     const went = ++this.went
     const doc = await Doc.open(this.steps, path)
-    if (went === this.went) this.enter(doc)
-    return doc
+    return went === this.went ? this.enter(doc) : null
   }
 
-  // enter shows a model that was read, or one as a run left it (versions.js).
+  // enter shows a model that was read; or one that only shows: as a run left it (versions.js), or a 3D file (viewed.js).
+  // Like all that opens one it answers with what is open then: null when the person went elsewhere meanwhile.
   enter(doc) {
     this.leave()
     this.doc = doc
@@ -171,6 +173,7 @@ export class Studio {
     this.stage?.begin(doc)
     this.draw()
     this.tellPicked()
+    return doc
   }
 
   leave() {
@@ -181,15 +184,19 @@ export class Studio {
     this.close()
   }
 
-  // follow takes in what somebody else wrote in the open model's file.
+  // follow takes in what somebody else wrote in the open model's file, and stays with a model that gets another name.
   async follow() {
     const { doc } = this
     const unread = doc.good === null
     if (!(await doc.follow())) {
-      if (doc !== this.doc) return
-      this.go('wall')
-      if (doc !== this.stepping) await this.bridge.ui.toast({ title: `${doc.name} is not there any more`, lamp: 'amber' })
-      return
+      if (doc.fixed || !(await this.renamed(doc))) {
+        if (doc !== this.doc) return
+        this.go('wall')
+        if (doc !== this.stepping) await this.bridge.ui.toast({ title: `${doc.name} is not there any more`, lamp: 'amber' })
+        return
+      }
+      if (doc === this.doc) this.marked = new Set([doc.folder])
+      doc.changed = true
     }
     if (doc.changed && doc === this.doc) {
       // One that reads at last is looked at like one that was just opened.
@@ -197,6 +204,21 @@ export class Studio {
       this.keep()
       this.draw()
     }
+  }
+
+  // renamed has a model that is not where it was be where it is now, and answers whether it is anywhere.
+  async renamed(doc) {
+    const { library, steps } = this
+    for (const late of doc === this.stepping ? [0] : [0, LATE]) {
+      if (late) await new Promise((done) => setTimeout(done, late))
+      await steps.queue(() => steps.load())
+      await library.load()
+      const to = steps.names(doc.folder).find((path) => library.model(path))
+      if (!to) continue
+      doc.folder = to
+      return doc.follow()
+    }
+    return false
   }
 
   // built is told that a body is ready that took a while.
@@ -249,10 +271,8 @@ export class Studio {
   sayPicked() {
     const { project, bridge, doc, stage } = this
     if (!project || !this.loaded) return
-    const value = doc?.fixed
-      ? { place: 'run', run: doc.run.goal, side: doc.side, model: doc.one.path, marked: [...this.marked], many: this.marked.size }
-      : doc
-      ? { place: 'edit', open: doc.folder, picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null }
+    const value = doc
+      ? { ...(doc.told ?? { place: 'edit', open: doc.folder }), picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null }
       : { place: 'wall', marked: [...this.marked].slice(0, SAID), many: this.marked.size }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return
@@ -282,18 +302,19 @@ export class Studio {
   }
 
   // show brings something of the open model before the person: objects, picked; a movement, which plays; from a side,
-  // { turn, lift }, or as a camera sees it, by its name.
-  show({ objects = [], clip = null, view = null }) {
+  // { turn, lift }, or as a camera sees it, by its name. Anybody may ask for it, so what is not there is passed over.
+  show({ objects, clip, view }) {
     const { scene, stage } = this
     if (!scene) return
-    const there = objects.filter((name) => find(scene, name))
+    const there = [objects ?? []].flat().filter((name) => find(scene, name))
     if (there.length) this.pick(there)
-    if (clip && scene.clips[clip]) {
+    if (Object.hasOwn(scene.clips, clip ?? '')) {
       if (this.clip !== clip) this.showClip(clip)
       if (!this.playing) this.play(true)
     }
-    if (typeof view === 'string') stage.lookThrough(view)
-    else if (there.length || view) stage.fit(there.length ? there : null, view)
+    if (typeof view === 'string') return void (find(scene, view)?.object.camera && stage?.lookThrough(view))
+    const side = { ...(Number.isFinite(view?.turn) ? { turn: view.turn % 360 } : {}), ...(Number.isFinite(view?.lift) ? { lift: clamp(view.lift, -90, 90) } : {}) }
+    if (there.length || Object.keys(side).length) stage?.fit(there.length ? there : null, side)
   }
 
   play(on = !this.playing) {
@@ -379,15 +400,20 @@ export class Studio {
     return this.draw()
   }
 
-  // must says that something may be changed; what a person asked for otherwise says why not.
+  // must says that something of the open model may be changed; what a person asked for otherwise says why not.
   must() {
+    this.may()
+    if (this.doc?.fixed) throw new Error(this.doc.why)
+  }
+
+  // may says so of the project, whatever is open.
+  may() {
     if (this.locked) throw new Error('The app runs read-only: nothing can be changed')
-    if (this.doc?.fixed) throw new Error('This is the model as the run left it: open the model itself to change it')
   }
 
   // act does something to files, and takes in what came of it.
   async act(work) {
-    this.must()
+    this.may()
     const done = await work({ steps: this.steps, library: this.library })
     await this.reload()
     this.draw()
@@ -408,7 +434,7 @@ export class Studio {
 
   fail(error) {
     this.doc?.show(null)
-    this.stage?.update()
+    if (this.doc) this.keep()
     this.draw()
     if (error?.kind === 'cancelled') return
     const text = error?.message ?? String(error)

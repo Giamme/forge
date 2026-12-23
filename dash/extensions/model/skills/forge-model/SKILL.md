@@ -36,7 +36,8 @@ app: `model__export`, or the person's own hand.
 ## How to build something
 
 1. **See what is there.** `model__models` lists the project's models and other 3D files, `model__read` the objects of
-   one. "This" and "it" are what `model__selection` answers.
+   one. "This" and "it" are what `model__selection` answers. A `.glb`, `.gltf` or `.obj` you read and look at by its
+   path; to change one, `model__create` with `from` makes a model of its parts, movements included.
 2. **Read before you build**: `references/build.md`, and `references/format.md` for the fields. While the app is open
    `model__guide` has both, `objects`, `shapes` and `build` first.
 3. **Name its parts and its real size**, the large parts first, and `model__create` all of it in one call: objects,

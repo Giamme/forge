@@ -5,6 +5,7 @@ import { isWriting } from '../~kit/controls.js'
 import { html, nothing } from '../~kit/html.js'
 import { find } from '../doc/scene.js'
 import { command } from './commands.js'
+import { viewFile } from './viewed.js'
 
 const STAYS = 9000 // ms that the line and the marks are there
 const HANDS = 4000 // ms after a person last did something in the page in which the view is theirs
@@ -44,7 +45,7 @@ export class Theirs {
   async show(view) {
     const { studio, told } = this
     const { path, names, clip } = told
-    if (studio.doc?.folder !== path) await studio.open(path)
+    if (studio.doc?.folder !== path && !(await (studio.library.model(path) ? studio.open(path) : viewFile(studio, path)))) return
     studio.marks = []
     studio.show({ objects: names, clip, view })
     this.told = { ...told, names: [], clip: null } // it is there: nothing more to press for

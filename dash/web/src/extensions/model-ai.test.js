@@ -9,6 +9,7 @@ import { TOPICS } from '../../../extensions/model/ai/words.js'
 import { check } from '../../../extensions/model/doc/check.js'
 import { write } from '../../../extensions/model/doc/format.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
+import { glbOf } from '../../../extensions/model/out/glb.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { built, project, serve, worker } from './model-kit.js'
 
@@ -25,6 +26,17 @@ const LAMP = [
 const LOOKS = { Red: { color: '#b3261e', roughness: 0.4 }, steel: { color: '#c3c7cb', metalness: 1, roughness: 0.32 } }
 const NOD = { nod: { length: 1, tracks: { Head: { rotation: [[0, [0, 0, 0]], [0.5, [20, 0, 0]], [1, [0, 0, 0]]] } } } } // prettier-ignore
 const ONE = { 'models/desk-lamp/scene.json': model(LAMP, { title: 'The harbour’s lamp', materials: LOOKS, clips: NOD }) }
+
+// cart is a .glb that others made: a cart that rolls, under the ground.
+async function cart(objects = CART, more = { clips: { roll: { length: 1, tracks: { Axle: { rotation: [[0, [0, 0, 0], 'linear'], [1, [0, 0, -360]]] } } } } }) {
+  const { scene } = readScene(model(objects, more))
+  return glbOf(scene, await built(scene))
+}
+const CART = [
+  { name: 'Bed', shape: 'box', size: [2, 0.2, 1], position: [0, -2, 0] },
+  { name: 'Axle', position: [0.7, -2.2, 0], children: [{ name: 'Wheel', shape: 'cylinder', radius: 0.3, height: 0.1, rotation: [90, 0, 0] }] },
+] // prettier-ignore
+const outline = (objects) => objects.map((one) => (one.children ? { [one.name]: outline(one.children) } : one.name))
 
 function desk(files = ONE, { open = false } = {}) {
   const lab = project(files)
@@ -68,7 +80,7 @@ describe('an AI finds its way', () => {
     expect(told).toContain('2 models:')
     expect(told).toContain('- desk-lamp "The harbour’s lamp": 5 objects; clip nod; models/desk-lamp/desk-lamp.glb, 3 KB; the user has it open')
     expect(told).toMatch(/- odd: does not read, .*not JSON/)
-    expect(told).toContain('1 3D file beside them, which bring puts into a model: assets/chair.obj (8 B)')
+    expect(told).toContain('1 3D file beside them, which look and read take by their path, and bring puts into a model: assets/chair.obj (8 B)')
   })
 
   it('to one of them, by its name, its title or its path, and to what is in it', async () => {
@@ -169,7 +181,7 @@ describe('an AI builds', () => {
     await call('create', { name: 'second', from: 'desk-lamp', objects: [{ name: 'Foot', shape: 'box' }] })
     expect(scene('second').objects.map((one) => one.name)).toEqual(['Foot', 'Arm', 'Foot 2'])
     await call('create', { name: 'chair', from: 'chair.obj' })
-    expect(scene('chair').objects).toEqual([{ name: 'Chair', shape: 'file', file: 'assets/Chair.obj' }])
+    expect(scene('chair').objects).toEqual([{ name: 'Seat', shape: 'file', file: 'assets/Chair.obj', part: 'Seat' }])
     const before = scene('second')
     expect(await call('create', { name: 'second', objects: [{ name: 'Only', shape: 'box', origin: 'bottom' }], replace: true })).toContain('second is written anew. undo brings back what was there.')
     expect(scene('second').objects.map((one) => one.name)).toEqual(['Only'])
@@ -372,10 +384,56 @@ describe('an AI brings things in and out', () => {
     expect(await call('bring', { model: 'desk-lamp', file: 'logo.svg', size: 0.1, depth: 0.01, position: [0.2, 0, 0] })).toContain('- Logo: extrude, path')
     expect(scene('desk-lamp').materials.Logo).toEqual({ color: '#cc3333', roughness: 0.5 })
     const told = await call('bring', { file: 'set.obj', name: 'Chair', size: 0.5 })
-    expect(told).toContain('Its parts: Seat, Back. part brings one of them by itself.')
+    expect(told).toContain('Its parts: Seat, Back. part brings one of them by itself, and apart each as an object of its own.')
     expect(scene('desk-lamp').objects.at(-1)).toEqual({ name: 'Chair', shape: 'file', file: 'assets/set.obj', size: 0.5 })
     await expect(call('bring', { file: 'set.obj', part: 'Leg' })).rejects.toThrow('assets/set.obj has no part Leg: it has Seat, Back.')
     await expect(call('bring', { file: 'set.obj', svg: '<svg></svg>' })).rejects.toThrow('Say a file of the project, or give the text of an svg.')
+  })
+
+  it('a 3D file as it is: to read, to measure and to look at, but not to change', async () => {
+    const { call, has, paths, opened } = desk({ ...ONE, 'assets/cart.glb': await cart() })
+    const told = await call('read', { model: 'cart.glb' })
+    expect(told).toMatch(/^assets\/cart\.glb: 3 objects; 2 x 0\.6 x 1 m; .*; clip roll\n/)
+    expect(told).toContain('This is a 3D file as it is: create makes a model of its parts with from, and bring puts it into one.')
+    expect(told).toContain('- Bed: file, file assets/cart.glb, part Bed')
+    expect(await call('read', { model: 'cart.glb', as: 'json', objects: ['Bed'] })).toContain('"part": "Bed"')
+    expect(await call('measure', { model: 'assets/cart.glb', objects: ['Bed', 'Wheel'] })).toContain('Bed: 2 x 0.2 x 1 m')
+    // It stands where it likes: one that lies under the ground has nothing wrong with it.
+    expect(await call('check', { model: 'cart.glb' })).toBe('assets/cart.glb is fine: the check finds nothing. It does not see how it looks: look does.')
+    await expect(call('change', { model: 'cart.glb', objects: [{ name: 'Bed', size: 1 }] })).rejects.toThrow('assets/cart.glb is a 3D file, which is not changed: look, read, measure and check take it as it is, create makes a model of it with from, and bring puts it into one.')
+    await expect(call('read', { model: 'boat.glb' })).rejects.toThrow('There is no file boat.glb that Model reads. The project has assets/cart.glb.')
+
+    // What the user looks at is meant where nothing is said, unless it may be another.
+    await has({ place: 'file', file: 'assets/cart.glb', picked: ['Wheel'], many: 1, clip: 'roll', time: 0.5, view: { turn: 34, lift: 22 } })
+    const seen = await call('selection')
+    expect(seen).toContain('The user looks at a 3D file of the project, not at a model. assets/cart.glb: 3 objects')
+    expect(seen).toContain('Picked in it:\n- Wheel: file')
+    expect(seen).toContain('To change it, make a model of its parts: create, with from.')
+    expect(await call('read')).toMatch(/^assets\/cart\.glb/)
+    await call('show', { objects: ['Bed'], clip: 'roll' })
+    expect(opened.at(-1)).toEqual({ panel: 'studio', context: { file: 'assets/cart.glb', objects: ['Bed'], clip: 'roll' } })
+    expect(paths()).toHaveLength(2)
+    await call('world', { model: 'desk-lamp', about: 'It nods' })
+    await expect(call('read')).rejects.toThrow('Say which one: the user looks at assets/cart.glb, and you worked on desk-lamp last.')
+    await has({ place: 'file', file: 'assets/gone.glb' })
+    expect(await call('selection')).toBe('The user looked at assets/gone.glb, which is not there any more.')
+  })
+
+  it('and the parts of one, with their movements, to change them', async () => {
+    const { call, scene } = desk({ ...ONE, 'assets/cart.glb': await cart(), 'assets/ball.glb': await cart([{ name: 'Ball', shape: 'sphere' }], {}) })
+    expect(await call('create', { name: 'cart', from: 'cart.glb' })).toContain('models/cart/scene.json is there now.')
+    // It lay under the ground, and stands on it now.
+    expect(outline(scene('cart').objects)).toEqual([{ Cart: ['Bed', { Axle: ['Wheel'] }] }])
+    expect(scene('cart').objects[0].position).toEqual([0, 2.5, 0])
+    expect(scene('cart').clips.roll.tracks).toHaveProperty('Axle')
+    expect(await call('change', { objects: [{ name: 'Bed', material: 'oak' }] })).toContain('Bed: file')
+    const told = await call('bring', { model: 'desk-lamp', file: 'cart.glb', apart: true, size: 0.4 })
+    expect(told).toContain('Cart is a group of its parts now: Cart parts.\nIt brought the clip roll.')
+    expect(outline(scene('desk-lamp').objects).at(-1)).toEqual({ Cart: [{ 'Cart parts': ['Bed', { Axle: ['Wheel'] }] }] })
+    await call('bring', { model: 'desk-lamp', file: 'cart.glb', name: 'Other' })
+    expect(await call('ungroup', { model: 'desk-lamp', object: 'Other' })).toMatch(/^Other is taken apart: Bed 2, Axle 2\.\nOther is a group of its parts now/)
+    expect(await call('bring', { model: 'desk-lamp', file: 'ball.glb', apart: true })).toContain('ball.glb is all one piece: it is one object.')
+    await expect(call('ungroup', { model: 'desk-lamp', object: 'Ball' })).rejects.toThrow('ball.glb is all one piece: there are no parts in it to take apart')
   })
 
   it('a .glb with its movement, an .stl, beside the model or where it says', async () => {
@@ -432,6 +490,13 @@ describe('the skills', () => {
     const { call } = desk({})
     await call('create', { name: 'part', objects: [object], materials: JSON.stringify(object).includes('"Enamel"') ? { Enamel: { color: '#b3261e', roughness: 0.4 } } : {} })
     expect(await call('check')).toMatch(/^part is fine/)
+  })
+
+  it('and so does the readme, whose lamp is a whole file', async () => {
+    const [lamp] = blocks(readFileSync(join(HERE, 'README.md'), 'utf8'))
+    const { scene, problems } = readScene(JSON.stringify(lamp))
+    expect([problems, check(scene, await built(scene)).map((one) => one.say)]).toEqual([[], []])
+    expect(Object.keys(scene.clips)).toEqual(['nod'])
   })
 
   it('name tools that are there, with fields that they take', () => {

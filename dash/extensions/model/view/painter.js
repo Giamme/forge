@@ -252,7 +252,7 @@ export class Painter {
     this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
     this.dark = new MeshBasicMaterial({ color: '#000000' })
     this.inMask = [new MeshBasicMaterial({ color: new Color(1, 0, 0) }), new MeshBasicMaterial({ color: new Color(0, 1, 0) })]
-    this.colours = { back: '#0e1210', grid: '#4f5b54', picked: '#f4efdf', pointed: '#f4efdf', floor: '#8c9490', pool: '#c9d4ce', light: 0.09 }
+    this.colours = { back: '#0e1210', grid: '#4f5b54', lines: 1, picked: '#f4efdf', pointed: '#f4efdf', floor: '#8c9490', pool: '#c9d4ce', light: 0.09 }
   }
 
   // patch has a material of a world drawn as this painter needs it.
@@ -352,9 +352,12 @@ export class Painter {
     this.key.intensity = key ? key.power * w.strength : 0
     const up = key ? key.power * key.from[1] : 0
     const wide = Math.max(size * 9, (eye?.far ?? 0) * 7)
+    // A model stands on 0. A file that is only looked at has the floor where it says, or right under it.
+    const { floor = 0 } = world.scene ?? {}
+    const low = floor ?? Math.min(0, box.min[1])
     const round = { x: centre[0], y: centre[2], z: 0, w: wide }
     for (const one of [this.ground, this.floor, this.grid]) {
-      one.position.set(centre[0], one === this.grid ? -size * 0.0006 : -size * 0.0012, centre[2])
+      one.position.set(centre[0], low - size * (one === this.grid ? 0.0006 : 0.0012), centre[2])
       one.scale.set(wide * 2.2, 1, wide * 2.2)
     }
     this.ground.visible = w.ground === 'shadow' && w.light !== 'none'
@@ -372,6 +375,7 @@ export class Painter {
       u.step1.value = 10 ** Math.floor(fine)
       u.blend.value = fine - Math.floor(fine)
       u.color.value.set(this.colours.grid).convertSRGBToLinear()
+      u.strength.value = this.colours.lines
       u.round.value = { ...round, w: Math.max(size * 5, (eye?.far ?? 1) * 4) }
     }
     // The scene's own lights: the first few throw shadows.

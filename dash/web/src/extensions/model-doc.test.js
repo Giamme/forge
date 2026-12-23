@@ -150,6 +150,21 @@ describe('a model that is open', () => {
     expect(doc.problem).toBeNull()
   })
 
+  it('a change that makes it larger than a file may be is refused, and the model is what its file says', async () => {
+    const { open, bridge, steps, text } = await lab()
+    const doc = await open()
+    const { write: writes } = bridge.files
+    bridge.files.write = async (what) => {
+      if (what.text.length > 2000) throw Object.assign(new Error('the request is over 1 MB'), { kind: 'too_large' })
+      return writes(what)
+    }
+    const large = Array.from({ length: 40 }, (_, i) => ({ name: `Ball ${i}`, shape: 'sphere', radius: 0.1 }))
+    await expect(doc.change('Add balls', 'You', (scene) => ({ ...scene, objects: [...scene.objects, ...large] }))).rejects.toThrow('The model would be over 1 MB, more than its file may hold: it stays as it was')
+    expect([doc.text, doc.scene.objects.length, steps.list]).toEqual([text(FILE), 2, []])
+    await doc.change('Set radius', 'You', set('Foot', { radius: 0.2 }))
+    expect(JSON.parse(text(FILE)).objects.map((one) => one.radius)).toEqual([0.2, undefined])
+  })
+
   it('one that is not there is told as that, and one that goes says so', async () => {
     const { open, bridge } = await lab()
     await expect(open('nothing')).rejects.toMatchObject({ kind: 'unavailable', message: 'models/nothing/scene.json is not there any more' })
