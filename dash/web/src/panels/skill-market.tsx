@@ -3,8 +3,8 @@
 // in the Skill pane. Its key asks for the install at once, with what that pane has ticked, dry run first.
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { AgainKey } from '@/components/again-key'
 import { Icon } from '@/components/icons'
-import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsk } from '@/lib/ask'
@@ -73,11 +73,7 @@ export default function SkillMarketPanel() {
         </span>
         <span className="flex-1" />
         <span className="mono-code text-muted-foreground">{m.index ? m.index.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/.*$/, '$1') : ''}</span>
-        <Tip label="Read the index again">
-          <Button variant="ghost" size="icon-sm" aria-label="Read the index again" onClick={() => setRefresh((n) => n + 1)}>
-            <Icon name="refresh" size={14} />
-          </Button>
-        </Tip>
+        <AgainKey label="Read the index again" onAgain={() => setRefresh((n) => n + 1)} />
       </Bar>
       {m.error && (
         <p role="alert" className="m-0 border-b border-rule px-3 py-2 text-body text-warn-ink">
