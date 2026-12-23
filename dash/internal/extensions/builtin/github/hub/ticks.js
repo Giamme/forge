@@ -1,6 +1,6 @@
 // ticks.js: the files of a change that the person ticked as seen, each with a print of what it held then: one that
 // changed since is to be seen again. Kept for the last pull requests that they went through.
-import { keep, keptOf } from './kept.js'
+import { keptOf, update } from './kept.js'
 
 const MOST = 40 // pull requests
 
@@ -33,9 +33,7 @@ export class Ticks {
     this.all = put(this.all, number, path, print)
     this.mine++
     return this.next(async (now) => {
-      const there = put((await keptOf(this.store, 'seen')) ?? {}, number, path, print)
-      if (!now()) return
-      await keep(this.store, 'seen', there)
+      await update(this.store, 'seen', (all) => (now() ? put(all, number, path, print) : undefined)).catch(() => {})
       if (now()) this.mine--
     })
   }

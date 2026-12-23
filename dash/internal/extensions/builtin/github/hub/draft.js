@@ -1,7 +1,7 @@
 // draft.js: what a person typed and did not send yet, kept for the project until they do: a comment on each pull
 // request and issue, a review with its line comments, a new issue, a new pull request. An AI may put its words
 // here too: it is the person who reads them and sends them.
-import { keptOf } from './kept.js'
+import { keptOf, update } from './kept.js'
 import { spanOf } from './places.js'
 
 const SAVE_MS = 400
@@ -101,16 +101,22 @@ export class Drafts {
     return this.next(async () => {
       const { turn } = this
       if (!this.mine.size) return true
-      let mine = new Map()
+      let mine = new Map() // what is on its way
+      const back = () => {
+        for (const [id, parts] of mine) this.touched(id, parts)
+        mine = new Map()
+      }
       try {
-        const { found, value } = await this.store.get({ key: 'drafts', scope: 'project' }) // when it refuses, nothing is written over
-        if (turn !== this.turn) return false
-        this.all = this.with((found && value) || {})
-        ;[mine, this.mine] = [this.mine, mine]
-        await this.store.set({ key: 'drafts', value: this.all, scope: 'project' })
-        return true
+        await update(this.store, 'drafts', (there) => {
+          if (turn !== this.turn) return undefined
+          back() // it is asked again where another frame was faster
+          this.all = this.with(there)
+          ;[mine, this.mine] = [this.mine, mine]
+          return this.all
+        })
+        return turn === this.turn
       } catch {
-        if (turn === this.turn) for (const [id, parts] of mine) this.touched(id, parts)
+        if (turn === this.turn) back()
         return false
       }
     })

@@ -1,7 +1,7 @@
 // bell.js: the runs that the bell tells of. The background page looks now and then, more often while something goes on
 // that the person wants to hear of. What ended before it looked first is no news. Each note leads to its run.
 import { troubleIn } from './gh.js'
-import { keep, keptOf } from './kept.js'
+import { keep, keptOf, update } from './kept.js'
 import { branchOf, passed, whereOf } from './past.js'
 import { nameOf } from './shapes.js'
 import { clip, listed, plural } from './words.js'
@@ -43,7 +43,7 @@ export class Bell {
 
     if (watched.done.length || watched.gone.length) {
       const over = new Set([...watched.done.map(({ id }) => id), ...watched.gone])
-      await keep(store, 'followed', Object.fromEntries(Object.entries((await keptOf(store, 'followed')) ?? {}).filter(([id]) => !over.has(id))))
+      await update(store, 'followed', (all) => Object.fromEntries(Object.entries(all).filter(([id]) => !over.has(id)))).catch(() => {})
     }
     const going = [...mine, ...watched.going].filter(({ state }) => state.live)
     const next = { at: Math.max(seen?.at ?? 0, ...runs.map(({ to }) => to ?? 0)), live: [...new Set(going.map(({ id }) => id))], asked }
