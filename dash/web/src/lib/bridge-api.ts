@@ -42,7 +42,7 @@ export interface RequestDef {
 export const BRIDGE_API_VERSION = 1
 
 export const METHODS: MethodDef[] = [
-  { name: 'hello', permission: '', answers: 'page', about: 'The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted' },
+  { name: 'hello', permission: '', answers: 'page', about: "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted" },
   { name: 'runs.list', permission: 'runs', answers: 'page', about: "Forge's runs, as the app's own panels read them" },
   { name: 'runs.get', permission: 'runs', answers: 'page', about: 'One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code' },
   { name: 'runs.follow', permission: 'runs', answers: 'page', events: ['runs.changed'], about: 'runs.changed for the list, or for one run with {run}; {on: false} stops it' },
@@ -112,7 +112,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     click: true,
     long: true,
-    about: 'Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it',
+    about: 'Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it',
   },
   { name: 'ui.key', permission: '', answers: 'page', about: 'Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app' },
   {
@@ -197,7 +197,7 @@ export const METHODS: MethodDef[] = [
     permission: 'folders',
     answers: 'broker',
     about:
-      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
+      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
   },
   { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most' },
   {
@@ -217,7 +217,7 @@ export const METHODS: MethodDef[] = [
   { name: 'files.move', permission: 'folders', answers: 'broker', about: 'Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go' },
   { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good" },
   { name: 'files.restore', permission: 'folders', answers: 'broker', about: 'Puts back what files.remove took: {folder, path, trash}' },
-  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files' },
+  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, which a very large project tells of after ten seconds or so, and "~own" for its own files' },
   {
     name: 'terminal.open',
     permission: 'terminal',
@@ -231,7 +231,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     events: ['models.changed'],
     about:
-      'The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready',
+      'The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}], memory}. memory is how many GB the computer has, where the app knows it; hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready',
   },
   {
     name: 'models.get',
@@ -301,6 +301,8 @@ export const METHODS: MethodDef[] = [
 
 export const EVENTS: EventDef[] = [
   { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
+  { name: 'keys.changed', permission: '', about: "The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser" },
+  { name: 'openers.changed', permission: '', about: 'Another extension was turned on or off, or one of its pages came or went: ask ui.openers again' },
   { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },
   { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
   { name: 'press.passed', permission: '', about: 'The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there' },
@@ -437,7 +439,7 @@ const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
     models: [
       '    /** A model that is ready: fetch(model.file(path)) reads one of its files, with ranges. */',
       '    open(id: string): Promise<Model & { url: string; file(path: string): string }>',
-      '    /** What this frame can run a model on, and why not when it cannot. */',
+      '    /** What this frame can run a model on, and why not when it cannot. memory is the computer’s, in GB: how much a graphics card has, no page can ask. */',
       '    device(): Promise<Device>',
     ],
   },
@@ -533,7 +535,7 @@ export function kitTypesText(): string {
     'export type PieceCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { signal: AbortSignal }',
     'export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }',
     'export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: \'missing\' | \'waiting\' | \'getting\' | \'paused\' | \'ready\' | \'failed\'; have: number; size: number; rate?: number; problem?: string; url?: string }',
-    'export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }',
+    'export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }',
     '',
     'export interface Forge {',
     '  /** The hello: who the page is, the theme, the permissions granted, the settings. */',

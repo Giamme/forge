@@ -561,14 +561,15 @@ func TestAPlanningThatEndsWithoutAPlanIsToldOnce(t *testing.T) {
 	}
 
 	// Another plan takes the place of the one that failed: whoever told of it hears that it went.
+	key := Key(bad) // while its folder has a real path
 	if err := os.RemoveAll(bad); err != nil {
 		t.Fatal(err)
 	}
 	again := mkdir(t, base, "again")
 	body, _ := json.Marshal(map[string]string{"plan_dir": again, "state": "planning"})
 	m.Ended("run.plan", "", command.State{State: command.Done, Output: []command.Segment{{Stream: "out", Text: string(body)}}})
-	if len(gone) != 1 || gone[0] != Key(bad) {
-		t.Fatalf("gone %v, want %s", gone, Key(bad))
+	if len(gone) != 1 || gone[0] != key {
+		t.Fatalf("gone %v, want %s", gone, key)
 	}
 }
 

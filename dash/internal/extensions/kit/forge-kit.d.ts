@@ -2,7 +2,7 @@
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
 export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'sound.play' | 'sound.stop' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
-export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'press.passed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'sound.over' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
+export type EventName = 'theme.changed' | 'keys.changed' | 'openers.changed' | 'visible.changed' | 'focus.entered' | 'press.passed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'sound.over' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy' | 'changed'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
@@ -74,7 +74,7 @@ export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boo
 export type PieceCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { signal: AbortSignal }
 export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }
 export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'; have: number; size: number; rate?: number; problem?: string; url?: string }
-export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }
+export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }
 
 export interface Forge {
   /** The hello: who the page is, the theme, the permissions granted, the settings. */
@@ -149,7 +149,7 @@ export interface Forge {
     confirm(params?: Params, options?: CallOptions): Promise<any>
     /** Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled. */
     prompt(params?: Params, options?: CallOptions): Promise<any>
-    /** Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it. Only after a click or key in the frame. */
+    /** Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it. Only after a click or key in the frame. */
     save(params?: Params, options?: CallOptions): Promise<any>
     /** Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app. */
     key(params?: Params, options?: CallOptions): Promise<any>
@@ -211,7 +211,7 @@ export interface Forge {
     (program: string): LocalProgram
   }
   files: {
-    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most. Needs the permission folders. */
+    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most. Needs the permission folders. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most. Needs the permission folders. */
     read(params?: Params, options?: CallOptions): Promise<any>
@@ -225,7 +225,7 @@ export interface Forge {
     remove(params?: Params, options?: CallOptions): Promise<any>
     /** Puts back what files.remove took: {folder, path, trash}. Needs the permission folders. */
     restore(params?: Params, options?: CallOptions): Promise<any>
-    /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files. Needs the permission folders. */
+    /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, which a very large project tells of after ten seconds or so, and "~own" for its own files. Needs the permission folders. */
     watch(params?: Params, options?: CallOptions): Promise<any>
     /** Changes a text file as it is at that moment, as store.update does a value: change gets its text, undefined where there is no file yet. */
     update(place: { folder: string; path: string }, change: (text: string | undefined) => string | undefined | Promise<string | undefined>): Promise<string | undefined>
@@ -235,7 +235,7 @@ export interface Forge {
     open(params?: Params, options?: CallOptions): Promise<any>
   }
   models: {
-    /** The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready. */
+    /** The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}], memory}. memory is how many GB the computer has, where the app knows it; hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again. */
     get(params?: Params, options?: CallOptions): Promise<any>
@@ -243,7 +243,7 @@ export interface Forge {
     pause(params?: Params, options?: CallOptions): Promise<any>
     /** A model that is ready: fetch(model.file(path)) reads one of its files, with ranges. */
     open(id: string): Promise<Model & { url: string; file(path: string): string }>
-    /** What this frame can run a model on, and why not when it cannot. */
+    /** What this frame can run a model on, and why not when it cannot. memory is the computer’s, in GB: how much a graphics card has, no page can ask. */
     device(): Promise<Device>
   }
   jobs: {

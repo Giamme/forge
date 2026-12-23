@@ -38,7 +38,8 @@ export class Left {
         ${heavy ? this.entry({ place: 'files', heavy: true, icon: 'weight', title: 'Heavy', count: heavy }) : nothing}
         ${some.map(({ path, count }) => this.entry({ place: 'files', folder: path, icon: 'folder', title: path || 'The project’s own folder', count, path: true }))}
         ${some.length < folders.length ? html`<button type="button" class="entry" @click=${() => ((this.shows = Infinity), this.draw())}><fd-icon name="chevron-down" size="16"></fd-icon><b>${folders.length - some.length} more folders</b></button>` : nothing}
-        ${files.files.length ? nothing : html`<p class="fd-caption">It has no pictures yet. What you keep goes to <code>${files.goes}</code>.</p>`}
+        ${files.files.length ? nothing : html`<p class="fd-caption">${files.late ? '' : 'It has no pictures yet. '}What you keep goes to <code>${files.goes}</code>.</p>`}
+        ${files.missing ? html`<p class="fd-caption">${files.missing}</p>` : nothing}
       </nav>`
   }
 

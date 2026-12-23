@@ -203,18 +203,17 @@ export class Details {
     return html`<div class="fd-pane-head"><h2>${shelf.kind === 'folder' ? shelf.path.split('/').at(-1) || 'The project’s own folder' : 'The project’s drawings'}</h2></div>
       <div class="fd-scroll">
         <section class="fd-section"><dl class="facts">
-          <dt>Drawings</dt><dd>${entries.length}</dd>
-          <dt>Together</dt><dd>${bytes(entries.reduce((sum, entry) => sum + entry.size, 0))}</dd>
+          ${entries.length ? html`<dt>Drawings</dt><dd>${entries.length}</dd><dt>Together</dt><dd>${bytes(entries.reduce((sum, entry) => sum + entry.size, 0))}</dd>` : nothing}
           <dt>New ones</dt><dd><button type="button" class="more" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, homeMenu(studio))}>go to ${studio.home || 'the project’s own folder'}</button></dd>
         </dl><div class="keys">${chooser(studio, this.on.taken)}</div></section>
         ${set ? this.family(entries, set) : nothing}
-        <section class="fd-section">
+        ${entries.length ? html`<section class="fd-section">
           <h3>Checks</h3>
           ${facts.length < entries.length ? html`<fd-progress value=${facts.length / entries.length} label="Looking them over"></fd-progress>` : nothing}
           ${list.length
             ? html`<ul class="problems">${list.map((one) => html`<li><fd-lamp state=${LAMPS[one.lamp]}></fd-lamp><div><p>${one.say}</p><button type="button" class="more" @click=${() => studio.mark(one.paths)}>${one.paths.length === 1 ? nameOf(one.paths[0]) : `See the ${one.paths.length}`}</button></div></li>`)}</ul>`
             : facts.length === entries.length ? html`<p class="fine"><fd-lamp state="green"></fd-lamp>Nothing wrong with them</p>` : nothing}
-        </section>
+        </section>` : nothing}
         ${this.spare(facts)}
       </div>`
   }

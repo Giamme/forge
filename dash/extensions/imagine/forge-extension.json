@@ -81,7 +81,7 @@
       "needs": [
         "gpu"
       ],
-      "memory": 3900,
+      "memory": 5600,
       "files": [
         {
           "path": "model_index.json",

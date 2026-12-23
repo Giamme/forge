@@ -5,7 +5,7 @@
       "name": "hello",
       "permission": "",
       "answers": "page",
-      "about": "The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted"
+      "about": "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted"
     },
     {
       "name": "runs.list",
@@ -151,7 +151,7 @@
       "answers": "page",
       "click": true,
       "long": true,
-      "about": "Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it"
+      "about": "Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it"
     },
     {
       "name": "ui.key",
@@ -295,7 +295,7 @@
       "name": "files.list",
       "permission": "folders",
       "answers": "broker",
-      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most"
+      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most"
     },
     {
       "name": "files.read",
@@ -341,7 +341,7 @@
       "events": [
         "files.changed"
       ],
-      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}; \".\" for the files of its kinds, looked at less often, and \"~own\" for its own files"
+      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}; \".\" for the files of its kinds, which a very large project tells of after ten seconds or so, and \"~own\" for its own files"
     },
     {
       "name": "terminal.open",
@@ -357,7 +357,7 @@
       "events": [
         "models.changed"
       ],
-      "about": "The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready"
+      "about": "The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}], memory}. memory is how many GB the computer has, where the app knows it; hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready"
     },
     {
       "name": "models.get",
@@ -454,6 +454,16 @@
       "name": "theme.changed",
       "permission": "",
       "about": "The theme again, after the user changed it or the system went dark or light"
+    },
+    {
+      "name": "keys.changed",
+      "permission": "",
+      "about": "The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser"
+    },
+    {
+      "name": "openers.changed",
+      "permission": "",
+      "about": "Another extension was turned on or off, or one of its pages came or went: ask ui.openers again"
     },
     {
       "name": "visible.changed",

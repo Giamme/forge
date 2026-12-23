@@ -3,7 +3,8 @@
 import { html, nothing, render } from '../~kit/html.js'
 import { wordsOf } from '../map/compare.js'
 import { KIND_TITLES, LEVEL_TITLES, acceptedOf } from '../map/health.js'
-import { evidence, mendKey, plural, sentence, talkKey } from './words.js'
+import { today } from './story.js'
+import { evidence, mendKey, number, plural, sentence, talkKey } from './words.js'
 
 const ICONS = { rule: 'shield-alert', cycle: 'refresh-cw', door: 'door-open', together: 'link', hub: 'orbit', long: 'file-text', alone: 'circle-dashed', unlisted: 'package', lost: 'unlink', layer: 'layers', stale: 'eraser' }
 const FEW = 6 // of one kind are shown at once
@@ -21,14 +22,17 @@ export class Findings {
   draw() {
     const { studio } = this
     if (!studio.atlas) return render(nothing, this.el)
+    if (studio.film.on) return render(today(studio, 'health', 'The findings'), this.el)
     if (studio.compare) {
       return render(html`<div class="fd-scroll list"><fd-empty heading="Two versions are compared" description="The findings are those of one version. What the comparison brings or mends stands among the changes."></fd-empty><div class="keys middle"><button type="button" class="fd-key" data-size="small" @click=${() => studio.leaveCompare()}>Leave the comparison</button></div></div>`, this.el)
     }
+    if (studio.early) return render(html`<p class="fd-caption pad">Reading the project.</p>`, this.el)
     const all = studio.findings
     const accepted = acceptedOf(studio.atlas, studio.history)
+    const { files, unread } = studio.atlas.root
     render(
       html`<div class="fd-scroll list" @keydown=${(event) => this.down(event)}>
-        <div class="lead"><p>${all.length ? `${plural(all.length, 'finding')}. Each is a hint: look, mend it, or accept it.` : 'Nothing to mend was found.'}</p></div>
+        <div class="lead"><p>${all.length ? `${plural(all.length, 'finding')}. Each is a hint: look, mend it, or accept it.` : 'Nothing to mend was found.'}</p>${unread ? html`<p class="fd-caption">Found in the ${number(files - unread)} files that are read, of ${number(files)}.</p>` : nothing}</div>
         ${Object.entries(LEVEL_TITLES).map(([level, title]) => {
           const own = all.filter((one) => one.level === level)
           if (!own.length) return nothing

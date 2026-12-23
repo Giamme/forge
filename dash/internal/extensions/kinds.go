@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -29,13 +30,18 @@ import (
 const (
 	// Everywhere is the folder files.* knows the whole project by.
 	Everywhere = "."
-	// lookFor is the most time one listing of a project takes.
-	lookFor = 10 * time.Second
 	// projectEvery is the least time between two looks at a watched project. A look at a large one takes
-	// longer, so the next waits projectRest times as long as the last one took.
+	// longer, so the next waits projectRest times as long as the last one took, and from projectLong on
+	// projectLeast times (restAfter).
 	projectEvery = 1500 * time.Millisecond
 	projectRest  = 25
+	projectLong  = 10 * time.Second
+	projectLeast = 10
 )
+
+// lookFor is the most time that a listing looks through a project's folders. Past it, it is what git has in its index,
+// which it knows without a look at them.
+var lookFor = 10 * time.Second
 
 // FileKinds are the kinds of files an extension opens wherever the project keeps them, by their ending with
 // no dot, such as svg: Read to read them, Write to read and change them.
@@ -116,8 +122,12 @@ func (m *Manager) kindFiles(e Extension, method string, c Call, p fileParams) (a
 			}
 			wanted = p.Kinds
 		}
-		entries, truncated := listKinds(c.Ctx, root, hrefOf(c), p.Path, wanted)
-		return map[string]any{"folder": Everywhere, "path": p.Path, "entries": entries, "truncated": truncated}, nil
+		found := listKinds(c.Ctx, root, hrefOf(c), p.Path, wanted)
+		answer := map[string]any{"folder": Everywhere, "path": p.Path, "entries": found.entries, "truncated": found.more || found.late}
+		if found.late {
+			answer["late"] = true
+		}
+		return answer, nil
 	}
 	if cerr := kinds.refuse(method, p.Path); cerr != nil {
 		return nil, cerr
@@ -207,20 +217,54 @@ var heavy = map[string]bool{
 	"target": true, "coverage": true, "__pycache__": true, "venv": true,
 }
 
+// kindFound is what a look for a project's files of some kinds found: ListMax of them at most.
+type kindFound struct {
+	entries []FileEntry
+	more    bool // there are more than those
+	late    bool // it took longer than lookFor: files that git does not have yet can be missing
+}
+
+// states says of each file when it was changed and how large it is. A file seen before that a late look did not find is
+// gone only when it is not there any more.
+func (f kindFound) states(root string, seen map[string]string) map[string]string {
+	now := make(map[string]string, len(f.entries))
+	add := func(name string, modified, size int64) {
+		now[name] = strconv.FormatInt(modified, 10) + "/" + strconv.FormatInt(size, 10)
+	}
+	for _, e := range f.entries {
+		add(e.Path, e.Modified, e.Size)
+	}
+	for name := range seen {
+		if _, ok := now[name]; ok || !f.late {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(name))); err == nil {
+			add(name, info.ModTime().UnixMilli(), info.Size())
+		}
+	}
+	return now
+}
+
 // listKinds lists a project's files of some kinds, whatever folder they are in, or those below sub: the files
 // git knows or would take in; where the project is no repository, all but those in dot folders and heavy ones.
-func listKinds(ctx context.Context, root, href, sub string, kinds []string) (entries []FileEntry, truncated bool) {
+func listKinds(ctx context.Context, root, href, sub string, kinds []string) kindFound {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(ctx, lookFor)
+	in, cancel := context.WithTimeout(ctx, lookFor)
 	defer cancel()
-	names, err := gitFiles(ctx, root, kinds)
+	names, err := gitFiles(in, root, kinds, "--cached", "--others", "--exclude-standard")
 	if err != nil {
-		names = walkFiles(ctx, root, kinds)
+		if in.Err() != nil {
+			again, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			names, _ = gitFiles(again, root, kinds, "--cached")
+		} else {
+			names = walkFiles(in, root, kinds)
+		}
 	}
+	found := kindFound{entries: []FileEntry{}, late: in.Err() != nil}
 	slices.Sort(names)
-	entries = []FileEntry{}
 	for _, name := range slices.Compact(names) { // git names a file in conflict once for each side
 		if DotPart(name) || !localPath(name) || sub != "" && !strings.HasPrefix(name, path.Clean(sub)+"/") {
 			continue
@@ -234,16 +278,17 @@ func listKinds(ctx context.Context, root, href, sub string, kinds []string) (ent
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		if len(entries) >= ListMax {
-			return entries, true
+		if len(found.entries) >= ListMax {
+			found.more = true
+			break
 		}
-		entries = append(entries, FileEntry{Path: name, Size: info.Size(), Modified: info.ModTime().UnixMilli(), Href: href + addressed(name)})
+		found.entries = append(found.entries, FileEntry{Path: name, Size: info.Size(), Modified: info.ModTime().UnixMilli(), Href: href + addressed(name)})
 	}
-	return entries, false
+	return found
 }
 
-func gitFiles(ctx context.Context, root string, kinds []string) ([]string, error) {
-	args := []string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}
+func gitFiles(ctx context.Context, root string, kinds []string, which ...string) ([]string, error) {
+	args := append(append([]string{"ls-files", "-z"}, which...), "--")
 	for _, kind := range kinds {
 		args = append(args, ":(icase)*."+kind)
 	}
