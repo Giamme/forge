@@ -1,7 +1,7 @@
 // Speak's page: say something and hear it, write a script line after line, make sounds for the project of it, and have a
 // document read aloud. The voices are engine/, what is written doc/, files sound/; what shows and changes them here is
 // view/, and the AI's tools are in background.js.
-import { chord, isTyping } from './~kit/controls.js'
+import { chord, isTyping, steady } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { isAloud } from './aloud/settings.js'
 import { FOLDER, nameOf } from './doc/library.js'
@@ -205,7 +205,7 @@ document.addEventListener('keydown', (event) => {
   const keys = chord(event)
   if (KEYS[keys] && (studio.doc || !isTyping(event.target)) && studio.loaded) {
     event.preventDefault()
-    studio.attempt(KEYS[keys])
+    studio.attempt(() => steady(event, KEYS[keys]))
   } else if (!isTyping(event.target) && !(event.target.closest('button, a, [role="slider"]') && (THEIRS.test(keys) || /^Arrow/.test(keys)))) {
     if (studio.place === 'script' ? page.key(keys) : keys === ' ' && studio.place === 'home' && (home.play(), true)) event.preventDefault()
   }

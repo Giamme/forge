@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
 import { trace } from '../../../internal/extensions/builtin/svg/trace/trace.js'
+import { Several } from '../../../internal/extensions/builtin/svg/view/bring.js'
 import { FromPicture } from '../../../internal/extensions/builtin/svg/view/make-picture.js'
 import { Tracing } from '../../../internal/extensions/builtin/svg/view/tracing.js'
 import { Where } from '../../../internal/extensions/builtin/svg/view/where.js'
@@ -192,5 +193,80 @@ describe('a drawing from a picture', () => {
       await way.put(false)
       expect(root(disk.text('src/icons/two-squares.svg')).viewBox).toBe('0 0 24 24')
     })
+  })
+})
+
+describe('several pictures at once', () => {
+  let studio
+  let several
+  let toast
+  let answers // what the tracer makes of each picture
+  const picture = (name) => new File([name], name, { type: 'image/png' })
+  beforeEach(async () => {
+    // What a page of a browser has: pictures of one colour, whose size is that of their name.
+    vi.stubGlobal('createImageBitmap', async (blob) => {
+      const name = await blob.text()
+      if (name.startsWith('broken')) throw new Error('not one')
+      return { width: name.length, height: 4, close: vi.fn() }
+    })
+    URL.createObjectURL = () => 'blob:x'
+    URL.revokeObjectURL = () => {}
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function () {
+      return { drawImage: () => {}, getImageData: () => ({ width: this.width, height: this.height, data: new Uint8ClampedArray(this.width * this.height * 4).fill(200) }) }
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['copy'])))
+    toast = vi.fn(async () => {})
+    answers = []
+    const { bridge } = fakeBridge({ 'icons/a.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>\n' })
+    bridge.worker = () => {
+      const made = worker()
+      made.postMessage = ({ id, pixels }) => {
+        const n = pixels.width - '.png'.length
+        answers.push(n)
+        queueMicrotask(() => made.says({ id, done: { text: `<svg xmlns="http://www.w3.org/2000/svg"><path d="M${n} 0h2"/></svg>`, shapes: n === 5 ? 0 : 1, kind: 'drawing' } }))
+      }
+      return made
+    }
+    studio = studioOn({ ...bridge, ui: { ...bridge.ui, toast } })
+    await studio.start({ id: 'p', name: 'Shop', root: '/' })
+    several = studio.several = new Several(studio)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+  const told = () => toast.mock.calls.map(([{ title, description }]) => [title, description])
+
+  it('are drawn one after another, wait under Results in their order, and are marked there', async () => {
+    const work = several.draw(['a.png', 'bb.png', 'ccc.png'].map(picture))
+    expect([studio.place, studio.shelf.kind, several.all]).toEqual(['gallery', 'takes', 3])
+    await expect(several.draw([picture('d.png')])).rejects.toThrow('still being drawn')
+    await work
+    expect(answers).toEqual([3, 2, 1])
+    expect(studio.takes.list.map(({ title, from, copied }) => [title, from, copied])).toEqual([['a', 'a.png', true], ['bb', 'bb.png', true], ['ccc', 'ccc.png', true]])
+    expect([...studio.marked]).toEqual(studio.takes.list.map((take) => take.id))
+    expect(several.all).toBe(0)
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('leave out the ones with nothing in them, and say which', async () => {
+    await several.draw(['a.png', 'empty.png', 'broken.png', 'bb.png'].map(picture))
+    expect(studio.takes.list.map((take) => take.title)).toEqual(['a', 'bb'])
+    expect(told()).toEqual([['2 pictures were left out', 'There is nothing to draw in empty.png. broken.png does not read as a picture.']])
+  })
+
+  it('stop when somebody says so, or goes to another project, and leave a person where they went', async () => {
+    const work = several.draw(['a.png', 'bb.png', 'ccc.png'].map(picture))
+    several.stop()
+    await work
+    expect(studio.takes.list).toHaveLength(0)
+    const again = several.draw(['a.png', 'bb.png'].map(picture))
+    studio.shelf = { kind: 'all' }
+    await again
+    expect(studio.shelf.kind).toBe('all')
+    expect(told()).toEqual([['2 drawings made', 'They wait under Results.']])
+    const { takes } = studio
+    const third = several.draw(['a.png', 'bb.png', 'ccc.png'].map(picture))
+    await studio.start({ id: 'q', name: 'Other', root: '/other' })
+    await third
+    expect(takes.list.length).toBeLessThan(5)
+    expect(studio.marked.size).toBe(0)
   })
 })

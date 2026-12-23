@@ -13,8 +13,9 @@ canvas at once, in your name, as one step they can take back. The project's file
    "here", `selection` has it. `read` without a frame gives the board; read a frame before you change it.
 2. **Know the product before you draw it.** Where the project has screens already, read their code first:
    the words they use, the components they have, the colours and sizes in their styles. New frames look like
-   that product, and use its values as tokens. Where there is nothing yet, decide on a direction, say it in
-   a sentence, and put it into the tokens before the first frame.
+   that product, with its values as tokens, its logo and its icons: `read` lists the project's pictures. Where
+   there is nothing yet, decide on a direction, say it in a sentence, and put it into the tokens before the
+   first frame.
 3. **Draw a whole screen, then look at it.** Use real words and plausible content from the first draft.
    After each screen, `look` at it as the user will: what does the eye meet first, what is out of line, too
    tight, cut off, or there twice? Mend it, and look again. Never say that something is done that you have

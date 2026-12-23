@@ -5,6 +5,7 @@ import { Inspector } from '../../../internal/extensions/builtin/design/view/insp
 import { menuOf } from '../../../internal/extensions/builtin/design/view/menu.js'
 import { nothing } from '../../../internal/extensions/kit/html.js'
 import { studioOf } from './drawn-frame.js'
+import { serveFiles } from './fake-bridge.js'
 
 vi.stubGlobal('IntersectionObserver', class { observe() {} }) // jsdom has none, and the assets make theirs at once
 const { Assets } = await import('../../../internal/extensions/builtin/design/view/assets.js')
@@ -95,4 +96,49 @@ describe('a picture of the board', () => {
     await shown.find((one) => one?.title === 'Open in SVG Studio').run()
     expect(on.project.opened).toHaveLength(2)
   })
+})
+
+it('icons that do not load are asked for once in a while, not without end', async () => {
+  const fetched = vi.fn(async () => new Response('', { status: 404 }))
+  vi.stubGlobal('fetch', fetched)
+  const el = document.body.appendChild(document.createElement('div'))
+  const assets = new Assets(on.studio, el)
+  Object.assign(on.studio, { tab: 'assets', draw: () => assets.draw() })
+  const failed = vi.spyOn(on.studio, 'fail')
+  assets.draw()
+  await vi.waitFor(() => expect(failed).toHaveBeenCalled())
+  await said()
+  assets.draw()
+  await said()
+  expect(failed).toHaveBeenCalledTimes(1)
+  vi.unstubAllGlobals()
+  vi.stubGlobal('IntersectionObserver', class { observe() {} })
+})
+
+it('the project’s own pictures and typefaces stand among the assets', async () => {
+  serveFiles()
+  on = await studioOf({ home: [HOME, ''] }, {}, { ...FILES, 'public/logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>', 'src/icons/truck.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>', 'src/Fraunces-Bold.woff2': 'x', 'src/Fraunces-Italic.woff2': 'y' })
+  Object.assign(on.studio, { project: { id: 'p1' }, tab: 'assets' })
+  on.studio.bridge.ui.openers = async () => ({ openers: [STUDIO] })
+  const el = document.body.appendChild(document.createElement('div'))
+  const assets = new Assets(on.studio, el)
+  on.studio.draw = () => assets.draw()
+  assets.draw()
+  await vi.waitFor(() => expect(el.textContent).toContain('From the project'))
+  const cards = () => [...el.querySelectorAll('.fd-card[data-tip*="/"]')].map((card) => card.dataset.tip)
+  expect(cards()).toContain('public/logo.svg')
+  // Two files of one typeface are one row, and one that the board has is none.
+  expect([...el.querySelectorAll('.face')].map((row) => row.textContent.replace(/\s+/g, ' ').trim())).toEqual(['Fraunces in the project'])
+  // A search goes by the folder too.
+  assets.find = 'icons'
+  assets.draw()
+  expect(cards()).toEqual(['src/icons/truck.svg'])
+  let shown
+  on.studio.bridge.menu = (at, list) => (shown = list)
+  const open = () => el.querySelector('.fd-card[data-tip="src/icons/truck.svg"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  open()
+  await said()
+  open()
+  await shown.find((one) => one?.title === 'Open in SVG Studio').run()
+  expect(on.project.opened).toEqual([{ file: 'src/icons/truck.svg', with: 'svg' }])
 })

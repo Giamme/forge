@@ -1,6 +1,6 @@
 // doc.js: a script that is open: what it says now, what its file says, and what others write in it meanwhile. The page and
 // the AI's tools both change a script through here, so that it is written and taken back the same way.
-import { diff, patch } from '../~kit/patch.js'
+import { Changes, diff } from '../~kit/patch.js'
 import { touches } from '../~kit/steps.js'
 import { follow, read, write } from './script.js'
 
@@ -17,8 +17,8 @@ export class Doc {
     this.script = null
     this.source = null // the file's own words for as long as nothing was changed: somebody may write them another way
     this.disk = null // what the file was last seen to say
-    this.typed = null // {before, join, title, timer}: what was typed and is not written yet
-    this.last = null // the last step made here, for the next to go on with
+    this.changes = new Changes() // those the file does not have yet, and the last, for the next to go on with
+    this.typed = null // the one that is being typed
     this.saved = Promise.resolve()
   }
 
@@ -42,14 +42,13 @@ export class Doc {
   }
 
   // meet brings in what somebody else wrote in the file. What was changed here meanwhile stays, unless it is the same
-  // place: then theirs does. It answers whether anything did that.
+  // place: then theirs does.
   meet(there) {
-    const [was, mine] = [this.disk, this.script && this.text]
+    if (there === this.disk) return
+    const mine = this.script && this.text
+    const text = this.changes.onto(this.disk, mine, there)
     this.disk = there
-    if (there === was || there === mine) return false
-    const both = mine === was || mine === null ? there : patch(mine, diff(was, there))
-    this.say(both ?? there)
-    return both === null
+    if (text !== mine) this.say(text)
   }
 
   // follow reads the file: it answers whether it is there.
@@ -75,7 +74,15 @@ export class Doc {
     this.flush()
     const before = this.text
     this.touch(work)
-    return this.commit({ title, by, join, before })
+    return this.text === before ? Promise.resolve(null) : this.commit(this.begin({ title, by, join }, before))
+  }
+
+  // begin puts a change of what the script said among those to write. One of the same thing (join) soon after another is
+  // one step with it.
+  begin({ title, by, join }, from = this.text) {
+    const { last } = this.changes
+    const joined = join && last && !last.lost && last.join === join && last.by === by && Date.now() - last.when < JOIN ? last : null
+    return this.changes.add({ from, now: this.text, before: joined?.before ?? from, title: joined?.title ?? title, by, join, joined, when: Date.now(), id: null })
   }
 
   touch(work) {
@@ -89,9 +96,10 @@ export class Doc {
   // type is a change that goes on, such as words that are being written: it is there at once, and written when the hands
   // rest.
   type(title, join, work, by = 'You') {
-    if (this.typed && this.typed.join !== join) this.flush()
-    this.typed ??= { before: this.text, join, title, by }
+    if (this.typed && (this.typed.join !== join || this.typed.lost)) this.flush()
+    this.typed ??= this.begin({ title, by, join })
     this.touch(work)
+    Object.assign(this.typed, { now: this.text, when: Date.now() })
     clearTimeout(this.typed.timer)
     this.typed.timer = setTimeout(() => this.flush().catch(() => {}), REST)
   }
@@ -105,24 +113,21 @@ export class Doc {
     return this.commit(typed)
   }
 
-  commit({ title, by, join, before }) {
-    if (this.text === before) return Promise.resolve(null)
-    const { last } = this
-    const joined = join && last && last.join === join && last.by === by && Date.now() - last.when < JOIN ? last : null
-    const mine = { join, by, when: Date.now(), before: joined?.before ?? before, title: joined?.title ?? title, id: null }
-    this.last = mine
-    const now = this.text
-    const run = this.steps.run({ title: mine.title, by, join, id: () => joined?.id ?? null }, async (work) => {
-      const there = await work.read(this.path)
-      if (there === null) throw missing(this.path)
-      const clash = this.meet(there)
-      if (this.text !== there) {
-        const { text } = this
-        await work.put(this.path, text)
-        this.disk = text
-      }
-      if (clash) throw new Error('Somebody else changed the same line meanwhile: what they wrote stays')
-      const hunks = diff(mine.before, now)
+  // commit has a change written: a promise of the step, or null when nothing changed.
+  commit(mine) {
+    const { title, by, join, joined } = mine
+    mine.joined = null
+    // By the time this one is written, the one it goes on with is, and has its id.
+    const run = this.steps.run({ title, by, join, id: () => joined?.id ?? null }, async (work) => {
+      const { text } = await work.turn(this.path, (there) => {
+        if (there === null) throw missing(this.path)
+        this.meet(there)
+        return this.text
+      })
+      this.disk = text
+      this.changes.written(mine)
+      if (mine.lost) throw new Error('Somebody else changed the same line meanwhile: what they wrote stays')
+      const hunks = diff(mine.before, mine.now)
       if (hunks.length) work.notes.push({ path: this.path, hunks })
     })
     this.saved = run.catch(() => {})
@@ -136,14 +141,15 @@ export class Doc {
   async rename(to, by = 'You') {
     await this.flush()
     await this.saved
-    const { last, path } = this
+    const { path } = this
+    const { last } = this.changes
     const named = last?.join === NAME && last.by === by ? this.steps.list.find(({ id }) => id === last.id) : null
     await this.steps.run({ title: named?.title ?? `Rename ${path}`, by, id: () => named?.id ?? null }, async (work) => {
       await work.move(path, to)
       if (named) work.notes.unshift(...named.files)
     })
     this.path = to
-    this.last = null
+    this.changes.last = null
   }
 
   get undoes() {
@@ -160,7 +166,7 @@ export class Doc {
   async go(way) {
     await this.flush()
     await this.saved
-    this.last = null
+    this.changes.last = null
     const done = await this.steps[way](touches(this.path))
     if (!done) return null
     const [from, to] = way === 'undo' ? ['path', 'from'] : ['from', 'path']

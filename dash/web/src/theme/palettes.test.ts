@@ -39,6 +39,16 @@ describe('themes', () => {
     expect(cssFor(mine)).toContain('--fd-radius-key: 2px;')
   })
 
+  it('leaves the light page as it was when a colour is changed in the dark alone', () => {
+    const mine: ThemeDef = { id: 'my-forge', name: 'My Forge', base: 'forge', dark: { field: `${HEX}102030` }, light: {} }
+    const light = colours(mine, 'light').field
+    const [dark, ...rest] = cssFor(mine).split(/\n(?=@media|:root)/)
+    expect(dark).toContain(`--fd-field: ${HEX}102030;`)
+    expect(rest).toHaveLength(2) // where the computer is light, and where light was chosen
+    for (const rule of rest) expect(rule).toContain(`--fd-field: ${light};`)
+    expect(cssFor({ ...mine, light: { field: `${HEX}405060` } })).not.toContain(light)
+  })
+
   it('applies a theme to the page and keeps a copy for the next load', () => {
     applyPalette(BUILT_IN[2])
     expect(document.documentElement.dataset.palette).toBe('ember')

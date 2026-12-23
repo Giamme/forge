@@ -86,14 +86,21 @@ const (
 	KindTimeout     = "timeout"
 	KindCancelled   = "cancelled"
 
-	// KindScript is a script error of a page, kept in the Problems list: no call ends with it.
-	KindScript = "script"
+	// KindChanged is a write that named the version it was made for, of something that says something else by now.
+	KindChanged = "changed"
+
+	// KindScript is a script error of a page, and KindStopped what kept a page's script from running at all; they are
+	// kept in the Problems list: no call ends with one.
+	KindScript  = "script"
+	KindStopped = "stopped"
 )
 
 // CallError is a call the broker refused or could not carry out.
 type CallError struct {
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
+	// Off: the extension is not on, any more: the page that called goes a moment later, and hears nothing of this.
+	Off bool `json:"off,omitempty"`
 	// field and fix make a refusal a problem its author can act on: where in the manifest, if there,
 	// and what to do. They stay in the Problems list, not in the frame's answer.
 	field, fix string
@@ -221,7 +228,7 @@ func (m *Manager) liveLocked(key string) (Extension, bool) {
 func (m *Manager) Call(c Call) (Answer, *CallError) {
 	e, ok := m.Live(c.Key)
 	if !ok {
-		return Answer{}, callError(KindUnavailable, "the extension is not on")
+		return Answer{}, &CallError{Kind: KindUnavailable, Message: "the extension is not on", Off: true}
 	}
 	def, ok := Method(c.Method)
 	if !ok {
@@ -293,12 +300,14 @@ func (m *Manager) Report(key, method, kind, problem string) bool {
 		KindInvalid:    "send what api.json says the method takes",
 		KindPermission: "call it from a click or a key in the frame, as api.json marks the method (click)",
 		KindScript:     "fix the page's script there: the error stopped what it was doing",
+		KindStopped:    "mend it there: until then nothing of the page runs",
 	}[kind]
 	m.refuse(e, method, callError(kind, "%s", clipText(problem, 300)), Problem{File: ".", Fix: fix})
 	return true
 }
 
-// refuse keeps a refusal among the extension's runtime problems; the same refusal again only counts.
+// refuse keeps a refusal among the extension's runtime problems; the same refusal again only counts. It is one of the
+// files as they are now: once they change, it is not told any more.
 func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) *CallError {
 	if err.field != "" {
 		p.File, p.Field = ManifestName, err.field
@@ -315,11 +324,10 @@ func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) 
 	p.Method = clipText(method, 64)
 	p.Problem = err.Message
 	p.Count = 1
-	p.At = m.opts.Now().UnixMilli()
+	p.At, p.hash = m.opts.Now().UnixMilli(), e.Hash
 	m.mu.Lock()
-	list := m.runtime[e.Key]
 	kept := []Problem{p}
-	for _, q := range list {
+	for _, q := range m.runtimeOf(e.Key, e.Hash) {
 		if q.Method == p.Method && q.Problem == p.Problem {
 			kept[0].Count += q.Count
 			continue
@@ -335,13 +343,15 @@ func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) 
 	return err
 }
 
-// runtimeOf is the extension's runtime problems. Called with mu held.
-func (m *Manager) runtimeOf(key string) []Problem {
-	list := m.runtime[key]
-	if len(list) == 0 {
-		return nil
+// runtimeOf is the extension's runtime problems, with its files as hash has them. Called with mu held.
+func (m *Manager) runtimeOf(key, hash string) []Problem {
+	var list []Problem
+	for _, p := range m.runtime[key] {
+		if p.hash == hash {
+			list = append(list, p)
+		}
 	}
-	return append([]Problem(nil), list...)
+	return list
 }
 
 // broker carries out a method the broker answers.
@@ -481,12 +491,23 @@ func (m *Manager) storeFile(e Extension, scope, project string) (string, *CallEr
 	return "", callError(KindInvalid, "scope is global or project")
 }
 
+// versionOf names what a stored value or a file says: two that say the same have the same one, and what is not there
+// has none. Pages that change the same thing at the same moment know by it that another one was faster.
+func versionOf(data []byte) string {
+	if data == nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:10])
+}
+
 func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	var p struct {
-		Key    string          `json:"key"`
-		Value  json.RawMessage `json:"value"`
-		Scope  string          `json:"scope"`
-		Prefix string          `json:"prefix"`
+		Key     string          `json:"key"`
+		Value   json.RawMessage `json:"value"`
+		Scope   string          `json:"scope"`
+		Prefix  string          `json:"prefix"`
+		Version *string         `json:"version"`
 	}
 	if err := params(c.Params, &p); err != nil {
 		return nil, err
@@ -514,9 +535,9 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	case "store.get":
 		value, ok := values[p.Key]
 		if !ok {
-			return map[string]any{"found": false}, nil
+			return map[string]any{"found": false, "version": ""}, nil
 		}
-		return map[string]any{"found": true, "value": value}, nil
+		return map[string]any{"found": true, "value": value, "version": versionOf(value)}, nil
 	case "store.keys":
 		keys := []string{}
 		for k := range values {
@@ -538,7 +559,15 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 		if len(p.Value) > Bridge.Limits.Message {
 			return nil, callError(KindTooLarge, "a value is 1 MB at most")
 		}
-		values[p.Key] = p.Value
+		if p.Version != nil && *p.Version != versionOf(values[p.Key]) {
+			return nil, callError(KindChanged, "another page wrote %s meanwhile: read it again", clipText(p.Key, 100))
+		}
+		// As the file will have it, so that its version is the one of what is read later.
+		stored, err := json.Marshal(p.Value)
+		if err != nil {
+			return nil, callError(KindInvalid, "%v", err)
+		}
+		values[p.Key] = stored
 	}
 	data, merr := json.Marshal(values)
 	if merr != nil {
@@ -553,7 +582,7 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	if method == "store.remove" {
 		return map[string]any{"removed": true}, nil
 	}
-	return map[string]any{}, nil
+	return map[string]any{"version": versionOf(values[p.Key])}, nil
 }
 
 // storeSize is what the extension's store takes, for every project together. The rest of its data folder is not of

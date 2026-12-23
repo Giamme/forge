@@ -92,14 +92,21 @@ Either may also have these. Read the page before you use one:
      path, text})` (2 MB at most; no dot files; refused in read-only mode). Call
      `forge.files.watch({folder})` once, then `forge.on('files.changed', …)` fires within a second
      of any change. An entry's `href` loads the file in the page, as an image's `src` for example.
+   - A page may be open in two windows, and the background page changes the same things for an AI. Never
+     write what you made from an older read: `forge.store.update({key, scope}, (value) => next)` and
+     `forge.files.update({folder, path}, (text) => next)` ask your function again when somebody else was
+     faster. It gets `undefined` where there is nothing yet, and answering `undefined` changes nothing.
    - A refusal throws an error with a `kind`: permission, invalid, unavailable, timeout, busy,
-     too_large or cancelled. `cancelled` means the person said no. Show the error. Never leave a
-     promise uncaught: the app lists that as a problem.
+     too_large, changed or cancelled. `cancelled` means the person said no, and `changed` that another
+     version is there by now. Show the error. Never leave a promise uncaught: the app lists that as a
+     problem.
    - The picked project may be none, or one whose folder is gone (`missing: true`): say so, and offer
      nothing that needs it.
    - Draw with the kit's elements, which wear the app's theme in every mode, and take every colour and
      size from its tokens (`var(--fd-ink)`, `var(--fd-module)`, `var(--fd-space-3)`): a colour of your own
-     is wrong in half of the themes. Set text as text: set `textContent`, or an element's property,
+     is wrong in half of the themes. A path, a command or an id wears the class `mono-code`, a quiet
+     detail such as an age `mono-meta`, and what moves takes `var(--fd-motion-fast)` or
+     `--fd-motion-base`. Set text as text: set `textContent`, or an element's property,
      never `innerHTML` with data. A page that redraws itself uses `html.js` (lit-html), whose values are
      always text. On an `fd-button`, pass the words as its children in the HTML, and use `disabled` and
      `label`. Never set the button's `textContent` from script.
@@ -113,12 +120,12 @@ Either may also have these. Read the page before you use one:
    used, or a call the app would refuse. Check again until it says "an extension the app takes".
    `--json` gives the same as JSON. Exit 5 means problems.
 7. **Try it in the app,** when the app is running.
-   - Run `forge dash ext dev <dir>` in the background. It loads the folder and reloads its panels on
-     every save.
+   - Run `forge dash ext dev <dir>` in the background. It loads the folder, reloads its panels on
+     every save, and prints `in the app: …` for what goes wrong there: read its output after a save.
    - The person accepts its card once, in the Extensions panel.
-   - Then run `forge dash ext check --live <dir>`. It loads each panel, hidden, for a few seconds and
-     reports what they met: script errors, and calls the app refused, each with a fix. Fix them and
-     check again.
+   - Then run `forge dash ext check --live <dir>`. It loads each page, hidden, for a few seconds and
+     reports what they met: a mistake or a missing file that keeps a page from running, script errors,
+     and calls the app refused, each with a fix. Fix them and check again.
    - Exit 4 means it could not look: the app is not running, no page of it is open, or the card is
      not accepted yet. Its words say which.
 8. **Add it:** `forge dash ext add <dir>` (`--replace` updates one with the same id). Tell the person
@@ -169,8 +176,8 @@ your own.
 |---|---|
 | `forge dash ext schema` | the manifest's schema, the slots, the bridge, and the kit's elements and icons |
 | `forge dash ext new NAME --in DIR` | a starter in a new folder: a panel, or an app with `--template app` |
-| `forge dash ext check DIR…` | problems (exit 5) and warnings, as the app checks; `--live` also loads its panels in the running app |
-| `forge dash ext dev DIR` | loads the folder in the running app, and reloads on every save, until Ctrl C |
+| `forge dash ext check DIR…` | problems (exit 5) and warnings, as the app checks; `--live` also loads its pages in the running app |
+| `forge dash ext dev DIR` | loads the folder in the running app, reloads on every save, and prints what goes wrong there, until Ctrl C |
 | `forge dash ext add DIR` | copies it into the extensions folder, where the app shows its card |
 | `forge dash ext list` | the extensions, their state and their problems (`--json`) |
 | `forge dash ext tools` | the tools the extensions that are on offer |

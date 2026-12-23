@@ -8,7 +8,7 @@ import { check, told } from '../doc/check.js'
 import { Draft, Drawing } from '../doc/drawing.js'
 import { rescale, setView } from '../doc/edit.js'
 import { CODES, sprite, svgIn } from '../doc/export.js'
-import { apart, joined, said as familySaid, traits } from '../doc/family.js'
+import { differs, joined, said as familySaid, traits } from '../doc/family.js'
 import { linesFor, styleOf, writtenAs } from '../doc/icon.js'
 import { folderOf, nameOf, spelling } from '../doc/library.js'
 import { boxOf, grown, isShape, viewOf } from '../doc/measure.js'
@@ -25,7 +25,7 @@ import { forget, kindOf, pixelsOf, read as readPicture } from '../view/pixels.js
 import { contentOf } from '../view/tile.js'
 import { tidied } from '../view/tidied.js'
 import { bytes, sizeWords } from '../view/words.js'
-import { arrange, change, shape } from './change.js'
+import { arrange, change, paintIn, shape } from './change.js'
 import { beside, inPlaces, isIcon, many, one, raster } from './look.js'
 import { checkSay, colorsSay, count, filesSay, foldersSay, headOf, homeOf, lineOf, listed, outline, planSay, problemsSay, quoted, takeSay, textsSay } from './words.js'
 
@@ -46,6 +46,8 @@ const pathsOf = (entries) => entries.map((entry) => entry.path)
 // titleOf is what the drawing of a picture is called: as somebody said, or as the picture.
 const titleOf = (from, said) => (said ?? from.name.replace(/\.\w+$/, '')).split('/').at(-1).replace(/\.svg$/i, '')
 const what = (drawings) => listed(drawings.map(({ name }) => name), 1)
+// keptAs is the file that a result was made into, while there is one.
+const keptAs = (library, { kept }) => (kept && library.entry(kept) ? kept : null)
 // did is what a step is called that does the same to many drawings: it names those that it changed.
 const did = (word, drawings) => (paths) => `${word} ${what(drawings.filter(({ path }) => paths.includes(path)))}`
 // colorIn is the colour that a field of a tool says.
@@ -120,6 +122,12 @@ export function toolsOf(desk, { picture, tracing, room }) {
     return draft.drawing.text
   }
 
+  // placed is a drawing's name and its folder: a name that is a path says its own.
+  function placed(bench, said, folder) {
+    const path = said?.includes('/') ? bench.inside(said) : null
+    return { name: (path ?? said)?.split('/').at(-1).replace(/\.svg$/i, ''), folder: path === null ? folder : folderOf(path) }
+  }
+
   const setOf = async ({ library }, folder) => {
     await library.survey(library.entries.filter((entry) => entry.folder === folder))
     return library.set(folder) ?? null
@@ -151,9 +159,8 @@ export function toolsOf(desk, { picture, tracing, room }) {
 
   // redrawn is what becomes of a drawing that was made from a picture: {text, head, more}. The answer shows both.
   async function redrawn(bench, from, { name, folder: said, as = 'files', match = false, look = true }, { text: own, head, more, type }) {
-    const folder = bench.folder(said)
+    const { name: title, folder } = placed(bench, name ?? from.name.replace(/\.\w+$/, ''), bench.folder(said))
     const text = match ? asOthers(own, await setFor(bench, folder)) : own
-    const title = titleOf(from, name)
     const answer = await put(bench, folder, [{ name: title, text: ended(text) }], { as, title: `Draw ${title} as an SVG`, look: false, more: { from: from.path, ...more }, head })
     return look ? { content: [answer, await picture(await beside(from, new Drawing(text)), type)] } : answer
   }
@@ -201,7 +208,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
           await library.survey(library.entries.filter((entry) => folders.has(entry.folder)))
           lines.push(`${count(entries.length, 'drawing')}${folder === undefined && !find ? ' in the project' : ''}. A new one goes to ${homeOf(library.home)} unless you say a folder.`, ...foldersSay(library, entries))
         }
-        const waiting = takes.list.filter((take) => !take.kept)
+        const waiting = takes.list.filter((take) => !keptAs(library, take))
         if (waiting.length) lines.push(`${count(waiting.length, 'result waits', 'results wait')} to be kept: the tool results lists them.`)
         if (pictures.length) lines.push(`${count(pictures.length, 'picture')} that trace can draw from${all ? '' : ', such as'}: ${listed(pathsOf(pictures), all ? 400 : 6)}`)
         return cut(lines.join('\n'), 'Say a folder.')
@@ -271,7 +278,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
     },
 
     results(_input, call) {
-      return desk.on(call, async ({ takes }) => (takes.list.length ? takes.list.map(takeSay).join('\n') : 'There are no results. draw and trace make them with as "results".'))
+      return desk.on(call, async ({ takes, library }) => (takes.list.length ? takes.list.map((take) => takeSay({ ...take, kept: keptAs(library, take) })).join('\n') : 'There are no results. draw and trace make them with as "results".'))
     },
 
     check({ drawings, folder }, call) {
@@ -295,8 +302,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const folder = bench.folder(said ?? asked?.folder)
         const files = []
         for (const { name, svg } of drawings) {
-          const own = name.includes('/') ? folderOf(`${bench.inside(name)}`) : folder
-          const plain = name.split('/').at(-1).replace(/\.svg$/i, '')
+          const { name: plain, folder: own } = placed(bench, name, folder)
           let text = asFile(bench, plain, svg)
           if (match) {
             text = asOthers(text, await setFor(bench, own))
@@ -316,7 +322,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         try {
           const how = kind === 'auto' ? kindOf(from) : kind
           const share = (value) => (value === undefined ? undefined : value / 100)
-          const told = Object.fromEntries(Object.entries({ kind: how, colors, detail: share(detail), smooth: share(smooth), corners: share(corners), ground, gradients, paint }).filter(([, value]) => value !== undefined))
+          const told = Object.fromEntries(Object.entries({ kind: how, colors, detail: share(detail), smooth: share(smooth), corners: share(corners), ground, gradients, paint: paint && paintIn(paint) }).filter(([, value]) => value !== undefined))
           const pixels = pixelsOf(from, how)
           const done = await tracing.trace(pixels, { ...NORMAL, ...told })
           const off = ['drawing', 'photo', 'pixels'].includes(done.kind) ? await unlike(done.text, pixelsOf(from, 'photo'), done.gone) : null
@@ -348,11 +354,11 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const folder = bench.folder(said)
         const own = styleOf(await setOf(bench, folder))
         const box = size ? { width: size, height: size } : own
-        const style = { ...own, ...box, lines: lines ?? (size && size !== own.width ? Number(linesFor(box)) : own.lines), ends: ends === 'flat' ? 'butt' : (ends ?? own.ends), corners: { sharp: 'miter', cut: 'bevel' }[corners] ?? corners ?? own.corners, paint: color ?? own.paint }
+        const style = { ...own, ...box, lines: lines ?? (size && size !== own.width ? Number(linesFor(box)) : own.lines), ends: ends === 'flat' ? 'butt' : (ends ?? own.ends), corners: { sharp: 'miter', cut: 'bevel' }[corners] ?? corners ?? own.corners, paint: color === undefined ? own.paint : paintIn(color) }
         const files = asked.map((each) => {
           const { icon, name = icon } = typeof each === 'string' ? { icon: each } : each
           if (!all.has(icon)) throw new Error(`The set has no icon ${icon}. ${near(all, icon).length ? `Near it: ${listed(near(all, icon), 8)}.` : 'find_icons finds one by what it stands for.'}`)
-          return { name, text: writtenAs(all.get(icon)[1], style, LICENCE) }
+          return { ...placed(bench, name, folder), text: writtenAs(all.get(icon)[1], style, LICENCE) }
         })
         return put(bench, folder, files, { as, title: null, look, more: {}, head: '' })
       })
@@ -361,7 +367,8 @@ export function toolsOf(desk, { picture, tracing, room }) {
     keep({ results, folder: said, names = [] }, call) {
       return desk.on(call, async (bench) => {
         const takes = results.map((id) => bench.take(id))
-        const { paths } = await bench.act(`Keep ${takes.length === 1 ? takes[0].title : `${takes.length} results`}`, (at, by) => acts.create(at, bench.folder(said), takes.map((take, i) => ({ name: names[i] ?? take.title, text: ended(take.text) })), by))
+        const folder = bench.folder(said)
+        const { paths } = await bench.act(`Keep ${takes.length === 1 ? takes[0].title : `${takes.length} results`}`, (at, by) => acts.create(at, folder, takes.map((take, i) => ({ ...placed(bench, names[i] ?? take.title.replaceAll('/', ' '), folder), text: ended(take.text) })), by))
         for (const [i, take] of takes.entries()) await bench.takes.set(take.id, { kept: paths[i] })
         return `In the project now: ${listed(paths, 60)}`
       })
@@ -402,14 +409,23 @@ export function toolsOf(desk, { picture, tracing, room }) {
     recolor({ drawings, folder, colors, look = true }, call) {
       return desk.on(call, async (bench) => {
         const entries = bench.entries({ drawings, folder })
-        for (const { from } of colors) if (from !== 'all' && !colorKey(from)) throw new Error(`${from} is no colour.`)
-        const own = (color) => colors.find(({ from }) => from === 'all' || colorKey(from) === color.key)
+        for (const { from, to } of colors) {
+          if (from !== 'all' && !colorKey(from)) throw new Error(`“${from}” is no colour that a drawing could have. Say it as read gives it, or all.`)
+          paintIn(to)
+        }
+        const met = new Set()
+        const own = (color) => {
+          const one = colors.find(({ from }) => from === 'all' || colorKey(from) === color.key)
+          if (one) met.add(one)
+          return one
+        }
         const { changed } = await bench.act(did('Colour', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Colour', entries), by }, (draft) => draft.do((step, drawing) => colorsOf(drawing).forEach((color) => own(color) && recolor(step, color, own(color).to)))))
         if (!changed.length) {
           const there = [...new Set((await Promise.all(entries.slice(0, 40).map((entry) => bench.library.drawing(entry)))).flatMap((drawing) => colorsOf(drawing).map((color) => color.value)))]
           return `Nothing changed: no such colour is in ${entries.length === 1 ? 'it' : 'them'}. ${there.length ? `There ${there.length === 1 ? 'is' : 'are'} ${listed(there, 20)}.` : ''}`
         }
-        return tellMany(bench, changed, `${count(changed.length, 'drawing')} coloured.${missing(pathsOf(entries), changed)}`, { look })
+        const unmet = colors.filter((one) => !met.has(one)).map(({ from }) => from)
+        return tellMany(bench, changed, `${count(changed.length, 'drawing')} coloured.${missing(pathsOf(entries), changed)}${unmet.length ? ` No ${listed(unmet)} ${entries.length === 1 ? 'was in it' : 'was in any'}.` : ''}`, { look })
       })
     },
 
@@ -438,11 +454,11 @@ export function toolsOf(desk, { picture, tracing, room }) {
     match({ drawings, folder, like, size, lines, ends, corners, color, look = true }, call) {
       return desk.on(call, async (bench) => {
         const entries = bench.entries({ drawings, folder })
-        const given = { size: size && `${size} × ${size}`, lines: lines === undefined ? undefined : `${lines}`, ends: ends === 'flat' ? 'butt' : ends, corners: { sharp: 'miter', cut: 'bevel' }[corners] ?? corners, paint: color && (colorKey(color) ?? color) }
+        const given = { size: size && `${size} × ${size}`, lines: lines === undefined ? undefined : `${lines}`, ends: ends === 'flat' ? 'butt' : ends, corners: { sharp: 'miter', cut: 'bevel' }[corners] ?? corners, paint: color && (colorKey(color) ?? paintIn(color)) }
         const shared = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined).map(([name, value]) => [name, { value, n: 1 }]))
         const set = like === undefined && Object.keys(shared).length ? null : await likeOf(bench, like ?? entries[0].folder)
         const wanted = { many: 1, shared: { ...set?.shared, ...shared } }
-        const { changed } = await bench.act(did('Match', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Match', entries), by }, (draft) => void (apart(traits(draft.drawing), wanted).length && joined(draft, wanted))))
+        const { changed } = await bench.act(did('Match', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Match', entries), by }, (draft) => void (differs(traits(draft.drawing), wanted).length && joined(draft, wanted))))
         const say = `To be like: ${familySaid(wanted)}.`
         return changed.length ? tellMany(bench, changed, `${count(changed.length, 'drawing')} matched. ${say}${missing(pathsOf(entries), changed)}`, { look }) : `Nothing changed: ${entries.length === 1 ? 'it is' : 'they are'} so already. ${say}`
       })
@@ -536,20 +552,25 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const entries = bench.entries({ drawings })
         if (said === undefined && name === undefined) throw new Error('Say a folder to move to, or a name.')
         if (name !== undefined && entries.length > 1) throw new Error('A name is for one drawing.')
+        const { name: plain, folder } = placed(bench, name, said === undefined ? undefined : bench.folder(said))
         let paths = pathsOf(entries)
-        if (said !== undefined) ({ paths } = await bench.act(`Move ${what(entries)}`, async (at, by) => ({ paths: await acts.moveTo(at, paths, bench.folder(said), by) })))
-        if (name !== undefined) ({ paths } = await bench.act(`Rename ${what(entries)}`, async (at, by) => ({ paths: [await acts.rename(at, paths[0], name.split('/').at(-1), by)] })))
+        if (folder !== undefined) ({ paths } = await bench.act(`Move ${what(entries)}`, async (at, by) => ({ paths: await acts.moveTo(at, paths, folder, by) })))
+        if (plain !== undefined) ({ paths } = await bench.act(`Rename ${what(entries)}`, async (at, by) => ({ paths: [await acts.rename(at, paths[0], plain, by)] })))
         return `Now ${listed(paths, 60)}. Code that names the old ${entries.length === 1 ? 'file' : 'files'} is not changed.`
       })
     },
 
-    copy({ drawing: which, name, folder: said }, call) {
+    copy({ drawing: which, name, folder: said, ground, look = true }, call) {
       return desk.on(call, async (bench) => {
         const entry = bench.entry(which)
-        const folder = said === undefined ? entry.folder : bench.folder(said)
-        const as = spelling(bench.library.namesIn(folder))
-        const { paths } = await bench.act(`Copy ${entry.name}`, async (at, by) => acts.create(at, folder, [{ name: name ?? (folder === entry.folder ? as.after(entry.name, 'copy') : entry.name), text: await bench.library.text(entry) }], by, `Copy ${entry.name}`))
-        return `The copy is ${paths[0]}.`
+        const { name: plain, folder } = placed(bench, name, said === undefined ? entry.folder : bench.folder(said))
+        const text = await bench.library.text(entry)
+        const copy = acts.copyOf({ name: entry.name, text }, spelling(bench.library.namesIn(folder)), ground)
+        if (ground && copy.text === text) throw new Error(`Nothing of ${entry.name} is lost on a ${ground} ground: it needs no other one there.`)
+        const title = ground ? `Make ${entry.name} for a ${ground} ground` : `Copy ${entry.name}`
+        const { paths } = await bench.act(title, async (at, by) => acts.create(at, folder, [{ name: plain ?? (ground || folder === entry.folder ? copy.name : entry.name), text: copy.text }], by, title))
+        const say = `The copy is ${paths[0]}.`
+        return ground && look ? seen([say], await sheetOf(bench, [bench.library.entry(paths[0])], { ground })) : say
       })
     },
 
@@ -584,6 +605,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
     show({ drawing: which, folder }, call) {
       return desk.on(call, async (bench) => {
         const context = folder === undefined ? { file: bench.entry(which).path } : { folder: bench.folder(folder) }
+        if (context.folder && !bench.library.entries.some((entry) => `${entry.folder}/`.startsWith(`${context.folder}/`))) throw new Error(`There is no drawing in ${folder}. The tool drawings lists the folders.`)
         await call.ui.open({ panel: 'studio', context })
         return 'The user has a key in the app that opens it there.'
       })

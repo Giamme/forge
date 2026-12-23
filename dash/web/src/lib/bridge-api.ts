@@ -139,8 +139,13 @@ export const METHODS: MethodDef[] = [
   { name: 'bus.send', permission: '', answers: 'page', events: ['bus.message'], about: "Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message" },
   { name: 'state.get', permission: '', answers: 'page', about: "This panel's own small state, kept with the layout" },
   { name: 'state.set', permission: '', answers: 'page', about: "Keeps this panel's state: {state}, 64 KB at most" },
-  { name: 'store.get', permission: '', answers: 'broker', about: 'A stored value: {key, scope}; scope global (the default) or project' },
-  { name: 'store.set', permission: '', answers: 'broker', about: 'Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed' },
+  { name: 'store.get', permission: '', answers: 'broker', about: 'A stored value: {key, scope}; scope global (the default) or project. Answers {found, value, version}' },
+  {
+    name: 'store.set',
+    permission: '',
+    answers: 'broker',
+    about: 'Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed. With the version that store.get answered it is refused as changed once another page wrote the value: store.update of the kit does both',
+  },
   { name: 'store.remove', permission: '', answers: 'broker', about: 'Removes a stored value: {key, scope}' },
   { name: 'store.keys', permission: '', answers: 'broker', about: 'The stored keys: {scope, prefix}' },
   { name: 'settings.get', permission: '', answers: 'broker', events: ['settings.changed'], about: "The extension's settings, as the user set them or by default" },
@@ -194,13 +199,13 @@ export const METHODS: MethodDef[] = [
     about:
       "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
   },
-  { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most' },
+  { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most' },
   {
     name: 'files.write',
     permission: 'folders',
     answers: 'broker',
     about:
-      'Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused',
+      'Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or "" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both',
   },
   {
     name: 'files.put',
@@ -358,6 +363,7 @@ export const ERRORS = {
   too_large: -32005,
   timeout: -32006,
   busy: -32007,
+  changed: -32008,
 } as const
 export type ErrorKind = keyof typeof ERRORS
 
@@ -410,6 +416,14 @@ const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
     '  }',
   ],
   groups: {
+    store: [
+      '    /** Changes a stored value as it is at that moment: change gets it, undefined for none, and answers the next one, or undefined to leave it. It is asked again when another page of the extension wrote the value meanwhile. Answers what is stored now. */',
+      '    update<T = any>(place: { key: string; scope?: string }, change: (value: T | undefined) => T | undefined | Promise<T | undefined>): Promise<T | undefined>',
+    ],
+    files: [
+      '    /** Changes a text file as it is at that moment, as store.update does a value: change gets its text, undefined where there is no file yet. */',
+      '    update(place: { folder: string; path: string }, change: (text: string | undefined) => string | undefined | Promise<string | undefined>): Promise<string | undefined>',
+    ],
     pieces: [
       "    /** On the background page: what a mark says, or a key or menu entry with a state, one answer per row it is given (null shows nothing there). */",
       '    handle(id: string, handler: (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>): void',
