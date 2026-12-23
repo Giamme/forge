@@ -149,13 +149,8 @@ func (s *Server) serveModel(w http.ResponseWriter, r *http.Request, e extensions
 // servable says whether name is a path the /ext/ routes may serve: clean, inside the folder, no dot
 // files, and a file type of extensions.FileTypes.
 func servable(name string) bool {
-	if name == "" || !fs.ValidPath(name) || strings.Contains(name, `\`) {
+	if name == "" || !fs.ValidPath(name) || strings.Contains(name, `\`) || extensions.DotPart(name) {
 		return false
-	}
-	for _, segment := range strings.Split(name, "/") {
-		if strings.HasPrefix(segment, ".") {
-			return false
-		}
 	}
 	if strings.HasPrefix(name, "~models/") {
 		return true // the manifest lists a model's files one by one

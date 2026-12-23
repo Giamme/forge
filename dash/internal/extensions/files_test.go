@@ -100,6 +100,76 @@ func TestFilesStayInsideTheirFolderLinksIncluded(t *testing.T) {
 	}
 }
 
+// A dot file has other names too: a link that leads to it and, on Windows, the short one the disk gives it (GIT~1 is
+// .git). By none of them is it listed, read, served, changed, moved or removed.
+func TestADotFileIsReachedByNoOtherName(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	design := filepath.Join(l.project, "design")
+	settings := filepath.Join(design, ".claude", "settings.json")
+	put(t, settings, "mine")
+	put(t, filepath.Join(design, ".env"), "secret")
+	put(t, filepath.Join(design, "board.json"), "{}")
+	folder, file := otherName(t, filepath.Join(design, ".claude")), otherName(t, filepath.Join(design, ".env"))
+	said := func(a Answer) string { data, _ := json.Marshal(a.Result); return string(data) }
+
+	a, err := l.call(e.Key, "files.list", `{"folder": "design", "deep": true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed := said(a); !strings.Contains(listed, "board.json") || strings.Contains(listed, "settings") || strings.Contains(listed, `"`+file+`"`) {
+		t.Errorf("listed %s", listed)
+	}
+	for _, c := range [][2]string{
+		{"files.list", `{"folder": "design", "path": "` + folder + `"}`},
+		{"files.read", `{"folder": "design", "path": "` + folder + `/settings.json"}`},
+		{"files.read", `{"folder": "design", "path": "` + file + `"}`},
+		{"files.write", `{"folder": "design", "path": "` + folder + `/settings.json", "text": "theirs"}`},
+		{"files.write", `{"folder": "design", "path": "` + folder + `/new/hooks.json", "text": "theirs"}`},
+		{"files.move", `{"folder": "design", "path": "board.json", "to": "` + folder + `/board.json"}`},
+		{"files.move", `{"folder": "design", "path": "` + folder + `/settings.json", "to": "settings.json"}`},
+		{"files.move", `{"folder": "design", "path": "` + folder + `", "to": "claude"}`},
+		{"files.remove", `{"folder": "design", "path": "` + folder + `/settings.json"}`},
+		{"files.remove", `{"folder": "design", "path": "` + folder + `"}`},
+	} {
+		if a, err := l.call(e.Key, c[0], c[1]); err == nil {
+			t.Errorf("%s %s: %s", c[0], c[1], said(a))
+		}
+	}
+	if _, err := l.m.PutFile(e.Key, l.project, "design", folder+"/settings.json", strings.NewReader("theirs"), false, false); err == nil {
+		t.Error("files.put wrote it")
+	}
+	if data, _ := os.ReadFile(settings); string(data) != "mine" {
+		t.Errorf("the settings are %q now", data)
+	}
+	if _, err := os.Stat(filepath.Join(design, ".claude", "new")); err == nil {
+		t.Error("a folder was made in the dot folder")
+	}
+	if f, err := l.m.ProjectFile(e, "", "design/"+folder+"/settings.json"); err == nil {
+		f.Close()
+		t.Error("a frame was served it")
+	}
+	for name, dot := range map[string]bool{".git": true, "a/.env": true, "\u200c.git/config": true, "a/\ufeff.env": true, "a.b/c": false, "~x/a..b": false} {
+		if DotPart(name) != dot {
+			t.Errorf("DotPart(%q) is %v", name, !dot)
+		}
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// A folder the manifest lists may lead to no dot folder either.
+	put(t, filepath.Join(l.project, ".notes", "a.md"), "secret")
+	if err := os.MkdirAll(filepath.Join(l.project, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../.notes", filepath.Join(l.project, "docs", "notes")); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := l.call(e.Key, "files.read", `{"folder": "docs/notes", "path": "a.md"}`); err == nil || !strings.Contains(err.Error(), "dot folder") {
+		t.Errorf("read through a listed folder: %v %v", a, err)
+	}
+}
+
 func TestAWriteStaysInsideItsFolderAndReadOnlyRefusesIt(t *testing.T) {
 	l := newLab(t, nil)
 	e := l.on("filing", filing, "index.html")

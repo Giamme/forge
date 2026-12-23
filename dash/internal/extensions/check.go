@@ -641,22 +641,28 @@ var ErrOutside = errors.New("the path leads outside the folder")
 // Inside resolves name under root, following symbolic links, and returns the real path when it stays
 // inside root's real path.
 func Inside(root, name string) (string, error) {
+	real, _, err := inside(root, name)
+	return real, err
+}
+
+// inside is Inside, with the real path from root's real one too.
+func inside(root, name string) (real, rel string, err error) {
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if filepath.IsAbs(name) || !filepath.IsLocal(name) {
-		return "", ErrOutside
+		return "", "", ErrOutside
 	}
-	real, err := filepath.EvalSymlinks(filepath.Join(realRoot, name))
+	real, err = filepath.EvalSymlinks(filepath.Join(realRoot, name))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	rel, err := filepath.Rel(realRoot, real)
+	rel, err = filepath.Rel(realRoot, real)
 	if err != nil || !filepath.IsLocal(rel) {
-		return "", ErrOutside
+		return "", "", ErrOutside
 	}
-	return real, nil
+	return real, rel, nil
 }
 
 // OpenInside opens a file under root, following symbolic links as Inside does.
@@ -665,6 +671,11 @@ func OpenInside(root, name string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	return openReal(real)
+}
+
+// openReal opens the plain file at a path without links.
+func openReal(real string) (*os.File, error) {
 	info, err := os.Stat(real)
 	if err != nil {
 		return nil, err
