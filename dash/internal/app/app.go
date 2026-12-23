@@ -378,6 +378,7 @@ func Run(ctx context.Context, cfg Config) error {
 	defer cancel()
 	terminals.CloseAll() // every process the terminals started, before the pages are told the app stops
 	commands.Close()     // and the commands still running
+	installed.Close()    // and what the extensions' calls run
 	hub.Close()
 	_ = httpServer.Shutdown(shutdown)
 	running.Wait() // the data server is stopped

@@ -206,8 +206,12 @@ type Manager struct {
 	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time.
 	runtime map[string][]Problem
 	storeMu sync.Mutex
-	// reading counts each extension's reads running now (by its Key).
+	// reading counts each extension's reads running now (by its Key), and reads all of them; ended is done
+	// once the app stops (Close), and end makes it so.
 	reading map[string]int
+	reads   sync.WaitGroup
+	ended   context.Context
+	end     context.CancelFunc
 	// net is how net.fetch reaches the network; secretMu guards the secrets files.
 	net      netConfig
 	secretMu sync.Mutex
@@ -282,6 +286,7 @@ func Open(opts Options) (*Manager, string) {
 	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, checks: map[string]*verdict{}, keys: map[string]string{},
 		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet(),
 		file: userfile.File{Path: opts.Consent, Name: "the extensions' consent file", Most: MaxConsent}}
+	m.ended, m.end = context.WithCancel(context.Background())
 	if opts.Models != "" {
 		m.models = newModelStore(opts.Models, func() netConfig { return m.net }, func() {
 			if opts.ModelsChanged != nil {
@@ -323,6 +328,15 @@ func (m *Manager) readConsent() (note string) {
 		m.consent[key] = r
 	}
 	return ""
+}
+
+// Close ends the programs that the extensions' calls run now, with what these started, and lets no other start:
+// the app stops.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.end()
+	m.mu.Unlock()
+	m.reads.Wait()
 }
 
 // Folder is the extensions folder.
