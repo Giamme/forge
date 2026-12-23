@@ -29,7 +29,7 @@ export function reviewOf(run: Pick<RunSummary, 'final_review_outdated'> & { fina
   if (!verdict) return null
   if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
   if (verdict.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
-  return { text: 'Review asks for changes', word: 'Asks changes', lamp: 'red', alert: true }
+  return { text: 'Review asks for changes', word: 'Failed', lamp: 'red', alert: true }
 }
 
 // verificationOf is what the checks after the last merge said. While tasks are left it is about a part of the run, and
