@@ -1530,6 +1530,17 @@ difference counts only when it is more than 2.5 times its standard error, not tw
   forge. Where a group's wall time is within 1.1× plain's and its time at the model is not, a quiet round decides: twelve
   tasks of the group, taken by a seeded draw, once more with plain and `balanced` side by side and nothing else running.
 
+This test is the loop's last for now, whichever way it comes out. That was decided while it ran, before any of its scores
+was looked at. So was what a later round starts from:
+
+- **If `balanced` is better on the security tasks, and only the time is missing,** they stay unread and judge the next
+  version too. It gets the words that make [an implementer quick](#what-the-implementers-rules-earn): they took a fifth
+  off forge's time at the model there, and in 42 security runs with them one more was lost than without.
+- **If `balanced` is level there, or worse,** their failures are read, because no other SusVibes task is left to learn
+  from, and [short requests](#how-it-is-measured) judge what comes of it.
+- **The servers, the pages, the web projects and the large changes** stay unread for later versions. Only if `balanced`
+  is worse than plain on one of them are its failures read, and it is no judge from then on.
+
 ## Iterations
 
 Every run builds the request as one task (`--plan never`, the high tier). **Models** names who builds and who reviews.
