@@ -703,9 +703,9 @@ function isAppKey(event) {
   if (at instanceof HTMLElement && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) {
     // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
     if (/^(Mac|iP)/.test(navigator.platform) && !metaKey) return false
-    // Its steps back are its own, and in a text with a format of its own so are all keys but the palette's.
+    // Its steps back are its own, and what makes words bold, italic or underlined where they can be.
     if (!altKey && (writes(event, 'z', 'KeyZ') || writes(event, 'y', 'KeyY'))) return false
-    if (at.isContentEditable && code !== 'KeyK') return false
+    if (at.isContentEditable && at.contentEditable !== 'plaintext-only' && !altKey && /^Key[BIU]$/.test(code)) return false
   }
   return appKeys.some(
     (chord) =>
@@ -756,7 +756,10 @@ for (const name of ['dragover', 'drop']) {
 // first) goes back to the app, which moves on from there, and when Tab brings the focus in, it lands on
 // the first control (or the last, coming back with Shift+Tab).
 const TABBABLE =
-  'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]'
+  'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable]:not([contenteditable="false"]), [tabindex]'
+
+// Where one writes is a stop too, though its tabIndex says -1.
+const isWriting = (el) => el.isContentEditable && !el.hasAttribute('tabindex') && !el.parentElement?.isContentEditable
 
 // modal is the dialog that has the page to itself, while one is open.
 const modal = () => [...document.querySelectorAll('dialog[open]')].findLast((dialog) => dialog.matches(':modal'))
@@ -766,7 +769,7 @@ const modal = () => [...document.querySelectorAll('dialog[open]')].findLast((dia
 function tabbables(from) {
   const stops = [...(modal() ?? document).querySelectorAll(TABBABLE)].filter((el) => {
     if (el === from) return true
-    if (el.tabIndex < 0 || el.disabled) return false
+    if ((el.tabIndex < 0 && !isWriting(el)) || el.disabled) return false
     if (el.closest('[inert], [aria-hidden="true"], [hidden]')) return false
     if (el.tagName === 'SUMMARY' && el.parentElement?.tagName !== 'DETAILS') return false
     return el.getClientRects().length > 0

@@ -512,6 +512,9 @@ describe("the kit's client", () => {
     expect(stays('\u044f', { ...ctrl, code: 'KeyZ' }, text), 'undo on a Russian keyboard, outside of a field').toBe(false)
     expect(stays('b', { ...ctrl, ...b }, name), 'bold').toBe(true)
     expect(stays('k', { ...ctrl, ...k }, name), 'the palette').toBe(false)
+    expect(stays('2', { ...ctrl, code: 'Digit2' }, name), 'the second area').toBe(false)
+    Object.defineProperty(name, 'contentEditable', { value: 'plaintext-only' })
+    expect(stays('b', { ...ctrl, ...b }, name), 'the sidebar, where no word can be bold').toBe(false)
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     expect(stays('@', { altKey: true, code: 'KeyL' }), '@ on a German keyboard').toBe(true)
     expect(stays('ArrowLeft', { altKey: true, ...left }), 'a word to the left').toBe(true)
@@ -702,6 +705,16 @@ describe('the keyboard in a page', () => {
     expect([await back('beside'), await back('last'), await back('first')]).toEqual(['the browser', 'the browser', 'the app ["ui.key",true]'])
     // WebKit on Linux has no name for Shift and Tab.
     expect(await tab('first', true, 'Unidentified')).toBe('the app ["ui.key",true]')
+  })
+
+  it('stops where one writes too, though its tabIndex does not say so', async () => {
+    page('<button id="first"></button><div id="script" contenteditable="plaintext-only"></div>')
+    Object.defineProperty(el('script'), 'isContentEditable', { value: true }) // jsdom does not know it
+    expect(await tab('first')).toBe('the browser')
+    el('script').tabIndex = -1 // jsdom gives the keys to nothing else, and takes it for no stop
+    el('script').focus()
+    el('script').removeAttribute('tabindex')
+    expect([await back(''), await tab()]).toEqual(['the browser', 'the app ["ui.key",false]'])
   })
 
   it('goes from a key into the small panel that it opened, and on from there', async () => {

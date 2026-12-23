@@ -164,8 +164,9 @@ export async function pace(frame, work) {
 }
 
 // tabThrough goes out of an extension's page with the Tab key, at its last control and at its first, and back in
-// each time. It answers what in the app came after the page and before it, or what went wrong. What is on the page is
-// drawn first: a control that a key before this was about to take away would take the focus with it.
+// each time, and from a text within the page only one control back. It answers what in the app came after the page and
+// before it, or what went wrong. What is on the page is drawn first: a control that a key before this was about to take
+// away would take the focus with it.
 export async function tabThrough(page, element) {
   const frame = await element.contentFrame()
   const settle = () => page.waitForTimeout(150)
@@ -175,14 +176,17 @@ export async function tabThrough(page, element) {
       const at = document.activeElement
       return at?.getAttribute('aria-label') || at?.textContent?.trim().slice(0, 40) || at?.tagName
     })
-  // Whether the focus is on the page's first or last control, which gets it before that when it is given.
+  // Whether the focus is on the page's first or last control, or on a text within it, which gets it before that when it
+  // is given. What is asked for and is not there is null.
   const on = (end, give) =>
     frame.evaluate(
       ([end, give]) => {
-        const all = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [contenteditable=true], [tabindex]')]
-        const one = all.filter((el) => el.tabIndex >= 0 && !el.disabled && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0).at(end === 'first' ? 0 : -1)
-        if (give) one?.focus()
-        return !!one && document.hasFocus() && document.activeElement === one
+        const all = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable=false]), [tabindex]')]
+        const stops = all.filter((el) => (el.tabIndex >= 0 || el.isContentEditable) && !el.disabled && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0)
+        const one = end === 'text' ? stops.slice(1, -1).find((el) => el.isContentEditable) : stops.at(end === 'first' ? 0 : -1)
+        if (!one) return null
+        if (give) one.focus()
+        return document.hasFocus() && document.activeElement === one
       },
       [end, give],
     )
@@ -198,6 +202,11 @@ export async function tabThrough(page, element) {
     await page.keyboard.press(back)
     await settle()
     if (!(await inside()) || !(await on(end))) return { wrong: `${back} from "${met[end]}" did not come back to its ${end} control (on "${await outside()}")` }
+  }
+  if (await on('text', true)) {
+    await page.keyboard.press('Shift+Tab')
+    await settle()
+    if (!(await inside()) || (await on('text'))) return { wrong: `Shift+Tab in a text went to "${await outside()}", not one control back` }
   }
   return { after: met.last, before: met.first }
 }
