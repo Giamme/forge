@@ -2,7 +2,8 @@
 // something else in the drawing stands a little before it.
 import { cleanName, freshName } from '../doc/scene.js'
 import { colour } from '../doc/fields.js'
-import { linesOf } from '../geo/path.js'
+import { apart } from '../geo/apart.js'
+import { crossing, linesOf } from '../geo/path.js'
 import { round } from '../geo/vec.js'
 
 const MOST = 200 // shapes one drawing gives
@@ -70,21 +71,32 @@ export function movedBy(text) {
   return m
 }
 
-const paintOf = (element, name, over) => {
-  const own = element.style?.getPropertyValue(name) || element.getAttribute(name)
-  return own && own !== 'inherit' ? own.trim() : over
+// rulesOf reads what a drawing's own <style> says of its shapes, as Illustrator writes it: { of, set } each.
+function rulesOf(doc) {
+  const text = [...doc.querySelectorAll('style')].map((one) => one.textContent).join('\n')
+  const plain = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@[^{};]*(;|\{([^{}]*\{[^{}]*\})*[^{}]*\})/g, '')
+  return [...plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map(([, of, body]) => ({ of: of.trim(), set: new Map(body.split(';').map((one) => one.split(/:(.*)/s).map((part) => part.trim())).filter(([name, value]) => name && value)) }))
+    .filter(({ of }) => /^[\w\s.#,>*-]+$/.test(of))
 }
 
-// shapesOf lists what a drawing paints, from the lowest: { name, data, matrix, fill, stroke, width }.
+// shapesOf lists what a drawing paints, from the lowest: { name, data, matrix, fill, rule, stroke, width, color }.
 export function shapesOf(text) {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
   const root = doc.documentElement
   if (root.localName !== 'svg') throw new Error('this is no SVG drawing')
+  const rules = rulesOf(doc)
+  const paintOf = (element, name, over) => {
+    const own = element.style?.getPropertyValue(name) || rules.findLast(({ of, set }) => set.has(name) && element.matches(of))?.set.get(name) || element.getAttribute(name)
+    return own && own !== 'inherit' ? own.replace('!important', '').trim() : over
+  }
   const out = []
-  const go = (element, matrix, over) => {
-    if (['defs', 'clipPath', 'mask', 'symbol', 'pattern', 'marker', 'title', 'desc', 'style', 'text', 'image'].includes(element.localName)) return
+  const go = (element, matrix, over, deep = 0) => {
+    if (['defs', 'clipPath', 'mask', 'pattern', 'marker', 'title', 'desc', 'style', 'text', 'image'].includes(element.localName)) return
+    if (element.localName === 'symbol' && !deep) return
     const paint = {
       fill: paintOf(element, 'fill', over.fill),
+      rule: paintOf(element, 'fill-rule', over.rule),
       stroke: paintOf(element, 'stroke', over.stroke),
       width: parseFloat(paintOf(element, 'stroke-width', over.width)),
       color: paintOf(element, 'color', over.color),
@@ -92,11 +104,15 @@ export function shapesOf(text) {
     }
     if (paintOf(element, 'display', '') === 'none' || paintOf(element, 'visibility', '') === 'hidden' || Number(paintOf(element, 'opacity', 1)) === 0) return
     const here = after(matrix, movedBy(element.getAttribute('transform')))
+    // What is drawn once and used in several places is a body in each.
+    const used = element.localName === 'use' && (element.getAttribute('href') ?? element.getAttribute('xlink:href'))
+    const target = used && deep < 8 && used.startsWith('#') && doc.getElementById(used.slice(1))
+    if (target && !target.contains(element)) go(target, after(here, [1, 0, 0, 1, number(element, 'x'), number(element, 'y')]), paint, deep + 1)
     const data = pathOf(element)
     if (data) out.push({ ...paint, name: element.id || over.name || '', data, matrix: here })
-    for (const child of element.children) go(child, here, paint)
+    for (const child of element.children) go(child, here, paint, deep)
   }
-  go(root, SAME, { fill: 'black', stroke: 'none', width: '1', color: 'black', name: '' })
+  go(root, SAME, { fill: 'black', rule: 'nonzero', stroke: 'none', width: '1', color: 'black', name: '' })
   if (!out.length) throw new Error('the drawing has no shapes in it')
   return out
 }
@@ -137,10 +153,13 @@ export function bodiesOf(text, { height = 1, depth = 0.08, bevel = 0.004, name =
     used.add(one)
     return one
   }
-  shapes.forEach(({ name: own, fill, stroke, width, color, matrix }, i) => {
+  shapes.forEach(({ name: own, fill, rule, stroke, width, color, matrix }, i) => {
     const front = round(i * step, 5)
     if (fill !== 'none') {
-      const path = lines[i].filter(({ points }) => points.length > 2).map(({ points }) => `M${points.map((p) => place(p).map(short).join(' ')).join('L')}Z`)
+      const loops = lines[i].filter(({ points }) => points.length > 2).map(({ points }) => points.map(place))
+      // What it fills, by its own rule: here a hole is an outline within another, and nothing else is.
+      const plain = loops.length > 1 || crossing(loops) ? apart(loops, rule) : loops
+      const path = plain.map((loop) => `M${loop.map((p) => p.map(short).join(' ')).join('L')}Z`)
       if (path.length) objects.push({ name: call(own || 'Shape'), shape: 'extrude', path: path.join(''), depth: round(depth + front, 5), bevel: Math.min(bevel, depth / 4), ...(front ? { position: [0, 0, round(front / 2, 5)] } : {}), material: material(fill, color) })
     }
     if (stroke !== 'none' && width > 0) {

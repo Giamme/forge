@@ -245,8 +245,8 @@ export function drawIn(loops, depth) {
   return movesOf(loops, into)
 }
 
-// crossing says whether two sides of these outlines cross.
-export function crossing(loops) {
+// crossing says whether two sides of these outlines cross. With touch it is enough that two outlines meet somewhere.
+export function crossing(loops, touch = false) {
   const lines = loops.flatMap((loop, l) =>
     loop.map((a, i) => {
       const b = loop[(i + 1) % loop.length]
@@ -261,7 +261,8 @@ export function crossing(loops) {
       const q = lines[j]
       if (p.l === q.l && (p.i === q.i || (p.i + 1) % p.n === q.i || (q.i + 1) % q.n === p.i)) continue
       if (Math.max(p.a[1], p.b[1]) < Math.min(q.a[1], q.b[1]) || Math.max(q.a[1], q.b[1]) < Math.min(p.a[1], p.b[1])) continue
-      if (side(p.a, p.b, q.a) * side(p.a, p.b, q.b) < 0 && side(q.a, q.b, p.a) * side(q.a, q.b, p.b) < 0) return true
+      const least = touch && p.l !== q.l ? Number.MIN_VALUE : 0
+      if (side(p.a, p.b, q.a) * side(p.a, p.b, q.b) < least && side(q.a, q.b, p.a) * side(q.a, q.b, p.b) < least) return true
     }
   }
   return false

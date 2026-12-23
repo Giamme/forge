@@ -36,6 +36,7 @@ const lighthouse = scene('Lighthouse', [{ name: 'Tower', shape: 'cylinder', radi
 const CORNERS = [[-1, 0, -1], [1, 0, -1], [1, 2, -1], [-1, 2, -1], [-1, 0, 1], [1, 0, 1], [1, 2, 1], [-1, 2, 1]]
 const SIDES = [[4, 3, 2, 1], [5, 6, 7, 8], [1, 2, 6, 5], [2, 3, 7, 6], [3, 4, 8, 7], [4, 1, 5, 8]]
 const CRATE = `o crate\n${CORNERS.map((at) => `v ${at.map((n) => n * 0.25).join(' ')}`).join('\n')}\n${SIDES.map((side) => `f ${side.join(' ')}`).join('\n')}\n`
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const ANCHOR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#1b3a57" d="M22 14h4v22c5-1 9-4 10-9l3 3 3-5-9-3 1 4c-1 3-4 5-8 6V20h6v-4h-6v-2z"/><circle cx="24" cy="9" r="5" fill="#c4312b"/></svg>\n'
 
 const FILES = {
@@ -386,7 +387,7 @@ async function fromWords({ page, step, fail, shots, picture, harnessDir, at, rea
 
 // fromTerminal is an AI in a terminal beside the app, which calls the same tools: the person sees what it does while it
 // does it, and what it says is wrong helps it on.
-async function fromTerminal({ page, step, fail, picture, bin, env, dir, at, read, frame, studio, view, keys }) {
+async function fromTerminal({ step, fail, picture, bin, env, dir, read, frame, studio, view, keys }) {
   const call = caller({ bin, env, projectDir: dir, extension: 'model' })
   await studio(() => window.model.studio.open('models/crane'))
   const crane = 'models/crane/scene.json'
@@ -411,7 +412,60 @@ async function fromTerminal({ page, step, fail, picture, bin, env, dir, at, read
   await view.focus()
   await keys('Control+KeyZ', 'Control+KeyZ')
   if (!(await until(() => read(crane) === was))) fail(`the AI's lantern taken back: ${read(crane)}`)
-  void [page, at]
 }
 
-const PARTS = { byHand, fromWords, fromTerminal }
+// fromOutside takes in what others made: the 3D file that the project has, a drawing and a picture let go of over the
+// view, a file from the computer, and a part of another model over the clipboard.
+async function fromOutside({ page, step, fail, picture, at, read, frame, studio, wall, view, keys }) {
+  const objects = (name) => JSON.parse(read(`models/${name}/scene.json`)).objects
+  const named = (name, wanted) => until(() => existsSync(at(`models/${name}/scene.json`)) && objects(name).find((one) => one.name === wanted))
+  await studio(() => window.model.studio.go('wall'))
+  await wall.locator('[data-path="assets/crate.obj"]').click()
+  const crate = await named('crate', 'Crate')
+  await frame.waitForFunction(() => window.model.studio.doc?.name === 'crate' && window.model.stage.world.count().triangles === 12, null, { polling: 50 })
+  // drop lets go of files over the view, as a hand does that carries them in from a folder: in the middle of the top of
+  // something, or on the ground so far to its side.
+  const drop = async (files, name, aside = 0) => {
+    const [x, y] = await studio(([name, aside]) => {
+      const { stage } = window.model
+      const { min, max } = stage.world.boxOf([name])
+      return stage.spot([(min[0] + max[0]) / 2 + aside, aside ? 0 : max[1], (min[2] + max[2]) / 2])
+    }, [name, aside])
+    await view.evaluate((el, { files, x, y }) => {
+      const { left, top } = el.getBoundingClientRect()
+      const dataTransfer = new DataTransfer()
+      for (const { name, type, data } of files) dataTransfer.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type }))
+      for (const name of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer, clientX: left + x, clientY: top + y }))
+    }, { files, x, y })
+  }
+  await drop([{ name: 'anchor.svg', type: 'image/svg+xml', data: Buffer.from(ANCHOR).toString('base64') }], 'Crate')
+  const anchor = await named('crate', 'Anchor')
+  await drop([{ name: 'poster.png', type: 'image/png', data: PIXEL }], 'Crate', -1)
+  const poster = await named('crate', 'Poster')
+  await drawn(frame)
+  await picture('model-dropped')
+  const kept = existsSync(at('models/crate/parts/poster.png')) && readFileSync(at('models/crate/parts/poster.png')).toString('base64') === PIXEL
+  const near = (one, wanted) => one?.position?.length === 3 && one.position.every((n, k) => Math.abs(n - wanted[k]) < 0.06)
+  if (crate?.file !== 'assets/crate.obj' || crate.position || !anchor?.children?.length || !near(anchor, [0, 0.5, 0])) fail(`a drawing let go of on a crate: ${JSON.stringify({ crate, anchor })}`)
+  if (poster?.shape !== 'plane' || !near(poster, [-1, poster.size[1] / 2, 0]) || !kept) fail(`a picture let go of beside it: ${JSON.stringify({ poster, kept })}`)
+  // A part goes to another model over the clipboard, with its materials.
+  await studio(() => window.model.studio.pick(['Anchor']))
+  await view.focus()
+  await keys('ControlOrMeta+KeyC')
+  await studio(() => window.model.studio.open('models/buoy'))
+  await view.focus()
+  await keys('ControlOrMeta+KeyV')
+  const pasted = await named('buoy', 'Anchor')
+  const painted = pasted && Object.keys(JSON.parse(read('models/buoy/scene.json')).materials)
+  if (JSON.stringify(pasted) !== JSON.stringify(anchor) || painted.length < 3) fail(`an anchor over the clipboard: ${JSON.stringify(pasted)}, with ${painted}`)
+  // A file from the computer becomes a model of its own, which keeps it.
+  await studio(() => window.model.studio.go('wall'))
+  const chooser = page.waitForEvent('filechooser')
+  await wall.getByRole('group', { name: 'Start from' }).getByRole('button', { name: 'A file', exact: true }).click()
+  await (await chooser).setFiles([{ name: 'Big Box.obj', mimeType: 'text/plain', buffer: Buffer.from(CRATE) }])
+  const chosen = await named('big-box', 'Big box')
+  if (chosen?.file !== 'models/big-box/parts/big-box.obj' || read(chosen.file) !== CRATE) fail(`a file from the computer: ${JSON.stringify(chosen)}`)
+  else step('a 3D file of the project becomes a model with a press; a drawing stands on the crate it is let go of on, and a picture beside it; a part goes to another model over the clipboard; a file from the computer is kept with the model it becomes')
+}
+
+const PARTS = { byHand, fromWords, fromTerminal, fromOutside }

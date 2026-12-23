@@ -236,7 +236,7 @@
   stroke-width: 1;
   opacity: 0.55;
 }
-.lines .lasso {
+.lines :is(.lasso, .lands) {
   fill: var(--fd-route);
   fill-opacity: 0.08;
   stroke: var(--fd-route);

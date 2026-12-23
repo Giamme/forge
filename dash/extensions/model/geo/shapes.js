@@ -2,8 +2,9 @@
 // angles degrees; y goes up and z comes towards who looks from the front. A shape stands around its own middle,
 // unless its points say where it is.
 import earcut from '../vendor/earcut.js'
+import { united } from './apart.js'
 import { body, closed, cut, pointOf, together, turnedOut } from './body.js'
-import { drawIn, linesOf, nest, reach, roundOff, signed, through } from './path.js'
+import { crossing, drawIn, linesOf, nest, reach, roundOff, signed, through } from './path.js'
 import { RAD, add, clamp, cross, dot, mul, spin, sub, turnAbout, turnBetween, unit } from './vec.js'
 
 const FULL = 360
@@ -275,7 +276,12 @@ function flowing(line, count) {
   return out
 }
 
-export const outlinesOf = (path, detail) => nest(typeof path === 'string' ? linesOf(path, finer({ detail })).map((one) => one.points) : [path])
+// outlinesOf are the shapes of a path with their holes: an outline that lies in another is its hole, and outlines that
+// cross are one.
+export function outlinesOf(path, detail) {
+  const loops = typeof path === 'string' ? linesOf(path, finer({ detail })).map((one) => one.points) : [path]
+  return nest(crossing(loops, true) ? united(loops) : loops)
+}
 
 function extrude(p) {
   const shapes = outlinesOf(p.path, p.detail)
@@ -349,39 +355,46 @@ function capOf(loops) {
   }
   const flat = loops.flat()
   const out = earcut(flat.flatMap(([x, y]) => [x, y]), holes)
-  const faces = evenly(out.length / 3).map((i) => {
-    const [a, b, c] = out.slice(i * 3, i * 3 + 3)
-    const [p, q, r] = [flat[a], flat[b], flat[c]]
-    return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0 ? [a, b, c] : [a, c, b]
-  })
-  // Points that stand in a straight line are left out by the cutting. The sides need them: each is put back on the
-  // edge it lies on, or the shape would not be closed.
-  const used = new Set(faces.flat())
+  // All of them go round the same way. One that is flat does not say which: the others say it.
+  const threes = evenly(out.length / 3).map((i) => out.slice(i * 3, i * 3 + 3))
+  const front = threes.reduce((sum, three) => sum + signed(three.map((i) => flat[i])), 0) > 0
+  return mended(threes.map(([a, b, c]) => (front ? [a, b, c] : [a, c, b])), flat, loops)
+}
+
+// mended puts points back that the cutting left out of an edge because they stand in a straight line with its ends: the
+// sides, and the triangle at the other side of that edge, meet it there, or the shape would not be closed.
+function mended(faces, flat, loops) {
+  const key = (a, b) => a * flat.length + b
+  const rim = new Set()
   let from = 0
   for (const loop of loops) {
-    const n = loop.length
-    const first = evenly(n).find((i) => used.has(from + i))
-    if (first !== undefined) {
-      let before = first
-      for (let step = 1; step <= n; step++) {
-        const i = (first + step) % n
-        if (!used.has(from + i)) continue
-        const missing = evenly((i - before + n) % n || n).slice(1).map((k) => from + ((before + k) % n))
-        let a = from + before
-        for (const p of missing) {
-          const at = faces.findIndex((face) => face.some((v, k) => v === a && face[(k + 1) % 3] === from + i))
-          if (at < 0) break
-          const k = faces[at].indexOf(a)
-          const c = faces[at][(k + 2) % 3]
-          faces.splice(at, 1, [a, p, c], [p, from + i, c])
-          a = p
-        }
-        before = i
-      }
-    }
-    from += n
+    loop.forEach((_, i) => rim.add(key(from + i, from + ((i + 1) % loop.length))))
+    from += loop.length
   }
-  return faces
+  // on are the points between two others, in the order in which a line from one to the other meets them.
+  const on = (a, b) => {
+    const [p, q] = [flat[a], flat[b]]
+    const way = [q[0] - p[0], q[1] - p[1]]
+    const long = way[0] ** 2 + way[1] ** 2
+    const at = (m) => ((m[0] - p[0]) * way[0] + (m[1] - p[1]) * way[1]) / long
+    const lies = (m) => at(m) > 1e-9 && at(m) < 1 - 1e-9 && Math.abs(way[0] * (m[1] - p[1]) - way[1] * (m[0] - p[0])) < long * 1e-9
+    return evenly(flat.length).filter((i) => i !== a && i !== b && lies(flat[i])).sort((i, j) => at(flat[i]) - at(flat[j]))
+  }
+  let all = faces
+  for (let round = 0; round < 8; round++) {
+    const edges = new Set(all.flatMap(([a, b, c]) => [key(a, b), key(b, c), key(c, a)]))
+    const next = all.flatMap((face) => {
+      for (const k of [0, 1, 2]) {
+        const [a, b, c] = [face[k], face[(k + 1) % 3], face[(k + 2) % 3]]
+        const between = rim.has(key(a, b)) || edges.has(key(b, a)) ? [] : on(a, b)
+        if (between.length) return [a, ...between].map((stop, i) => [stop, between[i] ?? b, c])
+      }
+      return [face]
+    })
+    if (next.length === all.length) break
+    all = next
+  }
+  return all
 }
 
 function tube(p) {
@@ -566,7 +579,7 @@ export const SHAPES = {
     label: 'Outline',
     about: 'an outline with a thickness: signs, letters, gears, brackets, stars',
     fields: {
-      path: { kind: 'path', of: 'M-0.5 -0.5H0.5V0.5H-0.5Z', about: 'its outline as SVG path data in metres, with y going up and holes as outlines within, or a list of points [x, y]' },
+      path: { kind: 'path', of: 'M-0.5 -0.5H0.5V0.5H-0.5Z', about: 'its outline as SVG path data in metres, with y going up, holes as outlines within and outlines that cross as one body, or a list of points [x, y]' },
       depth: { kind: 'length', of: 0.2, some: true, about: 'its thickness, front to back' },
       bevel: bevel(),
       bevelSteps,

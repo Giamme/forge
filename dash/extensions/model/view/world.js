@@ -415,6 +415,13 @@ export class World {
     return null
   }
 
+  // under is how high the first object is that lies straight below a place, of all or of some, or null.
+  under([x, y, z], names = null) {
+    this.down ??= new Raycaster()
+    this.down.set(new Vector3(x, y, z), new Vector3(0, -1, 0))
+    return this.down.intersectObject(this.root, true).find((one) => !names || names.has(one.object.userData.name))?.point.y ?? null
+  }
+
   // hitPart is the part of a join that a ray meets first, also one that was cut away: { name, far }, or null.
   hitPart(camera, x, y, join) {
     this.ray ??= new Raycaster()

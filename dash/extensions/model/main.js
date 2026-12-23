@@ -18,6 +18,7 @@ import { Materials, takeMaterials } from './view/materials.js'
 import { exportMenu, fileMenu, modelMenu, objectMenu, wallMenu } from './view/menu.js'
 import { Outliner } from './view/outliner.js'
 import { soon } from './view/soon.js'
+import { pointed } from './view/spot.js'
 import { Stage } from './view/stage.js'
 import { Studio, YOU } from './view/studio.js'
 import { Theirs } from './view/theirs.js'
@@ -127,7 +128,7 @@ function chooseFile() {
   input.addEventListener('change', () => studio.attempt(() => taken([...input.files])))
   input.click()
 }
-const taken = (list) => (studio.doc ? files.bring(studio, list) : files.dropped(studio, list))
+const taken = (list, spot) => (studio.doc ? files.bring(studio, list, spot) : files.dropped(studio, list))
 
 // ---- drawing it
 
@@ -310,16 +311,28 @@ document.addEventListener('cut', clipped(async () => {
 document.addEventListener('paste', clipped((data) => (studio.readOnly ? undefined : data.files.length ? taken([...data.files]) : files.paste(studio, data.getData('text/plain')))))
 
 const carries = (event) => event.dataTransfer?.types.includes('Files')
+// lands is where files come down that are carried over the view: { at }, or null. A ring shows it.
+function lands(event) {
+  const over = event.type !== 'dragleave' && studio.doc && !studio.doc.problem && !studio.readOnly && stage.el.contains(event.target)
+  const { x, y } = stage.hands.place(event)
+  const spot = over ? pointed(stage, x, y) : null
+  const shown = event.type === 'drop' ? null : spot
+  if (shown || stage.over.lands) stage.over.land(shown)
+  return spot
+}
 // A file let go of where nothing takes it would be opened in the page's place.
 document.addEventListener('dragover', (event) => {
   if (!carries(event) || event.defaultPrevented) return
   event.preventDefault()
   event.dataTransfer.dropEffect = studio.loaded && !studio.readOnly ? 'copy' : 'none'
+  lands(event)
 })
+document.addEventListener('dragleave', (event) => event.relatedTarget === null && stage.over.lands && lands(event))
 document.addEventListener('drop', (event) => {
   if (!carries(event) || event.defaultPrevented) return
   event.preventDefault()
-  if (studio.loaded && !studio.readOnly) studio.attempt(() => taken([...event.dataTransfer.files]))
+  const spot = lands(event)
+  if (studio.loaded && !studio.readOnly) studio.attempt(() => taken([...event.dataTransfer.files], spot))
 })
 
 // ---- what the page keeps: how it was left

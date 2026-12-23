@@ -11,12 +11,24 @@ const seeded = (n) => () => {
 }
 
 describe('a change of a text', () => {
-  it('goes there and back when its parts are a line from one another', () => {
-    const [before, after] = ['Foot\nArm\nHead\n', 'Arm\n']
+  it.each([
+    ['a line from one another', 'the foot\nthe arm of the lamp\nthe head\n', 'the arm of the lamp\n', 2],
+    ['next to one another, which makes them one', 'Foot\nArm\nHead\n', 'Arm\n', 1],
+  ])('goes there and back when its parts are %s', (_, before, after, parts) => {
     const change = diff(before, after)
-    expect(change).toHaveLength(2)
+    expect(change).toHaveLength(parts)
     expect(patch(before, change)).toBe(after)
     expect(patch(after, change, true)).toBe(before)
+  })
+
+  it('goes there and back as an older Forge kept it: with what was around each part before', () => {
+    const before = 'the foot\nthe arm of the lamp\nthe head\n'
+    const kept = [
+      { at: 0, old: 'the foot\n', now: '', pre: '', post: 'the arm of the lamp\nthe head\n' },
+      { at: 29, old: 'the head\n', now: '', pre: 'the foot\nthe arm of the lamp\n', post: '' },
+    ]
+    expect(patch(before, kept)).toBe('the arm of the lamp\n')
+    expect(patch('the arm of the lamp\n', kept, true)).toBe(before)
   })
 
   it('goes there and back however close its parts lie, also in a text that is longer by now', () => {

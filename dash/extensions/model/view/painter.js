@@ -47,6 +47,9 @@ import { HIGH, SKIES, WIDE, lampsOf, pictureOf } from './skies.js'
 
 export const SAMPLES = 96 // pictures whose mean is shown when all is still
 const LAMPS = 256
+// Of a dozen lamps not one may reach a corner that a hundred would light a little. So the first pictures have a part of
+// the sky's light even, as the plain one has all of it; in the mean of many that is no longer seen.
+const FIRST = { count: 16, even: 0.42 }
 
 // ---- changes to three.js's own shaders -----------------------------------------------------------------------
 
@@ -397,7 +400,8 @@ export class Painter {
     const { world, centre, far, key, lamps, up, level, turned, w } = of
     const { renderer, uniforms } = this
     const lamp = n === null || !lamps.length ? null : lamps[n % lamps.length]
-    uniforms.skyShare.value = lamp ? 0 : 1
+    const even = lamp ? (n < FIRST.count ? FIRST.even : 0) : 1
+    uniforms.skyShare.value = even
     this.lamp.intensity = 0
     const share = this.ground.material.userData.share.value
     const total = up * w.strength + level || 1
@@ -418,10 +422,10 @@ export class Painter {
       const from = turned(lamp.from)
       this.lamp.position.fromArray(from.map((v, k) => centre[k] + v * far))
       this.lamp.color.setRGB(...lamp.colour, LinearSRGBColorSpace)
-      this.lamp.intensity = w.strength
-      this.lamp.shadow.radius = 5
+      this.lamp.intensity = w.strength * (1 - even)
+      this.lamp.shadow.radius = n < FIRST.count ? 12 : 5
       uniforms.skyFrom.value.fromArray(from).transformDirection(camera.matrixWorldInverse)
-      share.y = (Math.max(from[1], 0) * Math.max(...lamp.colour) * w.strength) / total
+      share.y = (Math.max(from[1], 0) * Math.max(...lamp.colour) * w.strength * (1 - even)) / total
     }
     this.key.shadow.autoUpdate = shadows || n !== null
     this.lamp.shadow.autoUpdate = Boolean(lamp)

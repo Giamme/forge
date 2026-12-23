@@ -151,7 +151,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 
 **extrude**: an outline with a thickness: signs, letters, gears, brackets, stars
 
-- `path` (SVG path data or [[x, y], …]; when left out M-0.5 -0.5H0.5V0.5H-0.5Z): its outline as SVG path data in metres, with y going up and holes as outlines within, or a list of points [x, y]
+- `path` (SVG path data or [[x, y], …]; when left out M-0.5 -0.5H0.5V0.5H-0.5Z): its outline as SVG path data in metres, with y going up, holes as outlines within and outlines that cross as one body, or a list of points [x, y]
 - `depth` (metres; when left out 0.2): its thickness, front to back
 - `bevel` (metres; when left out 0): how far its edges are rounded
 - `bevelSteps` (a whole number, from 1 to 12; when left out 4): how finely a rounded edge is drawn; 1 cuts it straight

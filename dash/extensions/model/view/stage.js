@@ -4,7 +4,7 @@
 import { placeIn } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
 import { CAMERA } from '../doc/scene.js'
-import { RAD, SAME, anglesOf, clamp, inverse, partsOf, product, rounded } from '../geo/vec.js'
+import { RAD, SAME, anglesOf, clamp, inverse, isNothing, partsOf, product, rounded } from '../geo/vec.js'
 import { Vector3 } from '../vendor/three.js'
 import { Eye, START, VIEWS, fitting, nearestView, seenBy, turned, way } from './eye.js'
 import { Hands } from './hands.js'
@@ -15,6 +15,7 @@ import { coloursOf } from './room.js'
 import { World } from './world.js'
 
 const FLIGHT = 420 // ms a flight of the eye takes
+const EDGE = 8 // px that something has to be off the view's edge to be in it
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -366,6 +367,28 @@ export class Stage {
       const spot = middle && this.spot(middle)
       return !!spot && spot[0] > 0 && spot[1] > 0 && spot[0] < this.width && spot[1] < this.height
     })
+  }
+
+  // meet has the view hold objects that came in: it draws back a little when they reach out of it, and goes to them when
+  // that is not enough, or when they are too small to see.
+  meet(names) {
+    this.bring()
+    const box = this.world.boxOf(names)
+    if (isNothing(box) || !this.shows) return
+    const state = this.flight?.to ?? this.eye.state
+    const whole = this.fitted(names, state, 0.3)
+    if (whole.far < state.far * 0.06) return this.go(whole)
+    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => box.min.map((n, k) => ((i >> k) & 1 ? box.max[k] : n)))
+    for (const wider of [1, 1.12, 1.25, 1.4, 1.6, 1.8, 2.1]) {
+      const next = { ...state, far: state.far * wider }
+      const camera = new Eye(next).frame(this.shape)
+      const seen = corners.every((corner) => {
+        const spot = this.spot(corner, camera)
+        return spot && spot[0] > EDGE && spot[1] > EDGE && spot[0] < this.width - EDGE && spot[1] < this.height - EDGE
+      })
+      if (seen) return wider > 1 ? this.go(next) : undefined
+    }
+    this.go({ ...whole, far: Math.max(whole.far, state.far) })
   }
 
   // step is what things are moved by when they snap: a tenth of the grid's finest square.

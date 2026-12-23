@@ -6,6 +6,7 @@ import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
 import { RAD, add, dot, moved, mul } from '../geo/vec.js'
 import { AXES, around, pivotOf, sidesOf } from './gesture.js'
 import { signOf } from './signs.js'
+import { newSize } from './spot.js'
 import { VIEWS } from './eye.js'
 
 const LONG = 86 // px of a handle
@@ -31,7 +32,7 @@ export class Over {
     const { stage, studio } = this
     const { gesture, playing } = studio
     render(
-      html`<svg class="lines" aria-hidden="true">${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}</svg>
+      html`<svg class="lines" aria-hidden="true">${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}${this.lands ? this.ring() : nothing}</svg>
         ${playing ? nothing : this.signs()}${gesture?.told ? this.told(gesture) : nothing}${stage.through ? nothing : this.compass()}`,
       this.el,
     )
@@ -164,6 +165,19 @@ export class Over {
     if (!box) return nothing
     const { from, to } = box
     return svg`<rect class="lasso" x=${Math.min(from.x, to.x)} y=${Math.min(from.y, to.y)} width=${Math.abs(to.x - from.x)} height=${Math.abs(to.y - from.y)}/>`
+  }
+
+  // land shows where files come down that somebody carries over the view: { at } as pointed (spot.js) says it, or null.
+  land(spot) {
+    this.lands = spot
+    this.draw()
+  }
+
+  ring() {
+    const { stage, studio, lands } = this
+    const wide = newSize(studio) / 2
+    const points = Array.from({ length: 48 }, (_, i) => stage.spot(add(lands.at, [Math.cos((i / 24) * Math.PI) * wide, 0, Math.sin((i / 24) * Math.PI) * wide])))
+    return points.every(Boolean) ? svg`<path class="lands" d="${line(points)}Z"/>` : nothing
   }
 
   // ---- lights, cameras and empty groups, which have no body to click on

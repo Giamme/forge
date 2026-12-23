@@ -1,13 +1,14 @@
 // add.js: what can be put into a model: the shapes with a picture of each, lights, a camera, an empty group, a file. A
-// new thing stands on the ground where the view looks, as large as fits the view, in the group that is picked.
+// new thing stands where the view looks, beside what is there (spot.js), as large as fits the view, in the group that is
+// picked.
 import { html, nothing, render } from '../~kit/html.js'
-import { insert, need, resized, withLook } from '../doc/edit.js'
+import { insert, need, ordered, resized, withLook } from '../doc/edit.js'
 import { READY } from '../doc/looks.js'
 import { LIGHTS, find, freshName, kindOf, namesOf } from '../doc/scene.js'
-import { Builder } from '../geo/build.js'
 import { SHAPES } from '../geo/shapes.js'
 import { inverse, moved, rounded } from '../geo/vec.js'
 import { signOf } from './signs.js'
+import { newSize, standing } from './spot.js'
 
 // What a new shape is where it is not what its kind is at first.
 const FIRST = {
@@ -19,13 +20,6 @@ export const KINDS = ['box', 'cylinder', 'cone', 'sphere', 'capsule', 'torus', '
 export const labelOf = (kind) => (kind === 'cone' ? 'Cone' : SHAPES[kind].label)
 const plain = (kind) => ({ shape: kind, ...FIRST[kind] })
 
-// fitting is a round number of times that a new thing is larger or smaller for what the view shows.
-const fitting = (studio) => {
-  const wide = studio.stage.eye.state.far / 3
-  const ten = 10 ** Math.floor(Math.log10(wide))
-  return [5, 2, 1].map((n) => n * ten).find((n) => n <= wide * 1.3) ?? ten
-}
-
 // placeFor is where something new goes: the group that is picked, and a place in it.
 function placeFor(studio, at) {
   const { scene, objects } = studio
@@ -35,27 +29,26 @@ function placeFor(studio, at) {
   return { into: group?.name ?? null, position: rounded(back ? moved(back, at) : at, 5) }
 }
 
-const builder = new Builder()
-
-// add puts something new into the model. at is its place on the ground; without one it is where the view looks.
-export function add(studio, value, { at = studio.stage.middle(), title = 'Add' } = {}) {
+// add puts something new into the model.
+export function add(studio, value, { title = 'Add' } = {}) {
   let { scene } = studio.doc
-  const size = fitting(studio)
+  const size = newSize(studio)
   const name = freshName(namesOf(scene), value.name)
-  let object = { ...value, name }
-  let lift = 0
+  const { lift, ...raw } = value
+  let object = { ...raw, name }
+  let at = studio.stage.middle()
   if (object.shape) {
     object = { ...object, ...resized(object, [size, size, size]) }
     for (const key of ['bevel', 'depth']) if (object[key]) object[key] = Math.round(object[key] * size * 1e5) / 1e5
-    lift = -(builder.of(object).box?.min[1] ?? 0) * (Array.isArray(object.scale) ? object.scale[1] : 1)
-  } else if (object.light || object.camera) lift = object.lift * size
-  delete object.lift
-  const { into, position } = placeFor(studio, [at[0], at[1] + lift, at[2]])
+    at = standing(studio, object)
+  } else at = [at[0], at[1] + lift * size, at[2]]
+  const { into, position } = placeFor(studio, at)
   if (position.some(Boolean)) object.position = position
   if (object.material && READY[object.material] && !scene.materials[object.material]) scene = withLook(scene, object.material, READY[object.material])
   if (into) need(scene, into)
   studio.stage.fresh = false // it is as large as fits the view: that stays where the person has it
-  studio.commit(insert(scene, [object], { into }), `${title} ${name}`, { pick: [name] })
+  studio.commit(insert(scene, [ordered(object)], { into }), `${title} ${name}`, { pick: [name] })
+  studio.stage.meet([name])
   return name
 }
 

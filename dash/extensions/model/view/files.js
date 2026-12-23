@@ -3,6 +3,7 @@
 import { html, nothing } from '../~kit/html.js'
 import { create, duplicate, put as putFile, remove } from '../doc/acts.js'
 import { baseOf, slugOf, stemOf, wordsOf } from '../doc/library.js'
+import { ordered } from '../doc/edit.js'
 import { EMPTY, namesOf, readObject, readScene } from '../doc/scene.js'
 import { take as takeIn } from '../doc/take.js'
 import { glbOf, stlOf } from '../out/glb.js'
@@ -13,6 +14,7 @@ import { toBlob } from '../~kit/picture.js'
 import { boxOf, boxSize } from '../geo/vec.js'
 import { isPart } from './commands.js'
 import { MIMES, mimeOf, picturesOf } from './pictures.js'
+import { newSize, standing } from './spot.js'
 import { YOU } from './studio.js'
 
 const strict = (used) => ({ used, say: (where) => (_, message) => { throw new Error(`${where}: ${message}`) }, strict: false }) // prettier-ignore
@@ -24,24 +26,28 @@ export const isDrawing = (name) => kindOfFile(name) === 'svg'
 
 // ---- in
 
-// seat puts a new object where the view looks, unless it says where it stands.
-function seat(studio) {
-  const [x, , z] = studio.stage.middle()
-  return (object) => (object.position ? object : { ...object, position: [x, 0, z] })
+// seat puts an object where somebody points, or where the view looks, unless it says itself where it stands.
+const seat = (studio, spot) => (object) => {
+  const position = object.position ?? standing(studio, object, spot)
+  return position.some(Boolean) ? ordered({ ...object, position }) : object
 }
 
 // take puts parts into the open model: objects as raw as a file has them, with the materials and movements they bring.
-export function take(studio, parts, title, how = {}) {
-  const made = takeIn(studio.doc.scene, parts, { where: how.where, seat: how.stays ? undefined : seat(studio) })
-  studio.commit(made.scene, title, { pick: made.objects.map((one) => one.name) })
+// With stays they lie where they lay; spot is where somebody points.
+export function take(studio, parts, title, { stays = false, spot = null } = {}) {
+  const made = takeIn(studio.doc.scene, parts, { seat: stays ? undefined : seat(studio, spot) })
+  const names = made.objects.map((one) => one.name)
+  studio.commit(made.scene, title, { pick: names })
+  if (!stays) studio.stage.meet(names)
   return made.objects
 }
 
 // drawingIn makes bodies of an SVG.
-export function drawingIn(studio, text, name = 'Drawing') {
-  const made = bodiesOf(text, { height: studio.stage.step * 100, depth: studio.stage.step * 8, bevel: studio.stage.step * 0.4, name })
+export function drawingIn(studio, text, name = 'Drawing', how) {
+  const height = newSize(studio)
+  const made = bodiesOf(text, { height, depth: height * 0.08, bevel: height * 0.004, name })
   if (!made.objects.length) throw new Error('There is nothing in the drawing that can be given a thickness')
-  return take(studio, made, `Add ${name}`)
+  return take(studio, made, `Add ${name}`, how)
 }
 
 // paste takes in what was copied: a part of a model, a whole one, or a drawing.
@@ -75,32 +81,33 @@ async function kept(studio, name, bytes) {
 }
 
 // fileIn puts a 3D file of the project into the open model.
-export async function fileIn(studio, path) {
+export async function fileIn(studio, path, how) {
   const size = Math.max(...boxSize(boxOf((await studio.shelf.load(path)).positions)))
   // Files come in every unit: what is no size for a thing gets one that fits the view.
   const fits = size > 0.005 && size < 200
-  return take(studio, { objects: [{ name: wordsOf(stemOf(path)), shape: 'file', file: path, ...(fits ? {} : { size: Math.round(studio.stage.step * 1000) / 10 }) }] }, `Add ${baseOf(path)}`)
+  return take(studio, { objects: [{ name: wordsOf(stemOf(path)), shape: 'file', file: path, ...(fits ? {} : { size: newSize(studio) }) }] }, `Add ${baseOf(path)}`, how)
 }
 
-// bring takes in files from outside, one step for each.
-export async function bring(studio, files) {
-  for (const file of files) {
-    if (isModel(file.name)) await fileIn(studio, await kept(studio, file.name, await bytesOf(file)))
-    else if (isDrawing(file.name)) drawingIn(studio, await file.text(), wordsOf(stemOf(file.name)))
-    else if (isPicture(file.name)) await pictureIn(studio, file)
+// bring takes in files from outside, one step for each: where somebody points, the second beside the first.
+export async function bring(studio, files, spot = null) {
+  for (const [i, file] of files.entries()) {
+    const how = { spot: spot && i ? { at: spot.at, taken: true } : spot }
+    if (isModel(file.name)) await fileIn(studio, await kept(studio, file.name, await bytesOf(file)), how)
+    else if (isDrawing(file.name)) drawingIn(studio, await file.text(), wordsOf(stemOf(file.name)), how)
+    else if (isPicture(file.name)) await pictureIn(studio, file, how)
     else throw new Error(`${file.name} is no 3D file, drawing or picture: it takes .glb, .gltf, .obj, .svg, .png, .jpg and .webp`)
   }
 }
 
 // pictureIn stands a picture up in the model, as a sheet with it on.
-async function pictureIn(studio, file) {
+async function pictureIn(studio, file, how) {
   const bytes = await bytesOf(file)
   const image = await createImageBitmap(new Blob([bytes], { type: mimeOf(file.name) }))
   const map = await kept(studio, file.name, bytes)
-  const high = studio.stage.step * 100
+  const high = newSize(studio)
   const name = wordsOf(stemOf(file.name))
   const wide = Math.round(((high * image.width) / image.height) * 1e4) / 1e4
-  take(studio, { objects: [{ name, shape: 'plane', size: [wide, high], rotation: [90, 0, 0], position: [studio.stage.middle()[0], high / 2, studio.stage.middle()[2]], material: name }], materials: { [name]: { color: '#ffffff', roughness: 0.9, map } } }, `Add ${name}`)
+  take(studio, { objects: [{ name, shape: 'plane', size: [wide, high], rotation: [90, 0, 0], material: name }], materials: { [name]: { color: '#ffffff', roughness: 0.9, map } } }, `Add ${name}`, how)
 }
 
 // ---- new models
