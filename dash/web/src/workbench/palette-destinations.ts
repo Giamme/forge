@@ -105,7 +105,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
         title: def.title,
         icon: def.icon,
         address: def.root,
-        keys: index >= 0 ? shortcut({ kind: 'area', index }) : undefined,
+        keys: index >= 0 ? shortcut({ kind: 'area', index }) : def.id === 'settings' ? shortcut({ kind: 'settings' }) : undefined,
         words: 'go to area',
         offer: index >= 0 ? index : undefined,
         panel: data.areaPanels.get(def.id),

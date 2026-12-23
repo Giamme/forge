@@ -1,7 +1,8 @@
 // The notice when the app behind the page is gone: stopped (no answer) or started again (the old
 // sign-in refused), and gone again when the socket is back.
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { watchDesktop } from '@/lib/desktop'
 import type { SocketState } from '@/lib/socket'
 import { ASK_EVERY_MS, GRACE_MS, useAppGone, whyGone } from '@/lib/app-gone'
 import { inFull } from '@/test/in-full'
@@ -69,5 +70,51 @@ describe('the app gone', () => {
     render(<Page connection="connecting" />)
     await act(async () => vi.advanceTimersByTimeAsync(GRACE_MS * 3))
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+})
+
+describe('the app gone behind its own window', () => {
+  let sent: string[] = []
+  let leave: (() => void) | undefined
+  const tell = (state: object) => act(() => window.__forgeWindowState!(state))
+  beforeEach(() => {
+    sent = []
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'darwin' } }
+    leave = watchDesktop()
+  })
+  afterEach(() => {
+    cleanup()
+    leave?.()
+    delete window._wails
+  })
+
+  it('starts again by a key, and says why it did not', () => {
+    render(<AppGone gone="stopped" />)
+    expect(screen.getByText(inFull('forge dash open'))).toBeInTheDocument() // a window that does not know how
+    tell({ canStart: true })
+    expect(screen.queryByText(inFull('forge dash open'))).toBeNull()
+    expect(screen.getByRole('alertdialog')).toHaveFocus() // not the key: an Enter that was meant for a field starts nothing
+    fireEvent.click(screen.getByRole('button', { name: 'Start it again' }))
+    expect(sent.at(-1)).toBe('forge:start')
+    expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled()
+
+    for (const round of [1, 2]) {
+      tell({ canStart: true, notStarted: 'forge was not found' })
+      expect(screen.getByRole('alert'), `${round}`).toHaveTextContent('It did not start: forge was not found.')
+      expect(screen.getByText(inFull('forge dash open'))).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled()
+      expect(screen.queryByRole('alert')).toBeNull()
+      tell({ canStart: true }) // it tries
+      expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled()
+    }
+    expect(sent.filter((message) => message === 'forge:start')).toHaveLength(3)
+  })
+
+  it('opens an app again that somebody else has started', () => {
+    render(<AppGone gone="restarted" />)
+    tell({ canStart: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Open it again' }))
+    expect(screen.getByRole('button', { name: 'Opening…' })).toBeDisabled()
   })
 })

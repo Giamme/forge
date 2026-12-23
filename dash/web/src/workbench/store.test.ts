@@ -2,6 +2,8 @@
 // roles, one arrangement per page, the regions, and the placement contract's ten rules, one test each.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
+import { watchDesktop } from '@/lib/desktop'
+import type { TerminalInfo } from '@/lib/terminals'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
 import { crumbs, PAGES, resolve } from './pages'
@@ -254,6 +256,35 @@ describe('pages and regions (Z2, Z3)', () => {
     for (let left = drawer.group.panels.length; left; left--) m.store.run({ kind: 'close' })
     expect(m.store.regionShown('drawer')).toBe(false)
     expect(m.api.activePanel?.id).toBe('tasks')
+  })
+
+  it('opens the settings by a key, and closes by another the terminal in front, or else the window', () => {
+    const sent: string[] = []
+    const closed = () => sent.filter((message) => message === 'wails:event:emit:forge:window:close').length
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'darwin' } }
+    const leave = watchDesktop()
+    try {
+      const m = mount()
+      m.store.run({ kind: 'settings' })
+      expect(hash()).toMatch(/^#\/settings/)
+      m.store.go('#/terminals')
+      m.store.openTile({ id: 't1', title: 'zsh', command: ['zsh'], dir: '/src/shop', running: true } as TerminalInfo)
+      expect(m.api.activePanel?.id).toBe('terminal:t1')
+      m.store.run({ kind: 'close-front' })
+      expect(m.api.getPanel('terminal:t1')).toBeUndefined()
+      expect(closed()).toBe(0)
+      m.store.run({ kind: 'close-front' })
+      expect(closed()).toBe(1)
+
+      m.store.go('#/runs/k1/tasks')
+      const panels = m.api.panels.length
+      m.store.run({ kind: 'close-front' }) // a panel of the app's own page stays: its key is Close the panel
+      expect(m.api.panels).toHaveLength(panels)
+      expect(closed()).toBe(2)
+    } finally {
+      leave()
+      delete window._wails
+    }
   })
 
   it('leaves the sidebar as it is for the other pages on a page that has none', () => {

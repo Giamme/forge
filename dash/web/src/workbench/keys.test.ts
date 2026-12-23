@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chordFor, describe as describeChord, frameChords, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, written, type Command } from './keys'
+import { chordFor, commandsHere, describe as describeChord, frameChords, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, shortcut, words, written, type Command } from './keys'
 
 function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement | null, mac = false) {
   const event = new KeyboardEvent('keydown', {
@@ -225,15 +225,33 @@ describe('a terminal on a Mac', () => {
     expect(press('KeyJ', { ctrl: true }, inTerminal(), true)).toBeUndefined()
   })
 
-  it('has Cmd T, D, Shift D and Shift A in the app’s own window, where the browser keeps none of them', () => {
+  it('has the keys of a Mac’s programs in the app’s own window, where the browser keeps none of them', () => {
     expect(macKeys(true).map(([chord, command]) => [describeChord(chord, true), command])).toEqual([
+      ['⌘N', { kind: 'new-run' }],
       ['⌘T', { kind: 'terminal' }],
       ['⌘D', { kind: 'split', to: 'right' }],
       ['⌘⇧D', { kind: 'split', to: 'below' }],
+      ['⌘W', { kind: 'close-front' }],
       ['⌘⇧A', { kind: 'waiting' }], // in a field too, where Option writes
+      ['⌘,', { kind: 'settings' }],
     ])
     expect(macKeys(false)).toEqual([])
     expect(press('KeyT', { meta: true }, null, true)).toBeUndefined() // this is a browser
+  })
+})
+
+describe('the settings key', () => {
+  it('is Ctrl and a comma, wherever the keyboard has it, but in a browser on a Mac, whose key it is', () => {
+    expect(press('Comma', { ctrl: true, key: ',' })).toEqual({ kind: 'settings' })
+    expect(press('KeyM', { ctrl: true, key: ',' })).toEqual({ kind: 'settings' }) // a French keyboard
+    expect(press('Comma', { ctrl: true, key: ',' }, document.createElement('textarea'))).toEqual({ kind: 'settings' })
+    expect(press('Comma', { key: ',' })).toBeUndefined()
+    expect(press('Comma', { ctrl: true, alt: true, key: ',' })).toBeUndefined()
+    expect(press('Comma', { meta: true, key: ',' }, null, true)).toBeUndefined()
+    expect(press('Comma', { ctrl: true, key: ',' }, null, true)).toBeUndefined()
+    expect(shortcut({ kind: 'settings' })).toBe('Ctrl ,')
+    expect(commandsHere(false)).toContainEqual({ kind: 'settings' })
+    expect(commandsHere(true)).not.toContainEqual({ kind: 'settings' })
   })
 })
 
@@ -255,9 +273,10 @@ describe('the keys sheet key', () => {
 
 describe('the keyboard map', () => {
   it('names every command, and shows every kind in a group', () => {
-    for (const [, command] of KEYMAP) expect(words(command), JSON.stringify(command)).toMatch(/^[A-Z]/)
+    const all = [...commandsHere(false), ...macKeys(true).map(([, command]) => command)]
+    for (const command of all) expect(words(command), JSON.stringify(command)).toMatch(/^[A-Z]/)
     const grouped = new Set(KEY_GROUPS.flatMap((g) => g.kinds))
-    for (const [, command] of KEYMAP) expect(grouped.has(command.kind), command.kind).toBe(true)
+    for (const command of all) expect(grouped.has(command.kind), command.kind).toBe(true)
   })
 })
 
