@@ -172,7 +172,7 @@ describe('Session', () => {
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Step' }), 'tests-qa-1')
     const log = screen.getByRole('log', { name: 'tests: Review of try 1' })
     expect(await within(log).findByText('The expired-token test asserts 200, not 401.')).toBeInTheDocument()
-    expect(within(log).getByText('qa')).toBeInTheDocument()
+    expect(within(log).getByText('reviewer')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'asks for changes' })).toBeInTheDocument()
     expect(h.fetch.mock.calls.map(([path]) => path)).toContain('/api/runs/k1/executions/tests-qa-1/transcript')
   })

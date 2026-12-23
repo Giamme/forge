@@ -20,7 +20,7 @@ import { useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { foundIn } from '@/lib/results'
 import { look, taskLook } from '@/lib/status'
-import { nowRank, nowText, TASK_GROUPS, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
+import { countGroups, nowRank, nowText, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw } from '@/workbench/context'
@@ -267,9 +267,8 @@ type Which = TaskGroup | 'all'
 // TaskBank keeps the tasks of one state, or all of them, with how many each has. A run whose tasks are all
 // in one state has nothing to choose: it says how many there are.
 function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onChange: (which: Which) => void }) {
-  const counts = new Map<TaskGroup, number>()
-  for (const task of tasks) counts.set(taskGroup(task), (counts.get(taskGroup(task)) ?? 0) + 1)
-  if (counts.size < 2 && which === 'all') {
+  const groups = countGroups(tasks, which)
+  if (groups.length < 2 && which === 'all') {
     return <span className="mono-meta text-muted-foreground">{`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}</span>
   }
   return (
@@ -277,10 +276,10 @@ function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onC
       <ToggleGroupItem value="all">
         All <Count n={tasks.length} />
       </ToggleGroupItem>
-      {TASK_GROUPS.filter(({ id }) => counts.has(id) || which === id).map(({ id, word, lamp }) => (
+      {groups.map(({ id, word, lamp, n }) => (
         <ToggleGroupItem key={id} value={id}>
           <Lamp state={lamp} decorative pulse={false} />
-          {word} <Count n={counts.get(id) ?? 0} />
+          {word} <Count n={n} />
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

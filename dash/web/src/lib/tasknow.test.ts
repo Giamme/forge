@@ -4,12 +4,21 @@
 import { describe, expect, it } from 'vitest'
 import { execution, task } from '@/test/runs'
 import type { Task, TaskWaiting } from './forge'
-import { nowRank, nowText, taskGroup, taskTime } from './tasknow'
+import { countGroups, nowRank, nowText, taskGroup, taskTime } from './tasknow'
 
 const NOW = 1_765_901_000
 
 const running = (now: NonNullable<Parameters<typeof task>[0]>['now']) => task({ status: 'RUNNING', now, verdict: null })
 const waits = (waiting: TaskWaiting) => task({ status: 'PENDING', waiting, verdict: null })
+
+describe('countGroups', () => {
+  it('counts the states there are, and is red only where something broke', () => {
+    const of = (...statuses: string[]) => countGroups(statuses.map((status) => task({ status, now: null }))).map(({ word, lamp, n }) => [word, lamp, n])
+    expect(of('MERGED', 'INTERRUPTED', 'INTERRUPTED', 'PENDING')).toEqual([['Stopped', 'hollow-amber', 2], ['Waiting', 'off', 1], ['Done', 'green', 1]])
+    expect(of('INTERRUPTED', 'FAIL')).toEqual([['Stopped', 'red', 2]])
+    expect(countGroups([task({ status: 'MERGED' })], 'you').map(({ id, n }) => [id, n])).toEqual([['you', 0], ['done', 1]])
+  })
+})
 
 describe('nowText', () => {
   const agent = { role: 'dwarf', execution: 'e', attempt: 1, phase: 'model', phase_started: NOW - 61, started: NOW - 900 }

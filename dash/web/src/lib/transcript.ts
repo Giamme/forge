@@ -2,7 +2,7 @@
 // did, a label in the left column (as a terminal session would read) and the text beside it. Also which
 // step the panel shows (lib/say.ts: what one can say to its task).
 import { relPath } from './conversation'
-import { triesOn, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
+import { cutOff, triesOn, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
 import { taskThatStopped } from './status'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
@@ -99,7 +99,7 @@ export const SHOWN_EVENTS = 400 // the newest events the view prints; the inspec
 export function transcriptLines(transcript: Transcript): { lines: Line[]; earlier: number } {
   const events = transcript.events
   const from = Math.max(0, events.length - SHOWN_EVENTS)
-  const role = transcript.role === 'qa' ? 'qa' : transcript.role
+  const role = transcript.role === 'qa' ? 'reviewer' : transcript.role
   const lines = events.slice(from).flatMap((event, i) => eventLines(event, from + i, role, [transcript.repo]))
   return { lines, earlier: from }
 }
@@ -203,7 +203,7 @@ export function currentStep(task: Task | null, steps: Execution[]): Execution | 
 // stepEnd is how a step ended, in a word; '' for one that simply did.
 export function stepEnd(step: Execution): string {
   if (step.state === 'running') return 'at work'
-  if (step.state === 'orphaned') return 'cut off'
+  if (cutOff(step)) return 'cut off'
   if (step.timed_out) return 'out of time'
   if (step.infra_class) return 'stopped by the provider'
   if (step.verdict) return step.verdict === 'PASS' ? 'passed' : step.verdict === 'FAIL' ? 'asks for changes' : 'no verdict'

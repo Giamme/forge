@@ -1,7 +1,7 @@
 // What a task's page tells first: which task to show while none is picked, what happened to it in a sentence, each of
 // its tries, and the ways on that forge takes for one that stopped.
 import type { LampState } from '@/components/forge/states'
-import { triesOn, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
+import { cutOff, triesOn, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
 import { whatBroke } from './next'
 import { isBroken, isDone, taskThatStopped } from './status'
 import { nowText, taskTime } from './tasknow'
@@ -74,11 +74,11 @@ function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): {
   if (last && task.status === 'NEEDS_INPUT') return { ...ENDED.NEEDS_INPUT, lamp: 'hollow-red' }
   const ended = ENDED[task.attempts?.findLast((one) => one.attempt === n)?.status ?? '']
   if (ended) return ended
+  if (steps.some(cutOff)) return ENDED.INTERRUPTED
   const broke = steps.find((step) => step.timed_out || step.infra_class || (step.exit_code !== null && step.exit_code !== 0 && step.role !== 'task'))
   if (broke?.timed_out) return ENDED.TIMEOUT
   if (broke?.infra_class) return ENDED.INFRA
   if (broke) return ENDED.ERROR
-  if (steps.some((step) => step.state === 'orphaned')) return ENDED.INTERRUPTED
   return { lamp: 'off', words: last ? 'has no review yet' : 'changed nothing' }
 }
 

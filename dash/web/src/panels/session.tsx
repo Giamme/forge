@@ -16,7 +16,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import { useFollowEnd } from '@/lib/follow-end'
-import { Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
+import { cutOff, Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useFollow, useRun } from '@/lib/live'
 import { messageBox } from '@/lib/message-boxes'
@@ -137,7 +137,7 @@ function NoSession({ run, task }: { run: RunDetail; task: Task }) {
 function stepLamp(step: Execution): { state: LampState; label: string } {
   const label = stepEnd(step) || 'done'
   if (step.state === 'running') return { state: 'amber', label }
-  if (step.state === 'orphaned') return { state: 'hollow-amber', label }
+  if (cutOff(step)) return { state: 'hollow-amber', label }
   return { state: step.timed_out || step.exit_code || (step.verdict && step.verdict !== 'PASS') ? 'red' : 'green', label }
 }
 

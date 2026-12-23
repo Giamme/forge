@@ -676,6 +676,12 @@ export function working(run: Pick<RunSummary, 'counts' | 'verification_status' |
   return (run.counts.RUNNING ?? 0) > 0 || run.verification_status === 'RUNNING' || !!run.at_work
 }
 
+// cutOff: a step was ended from outside before it was done: its run was stopped, or its machine went. A program that is
+// interrupted ends with 130, one that is terminated with 143.
+export function cutOff(step: Pick<Execution, 'state' | 'exit_code' | 'timed_out' | 'infra_class'>): boolean {
+  return step.state === 'orphaned' || (!step.timed_out && !step.infra_class && (step.exit_code === 130 || step.exit_code === 143))
+}
+
 // triesOn is how many tries a task has had, the one at work too.
 export function triesOn(task: Pick<Task, 'attempts_total' | 'attempt'>): number {
   return Math.max(task.attempts_total, task.attempt ?? 0)

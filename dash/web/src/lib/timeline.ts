@@ -1,7 +1,7 @@
 // A run on the clock, as the flat Run map draws its execution: a lane for each task with a bar for each step
 // it took, then one for the run's verification and one for its final review. A dwarf's work says nothing of
 // how it went, its review does: a bar of work is plain and a review has the lamp of its verdict.
-import type { Execution, RunDetail, Task } from './forge'
+import { cutOff, type Execution, type RunDetail, type Task } from './forge'
 import { duration } from './time'
 
 export type BarKind = 'work' | 'passed' | 'failed' | 'stopped' | 'now'
@@ -29,11 +29,11 @@ export interface Span {
 
 const ROLE: Record<string, string> = { dwarf: 'work', solo: 'work', qa: 'review' }
 
-const SAID: Record<BarKind, string> = { work: '', passed: 'passed', failed: 'failed', stopped: 'stopped before it ended', now: 'at work' }
+const SAID: Record<BarKind, string> = { work: '', passed: 'passed', failed: 'failed', stopped: 'cut off', now: 'at work' }
 
 function kindOf(step: Pick<Execution, 'state' | 'role' | 'verdict' | 'exit_code' | 'timed_out' | 'infra_class'>): BarKind {
   if (step.state === 'running') return 'now'
-  if (step.state === 'orphaned') return 'stopped'
+  if (cutOff(step)) return 'stopped'
   if (step.verdict) return step.verdict === 'PASS' ? 'passed' : 'failed'
   return step.timed_out || step.infra_class || step.exit_code ? 'failed' : 'work'
 }

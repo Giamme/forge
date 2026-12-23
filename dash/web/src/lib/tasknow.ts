@@ -150,7 +150,7 @@ export function nowRank(task: Pick<Task, 'now' | 'waiting'>): number {
 // or a provider, waiting for its turn, or done.
 export type TaskGroup = 'work' | 'you' | 'stopped' | 'waiting' | 'done'
 
-export const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
+const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
   { id: 'work', word: 'At work', lamp: 'amber' },
   { id: 'you', word: 'Needs you', lamp: 'hollow-red' },
   { id: 'stopped', word: 'Stopped', lamp: 'red' },
@@ -158,10 +158,21 @@ export const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
   { id: 'done', word: 'Done', lamp: 'green' },
 ]
 
+export type Grouped = Pick<Task, 'status' | 'accepted' | 'now' | 'waiting'>
+
+// countGroups is how many of these tasks are in each state, those with any, and keep, one that is picked. What a person
+// or a provider stopped is not red: nothing of it broke.
+export function countGroups(tasks: readonly Grouped[], keep?: string): { id: TaskGroup; word: string; lamp: LampState; n: number }[] {
+  const counts = new Map<TaskGroup, number>()
+  for (const task of tasks) counts.set(taskGroup(task), (counts.get(taskGroup(task)) ?? 0) + 1)
+  const broke = tasks.some((task) => taskGroup(task) === 'stopped' && taskLook(task).lamp === 'red')
+  return TASK_GROUPS.filter(({ id }) => counts.has(id) || keep === id).map((group) => ({ ...group, lamp: group.id === 'stopped' && !broke ? 'hollow-amber' : group.lamp, n: counts.get(group.id) ?? 0 }))
+}
+
 // The waits that end only once somebody or something acts: a retry, a login, a scheduler.
 const HELD = new Set(['infra', 'escalation', 'stale'])
 
-export function taskGroup(task: Pick<Task, 'status' | 'accepted' | 'now' | 'waiting'>): TaskGroup {
+export function taskGroup(task: Grouped): TaskGroup {
   if (task.now || task.status === 'RUNNING') return 'work'
   const { lamp } = taskLook(task)
   if (lamp === 'green' || lamp === 'hollow-green') return 'done'

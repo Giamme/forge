@@ -38,7 +38,7 @@ import {
 } from '@/lib/conversation'
 import { diffURL, reviewLabel } from '@/lib/diff'
 import { useFollowEnd } from '@/lib/follow-end'
-import { Transcript, type Execution, type FinalReviewSummary, type RunDetail, type Task, type TranscriptEvent } from '@/lib/forge'
+import { cutOff, Transcript, type Execution, type FinalReviewSummary, type RunDetail, type Task, type TranscriptEvent } from '@/lib/forge'
 import { useFollow, useRun } from '@/lib/live'
 import { useOnScreen } from '@/lib/onscreen'
 import { look, taskLook } from '@/lib/status'
@@ -119,7 +119,7 @@ export default function ConversationPanel() {
 
 function stepLamp(state: string | null | undefined, step: Execution | null, verdict: string | null | undefined): { state: LampState; word: string } {
   if (state === 'running') return { state: 'amber', word: 'running' }
-  if (state === 'orphaned') return { state: 'hollow-amber', word: 'stopped before it ended' }
+  if (state === 'orphaned' || (step && cutOff(step))) return { state: 'hollow-amber', word: 'cut off' }
   if (verdict) return verdict === 'PASS' ? { state: 'green', word: 'passed' } : { state: look(verdict).lamp, word: verdict }
   if (step?.timed_out) return { state: 'red', word: 'timed out' }
   if (step?.exit_code) return { state: 'red', word: `exit ${step.exit_code}` }

@@ -15,6 +15,7 @@ import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import {
+  cutOff,
   beyondGoal,
   ExecutionDetail,
   filesText,
@@ -316,7 +317,8 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
   ]
     .filter(Boolean)
     .join('\n')
-  const broke = step.timed_out ? 'It ran out of time.' : step.infra_class ? stopText(step.infra_class, providerOf({ harness: model?.harness ?? null, model: model?.alias ?? null })) : step.exit_code ? `It ended with an error (exit ${step.exit_code}).` : null
+  const cut = cutOff(step)
+  const broke = cut ? 'It was cut off.' : step.timed_out ? 'It ran out of time.' : step.infra_class ? stopText(step.infra_class, providerOf({ harness: model?.harness ?? null, model: model?.alias ?? null })) : step.exit_code ? `It ended with an error (exit ${step.exit_code}).` : null
   const row = (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
@@ -326,7 +328,7 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
         <span className="ml-auto flex-none mono-meta text-muted-foreground">{time !== null ? duration(time) : ''}</span>
       </span>
       {facts.length > 0 && <span className="mono-meta wrap-anywhere text-muted-foreground">{facts.join(' · ')}</span>}
-      {broke && <span className="text-[12.5px] text-alert-ink">{broke}</span>}
+      {broke && <span className={cn('text-[12.5px]', cut ? 'text-ink-2' : 'text-alert-ink')}>{broke}</span>}
     </>
   )
   const box = 'flex w-full min-w-0 flex-col gap-0.5 rounded-small bg-module-2 px-2 py-1.5 text-left'

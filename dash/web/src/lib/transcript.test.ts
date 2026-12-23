@@ -80,6 +80,9 @@ describe('the steps of a task', () => {
     expect(stepOption(execution({ exit_code: 2 }))).toBe('Try 1, stopped with an error')
     expect(stepOption(execution({ timed_out: true, exit_code: 124 }))).toBe('Try 1, out of time')
     expect(stepOption(execution({ purpose: 'merge', attempt: 1 }))).toBe('The merge')
+    // What a stop ended did not fail: it was cut off.
+    expect(stepOption(execution({ role: 'dwarf', attempt: 1, exit_code: 143 }))).toBe('Try 1, cut off')
+    expect(stepOption(execution({ role: 'dwarf', attempt: 1, exit_code: 143, timed_out: true }))).toBe('Try 1, out of time')
     expect(stepOption(execution({ role: 'qa', purpose: 'merge', attempt: 1, verdict: 'PASS' }))).toBe('Review of the merge, passed')
   })
 

@@ -51,7 +51,7 @@ import {
   type RunModel,
   type Speed,
 } from '@/lib/runmap'
-import { taskGroup, TASK_GROUPS } from '@/lib/tasknow'
+import { countGroups, type Grouped } from '@/lib/tasknow'
 import { useNow } from '@/lib/time'
 import { webglMissing, type Stage, type StageLayers, type StageMode, type StageOverlay } from '@/stage/load'
 import { StageView } from '@/stage/StageView'
@@ -171,15 +171,13 @@ export default function RunMapPanel() {
 }
 
 // States is how many tasks are in each state now, or at the moment a replay shows.
-function States({ tasks }: { tasks: Parameters<typeof taskGroup>[0][] }) {
-  const counts = new Map<string, number>()
-  for (const task of tasks) counts.set(taskGroup(task), (counts.get(taskGroup(task)) ?? 0) + 1)
+function States({ tasks }: { tasks: Grouped[] }) {
   return (
     <ul aria-label="Tasks by state" className="m-0 flex list-none flex-wrap items-center gap-x-3 gap-y-1 p-0 text-[12px] text-ink-2">
-      {TASK_GROUPS.filter(({ id }) => counts.has(id)).map(({ id, word, lamp }) => (
+      {countGroups(tasks).map(({ id, word, lamp, n }) => (
         <li key={id} className="inline-flex items-center gap-1.5">
           <Lamp state={lamp} decorative />
-          <span className="font-semibold tabular-nums text-ink-strong">{counts.get(id)}</span> {word.toLowerCase()}
+          <span className="font-semibold tabular-nums text-ink-strong">{n}</span> {word.toLowerCase()}
         </li>
       ))}
     </ul>
