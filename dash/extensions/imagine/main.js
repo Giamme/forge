@@ -260,7 +260,8 @@ async function begin(project, context = null) {
   } else if (context?.words) {
     Object.assign(studio.draft, { words: String(context.words) })
     fresh()
-  } else if (context?.place) studio.go(context.place)
+  } else if (context?.new) fresh()
+  else if (context?.place) studio.go(context.place)
 }
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))

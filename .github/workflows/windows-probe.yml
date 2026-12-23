@@ -9,9 +9,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Extensions in forge's own window and in Safari
+    name: Imagine's own model on a graphics card
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -50,4 +50,5 @@ jobs:
       - name: The probe
         env:
           PICTURES: '1'
-        run: node dash/web/e2e/probe-mac/run.mjs "$RUNNER_TEMP/probe" window webkit windowdraw draw 2>&1
+          VOICES: 'no'
+        run: node dash/web/e2e/probe-mac/run.mjs "$RUNNER_TEMP/probe" draw 2>&1

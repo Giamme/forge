@@ -353,7 +353,7 @@ export function nameOf(address: string, data: Pick<PaletteData, 'runs' | 'projec
       const e = data.extensions.find((x) => x.id === p.extension)
       const title = e?.panels.find((x) => x.panel === p.panel)?.title ?? p.panel
       if (r.app) parts.push(r.app.title, ...(r.tab && r.tabs.length > 1 ? [title] : []))
-      else parts.push(title, e?.name ?? p.extension)
+      else parts.push(...(p.panel ? [title] : []), e?.name ?? p.extension)
       break
     }
     case 'new':

@@ -1,28 +1,36 @@
 // Where the keys go when a panel takes the focus by a key (Alt Shift arrows) or opens for typing: its
-// tab, unless the panel says otherwise. A terminal tile sends them into its terminal.
-const handlers = new Map<string, () => void>()
-let wanted: string | null = null
+// tab, unless the panel says otherwise. A terminal tile sends them into its terminal, an extension's panel
+// into its page.
+type Focus = (then?: () => void) => void // then: what waits until the panel has them
 
-// onPanelFocus says how a panel takes the keys; a panel asked for before it could is given them then.
-export function onPanelFocus(panel: string, focus: () => void): () => void {
+const LATEST = 15_000 // ms after which a panel that comes is no longer the one the user waits for
+const handlers = new Map<string, Focus>()
+let wanted: { panel: string; until: number } | null = null
+
+// onPanelFocus says how a panel takes the keys; a panel asked for before it could is given them then, unless
+// the user pressed something else meanwhile.
+export function onPanelFocus(panel: string, focus: Focus): () => void {
   handlers.set(panel, focus)
-  if (wanted === panel) {
+  if (wanted?.panel === panel) {
+    if (performance.now() < wanted.until) queueMicrotask(focus)
     wanted = null
-    queueMicrotask(focus)
   }
   return () => {
     if (handlers.get(panel) === focus) handlers.delete(panel)
   }
 }
 
-// focusPanel gives a panel the keys, now or once it says how; false when it has not said yet.
-export function focusPanel(panel: string): boolean {
+// focusPanel gives a panel the keys, now or once it says how; false when it has not said yet. then is done
+// once the panel has them, and at once where that is not known.
+export function focusPanel(panel: string, then?: () => void): boolean {
   const focus = handlers.get(panel)
   if (focus) {
-    focus()
+    focus(then)
     return true
   }
-  wanted = panel
+  wanted = { panel, until: performance.now() + LATEST }
+  document.addEventListener('pointerdown', () => (wanted = null), { capture: true, once: true })
+  then?.()
   return false
 }
 

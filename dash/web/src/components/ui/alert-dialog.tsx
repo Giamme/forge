@@ -5,7 +5,7 @@
 import * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { useFrameSafeFinalFocus } from '@/lib/frame-focus'
+import { Opener, useFrameSafeFinalFocus } from '@/lib/frame-focus'
 import { useHeld } from '@/lib/unasked'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
@@ -19,7 +19,7 @@ function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
 }
 
 function AlertDialogContent({ className, children, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
-  const backTo = useFrameSafeFinalFocus(finalFocus)
+  const [backTo, setOpener] = useFrameSafeFinalFocus(finalFocus)
   const popup = React.useRef<HTMLDivElement>(null)
   const held = useHeld(guarded, () => popup.current?.ownerDocument.defaultView)
   return (
@@ -39,6 +39,7 @@ function AlertDialogContent({ className, children, finalFocus, guarded = false, 
         finalFocus={backTo}
         {...props}
       >
+        <Opener found={setOpener} />
         {guarded ? (
           <div className="contents" inert={held}>
             {children}

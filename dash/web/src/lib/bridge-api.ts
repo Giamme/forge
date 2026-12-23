@@ -246,6 +246,14 @@ export const METHODS: MethodDef[] = [
   { name: 'jobs.progress', permission: '', answers: 'page', about: 'How far it is: {id, done, text}; done from 0 to 1, left out when it is not known' },
   { name: 'jobs.end', permission: '', answers: 'page', about: 'It ended: {id}' },
   {
+    name: 'sound.play',
+    permission: '',
+    answers: 'page',
+    events: ['sound.over'],
+    about: 'With the capability sound: the app’s own page plays a sound once, for a page nobody sees, which Safari never lets be heard. {data} is a WAV, Ogg or MP3 file as an ArrayBuffer, a typed array or a Blob, 32 MB at most. Answers {id, seconds} when it begins, or {refused: true} as long as nobody has pressed anything in the app',
+  },
+  { name: 'sound.stop', permission: '', answers: 'page', about: 'Stops one: {id}' },
+  {
     name: 'chat.open',
     permission: '',
     answers: 'page',
@@ -297,7 +305,7 @@ export const EVENTS: EventDef[] = [
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
   { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
   { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them' },
-  { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
+  { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, command for a command of the manifest, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
   { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
   { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },
   {
@@ -313,6 +321,7 @@ export const EVENTS: EventDef[] = [
   { name: 'local.part', permission: 'local', about: 'The next part of that answer: {call, text} for a line, with event and id for an event of a text/event-stream, or {call, bytes}, an ArrayBuffer, for anything that is not text' },
   { name: 'models.changed', permission: '', about: 'A model started, came on, ended or went: {models}, as models.list' },
   { name: 'jobs.stop', permission: '', about: 'The user pressed Stop on the job: {id}' },
+  { name: 'sound.over', permission: '', about: 'A sound of sound.play has ended, or was stopped: {id}' },
   { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in" },
   // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
   { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}' },

@@ -86,6 +86,7 @@ const CARRY = new Map([
   ['ui.save', 'data'],
   ['local.fetch', 'body'],
   ['local.stream', 'body'],
+  ['sound.play', 'data'],
 ])
 
 // carriedBy is the parameter of a call that holds bytes, if one does.
@@ -165,8 +166,9 @@ export class BridgeHost {
     for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away'))
     for (const controller of this.calls.values()) controller.abort()
     this.calls.clear()
-    for (const undo of this.kept.values()) undo()
+    const kept = [...this.kept.values()]
     this.kept.clear()
+    for (const undo of kept) undo()
     this.port.onmessage = null
     this.port.close()
   }
@@ -301,8 +303,9 @@ export class BridgeHost {
       scope,
       emit: (event, data) => this.emit(event, data),
       keep: (name, undo) => {
-        this.kept.get(name)?.()
+        const last = this.kept.get(name)
         this.kept.delete(name)
+        last?.()
         if (undo) {
           if (this.closed) undo()
           else this.kept.set(name, undo)

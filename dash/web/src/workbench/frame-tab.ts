@@ -16,6 +16,10 @@ const TABBABLE =
 export const FOCUS_ENTER = 'forge-focus-enter'
 export type FocusFrom = 'start' | 'end'
 
+// PAGE_HERE is the event an extension's frame element is sent once its page is there: only from then on does
+// the page keep the keys that it is given.
+export const PAGE_HERE = 'forge-page-here'
+
 interface PanelLike {
   id?: string
   api: { renderer: string }

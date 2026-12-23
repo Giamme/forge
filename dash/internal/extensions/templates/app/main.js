@@ -141,8 +141,10 @@ const menu = ({ detail: { id: name, x, y } }) =>
     { title: 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: () => remove(name) },
   ])
 
-// about opens the note about a run, for "Write a note about it" on a run's row (the piece "write").
+// about does what the page was opened for: a new note, for the command "make", or the note about a run, for "Write a
+// note about it" on a run's row (the piece "write").
 async function about(context) {
+  if (context?.make && project && !readOnly) return make()
   if (!context?.run) return
   const name = aboutRun(context)
   if ((await doc.read(name)) === null && !readOnly) {

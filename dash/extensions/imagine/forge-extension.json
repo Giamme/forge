@@ -35,6 +35,12 @@
       "id": "open",
       "title": "Open Imagine",
       "open": "imagine"
+    },
+    {
+      "id": "new",
+      "title": "New picture",
+      "open": "imagine",
+      "context": { "new": true }
     }
   ],
   "chats": [

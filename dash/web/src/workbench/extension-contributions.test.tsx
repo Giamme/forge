@@ -3,14 +3,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/App'
+import { toast } from '@/components/ui/toast'
 import { commandsOf, parseChord, problemsOf, syncContributions } from '@/lib/extension-contributions'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { PrefsStore } from '@/lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
+import { offered, runExtensionCommand } from './extension-commands'
+import { contextOf } from './extension-frames'
 import { registry } from './registry'
 import { PANELS_VERSION } from './saved-layouts'
+import type { WorkbenchStore } from './store'
 
 afterEach(() => {
   cleanup()
@@ -98,6 +102,20 @@ describe('an extension’s palette commands', () => {
     expect(second.commands.map((c) => [c.id, c.keys])).toEqual([['ext:ci:jobs', undefined]])
     expect(second.problems).toEqual([{ command: 'Jobs', keys: 'Shift+Alt+G', problem: 'Alt Shift G is GitHub’s already' }])
     expect(commandsOf(extension({ state: 'off', frame: undefined }), new Map()).commands).toEqual([])
+  })
+
+  it('tell the page what to begin, and wait for a project where they need one', () => {
+    const manifest = { commands: [{ id: 'new', title: 'New board', open: 'prs', context: { new: true }, needs: 'project' as const }] }
+    const [command] = commandsOf(extension({}, manifest), new Map()).commands
+    const store = { openPanel: vi.fn() } as unknown as WorkbenchStore
+    const add = vi.spyOn(toast, 'add')
+    expect([offered(command, ''), offered(command, '/work/shop')]).toEqual([false, true])
+    runExtensionCommand(store, command, { ask: vi.fn(), project: '' }) // its key, with no project
+    expect(store.openPanel).not.toHaveBeenCalled()
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'New board: pick a project first' }))
+    runExtensionCommand(store, command, { ask: vi.fn(), project: '/work/shop' })
+    expect(store.openPanel).toHaveBeenCalledWith('ext.github.prs')
+    expect(contextOf('user:github', 'prs')).toEqual({ context: { new: true }, from: 'command' })
   })
 
   it('show in Ctrl K and run on their key while the extension is on; its layout is a workspace', async () => {

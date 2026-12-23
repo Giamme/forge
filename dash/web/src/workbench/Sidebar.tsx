@@ -30,6 +30,7 @@ import { zoomNow } from '@/theme/theme'
 import { format } from './address'
 import { AreaEmpty } from './AreaEmpty'
 import { useWorkbench } from './context'
+import { intoFront } from './go-into'
 import { useNarrow } from './narrow'
 import { shortcut } from './keys'
 import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
@@ -275,6 +276,7 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
         event.preventDefault()
         if (onOpen) onOpen()
         else store.go(href)
+        if (event.detail) intoFront(store) // as a tile of the bar
       }}
       className={cn(
         'flex min-h-[30px] items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline hover:bg-key-hover hover:text-ink-strong focus-visible:-outline-offset-1',

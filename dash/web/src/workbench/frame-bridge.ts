@@ -5,15 +5,16 @@
 // It talks to the app over one MessagePort, sent with the hello when the page's kit asks for it
 // (forge-kit.js posts {forge: 'ready', nonce} to its parent until it is answered); a new page, after a
 // reload or a move to another window, asks with a new nonce and gets a new port, and the old one closes.
-// Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request and what
-// came of its page (whole-page.ts), and only from this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides
-// what needs a permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings,
-// project and selection changes go to the frame as events, and the frames of an extension reach each other
-// through extension-frames.ts.
+// Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request,
+// what came of its page (whole-page.ts) and that somebody pressed something in it (lib/sounds.ts), and only
+// from this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides what needs a
+// permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings, project and
+// selection changes go to the frame as events, and the frames of an extension reach each other through
+// extension-frames.ts.
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import type { AskFunction } from '@/lib/ask'
-import { helloFor, readyNonce } from '@/lib/bridge'
+import { helloFor, isPress, readyNonce } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
@@ -24,9 +25,11 @@ import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/liv
 import { clearFace } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
+import { hearPresses, pressedInFrame } from '@/lib/sounds'
 import { useCommands } from './context'
 import { joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
+import { PAGE_HERE } from './frame-tab'
 import { extensionPanelId } from './registry'
 import { WatchedFolders } from './watched-folders'
 import { WholePage, type PageLoss } from './whole-page'
@@ -151,12 +154,14 @@ function useHello(
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
       if (!target || event.source !== target) return
+      if (isPress(event.data)) return pressedInFrame()
       whole.heard(event.data)
       const nonce = readyNonce(event.data)
       if (!nonce || connectionRef.current?.nonce === nonce) return
       disconnect()
       const channel = new MessageChannel()
       const folders = new WatchedFolders(env)
+      if (env.extension()?.manifest?.capabilities?.includes('sound')) hearPresses()
       const host: BridgeHost = new BridgeHost(channel.port1, {
         key,
         broker: async (method, params, signal, scope) => {
@@ -172,6 +177,7 @@ function useHello(
         activated: () => !!env.ask && clickedIn(element),
         heard: () => element.hasAttribute('data-dressed') || requestAnimationFrame(() => dress(element)),
       })
+      element.dispatchEvent(new Event(PAGE_HERE))
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
       const left = joined({ key, panel: env.panel, host })
       const leave = () => {

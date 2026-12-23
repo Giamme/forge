@@ -169,6 +169,11 @@ async function ownWindow(draws) {
   say('  page', line(all.page?.tries, []))
   say('  background', line(all.background?.tries, []))
   say('  an AI tells something:', await aloud('The tests are green, and the change is ready for you to look at.'))
+  if (!mac) {
+    spawnSync('xdotool', ['mousemove', '800', '560', 'click', '1'])
+    await wait(700)
+    say('  and after a click in the window:', await aloud('The tests are green, and the change is ready for you to look at.'))
+  }
   if (mac) spawnSync('screencapture', ['-x', join(dirs.pictures, 'own.png')])
   else spawnSync('import', ['-window', 'root', join(dirs.pictures, 'own.png')])
   picture('own', join(dirs.pictures, 'own.png'))
@@ -353,7 +358,7 @@ async function paint(where, seconds) {
   const memory = () => (mac ? run('sh', ['-c', 'sysctl -n vm.swapusage; memory_pressure -Q 2>/dev/null | tail -1; ps -axo rss,comm | sort -rn | head -4']).replace(/\s*\n\s*/g, ' | ').slice(0, 600) : '')
   say(`${where}: what can draw:`, (await tool('imagine__engines', {}, 60).catch(String)).toString().trim().slice(0, 700))
   say('memory before:', memory())
-  for (const [width, height, words] of [[512, 512, 'A red enamel kettle on a wooden table, morning light, plain wall'], [768, 512, 'A lighthouse on a cliff above a calm sea, flat illustration, three colours']]) {
+  for (const [width, height, words] of [[512, 512, 'A red enamel kettle on a wooden table, morning light, plain wall'], [768, 512, 'A lighthouse on a cliff above a calm sea, flat illustration, three colours'], [1024, 768, 'Paper lanterns over a quiet canal at dusk, wide view, room above for a headline']]) {
     const since = Date.now()
     try {
       const answer = await tool('imagine__draw', { words, width, height, count: 1, seed: 7 }, seconds)
@@ -364,7 +369,7 @@ async function paint(where, seconds) {
       say(`${where}: Imagine, ${width} × ${height}, after ${((Date.now() - since) / 1000).toFixed(1)} s: ${error.message}`)
     }
     say('memory after:', memory())
-    if (Date.now() - since > 150_000) break
+    if (Date.now() - since > 200_000) break
   }
 }
 
