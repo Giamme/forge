@@ -318,6 +318,16 @@ describe('Approval', () => {
     expect(screen.getByText(/forge-parallel\.sh run .* --max-parallel 3/)).toBeInTheDocument()
   })
 
+  it('says that a goal taken for one task went by no planner, and may touch the whole repository', async () => {
+    const one = plan({ planner: null, waves: 1, tasks: [{ id: 'task', title: 'Paginate the product search', difficulty: 'medium', deps: [], files: ['.'], dwarf: 'sol', qa: 'opus', wave: 1 }] })
+    const { h } = await panel(<ApprovalPanel />, { routes: { [PLAN_PATH]: one } })
+    act(() => h.store.openPlan('p1'))
+    expect(await screen.findByText('no planner asked: the goal goes to its dwarf as it is')).toBeInTheDocument()
+    expect(screen.getByText('one task')).toBeInTheDocument()
+    expect(screen.queryByText(/planned by/)).toBeNull()
+    expect(screen.getByText('anywhere in the repository')).toBeInTheDocument()
+  })
+
   it('opens the task picked: its files, what it waits for, and what its dwarf is told', async () => {
     const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: waiting })
     // The first task is there to read from the start.
@@ -386,17 +396,71 @@ describe('Approval', () => {
     await waitFor(() => expect(h.store.selection.getPlan()).toBeNull())
   })
 
-  it('says why there is no plan when the planning failed', async () => {
+  const failed = (over: Partial<Plan> = {}) =>
+    planning({
+      state: 'failed',
+      plan: { exit: 4, log: `${DIR}/plan.log` },
+      log: ['forge: auto: the planner failed'],
+      request: 'Paginate the product search\n\nCursor, not offset.',
+      failure: { text: 'Claude answered without a plan.', code: 4, cause: 'no_plan', harness: 'claude', said: 'Which of the **two** searches?', log: 'one\ntwo' },
+      ...over,
+    })
+
+  it('says in a sentence why there is no plan, with what the planner said instead', async () => {
+    await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: failed() } })
+    const why = await screen.findByRole('region', { name: 'Why there is no plan' })
+    expect(within(why).getByText('Claude answered without a plan.')).toBeInTheDocument()
+    expect(within(why).getByText(/^Say more in the goal, or have it done as one task/)).toBeInTheDocument()
+    expect(within(why).getByText('two').tagName).toBe('STRONG')
+    expect(within(why).getByRole('button', { name: 'Plan again' })).toBeEnabled()
+    expect(within(why).getByRole('button', { name: 'Discard' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit the goal' })).toBeInTheDocument()
+    // What it did until then, under it; forge's own log only where the planner left none.
+    expect(screen.getByRole('log', { name: "The planner's log" })).toHaveTextContent('Reading the search module first.')
+    expect(within(why).queryByText('What it said')).toBeNull()
+  })
+
+  it('says when a limit lifts, and gives the end of the log where the planner did nothing', async () => {
+    const reset = Date.now() / 1000 + 1800
     await panel(<ApprovalPanel />, {
       values: { 'newrun.plan': 'p1' },
-      routes: { [PLAN_PATH]: planning({ state: 'failed', plan: { exit: 4, log: `${DIR}/plan.log` }, log: ['auto: the planner failed (exit 1)'] }) },
+      routes: { [PLAN_PATH]: failed({ planner_events: [], failure: { text: "Claude's usage limit is reached.", code: 8, cause: 'usage_limit', harness: 'claude', reset_at: reset, log: 'one\ntwo' } }) },
     })
-    expect(await screen.findByText(/^No plan: the planner failed, or forge refused its reply$/)).toBeInTheDocument()
-    // forge's own words say why: in the log, and beside the keys.
-    expect(await screen.findAllByText('the planner failed (exit 1)')).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Plan again' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Edit the goal' })).toBeInTheDocument()
+    const why = await screen.findByRole('region', { name: 'Why there is no plan' })
+    expect(within(why).getByText(/^It lifts at .*, in (30|29)m\. Another planner can do it: pick one in Plan settings\.$/)).toBeInTheDocument()
+    expect(screen.queryByRole('log')).toBeNull()
+    await userEvent.click(within(why).getByText('What it said'))
+    expect(await within(why).findByRole('region', { name: 'The end of its log' })).toHaveTextContent('one two')
+  })
+
+  it('plans the whole goal again in the place of the planning that failed', async () => {
+    const { h, bodies } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: failed(), '/app/plans/p2?log=40&events=60': planning({ key: 'p2' }) } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Plan again' }))
+    expect(await screen.findByText(/It takes the place of the one that failed\.$/)).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the product search\n\nCursor, not offset.', replaces: 'p1' }])
+    await confirm(h, 'Plan it', { plan: 'p2' })
+    await waitFor(() => expect(window.location.hash).toBe('#/new/plan?plan=p2'))
+  })
+
+  it('a discarded plan gives its goal back: in the empty composer, else behind a notice', async () => {
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: failed() } })
+    const leave = vi.spyOn(h.store, 'leavePlan').mockReturnValue(true) // Describe shows next
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }))
+    await confirm(h, 'Discard')
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Paginate the product search\n\nCursor, not offset.', repo: '/src/shop' }), { timeout: 2000 })
+    expect(leave).toHaveBeenCalledWith('p1')
+  })
+
+  it('keeps the goal being written when a plan is discarded, and offers the plan’s own', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1', 'newrun.draft': { goal: 'Another one', repo: '/src/other' } }, routes: { [PLAN_PATH]: failed() } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }))
+    await confirm(h, 'Discard')
+    await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: 'The plan is thrown away' })))
+    expect(h.saved.get('newrun.draft')).toBeUndefined()
+    const { actionProps } = add.mock.calls.at(-1)![0] as { actionProps: { onClick: () => void } }
+    act(() => actionProps.onClick())
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Paginate the product search\n\nCursor, not offset.', repo: '/src/shop' }), { timeout: 2000 })
   })
 
   it('offers no discard for a plan forge run plan did not make', async () => {
@@ -456,16 +520,22 @@ describe('Planner', () => {
     expect(screen.getByText('opus')).toBeInTheDocument() // opus:high, from "dispatching the planner (opus:high)"
   })
 
-  it("shows forge's lines while the planner logged nothing, and how a planning ended", async () => {
-    await panel(<PlannerPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: planning({ planner_events: [] }) } })
+  it('says that the planner has just started while it logged nothing, and why a planning came to nothing', async () => {
+    const at = { value: planning({ planner_events: [] }) }
+    await panel(<PlannerPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [`GET ${PLAN_PATH}`]: () => at.value } })
     const log = await screen.findByRole('log', { name: "The planner's log" })
-    await waitFor(() => expect(log).toHaveTextContent('dispatching the planner'))
+    expect(log).toHaveTextContent('Nothing logged yet: the planner has just started.')
+    at.value = planning({ state: 'failed', planner_events: [], failure: { text: 'Grok is not installed.', code: 3, words: 'Not found' } })
+    await waitFor(() => expect(log).toHaveTextContent('Not founderrorGrok is not installed.'), { timeout: 4000 })
   })
 
-  it('ends with the plan it wrote', async () => {
-    await panel(<PlannerPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan() } })
+  it('ends with the plan it wrote, told in a line', async () => {
+    const wrote = 'Here it is.\n\n```forge-plan\n{"tasks": [{"id": "api-cursor"}, {"id": "ui-pager"}]}\n```\n'
+    await panel(<PlannerPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ planner_events: [{ kind: 'message', text: wrote }] }) } })
     const log = await screen.findByRole('log', { name: "The planner's log" })
     await waitFor(() => expect(log).toHaveTextContent(`3 tasks in 2 waves, written to ${DIR}`))
+    expect(log).toHaveTextContent('Here it is. Wrote a plan of 2 tasks: api-cursor, ui-pager.')
+    expect(log).not.toHaveTextContent('"tasks"')
     expect(screen.getByText('Planned')).toBeInTheDocument()
   })
 

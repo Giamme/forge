@@ -60,6 +60,7 @@ export type CommandRequest =
       gate?: 'auto' | 'always' | 'never'
       max_parallel?: number
       timeout?: number
+      replaces?: string // the plan it takes the place of, one that failed
     }
   | { kind: 'run.start'; plan: string; max_parallel?: number; timeout?: number }
   | { kind: 'run.discard'; plan: string }

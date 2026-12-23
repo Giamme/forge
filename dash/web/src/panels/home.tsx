@@ -8,7 +8,7 @@ import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
-import { inAll, needsOf, useAside, type Need } from '@/lib/needs'
+import { inAll, needsOf, useAside, useFailedPlans, type Need } from '@/lib/needs'
 import { useUnlistedPlans } from '@/lib/plans'
 import { endingOf, reviewOf, verificationOf, type Verdict } from '@/lib/results'
 import { runAge, runTitle } from '@/lib/runview'
@@ -89,7 +89,7 @@ export default function HomePanel() {
 function NeedsYou({ runs, now }: { runs: RunSummary[] | undefined; now: number }) {
   const [only, setOnly] = useState<Need | null>(null)
   const [aside] = useAside()
-  const counts = needsOf(runs ?? [], now / 1000, aside)
+  const counts = needsOf(runs ?? [], now / 1000, aside, useFailedPlans(now / 1000))
   return (
     <Section title="Needs you" count={runs ? inAll(counts) : undefined} action={<NeedKinds counts={counts} value={only} onChange={setOnly} />}>
       <NeedsYouList only={only} />

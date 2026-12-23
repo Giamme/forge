@@ -40,7 +40,7 @@ import {
 } from '@/lib/controls'
 import { diffURL, said } from '@/lib/diff'
 import { aboutTask } from '@/lib/extension-pieces'
-import { beyondGoal, repoOf, SkillNames, TaskDetail, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
+import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import { nextOf } from '@/lib/next'
@@ -318,7 +318,7 @@ function Asked({ task }: { task: Task }) {
       <div>
         {task.files.length > 0 && (
           <KeyValue name="Files">
-            <span className="mono-code wrap-anywhere text-ink-2">{task.files.join(', ')}</span>
+            {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink-2">{task.files.join(', ')}</span>}
           </KeyValue>
         )}
         {task.deps.length > 0 && (

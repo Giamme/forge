@@ -48,10 +48,11 @@ export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'co
   }
 }
 
-// foundIn is what the last review of a task found. The task's own count is of its latest try, which has none when that
-// try changed nothing or broke before its review.
+// foundIn is what the last review of a task found, null for nothing. The task's own count is of its latest try, which
+// has none when that try changed nothing or broke before its review.
 export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary | null {
-  return task.trail.findLast((entry) => entry.findings)?.findings ?? task.findings
+  const last = task.trail.findLast((entry) => entry.findings || entry.verdict === 'PASS')
+  return last ? last.findings : task.findings
 }
 
 export interface Day {

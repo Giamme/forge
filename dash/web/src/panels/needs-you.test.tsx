@@ -293,6 +293,33 @@ describe('Needs you', () => {
     expect(bodies).toEqual([{ kind: 'run.discard', plan: 'p1' }])
   })
 
+  it('says why a goal came to no plan, and plans it again from here', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const failure = { text: 'Claude answered without a plan.', code: 4, cause: 'no_plan', harness: 'claude' }
+    const bodies: unknown[] = []
+    const h = await renderPanel(<NeedsYouPanel />, {
+      routes: {
+        '/app/plans': { plans: [{ key: 'p1', app: true, plan_dir: '/plans/p1', state: 'failed', repo: '/src/shop', goal: 'Paginate', request: 'Paginate\n\nBy cursor.', made: now - 7200, failure }] },
+        'POST /app/commands': (body: { kind: string }) => {
+          bodies.push(body)
+          return prepared(body)
+        },
+      },
+    })
+    h.send('runs', { runs: [] })
+    const row = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-plan="p1"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(within(row).getByText('Claude answered without a plan.')).toBeInTheDocument()
+    expect(within(row).getByText('No plan')).toBeInTheDocument()
+    expect(within(row).getByRole('link', { name: 'Paginate · shop' })).toHaveAttribute('href', '#/new/plan?plan=p1')
+    await userEvent.click(within(row).getByRole('button', { name: 'Plan again' }))
+    expect(await screen.findByText('Plan this goal again?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate\n\nBy cursor.', replaces: 'p1' }])
+  })
+
   it('links the task to its run page, and picks it', async () => {
     const { h } = await panel()
     h.send('runs', { runs: [waitingRun] })

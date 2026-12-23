@@ -1,7 +1,8 @@
 // What waits for you, by kind: a task's question, a task forge stopped for your decision, a step outside
-// forge, a run that stopped before its work was done, and a plan at its approval.
+// forge, a run that stopped before its work was done, and a plan: at its approval, or one that did not come.
 import { useCallback, useMemo } from 'react'
 import { waitsForApproval, type RunSummary } from './forge'
+import { usePlans, type Plan } from './plans'
 import { usePref } from './prefs'
 import { runState } from './status'
 
@@ -49,13 +50,25 @@ export function stoppedOnYou(run: RunSummary, now: number, aside: Aside = {}): b
   return now - at <= STOPPED_DAYS * 86_400 && (aside[run.key] ?? 0) < at
 }
 
-// needsOf counts what waits for you, by kind. now is in epoch seconds.
-export function needsOf(runs: readonly RunSummary[], now: number, aside: Aside = {}): Record<Need, number> {
-  const counts: Record<Need, number> = { question: 0, decision: 0, step: 0, stopped: 0, plan: 0 }
+// failedPlans are the plannings the app started that came to no plan, in the last days: each stays until its goal is
+// planned again or it is thrown away. now is in epoch seconds.
+export function failedPlans(plans: readonly Plan[] | undefined, now: number): Plan[] {
+  return (plans ?? []).filter((plan) => (plan.state === 'failed' || plan.state === 'stopped') && now - (plan.made ?? 0) <= STOPPED_DAYS * 86_400)
+}
+
+export function useFailedPlans(now: number): Plan[] {
+  const { value } = usePlans()
+  return useMemo(() => failedPlans(value, now), [value, now])
+}
+
+// needsOf counts what waits for you, by kind; failed are the plannings that came to no plan. forge's run list has one of
+// those too once it had tasks: it counts once. now is in epoch seconds.
+export function needsOf(runs: readonly RunSummary[], now: number, aside: Aside = {}, failed: readonly Plan[] = []): Record<Need, number> {
+  const counts: Record<Need, number> = { question: 0, decision: 0, step: 0, stopped: 0, plan: failed.length }
   for (const run of runs) {
     for (const task of run.task_statuses) if (waitsOnYou(task.status)) counts[NEED_OF[task.status]]++
     if (waitsForApproval(run, now)) counts.plan++
-    else if (stoppedOnYou(run, now, aside)) counts.stopped++
+    else if (stoppedOnYou(run, now, aside) && !failed.some((plan) => plan.key === run.key)) counts.stopped++
   }
   return counts
 }

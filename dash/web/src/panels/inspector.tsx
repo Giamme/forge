@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import {
   beyondGoal,
   ExecutionDetail,
+  filesText,
   FinalReviewDetail,
   TaskChecks,
   TaskDetail,
@@ -194,7 +195,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="Task">
         <KeyValue name="Difficulty">{task.difficulty ?? '—'}</KeyValue>
         <KeyValue name="Files">
-          <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
+          {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>}
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">

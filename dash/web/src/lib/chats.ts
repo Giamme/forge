@@ -7,6 +7,7 @@
 // the extension's answers it, with the extension's tools, and a message carries what it is about and pictures.
 import { useCallback, useMemo, useState } from 'react'
 import { api } from './api'
+import { CallFailure } from './failure'
 import { TranscriptEvent } from './forge'
 import { useFollow, useForgeData, useTopic } from './live'
 import { usePref } from './prefs'
@@ -27,24 +28,12 @@ export type ChatStep = Infer<typeof ChatStep>
 // Whose chat it is: an extension's, by the chat's id in its manifest.
 const ChatAbout = obj('chat about', { extension: optional(str), key: optional(str), chat: optional(str), title: optional(str) })
 
-// What forge knows of an answer that did not come (lib/chat-failure.ts puts it in words).
-const ChatFailure = obj('chat failure', {
-  code: optional(nullable(int)), // forge-dispatch.sh's exit code; null: its process is gone
-  cause: optional(str), // where a provider stopped the call (scripts/forge_infra.py)
-  harness: optional(str),
-  model: optional(str),
-  reset_at: optional(num), // when its limit lifts
-  hint: optional(str),
-  words: optional(str), // the line of the log that says why
-  log: optional(str),
-})
-
 export const ChatMessage = obj('chat message', {
   n: int,
   role: literal('user', 'assistant'),
   kind: literal('message', 'goal', 'error', 'stopped'),
   text: str, // of an error, why no answer came, in a sentence
-  failure: optional(ChatFailure),
+  failure: optional(CallFailure), // lib/chat-failure.ts puts it in words
   wrote: optional(str), // what a stopped answer had written
   asked: optional(str), // goal: what failed or was stopped was a draft of the goal
   at: num,

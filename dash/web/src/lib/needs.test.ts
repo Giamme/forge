@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runSummary } from '@/test/runs'
-import { inAll, isAside, needsOf, stoppedOnYou, waitsOnYou } from './needs'
+import { failedPlans, inAll, isAside, needsOf, stoppedOnYou, waitsOnYou } from './needs'
+import type { Plan } from './plans'
 
 const now = 1_765_900_600
 const waiting = (status: string) => ({ id: status, status, difficulty: 'easy', title: status, accepted: false })
@@ -36,6 +37,16 @@ describe('what waits for you', () => {
     expect(stoppedOnYou({ ...stopped, updated: now - day + 1 }, now, aside)).toBe(true)
     expect(isAside(aside)).toBe(true)
     expect([null, [], 'x', { k1: 'x' }].map(isAside)).toEqual([false, false, false, false])
+  })
+
+  it('has a goal that came to no plan, for three days, and once when the run list has it too', () => {
+    const plan = (key: string, state: Plan['state'], days: number): Plan => ({ key, app: true, plan_dir: `/plans/${key}`, state, made: now - days * 86_400 })
+    const failed = failedPlans([plan('a', 'failed', 0), plan('b', 'stopped', 2), plan('c', 'failed', 4), plan('d', 'planning', 0), plan('e', 'waiting', 0)], now)
+    expect(failed.map((p) => p.key)).toEqual(['a', 'b'])
+    expect(failedPlans(undefined, now)).toEqual([])
+    const listed = runSummary({ key: 'a', approval: 'failed', updated: now - 60, counts: { PENDING: 2 }, task_statuses: [] })
+    expect(needsOf([listed], now, {}, failed)).toMatchObject({ stopped: 0, plan: 2 })
+    expect(needsOf([{ ...listed, key: 'other' }], now, {}, failed)).toMatchObject({ stopped: 1, plan: 2 })
   })
 
   it('tells one kind from another', () => {

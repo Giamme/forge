@@ -1,6 +1,6 @@
 // Approval (E13, board 4, centre): the plan New run shows, where it stands among the steps, and what to do
 // with it. While forge plans: what the planner does, and a key to stop and discard it. When the planner made
-// no plan: why, its log, and the ways on. When the plan waits: its tasks to read, each with what its agent
+// no plan: why, and the ways on (plan-failed.tsx). When the plan waits: its tasks to read, each with what its agent
 // will be told (plan-read.tsx), and Approve and run, which shows `forge run start` first. Once started: the
 // run, which Runs lists like any other. With no plan picked: the plans that wait.
 import { useState } from 'react'
@@ -14,17 +14,17 @@ import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/
 import { useAsk } from '@/lib/ask'
 import { beyondGoal, repoName, type RunDetail } from '@/lib/forge'
 import { useAppStatus, useRun, useRuns } from '@/lib/live'
-import { draftProblem, dwarvesOf, forgeSaid, goalOf, PLAN_LOOKS, planFailure, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
+import { dwarvesOf, goalOf, PLAN_LOOKS, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { runState } from '@/lib/status'
 import { ago, duration, useNow } from '@/lib/time'
 import { useCommands, usePickedPlan } from '@/workbench/context'
 import { Note } from './controls-parts'
+import { PlanFailed } from './plan-failed'
+import { DiscardKey, EditGoal } from './plan-keys'
 import { PlanRead } from './plan-read'
 import { PlannerLog } from './planner'
-import { takeGoal } from './take-goal'
-import { usePlanIt } from './use-next-run'
 
 export default function ApprovalPanel() {
   const [key] = usePickedPlan()
@@ -58,7 +58,7 @@ function PlanView({ planKey }: { planKey: string }) {
     <div data-slot="approval" className="flex h-full min-h-0 flex-col">
       <Head plan={plan} run={run} />
       {plan.state === 'planning' && <Planning plan={plan} />}
-      {(plan.state === 'failed' || plan.state === 'stopped' || plan.state === 'unknown') && <NoTable plan={plan} />}
+      {(plan.state === 'failed' || plan.state === 'stopped' || plan.state === 'unknown') && <PlanFailed plan={plan} />}
       {plan.state === 'waiting' && <Waiting plan={plan} run={run} />}
       {plan.state === 'started' && <Started plan={plan} />}
     </div>
@@ -99,15 +99,13 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
               {plan.state === 'planning' && started ? <span className="font-mono text-ink-strong">{duration(now / 1000 - started)}</span> : null}
             </span>
             {plan.repo && <span>{repoName(plan.repo)}</span>}
-            {tasks !== undefined && (
-              <span>
-                {many(tasks, 'task')} in {many(plan.waves ?? 0, 'wave')}
-              </span>
-            )}
-            {planner && (
+            {tasks !== undefined && <span>{tasks === 1 ? 'one task' : `${tasks} tasks in ${many(plan.waves ?? 0, 'wave')}`}</span>}
+            {planner ? (
               <span className="inline-flex items-center gap-1.5">
                 planned by <Spec spec={planner} />
               </span>
+            ) : (
+              tasks === 1 && <span>no planner asked: the goal goes to its dwarf as it is</span>
             )}
             {plan.state !== 'planning' && plan.made ? <span>{ago(now - plan.made * 1000)}</span> : null}
           </div>
@@ -132,47 +130,6 @@ function WholeGoal({ text }: { text: string }) {
     <div ref={scroll} role="region" aria-label="The whole goal" className="max-h-[220px] overflow-auto rounded-small border border-rule bg-module-2 px-3.5 py-3">
       <Markdown text={text} className="max-w-[80ch] text-[13px] leading-[1.55] text-ink-2" />
     </div>
-  )
-}
-
-// EditGoal puts the plan's goal back in the composer on Describe, to change it and plan it anew. What was
-// being written there comes back with Undo.
-function EditGoal({ plan, request }: { plan: Plan; request?: string | null }) {
-  const prefs = usePrefsStore()
-  const store = useCommands()
-  const edit = () => {
-    takeGoal(prefs, goalOf(prefs, plan, request), plan.repo)
-    store.openPlan(null)
-  }
-  return (
-    <Button variant="outline" size="sm" onClick={edit}>
-      Edit the goal
-    </Button>
-  )
-}
-
-// Discard throws away a plan `forge run plan` made, after asking: forge stops its planning first.
-function DiscardKey({ plan, label = 'Discard' }: { plan: Plan; label?: string }) {
-  const ask = useAsk()
-  const store = useCommands()
-  if (plan.made === null || plan.made === undefined) return null
-  return (
-    <Button
-      variant="outline"
-      onClick={() =>
-        ask({
-          title: plan.state === 'planning' ? 'Stop planning and discard this plan?' : 'Discard this plan?',
-          text: 'forge removes the plan folder. Nothing ran, so nothing else changes.',
-          action: label,
-          destructive: true,
-          closeOnDone: true,
-          request: { kind: 'run.discard', plan: plan.key },
-          onDone: () => store.leavePlan(plan.key),
-        })
-      }
-    >
-      {label}
-    </Button>
   )
 }
 
@@ -206,32 +163,6 @@ function Planning({ plan }: { plan: Plan }) {
   )
 }
 
-function NoTable({ plan }: { plan: Plan }) {
-  const [draft] = useDraft()
-  const prefs = usePrefsStore()
-  const planIt = usePlanIt()
-  const readOnly = useAppStatus()?.read_only ?? false
-  const why =
-    plan.state === 'unknown'
-      ? (plan.error ?? 'forge could not read it')
-      : plan.state === 'stopped'
-        ? 'the planning was stopped before it ended'
-        : planFailure(plan.plan?.exit)
-  const whole = { ...draft, goal: goalOf(prefs, plan), repo: plan.repo ?? '' }
-  return (
-    <>
-      <PlannerLog plan={plan} />
-      <Foot title={`No plan: ${why}`} line={forgeSaid(plan).at(-1) ?? plan.plan?.log ?? plan.plan_dir}>
-        <DiscardKey plan={plan} />
-        <Button disabled={readOnly || draftProblem(whole) !== null} onClick={() => planIt(whole, { again: true })}>
-          Plan again
-          <Icon name="arrow" size={13} />
-        </Button>
-      </Foot>
-    </>
-  )
-}
-
 // maxParallel is how many tasks the run starts at once: the --max-parallel its command gives, else
 // forge's default.
 function maxParallel(plan: Plan): number {
@@ -259,7 +190,7 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
       // The composer keeps what it holds, unless that is this plan's own goal.
       onDone: () => {
         if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '' })
-        store.planStarted(plan.key)
+        store.planOver(plan.key)
       },
       goOn: () => store.openRun(plan.key),
     })
@@ -280,14 +211,12 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
 function Started({ plan }: { plan: Plan }) {
   const store = useCommands()
   const run = plan.run
-  const ended = run?.exit !== null && run?.exit !== undefined
+  const works = run?.alive && run.exit === null
   return (
     <Empty>
       <EmptyIcon name="list" />
-      <EmptyTitle>{!run ? 'This plan was run outside New run' : ended ? `The run ended${run.exit === 0 ? ' well' : `: exit ${run.exit}`}` : 'The run is at work'}</EmptyTitle>
-      <EmptyDescription>
-        {!run || ended ? 'Runs lists it, with what each task did.' : 'It runs in the background: Runs lists it like any other, and closing the app does not stop it.'}
-      </EmptyDescription>
+      <EmptyTitle>{works ? 'The run is at work' : 'This plan was run'}</EmptyTitle>
+      <EmptyDescription>{works ? 'Its page shows what each dwarf does. Closing the app does not stop it.' : 'Its page says how it went, and what comes next.'}</EmptyDescription>
       <EmptyContent>
         <Button onClick={() => store.openRun(plan.key)}>
           Open the run
@@ -297,7 +226,6 @@ function Started({ plan }: { plan: Plan }) {
           New run
         </Button>
       </EmptyContent>
-      {run?.log && <span className="mt-1 max-w-full truncate mono-code text-muted-foreground">{run.log}</span>}
     </Empty>
   )
 }

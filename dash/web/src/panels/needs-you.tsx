@@ -1,7 +1,7 @@
 // Needs you (E1, board 1 left): everything that waits for you, from every run. A task that asks a
 // question, a task forge stopped for your decision, a step outside forge that waits for you to say it
-// is done, a run that stopped before its work was done, and a plan that waits for your approval (changed
-// in the last week). Each says what it is first, where it comes from small under that, and has its action
+// is done, a run that stopped before its work was done, a goal that came to no plan, and a plan that waits
+// for your approval (changed in the last week). Each says what it is first, where it comes from small under that, and has its action
 // beside it; each action asks first: the confirm dialog shows the exact forge command before it runs. A
 // row leaves once forge accepted the answer. With several kinds waiting, NeedKinds shows one.
 import { useState, type ReactNode } from 'react'
@@ -9,13 +9,13 @@ import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useAsk } from '@/lib/ask'
 import type { SlotContext } from '@/lib/extension-pieces'
 import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
 import { useRun, useRuns } from '@/lib/live'
-import { needsOf, NEEDS, stoppedOnYou, useAside, waitsOnYou, type Need } from '@/lib/needs'
+import { needsOf, NEEDS, stoppedOnYou, useAside, useFailedPlans, waitsOnYou, type Need } from '@/lib/needs'
 import { nextOf } from '@/lib/next'
-import { usePlans } from '@/lib/plans'
+import { noPlan } from '@/lib/no-plan'
+import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
 import { runTitle } from '@/lib/runview'
 import { RUN_STATES, runState } from '@/lib/status'
 import { span, useNow } from '@/lib/time'
@@ -27,6 +27,7 @@ import { AddressLink, More } from './home-parts'
 import { ActKeys } from './run-acts'
 import { NextWords } from './run-next'
 import { TaskAsk } from './task-asks'
+import { useDiscardPlan, usePlanAgain } from './use-next-run'
 
 // How many runs that stopped the list has: each is read whole. All runs has the others.
 const STOPPED = 3
@@ -54,7 +55,7 @@ export default function NeedsYouPanel() {
   const now = useNow(60_000)
   const [aside] = useAside()
   const [only, setOnly] = useState<Need | null>(null)
-  const counts = needsOf(runs.value?.runs ?? [], now / 1000, aside)
+  const counts = needsOf(runs.value?.runs ?? [], now / 1000, aside, useFailedPlans(now / 1000))
   const several = Object.values(counts).filter(Boolean).length > 1
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -75,6 +76,7 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
   const runs = useRuns()
   const now = useNow(60_000)
   const [aside, putAside] = useAside()
+  const failed = useFailedPlans(now / 1000)
   const list = runs.value?.runs
   if (!list) {
     return (
@@ -83,11 +85,13 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
       </p>
     )
   }
-  const only = asked && needsOf(list, now / 1000, aside)[asked] > 0 ? asked : null
+  const only = asked && needsOf(list, now / 1000, aside, failed)[asked] > 0 ? asked : null
   const waiting = only === 'stopped' || only === 'plan' ? [] : list.filter((run) => run.task_statuses.some((t) => waitsOnYou(t.status, only)))
-  const stopped = only && only !== 'stopped' ? [] : list.filter((run) => stoppedOnYou(run, now / 1000, aside)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+  const isPlan = new Set(failed.map((plan) => plan.key))
+  const stopped = only && only !== 'stopped' ? [] : list.filter((run) => stoppedOnYou(run, now / 1000, aside) && !isPlan.has(run.key)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
   const plans = only && only !== 'plan' ? [] : list.filter((run) => waitsForApproval(run, now / 1000))
-  if (waiting.length + stopped.length + plans.length === 0) {
+  const none = only && only !== 'plan' ? [] : failed
+  if (waiting.length + stopped.length + plans.length + none.length === 0) {
     return (
       <Empty>
         <EmptyIcon name="inbox" />
@@ -109,8 +113,42 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
           {stopped.length - STOPPED} more {stopped.length - STOPPED === 1 ? 'run' : 'runs'} stopped. <More href="#/runs/all">All runs</More>
         </li>
       )}
+      {none.map((plan) => (
+        <NoPlanItem key={plan.key} plan={plan} />
+      ))}
       {plans.length > 0 && <Approvals runs={plans} />}
     </ul>
+  )
+}
+
+// NoPlanItem is a goal that came to no plan: why, and the key that plans it again.
+function NoPlanItem({ plan }: { plan: Plan }) {
+  const now = useNow(30_000) / 1000
+  const again = usePlanAgain(plan)
+  const discard = useDiscardPlan()
+  const { text, passes, why, words } = noPlan(plan, now)
+  return (
+    <li className={ITEM} data-plan={plan.key}>
+      <NextWords
+        next={{ lamp: passes ? 'hollow-amber' : 'red', text, why, words, also: [] }}
+        now={now}
+        small={
+          <From kind="No plan" since={plan.made} about={null}>
+            <AddressLink href={planHref(plan.key)} title="Show it in New run">
+              {[planTitle(plan), plan.repo && repoName(plan.repo)].filter(Boolean).join(' · ')}
+            </AddressLink>
+          </From>
+        }
+      />
+      <div className="flex flex-wrap gap-1.5 pl-[19px]">
+        <Button size="sm" variant="outline" disabled={!again} onClick={() => again?.()}>
+          Plan again
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => discard(plan)}>
+          Discard
+        </Button>
+      </div>
+    </li>
   )
 }
 
@@ -118,12 +156,12 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
 // planned (`forge run plan`) can be discarded here too, which forge refuses for any other.
 function Approvals({ runs }: { runs: RunSummary[] }) {
   const plans = usePlans()
-  const mine = new Set((plans.value ?? []).filter((plan) => plan.made !== null && plan.made !== undefined).map((plan) => plan.key))
-  return runs.map((run) => <ApprovalItem key={run.key} run={run} discard={mine.has(run.key)} />)
+  const mine = new Map((plans.value ?? []).filter((plan) => plan.made !== null && plan.made !== undefined).map((plan) => [plan.key, plan]))
+  return runs.map((run) => <ApprovalItem key={run.key} run={run} mine={mine.get(run.key)} />)
 }
 
-function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
-  const ask = useAsk()
+function ApprovalItem({ run, mine }: { run: RunSummary; mine?: Plan }) {
+  const discard = useDiscardPlan()
   const store = useCommands()
   const tasks = run.task_count
   return (
@@ -141,21 +179,8 @@ function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
         <Button size="sm" variant="outline" onClick={() => store.openPlan(run.key)}>
           Review plan
         </Button>
-        {discard && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              ask({
-                title: 'Discard this plan?',
-                text: 'forge removes the plan folder. Nothing ran, so nothing else changes.',
-                action: 'Discard',
-                destructive: true,
-                closeOnDone: true,
-                request: { kind: 'run.discard', plan: run.key },
-              })
-            }
-          >
+        {mine && (
+          <Button size="sm" variant="ghost" onClick={() => discard(mine)}>
             Discard
           </Button>
         )}

@@ -713,6 +713,11 @@ export function repoOf(run: Pick<RunSummary, 'repo_root' | 'repo'>): string | nu
   return run.repo_root ?? run.repo ?? null
 }
 
+// filesText is where a task may write, in words: "." is what forge gives a goal it takes for one task.
+export function filesText(files: readonly string[]): string | null {
+  return files.length === 1 && files[0] === '.' ? 'anywhere in the repository' : null
+}
+
 // repoName is the last part of a repository path.
 export function repoName(path: string | null): string {
   if (!path) return 'no repository'
