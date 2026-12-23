@@ -28,6 +28,7 @@ usage: forge run chat new --repo DIR --model SPEC [--chat-dir DIR] [--setup FILE
        forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--setup FILE]
                           [--model SPEC] [--detach] [--timeout S]
        forge run chat goal CHAT_DIR [--model SPEC] [--detach] [--timeout S]
+       forge run chat retry CHAT_DIR [--setup FILE] [--model SPEC] [--detach] [--timeout S]
        forge run chat show CHAT_DIR [--events N]
        forge run chat stop CHAT_DIR
        forge run chat list
@@ -45,27 +46,34 @@ say   Adds the user's message (FILE, or stdin with `-`) and has the model answer
 goal  Has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as a
       message of kind `goal`, and in <chat dir>/goal.md. `forge run plan --goal-file <chat dir>/goal.md`
       plans it.
+retry Has the model do the last thing again after it failed or was stopped: answer the user's last message,
+      or draft the goal. What failed leaves the chat; its files stay in turns/<n>.
 show  The chat. While the model works, turn.events holds what it did so far (its last N events, 30 by
       default, read the way forge-ui reads a transcript).
-stop  Stops the model's answer, if one is on its way.
+stop  Stops the model's answer, if one is on its way. What it wrote until then stays in the chat.
 list  Every chat under <data home>/chats, newest first, without their messages.
 rm    Removes a chat (stopping its answer first).
 
 Each command prints one JSON object (list: {chats: [...]}). A chat is
   chat_dir, id, repo, model, title (the first message's first line), made, updated (epoch seconds),
   about (the setup's, or null), state: idle | replying | drafting,
-  messages: [{n, role: user|assistant, kind, text, at, model?, context?, images?, steps?, seconds?}],
+  messages: [{n, role: user|assistant, kind, text, at, model?, context?, images?, steps?, seconds?,
+              failure?, wrote?, asked?}],
   turn: null, or {n, kind: reply|goal, model, started, events, steps, text}
   (text: what the model is writing now, '' before it writes)
 A message's steps are what the model did on the way to it, one line each: {kind, title, text, tool?, error?},
 kind being tool (one of the setup's tools), read, search, command, edit, web, other, or say (what it wrote
 between two of them). Its images are paths in the chat's folder.
 A message's kind is `message`, `goal` (the drafted goal), `error` (the model gave no answer; the text says
-why) or `stopped` (the user stopped it).
+why, in a sentence) or `stopped` (the user stopped it; wrote is what the model had written until then).
+asked is `goal` on an error or a stop of a draft of the goal. An error's failure has what is known of it:
+  {code, cause?, harness?, model?, reset_at?, hint?, words?, log?}
+code is the exit code of forge-dispatch.sh, cause and hint are forge_infra.py's where a provider stopped
+the call, reset_at is when its limit lifts, words is the line of the log that says why, log its last lines.
 
 Exit codes: 0 ok | 2 usage, or a path that is not a chat | 3 refused: the model is already answering, the
-repository says never-send, or there is nothing to answer | 4 the model gave no answer (say and goal
-without --detach).
+repository says never-send, there is nothing to answer, or nothing failed | 4 the model gave no answer
+(say, goal and retry without --detach).
 """
 from __future__ import annotations
 
@@ -86,6 +94,7 @@ _SCRIPTS = Path(__file__).resolve().parent
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 import forge_flock  # noqa: E402
+import forge_infra  # noqa: E402
 import forge_proc  # noqa: E402
 
 ROOT = _SCRIPTS.parent
@@ -100,6 +109,7 @@ HISTORY = 120000             # characters of conversation a prompt carries at mo
 EVENTS = 30
 STEPS = 120                  # steps kept of one answer, the newest
 STEP_TEXT = 200              # characters of one
+LOG_LINES, LOG_TEXT = 12, 2000              # of a failed answer's log: lines and characters kept
 MAX_SETUP = 1 << 20          # bytes of a setup
 MAX_CONTEXT, MAX_ITEMS = 8000, 8            # characters and items of context one message carries
 MAX_IMAGES, MAX_IMAGE = 4, 5 << 20          # pictures with one message, bytes of one
@@ -377,8 +387,10 @@ def settle(folder: Path, chat: dict) -> dict:
             return chat
     elif alive(pid):
         return chat
-    add_message(chat, 'assistant', 'error', 'The model stopped before it answered: forge lost the process.',
-                turn.get('model'))
+    steps = work_of(folder / 'turns' / str(turn.get('n')), turn, chat, folder)['steps']
+    add_message(chat, 'assistant', 'error', 'The answer was cut off: its process is gone.', turn.get('model'), steps=steps,
+                failure=dict(code=None, hint='the computer went to sleep or restarted, or something ended it'),
+                asked=asked_of(turn))
     chat['turn'] = None
     write_chat(folder, chat)
     return chat
@@ -554,9 +566,15 @@ def add_message(chat: dict, role: str, kind: str, text: str, model=None, **more)
 
 # --- the prompt ------------------------------------------------------------------------------------------
 
+def words_of(m: dict) -> str:
+    """What was said in a message: '' for an answer that failed, or that was stopped before its first word."""
+    text = m.get('wrote') if m.get('kind') == 'stopped' else m.get('text') if m.get('kind') in ('message', 'goal') else ''
+    return text.strip() if isinstance(text, str) else ''
+
+
 def message_text(m: dict, pictures=None) -> str:
     """A message as the model reads it: its words, what it is about, and where its pictures are."""
-    parts = [m['text'].strip()]
+    parts = [words_of(m)]
     if m.get('context'):
         items = ''.join(f'<item title={json.dumps(i["title"], ensure_ascii=False)}>\n{i.get("text", "").strip()}\n</item>\n'
                         for i in m['context'])
@@ -587,10 +605,11 @@ def pictures_of(folder: Path, turn_dir: Path, messages: list) -> dict:
 
 def conversation(messages: list, limit=HISTORY, pictures=None) -> str:
     """The messages as the model reads them: the first one, and the newest that fit in limit characters."""
-    said = [m for m in messages if m.get('kind') in ('message', 'goal') and m.get('text')]
+    said = [m for m in messages if words_of(m)]
 
     def block(m):
-        who = 'user' if m['role'] == 'user' else ('assistant (a draft of the goal)' if m['kind'] == 'goal' else 'assistant')
+        what = {'goal': ' (a draft of the goal)', 'stopped': ' (the user stopped it here)'}.get(m['kind'], '')
+        who = 'user' if m['role'] == 'user' else f'assistant{what}'
         return f'[{who}]\n{message_text(m, pictures)}\n'
 
     if not said:
@@ -618,17 +637,19 @@ def prompt_of(kind: str, chat: dict, pictures=None) -> str:
 
 def said_after(chat: dict, through: int) -> list:
     """The messages a continued session has not seen: those after message `through`."""
-    return [m for m in chat.get('messages', []) if m.get('kind') in ('message', 'goal') and m.get('text')
-            and isinstance(m.get('n'), int) and m['n'] > through]
+    return [m for m in chat.get('messages', []) if words_of(m) and isinstance(m.get('n'), int) and m['n'] > through]
 
 
 def continued_prompt(kind: str, chat: dict, through: int, pictures=None) -> str | None:
     """The prompt of a turn that continues the model's session: only what is new. None when there is
     nothing new to say and the turn is not a goal (the fresh prompt is sent instead)."""
     new = said_after(chat, through)
-    if any(m['role'] != 'user' for m in new):
+    if any(m['role'] != 'user' and m['kind'] != 'stopped' for m in new):
         return None             # an answer the session did not write: start again with the whole talk
-    text = '\n\n'.join(message_text(m, pictures) for m in new)
+    if kind != 'goal' and not any(m['role'] == 'user' for m in new):
+        return None
+    text = '\n\n'.join(f'(You were stopped after you wrote this:)\n{words_of(m)}' if m['kind'] == 'stopped'
+                       else message_text(m, pictures) for m in new)
     if kind == 'goal':
         return (f'{text}\n\n{GOAL_AGAIN}\n' if text else f'{GOAL_AGAIN}\n')
     return f'{text}\n' if text else None
@@ -655,19 +676,56 @@ def clean_goal(text: str) -> str:
 
 # --- a turn --------------------------------------------------------------------------------------------
 
-def failure_text(turn_dir: Path, code: int) -> str:
-    infra = read_text(turn_dir / 'side.infra', 4096)
-    said = [l for l in (read_text(turn_dir / 'dispatch.log', 1 << 16) or '').splitlines() if l.strip()]
-    why = {2: 'forge could not resolve the model', 3: "the model's harness is missing or cannot run here",
-           7: 'the model took too long and was stopped', 8: 'the model could not be reached'}.get(code, 'the model failed')
-    text = f'No answer: {why} (forge-dispatch exit {code}).'
-    if infra:
-        kind = next((l.split('=', 1)[1] for l in infra.splitlines() if l.startswith('class=')), '')
-        if kind:
-            text += f' Reason: {kind}.'
-    if said:
-        text += '\n\n```\n' + '\n'.join(said[-6:])[-1500:] + '\n```'
-    return text
+_COLOURS = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
+_SEE = re.compile(r' \u2014 see \S.*$')
+
+
+def log_lines(turn_dir: Path) -> list:
+    """The lines of a turn's log that a person can read: not forge's record of the model it picked, nor the
+    harness's own JSON."""
+    record = set((read_text(turn_dir / 'side.resolved', 1 << 16) or '').splitlines())
+    lines = (_COLOURS.sub('', line).strip() for line in re.split(r'[\r\n]+', read_text(turn_dir / 'dispatch.log') or ''))
+    return [l for l in lines if l and l not in record and not l.startswith(('{"', 'forge: Ripwire skipped'))]
+
+
+def why_of(lines: list) -> str:
+    """The line of a log that says why a call failed: the harness's last error, else its last word, else forge's."""
+    own = [l for l in lines if not l.startswith('forge: ')]
+    told = [l for l in own if re.match(r'(fatal|\w*error)\b', l, re.I)]
+    line = _SEE.sub('', (told or own or lines or [''])[-1])
+    line = re.sub(r'^(forge|fatal|error):\s*', '', line, flags=re.I)[:400]
+    return line[:1].upper() + line[1:]
+
+
+def failure_of(turn_dir: Path, code: int, spec: str, limit: int) -> tuple:
+    """Why the model gave no answer: a sentence for a person, and what is known of it for a program."""
+    resolved = dict(l.split('=', 1) for l in (read_text(turn_dir / 'side.resolved', 1 << 16) or '').splitlines() if '=' in l)
+    lines, harness = log_lines(turn_dir), resolved.get('harness')
+    known = dict(code=code, harness=harness, model=resolved.get('model'), log='\n'.join(lines[-LOG_LINES:])[-LOG_TEXT:])
+    who = forge_infra.name_of(harness) or 'The model'
+    if code == 8:
+        infra = dict({'class': 'empty', 'harness': harness or ''}, **forge_infra.parse_stop(read_text(turn_dir / 'side.infra', 1 << 14)))
+        stop, cause = forge_infra.stop_of('', infra, [], time.time()), forge_infra.cause_of(infra['class'])
+        text = forge_infra.sentence(cause, infra['harness'])
+        # What forge says to do about a usage limit is about a run's pool of models: a chat takes another one.
+        known.update(cause=cause, reset_at=stop['reset_at'], hint=None if cause == 'usage_limit' else stop['hint'])
+    elif code == 7:
+        text = f'{who} had no answer after {limit // 60} minutes, and forge stopped it.'
+    else:
+        text = {2: f'forge cannot use the model {spec}.', 3: f'{who} cannot run here.'}.get(code, f'{who} stopped with an error.')
+        known['words'] = why_of(lines)
+    return text, {k: v for k, v in known.items() if v or k == 'code'}
+
+
+def asked_of(turn: dict) -> str | None:
+    """What a turn was to give when it was not an answer: a message that says it failed keeps it, for retry."""
+    return 'goal' if turn.get('kind') == 'goal' else None
+
+
+def work_of(turn_dir: Path, turn: dict, chat: dict, folder: Path, answer=None) -> dict:
+    """What the model did in a turn, and how long it took."""
+    return dict(steps=steps_of(transcript(turn_dir / 'side.log'), chat.get('setup') or {}, chat.get('repo'), folder, answer),
+                seconds=max(0, int(time.time()) - int(turn.get('started') or time.time())))
 
 
 def run_turn(folder: Path, n: int) -> int:
@@ -700,8 +758,7 @@ def run_turn(folder: Path, n: int) -> int:
         code = dispatch(turn_dir, spec, repo, limit, None, agent_spec(setup, False), every.values())
     answer = (read_text(turn_dir / 'side.last', MAX_ANSWER * 4) or '').strip()
     sid = (read_text(turn_dir / 'side.session', 256) or '').strip()
-    did = dict(steps=steps_of(transcript(turn_dir / 'side.log'), setup, repo, folder, answer or None),
-               seconds=max(0, int(time.time()) - int(turn.get('started') or time.time())))
+    did = work_of(turn_dir, turn, chat, folder, answer or None)
     with locked(folder):
         chat = read_chat(folder)
         now = chat.get('turn')
@@ -721,7 +778,8 @@ def run_turn(folder: Path, n: int) -> int:
                 chat.pop('session', None)
             result = 0
         else:
-            add_message(chat, 'assistant', 'error', failure_text(turn_dir, code if code else 8), spec, **did)
+            text, failure = failure_of(turn_dir, code if code else 8, spec, limit)
+            add_message(chat, 'assistant', 'error', text, spec, failure=failure, asked=asked_of(turn), **did)
             result = 4
         chat['turn'] = None
         write_chat(folder, chat)
@@ -751,7 +809,18 @@ def dispatch(turn_dir: Path, spec: str, repo, limit: int, session, agent=None, i
             return 4
 
 
-def begin(folder: Path, kind: str, text: str | None, model, detach: bool, timeout, context=(), images=(), setup=None) -> int:
+def take_back(chat: dict) -> str:
+    """Takes the answers that failed or were stopped off the end of the talk, and says what they were to be."""
+    messages, failed = chat['messages'], []
+    while messages and messages[-1].get('kind') in ('error', 'stopped'):
+        failed.append(messages.pop())
+    if not failed:
+        return ''
+    return 'goal' if failed[0].get('asked') == 'goal' else 'reply'
+
+
+def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool, timeout, context=(), images=(), setup=None) -> int:
+    """Starts a turn: the answer to text (kind reply), a draft of the goal (goal), or what failed last (None)."""
     with locked(folder):
         chat = settle(folder, read_chat(folder))
         if chat.get('turn'):
@@ -766,7 +835,11 @@ def begin(folder: Path, kind: str, text: str | None, model, detach: bool, timeou
             chat['model'] = spec_of(model)
         if setup is not None:
             chat['setup'] = setup
-        if text is None and not any(m.get('role') == 'user' for m in chat['messages']):
+        if kind is None:
+            kind = take_back(chat)
+            if not kind:
+                raise Refused('the last answer did not fail: there is nothing to try again', describe(folder, chat, 0))
+        elif text is None and not any(m.get('role') == 'user' for m in chat['messages']):
             raise Refused('there is nothing to draft a goal from: say something first', describe(folder, chat, 0))
         turns = folder / 'turns'
         n = 1 + max((int(p.name) for p in turns.iterdir() if p.name.isdigit()), default=0) if turns.is_dir() else 1
@@ -826,7 +899,10 @@ def stop_turn(folder: Path) -> dict:
     with locked(folder):
         chat = read_chat(folder)
         if isinstance(chat.get('turn'), dict) and chat['turn'].get('n') == turn.get('n'):
-            add_message(chat, 'assistant', 'stopped', 'Stopped before it answered.', turn.get('model'))
+            turn_dir = folder / 'turns' / str(turn.get('n'))
+            wrote = '' if turn.get('kind') == 'goal' else writing(turn_dir / 'side.log', transcript(turn_dir / 'side.log')).strip()
+            add_message(chat, 'assistant', 'stopped', 'Stopped before it answered.', turn.get('model'), wrote=wrote,
+                        asked=asked_of(turn), **work_of(turn_dir, turn, chat, folder, wrote or None))
             chat['turn'] = None
             write_chat(folder, chat)
     return chat
@@ -891,13 +967,14 @@ def cmd_new(argv) -> int:
     return 0
 
 
-def turn_args(prog, argv, text=True):
+def turn_args(prog, argv, text=True, setup=True):
     parser = argparse.ArgumentParser(prog=prog)
     parser.add_argument('chat_dir')
     if text:
         parser.add_argument('--text-file', required=True)
         parser.add_argument('--context-file')
         parser.add_argument('--image', action='append')
+    if setup:
         parser.add_argument('--setup')
     parser.add_argument('--model')
     parser.add_argument('--detach', action='store_true')
@@ -918,10 +995,17 @@ def cmd_say(argv) -> int:
 
 
 def cmd_goal(argv) -> int:
-    args = turn_args('forge run chat goal', argv, text=False)
+    args = turn_args('forge run chat goal', argv, text=False, setup=False)
     folder = chat_dir(args.chat_dir)
     read_chat(folder)
     return begin(folder, 'goal', None, args.model, args.detach, args.timeout)
+
+
+def cmd_retry(argv) -> int:
+    args = turn_args('forge run chat retry', argv, text=False)
+    folder = chat_dir(args.chat_dir)
+    read_chat(folder)
+    return begin(folder, None, None, args.model, args.detach, args.timeout, setup=setup_of(args.setup) if args.setup else None)
 
 
 def cmd_show(argv) -> int:
@@ -984,8 +1068,8 @@ def print_json(value) -> None:
     sys.stdout.flush()
 
 
-COMMANDS = dict(new=cmd_new, say=cmd_say, goal=cmd_goal, show=cmd_show, stop=cmd_stop, list=cmd_list, rm=cmd_rm,
-                _turn=cmd_turn)
+COMMANDS = dict(new=cmd_new, say=cmd_say, goal=cmd_goal, retry=cmd_retry, show=cmd_show, stop=cmd_stop, list=cmd_list,
+                rm=cmd_rm, _turn=cmd_turn)
 
 
 def main(argv) -> int:
@@ -994,7 +1078,7 @@ def main(argv) -> int:
         return 0 if argv else 2
     command, rest = argv[0], argv[1:]
     if command not in COMMANDS:
-        print(f'forge run chat: unknown command: {command} (new, say, goal, show, stop, list, rm)', file=sys.stderr)
+        print(f'forge run chat: unknown command: {command} (new, say, goal, retry, show, stop, list, rm)', file=sys.stderr)
         return 2
     try:
         return COMMANDS[command](rest)
