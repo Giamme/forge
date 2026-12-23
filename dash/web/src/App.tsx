@@ -182,7 +182,7 @@ function LoadedDesk() {
   return (
     <WorkbenchProvider store={store}>
       {blocker && status ? (
-        <div className="flex h-full min-w-[720px] flex-col">
+        <div className="flex h-full flex-col">
           <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
             <Brand />
             <span className="flex-1" />

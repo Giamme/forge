@@ -838,8 +838,10 @@ try {
   await axeCheck('the theme editor')
   await page.getByRole('region', { name: 'Themes' }).getByRole('button', { name: 'Cancel', exact: true }).click()
 
-  // --- The first launch, by the keyboard: Enter goes from step to step, and a door of the last one leads out. ---
-  step('the first launch: its four steps by the keyboard, and out of it')
+  // --- The first launch, by the keyboard and in half the screen of a small laptop: Enter goes from step to step,
+  // nothing is cut off, and a door of the last one leads out. ---
+  step('the first launch: its four steps by the keyboard in a narrow window, and out of it')
+  await page.setViewportSize({ width: 683, height: 700 })
   await put('setup.done', false)
   for (const name of ['Look', 'Harnesses', 'Models', 'Start']) {
     const there = page.getByRole('list', { name: 'Setup steps' }).locator('[aria-current=step]').filter({ hasText: name })
@@ -848,8 +850,11 @@ try {
       break
     }
     await axeCheck(`the first launch, ${name}`)
+    const cut = await page.locator('[data-slot=setup]').evaluate((setup) => [...setup.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > innerWidth + 1).map((element) => element.textContent.trim().slice(0, 40)))
+    if (cut.length) fail(`the first launch, ${name}: the window cuts off ${JSON.stringify(cut.slice(0, 3))}`)
     if (name !== 'Start') await page.keyboard.press('Enter')
   }
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await page.getByRole('list', { name: 'What to do first' }).getByRole('button', { name: /^See the extensions/ }).press('Enter')
   if (!(await reached('#/extensions'))) fail(`the first launch's door to the extensions went to ${await hash()}`)
   if (await page.locator('[data-slot=setup]').count()) fail('the first launch still shows after one of its doors')
