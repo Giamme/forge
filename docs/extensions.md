@@ -46,6 +46,11 @@ These hold for every extension, built in or not:
 - **It never gets the app's token.** Its panels run in sandboxed frames, served from an address that
   opens only that extension's own files. They talk to the app through one message channel, and the
   app's server checks every call against the manifest and what you accepted.
+- **It reaches no host that its card does not name.** A page loads only its own files. What it asks of
+  the network goes through the app, which knows the hosts on the card. Chrome, Edge and their like hold
+  a page to that in all it does. Safari, Firefox and forge's own window on a Mac and on Linux do not
+  stop two things: a name that a page looks up, and a server that it only knocks at. An extension
+  written for it could give a few words away with those, so try one that you do not trust in Chrome.
 - **Anything that changes something asks first**, showing the exact command, in the same dialog as
   the app's own commands. It lands in the command log with the extension's name. The one thing an
   extension changes without a dialog is its own document: the folders the card names and its own
@@ -398,7 +403,8 @@ page, and an `<audio>` element that was loaded at the click. `~kit/sound.js` has
 a background page, so there the app's own page plays the sound: `new AppPlayers(forge)` of the same module.
 
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
-`forge.state` 64 KB with each panel, and `own-files` whole files.
+`forge.state` 64 KB with each panel, and `own-files` whole files. Nor does it have `RTCPeerConnection`: a call to another
+browser would reach hosts that no card names.
 
 ## Install and update
 

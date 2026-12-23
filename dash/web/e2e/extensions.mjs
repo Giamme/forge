@@ -36,6 +36,7 @@ import { apart, lostOnTheWay } from './lost.mjs'
 import { model, modelAgain, modelLocked } from './model.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
+import { waysOut } from './ways-out.mjs'
 
 const windows = process.platform === 'win32'
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -271,6 +272,8 @@ try {
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
   if (copied !== 'open') fail(`a copy after a click: ${copied}`)
   else step('a copy after a click in the frame: open')
+
+  await waysOut({ page, frame, step, fail })
 
   // The app is unharmed: still at its address, still running, no window opened.
   if (page.url() !== appAddress) fail(`the app's page moved to ${page.url()}`)

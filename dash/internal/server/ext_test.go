@@ -224,7 +224,7 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 		"X-Frame-Options": "", "Cross-Origin-Opener-Policy": "", "Access-Control-Allow-Origin": "*",
 		"Access-Control-Expose-Headers": "Accept-Ranges, Content-Range",
 		"Cross-Origin-Resource-Policy":  "cross-origin", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-		"Cache-Control": "no-store",
+		"Cache-Control": "no-store", "Connection-Allowlist": `("` + origin + l.hello.Frame + `*")`,
 	} {
 		if got := headers.Get(name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
@@ -237,8 +237,8 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 	}
 	// A refused one is sandboxed too, and loads nothing.
 	_, headers, _ = raw(t, l.f, "GET /ext/hello/nope/index.html")
-	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || !strings.Contains(csp, "script-src 'none'") {
-		t.Errorf("a refused answer's CSP: %s", csp)
+	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || !strings.Contains(csp, "script-src 'none'") || headers.Get("Connection-Allowlist") != "()" {
+		t.Errorf("a refused answer's policy: %s, %s", csp, headers.Get("Connection-Allowlist"))
 	}
 	// Every other answer keeps the app's own.
 	response := l.f.do(t, "GET", "/app/health", map[string]string{TokenHeader: token}, "")
@@ -280,6 +280,9 @@ func TestAProjectFileIsServedInASandboxOfItsOwn(t *testing.T) {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP lacks %q: %s", want, csp)
 		}
+	}
+	if only := headers.Get("Connection-Allowlist"); only != `("`+folders+`*")` {
+		t.Errorf("it may connect to %s", only)
 	}
 	// Not the extension's own files, its kit or the app: only its project folders.
 	if strings.Contains(csp, "script-src "+origin+filer.Frame+" ") || strings.Contains(csp, "'self'") {
