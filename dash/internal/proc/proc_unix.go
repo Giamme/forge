@@ -76,3 +76,8 @@ func killTree(pid int) {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
 }
+
+// A process group has everything that a command starts: there is no more to keep.
+func keep(*exec.Cmd)    {}
+func letGo(*exec.Cmd)   {}
+func endKept(*exec.Cmd) {}
