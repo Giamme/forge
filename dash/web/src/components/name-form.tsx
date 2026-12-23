@@ -66,11 +66,10 @@ export function NameForm({ title, about, action, name: first = '', longest, prob
         {wrong && <FieldError id={`${id}-wrong`}>{wrong}</FieldError>}
       </AlertDialogBody>
       <AlertDialogFooter>
-        <span className="flex-1" />
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
         <Button type="submit" aria-busy={busy || undefined}>
           {action}
         </Button>
+        <AlertDialogCancel>Cancel</AlertDialogCancel>
       </AlertDialogFooter>
     </form>
   )

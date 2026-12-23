@@ -2,6 +2,7 @@
 // what each of their agents does now, live, and each agent is a link to its task.
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
+import { Reading, Say } from '@/components/say'
 import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
@@ -10,6 +11,7 @@ import { RUN_STATES, runState, stripOf } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { runHref } from '@/workbench/pages'
 import { AddressLink, More, ROW, Section } from './home-parts'
@@ -22,9 +24,7 @@ export function AtWork({ runs, plans, loading, now }: { runs: RunSummary[]; plan
   return (
     <Section title="At work" count={loading ? undefined : runs.length + plans.length} action={<More href="#/runs/all">All runs</More>}>
       {none ? (
-        <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground" aria-busy={loading || undefined}>
-          {loading ? "Reading forge's runs." : 'No run is at work.'}
-        </p>
+        loading ? <Reading what="the runs" /> : <Say>No run is at work.</Say>
       ) : (
         <ul className="m-0 flex list-none flex-col p-1.5">
           {plans.map((plan) => (
@@ -113,7 +113,7 @@ function Agent({ run, task }: { run: string; task: Task }) {
           {words.text}
           {words.detail && <span className="text-muted-foreground"> {words.detail}</span>}
         </span>
-        {words.quiet && <span className="flex-none label-small text-warn-ink">{words.quiet}</span>}
+        {words.quiet && <span className="flex-none label-small text-warn-ink">{upper(words.quiet)}</span>}
       </span>
       {words.code && <span className="truncate mono-code text-muted-foreground">{words.code}</span>}
     </AddressLink>

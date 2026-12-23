@@ -6,6 +6,7 @@ import { Fragment, type CSSProperties } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { AgainKey } from '@/components/again-key'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -16,7 +17,7 @@ import { useCatalogue, useSkillsVersion, useSkillsView, type Catalogue } from '@
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { useAddressPick } from '@/workbench/library-picks'
-import { Bar, Say } from './library-parts'
+import { Bar } from './library-parts'
 
 export default function AgentsPanel() {
   const { view, failure } = useAgentsView()
@@ -35,7 +36,6 @@ export default function AgentsPanel() {
     commands.openPanel('agent-editor')
   }
 
-  if (failure) return <Say alert>{`forge-ui's agents helpers did not load: ${failure}.`}</Say>
   const choices = (projects.value?.projects ?? []).filter((p) => p.exists)
   const agents = listing.value?.agents ?? []
   const yours = agents.filter((a) => a.level !== 'repo')
@@ -59,7 +59,7 @@ export default function AgentsPanel() {
         <label className="flex min-w-0 items-center gap-2">
           <span className="label-small text-muted-foreground">Repository</span>
           <NativeSelect size="sm" value={project} onChange={(e) => setProject(e.target.value)} className="max-w-72 min-w-0">
-            <NativeSelectOption value="">none: your agents only</NativeSelectOption>
+            <NativeSelectOption value="">None: your agents only</NativeSelectOption>
             {choices.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
                 {p.name}
@@ -76,9 +76,7 @@ export default function AgentsPanel() {
         </Button>
       </Bar>
       {!view || !listing.value ? (
-        <Say busy={listing.loading} alert={!!listing.error}>
-          {listing.error ? `forge could not read the agents: ${listing.error}.` : 'Reading the agents.'}
-        </Say>
+        <Reading what="the agents" error={listing.error} failure={failure} />
       ) : !agents.length && !hidden.length && !project ? (
         <Empty>
           <EmptyIcon name="person" />
@@ -131,8 +129,8 @@ function Group({
 }) {
   return (
     <section aria-label={title}>
-      <div className={cn('grid grid-cols-1 items-center gap-x-3 border-b border-rule bg-module-2 px-3 py-1.5', GRID)}>
-        <h2 className="m-0 flex items-baseline gap-2 text-[12px] font-semibold text-ink-strong">
+      <div className={cn('group-head grid grid-cols-1 items-baseline gap-x-3', GRID)}>
+        <h2 className="m-0 flex items-baseline gap-2 text-body font-semibold text-ink-strong">
           {title}
           <span className="mono-meta text-muted-foreground">{agents.length}</span>
         </h2>
@@ -147,7 +145,7 @@ function Group({
           </span>
         )}
       </div>
-      {agents.length === 0 && empty && <p className="m-0 px-3 py-2.5 text-body text-muted-foreground">{empty}</p>}
+      {agents.length === 0 && empty && <Say>{empty}</Say>}
       <ul className="m-0 list-none p-0">
         {agents.map((agent) => {
           const key = agentKey(agent)
@@ -166,7 +164,7 @@ function Group({
                 className={cn(
                   'grid w-full cursor-pointer grid-cols-1 items-center gap-x-3 gap-y-1 border-b border-rule/60 px-3 py-2 text-left disabled:cursor-default',
                   GRID,
-                  on ? 'bg-key-hover' : !muted && 'hover:bg-ink/[0.03]',
+                  on ? 'tile-on' : !muted && 'hover:bg-ink/[0.03]',
                   muted && 'opacity-60',
                 )}
               >
@@ -183,16 +181,16 @@ function Group({
                   </span>{' '}
                   {(unread ?? agent.description) && <span className="truncate text-[12px] text-muted-foreground">{unread ?? agent.description}</span>}
                 </span>{' '}
-                <span className="truncate font-mono text-[12px] text-ink-2" title={skills.join(', ')}>
-                  {skills.join(', ') || (unread ? '' : 'no skills')}
+                <span className={cn('truncate text-[12px] text-ink-2', skills.length > 0 && 'font-mono')} title={skills.join(', ')}>
+                  {skills.join(', ') || (unread ? '' : 'No skills')}
                 </span>{' '}
                 <span className="flex flex-wrap gap-x-3 gap-y-0.5 @min-[720px]:contents">
                   {!agent.error &&
                     harnessLines(view.draftOf(agent), harnesses, view, catalogue).map((line) => (
                       <Fragment key={line.harness}>
-                        <span title={`${line.harness}: ${line.text}${line.skips.map((s) => ` Without ${s.skill}: it ${s.why}.`).join('')}`} className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-2">
+                        <span title={`${line.harness}: ${line.text}${line.skips.map((s) => ` Without ${s.skill}: it ${s.why}.`).join('')}`} className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
                           <Lamp state={line.tone === 'ok' ? 'green' : line.tone === 'warn' ? 'hollow-amber' : 'red'} decorative />
-                          <span className="@min-[720px]:sr-only">{line.harness}</span> {line.short}
+                          <span className="@min-[720px]:sr-only">{line.harness}</span> <span className="@min-[720px]:first-letter:uppercase">{line.short}</span>
                         </span>{' '}
                       </Fragment>
                     ))}

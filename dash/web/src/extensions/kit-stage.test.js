@@ -54,6 +54,33 @@ describe('show', () => {
   })
 })
 
+describe('a place that is kept', () => {
+  // again is the page opened anew, in a window of another size; what is kept went through a file.
+  const again = (kept, ...size) => {
+    place = size
+    s.set({ x: 0, y: 0, zoom: 1 })
+    return s.back(JSON.parse(JSON.stringify(kept)))
+  }
+  it('has the same thing in the middle, as near, in a view of any size', () => {
+    s.set({ x: -1700, y: -200, zoom: 2 }) // in a large window: what is at 1000, 200 is in the middle
+    const kept = s.place
+    expect(again(kept, 0, 0, 300, 200)).toBe(true)
+    expect(at()).toEqual([-1850, -300, 2])
+    expect(s.world({ clientX: 150, clientY: 100 })).toEqual({ x: 1000, y: 200 })
+  })
+  it('is whole again when it was fitted in', () => {
+    s.fit({ x: 0, y: 0, width: 1000, height: 300 }, { smooth: false })
+    expect(again(s.place, 0, 0, 300, 400)).toBe(true)
+    expect(at()).toEqual([50, 170, 0.2])
+    expect(s.fitted).toBe(true)
+  })
+  it('is told from what is none, so that a page can begin as it does the first time', () => {
+    s.set({ x: 7, y: 7 })
+    for (const kept of [undefined, null, {}, { x: 1, y: 2, zoom: 3 }]) expect(s.back(kept)).toBe(false)
+    expect(at()).toEqual([7, 7, 1])
+  })
+})
+
 describe('when the view gets another size', () => {
   it('keeps things where they are on the screen', () => {
     s.set({ x: 10, y: 20, zoom: 2 })

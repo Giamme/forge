@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useSyncExter
 import { toast } from '@/components/ui/toast'
 import { api, RequestError } from './api'
 import { useSocket } from './live'
+import { sentence } from './words'
 
 type Values = Record<string, unknown>
 
@@ -198,7 +199,7 @@ function useUnsavedNotice(store: PrefsStore) {
         id: UNSAVED,
         timeout: 0,
         title: keys.length === 1 ? 'A setting was not saved' : `${keys.length} settings were not saved`,
-        description: why,
+        description: sentence(why),
         data: { lamp: 'red' },
         onClose: () => {
           putAway.current = why

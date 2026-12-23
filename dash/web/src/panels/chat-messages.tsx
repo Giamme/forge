@@ -23,15 +23,6 @@ import { Failed, Stopped } from './chat-ended'
 import { takeGoal } from './take-goal'
 import { usePlanIt } from './use-next-run'
 
-export function Problem({ text }: { text: string | null }) {
-  if (!text) return null
-  return (
-    <p role="alert" className="m-0 px-1 text-[12px] text-alert-ink">
-      {text}
-    </p>
-  )
-}
-
 // Messages is the talk, scrolled along with the answer while the reader is at its end. In a narrow pane
 // (an extension's chat beside its page) it is set closer. onRetry asks the model once more for what failed last;
 // doing is what a key asked for that forge does not have yet, which shows as if it had.

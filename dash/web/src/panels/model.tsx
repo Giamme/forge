@@ -4,6 +4,7 @@
 // runs in the Runs table. The Models panel's filters apply.
 import { useMemo, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { Reading, Say } from '@/components/say'
 import { ScrollBox } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,8 +24,7 @@ import { duration } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { modelRunsAddress } from '@/workbench/bar-views'
 import { useCommands } from '@/workbench/context'
-import { Say } from './library-parts'
-import { Alias, Loading, Track } from './models-parts'
+import { Alias, Track } from './models-parts'
 
 export default function ModelPanel() {
   const { board, facts, failure } = useModelBoard()
@@ -48,7 +48,7 @@ export default function ModelPanel() {
     }
   }, [board, picked])
 
-  if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  if (!board) return <Reading what="what each model did" error={facts.error} failure={failure} />
   if (!view) return <Say>No model to show yet: the ones your runs use show here once a run ends a task.</Say>
   const { alias, implementer, reviewer, tiers, after, efforts } = view
   const ran = efforts.length > 0 || !!implementer || !!reviewer

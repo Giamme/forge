@@ -1,7 +1,7 @@
 // What follows the pointer as a panel or a tile is dragged by the empty part of its head.
 import { afterEach, expect, it, vi } from 'vitest'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
-import { dragPictures } from './drag-picture'
+import { carry, dragPictures } from './drag-picture'
 
 let mounted: Mounted | undefined
 afterEach(() => {
@@ -30,4 +30,14 @@ it('says what the front tab says, and how many tabs come with it', () => {
   api.addPanel({ id: 'two', component: 'two', title: 'Two', position: { referencePanel: alone } })
   api.addPanel({ id: 'three', component: 'three', title: 'Three', position: { referencePanel: alone } })
   expect(drag(alone.group)).toBe('Three and 2 more')
+})
+
+it('is the same tile for a tab of the page and a terminal of the sidebar, taken while it stands on the page', async () => {
+  const link = document.body.appendChild(document.createElement('a'))
+  const taken: string[] = []
+  const setDragImage = (picture: Element, x: number, y: number) => taken.push(`${picture.isConnected} ${picture.textContent} ${x} ${y}`)
+  carry({ currentTarget: link, dataTransfer: { setDragImage } as unknown as DataTransfer }, 'Problems')
+  expect(taken).toEqual(['true Problems 30 -10'])
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="drag-picture"]')).toBeNull())
+  link.remove()
 })

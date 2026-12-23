@@ -361,7 +361,7 @@ describe('the command palette', () => {
     act(() => void (window.location.hash = '#/runs/k1/tasks'))
     await waitFor(() => expect(document.querySelector('.dv-tab')).not.toBeNull())
     fireEvent.keyDown(document.body, { code: 'KeyO', key: 'O', altKey: true, shiftKey: true })
-    await waitFor(() => expect(windows[0]?.document.title).toMatch(/ · forge$/))
+    await waitFor(() => expect(windows[0]?.document.title).toMatch(/ · Forge$/))
     const front = vi.fn(() => window)
     windows[0].open = front
     const press = (init: KeyboardEventInit) => act(() => void windows[0].document.body.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, view: windows[0] })))

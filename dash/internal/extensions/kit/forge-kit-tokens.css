@@ -126,7 +126,7 @@
     --fd-module-2: #f1f3f0;
     --fd-panel-head: #f7f8f6;
     --fd-key: #ffffff;
-    --fd-key-hover: #ebeeea;
+    --fd-key-hover: #e0e4e0;
     --fd-field: #ffffff;
     --fd-groove: #e9ece9;
     --fd-glass: #121715;
@@ -167,9 +167,9 @@
     --fd-route: #18201b;
     --fd-route-ink: #eef1ea;
     --fd-lamp-off: #aab2ab;
-    --fd-lamp-green: #1d7a39;
-    --fd-lamp-amber: #9c6c00;
-    --fd-lamp-red: #bf3127;
+    --fd-lamp-green: #21904a;
+    --fd-lamp-amber: #b87c00;
+    --fd-lamp-red: #c5332a;
     --fd-alert-ink: #9c2920;
     --fd-sev-p0: #a1145d;
     --fd-sev-p1: #783ebd;
@@ -211,7 +211,7 @@
   --fd-module-2: #f1f3f0;
   --fd-panel-head: #f7f8f6;
   --fd-key: #ffffff;
-  --fd-key-hover: #ebeeea;
+  --fd-key-hover: #e0e4e0;
   --fd-field: #ffffff;
   --fd-groove: #e9ece9;
   --fd-glass: #121715;
@@ -252,9 +252,9 @@
   --fd-route: #18201b;
   --fd-route-ink: #eef1ea;
   --fd-lamp-off: #aab2ab;
-  --fd-lamp-green: #1d7a39;
-  --fd-lamp-amber: #9c6c00;
-  --fd-lamp-red: #bf3127;
+  --fd-lamp-green: #21904a;
+  --fd-lamp-amber: #b87c00;
+  --fd-lamp-red: #c5332a;
   --fd-alert-ink: #9c2920;
   --fd-sev-p0: #a1145d;
   --fd-sev-p1: #783ebd;
@@ -384,6 +384,8 @@
   --fd-mono-code-tracking: normal;
   --fd-mono-code-face: var(--fd-font-mono);
   --fd-mono-code-case: none;
+  --fd-dot: calc(1px / var(--fd-zoom, 1));
+  --fd-line-less: calc(0.055 * max(0, 1 - 50 * max(var(--fd-zoom, 1) - 0.9, 0.9 - var(--fd-zoom, 1))) + 0.08 * max(0, 1 - 50 * max(var(--fd-zoom, 1) - 1.1, 1.1 - var(--fd-zoom, 1))));
   --fd-primary-fill: var(--fd-route);
   --fd-primary-line: var(--fd-route);
   --fd-primary-text: var(--fd-route-ink);
@@ -408,28 +410,28 @@
 .text-panel {
   font-family: var(--fd-font-sans);
   font-size: var(--fd-text-panel-size);
-  line-height: var(--fd-text-panel-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-text-panel-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-text-panel-weight);
   letter-spacing: var(--fd-text-panel-tracking);
 }
 .text-item {
   font-family: var(--fd-font-sans);
   font-size: var(--fd-text-item-size);
-  line-height: var(--fd-text-item-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-text-item-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-text-item-weight);
   letter-spacing: var(--fd-text-item-tracking);
 }
 .text-row {
   font-family: var(--fd-font-sans);
   font-size: var(--fd-text-row-size);
-  line-height: var(--fd-text-row-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-text-row-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-text-row-weight);
   letter-spacing: var(--fd-text-row-tracking);
 }
 .text-body {
   font-family: var(--fd-font-sans);
   font-size: var(--fd-text-body-size);
-  line-height: var(--fd-text-body-line);
+  line-height: calc(var(--fd-text-body-line) - var(--fd-line-less));
   font-weight: var(--fd-text-body-weight);
   letter-spacing: var(--fd-text-body-tracking);
 }
@@ -444,7 +446,7 @@
 .label-key {
   font-family: var(--fd-label-key-face);
   font-size: var(--fd-label-key-size);
-  line-height: var(--fd-label-key-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-label-key-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-label-key-weight);
   letter-spacing: var(--fd-label-key-tracking);
   text-transform: var(--fd-label-key-case);
@@ -452,7 +454,7 @@
 .label-plate {
   font-family: var(--fd-label-plate-face);
   font-size: var(--fd-label-plate-size);
-  line-height: var(--fd-label-plate-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-label-plate-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-label-plate-weight);
   letter-spacing: var(--fd-label-plate-tracking);
   text-transform: var(--fd-label-plate-case);
@@ -460,7 +462,7 @@
 .label-small {
   font-family: var(--fd-label-small-face);
   font-size: var(--fd-label-small-size);
-  line-height: var(--fd-label-small-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-label-small-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-label-small-weight);
   letter-spacing: var(--fd-label-small-tracking);
   text-transform: var(--fd-label-small-case);
@@ -476,7 +478,7 @@
 .mono-readout {
   font-family: var(--fd-mono-readout-face);
   font-size: var(--fd-mono-readout-size);
-  line-height: var(--fd-mono-readout-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-mono-readout-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-mono-readout-weight);
   letter-spacing: var(--fd-mono-readout-tracking);
   text-transform: var(--fd-mono-readout-case);
@@ -485,7 +487,7 @@
 .mono-value {
   font-family: var(--fd-mono-value-face);
   font-size: var(--fd-mono-value-size);
-  line-height: var(--fd-mono-value-line);
+  line-height: calc(round(1.02em, var(--fd-dot)) + round(0.3em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-mono-value-line) - 1.32) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-mono-value-weight);
   letter-spacing: var(--fd-mono-value-tracking);
   text-transform: var(--fd-mono-value-case);
@@ -494,7 +496,7 @@
 .mono-meta {
   font-family: var(--fd-mono-meta-face);
   font-size: var(--fd-mono-meta-size);
-  line-height: var(--fd-mono-meta-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-mono-meta-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-mono-meta-weight);
   letter-spacing: var(--fd-mono-meta-tracking);
   text-transform: var(--fd-mono-meta-case);
@@ -503,7 +505,7 @@
 .mono-code {
   font-family: var(--fd-mono-code-face);
   font-size: var(--fd-mono-code-size);
-  line-height: var(--fd-mono-code-line);
+  line-height: calc(round(1.02em, var(--fd-dot)) + round(0.3em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-mono-code-line) - 1.32) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-mono-code-weight);
   letter-spacing: var(--fd-mono-code-tracking);
   text-transform: var(--fd-mono-code-case);

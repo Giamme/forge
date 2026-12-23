@@ -5,13 +5,13 @@
 // first, and forge stops at the plan for approval. A goal that goes on from a finished run says so in a chip, and is
 // planned: a chat reads the repository, which may not have that run's work yet.
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { NEW_RUN } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
 import { describe } from '@/workbench/keys'
 import { CarriedChip, ChatComposer } from './chat-composer'
-import { Problem } from './chat-messages'
 import { ModelChip, ProfileChip, RepoChip } from './chat-parts'
 import { useNextRun } from './use-next-run'
 
@@ -72,7 +72,7 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
           </span>
         }
       />
-      <Problem text={desk.problem} />
+      <Problem small text={desk.problem} className="px-1" />
     </div>
   )
 }

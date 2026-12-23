@@ -13,6 +13,7 @@ import { useDraft } from '@/lib/plans'
 import { useProject, useProjectNow, useProjects } from '@/lib/projects'
 import { shortPath } from '@/lib/short-path'
 import type { WorkbenchStore } from './store'
+import { StripToCome } from './StripToCome'
 import { terminalFor } from './terminal-for'
 
 export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string }) {
@@ -29,7 +30,7 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
   }, [newer, gone, again, store, id])
   const [, change] = useDraft()
   const nowOf = useProjectNow()
-  if (!row) return null
+  if (!row) return list.loading || detail.loading || newer || gone ? <StripToCome slot="project-strip" reading words="Reading the project." /> : null
   const now = nowOf(row)
   const branch = detail.value?.checkouts.find((c) => c.root)?.branch ?? detail.value?.checkouts[0]?.branch
   const here = () => {

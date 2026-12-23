@@ -5,6 +5,7 @@ import { toast } from '@/components/ui/toast'
 import { api } from './api'
 import type { Bytes } from './bridge-host'
 import { inDesktop } from './desktop'
+import { whyOf } from './words'
 
 interface Saved {
   name: string // the file's name: the one asked for, or with a number when one by that name was there
@@ -55,6 +56,6 @@ async function save(ask: () => Promise<Saved>): Promise<string | undefined> {
     toast.add({ title: `Saved ${saved.name}`, description: saved.path, data: { lamp: 'green' } })
     return saved.path
   } catch (error) {
-    toast.add({ title: 'The file was not saved', description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
+    toast.add({ title: 'The file was not saved', description: whyOf(error), data: { lamp: 'red' } })
   }
 }

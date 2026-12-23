@@ -4,6 +4,7 @@
 // exact lines. Below, side by side, what each does with forge. Every claim links to the page it was read from (the
 // app's catalogue, internal/harness/catalogue.json).
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -57,9 +58,7 @@ export default function MarketplacePanel(_props: PanelProps) {
   if (catalogue.error) {
     return (
       <div data-slot="marketplace" className="h-full overflow-auto">
-        <p role="alert" className="m-0 px-3 py-3 text-body text-alert-ink">
-          The catalogue could not be read: {catalogue.error}
-        </p>
+        <Problem text={`The catalogue could not be read: ${catalogue.error}`} className="px-3 py-3" />
       </div>
     )
   }
@@ -102,14 +101,14 @@ function Card({ entry, found, picked, onShow, onInstall }: { entry: CatalogueEnt
     <li
       aria-label={entry.id}
       data-harness={entry.id}
-      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 hover:bg-key', picked ? 'border-route bg-key' : 'border-rule')}
+      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 transition-[background-color] hover:bg-key-hover', picked ? 'border-route bg-key' : 'border-rule')}
     >
       <div className="flex min-h-key-small items-center gap-2">
         {found ? <HarnessLamp found={found} /> : <Lamp state="off" label="not looked for yet" />}
         <button type="button" aria-pressed={picked} onClick={onShow} className="cursor-pointer rounded-small text-left text-[14px] font-semibold text-ink-strong after:absolute after:inset-0">
           {entry.id}
         </button>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{installed ? (found?.version ?? 'installed') : 'not installed'}</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{installed ? (found?.version ?? 'Installed') : 'Not installed'}</span>
         <Button size="sm" variant="outline" aria-label={`${installed ? 'Manage' : 'Install'} ${entry.id}`} onClick={installed ? onShow : onInstall} className="relative z-10 flex-none">
           {installed ? 'Manage' : 'Install'}
         </Button>

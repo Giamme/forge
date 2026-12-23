@@ -4,6 +4,7 @@ import { toast } from '@/components/ui/toast'
 import { SHELL, type Launch } from '@/lib/launch'
 import { askEnd } from '@/lib/terminal-asks'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
+import { whyOf } from '@/lib/words'
 import { fromHere } from './from-here'
 import { keysFree } from './panel-focus'
 import type { WorkbenchStore } from './store'
@@ -50,8 +51,7 @@ async function starting(open: () => Promise<void>) {
 
 // didNotStart says why a terminal did not start, once however often one tries.
 export function didNotStart(error: unknown) {
-  const why = error instanceof Error ? error.message : String(error)
-  toast.add({ id: 'terminal-did-not-start', title: 'The terminal did not start', description: why.charAt(0).toUpperCase() + why.slice(1), data: { lamp: 'red' } })
+  toast.add({ id: 'terminal-did-not-start', title: 'The terminal did not start', description: whyOf(error), data: { lamp: 'red' } })
 }
 
 // launchFrom is what a choice of the launcher starts: a harness with its model, or a shell, in a folder.

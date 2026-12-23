@@ -23,7 +23,8 @@ const typing = t => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.tes
 // ctl: { view() → 'run'|'atlas'|'cloud'|null, fit(), reset(), zoom(k), projection, setProjection(name),
 //        legend() → [{title, note?, rows: [{sw, label}]}], toggleRoute() }
 export function createControls(host, ctl) {
-  const bank = el('div', 'stage-ctl'); bank.setAttribute('role', 'toolbar'); bank.setAttribute('aria-label', 'Stage view'); bank.setAttribute('aria-orientation', 'vertical');
+  const bank = el('div', 'stage-ctl'); bank.dataset.overlay = ''; // what is framed stands beside it, not under it
+  bank.setAttribute('role', 'toolbar'); bank.setAttribute('aria-label', 'Stage view'); bank.setAttribute('aria-orientation', 'vertical');
   const key = (name, label, keys, fn, ico = name) => {
     const b = el('button', 'icon-btn'); b.type = 'button'; b.dataset.ctl = name;
     b.setAttribute('aria-label', label); b.title = `${label} (${keys})`; b.setAttribute('aria-keyshortcuts', keys);

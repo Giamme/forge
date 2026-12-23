@@ -254,7 +254,7 @@ describe('Terminals', () => {
     app(m, { failure: { status: 429, detail: '16 terminals are open: close one first' } })
     m.event('terminals', list([info('t1')]))
     await userEvent.click(screen.getByRole('button', { name: 'New terminal' }))
-    await waitFor(() => expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'The terminal did not start', description: '16 terminals are open: close one first' })))
+    await waitFor(() => expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'The terminal did not start', description: '16 terminals are open: close one first.' })))
     expect(tabs()).toHaveLength(1)
   })
 
@@ -300,14 +300,14 @@ describe('Terminals: the launcher and the session list', () => {
     m.event('harnesses', report())
     m.send('runs', RUNS)
     // The installed harnesses (antigravity is not), then a plain shell, which needs no model.
-    expect(options(select(/^Open/))).toEqual(['codex', 'claude', 'openclaude', 'opencode', 'grok', 'plain shell'])
+    expect(options(select(/^Open/))).toEqual(['codex', 'claude', 'openclaude', 'opencode', 'grok', 'Plain shell'])
     expect(select(/^Open/)).toHaveValue('shell')
     expect(within(form()).queryByRole('combobox', { name: /^Model/ })).not.toBeInTheDocument()
     // The folders forge's runs worked in, the most recent first.
-    expect(options(select(/^In/))).toEqual(['home folder', 'forge', 'catalog'])
+    expect(options(select(/^In/))).toEqual(['Home folder', 'forge', 'catalog'])
     await userEvent.selectOptions(select(/^Open/), 'codex')
     await userEvent.selectOptions(select(/^In/), '/src/forge')
-    expect(options(select(/^Model/))).toEqual(['its default', 'sol', 'luna'])
+    expect(options(select(/^Model/))).toEqual(['Its default', 'sol', 'luna'])
     await userEvent.selectOptions(select(/^Model/), 'sol')
     await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
     await waitFor(() => expect(panes()).toEqual(['codex · sol']))
@@ -340,9 +340,9 @@ describe('Terminals: the launcher and the session list', () => {
     const requests = app(m)
     m.event('terminals', list([]))
     await launcher()
-    expect(options(select(/^In/))).toEqual(['home folder', 'catalog']) // before any run lists it
+    expect(options(select(/^In/))).toEqual(['Home folder', 'catalog']) // before any run lists it
     m.send('runs', RUNS)
-    expect(options(select(/^In/))).toEqual(['home folder', 'forge', 'catalog'])
+    expect(options(select(/^In/))).toEqual(['Home folder', 'forge', 'catalog'])
     expect(select(/^In/)).toHaveValue('/src/catalog')
     await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
     await waitFor(() => expect(panes()).toEqual(['shell t1']))
@@ -364,7 +364,7 @@ describe('Terminals: the launcher and the session list', () => {
     expect(within(dialog).getByText('/home/me/notes')).toBeInTheDocument() // no word about .git: any folder will do
     await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
     await waitFor(() => expect(select(/^In/)).toHaveValue('/home/me/notes'))
-    expect(options(select(/^In/))).toEqual(['home folder', 'notes', 'forge', 'catalog'])
+    expect(options(select(/^In/))).toEqual(['Home folder', 'notes', 'forge', 'catalog'])
     expect(m.saved.get('terminal.launch.dir')).toBe('/home/me/notes')
   })
 

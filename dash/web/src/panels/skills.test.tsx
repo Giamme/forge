@@ -136,8 +136,8 @@ describe('Skills', () => {
     const list = await screen.findByRole('listbox', { name: 'Installed skills' })
     const groups = within(list).getAllByRole('group')
     expect(groups.map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
-      '~/.claude/skills2no harness reads it',
-      '~/notes1no harness reads it',
+      '~/.claude/skills2No harness reads it',
+      '~/notes1No harness reads it',
     ])
     const tdd = option(/^test-driven-development/)
     // a cell for each harness on PATH: grok is not, so what it would do is not here
@@ -155,7 +155,7 @@ describe('Skills', () => {
     expect(within(full).getByText('Tests first')).toBeInTheDocument()
     expect(within(full).getByText('marketplace obra/superpowers v1.0.0')).toBeInTheDocument()
     // forge's reason names the harness itself: said of it once
-    expect(within(full).getByText('reads only <folder>/<name>/SKILL.md; this one is 3 folders deep')).toBeInTheDocument()
+    expect(within(full).getByText('Reads only <folder>/<name>/SKILL.md; this one is 3 folders deep')).toBeInTheDocument()
     expect(within(full).getByText('Not on PATH here: openclaude, antigravity and grok.')).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Update to v1.1.0' })).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Remove' })).toBeInTheDocument()
@@ -198,7 +198,7 @@ describe('Skills', () => {
   it("carries the doctor's result in the foot: the catalogue's age and what is not on PATH", async () => {
     await render(<SkillsPanel />)
     await screen.findByRole('listbox', { name: 'Installed skills' })
-    expect(screen.getByText('catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
+    expect(screen.getByText('Catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
     expect(screen.getByText('Not on PATH here: openclaude, antigravity, grok.')).toBeInTheDocument()
   })
 

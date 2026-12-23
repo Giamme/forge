@@ -164,17 +164,19 @@ function ProfileMenu({ profile, isCurrent, actions }: { profile: Profile; isCurr
   )
 }
 
+// Tiers are the models of a profile by difficulty. In a narrow panel the count behind a share goes, which its title has
+// too, and then a long name is cut: nothing runs into the next column.
 function Tiers({ routing: named, scan, about }: { routing?: Record<string, string[]>; scan: ModelScan | null | undefined; about?: AboutModels }) {
   if (!named) return <span className="text-muted-foreground">—</span>
   const routing = poolOf(named)
   return (
-    <span className="grid grid-cols-[52px_minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5">
+    <span className="grid grid-cols-[52px_minmax(0,max-content)_minmax(max-content,1fr)] items-baseline gap-x-3 gap-y-0.5">
       {TIERS.map((tier) =>
         (routing[tier].length ? routing[tier] : [null]).map((spec, i) => (
           <span key={`${tier}:${spec}`} className="contents">
             <span className="text-[12px] text-muted-foreground">{i === 0 && `${TIER_WORD[tier]} `}</span>
             {spec ? <Spec spec={spec} scan={scan} about={about} /> : <span className="text-muted-foreground">—</span>}
-            <span>{spec && about?.record(spec.split(':')[0], tier)}</span>
+            <span className="@max-[920px]/profiles:[&_[data-slot=share-count]]:hidden">{spec && about?.record(spec.split(':')[0], tier)}</span>
           </span>
         )),
       )}

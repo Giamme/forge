@@ -101,7 +101,11 @@ export function MenuItems({ items, pick }: { items: readonly MenuItem[]; pick(id
 function Face({ item, ticks }: { item: MenuEntry; ticks: boolean }) {
   return (
     <>
-      {ticks && <span className="inline-flex w-4 flex-none">{item.checked && <Icon name="check" size={14} />}</span>}
+      {ticks && (
+        <span data-slot="menu-tick" className="inline-flex w-3.5 flex-none">
+          {item.checked && <Icon name="check" size={14} />}
+        </span>
+      )}
       {item.icon && <Icon name={item.icon} size={14} className="text-ink-2" />}
       <span className="min-w-0 truncate">{item.title}</span>
     </>

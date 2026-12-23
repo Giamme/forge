@@ -26,6 +26,7 @@ const xterm = vi.hoisted(() => {
     selected = ''
     pasted: string[] = []
     clears = 0
+    redrawn: [from: number, to: number][] = []
     textarea = document.createElement('textarea')
     unicode = { activeVersion: '' }
     modes = { mouseTrackingMode: 'none' }
@@ -60,6 +61,9 @@ const xterm = vi.hoisted(() => {
     }
     clear() {
       this.clears++
+    }
+    refresh(from: number, to: number) {
+      this.redrawn.push([from, to])
     }
     paste(text: string) {
       this.pasted.push(text)
@@ -202,6 +206,20 @@ function view({ answer = true, ...props }: Partial<TerminalViewProps> & { answer
 }
 
 describe('a terminal view', () => {
+  it('takes no size where its panel has no height, as in a drawer that is closed', () => {
+    const fit = vi.spyOn(xterm.FitAddon.prototype, 'fit')
+    let height = 0
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1368)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height)
+    const { rerender } = view()
+    const drawn = (fontSize: number) => rerender(<TerminalView session={SESSION} fontSize={fontSize} scrollback={5000} searching={false} onFocus={vi.fn()} onSearch={vi.fn()} onSearchClose={vi.fn()} onZoom={vi.fn()} onRestart={vi.fn()} onClose={vi.fn()} />)
+    drawn(14)
+    expect(fit).not.toHaveBeenCalled()
+    height = 300
+    drawn(15)
+    expect(fit).toHaveBeenCalledOnce()
+  })
+
   it('draws what the app sends, acknowledges it, and sends typing back', () => {
     const { wire, term } = view()
     expect(wire.url).toMatch(/\/app\/terminals\/t1\/stream\?from=0$/)
@@ -357,6 +375,12 @@ describe('a terminal view', () => {
     expect(await screen.findByRole('menuitem', { name: /Copy/ })).not.toHaveAttribute('aria-disabled', 'true')
     await user.click(screen.getByRole('menuitem', { name: 'Clear' }))
     expect(term.clears).toBe(1)
+    // A copy leaves nothing selected, as with its key.
+    const copied = clipboard()
+    fireEvent.contextMenu(box)
+    await user.click(await screen.findByRole('menuitem', { name: /Copy/ }))
+    expect(copied).toHaveBeenCalledWith('all of it')
+    expect(term.selected).toBe('')
     fireEvent.contextMenu(box)
     await user.click(await screen.findByRole('menuitem', { name: /Find/ }))
     expect(onSearch).toHaveBeenCalledOnce()
@@ -401,6 +425,16 @@ describe('a terminal view', () => {
     expect(open).not.toHaveBeenCalled()
     activate(new MouseEvent('mouseup', { ctrlKey: true }), uri)
     expect(open).toHaveBeenCalledOnce()
+  })
+
+  it('draws what is selected again when it has the keys back, for it has another shade meanwhile', () => {
+    const { term } = view()
+    act(() => term.focus())
+    expect(term.redrawn).toEqual([])
+    term.selected = 'npm test'
+    act(() => term.textarea.blur())
+    act(() => term.focus())
+    expect(term.redrawn).toEqual([[0, 23]])
   })
 
   it('says whether it has the keys', () => {

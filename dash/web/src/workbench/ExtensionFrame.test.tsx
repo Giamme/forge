@@ -9,6 +9,7 @@ import { piecesOf } from '@/lib/extension-pieces'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
 import * as frameFocus from '@/lib/frame-focus'
+import { inFull } from '@/test/in-full'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
 import { BackgroundFrames } from './BackgroundFrames'
@@ -738,7 +739,7 @@ describe('an extension’s actions', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Merge the pull request?')
     expect(dialog).toHaveTextContent('GitHub asks to run this')
-    expect(await screen.findByText('gh pr merge 12')).toBeInTheDocument()
+    expect(await screen.findByText(inFull('gh pr merge 12'))).toBeInTheDocument()
     const asked = h.fetch.mock.calls.filter(([path, init]) => path === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
     expect(asked).toEqual([{ kind: 'extension.act', extension: 'user:github', project: '', action: 'merge', fields: { number: '12' } }])
     fireEvent.click(screen.getByRole('button', { name: 'Run' }))
@@ -754,7 +755,7 @@ describe('an extension’s actions', () => {
     })
     const { call } = connect()
     const merging = call('act', { name: 'merge', fields: { number: '3' } })
-    await screen.findByText('gh pr merge 3')
+    await screen.findByText(inFull('gh pr merge 3'))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect((await merging).error?.data.kind).toBe('cancelled')
   })

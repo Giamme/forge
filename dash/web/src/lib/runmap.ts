@@ -29,17 +29,17 @@ export const MARKS: { id: 'critical' | 'arcs' | 'ghosts'; label: string; hint: s
 ]
 
 export const HEIGHTS: { value: StageOverlay['height']; label: string }[] = [
-  { value: 'none', label: 'difficulty' },
-  { value: 'duration', label: 'duration' },
-  { value: 'tokens', label: 'tokens' },
-  { value: 'attempts', label: 'attempts' },
+  { value: 'none', label: 'Difficulty' },
+  { value: 'duration', label: 'Duration' },
+  { value: 'tokens', label: 'Tokens' },
+  { value: 'attempts', label: 'Attempts' },
 ]
 
 export const COLOURS: { value: StageOverlay['color']; label: string }[] = [
-  { value: 'status', label: 'status' },
-  { value: 'model', label: 'model' },
-  { value: 'duration', label: 'duration' },
-  { value: 'tokens', label: 'tokens' },
+  { value: 'status', label: 'Status' },
+  { value: 'model', label: 'Model' },
+  { value: 'duration', label: 'Duration' },
+  { value: 'tokens', label: 'Tokens' },
 ]
 
 // forge-ui's own starting view (scene3d.js): every layer on, the critical path off.

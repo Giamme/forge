@@ -466,7 +466,7 @@ export function kitTypesText(): string {
     'export type Params = Record<string, unknown>',
     "export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'",
     '',
-    "export interface Theme { mode: 'dark' | 'light'; palette: string; tokens: Record<string, string> }",
+    "export interface Theme { mode: 'dark' | 'light'; palette: string; tokens: Record<string, string>; scale?: number }",
     'export interface Project { id: string; name: string; root: string; missing?: true }',
     'export interface Picked { run: string | null; task: string | null }',
     'export interface Hello {',
@@ -566,6 +566,8 @@ export function kitTypesText(): string {
     'export declare function connect(): Promise<{ hello: Hello; port: MessagePort }>',
     '/** Sets a theme\'s tokens on the page; the kit does it at hello and at each change. */',
     'export declare function applyTheme(theme: Theme): void',
+    '/** How many dots of the screen a px of this page is: a canvas with that many for each px is sharp, in any browser and at any interface size. */',
+    'export declare function dots(): number',
     '',
   )
   return out.join('\n')

@@ -354,8 +354,12 @@ when you moved it, a switch that shuts the way to it, and the last 20 calls.
 
 ## What a frame may use
 
-A frame draws with HTML, canvas, WebGL and WebGPU without asking. `capabilities` lists what else it needs,
-and each is on the card:
+A frame draws with HTML, canvas, WebGL and WebGPU without asking. A canvas is sharp when it has as many pixels as the
+screen has dots there: `canvas.width = Math.round(canvas.clientWidth * dots())`, with `dots` of `~kit/forge-kit.js`. Do
+not take `devicePixelRatio` for it: WebKit, which draws the app's own window on a Mac, leaves the interface size out of
+that one. Set it again on `theme.changed`, which comes with another interface size too.
+
+`capabilities` lists what else a frame needs, and each is on the card:
 
 | Capability | What it allows |
 |---|---|
@@ -628,6 +632,10 @@ them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, 
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
 tooltips with their keys, and about 400 icons.
 
+A page comes in once, when it stands: the kit holds it back while it still asks for what the app has at hand (the
+project, its state, its files) and while it draws, 400 ms at the most, so nobody sees it built up. A program, the
+network or a model takes longer: say in the page what it waits for.
+
 Beside it are thirteen modules, for a page that needs them:
 
 | Module | What it gives |
@@ -687,6 +695,10 @@ writes or edits in it, Ctrl and an arrow or Backspace among it, and on a Mac eve
 goes through a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
 rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and in a dialog Tab goes
 round. When a menu or a question of the app is closed, the focus is back where it was.
+
+The ring around what has the focus stays away after a click, also after the one that opened your page, and comes
+with the next key. Where you draw one of your own, on a canvas say, begin its rule with
+`:root:not([data-fd-pressed])`: `:root:not([data-fd-pressed]) #canvas:focus-visible { … }`.
 
 ## GitHub
 
@@ -1355,14 +1367,15 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `.fd-tool` | A square key with an icon, for a &lt;button>; aria-pressed="true" when it is on. .fd-tools is a group of them. |
 | `.fd-key` | A key with words, for a &lt;button> written by a template; data-variant primary, ghost or danger, data-size small. |
 | `.fd-status` | The thin line of facts along the bottom. |
+| `.fd-reading` | A line that says what is being read, such as a &lt;p>. It shows after a moment, with three blocks before it that light in turn. |
 | `.fd-float` | A small panel over a canvas. |
 | `.fd-card` | A thing in a gallery, often a &lt;button>; aria-pressed="true" (or aria-selected in a listbox) when it is picked. .fd-checker is the ground under a picture that lets something through. |
 
 | Module | What it has |
 |---|---|
-| `~kit/forge-kit.js` | forge (the bridge), connect, applyTheme, ForgeError, and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device(). |
+| `~kit/forge-kit.js` | forge (the bridge), connect, applyTheme, ForgeError, dots() (how many dots of the screen a px of the page is: what a canvas needs to be sharp), and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device(). |
 | `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back. |
-| `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. |
+| `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. Its place is where somebody is, to be kept, and back(place) goes there in a window of any size. |
 | `~kit/snap.js` | snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle. |
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |

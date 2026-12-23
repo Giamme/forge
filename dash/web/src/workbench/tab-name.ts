@@ -13,7 +13,7 @@ export function useTabName<T extends HTMLElement>(words: string | null, api: Pic
     const name = () => {
       const tab = inside.current?.closest('.dv-tab')
       tab?.setAttribute('aria-label', words)
-      if (tab && tab.ownerDocument !== document) tab.ownerDocument.title = `${words} · forge`
+      if (tab && tab.ownerDocument !== document) tab.ownerDocument.title = `${words} · Forge`
     }
     name()
     // The new tab is there once dockview is done with the move.

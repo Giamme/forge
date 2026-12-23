@@ -98,11 +98,11 @@ async function openBell() {
 
 describe('the bell', () => {
   it('shows what waits first, then what happened, newest first, and reads it once opened', async () => {
-    document.title = 'forge'
+    document.title = 'Forge'
     const h = await renderBell()
     h.event('notifications', listOf([question('n3'), note('n2', { title: 'Paginate the product search failed', meta: 'catalog-service', lamp: 'red', at: NOW - 41 * MINUTE }), note('n1', { read: true })]))
     expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
-    expect(document.title).toBe('(2) forge')
+    expect(document.title).toBe('(2) Forge')
     const pop = await openBell()
     expect(rowsOf(pop, 'Needs you')).toEqual(['Unread: Which date column decides the payout day?ledger-import · Reconcile payouts12m'])
     expect(rowsOf(pop, 'What happened')).toEqual([
@@ -122,7 +122,7 @@ describe('the bell', () => {
     // Once read, the list says so: the count goes, and so does the tab title's.
     h.event('notifications', listOf([question('n3', { read: true }), note('n1', { read: true })]))
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
-    expect(document.title).toBe('forge')
+    expect(document.title).toBe('Forge')
   })
 
   it('has what waits also when no note tells of it, as Home counts it, and Clear leaves it there', async () => {

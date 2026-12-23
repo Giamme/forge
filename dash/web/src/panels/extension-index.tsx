@@ -2,6 +2,9 @@
 // with what it asks for, as the index read it from its manifest, and Install, which fetches the pinned
 // commit. The extension is then off until its own card, read from the files installed, is accepted.
 import { useEffect, useState, type ReactNode } from 'react'
+import { PathWords } from '@/components/forge/path-words'
+import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,7 +16,6 @@ import { followOutside } from '@/lib/outside'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { GetPage } from './extension-get'
-import { Failure } from './extension-parts'
 import { message } from './use-extension'
 
 // How many extensions the index lists before it is worth a field to find one.
@@ -95,12 +97,10 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
       }
     >
       {state.busy === 'read' && (
-        <p aria-busy="true" className="m-0 text-body text-ink-2">
-          Reading the index.
-        </p>
+        <Reading what="the index" className="p-0" />
       )}
       {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read now ({index.note}); this is the copy kept from earlier.</p>}
-      <Failure>{!state.about && state.error}</Failure>
+      <Problem text={!state.about && state.error} />
       {index && all.length === 0 && <p className="m-0 text-body text-ink-2">The index lists no extension yet.</p>}
       {all.length >= FIND_FROM && <Input aria-label="Find in the index" placeholder="Find by name or by what it does" value={find} onChange={(event) => setFind(event.target.value)} className="max-w-96" />}
       {all.length > 0 && !shown.length && <p className="m-0 text-body text-ink-2">Nothing in the index has those words.</p>}
@@ -113,7 +113,7 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
 const short = (commit: string) => commit.slice(0, 7)
 
 // standing says how the extension of this name that is installed stands to the index's.
-const standing = (entry: IndexEntry) => (entry.current ? 'installed' : entry.elsewhere ? 'installed from elsewhere' : 'installed, and the index has an update')
+const standing = (entry: IndexEntry) => (entry.current ? 'Installed' : entry.elsewhere ? 'Installed from elsewhere' : 'Installed, and the index has an update')
 
 const isExample = (entry: IndexEntry) => entry.tags?.includes('example') ?? false
 
@@ -121,7 +121,7 @@ const isExample = (entry: IndexEntry) => entry.tags?.includes('example') ?? fals
 function Fact({ about, children }: { about: string; children: ReactNode }) {
   return (
     <div className="grid gap-x-4 gap-y-0.5 @min-[520px]:grid-cols-[88px_minmax(0,1fr)]">
-      <dt className="text-[12px] leading-5 text-muted-foreground">{about}</dt>
+      <dt className="text-[12px] leading-[19px] text-muted-foreground">{about}</dt>
       <dd className="m-0 flex min-w-0 flex-col gap-1.5 text-body text-pretty text-ink-2">{children}</dd>
     </div>
   )
@@ -164,7 +164,7 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
           )}
         </span>
       </div>
-      <Failure>{error}</Failure>
+      <Problem text={error} />
       {entry.about && <p className="m-0 max-w-[76ch] text-body text-pretty text-ink-2">{entry.about}</p>}
       <dl className="@container m-0 flex max-w-[84ch] flex-col gap-2">
         {models.length > 0 && (
@@ -215,8 +215,7 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
         {!asks.length && !changes.length && !models.length && !local.length && !tools && <Fact about="Asks for">Nothing: it shows its panels and nothing else</Fact>}
       </dl>
       <span className="mono-code wrap-anywhere text-muted-foreground">
-        {entry.repo}
-        {entry.path && entry.path !== '.' ? `/${entry.path}` : ''} at {short(entry.commit)}
+        <PathWords text={entry.path && entry.path !== '.' ? `${entry.repo}/${entry.path}` : entry.repo} /> at {short(entry.commit)}
         {entry.license ? ` · ${entry.license}` : ''}
       </span>
     </li>

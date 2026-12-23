@@ -120,7 +120,7 @@ function Section({ shown, context, open, onOpen }: { shown: Shown; context: Slot
         <div id={id} style={{ height }} className="relative overflow-hidden">
           {came && (
             <Renewed>
-              <PieceFrame piece={piece} context={context} face={face} onHeight={piece.height ? undefined : fitted} className="h-full" />
+              <PieceFrame piece={piece} context={context} face={face} onHeight={piece.height ? undefined : fitted} />
             </Renewed>
           )}
         </div>

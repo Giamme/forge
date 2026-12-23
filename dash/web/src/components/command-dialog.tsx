@@ -11,8 +11,10 @@
 // how it ended, with a key to what it made. A command of several steps (a harness update: the update, the harness started once,
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CommandWords } from '@/components/command-line'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Problem } from '@/components/problem'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -382,14 +384,10 @@ function CommandDialog({
             ))}
           {!dryState && !realState && !refusal && (
             <p className="m-0 text-[12px] text-muted-foreground" aria-busy="true">
-              Preparing the command…
+              Preparing the command.
             </p>
           )}
-          {refusal && (
-            <p role="alert" className="m-0 text-[13px] text-alert-ink">
-              {refusal}
-            </p>
-          )}
+          <Problem text={refusal} />
         </AlertDialogBody>
         <AlertDialogFooter>
           {!readOnly && (!step || step.state === 'prepared') && (
@@ -398,7 +396,6 @@ function CommandDialog({
               variant={ask.destructive && !isDryStep ? 'destructive' : 'default'}
               disabled={!canRun}
               onClick={confirm}
-              onKeyDown={notHeld}
               data-slot="command-dialog-action"
             >
               {isDryStep ? 'Dry run' : ask.action}
@@ -409,7 +406,7 @@ function CommandDialog({
               Stop waiting
             </Button>
           )}
-          <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)} onKeyDown={notHeld}>
+          <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)}>
             {started ? 'Close' : 'Cancel'}
           </Button>
           <span className="flex-1" />
@@ -419,8 +416,6 @@ function CommandDialog({
     </AlertDialog>
   )
 }
-
-const notHeld = (event: KeyboardEvent) => event.key === 'Enter' && event.repeat && event.preventDefault()
 
 // Command is a command as it will run: the exact line on glass, and what it reads on its input.
 function Command({ state, label, copy = false }: { state: CommandState; label: string; copy?: boolean }) {
@@ -449,7 +444,9 @@ function Line({ text }: { text: string }) {
       <span aria-hidden="true" className="text-glass-dim">
         $
       </span>
-      <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{text}</code>
+      <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
+        <CommandWords text={text} />
+      </code>
     </div>
   )
 }
@@ -470,7 +467,9 @@ function Lines({ state }: { state: CommandState }) {
             <span aria-hidden="true" className={now ? 'text-glass-amber' : 'text-glass-dim'}>
               {now ? '›' : '$'}
             </span>
-            <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{line}</code>
+            <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
+              <CommandWords text={line} />
+            </code>
           </li>
         )
       })}
