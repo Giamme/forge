@@ -435,6 +435,18 @@ def _slug_of(ident):
         return ''
 
 
+def _carried(ident, slug, rows, entries):
+    """`entries` with what was recorded of these rows before the repository was called `slug` (forge_findings.store
+    `carried`): `forge issues` moves it for the runs that are here, not for the rows only the dataset has. Read only."""
+    if not ident:
+        return entries
+    try:
+        found = [(parsed['file'], parsed['text']) for parsed in (parsed_finding(_first_of(row)) for row in rows) if parsed]
+        return record_modules().store.carried(ident, slug, found, keep=False)[0]
+    except Exception:
+        return entries
+
+
 def _issues_call(issues, path, online):
     """issues(path, online=...) when the callable takes `online`, else issues(path) (it knows one way to ask)."""
     try:
@@ -516,6 +528,7 @@ class Screen:
             return sum(1 for row in rows if not row['superseded'])
         ident, entries = record
         slug = _slug_of(ident) if ident and entries else ''
+        entries = _carried(ident, slug, rows, entries) if entries else entries
         count = 0
         for row in rows:
             entry = entries.get(self._record_fp(slug, row)) if entries else None
@@ -621,6 +634,7 @@ class Screen:
             slug = (listing or {}).get('repo') if listing is not None else None
             if not isinstance(slug, str):
                 slug = _slug_of(ident) if (ident and listing is None) else ''
+            entries = _carried(ident, slug, rows, entries) if entries else entries
             for row in rows:
                 issue = issue_for(index, row, paths.get(row['run']))
                 row['record_fp'] = self._record_fp(slug, row, issue)

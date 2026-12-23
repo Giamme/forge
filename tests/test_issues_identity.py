@@ -341,6 +341,52 @@ class RecordTests(IdentityCase):
         self.assertEqual([c for c in self.gh_calls() if c[:2] == ['issue', 'create']], [])
 
 
+class NameTests(IdentityCase):
+    """A repository that is pushed to GitHub, or renamed there, has other fingerprints for the same findings."""
+
+    def test_what_was_dismissed_stays_dismissed_when_the_repository_gets_a_name(self):
+        self.repo = self.make_repo('work/new')
+        self.ident = forge_identity.identity(self.repo)
+        self.plan('new-run', self.repo, 'Not a problem.', 'A problem.')
+        fp = {text: f['fp'] for text, f in self.by_text(self.listed()).items()}
+        self.cli(str(self.repo), '--all-runs', '--dismiss', fp['Not a problem'], '--reason', 'by design')
+        for url in ('git@github.com:o/new.git', 'https://github.com/acme/new.git'):
+            git(self.repo, 'remote', *(('set-url',) if 'acme' in url else ('add',)), 'origin', url)
+            out = self.listed()
+            found = self.by_text(out)
+            self.assertNotIn(found['Not a problem']['fp'], fp.values())
+            self.assertEqual((found['Not a problem']['status'], found['Not a problem']['dismissed']['reason']),
+                             ('dismissed', 'by design'))
+            self.assertEqual([d['fingerprints'] for d in out['drafts']], [[found['A problem']['fp']]])
+            self.assertEqual(list(self.record()), [found['Not a problem']['fp']])
+
+    def test_issues_filed_before_the_repository_was_renamed_are_not_filed_again(self):
+        self.plan('run', self.repo, 'First one.', 'Second one.')
+        self.cli(str(self.repo), '--all-runs', '--include-plausible', '--apply')
+        # what the markers in the issues say, without the record's own word for it
+        data = json.loads(self.record_file().read_text())
+        self.assertEqual(data['names'], ['o/r'])
+        self.record_file().write_text(json.dumps(dict(data, findings={})))
+        git(self.repo, 'remote', 'set-url', 'origin', 'git@github.com:acme/r.git')
+        again = self.cli(str(self.repo), '--all-runs', '--include-plausible', '--apply')
+        self.assertEqual(again['created'], [])
+        self.assertEqual({(f['status'], bool(f['filed'])) for f in again['findings']}, {('filed', True)})
+
+    def test_a_name_given_for_one_listing_moves_nothing_and_says_nothing_of_another_repository(self):
+        self.plan('run', self.repo, 'First one.', 'Second one.')
+        fp = {text: f['fp'] for text, f in self.by_text(self.listed()).items()}
+        self.cli(str(self.repo), '--all-runs', '--dismiss', fp['First one'])
+        before = self.record_file().read_text()
+        other = self.by_text(self.listed('--repo', 'acme/tracker'))
+        self.assertEqual({f['status'] for f in other.values()}, {'open'})
+        self.assertEqual(self.record_file().read_text(), before)
+        # what was recorded before there was any name is said of it, though
+        nameless = load_issues().fingerprint('', {'file': 'src/run.py', 'text': other['Second one']['text']})
+        store.set_status(self.ident, [nameless], 'dismissed', 'cli', reason='no')
+        other = self.by_text(self.listed('--repo', 'acme/tracker'))
+        self.assertEqual((other['First one']['status'], other['Second one']['status']), ('open', 'dismissed'))
+
+
 class InProcessTests(IdentityCase):
     def test_listing_returns_the_json_object_of_a_listing(self):
         wt = self.worktree('linked')

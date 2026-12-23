@@ -311,7 +311,7 @@ def _show_line(row, line=None):
             f"{','.join(found) if found else '-'}  {_place(row, line)}  {summary}")
 
 
-def _rows(listed, records):
+def _rows(listed):
     rows = []
     seen = set()
     for entry in listed.get("findings") or []:
@@ -321,9 +321,8 @@ def _rows(listed, records):
         if fp in seen:
             continue
         seen.add(fp)
-        record = records.get(fp)
+        record = entry.get("record")
         row = dict(entry)
-        row["record"] = record
         row["tags"] = tags.tags_for(record, entry.get("file"))
         row["status"] = status.effective(record, entry, None)
         rows.append(row)
@@ -337,7 +336,6 @@ def _collect(repo, ident, online=False):
     `finding_entry` does not keep `line`. Remember it here, and do not put it on the entry:
     the issues listing's keys, and the rows a triage stores, stay as they are.
     """
-    records = call_store(lambda: store.load(ident))
     module = issues()
     original = module.finding_entry
     lines = {}
@@ -360,7 +358,7 @@ def _collect(repo, ident, online=False):
         raise Failed(str(exc)) from exc
     finally:
         module.finding_entry = original
-    return listed, _rows(listed, records), lines
+    return listed, _rows(listed), lines
 
 
 def collect(repo, ident, online=False):
