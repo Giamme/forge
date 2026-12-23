@@ -33,6 +33,8 @@ export class Doc {
     this.text = null // the scene as it is written
     this.problems = [] // what was left out of the file when it was read
     this.problem = null // why it does not read at all
+    this.fault = null // and where: { at, line, says }
+    this.good = null // what the file said when it last read
     this.disk = null // what the file was last seen to say
     this.over = null // the scene as it is shown while it is being changed
     this.hand = false // whether something of it is held in the view
@@ -66,10 +68,13 @@ export class Doc {
       this.text = text
       this.problems = problems
       this.problem = null
+      this.fault = null
+      this.good = text
     } catch (error) {
       this.scene ??= EMPTY
       this.text = text
       this.problem = error.message
+      this.fault = error.fault ?? null
     }
   }
 
@@ -106,9 +111,9 @@ export class Doc {
   async follow() {
     const there = await this.still(() => this.steps.queue(() => read(this.steps, this.path)))
     if (there === null) return false
-    const before = [this.scene, this.problem]
+    const before = [this.scene, this.problem, this.problem && this.text]
     this.meet(there)
-    this.changed = this.scene !== before[0] || this.problem !== before[1]
+    this.changed = [this.scene, this.problem, this.problem && this.text].some((one, i) => one !== before[i])
     return true
   }
 
@@ -129,7 +134,7 @@ export class Doc {
     const { last } = this
     const joined = join && last && last.join === join && last.by === by && Date.now() - last.when < JOIN ? last : null
     this.scene = scene
-    this.text = now
+    this.text = this.good = now
     const mine = { join, by, when: Date.now(), before: joined?.before ?? before, id: null, title: joined?.title ?? title }
     this.last = mine
     // By the time this one is written, the one before it is, and has its id.

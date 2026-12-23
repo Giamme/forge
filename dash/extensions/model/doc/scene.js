@@ -7,6 +7,7 @@ import { JOINS } from '../geo/join.js'
 import { SHAPES } from '../geo/shapes.js'
 import { EASES } from '../anim/ease.js'
 import { alike, colour, read, readAll } from './fields.js'
+import { faultIn } from './json.js'
 import { MATERIAL, readyFor } from './looks.js'
 
 export const VERSION = 1
@@ -102,9 +103,10 @@ const isPlain = (value) => value !== null && typeof value === 'object' && !Array
 export function readScene(text) {
   let raw
   try {
-    raw = JSON.parse(text)
+    raw = JSON.parse(text.replace(/^\ufeff/, ''))
   } catch (error) {
-    throw new Wrong(`it is not JSON: ${error.message}`)
+    const fault = faultIn(text)
+    throw Object.assign(new Wrong(`it is not JSON: ${fault ? `line ${fault.line}, ${fault.says}` : error.message}`), { fault })
   }
   if (!isPlain(raw) || !Array.isArray(raw.objects)) throw new Wrong('it is no model: a model is an object with a list of objects in it')
   if (Number(raw.forge_model) > VERSION) throw new Wrong(`it is of a later kind (${raw.forge_model}) than this extension reads (${VERSION}): update the extension`)

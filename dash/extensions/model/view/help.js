@@ -32,7 +32,7 @@ export function openHelp() {
   const list = (test) => COMMANDS.filter((one) => one.keys && test(one)).map((one) => row(one.shown ?? one.keys, one.title))
   render(
     html`<header><h2>The keys</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
-      <div class="fd-scroll"><div class="columns">
+      <div class="fd-scroll" role="group" tabindex="0" aria-label="Every key and what it does"><div class="columns">
         <section><h3>The pointer</h3><dl>${POINTER.map(([keys, title]) => row(keys, title))}</dl></section>
         <section><h3>Tools</h3><dl>${Object.values(TOOLS).map((tool) => row(tool.keys, tool.title))}${row('Shift A', 'Add')}</dl><h3>While something moves</h3><dl>${MOVING.map(([keys, title]) => row(keys, title))}</dl></section>
         <section><h3>What is picked</h3><dl>${list((one) => !one.view && !one.time)}${row('F2', 'Rename')}</dl></section>

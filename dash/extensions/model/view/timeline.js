@@ -65,7 +65,7 @@ export class Timeline {
     const play = clip?.play ?? 'loop'
     return html`<div class="transport">
       <button type="button" class="fd-tool play" aria-label=${studio.playing ? 'Stop' : 'Play'} data-tip=${studio.playing ? 'Stop' : 'Play'} data-keys="Space" @click=${() => studio.play()}><fd-icon name=${studio.playing ? 'pause' : 'play'} size="16"></fd-icon></button>
-      <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label="Which movement" @click=${(event) => bridge.menu(event.currentTarget, this.clipsMenu(names))}><b>${studio.clip ?? 'At rest'}</b><fd-icon name="chevron-down" size="11"></fd-icon></button>
+      <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`Movement: ${studio.clip ?? 'At rest'}`} @click=${(event) => bridge.menu(event.currentTarget, this.clipsMenu(names))}><b>${studio.clip ?? 'At rest'}</b><fd-icon name="chevron-down" size="11"></fd-icon></button>
       ${clip
         ? html`<span class="time"><span class="now" .textContent=${live(clock(studio.stage.time))}></span>${number({ tip: 'Length', value: clip.length, unit: 's', min: 0.05, max: 3600, step: 0.1, digits: 2, disabled: readOnly, set: (value, now) => !now && value && this.long(value) })}</span>
             <button type="button" class="fd-tool" aria-haspopup="menu" aria-label=${`Plays ${REPLAYS[play].title.toLowerCase()}`} data-tip=${REPLAYS[play].title} ?disabled=${readOnly} @click=${(event) => bridge.menu(event.currentTarget, Object.entries(REPLAYS).map(([id, { title }]) => ({ title, checked: id === play, run: () => studio.attempt(() => studio.edit(`Play ${studio.clip} ${title.toLowerCase()}`, (scene) => withClip(scene, studio.clip, withPlay(scene.clips[studio.clip], id)))) })))}><fd-icon name=${REPLAYS[play].icon} size="16"></fd-icon></button>`
@@ -146,7 +146,7 @@ export class Timeline {
           }, scene),
         ),
       )
-    return html`<button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label="How it goes on from here" data-tip="How it goes on from here" @click=${(event) => bridge.menu(event.currentTarget, Object.entries(EASES).map(([id, { label }]) => ({ title: label, checked: id === now, run: set(id) })))}>${this.curve(typeof now === 'string' ? now : 'smooth')}<span>${typeof now === 'string' ? EASES[now].label : 'Own'}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>`
+    return html`<button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`How it goes on from here: ${typeof now === 'string' ? EASES[now].label : 'Own'}`} data-tip="How it goes on from here" @click=${(event) => bridge.menu(event.currentTarget, Object.entries(EASES).map(([id, { label }]) => ({ title: label, checked: id === now, run: set(id) })))}>${this.curve(typeof now === 'string' ? now : 'smooth')}<span>${typeof now === 'string' ? EASES[now].label : 'Own'}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>`
   }
 
   curve(ease) {

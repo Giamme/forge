@@ -27,6 +27,7 @@ import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
 import { local } from './local.mjs'
+import { model, modelAgain, modelLocked } from './model.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
 const windows = process.platform === 'win32'
@@ -1294,12 +1295,17 @@ try {
   if (listed.body?.extensions?.some((e) => e.id === 'hostile') || existsSync(join(dash, 'extensions', 'hostile'))) fail('Remove left the extension')
   else step('removed in the Extensions panel, folder and all')
 
+  // Model comes from dash/extensions, where forge keeps the extensions that are in the index and not in the binary.
+  await model({ page, app, step, fail, shots, bin, env, projectDir, runDir: moreDirs.at(-1), harnessDir: ghDir, install: () => installWhole(join(root, 'dash', 'extensions', 'model'), 'model'), openFromPalette, axe })
+
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
   await svgAgain({ page, step, fail, bin, env, projectDir })
+  await modelAgain({ page, step, fail, bin, env, projectDir })
   // From here on the app may only look.
   await architectureAgain({ page, step, fail, bin, env, projectDir })
   await svgLocked({ page, step, fail, bin, env, projectDir })
+  await modelLocked({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')

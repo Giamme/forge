@@ -184,6 +184,7 @@ export class Studio {
   // follow takes in what somebody else wrote in the open model's file.
   async follow() {
     const { doc } = this
+    const unread = doc.good === null
     if (!(await doc.follow())) {
       if (doc !== this.doc) return
       this.go('wall')
@@ -191,6 +192,8 @@ export class Studio {
       return
     }
     if (doc.changed && doc === this.doc) {
+      // One that reads at last is looked at like one that was just opened.
+      if (unread && !doc.problem) this.stage?.begin(doc)
       this.keep()
       this.draw()
     }

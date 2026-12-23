@@ -1,6 +1,7 @@
 // inspector.js: the pane of what is picked: objects, a material, or the model itself.
 import { html, nothing, render, typing } from '../~kit/html.js'
 import { rename } from '../doc/edit.js'
+import { wordsOf } from '../doc/library.js'
 import { AboutLook } from './about-look.js'
 import { AboutObject } from './about-object.js'
 import { AboutScene } from './about-scene.js'
@@ -34,7 +35,7 @@ export class Inspector {
       return html`${this.head('palette', look, (to) => this.looks.rename(look, to), look)}<div class="fd-scroll">${this.looks.page(look)}</div>`
     }
     if (!objects.length && studio.doc.fixed) return html`<div class="fd-pane-head"><fd-icon name="activity" size="15"></fd-icon><h2>What the run changed</h2>${this.more()}</div><div class="fd-scroll">${told(studio, this.scene.facts(studio.stage))}</div>`
-    if (!objects.length) return html`${this.head('box', studio.doc.name, (name) => this.on.rename(name), studio.doc.folder)}<div class="fd-scroll">${this.scene.page()}</div>`
+    if (!objects.length) return html`${this.head('box', wordsOf(studio.doc.name), (name) => this.on.rename(name), studio.doc.folder)}<div class="fd-scroll">${this.scene.page()}</div>`
     const one = objects.length === 1
     return html`${one
         ? this.head(signOf(objects[0]), objects[0].name, (to) => studio.commit(rename(studio.doc.scene, objects[0].name, to), `Rename ${objects[0].name}`, { pick: [to.replace(/\s+/g, ' ').trim().slice(0, 60)] }), objects[0].name)

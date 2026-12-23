@@ -121,6 +121,15 @@ export function nearestView({ turn, lift }) {
   return null
 }
 
+const ROUND = ['front', 'front right', 'right', 'back right', 'back', 'back left', 'left', 'front left']
+
+// seenFrom says in words how the eye stands: "from the front right and above".
+export function seenFrom({ turn, lift }) {
+  if (Math.abs(lift) > 80) return lift > 0 ? 'from above' : 'from below'
+  const side = ROUND[((Math.round(turn / 45) % 8) + 8) % 8]
+  return `from the ${side}${Math.abs(lift) < 5 ? '' : lift > 0 ? ' and above' : ' and below'}`
+}
+
 export const turned = (state, byTurn, byLift) => ({ ...state, turn: round(state.turn + byTurn), lift: clamp(state.lift + byLift, -90, 90) })
 
 // seenBy is the view of a camera that stands somewhere in the scene, as a state of the eye. far is how far away the

@@ -11,7 +11,7 @@ import { Stamps } from '../out/stamp.js'
 import { Painter } from '../view/painter.js'
 import { Pictures } from '../view/pictures.js'
 import { Space } from './place.js'
-import { clip, listed } from './words.js'
+import { brokenSay, clip, listed } from './words.js'
 
 const IDLE = 300_000 // ms after which a project that nobody asks for is put away
 const MARKED = 12 // changes that the page points at
@@ -129,7 +129,7 @@ export class Bench {
   async doc(said, { reads = false, broken = false } = {}) {
     const model = this.model(said, { reads })
     const doc = await Doc.open(this.steps, model.path)
-    if (doc.problem && !broken) throw new Error(`${doc.path} does not read: ${doc.problem}. create with replace true writes it anew.`)
+    if (doc.problem && !broken) throw new Error(brokenSay(doc))
     if (!reads) this.last.set(this.by, model.path)
     await this.builder.ready(doc.scene)
     return doc

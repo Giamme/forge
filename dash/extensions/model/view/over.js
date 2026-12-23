@@ -7,7 +7,7 @@ import { RAD, add, dot, moved, mul } from '../geo/vec.js'
 import { AXES, around, pivotOf, sidesOf } from './gesture.js'
 import { signOf } from './signs.js'
 import { newSize } from './spot.js'
-import { VIEWS } from './eye.js'
+import { VIEWS, seenFrom } from './eye.js'
 
 const LONG = 86 // px of a handle
 const RING = 78
@@ -17,6 +17,25 @@ const SIDES = [
   ['top', 'bottom'],
   ['front', 'back'],
 ]
+
+// spread moves signs that would lie on one another apart, each the shortest way, so that every one can be pressed. The
+// nearest one, the last of the list, stays where it is.
+export function spread(list, room = 26) {
+  const taken = []
+  for (const one of [...list].reverse()) {
+    let [x, y] = one.spot
+    for (let turn = 0; turn < 8; turn++) {
+      const other = taken.find(([left, top]) => Math.abs(x - left) < room && Math.abs(y - top) < room)
+      if (!other) break
+      const [across, down] = [x - other[0], y - other[1]]
+      if (Math.abs(across) >= Math.abs(down)) x = other[0] + (across < 0 ? -room : room)
+      else y = other[1] + (down < 0 ? -room : room)
+    }
+    taken.push([x, y])
+    one.spot = [x, y]
+  }
+  return list
+}
 
 export class Over {
   constructor(stage, studio) {
@@ -198,7 +217,7 @@ export class Over {
     }
     list.sort((a, b) => b.spot[2] - a.spot[2])
     return repeat(
-      list.slice(0, 200),
+      spread(list.slice(0, 200)),
       ({ name }) => name,
       ({ name, object, spot }) =>
         html`<button type="button" class="sign" aria-pressed=${studio.picked.includes(name)} aria-label=${name} data-tip=${name} style="transform:translate(${spot[0].toFixed(1)}px, ${spot[1].toFixed(1)}px)" @click=${(event) => studio.pick([name], { add: event.shiftKey })} @dblclick=${(event) => (event.stopPropagation(), object.camera && stage.lookThrough(name))}>
@@ -246,6 +265,8 @@ export class Over {
 
   // ---- the compass
 
+  // compass is a picture of how the eye looks, for the pointer: the keys and the menu of the views do the same, and are
+  // what a keyboard and a screen reader use.
   compass() {
     const { stage } = this
     const [right, up, back] = stage.axes()
@@ -255,13 +276,13 @@ export class Over {
         return { name, axis: AXES[i], less: k === 1, x: dot(way, right) * 25, y: -dot(way, up) * 25, z: dot(way, back) }
       }),
     ).sort((a, b) => a.z - b.z)
-    return html`<div class="compass" role="group" aria-label="How you look at it">
+    return html`<div class="compass" role="img" aria-label=${`Seen ${seenFrom(stage.eye.state)}`}>
       <svg viewBox="-36 -36 72 72" aria-hidden="true">${dots.filter((one) => !one.less).map((one) => svg`<path class="bar ${one.axis}" d="M0 0L${one.x} ${one.y}"/>`)}</svg>
       ${repeat(
         dots,
         ({ name }) => name,
         ({ name, axis, less, x, y, z }) =>
-          html`<button type="button" class="dot ${axis}" ?data-less=${less} aria-label=${VIEWS[name].label} data-tip=${VIEWS[name].label} data-tip-side="left" style="transform:translate(${x.toFixed(1)}px, ${y.toFixed(1)}px);z-index:${Math.round(z * 10) + 11}" @click=${() => !this.spun && stage.view(name)}>${less ? '' : axis.toUpperCase()}</button>`,
+          html`<span class="dot ${axis}" ?data-less=${less} data-view=${name} data-tip=${VIEWS[name].label} data-tip-side="left" style="transform:translate(${x.toFixed(1)}px, ${y.toFixed(1)}px);z-index:${Math.round(z * 10) + 11}" @click=${() => !this.spun && stage.view(name)}>${less ? '' : axis.toUpperCase()}</span>`,
       )}
     </div>`
   }

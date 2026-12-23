@@ -86,6 +86,12 @@ export async function textsOf(bridge, list, came = () => {}) {
   await Promise.all(Array.from({ length: AT_ONCE }, next))
 }
 
+// committed is what the last commit has of a model's file, or null.
+export async function committed(bridge, path) {
+  const commit = await first(bridge, ['HEAD'])
+  return commit && ask(bridge, 'scene', { at: `${commit}:${path}/${FILE}` })
+}
+
 // apart says what is another between two maps: the names that came, that went, and that changed.
 const apart = (was, is) => ({
   came: [...is.keys()].filter((name) => !was.has(name)),

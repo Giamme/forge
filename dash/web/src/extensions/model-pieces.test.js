@@ -65,11 +65,11 @@ describe('on a run', () => {
   it('shows each model as it was and as it is, those that changed first', async () => {
     await begin(piece, { context: { run: 'k1' }, act: git([['A', 'cup'], ['M', 'desk-lamp'], ['D', 'rocket']]) })
     await done(4)
-    expect($$('.shot').map(words)).toEqual(['Desk lamp', 'CupNew', 'RocketGone'])
+    expect($$('.shot').map(words)).toEqual(['Desk lamp', 'Cup New', 'Rocket Gone'])
     expect(pictures()).toEqual(['a desk-lamp', 'b desk-lamp', 'b cup', 'a rocket'])
     expect(stand.drawn).toEqual(['a desk-lamp', 'b desk-lamp', 'b cup 960', 'a rocket 960']) // one picture is as wide as two
     expect($('[data-gone] img')).toBe($$('.looks img')[3])
-    expect($$('.shot').map((el) => el.getAttribute('aria-label'))[0]).toBe('Desk lamp, changed: look at it in Model')
+    expect($$('.shot').map((el) => el.getAttribute('aria-label'))).toEqual(['Desk lamp Changed', null, null]) // two pictures say it to who sees them
     $$('.shot')[1].click()
     expect(stand.forge.ui.open).toHaveBeenCalledWith({ panel: 'studio', context: { run: 'k1', model: 'models/cup' } })
   })
@@ -116,7 +116,8 @@ describe('on a project', () => {
     await begin(piece, { files: some('cup', 'desk-lamp') })
     await done(2)
     expect($$('.shot').map(words).sort()).toEqual(['Cup', 'Desk lamp'])
-    button('Open Desk lamp in Model').click()
+    expect($$('.shot').map((el) => el.title).sort()).toEqual(['Open Cup in Model', 'Open Desk lamp in Model'])
+    button('Desk lamp').click()
     expect(stand.forge.ui.open).toHaveBeenLastCalledWith({ panel: 'studio', context: { model: 'models/desk-lamp' } })
     expect(stand.forge.panel.actions).toHaveBeenCalledWith({ actions: [{ id: 'new', title: 'New model', icon: 'plus' }] })
     await emit('panel.action', { id: 'new' })

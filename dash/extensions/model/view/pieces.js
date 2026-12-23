@@ -72,9 +72,11 @@ const ground = () => coloursOf(document.body).back
 // face is one picture; one that cannot be drawn is a sign of what it is.
 const face = (look, gone = false) => html`<span ?data-gone=${gone}>${look?.src ? html`<img src=${look.src} alt="" draggable="false" />` : look?.wrong ? html`<fd-icon name="box" size="18"></fd-icon>` : nothing}</span>`
 
-const shot = ({ looks, name, note = '', label, press, marked }) => html`<button type="button" class="shot" aria-label=${label} aria-pressed=${marked ?? nothing} title=${name} @click=${press}>
+// shot is a key with a picture. It is called what it shows; label says more where the picture alone does, and title what
+// a press does.
+const shot = ({ looks, name, note = '', label, title = name, press, marked }) => html`<button type="button" class="shot" aria-label=${label ?? nothing} aria-pressed=${marked ?? nothing} title=${title} @click=${press}>
   <span class="looks">${looks}</span>
-  <span class="name"><b>${name}</b>${note ? html`<small>${note}</small>` : nothing}</span>
+  <span class="name"><b>${name}</b>${note ? html` <small>${note}</small>` : nothing}</span>
   ${marked === undefined ? nothing : html`<span class="check" aria-hidden="true"><fd-icon name="check" size="12"></fd-icon></span>`}
 </button>`
 const all = (n, press) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${press}>All ${n} models</button>`
@@ -126,7 +128,8 @@ const ofRun = {
       looks: how === 'changed' ? [face(this.side(one, 'before')), face(this.side(one, 'after'))] : face(this.side(one, how === 'gone' ? 'before' : 'after'), how === 'gone'),
       name,
       note: how === 'changed' ? '' : HOW[how],
-      label: `${name}, ${HOW[how].toLowerCase()}: look at it in Model`,
+      label: how === 'changed' ? `${name} ${HOW[how]}` : undefined,
+      title: `Look at ${name} in Model`,
       press: () => attempt(() => this.press(one)),
     })
   },
@@ -143,7 +146,7 @@ const ofProject = {
 
   view() {
     const { models } = library
-    return html`<div class="shots">${repeat(models.slice(0, MOST), (one) => one.path, (one) => shot({ looks: faceOf(one), name: wordsOf(one.name), label: `Open ${wordsOf(one.name)} in Model`, press: () => attempt(() => show({ model: one.path })) }))}</div>
+    return html`<div class="shots">${repeat(models.slice(0, MOST), (one) => one.path, (one) => shot({ looks: faceOf(one), name: wordsOf(one.name), title: `Open ${wordsOf(one.name)} in Model`, press: () => attempt(() => show({ model: one.path })) }))}</div>
       ${models.length > MOST ? all(models.length, () => attempt(() => show({}))) : nothing}`
   },
 }
@@ -172,7 +175,7 @@ const toAttach = {
     const n = marked.size
     return html`${models.length > 6 ? html`<div class="find"><fd-search placeholder="Find a model" @input=${({ detail }) => ((find = detail.value), draw())}></fd-search></div>` : nothing}
       ${shown.length
-        ? html`<div class="shots" role="group" aria-label="The project’s models">${repeat(shown, (one) => one.path, (one) => shot({ looks: faceOf(one), name: wordsOf(one.name), label: picks ? wordsOf(one.name) : `Open ${wordsOf(one.name)} in Model`, press: press(one), marked: picks ? marked.has(one.path) : undefined }))}</div>`
+        ? html`<div class="shots" role="group" aria-label="The project’s models">${repeat(shown, (one) => one.path, (one) => shot({ looks: faceOf(one), name: wordsOf(one.name), title: picks ? undefined : `Open ${wordsOf(one.name)} in Model`, press: press(one), marked: picks ? marked.has(one.path) : undefined }))}</div>`
         : html`<fd-empty heading="No model is called that"></fd-empty>`}
       ${picks && n ? html`<footer><button type="button" class="fd-key" data-variant="ghost" @click=${() => (marked.clear(), draw())}>Clear</button><button type="button" class="fd-key" data-variant="primary" ?disabled=${busy} @click=${attach}>Attach ${count(n, 'model')}</button></footer>` : nothing}`
   },

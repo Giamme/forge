@@ -9,6 +9,7 @@ import { wordsOf } from './doc/library.js'
 import { STARTERS, starterOf } from './starter/list.js'
 import { Add } from './view/add.js'
 import { Balls } from './view/balls.js'
+import { Broken } from './view/broken.js'
 import { Bar } from './view/bar.js'
 import { COMMANDS, command, copied, press, removePicked } from './view/commands.js'
 import * as files from './view/files.js'
@@ -42,6 +43,7 @@ studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
 const CHAT = 'modeller'
+const send = (text) => forge.chat.send({ chat: CHAT, text })
 const ask = (text) => studio.attempt(() => forge.chat.open({ chat: CHAT, ...(typeof text === 'string' ? { text } : {}) }))
 const rename = () => (studio.pane === 'objects' && studio.picked.length === 1 ? outliner.edit(studio.picked[0]) : $('right').querySelector('input.title')?.select())
 const paste = async () => files.paste(studio, await navigator.clipboard.readText())
@@ -96,7 +98,7 @@ const markAll = () => studio.mark(studio.library.models.map((one) => one.path))
 const wall = new Wall(studio, $('wall'), thumbs, {
   starters,
   fresh: (id) => studio.attempt(() => fresh(id)),
-  ask: (words) => studio.attempt(() => forge.chat.send({ chat: CHAT, text: words })),
+  ask: (words) => studio.attempt(() => send(words)),
   open: (model) => studio.attempt(() => studio.open(model.path)),
   file: (entry) => studio.attempt(() => files.modelOf(studio, entry.path)),
   menu: (point, item) => {
@@ -151,6 +153,7 @@ function draw(part) {
   const app = $('app')
   app.dataset.place = place
   app.dataset.pane = studio.pane
+  app.toggleAttribute('data-broken', place === 'edit' && !!studio.doc.problem)
   if (part === 'view' && place === 'edit') {
     // While a hand moves something, its numbers go along.
     if (studio.gesture) inspector.draw()
@@ -171,15 +174,11 @@ function draw(part) {
   return tell()
 }
 
+const broken = new Broken(studio, send)
+
 // wrong is what shows in the view's place of a model whose file does not read, or where there is no WebGL to draw it with.
 function wrong() {
-  const { problem } = studio.doc
-  if (problem) {
-    return html`<fd-empty heading="This model does not read" description=${`${studio.doc.path}: ${problem}`}>
-      ${studio.canBack.undo && !studio.locked ? html`<button type="button" class="fd-key" data-variant="primary" @click=${() => studio.attempt(() => studio.back())}>Undo the last change</button>` : nothing}
-      <button type="button" class="fd-key" @click=${() => studio.attempt(() => forge.chat.send({ chat: CHAT, text: `${studio.doc.path} does not read any more: ${problem}. Please mend it.` }))}>Ask your AI to mend it</button>
-    </fd-empty>`
-  }
+  if (studio.doc.problem) return broken.page()
   if (stage.problem) return html`<fd-empty heading="No 3D picture here" description="This browser has no WebGL. Turn its hardware acceleration on, or open forge in another one. The lists beside this and your AI work all the same."></fd-empty>`
   return nothing
 }

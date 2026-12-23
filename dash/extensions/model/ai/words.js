@@ -7,6 +7,7 @@ import { GROUPS, MATERIAL } from '../doc/looks.js'
 import { CAMERA, FILE, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk } from '../doc/scene.js'
 import { usersOf } from '../doc/edit.js'
 import { write } from '../doc/format.js'
+import { around } from '../doc/json.js'
 import { slugOf } from '../doc/library.js'
 import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
@@ -22,6 +23,12 @@ export const listed = (names, most = 12) => `${names.slice(0, most).join(', ')}$
 export const plain = (n) => String(round(n, Math.abs(n) < 0.1 ? 4 : 3))
 export const point = (p) => `[${p.map(plain).join(', ')}]`
 export const sizeSay = (size) => `${size.map(plain).join(' x ')} m`
+
+// brokenSay is why the file of a model does not read, with the lines round the place where it stops.
+export function brokenSay({ path, problem, fault, text }) {
+  const lines = fault ? around(text, fault.at).map(({ n, text: line, here }) => `${here ? '>' : ' '} ${n}: ${line}`) : []
+  return [`${path} does not read: ${problem}.`, ...lines, 'read with as file has its whole text. Mend the file, or have create write it anew with replace true.'].join('\n')
+}
 
 // boxSay is where something is in the scene: from where to where it goes on each axis.
 export const boxSay = (box) => (isNothing(box) ? 'no body' : ['x', 'y', 'z'].map((axis, k) => `${axis} ${plain(box.min[k])} to ${plain(box.max[k])}`).join(', '))

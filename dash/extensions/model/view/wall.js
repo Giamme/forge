@@ -107,13 +107,13 @@ export class Wall {
     const { theirs } = studio
     const got = this.seen.has(one.path) ? this.thumbs.of(one) : null
     const says = [got?.wrong ? 'does not read' : '', got?.left ? 'not all of it reads' : '', got?.count ? `${got.count} ${got.count === 1 ? 'object' : 'objects'}` : '', ago(one.modified)].filter(Boolean).join(', ')
-    return html`<div class="card" id=${`card-${one.name}`} role="option" tabindex="0" data-path=${one.path} aria-selected=${studio.marked.has(one.path)} ?data-theirs=${theirs?.told?.path === one.path} aria-label=${`${wordsOf(one.name)}, ${says}`} @click=${(event) => this.press(event, one)} @dblclick=${() => this.on.open(one)} @keydown=${(event) => this.key(event, one)}>
-      ${this.look(one)}<b>${wordsOf(one.name)}</b><small>${says}</small>
+    return html`<div class="card" id=${`card-${one.name}`} role="option" tabindex="0" data-path=${one.path} aria-selected=${studio.marked.has(one.path)} ?data-theirs=${theirs?.told?.path === one.path} @click=${(event) => this.press(event, one)} @dblclick=${() => this.on.open(one)} @keydown=${(event) => this.key(event, one)}>
+      ${this.look(one)}<b>${wordsOf(one.name)}</b> <small>${says}</small>
     </div>`
   }
 
   file(one) {
-    return html`<button type="button" class="card" data-path=${one.path} title=${one.path} @click=${() => this.on.file(one)}>${this.look(one)}<b>${one.name}</b><small>${sized(one.size)}</small></button>`
+    return html`<button type="button" class="card" data-path=${one.path} title=${one.path} @click=${() => this.on.file(one)}>${this.look(one)}<b>${one.name}</b> <small>${sized(one.size)}</small></button>`
   }
 
   // ---- a person's hand

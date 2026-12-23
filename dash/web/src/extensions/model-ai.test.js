@@ -178,7 +178,7 @@ describe('an AI builds', () => {
     // One whose file is broken as well.
     put('models/second/scene.json', '{ "objects": [')
     await has({ open: 'models/second' })
-    await expect(call('add', { objects: [{ shape: 'box' }] })).rejects.toThrow(/does not read: .* create with replace true writes it anew/)
+    await expect(call('add', { objects: [{ shape: 'box' }] })).rejects.toThrow(/does not read: [^]* have create write it anew with replace true/)
     await call('create', { name: 'second', objects: [{ name: 'Only', shape: 'box' }], replace: true })
     expect(scene('second').objects).toEqual([{ name: 'Only', shape: 'box' }])
     await expect(call('create', { name: 'y', from: 'nothing.glb' })).rejects.toThrow('There is no file nothing.glb that Model reads.')

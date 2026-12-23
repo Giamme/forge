@@ -157,7 +157,7 @@ export async function model(given, only = Object.keys(PARTS)) {
 // begin makes the project, adds the extension and opens it on its wall.
 async function begin(given) {
   const { page, app, step, fail, shots, env, projectDir, runDir, install, openFromPalette } = given
-  const dir = join(dirname(projectDir), 'harbour')
+  const dir = join(dirname(projectDir), 'dockyard')
   const picture = async (name) => shots && (await page.screenshot({ path: join(shots, `${name}.png`) }))
   const at = (path) => join(dir, ...path.split('/'))
   const read = (path) => readFileSync(at(path), 'utf8')
@@ -195,7 +195,7 @@ async function begin(given) {
   // The project is newer than the app's list of them: its own page has the app read the list again.
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
   await goTo(`#/projects/${encodeURIComponent(project.id)}`)
-  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'harbour' }).waitFor({ timeout: 15_000 })
+  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'dockyard' }).waitFor({ timeout: 15_000 })
   await app('PUT', '/app/prefs/projects.picked', project.id)
 
   // ---- Added as a person adds an extension that does not come with the app: it is off until its card is accepted.
@@ -209,7 +209,7 @@ async function begin(given) {
   const frame = await pageOf(page, 'model', 'Model', () => window.model?.studio.loaded)
   const studio = (look, ...args) => frame.evaluate(look, ...args)
   const wall = frame.locator('#wall')
-  const card = (name) => wall.getByRole('option', { name: new RegExp(`^${name},`) })
+  const card = (name) => wall.getByRole('option', { name: new RegExp(`^${name} `) })
 
   // ---- The wall: the project's models with their pictures, one that does not read, and the 3D files it has.
   const pictured = await until(() => studio(() => [...document.querySelectorAll('#wall .card, #wall .starter')].every((one) => one.querySelector('img')?.naturalWidth > 0 || one.querySelector('.wrong-look, fd-icon'))), 60)
@@ -468,4 +468,180 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   else step('a 3D file of the project becomes a model with a press; a drawing stands on the crate it is let go of on, and a picture beside it; a part goes to another model over the clipboard; a file from the computer is kept with the model it becomes')
 }
 
-const PARTS = { byHand, fromWords, fromTerminal, fromOutside }
+// thatDoesNotRead opens the model whose file is broken: the page says where and why, the model is there as soon as
+// anybody mends the file, and one that breaks while it is open is a press away from how it was.
+async function thatDoesNotRead({ page, step, fail, picture, write, read, frame, studio, card, wall }) {
+  await studio(() => window.model.studio.go('wall'))
+  await wall.waitFor()
+  await card('Broken').dblclick()
+  const told = frame.locator('#wrong')
+  const said = await until(async () => /This model does not read[\s\S]*models\/broken\/scene\.json\s*line \d/.test(await told.innerText()) && (await told.locator('[data-here] code').innerText()))
+  const asks = await told.getByRole('button', { name: 'Ask your AI to mend it', exact: true }).count()
+  const wallOf = scene('Broken wall', [{ name: 'Wall', shape: 'box', size: [2, 1, 0.1], position: [0, 0.5, 0] }])
+  write('models/broken/scene.json', wallOf)
+  const mended = await until(() => studio(() => !window.model.studio.doc.problem && window.model.stage.world.count().triangles === 12))
+  const gone = await until(async () => !(await told.innerText()).trim())
+  write('models/broken/scene.json', FILES['models/broken/scene.json'])
+  const back = told.getByRole('button', { name: 'Go back to a version that reads', exact: true })
+  await back.waitFor()
+  await picture('model-broken')
+  await pressOn(page, back)
+  const same = await until(async () => read('models/broken/scene.json') === wallOf && !(await told.innerText()).trim())
+  write('models/broken/scene.json', FILES['models/broken/scene.json'])
+  if (!said || !asks || !mended || !gone || !same) fail(`a model that does not read: ${JSON.stringify({ said, asks, mended: !!mended, gone: !!gone, same: !!same })}`)
+  else step('a model whose file does not read shows the line where it stops, offers it to the AI, is there once the file is mended by whomever, and a press brings back how it was')
+}
+
+// looks has axe read every page, dark and light, and goes through the studio with Tab. Nothing may move while axe reads.
+async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) {
+  const crane = () => window.model.studio.open('models/crane')
+  const PAGES = {
+    'the wall': [() => window.model.studio.go('wall')],
+    'a model': [crane, () => (window.model.studio.showClip(null), window.model.studio.pick([]))],
+    'an object of it': [() => window.model.studio.pick(['Jib'])],
+    'its movement': [() => window.model.studio.showClip('turn')],
+    'the materials': [() => ((window.model.studio.pane = 'materials'), window.model.studio.draw())],
+    'what can be added': [() => ((window.model.studio.pane = 'objects'), window.model.studio.draw()), 'Shift+KeyA'],
+    'the help': ['Escape', '?'],
+    'a model that does not read': ['Escape', () => window.model.studio.open('models/broken')],
+  }
+  const theme = (await app('GET', '/app/prefs/theme')).body?.value
+  const wrong = []
+  for (const mode of ['light', 'dark']) {
+    await app('PUT', '/app/prefs/theme', mode)
+    await frame.waitForFunction((mode) => document.documentElement.dataset.theme === mode, mode, { polling: 50 })
+    for (const [name, ways] of Object.entries(PAGES)) {
+      for (const way of ways) {
+        if (typeof way !== 'string') await studio(way)
+        else {
+          if (way !== 'Escape') await view.focus()
+          await keys(way)
+        }
+      }
+      await frame.waitForFunction(() => document.getAnimations().every((moving) => moving.playState !== 'running'), null, { polling: 50 })
+      await drawn(frame)
+      wrong.push(...(await serious(frame, axe)).map((found) => `${name}, ${mode}: ${found}`))
+    }
+  }
+  await app(theme ? 'PUT' : 'DELETE', '/app/prefs/theme', theme)
+  if (wrong.length) fail(`Model: axe ${wrong.join('; ')}`)
+  else step(`Model: axe finds nothing serious on its ${Object.keys(PAGES).length} pages, dark and light`)
+  await studio(crane)
+  const passed = await tabThrough(page, await frame.frameElement())
+  if (passed.wrong) fail(`Tab through Model's page: ${passed.wrong}`)
+  else step(`Tab goes through Model's page and on: from "${passed.before}" into it, out of it to "${passed.after}", and back`)
+}
+
+// inTheApp looks at Model in the app's own pages: a run shows the models it changed, as they were and as they are, and one
+// of them leads to the studio, which says what is another; a project shows its models; one goes with a message.
+async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project, axe }) {
+  const sectionOf = async (piece) => {
+    const section = page.locator(`[data-slot=piece-section][data-piece="model/${piece}"]`)
+    await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
+    const inner = await (await section.locator('iframe').elementHandle()).contentFrame()
+    await inner.waitForFunction(() => document.querySelectorAll('.shot').length > 0 && [...document.querySelectorAll('.shot .looks > span')].every((one) => one.querySelector('img')?.naturalWidth || one.querySelector('fd-icon')), null, { timeout: 30_000, polling: 100 })
+    return { inner, names: await inner.locator('.shot').evaluateAll((all) => all.map((one) => (one.getAttribute('aria-label') ?? one.textContent).trim())), axed: await serious(inner, axe) }
+  }
+  const key = ((await app('GET', '/api/runs')).body?.runs ?? []).find((one) => resolve(one.path) === resolve(runDir))?.key
+  await goTo(`#/runs/${encodeURIComponent(key)}`)
+  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  const ofRun = await sectionOf('changed')
+  await picture('model-run-section')
+  await pressOn(page, ofRun.inner.getByRole('button', { name: 'Crane Changed', exact: true }))
+  const opened = () => pageOf(page, 'model', 'Model', () => !!window.model?.studio.doc)
+  const ofChange = await opened()
+  const now = () => ofChange.evaluate(() => {
+    const { doc, marks } = window.model.studio
+    const paint = doc.scene.materials.paint?.color
+    return { path: doc.one?.path, side: doc.side, says: doc.says, marks: [...marks].sort().join(), paint, mast: doc.scene.objects.find((one) => one.name === 'Mast')?.height }
+  })
+  const after = await now()
+  await drawn(ofChange)
+  await picture('model-run')
+  await ofChange.getByRole('radio', { name: 'Before', exact: true }).click()
+  const before = await until(async () => (await now()).side === 'before' && now())
+  const axed = [...ofRun.axed, ...(await serious(ofChange, axe))]
+  if (ofRun.names.join() !== 'Crane Changed,Lighthouse New,Old boat Gone' || after.path !== 'models/crane' || after.paint !== '#2b7bd9' || before?.paint !== '#d9862b' || axed.length) fail(`what a run changed: ${JSON.stringify({ names: ofRun.names, after, before, axed })}`)
+  else step(`a run shows the three models it changed, before and after; a press on one opens it as the run left it and as it was: ${after.says}`)
+
+  await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
+  const ofProject = await sectionOf('models')
+  await picture('model-project')
+  const [first] = ofProject.names
+  await pressOn(page, ofProject.inner.getByRole('button', { name: first, exact: true }))
+  const shown = await (await opened()).evaluate(() => window.model.studio.doc.folder)
+  if (!first || shown !== `models/${first.toLowerCase().replaceAll(' ', '-')}` || ofProject.axed.length) fail(`a project's models: ${JSON.stringify({ names: ofProject.names, axed: ofProject.axed })}, opened ${shown}`)
+  else step(`a project shows its ${ofProject.names.length} models, the one that changed last first, and a press opens it`)
+
+  await goTo('#/new')
+  const newRun = page.getByRole('group', { name: 'Start a run' })
+  const goes = newRun.getByRole('list', { name: 'Goes with the message' })
+  await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
+  await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'dockyard', exact: true }).click()
+  await newRun.locator('[data-piece="model/attach"]').click()
+  const picks = page.frameLocator('iframe[data-piece="model/attach"]')
+  await pressOn(page, picks.getByRole('button', { name: 'Crane', exact: true }))
+  await picture('model-attach')
+  await pressOn(page, picks.getByRole('button', { name: 'Attach 1 model', exact: true }))
+  const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('Crane'), 20)
+  await picture('model-attached')
+  if (!attached) fail('a model picked over the message is not on it')
+  else step('a model of the project, picked over a message, goes with it')
+  await goes.getByRole('button', { name: /^Leave out Crane/ }).first().click()
+}
+
+const PARTS = { byHand, fromWords, fromTerminal, fromOutside, thatDoesNotRead, looks, inTheApp }
+
+// ---- at the end of the pass, when the app was started anew
+
+// openIn opens Model in the dockyard's project, in the app as it runs now: started with `how`, else `open` would start
+// another in its place.
+async function openIn({ page, bin, env, dir }, ...how) {
+  const link = new URL(spawnSync(bin, ['open', '--no-browser', ...how], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 }).stdout.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)[0])
+  const ask = (method, path, body) => fetch(link.origin + path, { method, headers: { 'X-Forge-Dash-Token': link.searchParams.get('token'), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then((answer) => answer.json())
+  // Forge's data can come a while after the app itself.
+  const id = await until(async () => (await ask('GET', '/api/projects')).projects?.find((one) => one.root === dir)?.id, 30)
+  await ask('PUT', '/app/prefs/projects.picked', id)
+  await ask('POST', '/app/extensions/enable', { key: 'user:model' })
+  await page.evaluate(() => (location.hash = '#/extensions/model/studio'))
+  return pageOf(page, 'model', 'Model', () => window.model?.studio.loaded && window.model.studio.project.name === 'dockyard')
+}
+
+// modelAgain looks at what the app kept: the wall's pictures are there without being drawn anew, and what was done to a
+// model before can still be taken back.
+export async function modelAgain({ page, step, fail, bin, env, projectDir }) {
+  const dir = join(dirname(projectDir), 'dockyard')
+  const file = join(dir, 'models', 'untitled', 'scene.json')
+  const text = readFileSync(file, 'utf8')
+  const frame = await openIn({ page, bin, env, dir })
+  const pictured = await until(() => frame.evaluate(() => [...document.querySelectorAll('#wall .card img')].filter((one) => one.naturalWidth).length >= 4))
+  await frame.evaluate(() => window.model.studio.open('models/untitled'))
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const back = await until(() => readFileSync(file, 'utf8') !== text)
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  const again = await until(() => readFileSync(file, 'utf8') === text)
+  if (!pictured || !back || !again) fail(`Model after the app started anew: pictures ${!!pictured}, undo changed the model ${!!back}, redo brought it back ${!!again}`)
+  else step('the app starts anew: the models’ pictures are there, and what was done to a model before can still be taken back')
+}
+
+// modelLocked is for an app that was started to look only: every model can be looked at, and neither a hand nor an AI
+// changes one.
+export async function modelLocked({ page, step, fail, bin, env, projectDir }) {
+  const dir = join(dirname(projectDir), 'dockyard')
+  const file = join(dir, 'models', 'crane', 'scene.json')
+  const was = readFileSync(file, 'utf8')
+  const frame = await openIn({ page, bin, env, dir }, '--read-only')
+  const begins = await frame.locator('#wall .starter, #wall textarea').count()
+  await frame.evaluate(() => window.model.studio.open('models/crane'))
+  await drawn(frame)
+  await frame.locator('#view').focus()
+  for (const keys of ['ControlOrMeta+KeyA', 'Delete', 'KeyG', 'KeyX', 'Digit1', 'Enter', 'Shift+KeyA']) await page.keyboard.press(keys)
+  const left = await frame.evaluate(() => ({ picked: window.model.studio.picked.length, adds: document.querySelector('fd-popover.add').opened, fields: document.querySelectorAll('#right :is(input, textarea):not([readonly], [disabled])').length }))
+  const call = caller({ bin, env, projectDir: dir, extension: 'model' })
+  const read = await call('read', { model: 'crane' })
+  const wrote = await call('change', { model: 'crane', objects: [{ name: 'Tower', material: 'steel' }], look: false })
+  const same = readFileSync(file, 'utf8') === was
+  if (begins || !left.picked || left.adds || left.fields || read.code !== 0 || !read.text.includes('Tower') || wrote.code === 0 || !same) {
+    fail(`Model, to look only: ${JSON.stringify({ begins, ...left, same })}; read ${read.code} ${read.text.slice(0, 200)}; wrote ${wrote.code} ${wrote.text.slice(0, 200)}`)
+  } else step(`started to look only, the models are there to see, and neither a hand nor an AI changes one (${wrote.text.trim().split('\n').pop()})`)
+}

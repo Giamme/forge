@@ -26,17 +26,17 @@ export async function create({ steps, library }, name, scene, by, title = `New m
   return path
 }
 
-// rewrite puts another scene in the place of a model's, also of one whose file does not read.
-export async function rewrite({ steps, library }, path, scene, by, title) {
+// putText has a model's file say something else, also one that does not read, and rewrite has it say another scene.
+export async function putText({ steps, library }, path, text, by, title) {
   const file = `${path}/${FILE}`
   await steps.run({ title, by }, async (work) => {
     const before = (await work.read(file)) ?? ''
-    const now = write(titled(scene, path))
-    await work.put(file, now)
-    work.notes.push({ path: file, hunks: diff(before, now) })
+    await work.put(file, text)
+    work.notes.push({ path: file, hunks: diff(before, text) })
   })
   await library.load()
 }
+export const rewrite = (on, path, scene, by, title) => putText(on, path, write(titled(scene, path)), by, title)
 
 // Files that lie in a model's own folder are named in its scene by their path in the project. ownFiles are those, and
 // moved is the scene's text once the folder has another name.
