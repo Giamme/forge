@@ -1,0 +1,46 @@
+# A throwaway probe: what becomes of a command of forge's on Windows when it is given up in its middle, as a request of
+# the page is now when a newer one takes its place. The branch goes when it has answered.
+name: Windows look
+on:
+  push:
+    branches: [ci/mac-window]
+permissions:
+  contents: read
+concurrency:
+  group: win-look
+  cancel-in-progress: true
+jobs:
+  look:
+    name: A command given up in its middle
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache-dependency-path: dash/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: The tests of the job
+        working-directory: dash
+        run: go test ./internal/proc -run 'TestStop|TestWhat' -v -count=1 -timeout 4m
+      - name: The same without the job (it must fail)
+        working-directory: dash
+        run: |
+          sed -i 's/_ = windows.TerminateJobObject(j.handle, 1)/_ = j.handle/' internal/proc/jobs_windows.go
+          git diff --stat
+          if go test ./internal/proc -run 'TestStop' -v -count=1 -timeout 4m; then echo "THE TEST PASSES WITHOUT THE JOB"; else echo "it fails without the job, as it should"; fi
+          git checkout internal/proc/jobs_windows.go
+      - name: Look
+        working-directory: dash
+        env:
+          LOOK: '1'
+        run: go test ./internal/app -run 'TestLook' -v -count=1 -timeout 10m
+      - name: What starts programs
+        working-directory: dash
+        run: go test ./internal/proc ./internal/app ./internal/chats ./internal/command ./internal/dataserver -count=1 -timeout 8m
