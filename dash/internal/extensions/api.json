@@ -90,7 +90,7 @@
       "name": "ui.toast",
       "permission": "",
       "answers": "page",
-      "about": "A toast: {title, description, lamp}"
+      "about": "A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them"
     },
     {
       "name": "ui.status",

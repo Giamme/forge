@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk, type AskFunction } from '@/lib/ask'
 import { askAction } from '@/lib/extension-act'
+import { extensionNotice } from '@/lib/extension-notices'
 import { listedExtension } from '@/lib/extensions'
 import { useSocket } from '@/lib/live'
 import { openPageWith } from './press-piece'
@@ -243,12 +244,14 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
         }
         if (document.visibilityState === 'visible') {
           for (const note of fresh.slice(0, MOST_TOASTS)) {
-            toast.add({
+            const notice = {
               title: note.title,
               description: note.meta,
               data: { lamp: lampOf(note) },
               actionProps: note.kind === 'data-down' ? undefined : { children: note.offer ? 'Review' : 'Show', onClick: () => openNote(store, note, ask) },
-            })
+            }
+            if (note.extension) extensionNotice(note.extension, notice)
+            else toast.add(notice)
           }
           const more = fresh.length - MOST_TOASTS
           if (more > 0) toast.add({ title: `${more} more in the bell`, data: { lamp: 'off' } })

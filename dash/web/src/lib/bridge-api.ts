@@ -78,7 +78,7 @@ export const METHODS: MethodDef[] = [
       'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it',
   },
   { name: 'ui.openers', permission: '', answers: 'page', about: 'The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with' },
-  { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}' },
+  { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them' },
   { name: 'ui.status', permission: '', answers: 'page', about: "The extension's status bar item: {text, lamp}; an empty text takes it away" },
   {
     name: 'ui.notify',
