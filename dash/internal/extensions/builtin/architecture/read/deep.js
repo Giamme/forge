@@ -1,9 +1,9 @@
 // deep.js: the insides of a state's files, each read when somebody looks into it, and where what a function uses is
 // written in the other files. The scan says which file uses which; from here on one gets from a function to the next,
 // also through a file that only passes names on, a field of another class, and a type to the class made after it.
-import { typeIn, typesIn, usesOf, wiredOf } from './calls.js'
+import { packageIn, spread, typeIn, typesIn, usesOf, wiredOf } from './calls.js'
 import { insideOf } from './inside.js'
-import { isTest, languageOf } from './languages.js'
+import { factsOf, isTest, languageOf } from './languages.js'
 import { baseOf, dirOf } from './resolve.js'
 
 const HELD = 600 // files held at once; the one asked for first is the first to go
@@ -22,8 +22,8 @@ const long = (one) => (one.only ? Infinity : one.end - one.top)
 const isDoor = (path) => /(?:^|\/)(?:index\.[cm]?[jt]sx?|__init__\.py|mod\.rs|lib\.rs)$/.test(path)
 
 export class Deep {
-  // state: as scan.js makes it. texts(state, paths) answers Map(path -> text); near(state, folder) has read what the
-  // files of a folder use of each other without an import.
+  // state: as scan.js makes it. texts(state, paths) answers Map(path -> text); near(state, folders) has read what the
+  // files of some folders use of each other without an import.
   constructor(state, { texts, near = async () => {} }) {
     Object.assign(this, { state, texts, near })
     this.all = new Map()
@@ -36,7 +36,7 @@ export class Deep {
   // ---- reading
 
   // read answers what is in some files, null for one that cannot be read:
-  //   { path, language, raw, text, things, through, uses, places }
+  //   { path, language, raw, text, things, through, uses, keeps, places }
   // things, through and text as insideOf has them, raw the text as it is written, uses as usesOf has them, for each of
   // the things, and places: Map(id -> where in the list).
   async read(paths) {
@@ -54,7 +54,7 @@ export class Deep {
     return (await this.read([path]))[0]
   }
   async take(paths) {
-    for (const folder of new Set(paths.map(dirOf))) await this.near(this.state, folder)
+    await this.near(this.state, [...new Set(paths.map(dirOf))])
     const texts = await this.texts(this.state, paths)
     let last = performance.now()
     for (const path of paths) {
@@ -71,8 +71,12 @@ export class Deep {
   taken(path, raw) {
     const { state } = this
     const inside = insideOf(path, raw)
-    const uses = usesOf({ path, inside, links: this.linksFrom(path), facts: state.facts, wired: wiredOf(state.wires, path) })
-    return { path, language: languageOf(path), raw, ...inside, uses, places: new Map(inside.things.map((one, i) => [one.id, i])) }
+    const said = wiredOf(state.wires, path)
+    const wired = said.calls || said.tables ? spread(said, state.facts.get(path)?.offers ?? [], factsOf(path, raw, { every: true }).offers) : said
+    const uses = usesOf({ path, inside, links: this.linksFrom(path), facts: state.facts, wired, mates: state.mates?.get(dirOf(path)) })
+    // The one class of a file is no thing of it: what it stands for is kept beside them.
+    const keeps = inside.through ? (wired.tables ?? []).filter(({ line }) => !inside.things.some(({ top, end }) => line >= top && line <= end)) : []
+    return { path, language: languageOf(path), raw, ...inside, uses, keeps, places: new Map(inside.things.map((one, i) => [one.id, i])) }
   }
 
   // ---- the scan's links, by the file at either end
@@ -135,12 +139,16 @@ export class Deep {
       return own === null ? at(-1, false) : this.member(one, own, name, far)
     }
     if (!field) return this.member(one, holder, name, far)
-    const type = this.fieldOf(one, holder, field)
-    if (!type) return at(holder, false)
-    if (type.wants) return type
-    const there = this.typeOf(type.one, type.name)
-    if (there !== null) return this.member(type.one, there, name, far)
-    return this.onward(type.one, type.name, { name, of: type.name }, far) ?? at(holder, false)
+    let there = { one, at: holder }
+    for (const own of field.split('.')) {
+      const type = this.fieldOf(there.one, there.at, own)
+      if (type?.wants) return type
+      const found = type && this.classOf(type.one, type.name, far)
+      if (found?.wants) return found
+      if (!found) return at(holder, false)
+      there = found
+    }
+    return this.member(there.one, there.at, name, far)
   }
 
   // fieldOf is the type of what a field of a class holds: { one, name }, one being the file that says it: that of the
@@ -170,11 +178,15 @@ export class Deep {
     return { one: there, at: found.id ? there.places.get(found.id) : -1 }
   }
 
-  // member leads to what a class has, also when it has it from another. A class without it stands for it.
+  // member leads to what a class has, also when it has it from another, or in another file as in Go. A class without it
+  // stands for it.
   member(one, holder, name, far) {
     const at = one.things.findIndex((thing) => thing.over === holder && (thing.name === name || thing.name === `#${name}` || thing.names?.includes(name)))
     if (at >= 0) return { path: one.path, id: one.things[at].id, sure: true }
     if (far < FAR) {
+      const type = holder < 0 ? one.through?.name.split('.').pop() : one.things[holder].name
+      const apart = this.state.mates?.get(dirOf(one.path))?.get(type)?.get(name)
+      if (apart && apart !== one.path) return this.leads({ path: apart, name, of: type }, far + 1)
       for (const base of this.basesOf(one, holder)) {
         const found = this.classOf(one, base, far + 1)
         if (found?.wants) return found
@@ -190,6 +202,13 @@ export class Deep {
   // found, and not what is asked of it, that is what stays when no other way leads further.
   onward(one, name, use, far) {
     if (far > FAR) return null
+    // Go says the package before it, store.Order: the line that imports that says which files are meant.
+    const [space, inner] = one.language === 'go' && name.includes('.') ? name.split('.') : []
+    if (inner) {
+      const rows = one.raw.split('\n')
+      const to = this.linksFrom(one.path).find(({ at }) => at.some(([line, , names]) => names?.includes(inner) && packageIn(rows[line - 1] ?? '') === space))?.to
+      return to ? this.leads({ ...use, path: to, ...(use.of === name ? { of: inner } : { name: inner }) }, far + 1) : null
+    }
     const { facts } = this.state
     const defines = (path) => facts.get(path)?.names.some(([, own]) => own === name)
     const ways = this.linksFrom(one.path)
@@ -227,6 +246,20 @@ export class Deep {
       await this.read([found.wants])
     }
     return null
+  }
+
+  // systemsOf are the systems outside that a value stands for, const stripe = new Stripe(key), by the files read so far.
+  systemsOf(path, id, far = 0) {
+    const one = this.all.get(path)
+    const place = one?.places.get(id)
+    if (place === undefined || !/^values?$/.test(one.things[place].kind) || far > 3) return []
+    const from = (use) => {
+      if (use.system) return [use.system]
+      if (use.own !== undefined) return this.systemsOf(path, one.things[use.own].id, far + 1)
+      const found = use.path ? this.leads(use) : {}
+      return found.id ? this.systemsOf(found.path, found.id, far + 1) : []
+    }
+    return [...new Set((one.uses[place] ?? []).flatMap(from))]
   }
 
   // ---- who uses it
@@ -334,8 +367,8 @@ export class Deep {
   }
   // keeps says whether a file has a field of one of some types, or is handed one.
   keeps(one, types) {
-    one.keeps ??= typesIn(one, one.language)
-    for (const type of types) if (one.keeps.has(type)) return true
+    one.typed ??= typesIn(one, one.language)
+    for (const type of types) if (one.typed.has(type)) return true
     return false
   }
   // passes says whether a file hands on what it takes from one of some others.

@@ -3,11 +3,38 @@
 // project, or a message somebody takes, is known once all files are read: wires.js decides it. What may be a table, but
 // may as well be something else that is found or created, has a question mark: 'READ Order?'.
 import { found } from '../bare.js'
-import { each } from './each.js'
+import { closing, each } from './each.js'
 
-const READS = /^(find|get|where|all|first|last|joins?|includes|pluck|exists|count|order|select|query|filter|exclude|aggregate|groupby|any|single|many|with|latest|paginate|distinct|values|annotate|asnotracking|include|tolist|sum|max|min|take|skip|from)/i
-const WRITES = /^(create|insert|update|upsert|delete|destroy|save|add|remove|bulk|truncate|replace|attach|sync|firstorcreate|findorcreate|get_or_create|find_or_create|findoneand|findbyidand|addrange|new$)/i
-const does = (verb) => (WRITES.test(verb) ? 'WRITE' : READS.test(verb) ? 'READ' : null)
+const READS = new Set('find get where all first last join joins includes pluck exists exist count order select query filter exclude aggregate group groupby any single many with latest paginate distinct values annotate as include to sum max min take skip from fetch list read search load reorder having raw scalar'.split(' '))
+const WRITES = new Set('create insert update upsert delete destroy save add remove bulk truncate replace attach detach sync persist merge store'.split(' '))
+const EITHER = /^(first|find|get|update)_?or_?(create|new|insert)|^find_?(one|by_?id)_?and|^new$/i
+// doneBy says what a method does to a table by its name, null where that does not tell. Its first word counts:
+// updateMany and delete_all do what they say, addressedBy adds nothing.
+export const doneBy = (verb) => {
+  const [first] = verb.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase().split(/[_!?]/)
+  return EITHER.test(verb) || WRITES.has(first) ? 'WRITE' : READS.has(first) ? 'READ' : null
+}
+
+// What is asked first may only choose the rows for what comes last: Order::where(...)->update(...).
+const GOES = /^(or|lock|chunk|when|unless|on|has|doesnt|limit|offset|scope|by|for|unscope|in_|each|tap|oldest|returning|values|execute|set|group|having|as|cursor|lazy)/i
+const LAST = /^(?:touch|increment|decrement|restore|forceDelete|execute(?:Delete|Update))/i
+// lastOf is the verb at the end of a chain that begins at a place, or the first one where nothing after it changes a row.
+function lastOf(text, from, verb) {
+  let at = text[from - 1] === '(' ? from - 1 : from
+  for (let i = 0; i < 12; i++) {
+    const open = /^\s*\(/.exec(text.slice(at, at + 20))
+    if (open) {
+      const end = closing(text, at + open[0].length - 1)
+      if (end < 0) break
+      at = end + 1
+    }
+    const next = /^\s*(?:\?\.|\.|->)\s*(\w+)[!?]?(?=\s*(\()?)/.exec(text.slice(at, at + 300))
+    if (!next || (doneBy(next[1]) === null && !GOES.test(next[1]) && !LAST.test(next[1]))) break
+    if (LAST.test(next[1]) || doneBy(next[1]) === 'WRITE') return next[1]
+    at += next[0].length
+  }
+  return verb
+}
 
 // sqlIn tells what the words of one SQL text do: work(verb, table, place).
 export function sqlIn(text, work) {
@@ -46,11 +73,74 @@ const WORDS = {
     [/\b([A-Z]\w+)::(where\w*|find\w*|all|query|with|first\w*|create|insert|update\w*|upsert|destroy|count|latest)\(/g, 1, 2],
     [/\bDB::(table)\(\s*['"](\w+)/g, 2, 1],
   ],
-  cs: [[/\b\w*(?:[cC]ontext|[dD]b)\.([A-Z]\w+)\s*\.\s*(\w+)/g, 1, 2]],
+  cs: [
+    [/\b\w*(?:[cC]ontext|[dD]b)\.([A-Z]\w+)\s*\.\s*(\w+)/g, 1, 2],
+    [/\b\w*(?:[cC]ontext|[dD]b)\.([A-Z]\w+)(?=\s*[;,)])/g, 1, 2],
+  ],
   dart: [[/\b(select|into|update|delete)\(\s*(\w+)\s*\)/g, 2, 1]],
-  java: [[/\b(?:extends|:)\s+(?:\w*Repository|\w*Dao)\s*<\s*(\w+)\s*,/g, 1, 2]],
+  java: [
+    [/\b(?:extends|:)\s+(?:\w*Repository|\w*Dao)\s*<\s*(\w+)\s*,/g, 1, 2],
+    [/\b(?:em|entityManager|session)\.(find|get|load|getReference)\(\s*([A-Z]\w+)(?:\.|::)class/g, 2, 1],
+  ],
 }
 const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', kt: 'java', scala: 'java', groovy: 'java', razor: 'cs' }
+// A row may be asked for first and then act by itself: order = Order.find(1), order.save!. HOLDS say what a name stands
+// for, the latest before it is used; ACTS what is done with one.
+const HOLDS = {
+  js: [/\b(?:const|let|var)\s+(?<name>\w+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?<of>[A-Z]\w+)(?:\.(?:find|create|build)\w*)?\(/g, /(?<name>\w+)\s*[?!]?\s*:\s*(?:\w*Repository|\w*Model)<\s*(?<of>[A-Z]\w+)/g],
+  py: [
+    /\b(?<name>\w+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:models\.)?(?<of>[A-Z]\w+)(?:\.objects(?:\.\w+\([^()\n]*\))*\.(?:a?get|a?create|a?first|a?last|get_or_create)|\.(?:model_validate|from_orm|parse_obj))?\(/g,
+    /\b(?<name>\w+)\s*=\s*(?:await\s+)?[\w.]*session\.(?:get|merge|scalars?|exec|execute|query)\(\s*(?:select\(\s*)?(?:models\.)?(?<of>[A-Z]\w+)/g,
+    /\b(?<name>\w+)\s*=\s*get_object_or_404\(\s*(?:models\.)?(?<of>[A-Z]\w+)/g,
+    /\b(?<name>\w+)\s*:\s*(?:models\.)?(?<of>[A-Z]\w+)\s*(?=[,)=|])/g,
+  ],
+  rb: [/(?<name>@?\w+)\s*(?:\|\|)?=\s*(?<of>(?:[A-Z]\w+::)*[A-Z]\w+)\.(?:new|build|create|find|where|first|last|unscoped)/g],
+  php: [/\$(?:this->)?(?<name>\w+)\s*=\s*(?:new\s+)?(?<of>[A-Z]\w+)(?=::|\()/g, /\b(?<of>[A-Z]\w+)\s+\$(?<name>\w+)/g],
+  java: [/\b(?<of>[A-Z]\w+)\s+(?<name>[a-z]\w*)\s*(?=[=,);])/g, /\b(?<name>[a-z]\w*)\s*:\s*(?<of>[A-Z]\w+)/g],
+  go: [/\b(?<name>[a-z]\w*)\s+(?:\[\])?\*?(?:\w+\.)?(?<of>[A-Z]\w+)(?=[\s,){]|$)/gm, /\b(?<name>[a-z]\w*)\s*:?=\s*&?(?:\[\]\*?)?(?:\w+\.)?(?<of>[A-Z]\w+)\{/g],
+}
+const ACTS = {
+  js: /(?<name>\w+)\.(?<verb>save|remove|destroy|delete\w*|update\w*|insert\w*|upsert|softDelete|find\w*|count|create\w*|exists?)\(/g,
+  py: /(?:(?<=\bself\.)|(?<!\w\.))\b(?<name>\w+)\.a?(?<verb>save|delete)\(|\bsession\.(?<verb2>add|delete|merge)\(\s*(?<name2>\w+)\s*[,)]/g,
+  rb: /(?<name>@?\w+)\.(?<verb>save|update|destroy|delete|touch|increment|decrement|toggle)\w*!?/g,
+  php: /\$(?:this->)?(?<name>\w+)->(?<verb>save|update|delete|forceDelete|restore|push|touch|increment|decrement)\w*\(/g,
+  java: /\b(?:em|entityManager|session)\.(?<verb>persist|merge|remove|save|update|delete|saveOrUpdate)\(\s*(?<name>\w+)\s*\)/g,
+  go: /\.(?<verb>Create|Save|Delete|Updates|FirstOrCreate|First|Find|Take|Last)\(\s*&?(?<name>\w+)\s*[,)]/g,
+}
+// Those of another are its table too: account.statuses.create!, $user->orders()->where(...), user.order_set.filter(...).
+const JOINED = {
+  rb: [/(?<=[\w)\]])\.([a-z]\w*s)\.(create|build|find\w*|where|exists|delete_all|destroy_all|update_all|insert_all|pluck|count|order|includes|joins|reorder|select|in_batches|each)\b/g],
+  php: [/->([a-z]\w*)\(\)(?=\s*->\s*(\w+)\()/g],
+  py: [/\.(\w+)_set\.(\w+)\(/g],
+}
+const OFTEN = /^(touch|increment|decrement|toggle|restore|push|persist|merge|softdelete|saveorupdate|forcedelete|updates)$/i
+
+// asked tells the tables that are used through a name, or through another row: say(verb, table, line).
+function asked(family, text, lines, say) {
+  for (const pattern of JOINED[family] ?? []) {
+    each(text, lines, pattern, ({ 0: all, 1: table, 2: verb, index }, line) => {
+      const at = all.includes(verb, table.length + 1) ? index + all.length : text.indexOf(verb, index + all.length) + verb.length
+      const said = lastOf(text, at, verb)
+      say(LAST.test(said) ? 'WRITE' : (doneBy(said) ?? 'READ'), table, line)
+    })
+  }
+  if (!ACTS[family]) return
+  let held = null
+  each(text, lines, ACTS[family], ({ index, groups }, line) => {
+    const [name, verb] = [groups.name ?? groups.name2, groups.verb ?? groups.verb2]
+    if (!held) {
+      held = new Map()
+      for (const pattern of HOLDS[family]) for (const m of text.matchAll(pattern)) held.get(m.groups.name)?.push([m.index, m.groups.of]) ?? held.set(m.groups.name, [[m.index, m.groups.of]])
+    }
+    const all = held.get(name)
+    if (!all) return
+    // What an object of Ruby holds may be set in a method further down.
+    const [, table] = all.filter(([place]) => place < index).sort((a, b) => b[0] - a[0])[0] ?? (name[0] === '@' ? all[0] : [])
+    const done = OFTEN.test(verb) ? 'WRITE' : doneBy(verb)
+    if (table && done) say(done, table, line)
+  })
+}
+
 const HERE = { selectfrom: 'READ', innerjoin: 'READ', leftjoin: 'READ', rightjoin: 'READ', fulljoin: 'READ', table: 'READ', into: 'WRITE' }
 
 export function tables(language, raw, text, lines, out, comments) {
@@ -65,11 +155,12 @@ export function tables(language, raw, text, lines, out, comments) {
   }
   for (const [pattern, table, verb] of WORDS[FAMILY[language] ?? language] ?? []) {
     each(text, lines, pattern, (match, line) => {
-      const said = match[verb] ?? 'find'
-      const done = HERE[said.toLowerCase()] ?? does(said)
+      const said = lastOf(text, match.index + match[0].length, match[verb] ?? 'find')
+      const done = HERE[said.toLowerCase()] ?? (LAST.test(said) ? 'WRITE' : doneBy(said))
       if (done) say(done, match[table], line, false)
     })
   }
+  asked(FAMILY[language] ?? language, text, lines, (verb, table, line) => say(verb, table, line, false))
 }
 
 // ---- what is sent, and who takes it

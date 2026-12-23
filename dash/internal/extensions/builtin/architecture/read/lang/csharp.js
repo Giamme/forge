@@ -11,6 +11,10 @@ export function csharp(text, lines, out) {
   each(text, lines, /^\s*namespace\s+([\w.]+)/gm, ([, name]) => out.says.includes(name) || out.says.push(name))
   // A global using holds for all files of its project.
   each(text, lines, /^[ \t]*(global\s+)?using\s+(static\s+)?(?:\w+\s*=\s*)?([\w.]+)\s*;/gm, ([, all, fixed, name], line) => out.use(line, fixed ? name.replace(/\.\w+$/, '') : name, all ? 'global' : ''))
+  // A page of Razor says @using, and may name a type with all that stands before it: @inject Shop.Services.Orders Orders.
+  each(text, lines, /^[ \t]*@using\s+(static\s+)?([\w.]+)/gm, ([, fixed, name], line) => out.use(line, fixed ? name.replace(/\.\w+$/, '') : name))
+  each(text, lines, /^[ \t]*@(?:inject|inherits|implements|model)\s+((?:\w+\.)+)[A-Z]/gm, ([, space], line) => out.use(line, space.slice(0, -1)))
+  each(text, lines, /^[ \t]*@namespace\s+([\w.]+)/gm, ([, name]) => out.says.push(name))
   each(text, lines, /^[ \t]*(?:public|internal|file)?\s*(?:(?:static|sealed|abstract|partial|readonly|ref|unsafe)\s+)*(?:class|interface|enum|record(?:\s+(?:struct|class))?|struct)\s+(\w+)/gm, ([, name], line) => out.name(line, name))
   each(text, lines, /^[ \t]*(?:public|internal)\s+static\s+(?:async\s+)?[^\n(;={]+?\s(\w+)(?:<[^>\n]*>)?\s*\(\s*this\s/gm, ([, name], line) => out.name(line, name))
   // The names of types stand by themselves; what stands after a dot is a method, one of those that are added to a type.

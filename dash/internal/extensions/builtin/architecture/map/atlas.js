@@ -4,6 +4,7 @@
 // into has parts of its own: its functions and types (things.js).
 import { baseOf, dirOf } from '../read/resolve.js'
 import { languageOf } from '../read/languages.js'
+import { fileOf } from './things.js'
 
 const SOFT = new Set(['type', 'name', 'const'])
 
@@ -230,7 +231,10 @@ export class Atlas {
   // at is the part a path stands for: a file, a folder, or the one a folder was joined with; null when it is not shown.
   at(path) {
     if (path !== '' && (this.parts.has(path) || this.things.has(path))) return path
-    return this.joined.get(path) ?? null
+    if (this.joined.has(path)) return this.joined.get(path)
+    // What is in a file that is not open stands for its file.
+    const file = path?.includes('#') ? fileOf(path) : path
+    return file !== path ? this.at(file) : null
   }
   // over lists the parts that hold one, from the project down to itself.
   chain(id) {

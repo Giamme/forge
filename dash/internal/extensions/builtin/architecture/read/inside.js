@@ -10,6 +10,7 @@ import { baseOf } from './resolve.js'
 const MOST = 1200 // things of one file: a longer list is no longer read by anybody
 const LONG = 600 // letters: a line that is longer holds data, and what begins on it is told by its first words
 const SMALL = 2 // lines, of a value that is told together with those beside it
+const DECLARED = /\b(?:const|let|var|val|function|func|fn|fun|def|class|type|interface|struct)\s*\*?\s*$/
 // What a file answers or takes, and what of it stands by itself where no function holds it.
 const DOORS = new Set(['route', 'page', 'command', 'rpc', 'take'])
 
@@ -145,7 +146,8 @@ export function insideOf(path, whole) {
       const match = pattern.exec(ways.body ? line.replace(TOLD, (said) => ' '.repeat(said.length)) : line)
       if (!match) continue
       const { name, of } = match.groups ?? {}
-      if (WORDS.has(name)) continue
+      // A word such as match or of is one's name where something is declared so.
+      if (WORDS.has(name) && !DECLARED.test(match[0].slice(0, match[0].lastIndexOf(name)))) continue
       if (ways.maker && name !== box.name) continue
       let what = kind
       let as = ways
@@ -293,7 +295,9 @@ function saidOf(thing, { written, lines, text, starts, id }) {
   }
   const head = text.slice(from, from + 500).split(/\{|:\s*\n|\n\s*\n/)[0]
   const after = thing.kind === 'class' || thing.kind === 'type' ? (id === 'py' ? /^\s*\(([^)]*)/.exec(head)?.[1] : id === 'rb' ? /^\s*<\s*([\w:]+)/.exec(head)?.[1] : /(?:\bextends\b|\bimplements\b|(?<!:):(?!:))([\s\S]*)/.exec(head)?.[0]) : ''
-  const bases = [...new Set((after ?? '').match(/\b[A-Z]\w+/g) ?? [])].slice(0, 12)
+  // Go names another type on a line of its own to have all that it has.
+  const held = id === 'go' && (thing.kind === 'type' || thing.kind === 'class') ? [...text.slice(from, starts[thing.end] ?? text.length).matchAll(/^\t\*?((?:\w+\.)?[A-Za-z]\w+)[ \t]*$/gm)].map(([, name]) => name) : []
+  const bases = [...new Set([...((after ?? '').match(/\b[A-Z]\w+/g) ?? []), ...held])].slice(0, 12)
   // The words over it, or for Python under it.
   let said = written.slice(thing.top - 1, thing.line - 1).filter((line, i) => !lines[thing.top - 1 + i].trim())
   if (id === 'py') {

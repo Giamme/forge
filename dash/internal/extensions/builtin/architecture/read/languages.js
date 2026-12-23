@@ -11,9 +11,10 @@
 //                                      'global' one for all files of a C# project
 //   says    [name]                     the package, module or namespace it says it is
 //   names   [line, name]               what it defines for others
-//   offers  [line, kind, text]         kind: route, page, rpc, command, call, table, data, setting, send, take
-// and { made } of one a program wrote, { starts } of one that is run by itself, { words } of a language whose files
-// know each other's types with no import: 'Order 12 Cart 14', each word that may name one and its first line.
+//   offers  [line, kind, text]         kind: route, page, rpc, command, start, call, table, data, setting, send, take
+// and { made } of one a program wrote, 'door' where it only passes on what others give, { starts } of one that is run by
+// itself, { words } of a language whose files know each other's types with no import: 'Order 12 Cart 14', each word that
+// may name one and its first line.
 import { bare, linesOf } from './bare.js'
 import { csharp } from './lang/csharp.js'
 import { clients } from './lang/clients.js'
@@ -26,8 +27,9 @@ import { c, css, dart, elixir, graphql, haskell, lua, perl, prisma, proto, shell
 import { ruby } from './lang/ruby.js'
 import { rust } from './lang/rust.js'
 import { component, page, script } from './lang/script.js'
+import { starts } from './lang/starts.js'
 
-const MOST = { names: 200, uses: 1500, offers: 900, words: 400 }
+const MOST = { names: 800, uses: 1500, offers: 900, words: 2000 }
 
 // ---- the languages: their name, the ends of their files, how their comments look, and what reads them
 
@@ -102,7 +104,8 @@ const NEITHER = new Set(['css', 'html', 'sql', 'prisma', 'proto', 'graphql', 'tf
 // startsItself says whether a file is made to be run: a script, or a Python module that is one too.
 const startsItself = (text) => /^#![^[]/.test(text) || /^if\s+__name__\s*==\s*['"]__main__['"]/m.test(text)
 
-export function factsOf(path, whole) {
+// With every, what is offered is told of each line that says it; the scan keeps the first.
+export function factsOf(path, whole, { every = false } = {}) {
   const text = whole.startsWith('\uFEFF') ? whole.slice(1) : whole
   const id = languageOf(path)
   const language = LANGUAGES[id]
@@ -138,11 +141,13 @@ export function factsOf(path, whole) {
       tables(id, text, said, lines, out, language.comments)
       messages(id, said, lines, out)
       clients(id, said, lines, out)
+      starts(id, said, lines, out)
     } else if (id === 'html') clients(id, said, lines, out)
   }
-  const facts = { lines: lines.count, uses: tidy(out.uses), says: out.says, names: out.names, offers: tidy(out.offers) }
+  const facts = { lines: lines.count, uses: tidy(out.uses), says: out.says, names: out.names, offers: every ? out.offers : tidy(out.offers) }
   // What a program wrote is not the project's own architecture, but for the client through which it calls its server.
-  if (isPacked(text) || (isMade(path, text) && !out.offers.some(([, kind]) => kind === 'call'))) facts.made = true
+  // One that only passes on what others give may be the way to that client: the scan looks.
+  if (isPacked(text) || (isMade(path, text) && !out.offers.some(([, kind]) => kind === 'call'))) facts.made = !isPacked(text) && !out.names.length && out.uses.some(([, spec]) => spec[0] === '.') ? 'door' : true
   if (startsItself(text)) facts.starts = true
   for (const [, name] of out.names) out.words.delete(name)
   if (out.words.size) facts.words = [...out.words].flat().join(' ')

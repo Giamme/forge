@@ -1,5 +1,6 @@
 // names.js: what a part is called. People and the AI may have given it a name; else it is that of its folder or file.
 import { baseOf, dirOf } from '../read/resolve.js'
+import { fileOf } from './things.js'
 
 // many says how many there are of something: '1 file', '1,240 files'.
 export const many = (count, one, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`
@@ -70,6 +71,16 @@ const thingTitle = (part) => {
 
 // nameOfThing is that of one that is not on the map, by what the reader says of it (read/inside.js).
 export const nameOfThing = (thing) => thingTitle({ name: thing.name, thing })
+
+// nameOfRef is the name of what a path stands for, null when that is not there. Of 'src/store.ts#Store.save' it is that of
+// the function, also while the file is not open.
+export function nameOfRef(atlas, path) {
+  const id = path ? atlas.at(path) : null
+  if (id === null) return null
+  const file = fileOf(path)
+  if (file === path || atlas.things.has(id)) return titleOf(atlas, id)
+  return atlas.opens(id) ? null : path.slice(file.length + 1).replace(/~\d+$/, '')
+}
 
 // refOf names a part to an AI: by its path, and what is in a file by the line where it begins.
 export function refOf(atlas, id) {

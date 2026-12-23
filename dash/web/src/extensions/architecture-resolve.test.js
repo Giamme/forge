@@ -1,7 +1,7 @@
 // Where an import leads: to a file of the project, a package outside, a system behind it, or nowhere. Each project
 // here is a few files, read as Architecture reads a repository.
 import { describe, expect, it } from 'vitest'
-import { nearLinks } from '../../../internal/extensions/builtin/architecture/read/near.js'
+import { nearBy } from '../../../internal/extensions/builtin/architecture/read/near.js'
 import { packageOf, systemOf, systemOfImage } from '../../../internal/extensions/builtin/architecture/read/outside.js'
 import { join, up } from '../../../internal/extensions/builtin/architecture/read/resolve.js'
 import { stateOf } from '../../../internal/extensions/builtin/architecture/read/scan.js'
@@ -164,7 +164,7 @@ describe('other languages', () => {
 
 describe('what files of one folder use of each other', () => {
   it('is read from the names they define', () => {
-    const links = nearLinks([
+    const { links } = nearBy([
       { path: 'db/open.go', text: 'package db\n\nfunc Open() *pool { return dial("no close here") }\n' },
       { path: 'db/pool.go', text: 'package db\n\ntype pool struct{}\n\n// Open is not used here\nfunc dial(s string) *pool { return nil }\n' },
       { path: 'db/x.txt', text: 'Open' },

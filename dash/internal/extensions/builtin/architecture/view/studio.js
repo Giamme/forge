@@ -1,6 +1,7 @@
 // studio.js: what the page knows and does: the project, the state of it the map shows, the one that is compared with
 // it, what is picked, and how the map is looked at. The parts of the page draw from it and call it.
 import { changesOf, headline, placeOf } from '../map/compare.js'
+import { doorsOf, Found } from '../map/found.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
@@ -32,7 +33,7 @@ export class Studio {
 
   clear() {
     this.abort?.abort()
-    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [] })
+    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null })
     this.letGo()
   }
   // letGo picks nothing.
@@ -200,9 +201,12 @@ export class Studio {
   // use makes the map of what was read. What was picked stays, as far as it is still there.
   use({ smooth = true } = {}) {
     const { desk, state, compare, view } = this
+    const flow = this.atlas && this.openFlow
     const what = { tests: view.tests, packages: view.packages, name: this.project.name }
     this.atlas = desk.atlas(compare ? { ...compare, ...what } : { after: state, ...what })
+    this.hinted = null
     const shut = this.unfold()
+    if (flow?.found && !this.openFlow) this.attempt(() => this.again(flow))
     if (compare) {
       compare.changes = changesOf(this.atlas)
       compare.headline = headline(this.atlas, compare.changes)
@@ -228,8 +232,8 @@ export class Studio {
   // ---- what is in a file
 
   // enter has files show their functions and types in place of their cards: what is in them is read first, and who uses
-  // them is found right after. pick is what was picked in them before they were read again.
-  async enter(paths, { by, pick, smooth } = {}) {
+  // them is found right after, unless it is said not to. pick is what was picked in them before they were read again.
+  async enter(paths, { by, pick, smooth, users = true } = {}) {
     const { desk } = this
     const some = paths.filter((path) => this.atlas?.parts.get(path)?.kind === 'file')
     if (!some.length) return
@@ -239,7 +243,7 @@ export class Studio {
     this.unfold()
     if (pick?.length && !this.subject.length) this.picked = pick.filter((id) => this.atlas.get(id))
     this.arrange({ by, smooth })
-    this.attempt(() => this.follow(some))
+    if (users) this.attempt(() => this.follow(some))
   }
   // follow finds the functions of the project that use what is in some opened files.
   async follow(paths) {
@@ -252,6 +256,13 @@ export class Studio {
       this.unfold()
       this.arrange({ smooth: false })
     }
+  }
+  // askUsers does so for the files of what is picked, where nobody has yet.
+  askUsers() {
+    const { atlas, desk } = this
+    const files = [...new Set(this.picked.filter((id) => atlas.get(id).kind === 'thing').map(fileOf))]
+    const late = files.filter((path) => Object.values(desk.sides(atlas, path) ?? {}).some(({ one, deep }) => !deep.found.has(one.path)))
+    if (late.length) this.attempt(() => atlas.once(`users ${late}`, () => this.follow(late)))
   }
   // unfold puts what is in the opened files on the map, and answers those that are not read yet.
   unfold() {
@@ -341,12 +352,12 @@ export class Studio {
     const { desk, compare, state } = this
     if (!desk || this.looking || this.work) return
     const states = compare ? [compare.before, compare.after] : [state]
-    const wanted = folders.flatMap((folder) => states.filter((one) => desk.wantsNear(one, this.atlas.get(folder).path)).map((one) => [one, this.atlas.get(folder).path]))
+    const paths = folders.map((folder) => this.atlas.get(folder).path)
+    const wanted = states.map((one) => [one, paths.filter((path) => desk.wantsNear(one, path)).slice(0, 12)]).filter(([, some]) => some.length)
     if (!wanted.length) return
     this.looking = true
     try {
-      let news = false
-      for (const [one, folder] of wanted.slice(0, 12)) news = (await desk.near(one, folder)) || news
+      const news = (await Promise.all(wanted.map(([one, some]) => desk.near(one, some)))).some(Boolean)
       if (news && desk === this.desk && (compare ? compare === this.compare : state === this.state)) this.use()
     } catch {
       // The map does without them.
@@ -421,6 +432,7 @@ export class Studio {
     else this.picked = own
     if (tab) this.view = { ...this.view, tab }
     if (show) this.reveal()
+    this.askUsers()
     this.draw()
   }
   pickRoad(from, to, { show = false } = {}) {
@@ -442,18 +454,54 @@ export class Studio {
     if (show) this.reveal()
     this.draw()
   }
+  // pickStep goes to a step of a flow, from 0 on, or with -1 to all of it. The functions a step goes through show then:
+  // their files are opened, those of all steps at once, so that the map is laid out only once.
   pickStep(flow, step) {
+    if (this.step?.flow !== flow) this.before = { opened: this.opened, place: this.map?.place }
     this.letGo()
+    this.hinted = null
     this.step = { flow, step }
-    this.reveal()
+    this.draw()
+    const files = this.stages
+    if (!files.length) return this.arrive()
+    return this.attempt(async () => {
+      await this.enter(files, { users: false })
+      if (this.step?.flow === flow && this.step.step === step) this.arrive()
+    })
+  }
+  // arrive shows the step that is on, or all of the flow.
+  arrive() {
+    const { atlas, openStep: step } = this
+    const at = (path) => (path ? atlas.at(path) : null)
+    this.room?.()
+    if (step && at(step.to) !== null) this.map?.arrive(at(step.from), at(step.to))
+    else if (this.openFlow && !step) this.map?.span(this.subject)
+    else this.reveal()
+  }
+  // leaveFlow ends one, closes the files that were opened for it, and goes back to where one was before it.
+  leaveFlow() {
+    const { step, before, opened, map } = this
+    const back = !!before?.place && !map?.left
+    this.letGo()
+    if (step && before) {
+      if (before.opened.join('\n') !== opened.join('\n')) {
+        this.opened = before.opened
+        this.unfold()
+        this.arrange()
+      }
+      if (back) map?.back(before.place)
+    }
     this.draw()
   }
-  // subject are the parts one looks at: what is picked, or what the open road, change, finding or step is about.
+  // subject are the parts one looks at: what is picked, or what the open road, change, finding, step or flow is about.
   get subject() {
     const { road, picked, atlas } = this
-    const step = this.openStep
-    const some = road ? [road.from, road.to] : picked.length ? picked : step ? [step.from, step.to].map((path) => path && atlas.at(path)) : ((this.openChange ?? this.openFinding)?.parts ?? [])
-    return some.filter((id) => id && atlas.get(id)).slice(0, 12)
+    const [step, flow] = [this.openStep, this.openFlow]
+    const of = (steps) => [...new Set(steps.flatMap(({ from, to }) => [from, to]).map((path) => path && atlas.at(path)))]
+    // Of a whole flow the folders its files are in say where it goes.
+    const homes = (ids) => [...new Set(ids.map((id) => (id && atlas.get(fileOf(id))?.kind === 'file' ? atlas.get(fileOf(id)).over || id : id)))]
+    const some = road ? [road.from, road.to] : picked.length ? picked : step ? of([step]) : flow ? homes(of(flow.steps ?? [])) : ((this.openChange ?? this.openFinding)?.parts ?? [])
+    return some.filter((id) => id && atlas.get(id)).slice(0, flow ? 60 : 12)
   }
   reveal() {
     this.map?.reveal(this.subject)
@@ -469,26 +517,73 @@ export class Studio {
     return this.finding ? (this.findings.find((one) => one.id === this.finding) ?? null) : null
   }
   get openFlow() {
-    return this.step ? (this.book?.flows.find((flow) => flow.id === this.step.flow) ?? null) : null
+    return this.step ? (this.book?.flows.find((flow) => flow.id === this.step.flow) ?? this.ways?.known.get(this.step.flow) ?? null) : null
   }
   get openStep() {
-    return this.openFlow?.steps[this.step.step] ?? null
+    return this.openFlow?.steps?.[this.step.step] ?? null
   }
   get openRoad() {
     return this.road ? this.atlas.road(this.road.from, this.road.to) : null
   }
 
+  // ---- the flows the code itself tells of (map/found.js)
+
+  // found works them out, of the state the map shows.
+  get found() {
+    const deep = this.desk.deep(this.atlas.after)
+    if (this.ways?.deep !== deep) this.ways = new Found(deep)
+    return this.ways
+  }
+  // trail follows the code from where something comes in, or from any function, and opens the way as a flow.
+  async trail(door) {
+    const { desk, atlas } = this
+    this.trailing = door
+    this.draw()
+    try {
+      const flow = await this.found.way(atlas, door)
+      if (desk !== this.desk || this.trailing !== door) return
+      this.view = { ...this.view, tab: 'flows' }
+      await this.pickStep(flow.id, -1)
+    } finally {
+      if (this.trailing === door) this.trailing = null
+      this.draw()
+    }
+  }
+  // again works an open one out anew, when the project was read again; the old one stays until then.
+  async again(old) {
+    const { found, atlas } = this
+    found.known.set(old.id, old)
+    const door = old.door.at ? old.door : (doorsOf(atlas).find(({ id }) => id === old.id) ?? old.door)
+    const flow = await found.way(atlas, door, { anew: true })
+    if (this.ways === found && this.step?.flow === old.id) this.pickStep(old.id, Math.min(this.step.step, flow.steps.length - 1))
+  }
+  // hint has the map show a flow while the pointer is on its name.
+  hint(flow) {
+    if (this.hinted === flow) return
+    this.hinted = flow
+    this.map?.draw()
+  }
+  // stages are the files that a step of the open flow has to have open. Where one of them is not, all of the flow are
+  // meant, as far as there is room.
+  get stages() {
+    const { atlas, openFlow: flow, openStep: step } = this
+    if (!step) return []
+    const files = (steps) => [...new Set(steps.flatMap(({ from, to }) => [from, to]).filter((ref) => ref && (flow.found || fileOf(ref) !== ref)).map((ref) => atlas.at(fileOf(ref))).filter((id) => id !== null && atlas.get(id).kind === 'file'))]
+    const now = files([step])
+    return now.every((id) => atlas.opens(id)) ? [] : [...new Set([...now, ...files(flow.steps)])].slice(0, OPEN).reverse()
+  }
+
   // ---- what the map lights
 
   get spot() {
-    const { scene, picked, road, change, finding, step, guest } = this
+    const { scene, picked, road, change, finding, step, guest, hinted } = this
     if (!scene) return null
-    const name = JSON.stringify([picked, road, change, finding, step, guest])
+    const name = JSON.stringify([picked, road, change, finding, step, guest, hinted?.id])
     if (this.lights?.name !== name || this.lights.scene !== scene || this.lights.history !== this.history) this.lights = { name, scene, history: this.history, spot: this.makeSpot() }
     return this.lights.spot
   }
   makeSpot() {
-    return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openChange ?? this.openFinding, step: this.openStep })
+    return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openChange ?? this.openFinding, step: this.openStep, flow: this.openFlow ?? this.hinted })
   }
 
   // spotUnder is what a part joins that the pointer is on: the same for as long as it is.
@@ -505,10 +600,13 @@ export class Studio {
     const mode = compare ? 'changes' : view.tab === 'health' ? 'health' : ''
     const lit = this.spot ?? (hover !== null && hover !== '' && atlas.get(hover) ? this.spotUnder(hover) : null)
     const road = this.openRoad ? scene.atlas.meet(this.openRoad.links[0]) : null
+    const flow = this.openFlow ?? this.hinted
+    // Of a step the part it leads to is the one that is looked at.
+    const [to] = this.openStep ? [atlas.at(this.openStep.to)] : []
     return {
       mode,
       lit,
-      picked: this.picked.flatMap((id) => scene.atlas.standing(id)),
+      picked: [...this.picked, ...(to ? [to] : [])].flatMap((id) => scene.atlas.standing(id)),
       road: road && { over: road.over, id: `${road.from}\n${road.to}` },
       show: compare?.show,
       only: compare?.only,
@@ -516,7 +614,7 @@ export class Studio {
       lens: compare ? null : this.lens,
       ...(mode === 'health' ? this.marks : scene.layers && !compare && { bad: this.against }),
       heights: this.map.standing ? this.heights : null,
-      flow: this.step ? { flow: this.openFlow, step: this.step.step } : null,
+      flow: flow?.steps ? { flow, step: this.step?.step >= 0 ? this.step.step : null } : null,
     }
   }
   // lens is what the parts are tinted by, worked out again when that is another, or the theme is.

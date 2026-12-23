@@ -961,32 +961,30 @@ button.line:hover {
   border-color: var(--fd-rule-2);
   background: var(--fd-key);
 }
-.steps > li > p {
-  margin: 0;
-  padding: 0 8px 7px 38px;
-  color: var(--fd-ink-2);
-  font: 12px / 1.5 var(--fd-font-sans);
+.steps > li:hover:not([data-on]) {
+  background: color-mix(in srgb, var(--fd-key) 55%, transparent);
 }
 .steps .more-of {
-  padding-left: 38px;
+  padding: 0 8px 8px 36px;
 }
+/* A step: its number, then its name, and under that what is said of it. */
 .step {
-  display: flex;
-  gap: 9px;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 1px 9px;
+  align-items: start;
   width: 100%;
   min-height: 32px;
-  padding: 3px 7px;
+  padding: 6px 7px;
   border: 0;
   background: none;
   color: var(--fd-ink-2);
-  font: 12.5px / 1.4 var(--fd-font-sans);
+  font: 12.5px / 20px var(--fd-font-sans);
   text-align: left;
   cursor: pointer;
 }
 .step > i {
   display: grid;
-  flex: none;
   place-items: center;
   width: 20px;
   height: 20px;
@@ -995,6 +993,164 @@ button.line:hover {
   color: var(--fd-ink-2);
   font: 600 11px / 1 var(--fd-font-sans);
   font-style: normal;
+}
+.step > :not(i) {
+  grid-column: 2;
+}
+.step > .says,
+.step > .does {
+  font-size: 12px;
+  line-height: 18px;
+}
+.step > .says {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+[data-on] > .step > .says {
+  -webkit-line-clamp: none;
+}
+.step > .does {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  color: var(--fd-muted);
+}
+.step > .does > fd-icon {
+  flex: none;
+  margin-top: 2.5px;
+}
+/* One that was found: the names of its functions, each set in as deep as it is called. */
+.way > li {
+  margin-left: calc(var(--far, 0) * 14px);
+}
+.what > small {
+  margin-left: 8px;
+  color: var(--fd-muted);
+  font-size: 11.5px;
+}
+.way .what {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.way .what > b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.way .what > small {
+  flex: 1 30 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The name of an address may be long: it goes on in a second line. */
+.about > .named {
+  align-items: flex-start;
+}
+.about > .named > b {
+  flex: 1;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.call {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-desk);
+  color: var(--fd-ink);
+  font: 12px / 1.5 var(--fd-font-mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.call > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.call:hover {
+  color: var(--fd-ink-strong);
+}
+.ways h3 {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  margin: 10px 0 2px;
+  padding: 0 4px 0 8px;
+}
+.ways > .fd-caption {
+  margin: 0;
+  padding: 2px 8px 6px;
+}
+.ways > .more {
+  margin: 2px 0 6px 8px;
+}
+.looking {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.follow {
+  flex: none;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  margin: -2px -4px -2px 0;
+}
+.to > .follow {
+  margin: 0 8px 0 -6px;
+}
+/* What is told of a step over the map. */
+.strip.tale {
+  align-items: flex-start;
+  gap: 2px;
+  width: max-content;
+  min-width: min(380px, 100%);
+  max-width: min(560px, 100%);
+  padding: 5px;
+}
+.tale > p {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 6px 1px 8px;
+  line-height: 28px;
+}
+.tale small {
+  color: var(--fd-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tale b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tale p > span {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  padding-bottom: 4px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 [data-on] > .step > i {
   border-color: var(--fd-chart-1);

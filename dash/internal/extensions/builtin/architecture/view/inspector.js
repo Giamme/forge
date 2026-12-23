@@ -9,7 +9,7 @@ import { languagesOf, OFFERS } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { pictureOf } from './pictures.js'
-import { insideList, thingPane } from './thing.js'
+import { followKey, insideList, thingPane } from './thing.js'
 import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey } from './words.js'
 
 const FEW = 8
@@ -29,7 +29,9 @@ export class Inspector {
     if (!studio.atlas) return render(nothing, this.el)
     const { picked } = studio
     const road = studio.openRoad
-    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
+    // On the way through a flow the function one stands at.
+    const step = studio.openStep && studio.atlas.at(studio.openStep.to)
+    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
     return undefined
   }
 
@@ -86,7 +88,7 @@ export class Inspector {
       ${inner.length ? this.section('In it', html`<div class="tos">${this.some(`in ${id}`, inner, (row) => row, 14)}</div>`, { count: studio.inside(id).length }) : nothing}
       ${this.uses(id, 'from', 'Uses')}
       ${this.uses(id, 'to', 'Used by')}
-      ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class="line" title=${one.text} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small></li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
+      ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class="line" title=${one.text} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small>${followKey(studio, one)}</li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
       ${findings.length ? this.section('Worth a look', html`<ul class="proof">${this.some(`findings ${id}`, findings, (one) => html`<li><button type="button" class="line words" @click=${() => { studio.set({ tab: 'health' }); studio.pickFinding(one.id) }}>${sentence(studio, one.say)}</button></li>`, 5)}</ul>`, { count: findings.length }) : nothing}
       ${file ? this.friends(id) : nothing}`
   }
@@ -172,18 +174,21 @@ export class Inspector {
     )
   }
 
-  // offers are what the files of a part answer, show, take, store and ask.
+  // offers are what the files of a part answer, show, take, store and ask. What stands among the things in a file
+  // already is not told twice.
   offers(id) {
-    const { atlas } = this.studio
+    const { studio } = this
+    const { atlas } = studio
+    const inside = new Set(atlas.get(id).kind === 'file' ? (studio.inside(id) ?? []).map(({ thing }) => `${thing.kind} ${thing.name}`) : [])
     const out = { ...Object.fromEntries(Object.keys(OFFERS).map((kind) => [kind, []])), call: [] }
     for (const path of atlas.under(id)) {
       const { after, before } = atlas.files.get(path)
       const { said } = after ?? before
       // An address this project answers itself is told as it is written there.
       const calls = new Map((atlas.from.get(path) ?? []).flatMap((link) => (link.after.length ? link.after : link.before)).filter((use) => use.kind === 'call').map((use) => [use.line, use.text]))
-      for (const [line, kind, text] of said.offers) out[kind]?.push({ path, line, text: kind === 'call' ? (calls.get(line) ?? address(text)) : text.replace(/^ANY /, '') })
+      for (const [line, kind, text] of said.offers) out[kind]?.push({ path, line, kind, text: kind === 'call' ? (calls.get(line) ?? address(text)) : text.replace(/^ANY /, '') })
     }
-    const once = (list) => [...new Map(list.map((one) => [one.text, one])).values()]
+    const once = (list) => [...new Map(list.map((one) => [one.text, one])).values()].filter(({ kind, text }) => !inside.has(`${kind} ${text}`))
     return [
       { title: 'Answers', list: once(out.route) },
       { title: 'Shows', list: once(out.page) },

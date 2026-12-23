@@ -68,12 +68,11 @@ export async function atlasAt(desk, project, ref = 'now') {
 // near has a folder's files looked at for what they use of each other where the language needs no import for that.
 // It answers the atlas with it.
 export async function nearIn(desk, project, atlas, ids) {
-  let news = false
-  for (const id of ids) {
+  const folders = ids.flatMap((id) => {
     const part = atlas.get(id)
-    const folders = part.outside ? [] : part.kind === 'file' ? atlas.foldersOf(part.over) : atlas.foldersOf(id)
-    for (const folder of folders) for (const state of [atlas.before, atlas.after]) if (state && desk.wantsNear(state, folder)) news = (await desk.near(state, folder)) || news
-  }
+    return part.outside ? [] : atlas.foldersOf(part.kind === 'file' ? part.over : id)
+  })
+  const news = (await Promise.all([atlas.before, atlas.after].map((state) => (state ? desk.near(state, folders.filter((folder) => desk.wantsNear(state, folder))) : false)))).some(Boolean)
   return news ? desk.atlas({ ...atlas, name: project.name }) : atlas
 }
 

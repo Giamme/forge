@@ -26,4 +26,6 @@ export function jvm(text, lines, out) {
   if (/@Controller\b/.test(text)) each(text, lines, /(?:\breturn|=)\s+"((?:[\w-]+\/)*[\w-]+)"\s*;/g, ([, name], line) => out.use(line, `${name}.html`, 'name'))
   each(text, lines, /\bgetenv\(\s*"(\w+)"/g, ([, name], line) => out.offer(line, 'setting', name))
   each(text, lines, /\bcomposable(?:<[^>\n]*>)?\(\s*(?:route\s*=\s*)?"([^"\n]+)"/g, ([, path], line) => out.offer(line, 'page', path.startsWith('/') ? path : `/${path}`))
+  // composable<OrderRoute> { ... }, entry<OrderNavKey> { ... }: a screen has the name of what leads to it.
+  each(text, lines, /\b(?:composable|dialog|entry)\s*<\s*(\w+?)(?:NavKey|Route|Key|Screen|Destination)?\s*>\s*(?=[({])/g, ([, name], line) => out.offer(line, 'page', name))
 }

@@ -9,8 +9,8 @@ const KIND = { call: '', new: '', late: 'late', http: 'call', sent: 'sent', mark
 const isTypeName = (name) => /^[A-Z]/.test(name) && !/^[A-Z][A-Z\d_]+$/.test(name)
 const kindOf = (use, thing, name = '') => KIND[use.how] ?? (thing ? (thing.kind === 'type' || thing.kind === 'types' ? 'type' : thing.kind === 'value' || thing.kind === 'values' ? 'const' : '') : isTypeName(name) ? 'type' : /^[A-Z]/.test(name) ? 'const' : '')
 
-// fileOf is the file a thing is in, by its name: 'src/store.ts#Store.save'.
-export const fileOf = (id) => (id.includes('#') ? id.slice(0, id.indexOf('#')) : id)
+// fileOf is the file a thing is in, by its name: 'src/store.ts#Store.save'. A folder may be called C#.
+export const fileOf = (id) => /^.*?\.\w+(?=#)/.exec(id)?.[0] ?? (/#[^/]*$/.test(id) ? id.slice(0, id.lastIndexOf('#')) : id)
 
 const rowsOf = (one) => (one.rows ??= one.raw.split('\n'))
 // linesOf are the numbers of the lines a thing is written on, with what stands over it.
@@ -174,7 +174,12 @@ function mostOf(atlas, part) {
 // endsOf counts what a thing uses, and what uses it, by their names: { uses, used }. A class uses what its methods do.
 export function endsOf(atlas, id) {
   const own = [id, ...atlas.within(id)]
-  const count = (way) => new Set(own.flatMap((one) => [...(atlas.things.get(one)?.ends?.[way] ?? [])]).filter((one) => !own.includes(one))).size
+  const count = (way) => {
+    const names = new Set(own.flatMap((one) => [...(atlas.things.get(one)?.ends?.[way] ?? [])]).filter((one) => !own.includes(one)))
+    // A file that only says it takes something is no other end once it is known where in it that is used.
+    const files = new Set([...names].filter((name) => !name.endsWith('#')).map(fileOf))
+    return [...names].filter((name) => !name.endsWith('#') || !files.has(fileOf(name))).length
+  }
   return { uses: count('uses'), used: count('used') }
 }
 

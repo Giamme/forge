@@ -57,6 +57,7 @@ const map = (studio.map = new MapView($('map'), {
   open: (part) => studio.attempt(() => studio.go(part)),
   near: (file) => studio.attempt(() => studio.enter([file], { by: file })),
   menu: (under, event) => studio.menu(under, event),
+  lies,
   moved,
 }))
 
@@ -98,6 +99,8 @@ Object.assign(studio, {
     return studio.peek({ path, ...(kind === 'thing' && { line: thing.line }) })
   },
   peek: (what) => studio.attempt(() => code.open(what)),
+  // room has the map know what of it is free now.
+  room: () => room({ fit: false }),
   // sight has the map show some parts in what is left of it, now that something else lies over it, or does no more.
   sight(ids) {
     room({ smooth: true })
@@ -167,13 +170,21 @@ Object.assign(studio, {
   mend: (text, one) => studio.attempt(() => forge.ui.start_run({ goal: goalOf(studio, { text, one }) })),
   startRun: () => studio.attempt(() => forge.ui.start_run({ goal: goalOf(studio) })),
 
+  // play goes on in the open flow, by some steps, or plays it, or has it rest.
+  play({ by = 0 } = {}) {
+    const { flows } = lists
+    const { timer } = flows
+    flows.stop(!by)
+    if (by) flows.go(studio.step.step + by)
+    else if (!timer) flows.play()
+  },
   // escape lets go, the innermost thing first; it answers whether there was one.
   escape() {
     if (code.at) return code.close(), true
     if (studio.record) return (studio.record = null), studio.draw(), true
     if (theirs.told) return theirs.done(), true
-    if (studio.picked.length || studio.road || studio.change || studio.finding || studio.step) {
-      lists.flows.stop()
+    if (studio.step) return lists.flows.leave(), true
+    if (studio.picked.length || studio.road || studio.change || studio.finding) {
       studio.letGo()
       studio.draw()
       return true
@@ -237,13 +248,19 @@ function share() {
 }
 
 // room tells the map what lies over its edges: the way and the tools, the code, and the panes where there is little room.
-function room({ smooth = false } = {}) {
+function room({ smooth = false, fit = true } = {}) {
   const over = (key) => (key.over && key.open ? key.pane.offsetWidth : 0)
   // What is said there for a moment moves nothing.
   const low = $('code').offsetHeight
   const said = $('legend').offsetHeight ? $('map').getBoundingClientRect().bottom - $('legend').getBoundingClientRect().top : 0
-  map.free = { top: studio.work || studio.record || studio.compare ? 88 : 42, bottom: 58 + low, left: over(sides[0]), right: over(sides[1]), foot: Math.max(low, said) + 4 }
-  map.fits({ smooth })
+  const top = studio.openStep ? 124 : studio.work || studio.record || studio.compare ? 88 : 42
+  map.free = { top, bottom: Math.max(58 + low, said && said + 8), left: over(sides[0]), right: over(sides[1]), foot: Math.max(low, said) + 4 }
+  if (fit) map.fits({ smooth })
+}
+// lies are the places of the map that something small lies over.
+function lies() {
+  const box = $('map').getBoundingClientRect()
+  return [...$('strip').children, $('legend'), $('small')].map((el) => el.getBoundingClientRect()).filter(({ width, height }) => width && height).map(({ x, y, width, height }) => ({ x: x - box.x, y: y - box.y, width, height }))
 }
 const watch = new ResizeObserver(() => room())
 for (const id of ['left', 'right', 'code', 'strip', 'legend']) watch.observe($(id))

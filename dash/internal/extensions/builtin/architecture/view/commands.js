@@ -12,15 +12,17 @@ const over = (studio) => (one(studio) ? studio.atlas.get(studio.picked[0]).over 
 
 const SHOWS = ['before', 'both', 'after']
 
-// step goes to the change or finding after the one that is open, or before it.
+// step goes to the change or finding after the one that is open, or before it; in an open flow to its next step.
 function step(studio, by) {
+  if (studio.openFlow) return studio.play({ by })
   const list = studio.compare ? studio.compare.changes : studio.findings
-  if (!list.length) return
+  if (!list.length) return undefined
   const open = list.findIndex((item) => item.id === (studio.compare ? studio.change : studio.finding))
   const next = list[open < 0 ? (by > 0 ? 0 : list.length - 1) : (open + by + list.length) % list.length]
   studio.tab(studio.compare ? 'changes' : 'health')
   if (studio.compare) studio.pickChange(next.id)
   else studio.pickFinding(next.id)
+  return undefined
 }
 
 export const COMMANDS = [
@@ -54,8 +56,9 @@ export const COMMANDS = [
     studio.compare.only = !studio.compare.only
     studio.draw()
   } },
-  { id: 'next', title: 'The next change or finding', icon: 'arrow-down', keys: 'N', group: 'What changed', when: shown, run: (studio) => step(studio, 1) },
+  { id: 'next', title: 'The next change, finding or step', icon: 'arrow-down', keys: 'N', group: 'What changed', when: shown, run: (studio) => step(studio, 1) },
   { id: 'last', title: 'The one before', icon: 'arrow-up', keys: 'Shift N', group: 'What changed', when: shown, run: (studio) => step(studio, -1) },
+  { id: 'play', title: 'Play the flow, or have it rest', icon: 'play', keys: 'K', group: 'What is picked', when: (studio) => !!studio.openFlow, run: (studio) => studio.play() },
   { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => compared(studio) && !studio.readOnly, run: (studio) => studio.talk(toExplain(studio.compare)) },
   { id: 'leave', title: 'Leave the comparison', icon: 'x', group: 'What changed', when: (studio) => studio.canLeave, run: (studio) => studio.leaveCompare() },
 
@@ -64,8 +67,8 @@ export const COMMANDS = [
   { id: 'copy', title: 'Copy its path', icon: 'copy', keys: 'Ctrl C', group: 'What is picked', when: (studio) => studio.picked.length > 0, run: (studio) => studio.copy(studio.picked.map((id) => studio.atlas.get(id)).map(({ path, thing }) => (thing ? `${path}:${thing.line}` : path || '.')).join('\n')) },
   { id: 'hide', title: 'Leave it off the map', icon: 'eye-off', group: 'What is picked', when: (studio) => written(studio) && studio.picked.length > 0 && studio.picked.map((id) => studio.atlas.get(id)).every(({ id, kind, outside }) => id !== '' && kind !== 'thing' && !outside), run: (studio) => studio.say('Leave a part off the map', studio.picked.map((id) => [['hidden', studio.atlas.get(id).path], studio.atlas.get(id).path])) },
 
-  { id: 'undo', title: 'Undo', icon: 'undo', keys: 'Ctrl Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canUndo, run: async (studio) => studio.tell(await studio.undo(), 'Undone') },
-  { id: 'redo', title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canRedo, run: async (studio) => studio.tell(await studio.redo(), 'Done again') },
+  { id: 'undo', title: 'Undo', icon: 'undo', keys: 'Ctrl Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canUndo, takes: written, run: async (studio) => studio.tell(await studio.undo(), 'Undone') },
+  { id: 'redo', title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canRedo, takes: written, run: async (studio) => studio.tell(await studio.redo(), 'Done again') },
 
   { id: 'tab-parts', title: 'The parts', keys: '1', group: 'The panes', when: shown, run: (studio) => studio.tab('parts') },
   { id: 'tab-changes', title: 'The changes', keys: '2', group: 'The panes', when: shown, run: (studio) => studio.tab('changes') },
@@ -99,7 +102,8 @@ export function press(studio, event) {
   const said = chord(event)
   const found = COMMANDS.find((one) => one.keys === (ALSO[said] ?? said))
   if (found) {
-    if (!found.when(studio)) return false
+    // Undo and redo wait for their turn: what there is to take back is known once the step before is over.
+    if (!(found.takes ?? found.when)(studio)) return false
     studio.attempt(() => found.run(studio))
     return true
   }

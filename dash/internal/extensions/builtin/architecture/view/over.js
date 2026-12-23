@@ -8,6 +8,7 @@ import { command } from './commands.js'
 import { HEIGHTS } from './heights.js'
 import { entryOf } from './menu.js'
 import { factsOf } from './paint.js'
+import { tale } from './flows.js'
 import { pictureOf } from './pictures.js'
 import { LENSES } from './spot.js'
 import { plural } from './words.js'
@@ -28,17 +29,18 @@ export function wayOf(studio) {
 
 // strip says what is going on: work, a flow that is being recorded, a comparison, or what an AI shows.
 export function strip(studio, { flows, theirs }) {
-  const { work, record, compare } = studio
+  const { work, record, compare, trailing } = studio
   if (work) {
     return html`<div class="strip" role="status"><fd-icon class="turning" name="loader" size="14"></fd-icon><span>${work.text}</span><fd-progress .value=${work.share} label=${work.text}></fd-progress></div>`
   }
+  if (trailing) return html`<div class="strip" role="status"><fd-icon class="turning" name="loader" size="14"></fd-icon><span>Following the code</span></div>`
   if (record) {
     return html`<div class="strip" role="status"><fd-icon name="route" size="14"></fd-icon><span>${record.last === null ? 'Press the part where the flow begins' : record.steps.length ? plural(record.steps.length, 'step') : `From ${titleOf(studio.atlas, record.last)}. Press where it goes next`}</span>
-      <button type="button" class="fd-tool" aria-label="Take the last step back" data-tip="Take the last step back" ?disabled=${record.last === null} @click=${() => flows.back()}><fd-icon name="undo" size="14"></fd-icon></button>
+      <button type="button" class="fd-tool" aria-label="Take the last step back" data-tip="Take the last step back" ?disabled=${record.last === null} @click=${() => flows.undo()}><fd-icon name="undo" size="14"></fd-icon></button>
       <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => { studio.record = null; studio.draw() }}>Cancel</button>
       <button type="button" class="fd-key" data-size="small" ?disabled=${!record.steps.length} @click=${() => studio.attempt(() => flows.done())}>Done</button></div>`
   }
-  const said = theirs.line()
+  const said = [tale(studio, flows), theirs.line()]
   if (!compare) return said
   return html`<div class="strip compare" role="group" aria-label="The comparison">
     <fd-segmented label="Which version to show" .options=${[{ value: 'before', title: 'Before' }, { value: 'both', title: 'Both' }, { value: 'after', title: 'After' }]} .value=${live(compare.show)} @change=${({ detail }) => { compare.show = detail.value; studio.draw() }}></fd-segmented>

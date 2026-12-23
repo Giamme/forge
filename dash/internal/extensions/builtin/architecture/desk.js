@@ -9,11 +9,12 @@ import { turnsOf } from './map/together.js'
 import { Deep } from './read/deep.js'
 import { Git } from './read/git.js'
 import { hash, Keep } from './read/keep.js'
-import { isNear, nearLinks } from './read/near.js'
+import { isNear, nearBy } from './read/near.js'
 import { scan, stateOf } from './read/scan.js'
 import { dirOf } from './read/resolve.js'
 
 const STATES = 8 // held at once: a state of a large project takes some megabytes
+const RECENT = 12_000_000 // letters of the files read last
 const HEADLINES = 240 // kept in the store
 const HEADLINE = 1 // the form of them: what an older version kept is told anew
 const STEPS = 200 // of a run's branch, in which one of its tasks is looked for
@@ -31,6 +32,7 @@ export class Desk {
     this.book = new Book(bridge)
     this.states = new Map()
     this.pairs = new Map()
+    this.recent = new Map() // the mark of a file's contents to its text
     this.kept = null
   }
 
@@ -132,43 +134,76 @@ export class Desk {
     return new Atlas({ after, before, moved, sizes, book: this.book.data, tests, packages, name })
   }
 
-  // near reads what the files of one folder use of each other where that needs no import, and adds it to the state.
-  // It answers whether there was something new.
-  async near(state, folder) {
-    state.nearRead ??= new Set()
-    if (state.nearRead.has(folder)) return false
-    state.nearRead.add(folder)
-    const files = [...state.files.values()].filter(({ path }) => dirOf(path) === folder && isNear(path))
-    if (files.length < 2) return false
-    // Kept by the contents of all of them: the links are between names in one folder.
-    const name = `near ${files.every(({ blob }) => blob) ? hash(files.map(({ path, blob }) => `${path.slice(folder.length)} ${blob}`).join()) : ''}`
-    let links = name.length > 5 ? this.keep.get(name) : null
-    if (!links) {
-      const texts = await this.texts(state, files.map(({ path }) => path))
-      links = nearLinks([...texts].map(([path, text]) => ({ path: path.slice(folder ? folder.length + 1 : 0), text })))
-      if (name.length > 5) {
-        this.keep.set(name, links)
-        this.keep.save()
-      }
+  // near reads what the files of some folders use of each other where that needs no import, and adds it to the state.
+  // It answers whether there was something new. All folders are read together: each time git is asked it takes a while.
+  async near(state, folders) {
+    const reading = (state.nearRead ??= new Map())
+    const missing = [folders].flat().filter((folder) => !reading.has(folder))
+    if (missing.length) {
+      const work = this.nearOf(state, missing)
+      for (const folder of missing) reading.set(folder, work)
     }
-    const full = (path) => (folder ? `${folder}/${path}` : path)
-    state.near = [...(state.near ?? []), ...links.map(({ from, to, at }) => ({ from: full(from), to: full(to), at }))]
-    return links.length > 0
+    const news = await Promise.all([folders].flat().map((folder) => reading.get(folder)))
+    return !!missing.length && news.some(Boolean)
   }
-  // wantsNear tells whether a folder holds files that may use each other without an import, and was not looked into.
+  async nearOf(state, folders) {
+    // Kept by the contents of all the files of a folder: the links are between names in one.
+    const nameOf = (folder, files) => (files.every(({ blob }) => blob) ? `near ${hash(files.map(({ path, blob }) => `${path.slice(folder.length)} ${blob}`).join())}` : '')
+    const groups = folders.map((folder) => ({ folder, files: this.nearIn(state).get(folder) ?? [] })).filter(({ files }) => files.length > 1)
+    for (const one of groups) {
+      one.name = nameOf(one.folder, one.files)
+      one.said = one.name ? this.keep.get(one.name) : null
+    }
+    const missing = groups.filter(({ said }) => !said)
+    if (missing.length) {
+      const texts = await this.texts(state, missing.flatMap(({ files }) => files.map(({ path }) => path)))
+      for (const one of missing) {
+        const { folder, files, name } = one
+        one.said = nearBy(files.filter(({ path }) => texts.has(path)).map(({ path }) => ({ path: path.slice(folder ? folder.length + 1 : 0), text: texts.get(path) })))
+        if (name) this.keep.set(name, one.said)
+      }
+      this.keep.save()
+    }
+    state.mates ??= new Map()
+    const found = groups.flatMap(({ folder, said: { links, mates } }) => {
+      const full = (path) => (folder ? `${folder}/${path}` : path)
+      state.mates.set(folder, new Map(Object.entries(mates).map(([type, names]) => [type, new Map(Object.entries(names).map(([name, path]) => [name, full(path)]))])))
+      return links.map(({ from, to, at }) => ({ from: full(from), to: full(to), at }))
+    })
+    state.near = [...(state.near ?? []), ...found]
+    return found.length > 0
+  }
+  // nearIn are the files of each folder that may use each other without an import.
+  nearIn(state) {
+    return (state.nearIn ??= Map.groupBy([...state.files.values()].filter(({ path }) => isNear(path)), ({ path }) => dirOf(path)))
+  }
+  // wantsNear tells whether a folder holds such files, and was not looked into.
   wantsNear(state, folder) {
-    if (!state || state.nearRead?.has(folder)) return false
-    let count = 0
-    for (const { path } of state.files.values()) if (dirOf(path) === folder && isNear(path) && ++count > 1) return true
-    return false
+    return !!state && !state.nearRead?.has(folder) && (this.nearIn(state).get(folder)?.length ?? 0) > 1
   }
 
-  // texts reads some files of a state: Map(path -> text).
+  // texts reads some files of a state: Map(path -> text). Those read last are held for a while: who asks for one soon
+  // asks for it again, or for what stands beside it.
   async texts(state, paths) {
     const out = new Map()
     const files = paths.map((path) => state.all.get(path)).filter(Boolean)
     const blobs = Map.groupBy(files.filter(({ blob }) => blob), ({ blob }) => blob)
-    if (blobs.size) await this.git.blobs([...blobs.values()].map(([first]) => first), (blob, text) => blobs.get(blob).forEach(({ path }) => out.set(path, text)))
+    const give = (blob, text) => {
+      blobs.get(blob)?.forEach(({ path }) => out.set(path, text))
+      this.recent.delete(blob)
+      this.recent.set(blob, text)
+    }
+    const missing = [...blobs].filter(([blob]) => !this.recent.has(blob) || give(blob, this.recent.get(blob)))
+    if (missing.length) {
+      await this.git.blobs(missing.map(([, [first]]) => first), give)
+      let size = 0
+      for (const text of this.recent.values()) size += text.length
+      for (const [blob, text] of this.recent) {
+        if (size <= RECENT) break
+        this.recent.delete(blob)
+        size -= text.length
+      }
+    }
     const plain = files.filter(({ blob }) => !blob).map(({ path }) => path)
     if (plain.length) for (const [path, text] of await this.git.now(plain)) out.set(path, text)
     return out
@@ -177,7 +212,7 @@ export class Desk {
   deep(state) {
     return (state.deep ??= new Deep(state, {
       texts: (of, paths) => this.texts(of, paths),
-      near: async (of, folder) => void (this.wantsNear(of, folder) && (await this.near(of, folder))),
+      near: (of, folders) => this.near(of, folders),
     }))
   }
 

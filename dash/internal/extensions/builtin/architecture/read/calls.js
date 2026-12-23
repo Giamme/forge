@@ -2,8 +2,10 @@
 // it sends, tables it reads and writes, systems outside. What a name in it stands for the file's own imports say, as the
 // scan has led them to their files (resolve.js), and the types its variables are given.
 import { WORDS } from './lang/defines.js'
+import { closing } from './lang/each.js'
 import { languageOf } from './languages.js'
 import { baseOf } from './resolve.js'
+import { tableKey } from './wires.js'
 
 // A function calls those of its own class without a word before them.
 const BARE = new Set(['java', 'kt', 'scala', 'groovy', 'cs', 'razor', 'swift', 'rb', 'cpp', 'objc', 'dart', 'ex'])
@@ -12,7 +14,17 @@ const SELF = /^(this|self|cls|super|static|parent|Self|base|\$this|\$self)$/
 // What a language says itself, and may stand before a bracket.
 const THEIRS = new Set([...WORDS, ...'this self cls super static parent Self base nameof sizeof default defer go select range func fn def class struct enum interface public private protected const let var val import export package use mod impl where begin rescue ensure unless until end then yield require include extend raise print echo isset empty unset list array void int string bool true false null nil None True False'.split(' ')])
 const LINES = 20
+// order->total asks order for its total in these; elsewhere the arrow begins what a function does, order -> total(order).
+const ARROWS = new Set(['php', 'c', 'cpp', 'objc', 'pl'])
+// What is made only to be handed on is run there: dispatch(new SendReceipt(order)).
+const HANDED = /\b(?:dispatch|enqueue|publish|emit|send|execute|handle|event|schedule|queue|push|run)\w*\(\s*new\s+$/i
 const RANK = { call: 4, new: 4, http: 3, sent: 3, late: 3, name: 1, mark: 0, type: 0 }
+
+// packageIn is the name that a line of Go's imports gives a package: store in import "shop/internal/store".
+export function packageIn(row) {
+  const [, own, path] = /^\s*(?:import\s+)?(?:([\w.]+)\s+)?"([^"]+)"/.exec(row) ?? []
+  return path && (own ?? path.replace(/\/v\d+$/, '').split('/').pop().replace(/^go-|[.-]go$/g, ''))
+}
 
 // speechless is the code with what stands in quotes blanked out, each letter in its place; what a text fills in while
 // the program runs, `${...}`, is code.
@@ -64,33 +76,67 @@ function bindings(text, language, lineAt) {
 // aliases are the other names a language's imports give to what they bring: use a::b as c.
 const aliases = (text) => new Map([...text.matchAll(/^[ \t]*(?:pub\s+)?(?:use|import|using)\b[^;\n]*/gm)].flatMap(([line]) => [...line.matchAll(/(\w+)\s+as\s+(\w+)/g)].map(([, name, here]) => [here, name])))
 
+// SAID is a type after a colon, out of what it is wrapped in: Option<Arc<OrderStore>>, &mut dyn OrderStore.
+const SAID = new RegExp(
+  [
+    String.raw`(?<!:):(?!:)\s*`,
+    String.raw`(?:(?:readonly|mut|dyn|impl|any|some|lateinit|\w+::)\s*|&(?:'\w+\s*)?|\*`,
+    String.raw`|(?:Option|Arc|Rc|Box|RefCell|Mutex|RwLock|Entity|WeakEntity|Optional|Annotated|Lazy|Provider|Readonly|Promise|Partial|Ref|Signal|std::\w+)\s*[<[]\s*)*`,
+    String.raw`((?:\w+(?:\.|::))*[A-Z]\w*)(?![\w[]|\s*\[\s*\])`,
+  ].join(''),
+  'g',
+)
+// nameBefore is the name that ends before a place: orders in orders?: OrderStore.
+function nameBefore(text, end) {
+  const blank = (i) => text[i] === ' ' || text[i] === '\n' || text[i] === '\t' || text[i] === '\r'
+  let to = end
+  while (to > 0 && blank(to - 1)) to--
+  if (text[to - 1] === '?' || text[to - 1] === '!') to--
+  while (to > 0 && blank(to - 1)) to--
+  let from = to
+  while (from > 0 && /[\w$]/.test(text[from - 1])) from--
+  return text.slice(from, to)
+}
+
 // typed are the variables, fields and arguments that are said to be of a type the file knows: Map(name -> type). This is
-// how one finds out what orders.save(order) calls. A list of them is none: what it is asked for is not theirs.
-function typed(text, isType) {
+// how one finds out what orders.save(order) calls. A list of them is none: what it is asked for is not theirs. In Go the
+// package is part of the name, store.OrderStore, as many have a type of the same one.
+function typed(text, isType, language) {
   const out = new Map()
   const put = (name, type) => {
-    const last = type.split(/\.|::/).pop()
+    const last = language === 'go' ? type : type.split(/\.|::/).pop()
     if (isType(last) && name !== last && !out.has(name)) out.set(name, last)
   }
-  const shell = String.raw`(?:(?:readonly|mut|dyn|impl|any|some|lateinit|\w+::)\s*|&(?:'\w+\s*)?|\*|(?:Option|Arc|Rc|Box|RefCell|Mutex|RwLock|Entity|WeakEntity|Optional|Annotated|Lazy|Provider|Readonly|Promise|Partial|Ref|Signal|std::\w+)\s*[<[]\s*)*`
-  // orders: OrderStore, orders?: OrderStore, orders: &mut OrderStore
-  for (const [, name, type] of text.matchAll(new RegExp(String.raw`([\w$]+)\s*[?!]?\s*:\s*${shell}((?:\w+(?:\.|::))*[A-Z]\w*)(?![\w[]|\s*\[\s*\])`, 'g'))) put(name, type)
+  // orders: OrderStore, orders?: OrderStore, orders: &mut OrderStore. It is looked for by its colon: there are far fewer
+  // of those than words.
+  for (const { index, 1: type } of text.matchAll(SAID)) {
+    const name = nameBefore(text, index)
+    if (name) put(name, type)
+  }
   // OrderStore orders;  OrderStore $orders,  final OrderStore<X> orders)
   for (const [, type, name] of text.matchAll(/\b([A-Z]\w*)(?:<[^<>;()\n]*(?:<[^<>\n]*>)?[^<>;()\n]*>)?[?&*]*\s+[*&]*\$?([a-z_]\w*)\s*(?=[;=,){])/g)) put(name, type)
-  // orders *store.OrderStore in Go
+  // @inject OrderStore Orders, on a page of Razor
+  for (const [, type, name] of text.matchAll(/^[ \t]*@inject\s+((?:\w+\.)*\w+)(?:<[^\n]*>)?\s+(\w+)/gm)) put(name, type)
+  // orders *store.OrderStore in Go, and Orders *store.OrderStore on a line of a struct
   for (const [, name, type] of text.matchAll(/\b([a-z_]\w*)\s+\*?((?:\w+\.)?[A-Z]\w*)\b(?=[\s,){]|$)/gm)) put(name, type)
+  if (language === 'go') for (const [, name, type] of text.matchAll(/^\t+([A-Z]\w*)[ \t]+\*?((?:\w+\.)?[A-Z]\w*)[ \t]*$/gm)) put(name, type)
   // orders = new OrderStore(..), OrderStore(..), OrderStore{..}, OrderStore::new(..), store.NewOrderStore(..)
   for (const [, name, type] of text.matchAll(/([\w$]+)\s*(?::=|=)\s*(?:await\s+|&\s*)?(?:new\s+)?(?:[\w$]+(?:\.|::))*?(?:New)?([A-Z][\w$]*)\s*(?:<[^>()\n]*>)?(?:\(|\{|::\w+|\.(?:new|create|getInstance|builder|build|instance|shared)\b)/g)) put(name, type)
   return out
 }
 
-// wordsOf are the names in the code, one after the other: { name, index, of, from, sign, how, tag, leads }. of and sign
-// are the name before it and what joins the two, orders and . in orders.save, from the one before that, this in
-// this.orders.save; how says if it is called, made or only named; tag is a tag of a page, and leads is said of a name when
-// what comes after it, .save(, is called.
-function* wordsOf(text, language) {
+// wordsOf are the names in the code, one after the other: { name, index, of, over, sign, how, tag, leads }. of and sign
+// are the name before it and what joins the two, orders and . in orders.save, over is that name with those before it in
+// turn, { name, over }; how says if it is called, made or only named; tag is a tag of a page, and leads is said of a name
+// when what comes after it, .save(, is called.
+// known(name) says of a name that is a word of some language too, match or print, that it is one of the file's.
+function* wordsOf(text, language, known) {
   const marks = language === 'rb' || language === 'ex' // save! and paid? are names there
+  const [asks, joining] = ARROWS.has(language)
+    ? [/(?:(?<!\.)\.|::|->|\\)(?=\s*$)/, /^\s*(?:\([^()]{0,60}\)|\[[^[\]]{0,40}\])?[?!]*\s*(?:\.|::|->|\\)\s*$/]
+    : [/(?:(?<!\.)\.|::|\\)(?=\s*$)/, /^\s*(?:\([^()]{0,60}\)|\[[^[\]]{0,40}\])?[?!]*\s*(?:\.|::|\\)\s*$/]
   let last = null
+  const ofMade = new Map() // what is asked of one that was only just made, by its place: new AddNote(order)->execute()
   for (const match of text.matchAll(/[A-Za-z_$][\w$]*[?!]?/g)) {
     let [name] = match
     const { index } = match
@@ -98,31 +144,38 @@ function* wordsOf(text, language) {
     const end = index + name.length
     const before = last
     const had = text.slice(Math.max(0, index - 40), index)
-    const sign = /(?:(?<!\.)\.|::|->|\\)(?=\s*$)/.exec(had)?.[0]
+    const sign = asks.exec(had)?.[0]
     // orders.save, orders?.save and all(orders)[0].save: of is empty where no one name stands before it.
-    const joins = sign && before && index - before.end < 80 && /^\s*(?:\([^()]{0,60}\)|\[[^[\]]{0,40}\])?[?!]*\s*(?:\.|::|->|\\)\s*$/.test(text.slice(before.end, index))
-    const [of, from] = joins ? [before.name, before.of] : ['', '']
+    const joins = sign && before && index - before.end < 80 && joining.test(text.slice(before.end, index))
+    const [of, over] = ofMade.has(index) ? [ofMade.get(index), null] : joins ? [before.name, before] : ['', null]
     // A variable of PHP is never a function of the same name.
     const variable = language === 'php' && name[0] === '$' && name !== '$this'
-    last = { name: variable ? name.slice(1) : name, end, of }
+    last = { name: variable ? name.slice(1) : name, end, over }
     if (variable) continue
     // The end of a tag says again what its beginning said.
     if (/<\/$/.test(had)) continue
     // Service.new.call(order) in Ruby makes one, and what comes next is still asked of it.
     if (language === 'rb' && name === 'new' && of) {
-      last = { name: of, end, of: '' }
-      yield { name: of, index, of: '', from: '', sign: undefined, how: 'new', tag: false, leads: false }
+      last = { name: of, end, over: null }
+      yield { name: of, index, of: '', over: null, sign: undefined, how: 'new', tag: false, leads: false }
       continue
     }
     const rest = text.slice(end, end + 200)
     const next = /^\s*(?:(?:::)?<[^<>()\n;]{0,80}(?:<[^<>()\n;]{0,60}>[^<>()\n;]{0,40})*>)?\s*(\(|\{)?/.exec(rest)[1]
-    if (THEIRS.has(name) && !(sign && next === '(')) continue
+    if (THEIRS.has(name) && !(sign && next === '(') && !known(name)) continue
     const made = /\bnew\s+$/.test(had)
+    // :index is the word for a method, and no call of it.
+    const symbol = marks && /(?<!:):$/.test(had)
     const tag = SCRIPT.has(language) && /(?:^|[^\w$)\]])<$/.test(had) && /^[A-Z]/.test(name)
     const called = next === '(' || tag || (language === 'go' && next === '{' && /^[A-Z]/.test(name)) || (language === 'rs' && next === '{' && /^[A-Z]/.test(name) && !/(?:impl|for|struct|enum|trait|mod|union)\s+$|->\s*$/.test(had))
+    if (next === '(' && (made || (!sign && /^[A-Z][a-z]/.test(name)))) {
+      const to = closing(text, end + rest.indexOf('('))
+      const [all, asked] = (to > 0 && /^\)*\s*(?:\?\.|\.|\?->|->)\s*(\w+)\s*\(/.exec(text.slice(to + 1, to + 120))) || []
+      if (asked) ofMade.set(to + 1 + all.length - /\w+\s*\($/.exec(all)[0].length, name)
+    }
     // orders: list names what is given, not what is used.
     if (!sign && !called && !made && /^\s*:(?!:)/.test(rest) && /[{,(]\s*$/.test(had)) continue
-    yield { name, index, of, from, sign, how: made ? 'new' : called ? 'call' : 'name', tag, leads: /^[?!]*\s*(?:\.|::|->)\s*[\w$]+\s*(?:<[^<>()\n]*>)?\s*[({]/.test(rest) }
+    yield { name, index, of, over, sign, how: made ? (HANDED.test(had) ? 'call' : 'new') : called ? 'call' : 'name', tag, symbol, leads: /^[?!]*\s*(?:\.|::|->)\s*[\w$]+\s*(?:<[^<>()\n]*>)?\s*[({]/.test(rest) }
   }
 }
 
@@ -151,19 +204,21 @@ export function typesIn(inside, language) {
   return new Set([...keptOf(inside, language).values(), ...own])
 }
 // keptOf are the types of the names in a file, once for each file.
-const keptOf = (inside, language) => (inside.kept ??= typed(speechless(inside.text, language), (one) => /^[A-Z]/.test(one)))
+const keptOf = (inside, language) => (inside.kept ??= typed(speechless(inside.text, language), (one) => /^(?:\w+\.)?[A-Z]/.test(one), language))
 
 // usesOf answers for each thing of a file what it uses: a list for each, in the order of its lines, of
 //   { own }            the place in the list of another thing of the file
 //   { path, name, of } what another file defines, of being the class it belongs to when that is known; with a field, it
-//                      belongs to what that field of the class holds, which the other file says (typeIn)
+//                      belongs to what that field of the class holds, which the other file says (typeIn); opts.Store is
+//                      a field of what the field opts holds
 //   { system } { table, verb }
 // with { line, lines, times, how }: the first line and up to twenty of them, and call, new, name (it is only named), mark
 // (it stands before it, @Get()), type, late, http, sent; answered and text say where an address or a message is answered
 // and what it is.
 //   links: those of the scan that leave the file, [{to, at: [[line, kind, names]]}]; facts: of all files
 //   wired: what wires.js knows of the file, as wiredOf has it
-export function usesOf({ path, inside, links, facts, wired = {} }) {
+//   mates: the methods of the types of its folder that stand in another file than those, Map(type -> Map(name -> path))
+export function usesOf({ path, inside, links, facts, wired = {}, mates: apart }) {
   const { things, through } = inside
   const language = languageOf(path)
   const text = speechless(inside.text, language)
@@ -206,6 +261,7 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
         }
         continue
       }
+      if (language === 'go' && kind !== 'near') continue
       // use crate::db takes the module itself.
       const stem = /\/(?:mod|lib|main)\.rs$/.test(to) ? to.split('/').at(-2) : baseOf(to).replace(/\.[^.]+$/, '')
       for (const name of names ?? defined) {
@@ -221,8 +277,10 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
     const said = new Map() // the line of an import to the names used of it, and their files
     for (const { to, at } of links) for (const [line, , names] of at) for (const name of names ?? []) (said.get(line) ?? said.set(line, new Map()).get(line)).set(name, to)
     for (const [line, names] of said) {
-      const [, own, path] = /^\s*(?:import\s+)?(?:([\w.]+)\s+)?"([^"]+)"/.exec(inside.text.slice(starts[line - 1], starts[line])) ?? []
-      if (path) spaces.set(own ?? path.replace(/\/v\d+$/, '').split('/').pop().replace(/^go-|[.-]go$/g, ''), (name) => names.get(name))
+      const own = packageIn(inside.text.slice(starts[line - 1], starts[line]))
+      if (!own) continue
+      spaces.set(own, (name) => names.get(name))
+      for (const [name, to] of names) far.set(`${own}.${name}`, { path: to, name })
     }
   }
 
@@ -239,7 +297,7 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
   })
   // The one class of a file goes by its name too: its members stand for it.
   const whole = through?.name.split('.').pop()
-  const types = typed(text, (name) => far.has(name) || tops.has(name) || name === whole)
+  const types = typed(text, (name) => far.has(name) || tops.has(name) || name === whole, language)
   const classOf = (i) => (things[i].over >= 0 ? things[i].over : through ? -1 : null)
 
   // ---- whose line is whose: a member's own, else the one that holds it
@@ -270,8 +328,17 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
   const toOwn = (i, own, line, how) => own !== undefined && own !== i && things[own].over !== i && take(i, `own ${own}`, { own }, line, how)
   const toFar = (i, found, line, how, name = found.name, of = '') => take(i, `far ${found.path} ${of} ${name}`, { path: found.path, name, ...(of && { of }) }, line, how)
 
+  // toApart leads to a method that stands in another file than its type.
+  const toApart = (i, type, name, line, how) => {
+    const at = apart?.get(type)?.get(name)
+    if (!at || at === path) return false
+    toFar(i, { path: at, name }, line, how, name, type)
+    return true
+  }
+
   // member leads a call of something a type has: to the member beside, or to the file of the type.
   const member = (i, type, name, line, how) => {
+    if (toApart(i, type, name, line, how)) return true
     const own = type === whole ? -1 : tops.get(type)
     if (own !== undefined) {
       const found = mates.get(own)?.get(name)
@@ -298,12 +365,24 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
     return false
   }
 
-  // field leads a call of something a field holds to the class of the field, in the file where that is written.
-  const field = (i, from, name, called, line, bases, self) => {
-    const own = SELF.test(from) || from === self
-    const type = own ? bases?.find((base) => far.has(base)) : tops.has(from) || far.has(from) ? null : types.get(from)
+  // field leads a call of something a field holds, s.opts.Store.Save(order), to the class of the field, in the file where
+  // that is written. The first name whose type is known here says where the next ones are to be looked up.
+  const field = (i, over, called, line, bases) => {
+    const names = []
+    for (let one = over; one; one = one.over) names.unshift(one.name)
+    const self = SELF.test(names[0]) || names[0] === selfIn.get(i)
+    if (!self && (tops.has(names[0]) || far.has(names[0]))) return
+    const known = names.findIndex((name, at) => (at || !self) && far.has(types.get(name)))
+    const type = known >= 0 ? types.get(names[known]) : self ? (awayOf(i) ?? bases?.find((base) => far.has(base))) : null
     const found = type && far.get(type)
-    if (found) take(i, `far ${found.path} ${name} ${called}`, { path: found.path, name: called, of: found.name === 'default' ? type : found.name, field: name }, line, 'call')
+    const rest = names.slice(Math.max(known, 0) + 1).join('.')
+    if (found && rest) take(i, `far ${found.path} ${rest} ${called}`, { path: found.path, name: called, of: found.name === 'default' ? type : found.name, field: rest }, line, 'call')
+  }
+  // awayOf is the type a method belongs to, where that is written in another file.
+  const awayOf = (i) => {
+    const box = classOf(i)
+    const type = box >= 0 && things[box]?.away ? things[box].name : null
+    return type && far.has(type) ? type : null
   }
 
   // ---- every name in the code, one after the other
@@ -324,7 +403,7 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
     })
   }
 
-  for (const { name, index, of, from, sign, how, tag, leads } of wordsOf(text, language)) {
+  for (const { name, index, of, over, sign, how, tag, symbol, leads } of wordsOf(text, language, (one) => tops.has(one) || far.has(one))) {
     const line = lineAt(index)
     const i = owner[line]
     if (i < 0) continue
@@ -334,7 +413,9 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
     if (sign) {
       if (SELF.test(of) || of === selfIn.get(i)) {
         if (mate !== undefined) toOwn(i, mate, line, how)
-        else if (how === 'call') inherit(i, bases, name, line, how)
+        else if (toApart(i, box === null ? '' : box < 0 ? whole : things[box].name, name, line, how) || how !== 'call') continue
+        else if (awayOf(i)) toFar(i, far.get(awayOf(i)), line, how, name, awayOf(i))
+        else inherit(i, bases, name, line, how)
       } else if (spaces.has(of) && !isLocal(i, of)) {
         const at = spaces.get(of)(name)
         if (at) toFar(i, { path: at, name }, line, how)
@@ -344,8 +425,9 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
         if (type && how !== 'name') member(i, type, name, line, how)
         // this.orders.save(order), where orders is a field of the class this one is made after; order.store.save(order),
         // where it is one of order's: its type is known where that class is written.
-        else if (!type && how === 'call' && from && !isLocal(i, of)) field(i, from, of, name, line, bases, selfIn.get(i))
+        else if (!type && how === 'call' && over?.over) field(i, over, name, line, bases)
         // User::name leads to a method, order.city to no more than the type.
+        else if (type && toApart(i, type, name, line, how)) continue
         else if (type && mates.get(type === whole ? -1 : (tops.get(type) ?? -2))?.has(name)) member(i, type, name, line, how)
         else if (type && type !== of) tops.has(type) ? toOwn(i, tops.get(type), line, how) : far.has(type) && toFar(i, far.get(type), line, how)
         // db::insert(..) where the file of insert is known by its own name; a method that is added to a type.
@@ -356,7 +438,7 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
     // Its own name, where it begins.
     if (heads.get(line) === i && (things[i].name === name || things[i].names?.includes(name))) continue
     if (mate !== undefined && BARE.has(language) && how !== 'new' && !isLocal(i, name) && (how === 'call' || language === 'rb' || /^[A-Z]/.test(name))) {
-      toOwn(i, mate, line, language === 'rb' ? 'call' : how)
+      toOwn(i, mate, line, language === 'rb' && !symbol ? 'call' : how)
       continue
     }
     if (isLocal(i, name) && how !== 'new' && !tag) continue
@@ -392,6 +474,24 @@ export function usesOf({ path, inside, links, facts, wired = {} }) {
   }
   for (const { table, verb, line } of wired.tables ?? []) if (on(line) >= 0) take(on(line), `table ${table} ${verb}`, { table, verb }, line, 'call')
   return out.map((uses) => [...uses.values()].sort((a, b) => a.line - b.line))
+}
+
+// spread has what the wires say of a file on every line that says it, for each function to know its own: the scan keeps
+// the first. first and every are what the file offers (languages.js: factsOf), as it was kept and as it is written.
+export function spread(wired, first, every) {
+  const lines = new Map()
+  for (const [line, kind, text] of every) lines.get(`${kind} ${text}`)?.push(line) ?? lines.set(`${kind} ${text}`, [line])
+  const all = (list, kind, fits = () => true) =>
+    (list ?? []).flatMap((one) => {
+      const own = first.filter(([line, of]) => line === one.line && of === (one.how === 'sent' ? 'send' : kind))
+      const [, of, text] = own.find((said) => fits(one, said[2])) ?? own[0] ?? []
+      return [...new Set([one.line, ...(lines.get(`${of} ${text}`) ?? [])])].map((line) => ({ ...one, line }))
+    })
+  return {
+    calls: all(wired.calls, 'call'),
+    systems: (wired.systems ?? []).flatMap((one) => all([one], 'call')),
+    tables: all(wired.tables, 'data', ({ table, verb }, text) => text.startsWith(verb) && tableKey(text.slice(verb.length + 1).replace(/^.*::|\?$/g, '')) === table),
+  }
 }
 
 // wiredOf is what the wires (wires.js) say of the lines of one file.

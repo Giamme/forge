@@ -14,7 +14,7 @@ const CLICK = 4 // a press that moves less is a click
 const NEAR = 460 // how wide a file's card is, in pixels, when one is so near that it shows what is in it
 const LARGEST = 4.2 // and how large the units of a function's card get
 // overOf is what a part is in, by its name alone.
-const overOf = (id) => (id.includes('#') ? fileOf(id) : id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : '')
+const overOf = (id) => (fileOf(id) !== id ? fileOf(id) : id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : '')
 
 export class MapView {
   // on: {look() -> how the map is painted now, pick(part, {add}), road(roads), hover(under, event, news), leave(),
@@ -135,7 +135,7 @@ export class MapView {
     const t = flow && this.began ? Math.min(1, (performance.now() - this.began) / 900) : 1
     const painter = this.camera.flat ? this.painter : this.solid
     const scale = window.devicePixelRatio || 1
-    painter.draw({ scene: this.scene, at: this.stage.at, camera: this.camera, size, scale, colours: this.colours, free: this.free, look: { hover: this.hover?.part ?? null, calm: still(), ...this.look, flow: flow && { ...flow, t }, morph: this.morph } })
+    painter.draw({ scene: this.scene, at: this.stage.at, camera: this.camera, size, scale, colours: this.colours, free: this.free, lies: flow ? (this.on.lies?.() ?? []) : [], look: { hover: this.hover?.part ?? null, calm: still(), ...this.look, flow: flow && { ...flow, t }, morph: this.morph } })
     if (t < 1 || painter.fading) this.draw()
     if (t >= 1) this.began = 0
     const { lit } = this.look
@@ -395,6 +395,19 @@ export class MapView {
     this.draw()
   }
 
+  // place is where one looks from, for going back there later; left says whether somebody has moved the map by hand
+  // since it last went somewhere by itself.
+  get place() {
+    return { at: { ...this.stage.at }, whole: this.whole }
+  }
+  get left() {
+    const { stage, goal, flying } = this
+    return !flying && !(goal && ['x', 'y', 'zoom'].every((one) => Math.abs(stage.at[one] - goal[one]) < 1e-3 * Math.max(1, Math.abs(goal[one]))))
+  }
+  back({ at, whole }, options) {
+    this.go(at, options)
+    this.whole = whole !== null && this.scene.atlas.get(whole) ? whole : null
+  }
   // viewOf is the view that shows these parts together.
   viewOf(ids) {
     return this.scene.view(ids, this.clear, this.camera)
@@ -402,6 +415,7 @@ export class MapView {
 
   go(to, { smooth = true } = {}) {
     this.halt({ hand: true })
+    this.goal = to
     if (!smooth || still() || document.hidden || !this.size.width) return this.stage.set(to)
     const way = fly(this.stage.at, to, this.size)
     if (!(way.long > 1e-4)) return this.stage.set(to)
@@ -448,6 +462,40 @@ export class MapView {
     const shut = own.some((id) => atlas.get(id).kind === 'thing' && !this.isOpen(atlas.get(id).over, { zoom }) && this.isOpen(atlas.get(id).over, near))
     if (small || shut) this.go(near, options)
     else this.fit(one, options)
+  }
+  // span shows parts that lie far from each other, each by the smallest card that can be seen from there.
+  span(ids, options) {
+    const { atlas } = this.scene
+    const own = ids.flatMap((id) => atlas.standing(id))
+    if (!own.length) return
+    let view = this.viewOf(own)
+    for (let turn = 0; turn < 4; turn++) {
+      const shown = own.map((id) => atlas.chain(id).slice(1).find((over) => over !== id && !this.isOpen(over, view)) ?? id)
+      const next = this.viewOf([...new Set(shown)])
+      if (next.zoom > view.zoom * 0.99) break
+      view = next
+    }
+    this.go(view, options)
+  }
+  // arrive goes along a step from one part to another: to both, where the second can be read then; else to the second
+  // among what stands around it, and to a function in a long file as near as it takes.
+  arrive(from, to, options) {
+    const { atlas } = this.scene
+    const [there] = atlas.standing(to)
+    if (there === undefined) return undefined
+    const { scale, width } = this.scene.at(there)
+    const near = this.viewOf([there])
+    const both = from === null ? near : this.viewOf([...atlas.standing(from), there])
+    const among = this.viewOf([atlas.get(there).over || there])
+    if (atlas.get(there).kind !== 'thing') return this.go([both, among].find((view) => width * view.zoom >= 120) ?? near, options)
+    // Its code is large enough to be read, and no larger, so that one sees what is beside it.
+    const [least, most] = [1.75 / scale, 2.4 / scale]
+    const view = [both, among].find(({ zoom }) => zoom >= least && zoom <= most)
+    if (view || near.zoom <= most) return this.go(view ?? near, options)
+    const [mx, my] = this.middle
+    const share = most / near.zoom
+    this.go({ zoom: most, x: mx - (mx - near.x) * share, y: my - (my - near.y) * share }, options)
+    return undefined
   }
   // meetingOf is the smallest folder that holds all of some parts.
   meetingOf(ids) {

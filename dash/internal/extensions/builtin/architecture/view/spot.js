@@ -39,7 +39,7 @@ export function spotFor(atlas, shown, { road, parts = [], one, step, flow }) {
   if (one) return spotOf(shown, { parts: one.parts.filter(known), uses: one.links ?? [] })
   // A step of a flow has its own line on the map, so the roads stay as they are.
   const steps = step ? [step] : (flow?.steps ?? [])
-  if (steps.length) return spotOf(shown, { parts: steps.flatMap(({ from, to }) => [from, to]).map((path) => (path ? atlas.at(path) : null)).filter(known) })
+  if (steps.length) return spotOf(shown, { parts: steps.flatMap(({ from, to, systems = [] }) => [from, to, ...systems]).map((path) => (path ? atlas.at(path) : null)).filter(known) })
   return null
 }
 

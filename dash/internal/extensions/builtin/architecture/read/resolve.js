@@ -128,11 +128,20 @@ export class Finder {
   }
 
   outside(kind, spec, from) {
-    const needs = {}
+    const folder = dirOf(from)
+    return this.once(`out ${kind} ${folder} ${spec}`, () => {
+      const found = packageOf(kind, spec, this.needs(kind, folder))
+      return found ? { out: found } : NOTHING
+    })
+  }
+  // needs are the packages that the manifests in a folder and over it ask for.
+  needs(kind, folder) {
     const family = { npm: 'npm', py: 'py', go: 'go', crate: 'cargo', cs: 'cs' }[kind]
-    for (const [folder, said] of family ? this.kind(family) : []) if (!folder || from.startsWith(`${folder}/`)) Object.assign(needs, said.needs)
-    const found = packageOf(kind, spec, needs)
-    return found ? { out: found } : NOTHING
+    if (!family) return {}
+    return this.once(`needs ${family} ${folder}`, () => {
+      const all = this.once(`needs ${family}`, () => Map.groupBy(this.kind(family), ([at]) => at))
+      return Object.assign({}, ...up(folder).toReversed().flatMap((at) => (all.get(at) ?? []).map(([, said]) => said.needs)))
+    })
   }
 
   // ---- packages of npm

@@ -82,7 +82,7 @@ export const OFFERS = {
   setting: ['setting', 'settings', 'settings'],
 }
 // A function that answers an address or takes a message is known by that first.
-const DOORS = ['route', 'page', 'command', 'rpc', 'take']
+const DOORS = ['route', 'page', 'command', 'rpc', 'take', 'start']
 export function iconOfThing({ kind, offers = [] }) {
   const door = kind === 'function' || kind === 'method' || kind === 'component' ? DOORS.find((one) => offers.some(([, what]) => what === one)) : null
   return (THINGS[door ?? kind] ?? THINGS.function)[2]

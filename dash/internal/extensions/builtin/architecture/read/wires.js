@@ -47,14 +47,18 @@ export function fits(called, answered, open = false) {
   return same ? Math.max(1, score - Math.abs(from)) : 0
 }
 
-// tableKey is a table's name as all its users may write it: orders, public.orders, Order and OrderItem's order_items.
+// tableKey is one word for a table and for all that its users call it: orders, public.orders, Order; order_items and
+// OrderItem; statuses and Status. It is no name to be shown: that is the table's own.
+const ODD = { people: 'person', children: 'child' }
 export const tableKey = (name) =>
   name
     .replace(/^.*\./, '')
     .replace(/_/g, '')
     .toLowerCase()
+    .replace(/(people|children)$/, (many) => ODD[many])
     .replace(/ies$/, 'y')
-    .replace(/(ss|sh|ch|x|z)es$/, '$1')
+    .replace(/([^s])s$/, '$1')
+    .replace(/(s|x|z|sh|ch)e$/, '$1')
     .replace(/([^s])s$/, '$1')
 
 // tablesOf answers the tables the project keeps: Map(key -> {name, at: [[path, line]], by: [[path, line, verb]]}), where
@@ -124,8 +128,8 @@ export function wiresOf({ facts, manifests, finder }) {
     for (const [line, kind, text, by] of said.offers) {
       if (kind !== 'route') continue
       const [, verb, address] = /^(\S+) (.*)$/.exec(text)
-      // Rails writes its addresses in one file, and each says which controller answers it.
-      const other = by && controllerOf(path, by)
+      // Rails and Laravel write their addresses in one file, and each says which controller answers it.
+      const other = by && (controllerOf(path, by) ?? finder.find(path, [line, by.replace(/#.*$/, '')])?.to)
       const place = other && facts.has(other) ? { path: other, line: facts.get(other).offers.find(([, kind, name]) => kind === 'action' && by.endsWith(`#${name}`))?.[0] ?? 0 } : { path, line }
       answers.push({ ...place, verb, steps: steps(address).steps, text })
     }

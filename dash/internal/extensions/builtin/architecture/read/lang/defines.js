@@ -87,6 +87,9 @@ const csharpMember = [
 const csharp = { top: [['space', at(String.raw`namespace\s+(?<name>[\w.]+)\s*$`), { space: true }], ['space', at(String.raw`namespace\s+(?<name>[\w.]+)\s*\{`), { space: true }], csharpMember[0], ['type', at(String.raw`${MODS}delegate\s+${TYPE}\s+(?<name>\w+)`)]], member: csharpMember }
 csharp.top.push(['function', at(String.raw`${MARKS}(?:static\s+)?(?:async\s+)?(?:void|${TYPE})\s+(?<name>\w+)\s*(?:<[^>(]*>)?\s*\([^;]*$`), { flat: true }])
 
+// The code of a Razor page is a class without a name: that of the file.
+const razor = { top: [['class', at(String.raw`@(?:code|functions)\b`), { box: true }], ...csharp.top], member: csharpMember }
+
 const python = {
   top: [
     ['function', at(String.raw`(?:async\s+)?def\s+(?<name>\w+)`)],
@@ -232,6 +235,7 @@ const DEFINES = {
   scala,
   groovy,
   cs: csharp,
+  razor,
   php,
   rb: ruby,
   ex: elixir,
@@ -250,7 +254,7 @@ const DEFINES = {
   graphql: { top: [['type', at(String.raw`(?:extend\s+)?(?:type|input|interface|enum|union|scalar|directive)\s+@?(?<name>\w+)`)], ['function', at(String.raw`(?:query|mutation|subscription|fragment)\s+(?<name>\w+)`)]] },
   tf: { top: [['type', at(String.raw`(?:resource|data)\s+"(?<of>\w+)"\s+"(?<name>[\w-]+)"`)], ['class', at(String.raw`module\s+"(?<name>[\w-]+)"`)], ['value', at(String.raw`(?:variable|output|provider)\s+"(?<name>[\w-]+)"`)], ['value', at(String.raw`(?<name>locals|terraform)\s*\{`)]] },
 }
-const SAME = { js: 'ts', vue: 'ts', svelte: 'ts', astro: 'ts', cpp: 'c', razor: 'cs' }
+const SAME = { js: 'ts', vue: 'ts', svelte: 'ts', astro: 'ts', cpp: 'c' }
 
 // definesOf is what is known of a language; null for one whose files hold no functions, such as a style sheet.
 export const definesOf = (language) => DEFINES[SAME[language] ?? language] ?? null

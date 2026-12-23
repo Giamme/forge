@@ -26,7 +26,10 @@ export function elixir(text, lines, out) {
 // Words of C itself, and what every program calls.
 const CALLS = new Set('if for while switch return sizeof defined assert printf fprintf snprintf sprintf memcpy memset memmove memcmp strlen strcmp strncmp strcpy strncpy strcat strdup strchr strstr malloc calloc realloc free exit abort open close read write'.split(' '))
 const languageOfC = (path) => /\.c$/i.test(path)
-export const c = list(/^[ \t]*#[ \t]*(?:include|import)[ \t]*(?:"([^"\n]+)"|<([^>\n]+)>)/gm, (text, lines, out) => {
+// <math.h> is that of the system, also where a library that came along has one of that name.
+const SYSTEM = 'assert complex ctype errno fenv float inttypes iso646 limits locale math setjmp signal stdalign stdarg stdatomic stdbool stddef stdint stdio stdlib stdnoreturn string strings tgmath threads time uchar wchar wctype unistd fcntl pthread sched dirent dlfcn poll regex termios netdb syslog getopt memory malloc alloca endian'
+const INCLUDES = new RegExp(String.raw`^[ \t]*#[ \t]*(?:include|import)[ \t]*(?:"([^"\n]+)"|<(?!(?:${SYSTEM.replaceAll(' ', '|')})\.h>|(?:sys|net|netinet|arpa|linux|mach)/)([^>\n]+)>)`, 'gm')
+export const c = list(INCLUDES, (text, lines, out) => {
   // What it defines for the files it is linked with, and what it calls: the header it includes only says that there is
   // such a function, not where.
   for (const match of text.matchAll(/^(?!(?:static|typedef|return|else|if|for|while|switch|do|case|goto|extern|using|namespace|class|struct|enum|union)\b)[A-Za-z_][^\n;={}()]{0,200}?\b(\w+)[ \t]*\((?!\s*\*)/gm)) {

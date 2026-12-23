@@ -11,6 +11,7 @@ import { hash, key } from './keep.js'
 // A file longer than this is data somebody named like code; and a project of more files than this is read in part.
 const MOST_SIZE = 500_000
 const MOST_FILES = 24_000
+const ENDS = ['', '.ts', '.js', '.tsx', '.mts', '.mjs']
 
 // How deep a README may stand to be read: those of packages say what they are for, the rest is documentation.
 const wanted = (path) => !isTheirs(path) && (languageOf(path) !== null || (isManifest(path) && (!isPaper(path) || path.split('/').length <= 6)))
@@ -19,9 +20,11 @@ const wanted = (path) => !isTheirs(path) && (languageOf(path) !== null || (isMan
 async function read({ git, keep, files, texts, work = () => {}, signal }) {
   const facts = new Map()
   const manifests = new Map()
+  const doors = []
   const take = (path, said) => {
     if (said.manifest) manifests.set(path, said.manifest)
     if (said.facts && !said.facts.made) facts.set(path, said.facts)
+    else if (said.facts?.made === 'door') doors.push([path, said.facts])
   }
   const look = (path, text) => {
     const manifest = isManifest(path) ? manifestOf(path, text) : null
@@ -58,6 +61,11 @@ async function read({ git, keep, files, texts, work = () => {}, signal }) {
       { signal },
     )
     keep.save()
+  }
+  // What a program wrote counts where it is the door to a client that is read.
+  for (const [path, said] of doors) {
+    const from = path.slice(0, path.lastIndexOf('/') + 1)
+    if (said.uses.some(([, spec]) => /^\.\/[^/]+$/.test(spec) && ENDS.some((end) => facts.has(from + spec.slice(2).replace(/\.js$/, '') + end)))) facts.set(path, { ...said, made: false })
   }
   return { facts, manifests }
 }

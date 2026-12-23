@@ -31,6 +31,7 @@ export function go(text, lines, out) {
     if (!path && !before.length) return
     out.offer(line, 'route', `${method?.trim() ?? (/^Handle/.test(verb) ? 'ANY' : verb.toUpperCase())} ${before.length ? address(...before, path) : path}`)
   })
+  each(text, lines, /^type\s+(\w+)\s+struct\s*\{\s*(?:gorm\.Model|bun\.BaseModel|ent\.Schema)\b/gm, ([, name], line) => out.offer(line, 'table', name))
   each(text, lines, NAMED, ([, , spec], line) => out.use(line, spec, 'name'))
   each(text, lines, /\bos\.(?:Getenv|LookupEnv)\(\s*"(\w+)"/g, ([, name], line) => out.offer(line, 'setting', name))
   each(text, lines, /\bcobra\.Command\s*\{[^{}]{0,200}?\bUse:\s*"([\w-]+)/g, ([, name], line) => out.offer(line, 'command', name))

@@ -779,6 +779,11 @@ export class Solid extends Painter {
   leap(from, to, how) {
     return this.bow(from.card, to.card, how)
   }
+  roof({ card: { at, high } }) {
+    const all = [[at.x, at.y], [at.x + at.width, at.y], [at.x, at.y + at.height], [at.x + at.width, at.y + at.height]].map(([x, y]) => this.seenAt(x, y, high))
+    const [x, y] = [0, 1].map((i) => Math.min(...all.map((place) => place[i])))
+    return { x, y, width: Math.max(...all.map(([a]) => a)) - x, height: Math.max(...all.map(([, b]) => b)) - y }
+  }
   brow({ card: { at, high } }) {
     // Over the corner of the roof that is furthest away.
     const { down, right } = this.camera

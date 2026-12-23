@@ -24,6 +24,7 @@ export const many = (n, one, more = `${one}s`) => `${count(n)} ${n === 1 ? one :
 export const opens = ({ kind }, { width, height }, unit, near = 1) => (kind === 'thing' ? unit >= 0.3 * near && width >= 120 * near : width >= 284 * near && height >= 172 * near)
 const BAND = 26 // how far a layer reaches over and under its parts
 const LEAST = 9 // the smallest letters of a name
+const SHARES = [0.5, 0.43, 0.57, 0.36, 0.64, 0.29, 0.71, 0.22, 0.78, 0.15, 0.85, 0.08, 0.92] // of a bow, where its number may stand
 // A road that no import makes is a broken line: an address that is called, a message, and what people wrote down.
 const DASHES = { call: [7, 4], sent: [7, 3, 1.5, 3], said: [2, 4] }
 
@@ -40,13 +41,14 @@ export class Painter {
   // draw paints one picture. look says how it is looked at:
   //   {hover, picked, lit, mode, show, only, lens, marks, bad, wrong, road, flow, morph, heights}
   // free is how much of each edge something else lies over; the names of the layers keep away from there.
-  draw({ scene, at, size, scale, colours, look, free = { top: 0, left: 0, foot: 0 } }) {
+  // Smaller things lie over it here and there: lies are their places.
+  draw({ scene, at, size, scale, colours, look, free = { top: 0, left: 0, foot: 0 }, lies = [] }) {
     const { ctx, canvas } = this
     const [w, h] = [Math.round(size.width * scale), Math.round(size.height * scale)]
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, zoom: at.zoom, top: [], trails: [], cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
+    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, lies, zoom: at.zoom, top: [], trails: [], cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
     if (!scene.atlas.root.parts.length) return
     this.sheet(at)
     for (const late of this.top) late()
@@ -850,33 +852,107 @@ export class Painter {
     const { ctx, colours } = this
     const drawn = new Map() // how many bows already join two parts
     const stays = [] // steps one after the other that do not leave a card: they have one number, 3–6
-    flow.steps.forEach((one, i) => {
-      const [from, to] = [this.shown(one.from, at), this.shown(one.to, at)]
-      if (!to) return
-      const now = step === null || i === step
-      if (from && from.id !== to.id) {
-        const pair = [from.id, to.id].sort().join()
-        const turn = drawn.get(pair) ?? 0
-        drawn.set(pair, turn + 1)
-        const along = this.leap(from, to, { colour: now ? colours.uses : colours.muted, width: now ? 2.5 : 1.5, alpha: now ? 1 : 0.55, turn })
-        if (now && t < 1) {
-          ctx.beginPath()
-          ctx.arc(...along(t), 5, 0, Math.PI * 2)
-          ctx.fillStyle = colours.uses
-          ctx.fill()
-        }
-        this.number(along(0.5), String(i + 1), now)
-      } else {
-        const last = stays[stays.length - 1]
-        if (last?.id === to.id && last.to === i) Object.assign(last, { to: i + 1, now: last.now || now })
-        else stays.push({ id: to.id, place: this.brow(to), from: i + 1, to: i + 1, now })
+    const numbers = [] // of the bows: they stand over all of them
+    const reached = new Set() // what is outside and has its line already
+    const off = [] // names of what is beyond the window, where a bow leaves it
+    const steps = flow.steps.map((one, i) => ({ one, i, from: this.shown(one.from, at), to: this.shown(one.to, at), now: step === null || i === step })).filter(({ to }) => to)
+    // Where one is so near that the functions show, the other steps would lie over their code: only what goes on from
+    // here can be seen well.
+    const here = step === null ? null : steps.find(({ now }) => now)?.to
+    const near = here && this.atlas.get(here.id).kind === 'thing'
+    for (const { one, i, from, to, now } of steps.toSorted((a, b) => a.now - b.now || a.i - b.i)) {
+      // What a step asks outside, such as its database, has a line of its own with no number.
+      for (const system of now ? (one.systems ?? []) : []) {
+        const there = this.shown(system, at)
+        if (!there || there.id === to.id || reached.has(`${to.id} ${there.id}`)) continue
+        reached.add(`${to.id} ${there.id}`)
+        off.push({ along: this.leap(to, there, { colour: colours.uses, width: 1.25, alpha: step === null ? 0.4 : 0.8, turn: 1 }), id: there.id })
       }
-    })
+      if (!from || from.id === to.id) continue
+      const pair = [from.id, to.id].sort().join()
+      const turn = drawn.get(pair) ?? 0
+      drawn.set(pair, turn + 1)
+      const faint = near && !now && from.id !== here.id
+      const along = this.leap(from, to, { colour: now ? colours.uses : colours.muted, width: now ? 2.5 : 1.5, alpha: now ? 1 : faint ? 0.13 : 0.55, turn })
+      if (now && t < 1) {
+        ctx.beginPath()
+        ctx.arc(...along(t), 5, 0, Math.PI * 2)
+        ctx.fillStyle = colours.uses
+        ctx.fill()
+      }
+      if (!faint) numbers.push({ along, words: String(i + 1), now })
+      if (now && step !== null) off.push({ along: (share) => along(1 - share), id: from.id })
+    }
+    for (const { i, from, to, now } of steps) {
+      if (from && from.id !== to.id) continue
+      const last = stays[stays.length - 1]
+      if (last?.id === to.id && last.to === i) Object.assign(last, { to: i + 1, now: last.now || now })
+      else stays.push({ id: to.id, place: this.brow(to), from: i + 1, to: i + 1, now })
+    }
+    // The numbers keep off the names of the cards, and off each other.
+    const cards = [...new Map(steps.flatMap(({ from, to }) => [from, to]).filter(Boolean).map((one) => [one.id, this.roof(one)])).values()]
+    const taken = []
+    for (const { along, words, now } of numbers) {
+      const place = this.calm(along, cards, taken)
+      if (!place) continue
+      taken.push(place)
+      this.number(place, words, now)
+    }
     const room = new Map() // where the next number stands on a card
     for (const { id, place, from, to, now } of stays) {
       const x = room.get(id) ?? place[0]
       room.set(id, x + this.number([x, place[1]], from === to ? String(from) : `${from}–${to}`, now, { left: true }) + 4)
     }
+    for (const { along, id } of new Map(off.toReversed().map((one) => [one.id, one])).values()) this.beyond(along, id, taken)
+  }
+  // within says whether a place of the window can be seen: nothing lies over it.
+  within([x, y], edge = 12) {
+    const { size, free, lies } = this
+    return x > (free.left ?? 0) + edge && x < size.width - (free.right ?? 0) - edge && y > (free.top ?? 0) + edge && y < size.height - (free.bottom ?? 0) - edge
+      && lies.every((box) => x < box.x - edge || x > box.x + box.width + edge || y < box.y - edge || y > box.y + box.height + edge)
+  }
+  // calm is a place on a bow for its number, as near to the middle as can be: free of cards and of other numbers. It is
+  // null where nothing of the bow can be seen.
+  calm(along, cards, taken) {
+    const seen = SHARES.map(along).filter((place) => this.within(place))
+    const apart = ([x, y]) => taken.every(([a, b]) => Math.hypot(a - x, b - y) > 23)
+    const off = ([x, y]) => cards.every((box) => x < box.x - 11 || x > box.x + box.width + 11 || y < box.y - 11 || y > box.y + box.height + 11)
+    return seen.find((place) => apart(place) && off(place)) ?? seen.find(apart) ?? seen[0] ?? null
+  }
+  // beyond says the name of what a bow leads to where it leaves the window, off the numbers of the steps.
+  beyond(along, id, taken) {
+    if (this.within(along(1), 0)) return
+    const { ctx, colours, atlas, size, free } = this
+    const part = atlas.get(id)
+    const words = labelOf(atlas, id)
+    ctx.font = font(colours, 11.5, { weight: 500 })
+    const pic = part.kind === 'system' ? 17 : 0
+    const width = widthOf(ctx, words) + pic + 16
+    const apart = ([x, y]) => taken.every(([a, b]) => Math.abs(a - x) > width / 2 + 13 || Math.abs(b - y) > 23)
+    let last = null
+    for (let i = 0; i <= 60; i++) {
+      const place = along(i / 60)
+      if (!this.within(place, 16)) {
+        if (last) break
+      } else if (!last || apart(place)) last = place
+    }
+    if (!last) return
+    const x = Math.min(size.width - (free.right ?? 0) - width - 6, Math.max((free.left ?? 0) + 6, last[0] - width / 2))
+    ctx.beginPath()
+    ctx.roundRect(x, last[1] - 11, width, 22, 6)
+    ctx.fillStyle = colours.module2
+    ctx.fill()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = colours.rule2
+    ctx.stroke()
+    if (pic) glyph(ctx, SYSTEM_ICONS[part.sort] ?? 'cloud', x + 7, last[1] - 6.5, 13, colours.muted)
+    ctx.fillStyle = colours.ink
+    ctx.textBaseline = 'middle'
+    ctx.fillText(words, x + 8 + pic, last[1] + 0.5)
+  }
+  // roof is where a card is in the window.
+  roof({ box }) {
+    return box
   }
   // brow is where the numbers of the steps begin that stay on a card.
   brow({ box }) {

@@ -2,10 +2,12 @@
 // what it is for, what it uses and what uses it, by their own names; of a file what is in it. The other end need not be
 // open on the map: a press goes there, and opens it.
 import { html, nothing } from '../~kit/html.js'
+import { doorsOf } from '../map/found.js'
 import { nameOfThing, thingLabel } from '../map/names.js'
 import { iconOfThing, THINGS } from '../map/sorts.js'
 import { linesOf } from '../map/things.js'
 import { baseOf } from '../read/resolve.js'
+import { DOORS as COMES } from '../read/walk.js'
 import { address, number, partKey, plural, sizes, talkKey } from './words.js'
 
 const DOORS = [
@@ -17,11 +19,21 @@ const DOORS = [
   ['table', 'database'],
 ]
 const VERBS = { READ: 'reads', WRITE: 'writes' }
+// What runs can be followed (map/found.js).
+const WAYS = new Set(['function', 'method', 'component', 'class', 'route', 'page', 'command', 'rpc', 'take', 'start', 'test'])
+const doorOf = ({ path, thing }) => ({ id: `function ${path}#${thing.id}`, kind: 'function', text: nameOfThing(thing), path, line: thing.line, at: { path, id: thing.id, lines: null } })
+
+// followKey shows where an address, a page or a command leads: one that is written in a file at that place.
+export function followKey(studio, { path, kind, text }) {
+  const door = COMES.has(kind) && !studio.home && doorsOf(studio.atlas).find((one) => one.path === path && one.kind === kind && one.text === text)
+  return door ? html`<button type="button" class="fd-tool follow" aria-label=${`Follow ${text}`} data-tip="Follow it through the code" @click=${() => studio.attempt(() => studio.trail(door))}><fd-icon name="route" size="13"></fd-icon></button>` : nothing
+}
 
 // thingKey is what is in a file as a key: a press goes to it on the map. {path, id, thing, name, was} as map/ties.js has
 // it, thing being null for a file as a whole, and name what was asked of it where that is not known.
-//   note: a word after its name; line: a line that is worth a key of its own, {path, line}; deep: it stands in the row over it
-export function thingKey(studio, { path, id = '', thing = null, name = '', was = '' }, { note, line, deep = false, label = false } = {}) {
+//   note: a word after its name; line: a line that is worth a key of its own, {path, line}; tail: another key there;
+//   deep: it stands in the row over it
+export function thingKey(studio, { path, id = '', thing = null, name = '', was = '' }, { note, line, tail = nothing, deep = false, label = false } = {}) {
   const { atlas } = studio
   const file = atlas.at(atlas.nowAt(path))
   const own = file !== null && atlas.get(`${file}#${id}`) ? `${file}#${id}` : file
@@ -37,7 +49,7 @@ export function thingKey(studio, { path, id = '', thing = null, name = '', was =
       @pointerleave=${() => studio.point(null)}
     ><fd-icon name=${thing ? iconOfThing(thing) : 'file-code'} size="14"></fd-icon><span>${title}</span>${note ? html`<small>${note}</small>` : nothing}</button>${line
       ? html`<button type="button" class="at" title=${`Read ${line.path}:${line.line}`} @click=${() => studio.peek(line)}>:${line.line}</button>`
-      : nothing}</div>`
+      : nothing}${tail}</div>`
 }
 
 // where says which file the other end is in, when it is another one, or what was asked instead of it.
@@ -76,6 +88,7 @@ export function thingPane(pane, id) {
       ${compare ? html`<p class="counts">${was ? html`<b data-was=${was}>${was}</b>${was === 'changed' ? html`<span>${sizes(part)}</span>` : nothing}` : html`<span class="fd-caption">Nothing in it changed.</span>`}</p>` : nothing}
       <div class="keys">
         <button type="button" class="fd-key" data-size="small" @click=${() => studio.read(id)}><fd-icon name=${was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${was === 'changed' ? 'See what changed' : 'Read it'}</button>
+        ${studio.home || was === 'gone' || !WAYS.has(thing.kind) ? nothing : html`<button type="button" class="fd-key" data-size="small" data-tip="Where it goes from here, step by step" @click=${() => studio.attempt(() => studio.trail(doorOf(part)))}><fd-icon name="route" size="14"></fd-icon>Follow it</button>`}
         ${talkKey(studio, 'Explain it', `Explain \`${thing.of ? `${thing.of}.` : ''}${thing.name}\` in \`${path}:${thing.line}\` to me: what it does, step by step, and what to know before changing it.`)}
       </div>
     </div>
@@ -84,7 +97,9 @@ export function thingPane(pane, id) {
     ${list('Data', 'data', ties.tables, ({ table, verbs, line, was: news }) => dataKey(studio, tables.get(table), { verbs, news, line: { path, line, side } }))}
     ${list('Talks to', 'systems', ties.systems.filter((one) => atlas.get(`system:${one.id}`)), ({ id: system, line }) => partKey(studio, `system:${system}`, { note: `:${line}`, on: () => studio.pickRoad(id, `system:${system}`) }))}
     ${list('Reads settings', 'settings', settings, ([line, , text]) => html`<button type="button" class="use" @click=${() => studio.peek({ path, line, side })}><fd-icon name="settings" size="14"></fd-icon><span>${text}</span><small>:${line}</small></button>`)}
-    ${users === null
+    ${users === null && studio.step
+      ? nothing
+      : users === null
       ? html`<div class="fd-section"><h3>Used by<span class="fd-spacer"></span><small>looking</small></h3></div>`
       : users.length
         ? list('Used by', 'used', users, (use) => thingKey(studio, use, { note: where(use, path), line: { path: use.path, line: use.line, side: use.was === 'gone' ? 'before' : side } }))
@@ -106,7 +121,7 @@ function dataKey(studio, table, { verbs, news, line }) {
 export function insideList(studio, path, { only = false } = {}) {
   const all = studio.inside(path)
   if (!all) return []
-  return inOrder(all.filter((one) => !only || one.was)).map(({ id, thing, was, deep, more, less, methods }) => thingKey(studio, { path, id, thing, was: was === 'changed' ? '' : was }, { deep: deep > 0 || only, label: !only, note: was === 'changed' ? sizes({ more, less }) : was || (methods ? plural(methods, 'method') : number(long(thing))) }))
+  return inOrder(all.filter((one) => !only || one.was)).map(({ id, thing, was, deep, more, less, methods }) => thingKey(studio, { path, id, thing, was: was === 'changed' ? '' : was }, { deep: deep > 0 || only, label: !only, ...(!only && was !== 'gone' && { tail: followKey(studio, { path, kind: thing.kind, text: thing.name }) }), note: was === 'changed' ? sizes({ more, less }) : was || (methods ? plural(methods, 'method') : number(long(thing))) }))
 }
 const long = (thing) => linesOf(thing).length
 
