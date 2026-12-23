@@ -106,7 +106,7 @@ describe('Agent editor', () => {
     expect(screen.queryByRole('group', { name: 'On a harness that cannot hide its own skills' })).toBeNull()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Reviewer' }))
     fireEvent.change(screen.getByLabelText('Skills'), { target: { value: 'debug' } })
-    fireEvent.click(within(screen.getByRole('list', { name: 'Skills to add' })).getByText('systematic-debugging'))
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Skills to add' })).getByText('systematic-debugging'))
     expect(screen.getByRole('button', { name: 'Remove systematic-debugging' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Instructions, put at the top of each attempt'), { target: { value: 'Keep the bundle small.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -125,6 +125,34 @@ describe('Agent editor', () => {
         instructions: 'Keep the bundle small.',
       },
     ])
+  })
+
+  it('adds a skill with the keys, and Enter in its field never saves the agent', async () => {
+    const { bodies } = await render(<AgentEditorPanel />, { 'agents.picked': '+' })
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'frontend' } })
+    const field = screen.getByRole('combobox', { name: 'Skills' })
+    fireEvent.focus(field)
+    const offers = () => within(screen.getByRole('listbox', { name: 'Skills to add' })).getAllByRole('option')
+    expect(offers().every((offer) => offer.getAttribute('aria-selected') === 'false')).toBe(true) // none is ready before a key
+    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false) // and Enter does nothing
+    expect(screen.queryByRole('list', { name: 'Its skills' })).toBeNull()
+    fireEvent.keyDown(field, { key: 'ArrowDown' })
+    expect(field).toHaveAttribute('aria-activedescendant', offers()[0].id)
+    fireEvent.keyDown(field, { key: 'ArrowUp' }) // round to the last
+    const last = offers()[offers().length - 1]
+    expect(field).toHaveAttribute('aria-activedescendant', last.id)
+    const name = last.querySelector('span')!.textContent!
+    expect(name).not.toBe('systematic-debugging')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: `Remove ${name}` })).toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'debug' } }) // the first that matches is ready
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Remove systematic-debugging' })).toBeInTheDocument()
+    expect(field).toHaveValue('')
+    fireEvent.change(field, { target: { value: 'no such skill' } })
+    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false)
+    expect(bodies).toEqual([])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('opens an agent as forge keeps it, and saves or deletes it, each asked first', async () => {

@@ -141,19 +141,36 @@ profile, in the snap's own folder, `~/snap/<name>/common/forge-dash`.
 
 ### The first launch
 
-The first time it opens, the app shows what it found before the workbench, in three steps you can
-skip: the harnesses on this machine (forge's six agent CLIs, each one's version and whether forge's
-skill is in it), the models (every model those harnesses can run, from `forge models`, which asks the
-harnesses for their own lists the first time, and the model profile forge routes tasks by), and the
-projects forge has run in. **New profile** builds a profile of
-your own there: pick, from the models found, which one writes and which one reviews a task at each
-difficulty, and the planner; it starts from a profile you choose, keeping its retries, gates and
-budget, and is saved with `forge config profile create`. Nothing is written without the confirm
-dialog. Settings shows the setup again, and the Library keeps both under Models: **Profiles** and **On
-this machine**, which groups the models by family (opus, sol, gemini-pro...) and has a filter by
-name and by harness, **Latest only** (on by default: the newest version of each family on each
-harness), **Scan again** to ask the harnesses again, and **Update lists**, which has opencode fetch its
-list from models.dev first. The model picker of New profile has the same filter and Latest only.
+The first time it opens, four steps come before the workbench. **Skip setup** ends them at any of them, and Enter goes
+on. Nothing is installed or changed before the confirm dialog has shown the command.
+
+1. **Look**: the theme, and light or dark, put on as you pick them. Settings: Theme has the rest.
+2. **Harnesses**: the agent CLIs on this machine, each with its version, and what is missing for forge to use one.
+   **Link forge** puts forge's skill into them. The others forge works with are listed too, with the models each runs and
+   **Install**, which runs the harness's own installer (npm, Homebrew or its script, whichever you pick). When npm or
+   Homebrew is not on the machine, the app says so instead, and what to install first.
+3. **Models**: the profile that says which models write, check and plan. Each one is told in words, with what it needs
+   that is not here. forge runs a model on the harness it names for it and does not look for another, so a profile that
+   needs a missing harness would stop at once: then **Make one that does** starts a profile from the models you have, and
+   asks to use it. Below, folded away, are all the models the harnesses here can run, from `forge models`, which asks the
+   harnesses for their own lists the first time.
+4. **Start**: what to do first (sign in to the harness you installed, describe a change, open a terminal, see the
+   extensions), and the projects forge has run in.
+
+Settings: About shows the setup again, and the Library keeps the last two lists under Models: **Profiles** and **On this
+machine**, which groups the models by family (opus, sol, gemini-pro...) and has a filter by name and by harness,
+**Latest only** (on by default: the newest version of each family on each harness), **Scan again** to ask the harnesses
+again, and **Update lists**, which has opencode fetch its list from models.dev first.
+
+**New profile** makes a model profile of your own. It starts from one you choose, or from **one model for everything**:
+that model then writes, checks and plans, with more effort for harder work. A model whose harness is missing here is taken
+on one that has it, when there is one. Then change what you like: who writes and who reviews a task at each difficulty,
+the planner and the final reviewer, picked from the models this machine can run (the arrow keys go through them, Enter
+picks), and what happens to work that does not pass: which findings hold it back, how often a run tries again by itself,
+and after how many failed tries a stronger model takes over. The gates, the budget and the other policies of the one it
+starts from come along. In the list, **Use** makes a profile the default, and its menu copies it, goes without a default,
+and changes or deletes one of yours. Each is a `forge config profile` command, shown first, and a deleted profile can be
+brought back from the notice.
 
 After the setup, a short tour points at the bar, the sidebar, the page header and dragging with Undo,
 one card at a time; **Skip** or Esc ends it, and it does not come back by itself. **Take the tour** in
@@ -498,13 +515,15 @@ cannot.
 ## Settings
 
 Settings has four pages, each a column of groups. Every setting says what it does, and one you changed
-has a key beside it that puts it back.
+has a key beside it that puts it back. The sidebar marks the section you are reading, and its filter finds a
+setting by its name, by another word for it (zoom, scrollback) or by forge's key for it (`brief.model`), and leads
+to that very setting.
 
 - **The app**: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
   by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions
   (read-only), Terminals, Notifications, Pages (one arrangement per project; the locked pages, each with
-  Unlock), Keyboard (every key), and About (which forge the app found, the first-launch setup again, and
-  Quit).
+  Unlock), Keyboard (every key), and About (which forge the app found, where its settings are kept, the
+  first-launch setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
   one repository. A change shows its command first.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
@@ -513,8 +532,9 @@ has a key beside it that puts it back.
   **Compact** packs what finished runs keep of their reviews and their logs, after a dry run that says how
   much each gives back.
 
-Each group has an address (`#/settings/<section>`), and the sidebar's filter finds a setting by its name.
-The app keeps its settings in `<config home>/forge/dash/prefs.json`, and every open window follows a change.
+Each group and each setting has an address: `#/settings/terminals`, `#/settings/terminals?setting=text-size`.
+The app keeps its settings in `<config home>/forge/dash/prefs.json`, where a setting has the key that shows when
+you point at it, and every open window follows a change.
 
 ### Themes
 
@@ -523,12 +543,16 @@ colours: **Forge** (green-black steel with a cream accent), **Slate** (cool blue
 rounder corners, bolder titles), **Ember** (warm charcoal and sand with an orange accent, square corners,
 strong frames, capital labels, glowing lamps, roomier rows) and **Quiet** (a calm chat-app look: neutral
 greys, the roundest corners, models' names in the plain face too, a white or black primary key). Pick one in
-Settings: Themes, where each shows as a small picture of the app in it, or from the command palette ("Use
-the Slate theme"). Light or dark stays its own choice, so every theme follows it.
+Settings: Themes, where each shows as a small picture of the app in it (the arrow keys go through them), or
+from the command palette ("Use the Slate theme"). Light or dark stays its own choice, so every theme follows it.
 
-To make your own, press **Customise** under a theme. The copy opens in an editor, and the whole app
+To make your own, pick a theme and press **Customise**. An editor opens on a copy of it, and the whole app
 shows each change as you make it:
 
+- **Quick**, a look from a few choices: an accent, a tint over every surface and how strong it is, a darker or
+  lighter ground, square or round corners, how much room rows have, and the face of the words. **Surprise me**
+  picks them for you. The colours are worked out for dark and for light together, so the text stays readable
+  whatever you pick, and what you set by hand in the other parts stays as you set it.
 - **Colours**, for dark and for light apart: surfaces, text, lines, the accent, lamps and warnings,
   finding severities, the diff, charts, the terminal and the 3D map.
 - **Type**: the three faces (as the app comes, Inter for words, JetBrains Mono for code and terminals, and
@@ -541,10 +565,13 @@ shows each change as you make it:
   (underline, filled or bold), the panels (framed, flat or strong) and the lamps (flat or glowing)
   stand out.
 
-Values you leave alone follow the theme you started from. The editor warns when a text colour falls
-under 4.5:1 against its ground. **Export** saves a theme as a `.forge-theme.json` file, and
-**Import** reads one back, so a theme can be shared. Your themes are kept with the other settings
-(`themes.custom`).
+Nothing is kept until **Save**: Undo takes the last change back, and changes you leave behind can be had back
+from the notice that says so, as a theme you delete can. Values you leave alone follow the theme you started
+from. The editor warns when a text colour falls under 4.5:1 against its ground, and **Make them readable** gives
+each of those the lightness it needs. **Export** saves a theme as a `.forge-theme.json` file, and **Import** reads
+one back, so a theme can be shared; a value in the file that a theme does not take is left out, and the app says
+which. Your themes are kept with the other settings (`themes.custom`). One that this version of the app cannot
+read stays there as it is.
 
 #### Make a theme with AI
 

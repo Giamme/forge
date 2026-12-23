@@ -148,6 +148,15 @@ describe('the project strip', () => {
     expect(strip).toHaveTextContent('2 runs, 1 at work, 1 needs you')
   })
 
+  it('starts nothing in a folder that is gone, and says so', async () => {
+    const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
+    await renderPanel(<Strip />, { routes: { '/api/projects': { projects: [{ ...PROJECTS.projects[0], exists: false }] } } })
+    const strip = await screen.findByRole('region', { name: 'This project' })
+    expect(within(strip).getByLabelText('Folder gone')).toBeInTheDocument()
+    expect(strip).toHaveTextContent('This folder is gone. What ran in it can still be read.')
+    expect(within(strip).queryAllByRole('button')).toHaveLength(0)
+  })
+
   it('opens a terminal in the folder, a shell or a harness of yours', async () => {
     const h = await renderPanel(<div />, { routes: { '/api/projects': PROJECTS, 'POST /app/terminals': { id: 't1', title: 'zsh', dir: '/src/payments-api', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, running: true, started: '', attached: 0 } } })
     const socket = fakeSocket()

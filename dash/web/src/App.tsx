@@ -2,7 +2,7 @@
 // workbench, status bar),
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
 // page that says what to do takes the bar's and the workbench's place (ForgeStates). The first time
-// the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
+// the app opens, the setup's steps come before the desk (workbench/Setup.tsx).
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -187,7 +187,7 @@ function LoadedDesk() {
   return (
     <WorkbenchProvider store={store}>
       {blocker && status ? (
-        <div className="flex h-full min-w-[1024px] flex-col">
+        <div className="flex h-full min-w-[720px] flex-col">
           <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
             <Brand />
             <span className="flex-1" />

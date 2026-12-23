@@ -12,6 +12,7 @@ import { agentKey, agentShown, useAgents, useAgentsProject, useAgentsVersion, us
 import { useAsk } from '@/lib/ask'
 import type { AgentFields } from '@/lib/commands'
 import { useKept } from '@/lib/kept'
+import { useOptionKeys } from '@/lib/option-keys'
 import { useProjects } from '@/lib/projects'
 import { harnessesHere } from '@/lib/skill-groups'
 import { useCatalogue, useSkillsVersion, useSkillsView, type Catalogue } from '@/lib/skills'
@@ -119,6 +120,16 @@ function Editor({
   // The catalogue's skills to add: the ones the words match, or the first few while the field has the focus.
   const [choosing, setChoosing] = useState(false)
   const offered = useMemo(() => (adding.trim() || choosing ? view.pickable(catalogue, { text: adding }, draft.skills).slice(0, 8) : []), [view, catalogue, adding, choosing, draft.skills])
+  // Enter in the field adds the skill that is ready: the first that matches what is typed, or the one the arrow keys are
+  // on. It never saves the agent.
+  const keys = useOptionKeys({
+    count: offered.length,
+    first: adding.trim() !== '',
+    onPick: (at) => {
+      set({ skills: [...draft.skills, view.skillRef(offered[at], catalogue)] })
+      setAdding('')
+    },
+  })
   const bothRoles = draft.roles.length === 0 || draft.roles.length === 2
   const hasRole = (role: 'dwarf' | 'qa') => bothRoles || draft.roles.includes(role)
   const toggleRole = (role: 'dwarf' | 'qa', on: boolean) => {
@@ -253,35 +264,33 @@ function Editor({
                   size="sm"
                   placeholder={draft.skills.length ? 'Add another skill' : 'Add a skill of the catalogue'}
                   value={adding}
-                  autoComplete="off"
-                  onChange={(e) => setAdding(e.target.value)}
+                  onChange={(e) => {
+                    setAdding(e.target.value)
+                    keys.again()
+                  }}
                   onFocus={() => setChoosing(true)}
                   onBlur={() => setChoosing(false)}
                   className="w-full pl-7"
+                  {...keys.field}
+                  onKeyDown={(e) => {
+                    keys.field.onKeyDown(e)
+                    if (e.key === 'Enter') e.preventDefault()
+                  }}
                 />
               </div>
               {offered.length > 0 && (
-                // A press here must not take the focus from the field, or the list is gone before the press ends.
-                <ul aria-label="Skills to add" onMouseDown={(e) => e.preventDefault()} className="m-0 flex list-none flex-col border-t border-rule p-0">
-                  {offered.map((entry) => {
-                    const ref = view.skillRef(entry, catalogue)
-                    return (
-                      <li key={entry.id ?? entry.name}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            set({ skills: [...draft.skills, ref] })
-                            setAdding('')
-                          }}
-                          className="flex min-h-8 w-full cursor-pointer items-baseline gap-3 border-b border-rule/60 px-3 py-1.5 text-left last:border-b-0 hover:bg-key-hover"
-                        >
-                          <span className="flex-none font-mono text-[12px] text-ink-strong">{ref}</span>{' '}
-                          <span className="truncate text-[12px] text-muted-foreground">{entry.description ?? ''}</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
+                <div {...keys.list} aria-label="Skills to add" className="flex flex-col border-t border-rule">
+                  {offered.map((entry, n) => (
+                    <div
+                      key={entry.id ?? entry.name}
+                      {...keys.option(n)}
+                      className="flex min-h-8 cursor-pointer items-baseline gap-3 border-b border-rule/60 px-3 py-1.5 last:border-b-0 hover:bg-key-hover aria-selected:bg-key-hover"
+                    >
+                      <span className="flex-none font-mono text-[12px] text-ink-strong">{view.skillRef(entry, catalogue)}</span>{' '}
+                      <span className="truncate text-[12px] text-muted-foreground">{entry.description ?? ''}</span>
+                    </div>
+                  ))}
+                </div>
               )}
               {adding.trim() !== '' && offered.length === 0 && <p className="m-0 border-t border-rule px-3 py-2 text-[12px] text-muted-foreground">No skill of the catalogue matches.</p>}
             </div>
@@ -332,7 +341,7 @@ function Editor({
             Discard changes
           </Button>
         )}
-        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title="The dialog shows the whole command before it runs">
+        <span className="min-w-0 flex-1 truncate mono-code text-muted-foreground" title="The dialog shows the whole command before it runs">
           {line}
         </span>
         {draft.editing && (

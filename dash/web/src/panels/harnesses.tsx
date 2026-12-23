@@ -92,7 +92,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
     const update = report.update[f.id]
     if (newest?.state === 'ready') {
       // A key on a row also picks it: This harness follows what is being changed, during and after.
-      if (update?.lines?.length && !update.manual && !report.read_only)
+      if (update?.lines?.length && !update.manual)
         return {
           label: 'Update',
           act: () => {
@@ -103,7 +103,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
         }
       return { label: 'Update', act: () => show(f.id) }
     }
-    if (skillNeedsLink(f.skill) && report.link && !report.read_only)
+    if (skillNeedsLink(f.skill) && report.link)
       return {
         label: 'Link forge',
         act: () => {
