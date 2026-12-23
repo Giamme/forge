@@ -5,43 +5,50 @@ import { besides, marksOf, parseDiff, WRITTEN } from '../hub/diff.js'
 import { pictureType } from '../hub/read.js'
 import { spotOf } from '../hub/suggest.js'
 import { clip, inBytes, plural } from '../hub/words.js'
-import { commit, delta, icon, key, tool, trouble, wait } from './bits.js'
+import { commit, delta, icon, key, tool, unread, wait } from './bits.js'
 import { fewLines, kindOf, langOf, lineOf, signOf } from './code.js'
 import { prose } from './prose.js'
 import { thread } from './talk.js'
 import { writer } from './write.js'
 
 const FOLDS = 400 // lines of a file that show without asking
+const MANY = 2500 // lines of a change, from which on only the files near the window are drawn
+const LINE = 20 // px
 
+// printOf tells one change of a file from another, to know which the person has seen. Each is counted once.
+const prints = new WeakMap()
 export const printOf = (file) => {
-  let sum = 2166136261
-  for (const { lines } of file.hunks) for (const { kind, text } of lines) for (const c of `${kind}${text}`) sum = Math.imul(sum ^ c.codePointAt(0), 16777619)
-  return `${file.plus}.${file.minus}.${(sum >>> 0).toString(36)}`
+  if (!prints.has(file)) {
+    let sum = 2166136261
+    for (const { lines } of file.hunks) for (const { kind, text } of lines) for (const c of `${kind}${text}`) sum = Math.imul(sum ^ c.codePointAt(0), 16777619)
+    prints.set(file, `${file.plus}.${file.minus}.${(sum >>> 0).toString(36)}`)
+  }
+  return prints.get(file)
 }
 
 export function changesPane(page, pull) {
   const { desk } = page
   const sha = page.sha
   const diff = desk.changes(pull, sha)
-  if (diff.trouble) return trouble(diff.trouble, { title: 'The changes could not be read', again: () => page.draw() })
-  if (!diff.files) return wait([30, 80, 72, 64, 90, 40, 70], 'Reading the changes')
+  if (!diff.files) return html`<div class="alone">${diff.trouble ? unread(page, diff.trouble, { title: 'The changes could not be read', again: () => desk.changes(pull, sha, { again: true }) }) : wait([30, 80, 72, 64, 90, 40, 70], 'Reading the changes')}</div>`
   const { files } = diff
   const seen = page.seenOf(pull)
   const done = sha ? 0 : files.filter((file) => seen[file.path] === printOf(file)).length
-  const wide = page.kept.beside
-  return html`<div class="changes">
+  const wide = page.kept.beside && !page.slim // two columns need room
+  const many = files.reduce((n, { hunks }) => n + hunks.reduce((sum, { lines }) => sum + lines.length, 0), 0) > MANY
+  return html`<div class="changes" role="tabpanel" aria-labelledby="tab-changes">
     <div class="tools">
       <span class="tree-key">${tool('folder-tree', page.kept.tree === false ? 'Show the files' : 'Hide the files', () => page.keep({ tree: page.kept.tree === false }), { on: page.kept.tree !== false })}</span>
       <button type="button" class="fd-key which" data-size="small" aria-haspopup="menu" @click=${(event) => commits(page, pull, event.currentTarget)}>${sha ? html`${commit(sha)}<span>${clip(pull.commits.find((one) => one.sha === sha)?.title ?? '', 40)}</span>` : 'All commits'}${icon('chevron-down', 13)}</button>
-      <button type="button" class="sum" id="go-file" data-tip="Go to a file" data-keys="T" @click=${() => page.pickFile(files)}>${plural(files.length, 'file')} ${delta(files.reduce((n, f) => n + f.plus, 0), files.reduce((n, f) => n + f.minus, 0))}</button>
+      <button type="button" class="sum" id="go-file" data-tip="Go to a file" data-keys="T" @click=${() => page.pickFile(files)}>${plural(files.length, 'file')} ${sha ? delta(files.reduce((n, f) => n + f.plus, 0), files.reduce((n, f) => n + f.minus, 0)) : nothing}</button>
       <span class="fd-spacer"></span>
       ${sha ? nothing : html`<span class="sum" title="Files you marked as seen">${done} of ${files.length} seen</span>`}
-      <fd-segmented label="How the lines stand" .options=${[{ value: 'one', title: 'One column' }, { value: 'two', title: 'Side by side' }]} .value=${live(wide ? 'two' : 'one')} @change=${({ detail }) => page.keep({ beside: detail.value === 'two' })}></fd-segmented>
+      ${page.slim ? nothing : html`<fd-segmented label="How the lines stand" .options=${[{ value: 'one', title: 'One column' }, { value: 'two', title: 'Side by side' }]} .value=${live(wide ? 'two' : 'one')} @change=${({ detail }) => page.keep({ beside: detail.value === 'two' })}></fd-segmented>`}
     </div>
-    ${diff.cut ? html`<p class="notice">${icon('alert', 14)} This is more than GitHub gives at once. Some of the changes do not show here. ${key('See them on GitHub', () => page.visit(`${pull.url}/files`), { variant: 'ghost' })}</p>` : nothing}
+    ${diff.cut ? html`<p class="notice">${icon('alert', 14)}<span>This is more than GitHub gives at once. Some of the changes do not show here.</span>${key('See them on GitHub', () => page.visit(`${pull.url}/files`), { variant: 'ghost' })}</p>` : nothing}
     <div class="board" ?data-tree=${page.kept.tree !== false}>
       ${page.kept.tree === false ? nothing : tree(page, files, seen, sha)}
-      <div class="files" id="reading" tabindex="0" @keydown=${(event) => walk(page, event)}>${repeat(files, (file) => file.path, (file) => fileOf(page, pull, file, { seen: !sha && seen[file.path] === printOf(file), wide, sha }))}</div>
+      <div class="files" id="reading" tabindex="0" role="region" aria-label="The changed files" ?data-many=${many} @keydown=${(event) => walk(page, event)}>${repeat(files, (file) => file.path, (file) => fileOf(page, pull, file, { seen: !sha && seen[file.path] === printOf(file), wide, sha, many }))}</div>
     </div>
   </div>`
 }
@@ -92,7 +99,10 @@ function tree(page, files, seen, sha) {
 
 export const fileId = (path) => `file-${path}`
 
-function fileOf(page, pull, file, { seen, wide, sha }) {
+// isDrawn says whether the inside of a file is drawn. What somebody is sent to, or writes in, always is.
+const isDrawn = (page, { path }) => page.near.has(fileId(path)) || [page.file, page.mark?.path, page.writing?.path].includes(path)
+
+function fileOf(page, pull, file, { seen, wide, sha, many }) {
   const { desk } = page
   const id = `file ${pull.number} ${file.path}`
   const lines = file.hunks.reduce((n, hunk) => n + hunk.lines.length, 0)
@@ -113,13 +123,13 @@ function fileOf(page, pull, file, { seen, wide, sha }) {
       ${notes.length + own.length ? html`<span class="talks" title="Comments on its lines">${icon('message', 12)}${notes.length + own.length}</span>` : nothing}
       <span class="fd-spacer"></span>
       ${delta(file.plus, file.minus)}
-      ${sha ? nothing : html`<label class="seen"><input type="checkbox" .checked=${live(seen)} @change=${(event) => page.see(pull, file, event.target.checked)} />Seen</label>`}
-      ${tool('ellipsis', 'More', (event) => fileMenu(page, pull, file, event.currentTarget), { size: 15 })}
+      ${sha ? nothing : html`<label class="seen"><input type="checkbox" .checked=${live(seen)} @change=${(event) => page.see(pull, file, event.target.checked)} /><span>Seen</span></label>`}
+      ${tool('ellipsis', 'More', (event) => fileMenu(page, pull, file, event.currentTarget, sha), { size: 15 })}
     </header>
-    ${open ? html`
+    ${!open ? nothing : many && !isDrawn(page, file) ? html`<div class="far" style=${`height:${Math.max(LINE, page.near.room(fileId(file.path), 38 + (asked ? lines * LINE : 90)) - 38)}px`}></div>` : html`
       ${file.mode ? html`<p class="fd-caption">Its rights changed from ${file.mode[0]} to ${file.mode[1]}.</p>` : nothing}
       ${loose.length ? html`<div class="loose">${loose.map((one) => thread(page, pull, one))}</div>` : nothing}
-      ${file.binary && pictureType(file.path) ? pictures(page, pull, file, sha) : file.binary ? html`<p class="fd-caption">Not a text: there are no lines to show.</p>` : file.cut ? html`<p class="fd-caption">GitHub does not give the lines of a change this large.</p>` : !lines ? html`<p class="fd-caption">Only its name or its rights changed.</p>` : asked ? linesOf(page, pull, file, { wide, notes, own, writing, sha }) : html`<div class="long"><p>${WRITTEN.test(file.path) ? 'Programs write this file.' : 'This is a long change.'}</p>${key(`Show its ${plural(lines, 'line')}`, () => page.flag(`long ${id}`, true))}</div>`}` : nothing}
+      ${file.binary && pictureType(file.path) ? pictures(page, pull, file, sha) : file.binary ? html`<p class="fd-caption">Not a text: there are no lines to show.</p>` : file.cut ? html`<p class="fd-caption">GitHub does not give the lines of a change this large.</p>` : !lines ? html`<p class="fd-caption">${file.kind === 'added' || file.kind === 'deleted' ? 'It has no lines: it is empty, or not a text.' : 'Only its name or its rights changed.'}</p>` : asked ? linesOf(page, pull, file, { wide, notes, own, writing, sha }) : html`<div class="long"><p>${WRITTEN.test(file.path) ? 'Programs write this file.' : 'This is a long change.'}</p>${key(`Show its ${plural(lines, 'line')}`, () => page.flag(`long ${id}`, true))}</div>`}`}
   </section>`
 }
 
@@ -140,12 +150,16 @@ export const named = (path) => {
   return html`<span>${path.slice(0, at)}</span><b>${path.slice(at)}</b>`
 }
 
-function fileMenu(page, pull, file, at) {
+function fileMenu(page, pull, file, at, sha) {
   const { desk } = page
+  const { files } = desk.changes(pull, sha)
   page.forge.menu(at, [
     { title: 'Copy its name', icon: 'copy', run: () => page.copy(file.path) },
     { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`What does #${pull.number} change in ${file.path}, and is it right?`) },
     { title: 'Open it on GitHub', icon: 'external-link', disabled: file.kind === 'deleted', run: () => page.visit(`${desk.repo.url}/blob/${pull.sha}/${file.path.split('/').map(encodeURIComponent).join('/')}`) },
+    null,
+    { title: 'Fold every file', icon: 'chevrons-down-up', run: () => page.foldAll(files, true) },
+    { title: 'Open every file', icon: 'chevrons-up-down', run: () => page.foldAll(files, false) },
   ])
 }
 
@@ -158,7 +172,7 @@ function linesOf(page, pull, file, { wide, notes, own, writing, sha }) {
   const more = page.between.get(`${sha ?? pull.sha} ${file.path}`)
   const changing = notes.map((one) => [one.id, one.done, one.comments.map(({ body }) => body), page.on(`thread ${one.id}`), page.on(`reply ${one.id}`), page.on(`look reply-${one.id}`), page.desk.drafts.get(`thread ${one.id}`).text])
   const mark = JSON.stringify([changing, own, writing, page.editing, page.on('look line'), page.on('look editing'), more?.open, !!more?.lines, page.mark, page.picks])
-  return guard([file, wide, mark, page.desk.readOnly], () => {
+  return guard([file, wide, mark, page.desk.locked], () => {
     const lang = langOf(file.path)
     return html`<div class="lines" data-wide=${wide ? '' : nothing} role="table" aria-label=${`The changes of ${file.path}`}>${file.hunks.map((hunk, i) => {
       const before = i ? file.hunks[i - 1] : null
@@ -183,7 +197,7 @@ function number(page, file, line, side, { sha }) {
   const n = line[side]
   if (n === null) return html`<span class="no" role="cell"></span>`
   const counts = line.kind === ' ' ? side === 'new' : true
-  const may = counts && !sha && !page.desk.readOnly
+  const may = counts && !sha && !page.desk.locked
   const picked = page.picks?.path === file.path && page.picks.side === side && n >= page.picks.from && n <= page.picks.to
   return html`<span class="no" role="cell" ?data-picked=${picked}>${may ? html`<button type="button" tabindex=${line === file.hunks[0].lines[0] ? 0 : -1} data-side=${side} aria-label=${`Write on line ${n}${side === 'old' ? ' as it was' : ''}`} @pointerdown=${(event) => page.pick(event, file, side, n)} @click=${(event) => event.detail === 0 && page.write({ ...(picked ? { ...page.picks, line: page.picks.to } : { line: n }), path: file.path, side })}>${n}</button>` : n}</span>`
 }
@@ -195,7 +209,8 @@ function walk(page, event) {
   if (!at || !by || event.ctrlKey || event.metaKey || event.altKey) return
   event.preventDefault()
   const { side } = at.dataset
-  const all = [...(event.shiftKey ? at.closest('.lines').querySelectorAll(`.no > button[data-side="${side}"]`) : event.currentTarget.querySelectorAll('.no > button'))]
+  const inside = event.shiftKey || !Number.isFinite(by) // Home and End stay in the file
+  const all = [...(inside ? at.closest('.lines').querySelectorAll(event.shiftKey ? `.no > button[data-side="${side}"]` : '.no > button') : event.currentTarget.querySelectorAll('.no > button'))]
   const to = all[Math.max(0, Math.min(all.length - 1, all.indexOf(at) + by))]
   page.stand(to, event.shiftKey ? at : null)
 }
@@ -255,6 +270,7 @@ function field(page, pull, file, writing) {
     on: onLines(file, writing),
     typed: (next) => page.write({ ...page.writing, text: next }, { typing: true }),
     send: add,
+    leave: () => page.write(null),
     note: html`<span class="fd-caption">${spot(writing)}</span>`,
     keys: html`${key('Cancel', () => page.write(null), { variant: 'ghost' })}${key('Add to your review', add, { variant: 'primary', disabled: !text.trim(), keys: 'Ctrl Enter' })}`,
   })}</section>`

@@ -313,6 +313,7 @@ POST /orders 402
     },
     main: diffs.main, // all of it, as the change that began it
     pictures: { 'public/empty-cart.png': [{ content: pictures['empty-cart-before'] }, { in: 31, content: pictures['empty-cart-after'] }].filter(({ content }) => content) },
+    teams: { design: ['mira', 'june'] }, // asked for a review as @design
     branches: [{ name: 'main', sha: MAIN, at: ago('8d'), title: 'Order mails say when the lamp arrives', by: 'okan' }, online, empty],
     local: [
       { name: 'main', sha: MAIN, at: ago('8d'), upstream: 'origin/main', title: 'Order mails say when the lamp arrives', here: true },
@@ -322,6 +323,7 @@ POST /orders 402
       { name: 'feat/search', sha: '89e6b28a840e6067bc444b4b6ec160d4f24592c8', at: ago('7h'), upstream: 'origin/feat/search', title: 'Search as the person types' },
     ],
     workflows: WORKFLOWS.map((one) => ({ ...one })),
+    environments: ['production', 'staging'],
     flows,
     trunk: trunk(MAIN).map(({ days, ...one }) => ({ ...one, at: ago(`${days}d`) })),
     runs: runsOf(ago, MAIN),

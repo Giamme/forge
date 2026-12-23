@@ -1,7 +1,7 @@
 // The extensions' kit (#363), as a page gets it at ./~kit/: its elements in the DOM, and its bridge
 // client over a port, with the app's part played by the test. The kit is plain JavaScript served as it
 // is, so it is loaded here from its folder.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 interface Kit {
   forge: Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -356,6 +356,94 @@ function make(html: string): HTMLElement {
   document.body.append(box)
   return box
 }
+
+// jsdom lays nothing out and moves no focus with Tab: seen here is where the kit puts it, and where it leaves that to
+// the browser.
+describe('the keyboard in a page', () => {
+  let box: HTMLElement
+  const el = (id: string) => box.querySelector<HTMLElement>(`#${id}`)!
+  const here = () => document.activeElement!.id || 'nothing'
+  const page = (html: string) => (box = make(html))
+  const tab = (from?: string, shiftKey = false) => {
+    if (from) el(from).focus()
+    const before = calls.length
+    const event = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey, bubbles: true, cancelable: true })
+    document.activeElement!.dispatchEvent(event)
+    return new Promise((done) =>
+      setTimeout(() => {
+        const handed = calls.slice(before)
+        for (const { id } of handed) answer(id, { handled: true })
+        done(handed.length ? `the app ${JSON.stringify([handed[0].method, (handed[0].params as { shift: boolean }).shift])}` : event.defaultPrevented ? here() : 'the browser')
+      }),
+    )
+  }
+  const back = (from: string) => tab(from, true)
+  // The app takes the keyboard out of the page for a menu of its own, and gives it back to the page's window.
+  const away = () => (document.activeElement as HTMLElement).blur()
+  const again = () => {
+    window.dispatchEvent(new Event('focus'))
+    return here()
+  }
+
+  beforeAll(() => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
+  })
+  afterAll(() => void vi.restoreAllMocks())
+  afterEach(() => box.remove())
+
+  it('goes on to the app past the last control and before the first', async () => {
+    page('<button id="first"></button><input id="last"><p id="beside" tabindex="-1"></p>')
+    expect([await tab('first'), await tab('last'), await tab('beside')]).toEqual(['the browser', 'the app ["ui.key",false]', 'the app ["ui.key",false]'])
+    expect([await back('beside'), await back('last'), await back('first')]).toEqual(['the browser', 'the browser', 'the app ["ui.key",true]'])
+  })
+
+  it('goes from a key into the small panel that it opened, and on from there', async () => {
+    page(`<button id="key"></button><button id="next"></button>
+      <fd-popover id="panel" style="display: block"><input id="one"><button id="two"></button><fd-popover id="inner" style="display: block"><button id="deep"></button></fd-popover></fd-popover>`)
+    const shown = vi.fn()
+    for (const [panel, key] of [['panel', 'key'], ['inner', 'one']]) {
+      const popover = el(panel) as HTMLElement & { open: (from: Element) => void }
+      popover.showPopover = shown
+      popover.open(el(key))
+      expect(shown).toHaveBeenLastCalledWith({ source: el(key) })
+    }
+    expect([await tab('key'), await tab('one'), await tab('deep'), await tab('two'), await tab('next')]).toEqual(['one', 'deep', 'two', 'next', 'the app ["ui.key",false]'])
+    expect([await back('next'), await back('two'), await back('deep'), await back('one'), await back('key')]).toEqual(['two', 'deep', 'one', 'key', 'the app ["ui.key",true]'])
+  })
+
+  it('goes round in a dialog that has the page to itself, and not in another', async () => {
+    page('<button id="under"></button><dialog id="asks" tabindex="-1" open><button id="yes"></button><button id="no"></button></dialog><button id="after"></button>')
+    expect(await tab('no')).toBe('the browser')
+    Object.assign(el('asks'), { matches: () => true })
+    expect([await tab('yes'), await tab('no'), await back('yes'), await back('asks')]).toEqual(['the browser', 'yes', 'no', 'no'])
+  })
+
+  it('has what had it again after a menu or a question of the app', async () => {
+    page('<button id="first"><i id="mark"></i></button><input id="last">')
+    el('first').focus()
+    away()
+    expect(here()).toBe('nothing')
+    expect(again()).toBe('first')
+    // A press puts it where it lands, and nowhere else before that.
+    away()
+    el('last').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    expect(again()).toBe('nothing')
+    el('first').focus()
+    el('mark').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    away()
+    expect(again()).toBe('first')
+    // Who left with Tab, or left the field, has let go of it.
+    await tab('last')
+    away()
+    expect(again()).toBe('nothing')
+    el('last').focus()
+    document.hasFocus = () => true
+    away()
+    await new Promise((done) => setTimeout(done))
+    delete (document as { hasFocus?: unknown }).hasFocus
+    expect(again()).toBe('nothing')
+  })
+})
 
 describe("the kit's elements", () => {
   it('say their state in words', () => {

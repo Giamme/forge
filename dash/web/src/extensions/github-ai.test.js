@@ -48,7 +48,7 @@ describe('reading', () => {
     expect((await call('list', { kind: 'pull_requests' })).split('\n')).toHaveLength(6)
     expect(await call('list', { kind: 'pull_requests', find: 'author:june is:draft' })).toMatch(/^- #25 [^\n]+$/)
     expect(await call('list', { kind: 'pull_requests', state: 'closed' })).toMatch(/#23 .*merged/)
-    expect(await call('list', { kind: 'issues', find: 'zebra' })).toBe('No open issue fits "zebra" among the 10 ones changed last. With everywhere GitHub\'s own search looks through all of them, and in their texts.')
+    expect(await call('list', { kind: 'issues', find: 'zebra' })).toBe('No open issue fits "zebra" among the 10 changed last. With everywhere GitHub\'s own search looks through all of them, and in their texts.')
     expect(await call('list', { kind: 'issues', find: 'label:bug', everywhere: true, most: 1 })).toMatch(/^- #\d+ .*\n\nThere are \d+ more: narrow it with find, or with everywhere\.$/)
     expect(await call('list', { kind: 'milestones', find: 'search' })).toBe('- milestone 5 "1.5 Search": 0 of 3 done, due 31 Jan 2027')
   })
@@ -77,7 +77,7 @@ describe('reading', () => {
     expect(await call('file', { number: 31, path: 'src/checkout/pay.ts', from: 2, to: 4 })).toMatch(/^src\/checkout\/pay\.ts on feat\/checkout, lines 2 to 4 of \d+:\n\n2 {2}.*\n3 {2}.*\n4 {2}/)
     await expect(call('file', { number: 31, path: 'src/checkout/pay.ts', from: 900 })).rejects.toThrow(/has \d+ lines on feat\/checkout/)
     const log = await call('checks', { number: 29 })
-    expect(log).toMatch(/The end of the log of unit \(ubuntu\), which failed in "Run npm test"/)
+    expect(log).toMatch(/What unit \(ubuntu\) wrote in "Run npm test", where it failed \(\d+ lines\):/)
     expect(log).toContain("Cannot read properties of undefined (reading 'length')")
     await expect(call('checks', { number: 29, check: 'paint' })).rejects.toThrow('#29 has no check paint. Its checks:')
   })
@@ -136,6 +136,13 @@ describe('writing into the page', () => {
     expect(all[31].lines.map(({ body }) => body)).toEqual(['Mine', 'Theirs'])
   })
 
+  it('writes nothing for a repository that is archived, and says why', async () => {
+    shop.world.data.repo.archived = true
+    expect(await call('overview')).toContain('It is archived: nothing can change.')
+    await expect(call('draft_comment', { number: 27, text: 'Thanks!' })).rejects.toThrow('The repository is archived: GitHub takes nothing new in it.')
+    expect(await drafts()).toEqual({})
+  })
+
   it('leaves a notice where the page is closed, or the person writes in it', async () => {
     const notice = 'A comment on #27 is written into the GitHub page, not sent. The person is elsewhere in the app, or writes in the page: a notice offers to show it to them.'
     vi.useFakeTimers({ now: NOW })
@@ -192,6 +199,9 @@ describe('what the app shows on its own rows', () => {
     const said = await runsSay(await reader(), rows)
     expect(said.map(({ mark, may }) => [mark?.lamp, mark?.text, may])).toEqual([['green', '#31', false], [undefined, undefined, true], [undefined, undefined, false], ['red', '#29', false]])
     expect(said[0].mark.title).toBe('pull request #31, Keep the cart when a payment fails: open, its checks passed')
+    // Who may not write to the repository cannot push the work there either.
+    shop.world.data.repo.role = 'READ'
+    expect((await runsSay(await reader(), rows)).map(({ mark, may }) => [mark?.text, may])).toEqual([['#31', false], [undefined, false], [undefined, false], ['#29', false]])
   })
 
   it('offers a pull request for a run that has just finished, unless it has one or no work of its own', async () => {
@@ -215,6 +225,8 @@ describe('what the app shows on its own rows', () => {
     await shop.bridge.store.set({ key: 'filed', scope: 'project', value: { f1: 27, f2: 900 } })
     const all = [{ finding: 'f1', status: 'open' }, { finding: 'f2', status: 'open' }, { finding: 'f3', status: 'open' }, { finding: 'f4', status: 'fixed' }]
     expect((await findingsSay(await reader(), all)).map(({ mark, may }) => [mark?.text, may])).toEqual([['#27', false], ['#900', false], [undefined, true], [undefined, false]])
+    shop.world.data.repo.archived = true
+    expect((await findingsSay(await reader(), all)).map(({ mark, may }) => [mark?.text, may])).toEqual([['#27', false], ['#900', false], [undefined, false], [undefined, false]])
     start({ mode: 'offline' })
     expect(await findingsSay(await reader(), all)).toEqual(all.map(() => ({ mark: null, may: false })))
     expect((await runsSay(await reader(), rows)).every(({ mark, may }) => !mark && !may)).toBe(true)

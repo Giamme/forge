@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Desk } from '../../../internal/extensions/builtin/ci/hub/desk.js'
 import { cronNext, cronWords, fileOf, jobIn, linesOfJob } from '../../../internal/extensions/builtin/ci/hub/flows.js'
 import { aboutLines, carried, evidence, goalOf, questionOf } from '../../../internal/extensions/builtin/ci/hub/goals.js'
+import { Heads } from '../../../internal/extensions/builtin/ci/hub/heads.js'
 import { addCause, causesOf, dropCause } from '../../../internal/extensions/builtin/ci/hub/kept.js'
 import { commandOf, find, finderOf, groupsOf, linesOf, paint, partsOf, placesOf } from '../../../internal/extensions/builtin/ci/hub/log.js'
 import { branchesOf, commitsOf, groupOf, rateOf, share, sinceOf, standing, usual } from '../../../internal/extensions/builtin/ci/hub/past.js'
@@ -148,7 +149,7 @@ describe('the file of a workflow', () => {
     const text = 'a: "b \\"c\\" \\u00e9" # remark\n\'on\':\n  push: { branches: [main, \'x/**\'], n: 1.5 }\n  schedule:\n  - cron: "0 3 * * *"\nenv: &own\n  C: a#b\n  D: x # y\none:\n  env: *own\n  needs: [two,\n    three]\n  steps:\n    - run: |\n        a: b\n          deep\n\n        last\n    - run: >-\n        one\n        two\n\n        three\n    - words that\n      go on\n    - - 1\n      - null\nempty:\n'
     expect(parseYaml(text)).toEqual({ a: 'b "c" é', on: { push: { branches: ['main', 'x/**'], n: 1.5 }, schedule: [{ cron: '0 3 * * *' }] }, env: { C: 'a#b', D: 'x' }, one: { env: { C: 'a#b', D: 'x' }, needs: ['two', 'three'], steps: [{ run: 'a: b\n  deep\n\nlast\n' }, { run: 'one two\nthree' }, 'words that go on', [1, null]] }, empty: null })
     expect(() => parseYaml('a:\n\tb: 1')).toThrow('line 2: a tab')
-    expect(() => parseYaml('a: 1\n  b: 2')).toThrow('line 2: it is indented too far')
+    expect(() => parseYaml('a: 1\n  b: 2')).toThrow('line 2: its indent fits nothing above it')
     expect(() => parseYaml('a: "x')).toThrow('a quote is not closed')
   })
 
@@ -197,10 +198,13 @@ describe('runs, jobs and steps', () => {
   it('stand under their branches, a fork apart, and the main one by the newest of each workflow', () => {
     const runs = [run({ made: '2026-12-22T11:00:00Z', branch: 'feat', sha: sha('b'), conclusion: 'failure' }), run({ made: '2026-12-22T10:30:00Z', name: 'Prices', flow: 2, conclusion: 'failure' }), run({ made: '2026-12-22T10:00:00Z' }), run({ made: '2026-12-22T09:00:00Z', branch: 'feat', sha: sha('c'), name: 'Lint', flow: 3, conclusion: 'failure' }), run({ made: '2026-12-22T08:00:00Z', fork: true, by: 'eve', conclusion: 'action_required' }), run({ made: '2026-12-22T07:00:00Z', branch: 'v1.0' })]
     const heads = [{ name: 'main', at: 0 }, { name: 'feat', at: 0 }, { name: 'quiet', at: Date.parse('2026-12-20T10:00:00Z') }]
-    const all = branchesOf(runs, heads, { main: 'main', here: 'feat' })
+    const all = branchesOf(runs, new Heads({ list: heads, whole: true }), { main: 'main', here: 'feat' })
     expect(all.map((one) => [one.name, one.state?.word ?? null, one.last.length, groupOf(one)])).toEqual([['feat', 'failed', 1, 'first'], ['main', 'failed', 2, 'first'], ['eve:main', 'waiting to be let in', 1, 'waits'], ['v1.0', 'passed', 1, 'gone'], ['quiet', null, 0, 'none']])
     expect(standing([], false)).toMatchObject({ state: null, last: [] })
     expect(commitsOf(runs.filter(({ branch }) => branch === 'feat')).map(({ sha: one, runs: own, state }) => [one[0], own.length, state.word])).toEqual([['b', 1, 'failed'], ['c', 1, 'failed']])
+    // The clock runs a workflow on a commit, but makes none.
+    expect(commitsOf([run({ event: 'schedule', by: 'mira' }), run({ by: 'okan' })])[0].by).toBe('okan')
+    expect(commitsOf([run({ event: 'schedule', by: 'mira' })])[0].by).toBe('')
   })
 
   it('say since when it fails, and whether the same code passed', () => {

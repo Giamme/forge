@@ -5,8 +5,15 @@
 const NEAR_MS = 10 * 60_000
 const at = (iso) => Date.parse(iso ?? '') || 0
 
+// sinceOf is the time from which on a conversation is whole here. Its comments and its reviews come in parts, the last
+// first: what is older than the oldest of either is not told until the part before is there.
+export function sinceOf({ comments = [], reviews = [], before }) {
+  return Math.max(0, before?.comments ? at(comments[0]?.at) : 0, before?.reviews ? at(reviews[0]?.at) : 0)
+}
+
 // talkOf answers entries of {what: comment|review|commits|event|threads, at, who, ...}, the oldest first.
 export function talkOf(item) {
+  const since = sinceOf(item)
   const threads = item.threads ?? []
   const own = new Map() // a review's id -> its threads
   for (const thread of threads) own.set(thread.review, [...(own.get(thread.review) ?? []), thread])
@@ -19,7 +26,7 @@ export function talkOf(item) {
   // Threads whose review is not among those that were read.
   const loose = [...own.values()].flat().map((thread) => ({ what: 'threads', at: thread.comments[0]?.at, who: thread.comments[0]?.who, threads: [thread] }))
   const all = [...(item.comments ?? []), ...reviews, ...loose, ...(item.commits ?? []).map((commit) => ({ what: 'commit', ...commit })), ...(item.events ?? [])]
-  return joined(all.sort((a, b) => at(a.at) - at(b.at)))
+  return joined(all.filter((one) => at(one.at) >= since).sort((a, b) => at(a.at) - at(b.at)))
 }
 
 function joined(entries) {

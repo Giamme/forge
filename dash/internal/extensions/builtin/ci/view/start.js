@@ -1,8 +1,11 @@
 // start.js: starting a workflow by hand: on which branch, and with what it asks for. The app shows the command and asks
 // before anything begins.
 import { html, live, nothing, render } from '../~kit/html.js'
+import { queueOf } from '../hub/shapes.js'
 import { icon, trouble, wait } from './bits.js'
 import { Picker } from './picker.js'
+
+const PICKS = new WeakMap() // an input -> what it can be picked from: {all, picks}
 
 export class Starter {
   constructor(page, el) {
@@ -35,6 +38,7 @@ export class Starter {
     this.draw()
   }
 
+  fieldOf = ({ id }) => [...this.body.querySelectorAll('[data-input]')].find(({ dataset }) => dataset.input === id)?.querySelector('input, select')
   // lacks are the inputs that have to be given and are not.
   lacks = (inputs) => inputs.filter((one) => one.needed && one.type !== 'boolean' && !String(this.valueOf(one) ?? '').trim())
 
@@ -56,8 +60,19 @@ export class Starter {
 
   branch(anchor) {
     const { desk } = this.page
-    const names = [...new Set([desk.repo.base, desk.local?.here, ...(desk.heads ?? []).map(({ name }) => name)].filter((name) => name && (desk.heads ?? []).some((head) => head.name === name)))]
-    this.branches.open(anchor, { title: 'The branch it runs on', options: names.map((name) => ({ id: name, words: name, shows: html`<b class="mono">${name}</b><span>${name === desk.repo.base ? 'the main branch' : name === desk.local?.here ? 'your project is on it' : ''}</span>` })), picked: this.ref, align: 'start', done: (name) => {
+    const { base } = desk.repo
+    const here = desk.local?.here
+    // The main branch first, then the one the project is on; those of the merge queue are GitHub's own.
+    const named = () => {
+      const all = (desk.heads?.list ?? []).map(({ name }) => name).filter((name) => !queueOf(name))
+      const first = [base, here].filter((name) => all.includes(name))
+      return [...new Set([...first, ...all])].map((name) => ({ id: name, words: name, shows: html`<b class="mono">${name}</b><span>${name === base ? 'the main branch' : name === here ? 'your project is on it' : ''}</span>` }))
+    }
+    const find = desk.heads?.whole ? null : async (words) => {
+      await desk.seek(words)?.work
+      return named()
+    }
+    this.branches.open(anchor, { title: 'The branch it runs on', options: named(), picked: this.ref, align: 'start', find, done: (name) => {
       this.ref = name
       this.draw()
     } })
@@ -74,16 +89,33 @@ export class Starter {
           <div class="field"><b>On the branch</b><button type="button" class="pick" aria-label=${`On the branch ${ref}`} aria-haspopup="listbox" @click=${(event) => this.branch(event.currentTarget)}>${icon('git-branch', 14)}<span>${ref}</span>${icon('chevrons-up-down', 14)}</button></div>
           ${entry.value ? (inputs ? inputs.map((one) => this.field(one)) : html`<p class="fd-caption">Its file on ${ref} does not let it be started by hand. That takes <code>workflow_dispatch</code> under <code>on</code>.</p>`) : entry.trouble ? trouble(entry.trouble, { title: 'Its file could not be read' }) : wait([60, 80], 'Reading what it asks for')}
         </div>
-        <footer><span class="fd-caption">${lacks.length ? `${lacks.length === 1 ? 'One field is' : `${lacks.length} fields are`} still empty` : ''}</span><span class="fd-spacer"></span><button type="button" class="fd-key" data-variant="primary" ?disabled=${busy || !inputs || !!lacks.length} @click=${() => this.start(inputs)}>${icon('play', 14)}Start</button></footer>`,
+        <footer>${lacks.length ? html`<button type="button" class="fd-key" data-variant="ghost" data-size="small" title="Go to the first of them" @click=${() => this.fieldOf(lacks[0])?.focus()}>${lacks.length === 1 ? 'One field is' : `${lacks.length} fields are`} still empty</button>` : nothing}<span class="fd-spacer"></span><button type="button" class="fd-key" data-variant="primary" ?disabled=${busy || !inputs || !!lacks.length} @click=${() => this.start(inputs)}>${icon('play', 14)}Start</button></footer>`,
       this.body,
     )
   }
 
+  // picksOf are what an input can be picked from: its own list, or the repository's environments, none while they are
+  // read. The same ones come back while nothing changed, as a list that is open closes when it gets new ones.
+  picksOf(one) {
+    const { type, options, value, needed } = one
+    const places = type === 'environment' ? this.page.desk.environments() : null
+    if (places?.busy && !places.value) return []
+    const all = (places ? places.value : type === 'choice' && options) || []
+    if (!all.length) return null
+    if (PICKS.get(one)?.all !== all) {
+      const picks = [...(value && !all.includes(String(value)) && type === 'environment' ? [String(value)] : []), ...all].map((pick) => ({ value: pick, title: pick }))
+      if (type === 'environment' && !needed) picks.unshift({ value: '', title: 'None' })
+      PICKS.set(one, { all, picks })
+    }
+    return PICKS.get(one).picks
+  }
+
   field(one) {
-    const { id, title, type, options, needed } = one
+    const { id, title, type, needed } = one
     const value = this.valueOf(one)
+    const picks = this.picksOf(one)
     if (type === 'boolean') return html`<fd-switch label=${title} ?checked=${String(value) === 'true'} @change=${({ detail }) => this.set(id, detail.value)}></fd-switch>`
-    if (type === 'choice') return html`<div class="field"><b>${title}</b><fd-select label=${title} .options=${options.map((option) => ({ value: option, title: option }))} .value=${live(String(value))} @change=${({ detail }) => this.set(id, detail.value)}></fd-select></div>`
-    return html`<div class="field"><b>${title}${needed ? nothing : html`<span>, may stay empty</span>`}</b><input class="fd-input" aria-label=${title} type=${type === 'number' ? 'number' : 'text'} .value=${live(String(value ?? ''))} @input=${({ target }) => this.set(id, target.value)} @keydown=${(event) => event.key === 'Enter' && !this.lacks(this.entry.value.inputs).length && this.start(this.entry.value.inputs)} /></div>`
+    if (picks) return html`<div class="field" data-input=${id}><b>${title}</b><fd-select label=${title} placeholder=${picks.length ? 'Pick one' : 'Reading the environments'} ?disabled=${!picks.length} .options=${picks} .value=${live(String(value))} @change=${({ detail }) => this.set(id, detail.value)}></fd-select></div>`
+    return html`<div class="field" data-input=${id}><b>${title}${needed ? nothing : html`<span>, may stay empty</span>`}</b><input class="fd-input" aria-label=${title} type=${type === 'number' ? 'number' : 'text'} .value=${live(String(value ?? ''))} @input=${({ target }) => this.set(id, target.value)} @keydown=${(event) => event.key === 'Enter' && !this.lacks(this.entry.value.inputs).length && this.start(this.entry.value.inputs)} /></div>`
   }
 }

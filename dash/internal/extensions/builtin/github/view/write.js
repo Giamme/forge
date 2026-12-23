@@ -1,13 +1,15 @@
 // write.js: where a person writes: a field for Markdown with its keys, a look at how it will read, and the names
 // of people and issues as they type @ or #.
 import { html, live, nothing, render } from '../~kit/html.js'
+import { facets, spaced, termAt, VALUES } from '../hub/filter.js'
 import { suggestionOf } from '../hub/suggest.js'
-import { icon, mark, who } from './bits.js'
+import { icon, label as paper, mark, who } from './bits.js'
 import { prose } from './prose.js'
 
 // writer is one such field. id names it: the page keeps what is typed under it. keys are the keys below it. on answers
-// the lines that a comment is about: it can suggest others for them then.
-export function writer(page, { id, value, label, placeholder = '', keys = nothing, note = nothing, typed, send, small = false, on = null }) {
+// the lines that a comment is about: it can suggest others for them then. leave puts the field away: Escape does it too,
+// as long as nothing would be lost.
+export function writer(page, { id, value, label, placeholder = '', keys = nothing, note = nothing, typed, send, leave, was = '', small = false, on = null }) {
   const looks = page.on(`look ${id}`)
   const marks = on ? [['file-diff', 'Suggest a change', suggest(on)], ...MARKS] : MARKS
   return html`<div class="write" ?data-small=${small}>
@@ -21,7 +23,7 @@ export function writer(page, { id, value, label, placeholder = '', keys = nothin
       : html`<textarea id=${id} aria-label=${label} placeholder=${placeholder} rows=${small ? 3 : 5} .value=${live(value)} @input=${(event) => {
           typed(event.target.value)
           page.names.look(event.target)
-        }} @keydown=${(event) => pressed(event, page, send)} @blur=${() => page.names.close()}></textarea>`}
+        }} @keydown=${(event) => pressed(event, page, send, value.trim() === was.trim() && leave)} @blur=${() => page.names.close()}></textarea>`}
     <div class="write-foot">${note}<div>${keys}</div></div>
   </div>`
 }
@@ -99,11 +101,14 @@ const CTRL = { b: around('**', 'bold'), i: around('_', 'slanted'), e: code }
 
 const ITEM = /^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)([.)]) |> )(.*)$/
 
-function pressed(event, page, send) {
+function pressed(event, page, send, leave) {
   const field = event.target
   if (page.names.pressed(event)) return
   const ctrl = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
-  if (ctrl && event.key === 'Enter') {
+  if (event.key === 'Escape' && leave && !event.isComposing) {
+    event.preventDefault()
+    leave()
+  } else if (ctrl && event.key === 'Enter') {
     event.preventDefault()
     send?.()
   } else if (ctrl && CTRL[event.key]) {
@@ -126,20 +131,24 @@ function pressed(event, page, send) {
 
 const TYPED = /(^|[\s(])([@#])([\w-]{0,30})$/
 const SHOWN = 7
+const PAUSE = 250 // ms after a letter before GitHub is asked
 
-// Names offers the people after @ and the issues and pull requests after #, beside the caret.
+// Names offers what fits what is being typed, beside the caret: in a text the people after @, and the issues and pull
+// requests after #; in the field that finds, what a term such as author: or label: can be.
 export class Names {
   constructor(page, el) {
     Object.assign(this, { page, el, field: null, found: [], at: 0, from: 0 })
   }
 
+  get isOpen() {
+    return !this.el.hidden
+  }
+
   look(field) {
-    const typed = field.selectionStart === field.selectionEnd && TYPED.exec(field.value.slice(0, field.selectionStart))
-    if (!typed) return this.close()
-    const [, , sign, words] = typed
-    this.found = (sign === '@' ? this.people(words, field) : this.numbers(words)).slice(0, SHOWN)
-    if (!this.found.length) return this.close()
-    Object.assign(this, { field, at: 0, from: field.selectionStart - words.length - 1 })
+    const text = field.selectionStart === field.selectionEnd ? field.value.slice(0, field.selectionStart) : ''
+    const { found = [], from = 0 } = (field.tagName === 'INPUT' ? this.term(text, field) : this.named(text, field)) ?? {}
+    if (!found.length) return this.close()
+    Object.assign(this, { field, found: found.slice(0, SHOWN), at: 0, from })
     this.draw()
     const { left, top, height } = caretOf(field, this.from)
     this.el.hidden = false
@@ -150,18 +159,62 @@ export class Names {
     return undefined
   }
 
+  named(text, field) {
+    const typed = TYPED.exec(text)
+    if (!typed) return null
+    const [, , sign, words] = typed
+    return { found: sign === '@' ? this.people(words, field) : this.numbers(words), from: text.length - words.length - 1 }
+  }
+
+  // choices are the repository's labels, people and milestones. It looks again once they are read, and once GitHub said
+  // which others have the words, where the repository has more than were read.
+  choices(field, words) {
+    const { desk } = this.page
+    const again = () => field === document.activeElement && this.look(field)
+    if (!desk.choices) desk.choose().then(again, () => {})
+    else if (words.length > 1 && words !== this.asked && Object.values(desk.choices.more).some(Boolean)) {
+      this.asked = words
+      clearTimeout(this.timer)
+      this.timer = setTimeout(() => desk.findChoices(words).then(again, () => {}), PAUSE)
+    }
+    return desk.choices
+  }
+
+  // term offers what the term at the end of a text can be. One that is whole already needs no offer.
+  term(text, field) {
+    const typed = termAt(text)
+    if (!typed) return null
+    const { key, value, from } = typed
+    const { desk } = this.page
+    const wanted = value.toLowerCase()
+    const plain = (words) => ({ value: words, shows: html`<b>${words.replace('_', ' ')}</b>` })
+    const person = ({ login, name = '' }) => ({ value: login, name, shows: html`${who(login, { small: true })}<b>${login}</b><span>${name}</span>` })
+    const all = VALUES[key]?.map(plain) ?? (/^(head|base)$/.test(key) ? [...new Set(desk.openOf('pr').map((pull) => pull[key]))].map(plain) : null)
+    if (all) return offer(all)
+    const { labels = [], people = [], milestones = [] } = this.choices(field, value) ?? {}
+    if (key === 'label') return offer(labels.map((one) => ({ value: one.name, name: one.about, shows: html`${paper(one)}<span>${one.about}</span>` })))
+    if (key === 'milestone') return offer(milestones.map(({ title }) => plain(title)))
+    const others = key === 'author' ? facets(desk.openOf(desk.section), 'author').filter((one) => !people.some(({ login }) => login === one.value)).map((one) => ({ login: one.value })) : []
+    const rest = [...people, ...others].filter(({ login }) => wanted || login !== desk.me)
+    return offer([{ value: '@me', name: 'me', shows: html`<b>@me</b><span>${desk.me ?? 'you'}</span>` }, ...rest.map(person)])
+
+    function offer(options) {
+      const fit = options.filter((one) => `${one.value} ${one.name ?? ''}`.toLowerCase().includes(wanted))
+      const first = (one) => !one.value.toLowerCase().startsWith(wanted)
+      const whole = fit.some((one) => one.value.toLowerCase() === wanted)
+      return { from, found: whole ? [] : fit.sort((a, b) => first(a) - first(b)).map((one) => ({ text: spaced(one.value), shows: one.shows })) }
+    }
+  }
+
   people(words, field) {
-    const { choices } = this.page.desk
-    if (!choices) this.page.desk.choose().then(() => field === document.activeElement && this.look(field), () => {})
+    const choices = this.choices(field, words)
     const wanted = words.toLowerCase()
     return (choices?.people ?? []).filter(({ login, name }) => `${login} ${name}`.toLowerCase().split(/[\s-]+/).some((part) => part.startsWith(wanted)) || login.toLowerCase().startsWith(wanted)).map(({ login, name }) => ({ text: `@${login}`, shows: html`${who(login, { small: true })}<b>${login}</b><span>${name}</span>` }))
   }
 
   numbers(words) {
-    const { lists } = this.page.desk
-    const all = [lists.issue, lists.pr].flatMap(({ open, closed }) => [...(open?.items ?? []), ...(closed?.items ?? [])])
     const wanted = words.toLowerCase()
-    return all.filter(({ number, title }) => String(number).startsWith(wanted) || title.toLowerCase().includes(wanted)).sort((a, b) => b.number - a.number).map((item) => ({ text: `#${item.number}`, shows: html`${mark(item, 13)}<b>#${item.number}</b><span>${item.title}</span>` }))
+    return [...this.page.desk.known.values()].filter(({ kind }) => kind !== 'milestone').filter(({ number, title }) => String(number).startsWith(wanted) || title.toLowerCase().includes(wanted)).sort((a, b) => b.number - a.number).map((item) => ({ text: `#${item.number}`, shows: html`${mark(item, 13)}<b>#${item.number}</b><span>${item.title}</span>` }))
   }
 
   draw() {
@@ -176,7 +229,7 @@ export class Names {
 
   // pressed takes the keys that are meant for the list while it shows.
   pressed(event) {
-    if (this.el.hidden || this.field !== event.target) return false
+    if (!this.isOpen || this.field !== event.target) return false
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (step) this.at = (this.at + step + this.found.length) % this.found.length
     else if (event.key === 'Enter' || event.key === 'Tab') this.take(this.at)
@@ -206,12 +259,13 @@ function caretOf(field, at) {
   const look = getComputedStyle(field)
   const twin = document.createElement('div')
   for (const name of ['font', 'letterSpacing', 'lineHeight', 'padding', 'border', 'boxSizing', 'tabSize']) twin.style[name] = look[name]
-  Object.assign(twin.style, { position: 'fixed', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', width: `${field.clientWidth}px` })
+  const oneLine = field.tagName === 'INPUT'
+  Object.assign(twin.style, { position: 'fixed', visibility: 'hidden', whiteSpace: oneLine ? 'pre' : 'pre-wrap', overflowWrap: 'anywhere', width: `${field.clientWidth}px` })
   const spot = document.createElement('span')
   spot.textContent = '\u200b'
   twin.append(field.value.slice(0, at), spot)
   document.body.append(twin)
   const [box, own, inner] = [field.getBoundingClientRect(), twin.getBoundingClientRect(), spot.getBoundingClientRect()]
   twin.remove()
-  return { left: box.left + inner.left - own.left, top: box.top + inner.top - own.top - field.scrollTop, height: inner.height }
+  return { left: box.left + inner.left - own.left - field.scrollLeft, top: oneLine ? box.top : box.top + inner.top - own.top - field.scrollTop, height: oneLine ? box.height : inner.height }
 }

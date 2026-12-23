@@ -13,8 +13,8 @@ Plain ES modules with no build step, on the kit (`~kit/`).
 
 | Folder | What it is |
 |---|---|
-| `hub/` | What GitHub says and what it means, without a page. `gh.js` runs the actions, `read.js` asks the questions, `shapes.js` gives every answer the same names, `desk.js` holds what one page has before it. `log.js` cuts a job's log into its steps, `why.js` reads in it why the job failed, `past.js` says since when and how a workflow goes as a rule, `yaml.js` with `flows.js` read a workflow's file, `goals.js` puts a failure into words for a chat, a run or a message, `marks.js` says how the checks of a run stand, and `bell.js` what the person is told of |
-| `view/` | What is seen: `page.js` is what a person can do, and each other file draws a part of the page. `log.js` is the log itself, `<ci-log>`. `pieces.js` draws the sections on a run and on a project, and the panel behind **From a failed check** |
+| `hub/` | What GitHub says and what it means, without a page. `gh.js` runs the actions, `read.js` asks the questions, `shapes.js` gives every answer the same names, `desk.js` holds what one page has before it. `log.js` cuts a job's log into its steps, `why.js` reads in it why the job failed, `past.js` says since when and how a workflow goes as a rule, `yaml.js` with `flows.js` read a workflow's file and find the mistakes in it, `heads.js` knows the branches, `parts.js` puts together a log that comes in parts, `goals.js` puts a failure into words for a chat, a run or a message, `marks.js` says how the checks of a run stand, and `bell.js` what the person is told of |
+| `view/` | What is seen: `page.js` is what a person can do, and each other file draws a part of the page. `log.js` is the log itself, `<ci-log>`, and `start.js` the form that starts a workflow. `keys.js` keeps the keyboard in its place when a press takes away the key that was pressed. `pieces.js` draws the sections on a run and on a project, and the panel behind **From a failed check** |
 | `ai/` | What an AI is told: `tools.js` answers the tools, `words.js` puts runs and logs into plain lines, `screen.js` asks the open page what the person sees and shows them something, `reader.js` keeps answers for a moment |
 
 `index.html` with `main.js` is the app's page, the tab on a run's page and the project's tab. `background.html` answers
@@ -36,11 +36,33 @@ What holds it together:
   shows a lamp goes by them.
 - **The newest answer wins.** `Desk.on` drops an answer that comes after another project was picked, and `Desk.ask` one
   that was asked before the same was asked again.
+- **A change shows everywhere at once.** The app tells every page of the extension when an action has ended
+  (`action.ended`), in any window and also when an AI asked for it, and each reads again what that may have changed.
+- **Nobody is offered what GitHub would refuse.** `desk.may` says whether the person can run, stop and start things, and
+  `desk.bound` why not. A key that cannot work is not there, or says why.
+- **What could not be read says so in its own place,** in one quiet line with its key. What was read before stays.
 
 GitHub gives the log of a job only once the job has ended. Until then `read.js` asks for each step that has ended on
 its own, and checks by its times that what it got is that step.
 
-At most four commands read at a time, which is the app's rule: `gh.js` lets what the person waits for go first.
+At most four commands read at a time, which is the app's rule: `gh.js` lets what the person waits for go first. After a
+failure it leaves GitHub alone for a minute, and for five when GitHub asks for a pause, but not when a person asks.
+
+## A repository of any size
+
+A test may not call GitHub, so what follows is easily broken without a red test. `ci-large.test.js` holds most of it.
+
+- **GitHub lists the newest hundred runs of all,** and in a busy repository that is an hour. The main branch is judged by
+  its own runs, which are read for themselves (`runs-branch`), and is not called well before they were. What waits or
+  still runs is asked for by its state, as it may be days old.
+- **Since when something fails** can lie further back than any list. `past.js` says so (`before`), and `read.js` asks for
+  what the workflow ran on that branch before a time (`runs-before`).
+- **Branches come by their names, a hundred at once.** `heads.js` looks up those that runs name, and finds the others when
+  somebody looks for them. One that is not among those that were read is not called deleted.
+- **A log may be larger than the 4 MB that the app takes of an answer.** GitHub's store for logs gives any bytes of one
+  (`Range`): up to 16 MB it is put together whole, and past that there is a hole in the middle that reads on.
+- **A matrix has up to 256 jobs.** Those of one kind stand in a line that opens, with the ones that failed in it.
+- **A run that could not start has no job and no log.** `flows.js` reads its file and names the line that is wrong.
 
 ## A test tool that it does not know yet
 

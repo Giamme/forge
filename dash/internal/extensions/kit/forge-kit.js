@@ -572,13 +572,25 @@ for (const name of ['dragover', 'drop']) {
 const TABBABLE =
   'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]'
 
-function tabbables() {
-  return [...document.querySelectorAll(TABBABLE)].filter((el) => {
+// modal is the dialog that has the page to itself, while one is open.
+const modal = () => [...document.querySelectorAll('dialog[open]')].findLast((dialog) => dialog.matches(':modal'))
+
+// tabbables lists where Tab stops, in its order: what a small panel holds comes after the key that it was opened from,
+// wherever it is written. from is where Tab starts, which it may pass over otherwise.
+function tabbables(from) {
+  const stops = [...(modal() ?? document).querySelectorAll(TABBABLE)].filter((el) => {
+    if (el === from) return true
     if (el.tabIndex < 0 || el.disabled) return false
     if (el.closest('[inert], [aria-hidden="true"], [hidden]')) return false
     if (el.tagName === 'SUMMARY' && el.parentElement?.tagName !== 'DETAILS') return false
     return el.getClientRects().length > 0
   })
+  const after = Map.groupBy(stops, (el) => {
+    const key = el.closest('[popover]')?.anchor
+    return stops.includes(key) ? key : null
+  })
+  const inOrder = (key) => (after.get(key) ?? []).flatMap((el) => [el, ...inOrder(el)])
+  return inOrder(null)
 }
 
 function enterFocus(from) {
@@ -589,12 +601,31 @@ function enterFocus(from) {
 
 window.addEventListener('keydown', (event) => {
   if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
-  const stops = tabbables()
   const active = document.activeElement
-  const atEnd = event.shiftKey
-    ? !stops.length || active === stops[0] || active === document.body || !active
-    : !stops.length || active === stops[stops.length - 1]
-  if (!atEnd) return
+  const stops = tabbables(active)
+  const next = stops[stops.indexOf(active) + (event.shiftKey ? -1 : 1)]
+  const panel = (el) => el?.closest('[popover]') ?? null
+  // The browser goes on to the next stop by itself, but across the edge of a small panel not every one goes this way.
+  if (next && panel(next) === panel(active)) return
   event.preventDefault()
+  if (next) return next.focus({ focusVisible: true })
+  // Round in a dialog: nothing else can be used while it is open.
+  if (modal()) return enterFocus(event.shiftKey ? 'end' : 'start')
+  had = null
   call('ui.key', { key: 'Tab', code: event.code, ctrl: false, alt: false, shift: event.shiftKey, meta: false }).catch(() => {})
+})
+
+// A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.
+// That one has it again once the page does, unless the person let go of it: with Tab, or with a press beside it, which
+// puts the keyboard where it lands.
+let had = null
+document.addEventListener('focusin', ({ target }) => (had = { el: target, ring: target.matches(':focus-visible') }))
+window.addEventListener('pointerdown', ({ target }) => (had = had?.el.contains(target) ? had : null), { capture: true })
+document.addEventListener('focusout', () =>
+  setTimeout(() => {
+    if (document.hasFocus() && document.activeElement === document.body) had = null
+  }),
+)
+window.addEventListener('focus', () => {
+  if (document.activeElement === document.body && had?.el.isConnected) had.el.focus({ preventScroll: true, focusVisible: had.ring })
 })

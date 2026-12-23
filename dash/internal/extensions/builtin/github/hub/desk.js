@@ -2,11 +2,11 @@
 // open, and what the person typed and did not send. The view draws from it and calls it; it reads and changes
 // GitHub through gh.js, and says when to draw again.
 import { Drafts, empty } from './draft.js'
-import { arrange, fits, parseQuery, toSearch } from './filter.js'
+import { arrange, awayOf, begun, fits, parseQuery, toSearch } from './filter.js'
 import { Gh, nowhere, Trouble, troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
-import { stageOf, STAGES } from './next.js'
-import { findIn, readChoices, readCommit, readDiff, readEvents, readIssue, readList, readLone, readMilestone, readMilestones, readMore, readPull, readRepo } from './read.js'
+import { NO_WAITS, stageOf, STAGES, withWaits } from './next.js'
+import { findChoices, findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo, readWaits } from './read.js'
 import { runsHere } from './ties.js'
 
 const YOUNG = 20_000 // ms: what was read of one thing is shown as it is, and not read again
@@ -19,6 +19,16 @@ const FORMS = { issue: 'issue', pull: 'pr', milestone: 'milestone' } // the list
 
 const idOf = ({ kind, number }) => (kind === 'milestone' ? `milestone ${number}` : String(number))
 
+// renewed is one that was read again, with what was there of it: a thread does not go away and come back, and the earlier
+// part of a conversation stays. The checks are those of its last commit.
+function renewed(had, item) {
+  const { threads, events, words, queue, lacks } = had
+  const first = Math.min(...[item.comments[0], item.reviews[0]].filter(Boolean).map((one) => Date.parse(one.at)))
+  const older = (list, now) => list.filter((one) => Date.parse(one.at) < first && !now.some(({ id }) => id === one.id))
+  const deeper = item.before.comments || item.before.reviews ? longer(item, { comments: older(had.comments, item.comments), reviews: older(had.reviews, item.reviews), before: had.before }) : item
+  return { ...deeper, threads, events, words, queue, lacks, checks: had.sha === item.sha ? had.checks : null, can: { ...item.can, update: had.can.update } }
+}
+
 class List {
   constructor(kind) {
     Object.assign(this, { kind, state: 'open', text: '', sort: 'updated', group: kind === 'pr' ? 'next' : 'none', open: null, closed: null, found: null, busy: false, trouble: null })
@@ -27,9 +37,13 @@ class List {
     if (this.parsed?.text !== this.text) this.parsed = { text: this.text, query: parseQuery(this.text) }
     return this.parsed.query
   }
-  // page is what was read of the state that shows; found, what GitHub's search answered for what is typed.
+  // page is what shows is a part of: what GitHub's search answered for what is typed, or else what was read of the
+  // state that is picked.
   get page() {
-    return this.found?.text === this.text && this.found.state === this.state ? this.found : this[this.state]
+    return this.isFound ? this.found : this[this.state]
+  }
+  get isFound() {
+    return this.found?.text === this.text && this.found.state === this.state
   }
 }
 
@@ -42,7 +56,7 @@ export class Desk {
 
   clear(project) {
     this.turn++ // what is still being read is about another project
-    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, counts: {}, trouble: null, busy: false, at: 0, choices: null, runs: [], lone: [] })
+    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, counts: {}, trouble: null, busy: false, at: 0, tried: 0, tries: 0, choices: null, runs: [], lone: [], waits: NO_WAITS })
     this.lists = { pr: new List('pr'), issue: new List('issue'), milestone: new List('milestone') }
     this.section = 'pr'
     this.whole = new Map() // id -> what was read of it, with the time
@@ -96,6 +110,12 @@ export class Desk {
 
   // ---- the repository and its lists
 
+  // locked says why nothing at all can be written, where that is so.
+  get locked() {
+    if (this.repo?.archived) return 'The repository is archived: nothing can be written in it any more.'
+    return this.readOnly ? 'The app was started to look only: nothing can be written.' : null
+  }
+
   async begin(project) {
     this.clear(project ?? null)
     this.trouble = nowhere(project)
@@ -125,6 +145,7 @@ export class Desk {
   // look reads the repository and its open lists. What an earlier look had stays until the answers are there.
   look() {
     if (nowhere(this.project)) return undefined
+    this.tried = Date.now()
     return this.fill(this, async (on) => {
       const before = this.repo
       const early = before && this.readLists(before, on).catch((error) => error)
@@ -136,9 +157,17 @@ export class Desk {
       if (other) await this.readLists(repo, on)
       else if (failed instanceof Error) throw failed
       await this.followRuns(on)
+      if (this.trouble) this.afresh()
       Object.assign(this, { trouble: null, at: Date.now() })
       this.keep()
     })
+  }
+
+  // afresh has what could not be read asked for again. tries tells whoever keeps such an answer that it is from before.
+  afresh() {
+    this.tries++
+    for (const diff of this.diffs?.values() ?? []) if (diff.trouble) diff.old = true
+    if (this.stateOf().trouble) this.load(this.shown, { again: true })
   }
 
   async readLists(repo, on) {
@@ -154,8 +183,28 @@ export class Desk {
       list.trouble = null
       this.draw()
     })
+    reads.push(this.readWaits(repo, on))
     if (this.section === 'milestone' || !this.shown || this.lists.milestone.open) reads.push(this.readMilestones(repo, on))
     await Promise.all(reads)
+  }
+
+  // readWaits has what waits for this person looked for in all of the repository. Where that fails, the lists still show
+  // what they hold.
+  async readWaits(repo, on) {
+    try {
+      const me = this.me ?? (repo.host === 'github.com' ? '@me' : (await on(() => readList(this.gh, repo, 'pr'))).me)
+      this.waits = await on(() => readWaits(this.gh, repo, me))
+    } catch (error) {
+      if (error === LATE) throw error
+      return
+    }
+    for (const items of [this.waits.asked, this.waits.own, this.waits.todo]) this.learn({ items })
+    this.draw()
+  }
+
+  // openOf are the open ones that are known: those read of the list, and those that wait for this person further down.
+  openOf(kind) {
+    return withWaits(this.lists[kind].open?.items ?? [], kind, this.waits)
   }
 
   async readMilestones(repo, on) {
@@ -220,7 +269,7 @@ export class Desk {
     await this.fill(list, async (on) => {
       // A list from last time does not know where it ended.
       const after = page.next === 'more' ? null : page.next
-      const next = await on(() => (page.text === undefined ? readList(this.gh, this.repo, kind, { state: list.state, after, soon: true }) : findIn(this.gh, this.repo, kind, page.words, { after, soon: true })))
+      const next = await on(() => (page.text === undefined ? readList(this.gh, this.repo, kind, { state: list.state, after, soon: true }) : findIn(this.gh, this.repo, page.words, { after, soon: true })))
       this.learn(next)
       const had = new Set(page.items.map(({ number }) => number))
       Object.assign(page, { items: [...page.items, ...next.items.filter(({ number }) => !had.has(number))], next: next.next, total: next.total, deep: true })
@@ -231,22 +280,34 @@ export class Desk {
   async find(kind = this.section) {
     const list = this.lists[kind]
     if (!this.repo || kind === 'milestone' || !list.text.trim()) return
-    const words = toSearch(list.query, { slug: this.repo.slug, kind, state: list.state })
+    const apps = new Set([...this.known.values()].filter(({ app }) => app).map(({ author }) => author.toLowerCase()))
+    const words = toSearch(list.query, { slug: this.repo.slug, kind, state: list.state, apps })
     const { text, state } = list
     list.trouble = null
     await this.fill(list, async (on) => {
-      const page = await on(() => findIn(this.gh, this.repo, kind, words, { soon: true }))
+      const page = await on(() => findIn(this.gh, this.repo, words, { soon: true }))
       list.found = this.learn({ ...page, text, state, words, at: Date.now() })
     })
   }
 
-  // rows is the list that shows: {groups, count, all}. What GitHub's search found is not looked through again:
-  // it may have found the words in a text.
+  // away is the repository that a pasted address is about, when that is not the one that shows.
+  away = (kind = this.section) => awayOf(this.lists[kind].query, this.repo?.slug)
+
+  // rows is the list that shows: {groups, count}. What GitHub's search found is not looked through again: it may have
+  // found the words in a text. What fits among those that were read stays beside it: the search knows whole words only.
   rows(kind = this.section) {
     const list = this.lists[kind]
-    const items = list.page?.items ?? []
-    const shown = list.page && list.page === list.found ? items : items.filter((item) => (kind === 'milestone' ? item.title.toLowerCase().includes(list.text.trim().toLowerCase()) : fits(item, list.query, this.me)))
-    if (kind === 'milestone') return { groups: shown.length ? [{ id: 'all', title: '', items: shown }] : [], count: shown.length }
+    const items = list.state === 'open' ? this.openOf(kind) : (list[list.state]?.items ?? [])
+    if (kind === 'milestone') {
+      const named = items.filter(({ title }) => title.toLowerCase().includes(list.text.trim().toLowerCase()))
+      return { groups: named.length ? [{ id: 'all', title: '', items: named }] : [], count: named.length }
+    }
+    // A name in the middle of being typed is nobody's yet: those it is the beginning of show then.
+    const fitting = (query) => (query && !this.away(kind) ? items.filter((item) => fits(item, query, this.me)) : [])
+    const exact = fitting(list.query)
+    const fit = exact.length ? exact : fitting(begun(list.query))
+    const had = new Set(fit.map(({ number }) => number))
+    const shown = list.isFound ? [...fit, ...list.found.items.filter(({ number }) => !had.has(number))] : fit
     const group = list.state === 'closed' && list.group === 'next' ? 'none' : list.group
     return { groups: arrange(shown, { sort: list.sort, group, stages: STAGES, stage: (pull) => stageOf(pull, this.me) }), count: shown.length }
   }
@@ -296,7 +357,7 @@ export class Desk {
   // stateOf says how the reading of what is open goes: {busy, trouble, whole}.
   stateOf(one = this.shown) {
     const read = one?.kind && this.whole.get(idOf(one))
-    return { busy: !!read?.busy, trouble: read?.trouble ?? null, whole: !!read?.item }
+    return { busy: !!read?.busy, trouble: read?.trouble ?? null, whole: !!read?.item, further: !!read?.further }
   }
 
   async load(one, { again = false } = {}) {
@@ -306,7 +367,9 @@ export class Desk {
     this.whole.delete(id) // the last one read stays longest
     this.whole.set(id, entry)
     if (this.whole.size > ROOM) this.whole.delete(this.whole.keys().next().value)
-    if (!again && (entry.busy || (entry.item && Date.now() - entry.at < YOUNG))) return entry.work
+    // The list may have learned of something later than what was read of it.
+    const young = entry.item && Date.now() - entry.at < YOUNG && !(this.row(one)?.at > entry.item.at)
+    if (!again && (entry.busy || young)) return entry.work
     entry.trouble = null
     return this.fill(entry, async (on) => {
       await (one.kind === 'milestone' ? this.loadMilestone(one, entry, on) : this.loadItem(one, entry, on))
@@ -326,40 +389,66 @@ export class Desk {
     entry.item = await on(() => readMilestone(this.gh, this.repo, number, { soon: true }))
   }
 
-  // loadItem reads the thing itself first and shows it, then what gh says of it elsewhere.
+  // loadItem reads the thing itself first and shows it, then what belongs to it, each part as it comes.
   async loadItem({ kind, number }, entry, on) {
     const { gh, repo } = this
-    const more = kind === 'pr' ? readMore(gh, repo, number, { soon: true }) : Promise.resolve({})
-    const events = readEvents(gh, repo, kind, number, { soon: true })
-    const rest = Promise.allSettled([more, events])
-    const item = await on(() => (kind === 'pr' ? readPull(gh, number, this.me, { soon: true }) : readIssue(gh, number, this.me, { soon: true })))
-    // What was there before stays until the new answer: a thread does not go away and come back.
-    entry.item = { ...item, ...(entry.item && { threads: entry.item.threads, events: entry.item.events, can: entry.item.can, words: entry.item.words, queue: entry.item.queue }) }
+    const itself = (kind === 'pr' ? readPull : readIssue)(gh, repo, number, { soon: 2 })
+    const parts = readParts(gh, repo, kind, number, { soon: true })
+    const item = await on(() => itself)
+    entry.item = { ...(entry.item ? renewed(entry.item, item) : item), wanted: !!this.row({ kind, number })?.wanted }
     this.draw()
-    for (const { status, value } of await on(() => rest)) if (status === 'fulfilled') entry.item = { ...entry.item, ...value, can: { ...entry.item.can, ...value.can } }
-    entry.item = { ...entry.item, threads: entry.item.threads ?? [], events: entry.item.events ?? [] }
+    await Promise.all(Object.entries(parts).map(async ([name, part]) => {
+      const [got, wrong] = await on(() => part.then((answer) => [answer, null], (error) => [null, troubleIn(error)]))
+      entry.item = laid(entry.item, name, got, wrong)
+      this.draw()
+    }))
   }
 
-  // changes is the diff of a pull request, or of one of its commits: {files, cut, busy, trouble}. It is read once
-  // for a commit, and again after a refresh, while the one from before stays.
-  changes(pull, sha = null) {
+  // earlier reads the part of a conversation before the one that shows.
+  async earlier(one = this.shown) {
+    const entry = this.whole.get(idOf(one))
+    if (!entry?.item || entry.further) return
+    const { gh, repo } = this
+    entry.further = true
+    this.draw()
+    try {
+      const { before } = entry.item
+      const part = await this.on(() => readEarlier(gh, repo, entry.item, { soon: true }))
+      // It was read again meanwhile, and says something else of where it begins.
+      if (entry.item.before.comments === before.comments && entry.item.before.reviews === before.reviews) entry.item = longer(entry.item, part)
+    } catch (error) {
+      this.fail(error, 'The earlier comments could not be read')
+    } finally {
+      entry.further = false
+      this.draw()
+    }
+  }
+
+  // changes is the diff of a pull request, or of one of its commits: {files, cut, busy, trouble}. It is read once for
+  // a commit, and again after a refresh, while the one from before stays. One that could not be read says so until it is
+  // asked for again. A large one comes in parts, and what is there shows while the rest is read.
+  changes(pull, sha = null, { again = false } = {}) {
     this.diffs ??= new Map()
     const key = `${this.turn} ${pull.number} ${sha ?? pull.sha}`
     const diff = this.diffs.get(key) ?? { files: null, cut: false, old: true, trouble: null }
-    if (!diff.old) return diff
-    Object.assign(diff, { old: false, busy: true })
+    if (!diff.old && !again) return diff
+    Object.assign(diff, { old: false, trouble: null })
+    this.diffs.delete(key) // the last one looked at stays longest
     this.diffs.set(key, diff)
     if (this.diffs.size > 12) this.diffs.delete(this.diffs.keys().next().value)
-    this.on(() => (sha ? readCommit(this.gh, this.repo, sha, { soon: true }) : readDiff(this.gh, this.repo, pull.number, { soon: true })))
-      .then((read) => Object.assign(diff, read), (error) => {
-        if (diff.files) return
-        diff.trouble = troubleIn(error)
-        this.diffs.delete(key) // the next look asks again
-      })
-      .finally(() => {
-        diff.busy = false
+    this.fill(diff, async (on) => {
+      const { gh, repo } = this
+      let part = await on(() => readDiff(gh, repo, { number: pull.number, sha }, { soon: true }))
+      const read = { files: part.files, cut: part.cut }
+      const had = diff.files?.length ?? 0
+      while (part.next) {
+        if (read.files.length > had) Object.assign(diff, read)
         this.draw()
-      })
+        part = await on(() => readFiles(gh, repo, part.next, { soon: true }))
+        Object.assign(read, { files: [...read.files, ...part.files], cut: read.cut || part.cut })
+      }
+      Object.assign(diff, read)
+    })
     return diff
   }
 
@@ -369,6 +458,18 @@ export class Desk {
     this.choices = await this.on(() => readChoices(this.gh, this.repo, { age: LONG, soon: true }))
     this.draw()
     return this.choices
+  }
+
+  // findChoices looks for more of them by a part of their name, where the repository has more than were read, and keeps
+  // what it finds among them.
+  async findChoices(words) {
+    const found = await this.on(() => findChoices(this.gh, this.repo, words, { age: LONG, soon: true }))
+    const ids = { labels: 'name', people: 'login', milestones: 'title' }
+    for (const [sort, id] of Object.entries(ids)) {
+      const had = new Set(this.choices?.[sort].map((one) => one[id]))
+      this.choices?.[sort].push(...found[sort].filter((one) => !had.has(one[id])))
+    }
+    return found
   }
 
   // ---- changing
@@ -394,14 +495,14 @@ export class Desk {
   }
 
   fail(error, title = 'It did not work') {
-    const trouble = troubleIn(error)
-    this.forge.ui.toast({ title: trouble.whole ? trouble.message : title, description: trouble.whole ? trouble.help : trouble.detail, lamp: 'red' }).catch(() => {})
+    this.forge.ui.toast({ ...troubleIn(error).told(title), lamp: 'red' }).catch(() => {})
   }
 
   // refresh reads all that shows again. For a project whose folder is gone it has the app look for that again.
   async refresh() {
     if (nowhere(this.project)) return void (await this.forge.project.get())
     this.gh.forget()
+    this.tries++
     for (const diff of this.diffs?.values() ?? []) diff.old = true
     this.choices = null
     const { shown } = this

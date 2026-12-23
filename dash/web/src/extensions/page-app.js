@@ -78,9 +78,13 @@ export const key = (el, name, more = {}) => {
 export const until = (does) => vi.waitFor(does, { timeout: 3000, interval: 5 })
 export const item = (title) => app.menu.flatMap((one) => (one?.items ? [one, ...one.items] : [one])).find((one) => one && one.title.startsWith(title))
 export const quiet = () => until(() => {
-  if (!window.desk || window.desk.busy || $('[data-wait]') || $('.wait')) throw new Error('still reading')
+  if (!window.desk || window.desk.busy || $$('[data-wait], .wait').some((el) => !el.closest('[hidden]'))) throw new Error('still reading')
 })
 export const last = () => app.shop.asked.at(-1)
+
+// nameless are the places Tab stops at that say nothing of what they are, to who hears the page and does not see it.
+const named = (el) => el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => words(document.getElementById(id))).join('') || words(el.labels?.[0]) || el.title || (/^(A|BUTTON)$/.test(el.tagName) && words(el))
+export const nameless = () => $$('a[href], button, input, select, textarea, [tabindex]').filter((el) => !el.closest('[hidden]') && el.id !== 'main' && !named(el)).map((el) => el.outerHTML.slice(0, 160))
 
 // slowly has the next answer to an action come late: only once the function it gives is called.
 export function slowly(action) {

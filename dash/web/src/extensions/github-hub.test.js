@@ -1,13 +1,15 @@
 // The GitHub extension's own reading of what gh and git answer: its hub/, with no page.
 import { describe, expect, it, vi } from 'vitest'
-import { besides, changedWords, linesOn, pairsOf, parseDiff, patchOf } from '../../../internal/extensions/builtin/github/hub/diff.js'
+import { besides, changedWords, linesOn, marksOf, pairsOf, parseDiff, patchOf } from '../../../internal/extensions/builtin/github/hub/diff.js'
 import { Drafts, reviewOf } from '../../../internal/extensions/builtin/github/hub/draft.js'
-import { facets, fits, parseQuery, textOf, toSearch, withTerm } from '../../../internal/extensions/builtin/github/hub/filter.js'
+import { begun, facets, fits, parseQuery, termAt, textOf, toSearch, withTerm, withTerms } from '../../../internal/extensions/builtin/github/hub/filter.js'
 import { Gh, Trouble, troubleIn, troubleOf } from '../../../internal/extensions/builtin/github/hub/gh.js'
+import { Looked } from '../../../internal/extensions/builtin/github/hub/looked.js'
 import { stageOf, whyOf } from '../../../internal/extensions/builtin/github/hub/next.js'
 import { checkOf, eventsOf, issueOf, localBranches, moreOf, pullOf, repoOf, wholePull } from '../../../internal/extensions/builtin/github/hub/shapes.js'
 import { aboutOf, changeOf, partsOf, spotOf, suggestionOf } from '../../../internal/extensions/builtin/github/hub/suggest.js'
 import { quoted, standOf, talkOf } from '../../../internal/extensions/builtin/github/hub/talk.js'
+import { Ticks } from '../../../internal/extensions/builtin/github/hub/ticks.js'
 import { branchesFor, branchesOfRun, findingLine, goalOf, issueFrom, issuesNamed, loneRuns, pullOfRun, runsHere, runsOfPull, runState } from '../../../internal/extensions/builtin/github/hub/ties.js'
 import { ago, due, inBytes, initials, lasted, listed, plural } from '../../../internal/extensions/builtin/github/hub/words.js'
 import { fakeBridge } from './fake-bridge.js'
@@ -44,6 +46,21 @@ describe('gh', () => {
     expect(await first).toEqual({ action: 'now' })
     expect((await Promise.all(all)).map(({ action }) => action)).toEqual(['a', 'b', 'c', 'd', 'e', 'a'])
     expect(act).toHaveBeenCalledTimes(6)
+  })
+
+  it('reads what a person looks at before its parts, and what was wanted last before what was wanted first', async () => {
+    const going = []
+    const gh = new Gh({ act: (action) => new Promise((resolve) => going.push({ action, end: () => resolve(answer({})) })) })
+    for (const action of ['a', 'b', 'c', 'list']) gh.read(action)
+    gh.read('parts of 1', {}, { soon: true })
+    gh.read('thing 1', {}, { soon: 2 })
+    gh.read('parts of 2', {}, { soon: true })
+    gh.read('thing 2', {}, { soon: 2 })
+    for (let i = 0; i < 8; i++) {
+      await vi.waitFor(() => expect(going[i]).toBeDefined())
+      going[i].end()
+    }
+    expect(going.map(({ action }) => action).slice(3)).toEqual(['thing 2', 'thing 1', 'parts of 2', 'parts of 1', 'list'])
   })
 
   it('gives an answer again while it is young, and none after a change', async () => {
@@ -90,6 +107,10 @@ describe('gh', () => {
       offline: [{ code: 1, stderr: 'error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com' }, { code: 1, stderr: 'Post "https://api.github.com/graphql": dial tcp 1.2.3.4:443: connect: connection refused' }],
       limit: [{ code: 1, stderr: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' }],
       gone: [{ code: 1, stderr: 'GraphQL: Could not resolve to a PullRequest with the number of 999. (repository.pullRequest)' }],
+      hidden: [{ code: 1, stderr: "gh: Could not resolve to a Repository with the name 'acme/shop'." }],
+      sso: [{ code: 1, stderr: 'gh: Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.\nAuthorize in your web browser: https://github.com/orgs/acme/sso?authorization_request=A1' }],
+      slow: [{ code: 1, stderr: 'gh: HTTP 502' }, { code: 1, stderr: 'gh: We couldn’t respond to your request in time. Sorry about that. (HTTP 504)' }],
+      old: [{ code: 1, stderr: 'unknown flag: --force\n\nUsage:  gh run cancel [<run-id>] [flags]' }, { code: 1, stderr: 'unknown command "update-branch" for "gh pr"' }],
       denied: [{ code: 1, stderr: 'GraphQL: Resource not accessible by personal access token (mergePullRequest)' }],
       other: [{ code: 1, stderr: 'X Pull request acme/shop#12 is not mergeable: the head branch is not up to date.' }],
     }
@@ -100,12 +121,24 @@ describe('gh', () => {
     expect(troubleIn(Object.assign(new Error('the action runs in the picked project, and none is picked'), { kind: 'unavailable' })).kind).toBe('unpicked')
     expect(new Trouble('offline').whole).toBe(true)
     expect(new Trouble('gone').whole).toBe(false)
+    expect(troubleOf(kinds.sso[0]).link).toBe('https://github.com/orgs/acme/sso?authorization_request=A1')
+  })
+
+  it('says when a smaller question may be answered, and what did not work', () => {
+    const busy = troubleOf({ code: 1, stderr: 'gh: HTTP 502' })
+    const late = troubleIn(Object.assign(new Error('the action took longer than 30 s'), { kind: 'timeout' }))
+    const large = troubleIn(Object.assign(new Error('4 MB'), { kind: 'too_large' }))
+    expect([busy, late, large, new Trouble('offline')].map(({ kind, less }) => [kind, less])).toEqual([['slow', true], ['slow', false], ['large', true], ['offline', false]])
+    expect(large.told('The changes could not be read')).toEqual({ title: 'The changes could not be read', description: 'GitHub’s answer is larger than the app takes' })
+    expect(busy.told('The changes could not be read').title).toBe('GitHub did not answer in time')
+    const old = troubleOf({ code: 1, stderr: 'unknown flag: --force' })
+    expect([old.whole, old.told('It could not be stopped')]).toEqual([false, { title: 'This gh is too old for that', description: 'Update gh, then try again. It said: unknown flag: --force' }])
   })
 
   it('takes an answer that lacks a part, and refuses one that was cut', async () => {
     const gh = (result) => new Gh({ act: async () => result })
     expect(await gh({ code: 1, stdout: '{"data":{"repository":{"a":1}},"errors":[{"message":"no"}]}', stderr: 'gh: no' }).read('x')).toEqual({ repository: { a: 1 } })
-    await expect(gh({ code: 1, stdout: '{"data":{"repository":null},"errors":[{"message":"Could not resolve to a Repository"}]}', stderr: 'gh: Could not resolve to a Repository' }).read('x')).rejects.toMatchObject({ kind: 'gone' })
+    await expect(gh({ code: 1, stdout: '{"data":{"repository":null},"errors":[{"message":"Could not resolve to a Repository"}]}', stderr: 'gh: Could not resolve to a Repository' }).read('x')).rejects.toMatchObject({ kind: 'hidden' })
     await expect(gh({ code: 0, stdout: '{"a":', stderr: '', truncated: true }).read('x')).rejects.toMatchObject({ kind: 'large' })
     expect(await gh({ code: 0, stdout: 'diff', stderr: '', truncated: true }).read('x', {}, { raw: true })).toEqual({ text: 'diff', cut: true })
   })
@@ -120,15 +153,26 @@ const listed12 = {
 }
 
 describe('a pull request', () => {
-  it('is the same from a list and from gh pr view', () => {
+  it('is the same from a list and by itself, where it says more', () => {
     const row = pullOf(listed12)
     expect(row).toMatchObject({ kind: 'pr', number: 12, state: 'open', head: 'fix/login', base: 'main', asked: ['cleo', 'web'], closes: [7], talks: 3, lamp: 'green', decision: 'review', author: 'ada', people: ['bob'], milestone: { title: '1.0' } })
-    const whole = wholePull(
-      { ...listed12, labels: [{ name: 'ui', color: 'd4c5f9' }], assignees: [{ login: 'bob' }], reviewRequests: [{ login: 'cleo' }, { slug: 'acme/web', name: 'web' }], closingIssuesReferences: [{ number: 7 }], comments: [], commits: [{ oid: 'b'.repeat(40), messageHeadline: 'One', authors: [{ login: 'ada' }], committedDate: 'x' }], statusCheckRollup: [{ name: 'unit', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/81/job/4', startedAt: '2026-12-22T10:00:00Z', completedAt: '2026-12-22T10:01:00Z' }, { context: 'deploy', state: 'PENDING', targetUrl: 'https://x.y' }] },
-      'ada',
-    )
-    expect(whole).toMatchObject({ kind: 'pr', number: 12, asked: ['cleo', 'acme/web'], closes: [7], lamp: 'red', mine: true })
-    expect(whole.checks).toMatchObject([{ name: 'unit', group: 'CI', lamp: 'red', word: 'failed', run: '81', job: '4' }, { name: 'deploy', group: 'Other checks', lamp: 'amber', word: 'waits', run: null }])
+    const page = (nodes, before = null) => ({ totalCount: nodes.length + (before ? 40 : 0), pageInfo: { hasPreviousPage: !!before, startCursor: before }, nodes })
+    const whole = wholePull({
+      ...listed12,
+      viewerDidAuthor: true,
+      viewerCanUpdate: true,
+      changedFiles: 324,
+      last: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] },
+      commits: { totalCount: 140, nodes: [{ commit: { oid: 'b'.repeat(40), messageHeadline: 'One', author: { name: 'Ada A.', user: { login: 'ada' } }, committedDate: 'x' } }, { commit: { oid: 'c'.repeat(40), messageHeadline: 'Two', author: { name: 'Somebody', user: null }, committedDate: 'x' } }] },
+      closingIssuesReferences: { nodes: [{ number: 7, title: 'x', url: 'https://github.com/acme/shop/issues/7' }, { number: 7, title: 'Of the lamps', url: 'https://github.com/acme/lamps/issues/7' }] },
+      comments: page([{ databaseId: 4, body: 'Hm', createdAt: 'x', author: null }], 'cut'),
+      reviews: page([]),
+    })
+    expect(whole).toMatchObject({ kind: 'pr', number: 12, asked: ['cleo', 'web'], lamp: 'red', mine: true, files: 324, sum: 140, said: 41, before: { comments: 'cut', reviews: null }, can: { write: true }, threads: null, checks: null })
+    expect(whole.commits.map(({ who }) => who)).toEqual(['ada', 'Somebody'])
+    expect(whole.comments).toMatchObject([{ number: 4, who: 'ghost' }])
+    // The numbers of another repository mean nothing here.
+    expect(whole).toMatchObject({ closes: [7], closesAway: [{ number: 7, title: 'Of the lamps', away: 'acme/lamps' }] })
   })
 
   it('waits for one thing, and says why', () => {
@@ -162,7 +206,11 @@ it('knows what a repository allows', () => {
 })
 
 it('reads issues, checks and branches', () => {
-  expect(issueOf({ number: 7, title: 'x', state: 'CLOSED', stateReason: 'NOT_PLANNED', labels: [], assignees: [], comments: [{}, {}], closedByPullRequestsReferences: { nodes: [{ number: 12, state: 'OPEN' }] } })).toMatchObject({ state: 'dropped', talks: 2, pulls: [{ number: 12, state: 'open' }] })
+  expect(issueOf({ number: 7, title: 'x', state: 'CLOSED', stateReason: 'NOT_PLANNED', url: 'https://github.com/acme/shop/issues/7', comments: { totalCount: 2 }, closedByPullRequestsReferences: { nodes: [{ number: 12, state: 'OPEN', url: 'https://github.com/acme/shop/pull/12' }] } })).toMatchObject({ state: 'dropped', talks: 2, pulls: [{ number: 12, state: 'open', pr: true, away: null }] })
+  expect([
+    checkOf({ __typename: 'CheckRun', name: 'unit', checkSuite: { workflowRun: { workflow: { name: 'CI' } } }, status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/81/job/4', isRequired: true }),
+    checkOf({ __typename: 'StatusContext', context: 'deploy', state: 'PENDING', targetUrl: 'https://x.y' }),
+  ]).toMatchObject([{ name: 'unit', group: 'CI', lamp: 'red', word: 'failed', run: '81', job: '4', needed: true }, { name: 'deploy', group: 'Other checks', lamp: 'amber', word: 'waits', run: null, needed: false }])
   expect(['SUCCESS', 'SKIPPED', 'NEUTRAL', 'TIMED_OUT', 'ACTION_REQUIRED', ''].map((conclusion) => checkOf({ name: 'a', conclusion, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS' })).map(({ lamp, word }) => `${lamp} ${word}`)).toEqual(['green passed', 'off left out', 'off no verdict', 'red ran out of time', 'red needs you', 'amber running'])
   expect(localBranches('*\tfeat/a\tabc\t2026-12-22T10:00:00+01:00\torigin/feat/a\tAdd a\tb\n \tmain\tdef\t2026-12-20T10:00:00+01:00\t\tFirst\n')).toEqual([
     { name: 'feat/a', sha: 'abc', at: '2026-12-22T10:00:00+01:00', upstream: 'origin/feat/a', title: 'Add a', here: true },
@@ -195,6 +243,15 @@ describe('a diff', () => {
   it('is read from GitHub’s list of files too', () => {
     expect(patchOf({ filename: 'a.ts', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1,2 @@\n a\n+b' })).toMatchObject({ path: 'a.ts', kind: 'changed', plus: 1, cut: false, hunks: [{ lines: [{ text: 'a' }, { text: 'b' }] }] })
     expect(patchOf({ filename: 'big.json', status: 'added', additions: 9000, deletions: 0 })).toMatchObject({ kind: 'added', plus: 9000, cut: true, hunks: [] })
+    // It does not say which files hold no text.
+    const empty = (filename, status = 'added') => patchOf({ filename, status, additions: 0, deletions: 0 })
+    expect([empty('logo.PNG'), empty('src/index.ts'), empty('new.png', 'renamed')].map(({ binary, cut }) => [binary, cut])).toEqual([[true, false], [false, false], [false, false]])
+  })
+
+  it('marks nothing in a line that nobody reads to its end', () => {
+    const lines = (length) => [{ kind: '-', text: 'x'.repeat(length) }, { kind: '+', text: `${'x'.repeat(length)} y` }]
+    expect([marksOf(lines(2000)).size, marksOf(lines(2001)).size]).toEqual([0, 0])
+    expect(marksOf([{ kind: '-', text: 'const tries = 3' }, { kind: '+', text: 'const tries = 5' }]).size).toBe(2)
   })
 
   it('knows which words of a line are new', () => {
@@ -272,6 +329,13 @@ describe('what a person types to find something', () => {
     const text = 'author:ada -label:"good first issue" #12 passkey "two words" http://x'
     expect(parseQuery(text)).toEqual({ words: ['passkey', 'two words', 'http://x'], terms: [{ key: 'author', value: 'ada', not: false }, { key: 'label', value: 'good first issue', not: true }], number: 12 })
     expect(textOf(parseQuery(text))).toBe(text)
+    const address = (words) => (({ number, repo, tab, words: rest }) => [number, repo, tab, rest.length])(parseQuery(words))
+    expect(address('https://github.com/acme/shop/pull/12')).toEqual([12, 'acme/shop', 'talk', 0])
+    expect(address('https://ghe.acme.com/acme/shop/pull/12/files#r1')).toEqual([12, 'acme/shop', 'changes', 0])
+    expect(address('https://github.com/acme/shop/issues/12#issuecomment-1')).toEqual([12, 'acme/shop', 'talk', 0])
+    expect(address('acme/shop#12')).toEqual([12, 'acme/shop', 'talk', 0])
+    expect(address('https://github.com/acme/shop/pulls')).toEqual([null, undefined, undefined, 1])
+    expect([items[0].number + 1, items[0].number].map((n) => fits({ ...items[0], title: 'About 77' }, parseQuery(`acme/shop#${n}`), 'ada'))).toEqual([false, true])
   })
 
   it('finds in the list as GitHub would', () => {
@@ -301,6 +365,29 @@ describe('what a person types to find something', () => {
     expect(textOf(withTerm(one, { key: 'author', value: 'bob' }, { single: true }))).toBe('author:bob cart')
     expect(textOf(withTerm(one, { key: 'author', value: 'Ada' }, { single: true }))).toBe('cart')
     expect(facets(items, 'label')).toEqual([{ value: 'good first issue', n: 1 }, { value: 'ui', n: 1 }])
+    // Those that were picked from a list take the place of the ones before; what is left out stays left out.
+    expect(textOf(withTerms(parseQuery('label:ui -label:bug cart'), 'label', ['a11y', 'two words']))).toBe('-label:bug label:a11y label:"two words" cart')
+    expect(textOf(withTerms(parseQuery('label:ui cart'), 'label', []))).toBe('cart')
+  })
+
+  it('is known while it is still being typed', () => {
+    const term = (text) => termAt(text)
+    expect(term('cart author:ad')).toEqual({ key: 'author', value: 'ad', not: false, at: 5, from: 12 })
+    expect(term('-label:"good fi')).toEqual({ key: 'label', value: 'good fi', not: true, at: 0, from: 7 })
+    expect(['author:', 'cart', 'author:ada ', 'label:"ui"', 'http://x', 'nothing:x'].map((text) => term(text)?.value)).toEqual(['', undefined, undefined, undefined, undefined, undefined])
+    // One without a value narrows nothing, and the beginning of a value finds what goes on with it.
+    expect([found('author:'), found('is:draft author:')]).toEqual([[12, 14], [14]])
+    const typed = (text) => items.filter((item) => fits(item, begun(parseQuery(text)), 'ada')).map(({ number }) => number)
+    expect([found('author:bo'), typed('author:bo'), typed('label:"good f'), typed('is:draft author:a')]).toEqual([[], [14], [14], []])
+    expect(begun(parseQuery('author:ada cart'))).toBeNull()
+  })
+
+  it('knows a team’s and an app’s names too', () => {
+    const app = pullOf({ ...listed12, author: { __typename: 'Bot', login: 'renovate' } })
+    expect([fits(app, parseQuery('author:app/renovate'), 'ada'), fits(app, parseQuery('author:renovate'), 'ada')]).toEqual([true, true])
+    expect(toSearch(parseQuery('author:renovate'), { slug: 'acme/shop', kind: 'pr', state: 'open', apps: new Set(['renovate']) })).toBe('repo:acme/shop is:pr is:open author:app/renovate sort:updated-desc')
+    expect(found('review-requested:@me', 'dora')).toEqual([])
+    expect(fits({ ...items[0], wanted: true }, parseQuery('review-requested:@me'), 'dora')).toBe(true) // her team was asked
   })
 })
 
@@ -309,7 +396,6 @@ describe('the conversation', () => {
 
   it('is one story, with what belongs together in one entry', () => {
     const more = moreOf({
-      viewerCanUpdate: true,
       reviewThreads: { nodes: [
         { id: 'T1', path: 'a.ts', line: 3, diffSide: 'RIGHT', isResolved: false, comments: { nodes: [{ databaseId: 5, body: 'Why?', createdAt: on(5), author: { login: 'bob' }, pullRequestReview: { id: 'R1' } }] } },
         { id: 'T2', path: 'b.ts', line: null, isOutdated: true, originalLine: 9, diffSide: 'LEFT', isResolved: true, comments: { nodes: [{ databaseId: 6, body: 'Old', createdAt: on(1), author: { login: 'eve' }, pullRequestReview: { id: 'R9' } }] } },
@@ -325,13 +411,14 @@ describe('the conversation', () => {
         { __typename: 'ReviewRequestedEvent', createdAt: on(12), actor: { login: 'ada' }, requestedReviewer: { login: 'bob' } }, { __typename: 'ReviewRequestedEvent', createdAt: on(12), actor: { login: 'ada' }, requestedReviewer: { slug: 'web' } }, { __typename: 'ReviewRequestedEvent', createdAt: on(13), actor: { login: 'ada' }, requestedReviewer: { login: 'eve' } },
         { __typename: 'SubscribedEvent', createdAt: on(14) },
         { __typename: 'ClosedEvent', createdAt: on(15), actor: null, stateReason: 'COMPLETED', closer: { number: 12, title: 'x', url: 'https://github.com/acme/shop/pull/12' } },
-      ] } }),
+        { __typename: 'CrossReferencedEvent', createdAt: on(16), actor: { login: 'eve' }, source: { number: 7, title: 'y', state: 'OPEN', url: 'https://github.com/acme/lamps/issues/7' } },
+      ] } }, 'https://github.com/acme/shop/issues/7'),
     }
     const talk = talkOf(item)
     expect(talk.map((one) => [one.what, one.who, one.commits?.length ?? one.threads?.length ?? one.labels?.length ?? one.say ?? one.body])).toEqual([
-      ['commits', 'ada', 1], ['threads', 'eve', 1], ['commits', 'ada', 2], ['review', 'bob', 1], ['comment', 'ada', 'Done'], ['review', 'bob', 0], ['event', 'ada', 2], ['event', 'ada', 'asked bob, web and eve for a review'], ['event', 'someone', 'closed this'],
+      ['commits', 'ada', 1], ['threads', 'eve', 1], ['commits', 'ada', 2], ['review', 'bob', 1], ['comment', 'ada', 'Done'], ['review', 'bob', 0], ['event', 'ada', 2], ['event', 'ada', 'asked bob, web and eve for a review'], ['event', 'someone', 'closed this'], ['event', 'eve', 'named this in'],
     ])
-    expect(talk.at(-1).about).toEqual({ number: 12, title: 'x', url: 'https://github.com/acme/shop/pull/12', pr: true })
+    expect(talk.slice(-2).map(({ about }) => about)).toEqual([{ number: 12, title: 'x', url: 'https://github.com/acme/shop/pull/12', pr: true, state: null, away: null }, { number: 7, title: 'y', url: 'https://github.com/acme/lamps/issues/7', pr: false, state: 'open', away: 'acme/lamps' }])
     expect(item.threads.map(({ side, line, was, old }) => [side, line, was, old])).toEqual([['new', 3, null, false], ['old', null, 9, true]])
   })
 
@@ -379,6 +466,9 @@ describe('forge’s runs', () => {
     const remote = [{ name: 'main', sha: '1' }, { name: 'fix/b', sha: '3' }, { name: 'fix/c', sha: '9' }, { name: 'docs', sha: '7' }, { name: 'fix/open', sha: '5' }]
     const all = branchesFor({ local, remote, base: 'main', pulls: [pull(1, 'fix/open'), pull(2, 'fix/a', { state: 'merged' })] })
     expect(all.map(({ name, state }) => [name, state])).toEqual([['fix/a', 'here'], ['fix/b', 'there'], ['fix/c', 'behind'], ['docs', 'there']])
+    // Where GitHub gave a part of its branches, or none, nobody knows that it lacks one which was not asked for.
+    const state = (more) => branchesFor({ local, remote, base: 'main', pulls: [], ...more })[0].state
+    expect([state({ part: true }), state({ part: true, asked: new Set(['fix/a']) }), state({ remote: undefined })]).toEqual(['unsure', 'here', 'unsure'])
   })
 })
 
@@ -397,6 +487,89 @@ describe('a finding', () => {
     const { title, body } = issueFrom({ title: `${'very '.repeat(60)}long\nAnd why.` })
     expect([title.length, title.at(-1), body.startsWith('very very'), body.includes('And why.')]).toEqual([200, '…', true, true])
     expect(issueFrom({ title: 'useCart() forgets.' }).title).toBe('useCart() forgets')
+  })
+})
+
+describe('the files that were ticked as seen', () => {
+  it('stand beside those that another window ticked, however fast', async () => {
+    const { bridge } = fakeBridge()
+    const [one, other] = [new Ticks(bridge.store), new Ticks(bridge.store)]
+    await Promise.all([one.begin({ id: 'shop' }), other.begin({ id: 'shop' })])
+    one.tick(31, 'a.ts', '1')
+    one.tick(31, 'b.ts', '2')
+    await one.work
+    await other.tick(31, 'c.ts', '3')
+    expect([one.of(31), other.of(31)]).toEqual([{ 'a.ts': '1', 'b.ts': '2' }, { 'c.ts': '3' }])
+    await Promise.all([one.heard(), other.heard()])
+    expect(one.of(31)).toEqual({ 'a.ts': '1', 'b.ts': '2', 'c.ts': '3' })
+    expect(other.of(31)).toEqual(one.of(31))
+    one.tick(31, 'a.ts', null)
+    await one.heard()
+    expect(Object.keys(one.of(31))).toEqual(['b.ts', 'c.ts'])
+  })
+
+  it('are kept for the pull requests that were gone through last, whatever their numbers', async () => {
+    const { bridge } = fakeBridge()
+    const ticks = new Ticks(bridge.store)
+    await ticks.begin({ id: 'shop' })
+    for (let n = 1; n <= 41; n++) {
+      vi.setSystemTime(Date.parse('2026-12-22T12:00:00Z') + n)
+      ticks.tick(n === 41 ? 7 : 1000 - n, 'a.ts', '1')
+    }
+    await ticks.work
+    vi.useRealTimers()
+    expect([ticks.of(7), ticks.of(999), ticks.of(998)]).toEqual([{ 'a.ts': '1' }, {}, { 'a.ts': '1' }])
+  })
+
+  it('of another project are not written into this one', async () => {
+    const { bridge } = fakeBridge()
+    const ticks = new Ticks(bridge.store)
+    await ticks.begin({ id: 'shop' })
+    ticks.tick(31, 'a.ts', '1')
+    await ticks.begin({ id: 'blog' })
+    expect([ticks.of(31), await bridge.store.get({ key: 'seen', scope: 'project' })]).toMatchObject([{}, { found: false }])
+  })
+})
+
+describe('what is new since the person looked', () => {
+  const at = (minute) => new Date(Date.UTC(2026, 11, 22, 12, minute)).toISOString()
+  const pull = (number, minute) => ({ kind: 'pr', number, at: at(minute) })
+
+  it('is what happened to one that they opened, by the time of GitHub, until they leave it', async () => {
+    const { bridge } = fakeBridge()
+    const looked = new Looked(bridge.store)
+    await looked.begin({ id: 'shop' })
+    expect([looked.isNews(pull(31, 5)), looked.since(pull(31, 5))]).toEqual([false, null])
+    expect(looked.look(pull(31, 5))).toBe(false)
+    expect([looked.isNews(pull(31, 5)), looked.isNews(pull(31, 6)), looked.isNews({ ...pull(31, 6), kind: 'issue' })]).toEqual([false, true, false])
+    looked.leave()
+    expect(looked.look(pull(31, 9))).toBe(true)
+    // It is known now, and still what the person sees it by.
+    expect([looked.isNews(pull(31, 9)), looked.since(pull(31, 9)), looked.look(pull(31, 12)), looked.since(pull(31, 12))]).toEqual([false, at(5), true, at(5)])
+    looked.leave()
+    expect(looked.since(pull(31, 12))).toBe(at(12))
+    // An answer from before comes late: nothing goes back.
+    looked.look(pull(31, 7))
+    expect(looked.isNews(pull(31, 12))).toBe(false)
+  })
+
+  it('is known to every window, for the last four hundred, and to no other project', async () => {
+    const { bridge } = fakeBridge()
+    const [one, other] = [new Looked(bridge.store), new Looked(bridge.store)]
+    await Promise.all([one.begin({ id: 'shop' }), other.begin({ id: 'shop' })])
+    one.look(pull(31, 5))
+    await vi.waitFor(async () => expect((await bridge.store.get({ key: 'looked', scope: 'project' })).value).toEqual({ 'pr 31': at(5) }))
+    other.look(pull(30, 6))
+    await vi.waitFor(async () => expect((await bridge.store.get({ key: 'looked', scope: 'project' })).value).toEqual({ 'pr 31': at(5), 'pr 30': at(6) }))
+    for (let n = 0; n < 450; n++) other.all[`issue ${n}`] = at(10 + n)
+    await other.save()
+    const { value } = await bridge.store.get({ key: 'looked', scope: 'project' })
+    expect([Object.keys(value).length, 'pr 31' in value, 'issue 449' in value]).toEqual([400, false, true])
+    // Another project was picked while it was written: nothing of the one goes to the other.
+    const writing = one.save()
+    await one.begin(null)
+    await writing
+    expect(one.all).toEqual({})
   })
 })
 

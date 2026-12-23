@@ -661,7 +661,7 @@ fd-markdown strong {
 }
 fd-markdown :is(ul, ol) {
   margin: 0 0 var(--fd-space-2);
-  padding-left: var(--fd-space-6);
+  padding-inline-start: var(--fd-space-6);
 }
 fd-markdown li + li,
 fd-markdown li > :is(ul, ol) {
@@ -677,7 +677,8 @@ fd-markdown .fd-task {
 fd-markdown .fd-task > input {
   width: 14px;
   height: 14px;
-  margin: 0 6px 0 -20px;
+  margin: 0;
+  margin-inline: -20px 6px;
   vertical-align: -2px;
   accent-color: var(--fd-ink-2);
 }
@@ -796,7 +797,7 @@ fd-markdown table {
 }
 fd-markdown :is(th, td) {
   padding: 5px var(--fd-space-3);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
   overflow-wrap: normal;
 }

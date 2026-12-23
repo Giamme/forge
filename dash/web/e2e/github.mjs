@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, until } from './asks.mjs'
+import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
 import { pressOn, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
@@ -57,8 +57,8 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
 
   // ---- A pull request, picked in the list: its text as GitHub shows it, its name in the app's own header.
   await frame.locator('#row-pr-31').click()
-  const read = await shown(frame.locator('.say fd-markdown').first(), /What happened/)
-  const drawn = await frame.locator('.say fd-markdown').first().evaluate((el) => ['table', 'input[type=checkbox]', 'li li'].map((what) => el.querySelectorAll(what).length))
+  const read = await shown(frame.locator('.opening fd-markdown'), /What happened/)
+  const drawn = await frame.locator('.opening fd-markdown').evaluate((el) => ['table', 'input[type=checkbox]', 'li li'].map((what) => el.querySelectorAll(what).length))
   const named = await shown(page.locator('[data-slot=page-header]'), /#31 Keep the cart when a payment fails/)
   if (!read || drawn.includes(0) || !named) fail(`#31: its text ${JSON.stringify(read)}, tables, boxes and lists in lists ${drawn}, the header ${JSON.stringify(named)}`)
   else step('picked in the list, a pull request shows with its tables, boxes and lists, and its name is in the header')
@@ -70,7 +70,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const first = await ask.shown('gh pr comment 31 --body-file -')
   await picture('comment')
   await ask.run('the comment')
-  const said = await shown(frame.locator('.say').filter({ hasText: 'Thanks, I look at it today.' }), /mira said/)
+  const said = await shown(frame.locator('.say').filter({ hasText: 'Thanks, I look at it today.' }), /mira .*Thanks, I look at it today\./)
   if (!first.includes('Thanks, I look at it **today**.') || !(await called('pr comment 31 --body-file - <<< Thanks, I look at it **today**.')) || !said) fail(`the comment: the dialog ${first}; gh ${ghCalls()}; the page ${said}`)
   else step('a comment asks first with its line and its text, and stands in the conversation once it ran')
 
@@ -245,6 +245,14 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await app(theme ? 'PUT' : 'DELETE', '/app/prefs/theme', theme)
   if (wrong.length) fail(`GitHub: axe ${wrong.join('; ')}`)
   else step(`GitHub: axe finds nothing serious in ${Object.keys(at).join(', ')}, dark and light`)
+
+  // ---- High contrast takes every fill away: what is picked, shown or changed is told all the same.
+  await page.emulateMedia({ forcedColors: 'active' })
+  await frame.evaluate(() => window.page.open({ kind: 'pr', number: 31 }, { tab: 'changes' }))
+  const untold = await toldInContrast(frame, { 'the row that is picked': '.row[aria-selected="true"]', 'the part that is shown': '.tabs > button[aria-selected="true"]' }, { "a label's dot": '.row-labels i', 'the words that changed': 'code[role="cell"] mark' })
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length) fail(`GitHub in high contrast: ${untold.join('; ')}`)
+  else step('in high contrast the picked row, the shown part, the words that changed and the colours of labels are told')
 
   // ---- What gh cannot do is said over what was read before, with a key that helps.
   const mode = join(ghDir, 'gh-mode')

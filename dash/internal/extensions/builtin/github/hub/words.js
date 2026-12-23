@@ -1,6 +1,8 @@
 // words.js: times, counts and names as the page says them.
 
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+// few is a count with few signs, for a key: 950, 1.3k, 21k.
+export const few = (n) => (n < 1000 ? String(n) : n < 9950 ? `${(n / 1000).toFixed(1).replace('.0', '')}k` : n < 999_500 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1).replace('.0', '')}m`)
 export const short = (sha) => (sha ?? '').slice(0, 7)
 export const firstLine = (text) => (text ?? '').trim().split('\n')[0]
 export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)

@@ -1,9 +1,9 @@
 // The page of the GitHub extension from its own main.js, on the invented repository: what it shows, what a person
 // does on it, and the commands it asks the app to run.
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, drawn, emit, item, key, last, press, quiet, slowly, stage, type, until, words } from './page-app.js'
+import { $, $$, app, button, drawn, emit, item, key, last, nameless, press, quiet, slowly, stage, type, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -64,6 +64,21 @@ describe('the overview', () => {
     expect($('#title').value).toBe('Speak French')
     await until(() => expect(words($('.form'))).toContain('forge/r7-integration is only on this computer. Put it on GitHub first.'))
   })
+
+  it('shows the first of each of its lists, and the others of that one at a press', async () => {
+    const run = (i) => ({ key: `r${i}`, run_id: `r${i}`, repo_root: '/work/shop', repo_branch: 'main', goal: `Run ${i}`, updated: NOW / 1000 - i * 600, task_count: 1, counts: { MERGED: 1 } })
+    const runs = Array.from({ length: 9 }, (_, i) => run(i + 1))
+    await open({ runs, before: ({ world }) => world.data.local.push(...runs.map(({ key: id }) => ({ ...world.data.local[0], here: false, name: `forge/${id}-integration` }))) })
+    const part = () => $$('.home section').find((el) => words($('h2', el)).startsWith('Runs without a pull request'))
+    await until(() => expect(words($('h2', part()))).toBe('Runs without a pull request9'))
+    expect($$('.todo', part())).toHaveLength(6)
+    const others = $$('.home .todo').length
+    press('Show all 9', part())
+    await until(() => expect($$('.todo', part())).toHaveLength(9))
+    expect($$('.home .todo')).toHaveLength(others + 3)
+    press('Show fewer', part())
+    await until(() => expect($$('.todo', part())).toHaveLength(6))
+  })
 })
 
 describe('the list', () => {
@@ -115,7 +130,7 @@ describe('the list', () => {
     await until(() => expect($$('.row-title b').map(words)).toEqual(['1.4 Checkout', '1.5 Search', '2.0']))
     await key(document.body, '1')
     window.page.type('zebra')
-    await until(() => expect(words($('#left'))).toContain('Ask GitHub’s own search'))
+    await until(() => expect(words($('#left'))).toContain('Look in the texts too'))
     expect($('.none fd-empty').getAttribute('heading')).toBe('Nothing here fits')
   })
 
@@ -123,12 +138,12 @@ describe('the list', () => {
     await open()
     await key(document.body, '2')
     window.page.type('radio')
-    await until(() => expect(words($('#left'))).toContain('Ask GitHub’s own search'))
-    press('Ask GitHub’s own search')
+    await until(() => expect(words($('#left'))).toContain('Look in the texts too'))
+    press('Look in the texts too')
     await until(() => expect($$('.row-title b').map(words)).toEqual(['The size picker cannot be reached with the Tab key']))
     window.page.type('radio waves')
-    await until(() => press('Ask GitHub’s own search'))
-    await until(() => expect($('.none fd-empty').getAttribute('description')).toBe('GitHub found nothing either.'))
+    await until(() => press('Look in the texts too'))
+    await until(() => expect($('.none fd-empty').getAttribute('description')).toBe('GitHub’s search found nothing either.'))
   })
 
   it('reads the closed ones when they are asked for, and more once it ends', async () => {
@@ -141,7 +156,8 @@ describe('the list', () => {
     await until(() => expect($$('.row-title b').map(words)).toContain('Order mails say when the lamp arrives'))
     window.page.state('open')
     await key(document.body, '2')
-    await until(() => expect($$('.row')).toHaveLength(50))
+    // Fifty that changed last, and two that wait for this person further down.
+    await until(() => expect($$('.row')).toHaveLength(52))
     press('Show more')
     await until(() => expect($$('.row')).toHaveLength(70))
   })
@@ -152,8 +168,8 @@ describe('a pull request', () => {
     await open()
     await pull(31)
     expect(words($('.top-line'))).toContain('tobias wants to put 3 commits into main from feat/checkout')
-    expect($$('.say header b').map(words).slice(0, 1)).toEqual(['tobias'])
-    expect($$('fd-markdown').some((el) => el.text.includes('| What happened |'))).toBe(true)
+    expect($('.opening fd-markdown').text).toContain('| What happened |')
+    expect($$('.say header b').map(words).slice(0, 2)).toEqual(['okan', 'june'])
     expect($$('.stand li b').map(words)).toEqual(['Waits for mira', 'All 5 checks passed', 'No conflicts with main'])
   })
 
@@ -180,6 +196,58 @@ describe('a pull request', () => {
     expect($('#comment').value).toBe('')
     await pull(31)
     expect($('#comment').value).toBe('Wait')
+  })
+
+  it('says what is new since the person looked, until they have seen it', async () => {
+    await open()
+    const row = () => words($('#row-pr-31 .row-meta'))
+    expect(row()).not.toContain('new') // nobody looked at it before
+    await pull(31)
+    expect($('#fresh')).toBeNull()
+    window.page.open(null)
+    const one = shop.world.data.pulls.find(({ number }) => number === 31)
+    one.comments.push({ by: 'okan', at: new Date(NOW + 60_000).toISOString(), body: 'One more thing.' }, { by: 'mira', at: new Date(NOW + 61_000).toISOString(), body: 'Said by the person themselves.' })
+    one.at = new Date(NOW + 61_000).toISOString()
+    window.desk.refresh()
+    await quiet()
+    expect(row()).toMatch(/new/)
+    await pull(31)
+    expect([words($('#fresh')), $('#fresh').nextElementSibling.querySelector('fd-markdown').text, words(button('1 new since you looked'))]).toEqual(['New since you looked', 'One more thing.', '1 new since you looked'])
+    await until(() => expect(row()).not.toMatch(/new/))
+    // It stays marked until they leave, and another window's page knows of it too.
+    window.page.draw()
+    await drawn()
+    expect($('#fresh')).not.toBeNull()
+    expect((await shop.bridge.store.get({ key: 'looked', scope: 'project' })).value['pr 31']).toBe(one.at)
+    await pull(30)
+    await pull(31)
+    expect($('#fresh')).toBeNull()
+  })
+
+  it('has its labels, people, milestone and reviewers changed by keys', async () => {
+    await open()
+    await pull(31)
+    const pick = async (name) => {
+      await until(() => expect($$('#picker [role=option]').length).toBeGreaterThan(0))
+      press($$('#picker [role=option]').find((el) => words(el).startsWith(name)))
+    }
+    await key(document.body, 'l')
+    await pick('urgent')
+    press('Apply', $('#picker'))
+    await until(() => expect(last()).toBe('gh pr edit 31 --add-label urgent --remove-label '))
+    await quiet()
+    await key(document.body, 'q')
+    expect(words($('#picker h2'))).toBe('Ask for a review')
+    await key(document.body, 'm')
+    expect(words($('#picker h2'))).toBe('Milestone')
+    await window.page.open({ kind: 'issue', number: 16 })
+    await quiet()
+    await key(document.body, 'q') // nobody reviews an issue
+    expect(words($('#picker h2'))).toBe('Milestone')
+    await key(document.body, 'a')
+    expect(words($('#picker h2'))).toBe('Assigned to')
+    await key(document.body, 'o')
+    expect(shop.bridge.ui.openUrl).toHaveBeenLastCalledWith({ url: 'https://github.com/lantern/shop/issues/16' })
   })
 
   it('is merged once nothing stands between, and shows what does until then', async () => {
@@ -303,6 +371,45 @@ describe('the changes', () => {
     expect(file('docs/checkout.md').hasAttribute('data-open')).toBe(false)
   })
 
+  it('are gone through file by file, seen or folded all at once', async () => {
+    await open()
+    await pull(31, 'changes')
+    await until(() => expect($$('.file').length).toBeGreaterThan(3))
+    const files = $$('.file').map(({ id }) => id.slice('file-'.length))
+    // Nothing is laid out in a test: the file that was gone to stands at the top, and the others over and under it.
+    const laid = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      const top = this.matches('.file') ? 500 * (files.indexOf(this.id.slice('file-'.length)) - files.indexOf(window.page.file)) : 0
+      return { top, bottom: top + 480, left: 0, right: 900, width: 900, height: 480 }
+    })
+    const seen = () => Object.keys(window.page.seenOf({ number: 31 }))
+    window.page.toFile(files[1])
+    await key(document.body, 'v')
+    expect([seen(), window.page.file]).toEqual([[files[1]], files[2]])
+    for (let i = 2; i < files.length; i++) await key(document.body, 'v')
+    expect(window.page.file).toBe(files[0]) // the one that was left out
+    await key(document.body, 'v')
+    expect(seen().toSorted()).toEqual(files.toSorted())
+    expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: 'You have seen every file', lamp: 'green' })
+    press('More', $('.file header'))
+    item('Open every file').run()
+    await until(() => expect($$('.file[data-open]')).toHaveLength(files.length))
+    item('Fold every file').run()
+    await until(() => expect($$('.file[data-open]')).toHaveLength(0))
+    laid.mockRestore()
+  })
+
+  it('stand in one column where there is no room for two', async () => {
+    await open()
+    await pull(31, 'changes')
+    window.page.keep({ beside: true })
+    await until(() => expect($$('.pair').length).toBeGreaterThan(0))
+    window.page.slim = true
+    window.page.draw()
+    await until(() => expect([$$('.pair').length, $$('.line').length > 0, $('.tools fd-segmented')]).toEqual([0, true, null]))
+    window.page.slim = false
+    window.page.keep({ beside: false })
+  })
+
   it('show the lines a diff leaves out, and what one commit did', async () => {
     await open()
     await pull(31, 'changes')
@@ -317,14 +424,15 @@ describe('the changes', () => {
 })
 
 describe('checks', () => {
-  it('that failed show the end of their log, and go to the maintainer or to a run', async () => {
+  it('that failed show what went wrong, and go to the maintainer or to a run', async () => {
     await open()
     await pull(29, 'checks')
     await until(() => expect(words($('.checks'))).toContain("Cannot read properties of undefined (reading 'length')"))
+    expect(words($('.checks pre'))).toMatch(/^FAIL src\/search\/box\.test\.ts > the arrow keys/) // and not the tests that passed
     press('Start a run that mends it')
     await until(() => expect(shop.bridge.ui.startRun).toHaveBeenCalled())
     const { goal } = shop.bridge.ui.startRun.mock.calls[0][0]
-    expect(goal).toMatch(/^Mend the check "unit \(ubuntu\)" of pull request #29 \(Search as the person types\)\n\nIt is on the branch feat\/search\. It failed in "Run npm test":/)
+    expect(goal).toMatch(/^Mend the check "unit \(ubuntu\)" of pull request #29 \(Search as the person types\)\n\nIt is on the branch feat\/search\. "unit \(macos\)" failed of the same\. It failed in "Run npm test":/)
   })
 })
 
@@ -458,6 +566,133 @@ describe('with nothing to show it says why, and what helps', () => {
     press('Try again', $('#strip'))
     await until(() => expect(words($('#strip'))).toBe(''))
   })
+
+  it('and says in one line what was never read, and reads it once gh works again', async () => {
+    await open()
+    await pull(31, 'checks')
+    shop.world.data.mode = 'offline'
+    press('Refresh')
+    await until(() => expect(words($('#strip'))).toContain('GitHub cannot be reached'))
+    await pull(29, 'checks')
+    for (const tab of ['changes', 'talk', 'commits', 'checks']) {
+      window.page.tab(tab)
+      await until(() => expect([$$('#pane .unread').map(words), $$('#pane .trouble').length], tab).toEqual([['Not read yet. It shows once gh can read GitHub again.'], 0]))
+    }
+    shop.world.data.mode = ''
+    press('Try again', $('#strip'))
+    await until(() => expect(words($('.checks'))).toContain("Cannot read properties of undefined (reading 'length')"))
+    window.page.tab('changes')
+    await until(() => expect($$('.file').length).toBeGreaterThan(0))
+    // A log that could not be read is asked for again too.
+    shop.world.data.mode = 'offline'
+    window.page.logs.clear()
+    window.page.tab('checks')
+    await until(() => expect(words($('.log'))).toContain('GitHub cannot be reached'))
+    shop.world.data.mode = ''
+    press('Refresh')
+    await until(() => expect(words($('.log'))).toContain('Cannot read properties of undefined'))
+  })
+
+  it('and leaves GitHub alone for a while after it asked for a pause, until a person asks or the network is back', async () => {
+    await open()
+    await emit('settings.changed', { settings: { every: 'every minute' } })
+    shop.world.data.mode = 'limit'
+    // at has the page look for news by itself, so many minutes from now, and says whether it asked GitHub.
+    const at = async (minutes, wake = () => emit('visible.changed', { visible: true })) => {
+      const before = shop.ran.length
+      vi.setSystemTime(NOW + minutes * 60_000)
+      await wake()
+      await quiet()
+      return shop.ran.length > before
+    }
+    expect(await at(1.1)).toBe(true)
+    await until(() => expect(words($('#strip'))).toContain('GitHub asks for a pause'))
+    expect([await at(1.3), await at(3), await at(6)]).toEqual([false, false, false])
+    expect(await at(6.2)).toBe(true)
+    expect(await at(6.3)).toBe(false)
+    expect(await at(6.4, async () => press('Try again', $('#strip')))).toBe(true)
+    shop.world.data.mode = ''
+    expect(await at(6.5, async () => dispatchEvent(new Event('online')))).toBe(true)
+    await until(() => expect(words($('#strip'))).toBe(''))
+    expect(await at(6.6, async () => dispatchEvent(new Event('online')))).toBe(false)
+    vi.setSystemTime(NOW)
+    await emit('settings.changed', { settings: { every: 'only when I refresh' } })
+  })
+})
+
+describe('by keys only', () => {
+  // here is what has the keyboard. In the window of a browser the page goes on having it when nothing in it has.
+  const here = () => document.activeElement.getAttribute('aria-label') ?? words(document.activeElement)
+  beforeAll(() => (document.hasFocus = () => true))
+  afterAll(() => delete document.hasFocus)
+
+  it('every place to stop at has a name', async () => {
+    await open()
+    expect(nameless()).toEqual([])
+    for (const tab of ['talk', 'changes', 'checks', 'commits']) {
+      await pull(31, tab)
+      expect([tab, ...nameless()]).toEqual([tab])
+    }
+    for (const one of [{ kind: 'issue', number: 27 }, { kind: 'milestone', number: 4 }, { form: 'issue' }, { form: 'pull' }, { form: 'milestone' }]) {
+      window.page.open(one)
+      await quiet()
+      expect([one, ...nameless()]).toEqual([one])
+    }
+  })
+
+  it('Enter goes from the list to what is read, and Escape back', async () => {
+    await open()
+    window.page.picker.el.close()
+    window.page.closeReview()
+    $('#rows').focus()
+    await key($('#rows'), 'ArrowDown')
+    await quiet()
+    await key($('#rows'), 'Enter')
+    expect(document.activeElement.id).toBe('reading')
+    expect($(`#${$('#reading').getAttribute('aria-labelledby')}`).getAttribute('aria-selected')).toBe('true')
+    await key($('#reading'), 'Escape')
+    await until(() => expect(document.activeElement.id).toBe('rows'))
+  })
+
+  it('a key that goes away with its press gives the keyboard to what stands in its place', async () => {
+    await open()
+    await pull(31)
+    const talk = $$('.thread').find((el) => button('Answer', el))
+    button('Answer', talk).focus()
+    press('Answer', talk)
+    await until(() => expect(here()).toBe('Your answer'))
+    // Escape leaves the field, as long as nothing would be lost by it.
+    await type(document.activeElement, 'Yes')
+    await key(document.activeElement, 'Escape')
+    expect(here()).toBe('Your answer')
+    await type(document.activeElement, '')
+    await key(document.activeElement, 'Escape')
+    await until(() => expect(here()).toBe('Answer'))
+    // What is open goes, and the keyboard is in the next that opens.
+    window.page.open({ form: 'issue' })
+    await until(() => expect(document.activeElement.id).toBe('title'))
+    await key(document.body, 'ArrowLeft', { altKey: true })
+    await until(() => expect(document.activeElement.id).toBe('reading'))
+  })
+
+  it('a box to tick leaves the keys of one letter alone', async () => {
+    await open()
+    await pull(31, 'changes')
+    const seen = $('.seen input')
+    seen.focus()
+    await key(seen, 't')
+    expect(window.page.picker.el.opened).toBe(true)
+    window.page.picker.el.close()
+    await key($('#find input'), 't')
+    expect(window.page.picker.el.opened).toBe(false)
+  })
+
+  it('Merge leads to what holds it back', async () => {
+    await open()
+    await pull(31)
+    press('Merge', $('.head-row'))
+    await until(() => expect(here()).toBe('Where it stands'))
+  })
 })
 
 describe('an AI at work', () => {
@@ -543,6 +778,70 @@ describe('what was asked before', () => {
     await until(() => expect(window.desk.busy).toBe(false))
     await late()
     expect([words($('#strip')), window.desk.trouble]).toEqual(['', null])
+  })
+})
+
+describe('another window', () => {
+  it('has its ticks and its looks here too', async () => {
+    await open()
+    await pull(31, 'changes')
+    const [file] = $$('.file')
+    const ticks = () => $$('.seen input').map((el) => el.checked)
+    expect(ticks()[0]).toBe(false)
+    const { value: before } = await shop.bridge.store.get({ key: 'seen', scope: 'project' })
+    expect(before ?? {}).not.toHaveProperty('31')
+    press($('.seen input', file))
+    await until(async () => expect((await shop.bridge.store.get({ key: 'seen', scope: 'project' })).value).toHaveProperty('31'))
+    const { value } = await shop.bridge.store.get({ key: 'seen', scope: 'project' })
+    await shop.bridge.store.set({ key: 'seen', scope: 'project', value: { 31: { ...value[31], files: { ...value[31].files, 'src/checkout/pay.ts': 'as it was before' } } } })
+    await emit('store.changed', { key: 'seen', scope: 'project' })
+    expect(Object.keys(window.page.seenOf({ number: 31 }))).toHaveLength(2)
+    // One that holds something else by now is to be seen again.
+    await until(() => expect(ticks().filter(Boolean)).toHaveLength(1))
+  })
+})
+
+describe('who may only look', () => {
+  const offered = () => app.menu.filter(Boolean).map(({ title }) => title)
+
+  it('an archived repository says that it is one, and nothing is offered that GitHub would refuse', async () => {
+    await open({ before: ({ world }) => (world.data.repo.archived = true) })
+    expect(words($('#left .fd-pane-head .pill'))).toBe('Archived')
+    expect(button('New', $('#left'))).toBeUndefined()
+    await until(() => expect(app.actions.map(({ id }) => id)).toEqual(['home', 'chat']))
+    expect(app.commands.map(({ id }) => id)).not.toContain('issue')
+    await pull(31)
+    expect(words($('#reading .locked'))).toBe('The repository is archived: nothing can be written in it any more.')
+    expect(words($('#merge footer'))).toBe(words($('#reading .locked')))
+    for (const name of ['Review', 'Merge', 'Answer', 'Resolve', 'Close', 'Change the labels', 'Comment']) expect([name, button(name, $('#pane'))]).toEqual([name, undefined])
+    press('More', $('.head-row'))
+    expect(offered().filter((title) => /^(Edit|Change|Close|Make|Ready|Reopen)/.test(title))).toEqual([])
+    expect(app.menu.at(-1).title).toBe('Check it out in a terminal') // and no line with nothing under it
+    press('More', $('article.say'))
+    expect(offered()).toEqual(['Copy its words', 'Copy the link', 'Open on GitHub', 'Ask the maintainer about it'])
+    await pull(31, 'changes')
+    expect(button('Write on line', $('#pane'))).toBeUndefined()
+    // A form that something else opened says it too.
+    window.page.open({ form: 'issue' })
+    await quiet()
+    expect(words($('.form footer'))).toContain('The repository is archived')
+    expect(shop.asked).toEqual([])
+  })
+
+  it('who may only read can write what is their own, and not in a locked conversation', async () => {
+    await open({ before: ({ world }) => (world.data.repo.role = 'READ') })
+    press('New', $('#left'))
+    expect(offered()).toEqual(['New issue'])
+    await until(() => expect(app.actions.at(-1).menu.map(({ id }) => id)).toEqual(['issue']))
+    await pull(31)
+    expect(words($('#merge footer'))).toBe('Someone who may write to the repository merges it.')
+    expect($('#comment')).not.toBeNull()
+    press('More', $('.head-row'))
+    expect(offered()).not.toContain('Close')
+    await open({ before: ({ world }) => ((world.data.repo.role = 'READ'), (world.data.pulls.find(({ number }) => number === 31).locked = true)) })
+    await pull(31)
+    expect(words($('#reading .locked'))).toBe('Its conversation is locked: only those who may write to the repository can answer.')
+    expect($('#comment')).toBeNull()
   })
 })
 

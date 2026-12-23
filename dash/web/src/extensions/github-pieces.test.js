@@ -108,6 +108,19 @@ describe('over a message', () => {
     expect(items.reduce((n, { text }) => n + text.length, 0)).toBeLessThanOrEqual(7600)
   })
 
+  it('takes a number or an address, whatever it is, and nothing of another repository', async () => {
+    await begin(provider)
+    const search = $('fd-search')
+    const ask = (value) => ['input', 'change'].forEach((name) => search.dispatchEvent(new CustomEvent(name, { detail: { value } })))
+    for (const text of ['31', 'https://github.com/lantern/shop/pull/31']) {
+      ask(text)
+      await until(() => expect($$('.pick b').map(words)).toEqual(['Keep the cart when a payment fails']))
+      ask('')
+    }
+    ask('https://github.com/lantern/lamps/pull/31')
+    await until(() => expect([$$('.pick').length, $('fd-empty')?.getAttribute('description'), $('.more')]).toEqual([0, 'The address is about lantern/lamps.', null]))
+  })
+
   it('finds by a word and asks GitHub’s own search for more; without a repository it says why', async () => {
     await begin(provider)
     const search = $('fd-search')

@@ -5,6 +5,8 @@ export const short = (sha) => (sha ?? '').slice(0, 7)
 export const firstLine = (text) => (text ?? '').trim().split('\n')[0]
 export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
 export const listed = (names) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+// fewOf names the first few of many: "a, b, c and 10 more".
+export const fewOf = (names, most = 3) => (names.length > most + 1 ? `${names.slice(0, most).join(', ')} and ${(names.length - most).toLocaleString('en')} more` : listed(names))
 export const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const MINUTE = 60_000
@@ -30,17 +32,20 @@ export const on = (at, now = Date.now()) => (new Date(at).getFullYear() === new 
 export const exactly = (at) => (at ? FULL.format(new Date(at)) : '')
 export const clock = (at) => CLOCK.format(new Date(at))
 
-// lasted is how long something took, in ms: 8 s, 2 min 5 s, 1 h 4 min.
+// lasted is how long something took, in ms: 8 s, 2 min 5 s, 1 h 4 min, 3 days 2 h.
 export function lasted(ms) {
   const s = Math.max(0, Math.round(ms / 1000))
   if (Number.isNaN(s)) return ''
+  const two = (all, size, word, small) => [word(Math.floor(all / size)), all % size && `${all % size} ${small}`].filter(Boolean).join(' ')
   if (s < 60) return `${s} s`
-  if (s < 3600) return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`
-  const min = Math.round((s % 3600) / 60)
-  return `${Math.floor(s / 3600)} h${min ? ` ${min} min` : ''}`
+  if (s < 3600) return two(s, 60, (n) => `${n} min`, 's')
+  const min = Math.round(s / 60)
+  return min < 48 * 60 ? two(min, 60, (n) => `${n} h`, 'min') : two(Math.round(min / 60), 24, (n) => plural(n, 'day'), 'h')
 }
 // about is the same where only the size matters: 8 s, 2 min, 1 h 4 min.
-export const about = (ms) => (ms < 90_000 ? lasted(ms) : ms < HOUR ? `${Math.round(ms / MINUTE)} min` : lasted(Math.round(ms / MINUTE) * MINUTE))
+export const about = (ms) => lasted(ms < 90_000 ? ms : Math.round(ms / MINUTE) * MINUTE)
+// took is the same for what may have taken no time at all, of which there is nothing to say.
+export const took = (ms) => (ms < 1000 ? '' : lasted(ms))
 
 // into is how far into a job something was: 0:07, 12:40, 1:02:03.
 export function into(ms) {

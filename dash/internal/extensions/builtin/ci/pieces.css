@@ -231,3 +231,16 @@ body > #app > .trouble {
   border-top: 1px solid var(--fd-rule);
   background: var(--fd-module);
 }
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  .pick[data-on] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* A tick is hidden by its colour, and there it would show in every box. */
+  .check:not([aria-checked="true"]) > fd-icon {
+    visibility: hidden;
+  }
+}

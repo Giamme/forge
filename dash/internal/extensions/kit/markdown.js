@@ -43,6 +43,8 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i
 const SPACE = /\s/
 const SIGN = /[\p{P}\p{S}]/u
 
+const LEFTWARD = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/ // Hebrew, Arabic and their like
+
 const names = (text) => new Set(text.split(' '))
 // The tags of a comment that begin a block, which goes to the next empty line.
 const BLOCKS = names('address article aside blockquote center dd details div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p picture pre section table tbody td tfoot th thead tr ul')
@@ -53,6 +55,8 @@ const SILENT = names('audio canvas embed form head iframe input math noscript ob
 const BARE = names('br hr img source wbr')
 // Of these the words show. What is no tag of HTML at all, as in Array<string>, stays as it is written.
 const PLAIN = names('a abbr bdi big cite dfn font mark picture rp rt ruby small span strike time tt u')
+// The blocks that can run from right to left. The items of a list go with the list.
+const WAYS = names('blockquote dd dt h2 h3 h4 h5 h6 ol p summary td th ul')
 const isTag = (name) => [DRAWN, BLOCKS, SILENT, BARE, PLAIN].some((set) => set.has(name))
 const isBlock = (tag) => !!tag && BLOCKS.has(tag[2].toLowerCase())
 
@@ -65,7 +69,10 @@ export function markdown(text, options = {}) {
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line, at) => ({ at, text: line.replace(/^[ \t]+/, (space) => space.replace(/\t/g, '    ')) }))
-  return new Reader(options).all(lines)
+  const nodes = new Reader(options).all(lines)
+  // With letters that run from right to left in it, each block runs the way its own first letter does.
+  if (LEFTWARD.test(text)) for (const node of nodes) for (const block of [node, ...node.querySelectorAll('*')]) if (WAYS.has(block.localName)) block.dir = 'auto'
+  return nodes
 }
 
 // tick is the text with the box on a line ticked or not; 'task' of <fd-markdown> tells the line.

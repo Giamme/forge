@@ -32,11 +32,13 @@ export function pullOfRun(branches, pulls) {
 }
 
 // branchesFor are what a pull request can be made of, those of this computer first: [{name, at, title, state}], where
-// state is here (only on this computer), behind (GitHub has an older one) or there.
-export function branchesFor({ local, remote, base, pulls }) {
+// state is here (only on this computer), behind (GitHub has an older one), there, or unsure: GitHub gave none or
+// only a part of its branches, this is not among them, and it was not asked for by its name.
+export function branchesFor({ local, remote, part = false, asked = new Set(), base, pulls }) {
   const open = new Set(pulls.filter(({ state }) => state === 'open' || state === 'draft').map(({ head }) => head))
   const there = new Map((remote ?? []).map((one) => [one.name, one]))
-  const own = (local ?? []).map((one) => ({ ...one, state: !there.has(one.name) ? 'here' : there.get(one.name).sha === one.sha ? 'there' : 'behind' }))
+  const missing = (name) => (!remote || (part && !asked.has(name)) ? 'unsure' : 'here')
+  const own = (local ?? []).map((one) => ({ ...one, state: !there.has(one.name) ? missing(one.name) : there.get(one.name).sha === one.sha ? 'there' : 'behind' }))
   const names = new Set(own.map(({ name }) => name))
   return [...own, ...(remote ?? []).filter(({ name }) => !names.has(name)).map((one) => ({ ...one, state: 'there' }))].filter(({ name }) => name !== base && !open.has(name))
 }

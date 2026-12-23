@@ -10,10 +10,25 @@ export const STAGES = [
   { id: 'draft', title: 'Drafts', lamp: 'off' },
 ]
 
-// stageOf is the first thing a pull request waits for. me is who is signed in.
+// withWaits are the open ones that were read of a list, and those further down it that wait for this person (readWaits). It
+// marks the pull requests that ask a team of theirs as wanted: a row does not say who is in a team.
+export function withWaits(items, kind, { asked, own, todo }) {
+  const had = new Set(items.map(({ number }) => number))
+  const further = kind === 'pr' ? [...asked, ...own] : kind === 'issue' ? todo : []
+  const all = [...items, ...further.filter(({ number }) => !had.has(number) && had.add(number))]
+  const wanted = new Set(asked.map(({ number }) => number))
+  if (kind === 'pr') for (const pull of all) pull.wanted = pull.team && wanted.has(pull.number)
+  return all
+}
+export const NO_WAITS = { asked: [], own: [], todo: [], more: false }
+
+// asks says whether a pull request waits for a review by me, who is signed in.
+export const asks = (pull, me) => pull.asked.includes(me) || !!pull.wanted
+
+// stageOf is the first thing a pull request waits for.
 export function stageOf(pull, me) {
   if (pull.state === 'draft') return 'draft'
-  if (pull.asked.includes(me)) return 'you'
+  if (asks(pull, me)) return 'you'
   if (pull.conflict || pull.lamp === 'red' || pull.decision === 'changes') return 'mend'
   if (pull.lamp === 'amber') return 'running'
   return pull.decision === 'review' ? 'review' : 'ready'
@@ -24,12 +39,12 @@ export function stageOf(pull, me) {
 export function whyOf(pull, me, { asked = 'you were asked for a review' } = {}) {
   const failed = (pull.checks ?? []).filter(({ lamp }) => lamp === 'red').length
   const why = [
-    pull.asked.includes(me) && asked,
+    asks(pull, me) && asked,
     pull.conflict && `conflicts with ${pull.base}`,
     pull.lamp === 'red' && (failed ? `${plural(failed, 'check')} failed` : 'a check failed'),
     pull.decision === 'changes' && `${pull.verdicts.filter(({ state }) => state === 'changes').map(({ who }) => who).join(' and ') || 'a reviewer'} asked for changes`,
     pull.lamp === 'amber' && 'checks are running',
-    pull.decision === 'review' && !pull.asked.includes(me) && (pull.asked.length ? `waits for ${pull.asked.slice(0, 2).join(' and ')}` : 'nobody was asked for a review'),
+    pull.decision === 'review' && !asks(pull, me) && (pull.asked.length ? `waits for ${pull.asked.slice(0, 2).join(' and ')}` : 'nobody was asked for a review'),
   ].filter(Boolean)
   if (why.length) return why
   if (pull.state === 'draft') return ['a draft']
@@ -40,7 +55,7 @@ export function whyOf(pull, me, { asked = 'you were asked for a review' } = {}) 
 export function waitsForMe({ pulls, issues, me }) {
   const at = (stage, own) => pulls.filter((pull) => stageOf(pull, me) === stage && (own === undefined || (pull.author === me) === own))
   return [
-    ...at('you').map((item) => ({ item, why: 'you were asked for a review' })),
+    ...at('you').map((item) => ({ item, why: item.asked.includes(me) ? 'you were asked for a review' : 'your team was asked for a review' })),
     ...at('ready', true).map((item) => ({ item, why: listed(whyOf(item, me)) })),
     ...at('mend', true).map((item) => ({ item, why: listed(whyOf(item, me)) })),
     ...issues.filter(({ people, pulls: own }) => people.includes(me) && !own.some(({ state }) => state === 'open')).map((item) => ({ item, why: item.milestone ? `yours, for ${item.milestone.title}` : 'yours to do' })),

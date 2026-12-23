@@ -5,7 +5,7 @@ import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { Readers } from '../ai/reader.js'
 import { carried } from '../hub/carry.js'
-import { fits, parseQuery, toSearch } from '../hub/filter.js'
+import { awayOf, fits, only, parseQuery, toSearch } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
 import { pullsOfRuns } from '../hub/marks.js'
 import { stageOf, whyOf } from '../hub/next.js'
@@ -43,7 +43,8 @@ async function readRun() {
     now.repo = await reader.repo()
     const [found] = await pullsOfRuns(reader, [context])
     now.me = await reader.me()
-    now.pull = found && { ...found, ...(await reader.pull(found.number)) }
+    const [whole, checks] = found ? await Promise.all([reader.pull(found.number), reader.checks(found.number).catch(() => null)]) : []
+    now.pull = found && { ...found, ...whole, checks }
   } catch (error) {
     now.wrong = troubleIn(error)
   }
@@ -112,13 +113,14 @@ async function readLists() {
 }
 
 async function search() {
-  if (!find.trim() || busy) return
+  const query = parseQuery(find)
+  if (!find.trim() || busy || awayOf(query, repo?.slug)) return
   busy = true
   draw()
   try {
     const asked = { find, kind }
     const reader = await readers.of(forge)
-    const { items } = await reader.find(kind, toSearch(parseQuery(find), { slug: repo.slug, kind, state: null }))
+    const { items } = only(query) === null ? await reader.find(toSearch(query, { slug: repo.slug, kind, state: null })) : { items: [await reader.whole(query.number)] }
     found = { ...asked, items }
   } catch (error) {
     tell(troubleIn(error))
@@ -179,8 +181,9 @@ function toPick() {
   const list = lists[kind]
   if (!list) return html`<div class="fd-scroll">${wait([80, 62, 74, 58, 70], 'Reading the issues')}</div>`
   const query = parseQuery(find)
+  const away = awayOf(query, repo.slug)
   const asked = found?.find === find && found.kind === kind
-  const items = asked ? found.items : list.items.filter((one) => fits(one, query, me))
+  const items = away ? [] : asked ? found.items : list.items.filter((one) => fits(one, query, me))
   const own = items.filter((one) => one.people.includes(me))
   const rest = items.filter((one) => !one.people.includes(me))
   const group = (title, all) => (all.length ? html`${title ? html`<h2>${title}</h2>` : nothing}<ul>${repeat(all, (one) => one.number, row)}</ul>` : nothing)
@@ -190,8 +193,8 @@ function toPick() {
     </div>
     <div class="fd-scroll" @keydown=${walk}>
       ${group(own.length && rest.length ? 'Yours' : '', own)}${group(own.length && rest.length ? 'All others' : '', rest)}
-      ${items.length ? nothing : html`<fd-empty heading=${find ? 'Nothing here fits' : `No open ${kind === 'pr' ? 'pull request' : 'issue'}`} description=${asked ? 'GitHub found nothing either.' : ''}></fd-empty>`}
-      ${find.trim() && !asked ? html`<div class="more">${key('Ask GitHub’s own search', search, { icon: 'search', variant: 'ghost', disabled: busy, keys: 'Enter' })}</div>` : nothing}
+      ${items.length ? nothing : html`<fd-empty heading=${away ? 'That is another repository' : find ? 'Nothing here fits' : `No open ${kind === 'pr' ? 'pull request' : 'issue'}`} description=${away ? `The address is about ${away}.` : asked ? 'GitHub found nothing either.' : ''}></fd-empty>`}
+      ${find.trim() && !asked && !away ? html`<div class="more">${key('Ask GitHub’s own search', search, { icon: 'search', variant: 'ghost', disabled: busy, keys: 'Enter' })}</div>` : nothing}
     </div>
     ${chosen.size ? html`<footer>${key('Clear', () => (chosen.clear(), draw()), { variant: 'ghost', small: false })}${key(`Attach ${chosen.size === 1 ? 'one' : chosen.size}`, () => attach([...chosen.values()]), { variant: 'primary', small: false, disabled: busy })}</footer>` : nothing}`
 }

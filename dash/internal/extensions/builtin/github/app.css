@@ -36,9 +36,12 @@
   align-items: center;
   gap: 8px 10px;
   padding: 7px 12px;
-  border-bottom: 1px solid var(--fd-warn-rule);
-  background: var(--fd-warn-wash);
-  color: var(--fd-ink);
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-ink-2);
+}
+.strip b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
 }
 .strip > span {
   flex: 1;
@@ -59,9 +62,6 @@
   margin: auto;
   padding: 32px 24px 72px;
   text-align: center;
-}
-.void > .wait {
-  width: 260px;
 }
 .void-icon {
   display: grid;
@@ -109,7 +109,7 @@ button.repo {
   color: var(--fd-ink-strong);
 }
 button.repo:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 button.repo > b {
   overflow: hidden;
@@ -223,6 +223,12 @@ button.repo > fd-icon {
 .row > :not(.mark) {
   grid-column: 2;
 }
+.row,
+.todo,
+.fact,
+.tabs > button {
+  transition: background-color var(--fd-motion-fast);
+}
 .row:hover {
   background: var(--fd-module-2);
 }
@@ -238,18 +244,23 @@ button.repo > fd-icon {
   position: absolute;
   z-index: 2;
   inset: 0;
-  border: 1.5px solid var(--fd-route);
+  border: 2px solid var(--fd-route);
   border-radius: var(--fd-radius-key);
   content: '';
   pointer-events: none;
 }
 :is(.home, .reading, .board > .files):focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--fd-route);
+  outline: 2px solid var(--fd-route);
+  outline-offset: -2px;
 }
 .row-title {
   display: flex;
   align-items: baseline;
   gap: 8px;
+}
+/* A title in Arabic or Hebrew runs its own way, and still begins where the others do. */
+:is(b, h1)[dir="auto"] {
+  text-align: left;
 }
 .row-title > b {
   display: -webkit-box;
@@ -286,6 +297,10 @@ button.repo > fd-icon {
 .row-meta > .bar + .row-by {
   flex: none;
 }
+/* That something is open says little in a list of what is open. */
+:is(.row, .todo) > .mark[data-state="open"] {
+  color: var(--fd-muted);
+}
 .row-by {
   color: var(--fd-muted);
   font-size: 12px;
@@ -306,11 +321,39 @@ button.repo > fd-icon {
 .wrote {
   color: var(--fd-warn-ink);
 }
+/* The labels of a row stand in one line. Where there is no room for all, the last ones shrink to their dots first. */
 .row-labels {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding-top: 3px;
+  gap: 10px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+.row-labels > span {
+  min-width: 9px;
+  padding-left: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-labels > span:nth-child(2) {
+  flex-shrink: 40;
+}
+.row-labels > span:nth-child(3) {
+  flex-shrink: 4000;
+}
+.row-labels > span > i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--fd-lamp-edge);
+  vertical-align: 1px;
+}
+.row-labels > em {
+  flex: none;
+  font-style: normal;
 }
 .foot {
   display: flex;
@@ -382,7 +425,7 @@ button.repo > fd-icon {
   width: 100%;
   margin: 0;
   color: var(--fd-ink-strong);
-  font: 600 19px / 1.35 var(--fd-font-sans);
+  font: 600 20px / 1.3 var(--fd-font-sans);
   overflow-wrap: anywhere;
 }
 .top .name {
@@ -413,7 +456,7 @@ button.branch {
   padding: 1px 6px;
   overflow: hidden;
   border-radius: var(--fd-radius-small);
-  background: var(--fd-key);
+  background: var(--fd-module-2);
   color: var(--fd-ink);
   font: 12px / 1.5 var(--fd-font-mono);
   text-overflow: ellipsis;
@@ -483,22 +526,25 @@ button.branch:hover {
   flex: none;
   width: 232px;
 }
+/* Each is its name, a pen and what is there: under each other beside the conversation, in a row over it. */
 .facts > section {
-  padding: 0 0 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
 }
 .facts > section + section {
-  padding-top: 8px;
-  border-top: 1px solid var(--fd-rule);
+  margin-top: 16px;
+}
+.facts > section > div {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 .facts h3 {
-  display: flex;
-  align-items: center;
-  height: 28px;
   margin: 0;
   color: var(--fd-ink-2);
-  font: 600 12px / 1 var(--fd-font-sans);
+  font: 600 12px / 28px var(--fd-font-sans);
 }
-.facts h3 > .fd-tool {
+.facts > section > .fd-tool {
   min-width: 24px;
   height: 24px;
   color: var(--fd-muted);
@@ -514,6 +560,10 @@ button.branch:hover {
   min-height: 27px;
   color: var(--fd-ink);
 }
+.fact > fd-lamp {
+  flex: none;
+  margin-left: auto;
+}
 button.fact {
   margin: 0 -6px;
   padding: 0 6px;
@@ -523,7 +573,7 @@ button.fact {
 button.fact:hover {
   background: var(--fd-module-2);
 }
-.fact > span:not(.who, .mark, .fd-spacer) {
+.fact > span:not(.who, .mark) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -532,7 +582,9 @@ button.fact:hover {
 }
 .fact > em {
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-mono);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
 }
 @container pane (max-width: 760px) {
   .top {
@@ -557,20 +609,57 @@ button.fact:hover {
   }
   .facts {
     position: static;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 0 18px;
     width: auto;
-    padding-bottom: 4px;
+    padding-bottom: 14px;
     border-bottom: 1px solid var(--fd-rule);
   }
+  .facts > section {
+    grid-template-columns: 88px minmax(0, max-content) auto;
+    justify-content: start;
+    align-items: start;
+  }
   .facts > section + section {
-    padding-top: 0;
-    border-top: 0;
+    margin-top: 0;
+  }
+  .facts h3 {
+    color: var(--fd-muted);
+    font-weight: 400;
+  }
+  .facts > section > div {
+    display: flex;
+    grid-row: 1;
+    grid-column: 2;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 14px;
+    min-height: 28px;
+  }
+  .facts > section > .fd-tool {
+    grid-row: 1;
+    grid-column: 3;
+    margin: 2px 0 0 6px;
+  }
+  .facts .labels {
+    padding: 4px 0;
+  }
+  .fact {
+    width: auto;
+    max-width: 100%;
+    min-height: 28px;
+  }
+  button.fact {
+    width: auto;
+    max-width: calc(100% + 12px);
+  }
+  .fact > span:not(.who, .mark) {
+    flex: 0 1 auto;
+  }
+  .fact > fd-lamp {
+    margin-left: 0;
   }
 }
 
-/* ---- the conversation */
+/* ---- the conversation: what somebody wrote stands on the page itself, without a box. */
 .talk {
   display: grid;
   gap: 14px;
@@ -581,54 +670,102 @@ button.fact:hover {
   gap: 12px;
   align-items: start;
 }
-.card {
+.talk > .say {
+  margin: 8px 0;
+}
+.say > div {
   min-width: 0;
-  border: 1px solid var(--fd-rule);
-  border-radius: var(--fd-radius-panel);
 }
-.card > header {
-  border-bottom: 1px solid var(--fd-rule);
-  border-radius: 7px 7px 0 0;
-  background: var(--fd-module-2);
-}
-.card > header,
+.say > div > header,
 .answer header {
   display: flex;
   align-items: center;
   gap: 7px;
-  min-height: 34px;
-  padding: 0 6px 0 14px;
+  min-height: 28px;
   color: var(--fd-muted);
   font-size: 12px;
 }
-.card > header > b,
+.say > div > header > b,
 .answer header > b {
   color: var(--fd-ink-strong);
   font-size: 13px;
   font-weight: 600;
 }
-.card > fd-markdown,
-.card > .fd-caption {
-  padding: 11px 14px 13px;
+.opening {
+  position: relative;
+  min-width: 0;
+  padding: 0 0 20px;
+  border-bottom: 1px solid var(--fd-rule);
 }
-.card > .fd-caption {
+.opening > .fd-tool {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  background: var(--fd-module);
+}
+:is(.opening, .say > div) > .fd-caption {
   margin: 0;
+}
+/* The key for more of what somebody wrote shows to who is there. */
+@media (hover: hover) {
+  .opening > .fd-tool,
+  :is(.say > div, .answer) > header > .fd-tool,
+  .answer header > .fd-tool {
+    opacity: 0;
+    transition: opacity var(--fd-motion-fast);
+  }
+  .opening:is(:hover, :focus-within) > .fd-tool,
+  .say > div:is(:hover, :focus-within) > header > .fd-tool,
+  .answer:is(:hover, :focus-within) header > .fd-tool {
+    opacity: 1;
+  }
+}
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.verdict[data-tone="open"] > fd-icon {
+  color: var(--fd-lamp-green);
+}
+.verdict[data-tone="closed"] > fd-icon {
+  color: var(--fd-lamp-red);
 }
 .likes {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  padding: 0 14px 12px;
+  padding-top: 10px;
 }
 .likes > span {
   display: inline-flex;
   align-items: center;
   height: 23px;
   padding: 0 8px;
-  border: 1px solid var(--fd-rule);
   border-radius: 12px;
+  background: var(--fd-module-2);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+/* What happened since the person looked begins here. */
+.fresh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0;
+  color: var(--fd-ink-strong);
+  font-size: 12px;
+  font-weight: 600;
+  scroll-margin-top: 16px;
+}
+.fresh::after {
+  flex: 1;
+  height: 1px;
+  background: var(--fd-route);
+  content: '';
+}
+.fd-key.to-fresh {
+  justify-self: start;
 }
 .event {
   display: grid;
@@ -641,6 +778,9 @@ button.fact:hover {
   display: grid;
   height: 20px;
   place-items: center;
+}
+.event + .event {
+  margin-top: -5px;
 }
 .event p {
   margin: 0;
@@ -691,8 +831,12 @@ button.fact:hover {
 }
 .review {
   display: grid;
-  gap: 10px;
-  margin: -6px 0 0 40px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.say > div > :not(header) + .review,
+.say > div > header + .review {
+  margin-top: 8px;
 }
 .earlier {
   justify-self: center;
@@ -743,7 +887,7 @@ button.fact:hover {
   cursor: pointer;
 }
 button.fold:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 button.path {
@@ -775,17 +919,13 @@ button.path:hover {
   grid-template-columns: 20px minmax(0, 1fr);
   gap: 9px;
   align-items: start;
-  padding: 8px 8px 9px 12px;
+  padding: 8px 8px 7px 12px;
 }
 .answer > .who {
   padding-top: 2px;
 }
-.answer + .answer {
-  border-top: 1px solid var(--fd-rule);
-}
 .answer header {
   min-height: 24px;
-  padding: 0;
 }
 .suggested {
   margin: 8px 0 2px;
@@ -832,20 +972,21 @@ button.path:hover {
   border-radius: 50%;
   color: var(--fd-ink-2);
 }
+.stand {
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-panel);
+}
 .stand ul {
   margin: 0;
-  padding: 4px 0;
+  padding: 8px 0 4px;
   list-style: none;
 }
 .stand li {
   display: flex;
   align-items: center;
   gap: 11px;
-  min-height: 42px;
-  padding: 6px 8px 6px 14px;
-}
-.stand li + li {
-  border-top: 1px solid var(--fd-rule);
+  min-height: 34px;
+  padding: 5px 8px 5px 14px;
 }
 .stand li > div {
   flex: 1;
@@ -865,11 +1006,7 @@ button.path:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 9px 10px 10px 8px;
-  border-top: 1px solid var(--fd-rule);
-}
-.stand > footer:first-child {
-  border-top: 0;
+  padding: 8px 10px 10px 8px;
 }
 .stand > footer > .fd-caption {
   padding-left: 6px;
@@ -880,8 +1017,7 @@ button.path:hover {
 .reword {
   display: grid;
   gap: 6px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--fd-rule);
+  padding: 6px 12px;
 }
 .reword > *,
 .write textarea,
@@ -1057,6 +1193,19 @@ input[type="date"] {
 .options > div > .delta {
   flex: none;
 }
+.options .label {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 17px;
+  text-overflow: ellipsis;
+}
+.options .label > i {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
 .options b {
   flex: none;
   max-width: 60%;
@@ -1110,7 +1259,7 @@ button.sum {
   cursor: pointer;
 }
 button.sum:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 .which > span {
@@ -1186,6 +1335,9 @@ input[type="checkbox"] {
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--fd-rule);
+}
+.far {
+  background: var(--fd-module);
 }
 .long {
   display: grid;
@@ -1374,8 +1526,36 @@ code[role="cell"] i[data-tone="word"] {
   .under > div {
     padding-left: 12px;
   }
-  .review {
-    margin-left: 0;
+}
+@container pane (max-width: 520px) {
+  .tabs .delta,
+  .file > header > :is(fd-badge, .talks),
+  label.seen > span {
+    display: none;
+  }
+  .check-row > .fd-tool + .fd-tool {
+    margin-left: -8px;
+  }
+}
+/* The keys of what is open keep their icons, and its number stays. */
+@container pane (max-width: 440px) {
+  .head-row > .keys > .fd-key:has(> fd-icon:first-child) {
+    gap: 0;
+    padding: 0 7px;
+    font-size: 0;
+  }
+  .head-row > .keys > .fd-key .n {
+    margin-left: 6px;
+    font-size: 12px;
+  }
+  .say {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .say > :is(.who, .spot, span:empty) {
+    display: none;
+  }
+  .commit > .fd-tool {
+    display: none;
   }
 }
 
@@ -1391,14 +1571,8 @@ code[role="cell"] i[data-tone="word"] {
 .checks > .fd-section {
   padding: 0 0 10px;
 }
-.check {
-  border: 1px solid transparent;
-  border-radius: var(--fd-radius-panel);
-}
 .check[data-open] {
-  margin: 4px 0 8px;
-  border-color: var(--fd-rule);
-  background: var(--fd-module-2);
+  margin-bottom: 12px;
 }
 .check-row {
   display: flex;
@@ -1410,12 +1584,28 @@ code[role="cell"] i[data-tone="word"] {
   font-size: 12.5px;
 }
 .check-row > b {
+  overflow: hidden;
   color: var(--fd-ink);
   font-size: 13px;
   font-weight: 500;
+  text-overflow: ellipsis;
+}
+.check-row > * {
+  flex: none;
+  white-space: nowrap;
+}
+.check-row > :is(b, .fd-spacer) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.check-row > .fd-spacer {
+  flex-grow: 1;
 }
 .log {
-  padding: 0 12px 12px 36px;
+  padding: 0 0 6px 38px;
+}
+:is(.column, .log, .alone) > :is(.trouble, .unread) {
+  margin-inline: 0;
 }
 .log > p {
   margin: 0 0 6px;
@@ -1437,6 +1627,10 @@ code[role="cell"] i[data-tone="word"] {
 }
 .log > pre > [data-bad] {
   color: var(--fd-glass-ink);
+}
+.log > pre > [data-points] {
+  overflow: hidden;
+  white-space: pre;
 }
 .commits > section + section {
   margin-top: 18px;
@@ -1470,6 +1664,7 @@ code[role="cell"] i[data-tone="word"] {
   margin: 4px 0;
   color: var(--fd-ink-2);
   font: 12px / 1.5 var(--fd-font-sans);
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .commit > .sha {
@@ -1507,7 +1702,7 @@ code[role="cell"] i[data-tone="word"] {
 .grid h2 {
   margin: 0 0 6px;
   color: var(--fd-ink-strong);
-  font: 600 13px / 1.5 var(--fd-font-sans);
+  font: 600 15px / 1.4 var(--fd-font-sans);
 }
 .quiet {
   display: flex;
@@ -1558,7 +1753,9 @@ button.todo:hover {
 }
 .todo > em {
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-mono);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
 }
 .todo.stone > .bar {
   flex: 0 1 110px;
@@ -1572,6 +1769,10 @@ button.todo:hover {
 }
 .more {
   margin-top: 8px;
+}
+.facts .more {
+  margin: 0;
+  line-height: 20px;
 }
 .things {
   margin-top: 10px;
@@ -1658,6 +1859,14 @@ input.title {
   height: 34px;
   place-items: center;
   color: var(--fd-muted);
+}
+@container pane (max-width: 520px) {
+  .choices[data-way] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .choices[data-way] > span {
+    display: none;
+  }
 }
 button.pick {
   display: flex;
@@ -1782,4 +1991,31 @@ button.pick > fd-icon:last-child {
   background: var(--fd-key);
   color: var(--fd-ink);
   font: 11.5px / 1.4 var(--fd-font-mono);
+}
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  .row[aria-selected="true"],
+  .tabs > button[aria-selected="true"],
+  .names > div[aria-selected="true"],
+  .options > div[data-at],
+  .no[data-picked],
+  [data-mark] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .row-labels > span > i {
+    forced-color-adjust: none;
+  }
+  .fresh::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  /* The words of a line that changed. */
+  code[role="cell"] mark {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
