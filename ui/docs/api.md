@@ -586,7 +586,8 @@ Every RunSummary field, plus:
 - `verification.state` is `running` when the run's newest `verification` execution (the newest
   of `timeline.verifications`) is running, `done` when it has ended, and `null` when the run has
   none. While it runs, `status` is `RUNNING`, whatever a `verification.status` left by an earlier
-  verification says.
+  verification says. One that ended with no word was stopped or killed: `status` is `INTERRUPTED`, and so is the
+  RunDetail's `verification_status`.
 - `verification.mode` is `lanes` when `verification.lanes.json` exists and was written at or
   after the newest verification execution started (or there is none), else `single`. A lanes file
   an earlier verification left is not read.
@@ -1058,8 +1059,10 @@ The group endpoint returns that summary plus the review itself:
   and it is the newest execution of its role in its dir, else `orphaned`. The owner is live
   when: the task's status is `RUNNING` (task executions and their children); the solo
   status is `RUNNING`; a shadow has no `shadow.status`; a final review's `state` is
-  `running`; a group's `status` is `REVIEWING` (its QA dispatch); always, for the run's own
-  `parallel` and `verification`. A `dwarf` or `qa` whose parent is not `running` is `orphaned`.
+  `running`; a group's `status` is `REVIEWING` (its QA dispatch); for the run's own `parallel` and
+  `verification`, while they are in hand. A `dwarf` or `qa` whose parent is not `running` is `orphaned`.
+  Something is in hand while the process that works on the plan (`schedule.holder`, else `scheduler.live`) runs
+  and did so before it began. A run dir that names no process tells nothing, and counts as in hand.
 - `parent`: for `dwarf` and `qa`, the `task` (or `solo`) execution `dataset.json` names, else
   the latest one whose run (`started` to `ended`, open while unfinished) contains this
   start, else `null`. `task`, `solo`, `parallel` and `verification` have no parent.
@@ -1127,7 +1130,7 @@ RunFindings' Findings carry `facts` too.
 - `published`: the plan's `final-review` link resolves to this dir (a link leaving the plan
   publishes nothing).
 - `state`: `done` with a verdict, `infra` with `qa.infra`, `running` when it is the newest
-  review and has `qa.input`, else `orphaned`.
+  review, has `qa.input` and is still in hand (below), else `orphaned`: it was stopped or killed.
 - `spec`, `threshold`, `base`, `tip`, `integration` come from `review.meta` (`threshold=none` is
   `null`). `integration` is the integration-branch commit the reviewed result contains, or `null`
   when missing, empty, or not a commit. A commit is the object name `git rev-parse` writes: 40

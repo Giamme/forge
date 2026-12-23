@@ -383,12 +383,16 @@ Five more commands steer a live scheduler (exit 3 when none is live):
   infrastructure pause ends too, unstarted tasks stay `PENDING`, verification is skipped and `run`
   exits 130. When every task has merged by then, nothing was cut short: the run ends as usual,
   verifies and exits 0. `stop --now` interrupts the running tasks
-  as SIGTERM would.
+  as SIGTERM would. With no scheduler live it ends the command that holds the plan, its whole process tree: a
+  `run` that gets ready or is at its checks, `verify`, `review`, `attribute`, a standalone `retry`, or an
+  `integrate` that has not begun to merge into the user's branch (exit 3 from then on). Without `--now` it exits 3
+  and says what is at work.
 - `retry <plan> <task> [--dwarf <spec>]` and `add <plan> <task>` only queue a request, one JSON
   file in `control.requests/`. At its next pass the scheduler applies or refuses it and appends
   an outcome line to `control.log` with the same `request` id (`actor` `scheduler`, `outcome`
   `applied|refused`, `reason`). `--wait` (`accept` too) waits for that line, for up to 30 seconds, and exits 3
-  with the reason when the request was refused. `retry` takes a `FAIL`, `UNKNOWN`, `TIMEOUT`, `ERROR`,
+  with the reason when the request was refused; before that it waits as long for a run that gets ready or is at its
+  checks, which takes no request. `retry` takes a `FAIL`, `UNKNOWN`, `TIMEOUT`, `ERROR`,
   `BLOCKED`, `INTERRUPTED` or `STALE` task that is neither running nor waiting. A `STALE`
   task is re-dispatched with the changed prompt on the same implementer, and `--dwarf` is
   refused. The others are prepared exactly as `forge-parallel.sh retry` does. A
@@ -422,7 +426,8 @@ the interrupt and again at the next scheduler start (a scheduler killed outright
 `run` skips verification and its rerun, prints `forge-parallel.sh retry <plan> <id>` for each
 interrupted task, releases the plan lock and exits **130**. A signal that arrives during
 verification stops the verify command's whole process tree (TERM, then KILL after a few
-seconds) and records `verification.status` `INTERRUPTED`; that verification is not rerun.
+seconds) and records `verification.status` `INTERRUPTED`; that verification is not rerun. The same holds for
+`verify`, which then exits 130 too.
 
 **A split task resumes with its subtasks.** `run <plan>` enters a split task again and runs its
 sub-plan (`<plan>/tasks/<id>/sub`) where it stands: merged subtasks are skipped, and no subtask

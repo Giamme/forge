@@ -18,6 +18,9 @@ import unittest
 import test_forge as fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_proc  # noqa: E402
+
 CONTROL = ROOT / 'scripts/forge-control.py'
 
 WORKER = r'''#!/bin/bash
@@ -356,6 +359,22 @@ class SchedulerTests(Base):
         self.assertIn('the run refused it: the task is running', told.stderr)
         self.assertEqual(self.events().count('a start 1 trigger='), 1)
 
+    def test_a_request_waits_for_a_run_that_gets_ready(self):
+        self.task('x', status='FAIL')
+        self.task('a')
+        (self.plan / 'hooks/a.1').write_text('waitfor "$plan/tasks/x/merged"\n')
+        (self.plan / 'schedule.holder').write_text(json.dumps({'pid': os.getpid(), 'command': 'run', 'at': time.time()}))
+        told = {}
+        asks = threading.Thread(target=lambda: told.update(by=self.control('retry', self.plan, 'x', '--wait')))
+        asks.start()
+        asks.join(1)
+        self.assertEqual(told, {})
+        proc = self.start()
+        asks.join(60)
+        _, err = proc.communicate(timeout=60)
+        self.assertEqual((told['by'].returncode, told['by'].stdout), (0, 'the run took it: retry of task x\n'), told['by'].stderr)
+        self.assertEqual((proc.returncode, self.status('x')), (0, 'MERGED'), err)
+
     def test_waiting_for_a_run_that_is_gone_ends_with_it(self):
         self.task('x', status='FAIL')
         with subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(1)']) as gone:
@@ -523,6 +542,26 @@ class LockMessageTests(unittest.TestCase):
         self.assertIn('locked by forge-parallel.sh integrate (pid %d)' % self.holder, result.stderr)
         self.assertIn('Wait for it to finish', result.stderr)
         self.assertNotIn('forge control', result.stderr)
+
+    def test_stop_now_leaves_an_integrate_alone_once_it_merges(self):
+        def stop(command):
+            (self.plan / 'schedule.holder').write_text(json.dumps(
+                {'pid': self.holder, 'command': command, 'id': forge_proc.process_identity(self.holder)}))
+            told = subprocess.run([sys.executable, str(CONTROL), 'stop', str(self.plan), '--now'], capture_output=True,
+                                  text=True, env=dict(os.environ, FORGE_DATASET='off'), timeout=60)
+            return told.returncode, told.stderr
+
+        merging = self.plan / 'integrate-1700000000-7/merging'
+        merging.parent.mkdir()
+        merging.touch()
+        (self.plan / 'integrate-1700000000.log').touch()     # of one that was started on its own
+        for command, why in (('integrate', 'is merging into your branch now'), ('accept', 'there is nothing to stop')):
+            code, said = stop(command)
+            self.assertEqual(code, 3)
+            self.assertIn(why, said)
+        self.assertTrue(forge_proc.pid_alive(self.holder))
+        merging.unlink()
+        self.assertEqual(stop('integrate'), (0, ''))
 
     def test_without_a_holder_record_it_still_says_the_plan_is_locked(self):
         result = self.accept()

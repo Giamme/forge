@@ -240,6 +240,44 @@ class AtWork(Rows):
         with patch.object(reader.time, 'time', lambda: now + 3):
             self.assertNotIn('at_work', reader.summarize(plan))
 
+    def review_state(self):
+        review = reader.detail(self.base / 'plan')['final_review']
+        return review['state'], reader.execution_detail(self.base / 'plan', review['execution'])['state']
+
+    def test_a_final_review_nothing_works_on_any_more_is_cut_off(self):
+        name, qa = 'final-review-1760603000-4343', 'qa-' + F.uid(51)
+        self.detail(**{f'{name}__qa.input': 'Review it.\n', f'{name}__review.meta': 'spec=opus\n'})
+        plan = self.base / 'plan'
+        F.execution(plan / name, qa, 3010.0)                                                   # it has no end
+        self.assertEqual(self.review_state(), ('running', 'running'))                           # the dir names no process: left as it reads
+        F.write(plan / 'schedule.holder', {'pid': os.getpid(), 'command': 'review', 'at': F.T0 + 3000.4})
+        self.assertEqual(self.review_state(), ('running', 'running'))                           # the second its dir is named after
+        F.write(plan / 'schedule.holder', {'pid': self.GONE, 'command': 'review', 'at': F.T0 + 2999.0})
+        self.assertEqual(self.review_state(), ('orphaned', 'orphaned'))
+        F.write(plan / 'schedule.holder', {'pid': os.getpid(), 'command': 'verify', 'at': F.T0 + 3500.0})
+        self.assertEqual(self.review_state(), ('orphaned', 'orphaned'))                         # another command came after it
+
+    def test_checks_that_were_stopped_say_so(self):
+        plan, name = self.base / 'plan', 'verification-' + F.uid(2)
+        held = {'pid': os.getpid(), 'command': 'verify', 'at': F.T0 + 1000}
+        said = lambda data: (data['verification']['state'], data['verification']['status'], data['verification_status'])
+        self.detail(verification_dot_log='test 1 ok\n', schedule_dot_holder=held)
+        F.execution(plan, name, 1250.0)
+        self.assertEqual(said(reader.detail(plan))[:2], ('running', 'RUNNING'))
+        F.write(plan / 'schedule.holder', dict(held, pid=self.GONE))                            # killed: it wrote no word and no end
+        data = reader.detail(plan)
+        self.assertEqual(said(data), ('done', 'INTERRUPTED', 'INTERRUPTED'))
+        self.assertEqual([item['state'] for item in data['timeline']['verifications']], ['orphaned'])
+        F.execution(plan, name, 1250.0, 1290.0)                                                 # a TERM in bash's hand: it ended, with no word
+        self.assertEqual(said(reader.detail(plan)), ('done', 'INTERRUPTED', 'INTERRUPTED'))
+        F.write(plan / 'verification.status', 'PASS\n')
+        self.assertEqual(said(reader.detail(plan)), ('done', 'PASS', 'PASS'))
+        # One that ends while the run is read has its word by the time it is looked for.
+        (plan / 'verification.status').unlink()
+        ends = lambda real: lambda *args: (F.write(plan / 'verification.status', 'PASS\n'), real(*args))[1]
+        with patch.object(reader, '_run_execs', ends(reader._run_execs)):
+            self.assertEqual(reader.detail(plan)['verification']['status'], 'PASS')
+
     def test_why_a_task_stopped(self):
         plan = self.base / 'plan'
         rows = [('t1', '-', 'a.py', 'CONFLICT'), ('t2', '-', 'b.py', 'FAIL'), ('t3', '-', 'c.py', 'ERROR'), ('t4', '-', 'd.py', 'FAIL')]

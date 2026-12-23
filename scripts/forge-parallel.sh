@@ -4403,8 +4403,21 @@ do_verify() {
     case "$(task_status "$PLAN" "$lid")" in PENDING|BLOCKED|RUNNING) left="${left:+$left }$lid" ;; esac
   done
   [ -z "$left" ] || note "tasks still to run ($left): this verifies the integration branch as it is now, without them"
-  local rc=0
-  verify_result "$PLAN" "$int_wt" "$PLAN" || rc=$?
+  # As the checks of a run: a stop (Ctrl-C, `forge control stop --now`) ends the command with all it started, and the
+  # result says INTERRUPTED. Without a word there the plan reads as one whose checks never ran.
+  local rc=0 run_rc=0 verify_job="" verify_stop=0
+  FORGE_RUN_STOPPABLE=1
+  trap 'verify_stop=1; [ -n "$verify_job" ] && kill -TERM "$verify_job" 2>/dev/null' TERM INT
+  ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
+  verify_job=$!
+  [ "$verify_stop" = 1 ] && kill -TERM "$verify_job" 2>/dev/null
+  run_wait "$verify_job"; rc=$run_rc
+  trap - TERM INT
+  if [ "$verify_stop" = 1 ] && [ "$rc" != 0 ]; then
+    rc=130
+    # A stop that killed the job before its own handler was set left no word.
+    [ -s "$PLAN/verification.status" ] || verify_mark_interrupted "$PLAN"
+  fi
   write_results "$PLAN"
   report_verify_notes "$PLAN"
   echo "verification of $(git -C "$int_wt" rev-parse --short HEAD 2>/dev/null): $(cat "$PLAN/verification.status" 2>/dev/null || echo UNVERIFIED)"
@@ -4503,6 +4516,7 @@ $(printf '%s\n' "$dirty" | head -10)"
     [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
     [ -z "$(user_tree_changes "$REPO")" ] || {
       integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
+  : > "$out/merging"   # from here on `forge control stop --now` leaves it alone
   git -C "$REPO" merge --ff-only "$candidate_sha" || { integrate_record "$out" moved "$cur" "$parent" "$target"; return 6; }
   integrate_record "$out" merged "$cur" "$parent" "$target" "$candidate_sha"
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below

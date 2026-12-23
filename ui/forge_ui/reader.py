@@ -561,6 +561,20 @@ def run_live(reader):
     return holder is not None and holder.get('command') in _DISPATCHING_HOLDERS
 
 
+def _in_hand(reader, began):
+    """Whether what a forge command began on this plan at `began` (its checks, a final review) may still run: the
+    process that works on the plan now did so then already. One that was stopped or killed leaves no word of its own,
+    and would read as running for ever. A dir that names no process tells nothing, and is left as it reads."""
+    if not (reader.exists('schedule.holder') or reader.exists('scheduler.live')):
+        return True
+    for name, key in (('schedule.holder', 'at'), ('scheduler.live', 'started')):
+        record = _process(reader, name)
+        if record is not None:
+            since = _finite(record.get(key))
+            return since is None or began is None or since < began + 1   # the name of a review's dir has whole seconds
+    return False
+
+
 def _at_work(reader, launches):
     """RunSummary.at_work: the forge command that works on this plan now, {command, at}, whether or not a task of it
     runs: the one holding the plan lock (`run` until it ends, `review`, `verify`, `integrate`...), else its
@@ -1268,7 +1282,11 @@ def _solo_execs(reader, status, attempts):
 
 
 def _run_execs(reader):
-    return executions.scan(reader, 'attempts', True, ('parallel', 'verification'))
+    found = executions.scan(reader, 'attempts', True, ('parallel', 'verification'))
+    for item in found:
+        if item['state'] == 'running' and not _in_hand(reader, item['started']):
+            item['state'] = 'orphaned'
+    return found
 
 
 def _shadows(reader, ident, task_execs):
@@ -2779,7 +2797,7 @@ def _final_review(reader, item, newest, published):
         state = 'done'
     elif reader.exists(rel + '/qa.infra'):
         state = 'infra'
-    elif newest and reader.exists(rel + '/qa.input'):
+    elif newest and reader.exists(rel + '/qa.input') and _in_hand(reader, at):
         state = 'running'
     else:
         state = 'orphaned'
@@ -2980,6 +2998,10 @@ def _verification(reader, status, verifications):
     now = time.time()
     newest = max(verifications, key=lambda item: (item['started'] is not None, item['started'] or 0.0), default=None)
     state = None if newest is None else 'running' if newest['state'] == 'running' else 'done'
+    if status is None and state == 'done':
+        # It writes its word before it ends, so it has one by now, or was stopped or killed: checks that never ran are
+        # another thing.
+        status = reader.word('verification.status') or 'INTERRUPTED'
     started = newest['started'] if newest is not None else None
     doc, info = _lanes_doc(reader)
     lanes_file = info is not None
@@ -3302,6 +3324,8 @@ def detail(path, source='plan') -> dict:
     run_execs = _run_execs(reader)
     result['verification'] = _verification(reader, result['verification_status'],
                                            [item for item in run_execs if item['role'] == 'verification'])
+    if (result['verification'] or {}).get('status') == 'INTERRUPTED':
+        result['verification_status'] = 'INTERRUPTED'
     result['attribution'] = _attribution(reader)
     items, integrations = executions.review_dirs(reader)
     published = _published(reader)
