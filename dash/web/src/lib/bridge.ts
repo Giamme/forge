@@ -42,6 +42,9 @@ export function helloFor<P extends object>(params: P, nonce: string): FrameHello
   return { jsonrpc: '2.0', method: 'hello', params: { ...params, nonce } }
 }
 
+// isPress says that a message on the window is the kit's word of a press in its page (lib/sounds.ts).
+export const isPress = (data: unknown): boolean => !!data && typeof data === 'object' && (data as { forge?: unknown }).forge === 'pressed'
+
 // readyNonce is the request's name when a message a frame posted on the window is the kit's request
 // for the hello ({forge: 'ready', nonce}), or null.
 export function readyNonce(data: unknown): string | null {

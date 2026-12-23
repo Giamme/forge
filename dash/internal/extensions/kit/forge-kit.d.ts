@@ -1,8 +1,8 @@
 // Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
-export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
-export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
+export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'sound.play' | 'sound.stop' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
+export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'sound.over' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy' | 'changed'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
@@ -253,6 +253,12 @@ export interface Forge {
     progress(params?: Params, options?: CallOptions): Promise<any>
     /** It ended: {id}. */
     end(params?: Params, options?: CallOptions): Promise<any>
+  }
+  sound: {
+    /** With the capability sound: the app’s own page plays a sound once, for a page nobody sees, which Safari never lets be heard. {data} is a WAV, Ogg or MP3 file as an ArrayBuffer, a typed array or a Blob, 32 MB at most. Answers {id, seconds} when it begins, or {refused: true} as long as nobody has pressed anything in the app. */
+    play(params?: Params, options?: CallOptions): Promise<any>
+    /** Stops one: {id}. */
+    stop(params?: Params, options?: CallOptions): Promise<any>
   }
   chat: {
     /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. */

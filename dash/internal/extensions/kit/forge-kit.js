@@ -138,13 +138,13 @@ function receive(message) {
   }
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
-    if (message.method === 'focus.entered') enterFocus(message.params?.from)
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
     if (message.method === 'context.changed' && !listeners.get('context.changed')?.size) location.reload()
     heard.get(message.params?.call)?.(message.method, message.params)
-    emit(message.method, message.params)
+    if (BEGINS.has(message.method)) inHand(() => begin(message.method, message.params))
+    else emit(message.method, message.params)
   }
 }
 
@@ -154,6 +154,28 @@ function refused({ data, message }, from) {
   const callers = from.stack?.split('\n').slice(1).join('\n')
   if (callers) error.stack = `${error}\n${callers}`
   return error
+}
+
+// What the user begins from outside may have the page put the focus on a field of its own. Chrome lets it do that only
+// while it has the keys. The app gives them to it first, but the browser can bring this message sooner: so it waits for
+// them, a moment at most. A page that nobody sees never has them.
+const BEGINS = new Set(['opened', 'command.run', 'focus.entered'])
+let unseen = false
+
+function begin(event, params) {
+  if (event === 'focus.entered') enterFocus(params?.from)
+  emit(event, params)
+}
+
+function inHand(then) {
+  if (unseen || document.hasFocus()) return then()
+  const on = () => {
+    clearTimeout(late)
+    window.removeEventListener('focus', on)
+    then()
+  }
+  const late = setTimeout(on, 200)
+  window.addEventListener('focus', on)
 }
 
 // leaveField ends the typing in a field, whose value counts from then on: a press on a key of the page's
@@ -290,6 +312,7 @@ const ready = connect().then(({ hello, port: given }) => {
   port = given
   port.onmessage = (event) => receive(event.data)
   applyTheme(hello.theme)
+  unseen = hello.panel === 'background'
   pump()
   flushProblems()
   if (hello.piece?.fit) fitSection()
@@ -597,7 +620,7 @@ forge.models.open = async (id) => {
 }
 forge.models.device = async () => {
   const none = { gpu: false, wasm: typeof WebAssembly === 'object' }
-  if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU: update the browser, or use one that has it.' }
+  if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU. Chrome and Edge have it; on a Mac so have Safari and Forge’s own window, from macOS 26 on.' }
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
   const { vendor, architecture, description } = adapter.info ?? {}
@@ -636,6 +659,13 @@ window.addEventListener('keydown', (event) => {
   const { key, code, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta, repeat } = event
   call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
 })
+
+// The app hears of each press in this page, and only by a message to the window: Chrome says with it whether there was
+// one, for what needs a click or a key (ui.copy). And Safari, for which it is a press in this page alone, hands it on
+// with the message, so that the app's own page may be heard, which plays what a background page says (sound.play).
+for (const name of ['click', 'keydown']) {
+  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true }), true)
+}
 
 // ---- files
 

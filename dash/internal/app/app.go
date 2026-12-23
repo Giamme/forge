@@ -184,6 +184,7 @@ func Run(ctx context.Context, cfg Config) error {
 		FilesChanged: func(change extensions.FilesChange) {
 			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
 		},
+		Listeners: hub.Subscribed, Hidden: hub.AllHidden,
 		Notify: func(e extensions.Extension, n extensions.Notice) (bool, error) {
 			center := notes.Load()
 			if center == nil {

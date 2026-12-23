@@ -12,8 +12,7 @@ import { mountWorkbench } from '@/test/workbench'
 import { contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
-import { registry, type ExtensionApp } from './registry'
-import { WorkbenchStore } from './store'
+import { registry } from './registry'
 
 afterEach(() => {
   cleanup()
@@ -103,38 +102,6 @@ describe('an extension’s frame', () => {
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
     expect(api.setRenderer).toHaveBeenCalledWith('always')
-  })
-
-  it('has the keys once it shows on the page of its own app, unless one went elsewhere meanwhile', async () => {
-    const shown = vi.spyOn(WorkbenchStore.prototype, 'appShown').mockReturnValue({ tabs: ['ext.github.prs'] } as unknown as ExtensionApp)
-    const [tile, field] = [document.createElement('button'), document.createElement('input')]
-    document.body.append(tile, field)
-    onTestFinished(() => (shown.mockRestore(), tile.remove(), field.remove()))
-    const dress = async () => {
-      const frame = screen.getByTitle('Pull requests, GitHub')
-      await act(async () => {
-        frame.setAttribute('data-dressed', '')
-        await Promise.resolve()
-      })
-      return frame
-    }
-    tile.focus()
-    const h = await renderFrame()
-    expect(document.activeElement).toBe(tile)
-    const frame = await dress()
-    expect(document.activeElement).toBe(frame)
-    // Somebody pressed the tile, and then wrote in a field before the page was there.
-    tile.focus()
-    h.comeBack()
-    field.focus()
-    await dress()
-    expect(document.activeElement).toBe(field)
-    // In a panel beside another page the keys stay where they are.
-    shown.mockReturnValue(undefined)
-    tile.focus()
-    h.comeBack()
-    await dress()
-    expect(document.activeElement).toBe(tile)
   })
 
   it('loads its page again when the extension’s files change', async () => {
@@ -463,6 +430,34 @@ describe('the files events', () => {
       { folder: '~own', paths: ['made/a.png'] },
     ])
     port.close()
+  })
+})
+
+describe('a folder that a frame watches', () => {
+  it('is listened to for as long as the frame is there', async () => {
+    const filing = extension({ manifest: { ...extension().manifest!, permissions: { folders: ['design'] } } })
+    syncPanels([filing])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
+      routes: {
+        '/api/projects': { projects: [{ id: 'p1', name: 'shop', root: '/src/shop', exists: true, runs: 0, live: 0 }] },
+        'POST /app/extensions/call': (body: { project: string; params: { folder: string } }) =>
+          body.params.folder === 'design' ? { result: { watching: true, topic: `extension-files/${body.project}` } } : { error: { kind: 'permission', message: 'not its folder' } },
+      },
+    })
+    h.event('extensions', { dir: '/x', extensions: [filing] })
+    const { call } = connect()
+    // The picked project is read before the frame asks.
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/projects')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const said = (type: string) => (h.ws.sent as { type: string; topics?: string[] }[]).filter((m) => m.type === type).flatMap((m) => m.topics ?? [])
+    expect((await call('files.watch', { folder: 'src' })).error?.data.kind).toBe('permission')
+    expect(said('subscribe')).not.toContain('extension-files//src/shop')
+    expect((await call('files.watch', { folder: 'design' })).result).toEqual({ watching: true })
+    expect(said('subscribe')).toContain('extension-files//src/shop')
+    h.comeBack() // another page and back: a new frame, which has not asked yet
+    await vi.waitFor(() => expect(said('unsubscribe')).toContain('extension-files//src/shop'))
   })
 })
 

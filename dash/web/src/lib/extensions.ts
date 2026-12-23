@@ -190,7 +190,16 @@ export interface Manifest {
   about?: string
   version?: string
   panels?: ManifestPanel[]
-  commands?: { id: string; title: string; open?: string; act?: string; fields?: Record<string, string>; keys?: string }[]
+  commands?: {
+    id: string
+    title: string
+    open?: string
+    context?: Record<string, string | number | boolean>
+    needs?: 'project'
+    act?: string
+    fields?: Record<string, string>
+    keys?: string
+  }[]
   layouts?: string[]
   background?: string
   actions?: Record<string, ManifestAction>

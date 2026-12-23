@@ -7,6 +7,7 @@
 // opens it beside (an area's panel next to the active one, a run or a task picked without leaving the page). Every
 // command of the keyboard map is here, with its keys. A sentence can be the goal of a new run.
 import { useEffect, useId, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Icon, type IconName } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
@@ -42,10 +43,11 @@ import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
 import { askQuit } from '@/lib/quit'
 import { available, describe, KEYMAP, shortcut, words, type Command } from './keys'
-import { isExtensionPanel, registry, useApps, usePanels } from './registry'
+import { extensionOf, isExtensionPanel, registry, useApps, usePanels } from './registry'
 import { usePickedRoot } from '@/lib/extensions'
 import { format } from './address'
-import { runExtensionCommand } from './extension-commands'
+import { runExtensionCommand, worksIn } from './extension-commands'
+import { intoFront } from './go-into'
 import { SaveDialog } from './PageHeader'
 import { OFFER, pageCommands, terminalCommands, terminalResults, viewCommands, type PaletteAsk } from './palette-commands'
 import { destinations, nameOf, type PaletteData } from './palette-destinations'
@@ -129,7 +131,7 @@ function PaletteList({ store, items, data }: { store: WorkbenchStore; items: Pal
   const choose = (item: PaletteItem | undefined, beside: boolean) => {
     if (!item) return
     if (item.group === 'Do') usedCommands.use(item.id)
-    store.setPalette(false)
+    flushSync(() => store.setPalette(false)) // an open dialog takes back the keys that a pick gives to a page
     item.act(beside)
   }
   return (
@@ -329,7 +331,10 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
     areaPanels,
   }
   const items: PaletteItem[] = destinations(data, {
-    go: (address) => store.go(address),
+    go: (address) => {
+      store.go(address)
+      intoFront(store)
+    },
     pickRun: (run) => selection.pickRun(run),
     pickTask: (task, run) => selection.pickTask(task, run),
     openPanelBeside: (id) => store.openPanelBeside(id),
@@ -341,9 +346,11 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   })
 
   // On this page: what an extension's open panel offers now (commands.set); a background page's is in Do.
+  const onPage = new Set<string>()
   for (const [panel, face] of faces) {
     const here = store.hasPanel(panel)
     for (const command of face.commands) {
+      if (here) onPage.add(`ext:${extensionOf(panel)?.extension}:${command.id}`)
       items.push({
         id: `frame:${panel}:${command.id}`,
         group: here ? 'On this page' : 'Do',
@@ -352,7 +359,9 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
         icon: registry.get(panel)?.icon ?? 'puzzle',
         words: 'extension',
         act: () => {
-          if (here) store.openPanel(panel)
+          if (!here) return face.run(command.id)
+          store.openPanel(panel)
+          face.focus()
           face.run(command.id)
         },
       })
@@ -544,8 +553,10 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
       })),
   )
 
-  // The extensions' commands: open one of their panels, or act one of their actions (X8).
+  // The extensions' commands: open one of their panels, or act one of their actions (X8). One that its open
+  // page offers itself, under the same id, is there once.
   for (const command of registry.commands()) {
+    if (!worksIn(command, root) || onPage.has(command.id)) continue
     items.push({
       id: command.id,
       group: 'Do',

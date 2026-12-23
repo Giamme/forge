@@ -210,11 +210,12 @@ export const PAGES: readonly PageDef[] = [
   },
   {
     // An extension's own panel: its tabs are made from the address (tabsOf). An extension that is an app
-    // of its own has the page its manifest says instead (appPage).
+    // of its own has the page its manifest says instead (appPage). Without a panel it only waits for the
+    // extensions' list (canonical).
     id: 'extensions/panel',
     area: 'extensions',
     title: 'Extension',
-    match: '/extensions/:extension/:panel',
+    match: '/extensions/:extension/:panel?',
     tabs: [],
   },
   {
@@ -264,10 +265,20 @@ const ROOTS: Record<string, string[]> = { new: ['new', 'describe'], runs: ['runs
 const MOVED: Record<string, string[]> = { 'settings/harness-updates': ['settings', 'harnesses'] }
 
 // canonical is the address a shows under: an area's bare root is its first page (#/library is
-// #/library/models, #/runs is Every run, #/new a new goal), and an address that moved is its new one.
+// #/library/models, #/runs is Every run, #/new a new goal), an address that moved is its new one, and an
+// extension's bare one is its own page.
 export function canonical(a: Address): Address {
-  const path = a.path.length === 1 ? ROOTS[a.path[0]] : MOVED[a.path.join('/')]
+  const path = a.path.length === 1 ? ROOTS[a.path[0]] : (MOVED[a.path.join('/')] ?? extensionRoot(a))
   return path ? address(path, a.query) : a
+}
+
+// extensionRoot is where an extension's bare address (#/extensions/design) leads: to its first panel, or to
+// its page under Manage when it shows none, which says why. Until the extensions are read that is not known.
+function extensionRoot({ path: [area, extension, ...rest] }: Address): string[] | undefined {
+  if (area !== 'extensions' || rest.length || extension === 'manage' || !wellFormed('extensions/panel', { extension })) return undefined
+  const [first] = tabsOf(PAGE_BY_ID['extensions/panel'], { extension })
+  if (first) return [area, extension, first.id]
+  return registry.complete ? [area, 'manage', extension] : undefined
 }
 
 // resolve finds the page an address shows, or null when none of the app's patterns match it.
@@ -318,13 +329,13 @@ export function hasTabsGroup(page: PageDef): boolean {
 }
 
 // tabsOf is a page's tabs. An extension's page has one tab per main panel of the extension, in its
-// manifest's order (the panel named too, whatever its role); one that is not installed, the panel named.
+// manifest's order (the panel named too, whatever its role); one that is not installed, the panel named, if any.
 // An app's page has the app's own tabs, and a panel the address names that is nowhere else on its page.
 export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[] {
   const scope = SCOPE_OF_PAGE[page.id]
   if (scope) return [...page.tabs, ...scopedTabs(scope)]
   if (page.id === 'extensions/panel') {
-    const named = extensionPanelId(params.extension, params.panel)
+    const named = params.panel ? extensionPanelId(params.extension, params.panel) : ''
     const app = registry.app(params.extension)
     if (app) {
       const more = registry.get(named) && ![...app.tabs, ...app.detail, ...app.drawer].includes(named) ? [named] : []
@@ -332,7 +343,7 @@ export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[]
     }
     const mine = registry.panels().filter((p) => isExtensionPanel(p) && p.extension === params.extension && (p.id === named || regionOf(p.role) === 'main'))
     const tabs = mine.map((p): PageTab => ({ id: isExtensionPanel(p) ? p.panel : p.id, title: p.title, panel: p.id, extension: true }))
-    return tabs.length ? tabs : [{ id: params.panel, title: manifestTitle(named) ?? params.panel, panel: named, extension: true }]
+    return tabs.length || !named ? tabs : [{ id: params.panel, title: manifestTitle(named) ?? params.panel, panel: named, extension: true }]
   }
   return page.tabs
 }
@@ -556,7 +567,7 @@ export function crumbs(r: Resolved, itemName: string | null): { label: string; h
   const area = AREA_BY_ID[r.page.area]
   const out: { label: string; href: string | null }[] = [{ label: area.title, href: format(areaRoot(area.id)) }]
   if (r.page.area === 'library' || r.page.id === 'runs/all' || r.page.id === 'projects/all') out.push({ label: r.page.title, href: format(pageAddress(r.page, r.params)) })
-  // An extension's page has no address without a panel: its name leads to its first.
+  // An extension's name leads to its first panel.
   const first = r.page.id === 'extensions/panel' ? r.tabs[0]?.id : null
   if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params, first)) })
   if (r.tab && r.tabs.length > 1) out.push({ label: r.tab.title, href: null })

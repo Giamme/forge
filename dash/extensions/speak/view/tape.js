@@ -1,15 +1,18 @@
 // tape.js: a sound that is a file: one of the project's, or the sample of a voice. One plays at a time.
+import { Players } from '../~kit/sound.js'
+import { refused } from './speaker.js'
+
 export class Tape {
-  // tell is told whenever another plays or none any more.
-  constructor({ tell = () => {}, fail = () => {}, audio = () => new Audio() } = {}) {
-    Object.assign(this, { tell, fail, audio })
+  // tell is told whenever another plays or none any more. players are the elements that play: one for a tape.
+  constructor({ tell = () => {}, fail = () => {}, players = new Players({ most: 1 }) } = {}) {
+    Object.assign(this, { tell, fail, players })
     this.id = null // what plays
     this.element = null
   }
 
   async play(id, address) {
     this.stop(false)
-    const element = this.audio()
+    const element = this.players.take()
     Object.assign(element, { src: address, onended: () => this.element === element && this.stop() })
     this.id = id
     this.element = element
@@ -19,15 +22,14 @@ export class Tape {
     } catch (error) {
       if (this.element !== element || error.name === 'AbortError') return
       this.stop()
-      this.fail(error.name === 'NotAllowedError' ? new Error('The browser lets nothing be heard before you have clicked in the app once') : new Error('This sound cannot be played'))
+      this.fail(refused(error) ?? new Error('This sound cannot be played'))
     }
   }
 
   stop(tell = true) {
     const { element } = this
     if (!element) return
-    element.onended = null
-    element.pause()
+    this.players.give(element)
     this.element = null
     this.id = null
     if (tell) this.tell()

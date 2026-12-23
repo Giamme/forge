@@ -1,5 +1,6 @@
-// Running an extension's palette command (lib/extension-contributions.ts): open one of its panels, or
-// act one of its actions with the fields the manifest fixed, through the broker as a frame's call goes.
+// Running an extension's palette command (lib/extension-contributions.ts): open one of its panels, told what
+// to begin there, or act one of its actions with the fields the manifest fixed, through the broker as a
+// frame's call goes.
 // Its key works as the app's own keys do, and never in a field or a terminal.
 import { toast } from '@/components/ui/toast'
 import type { AskFunction } from '@/lib/ask'
@@ -8,6 +9,8 @@ import { brokerCall } from '@/lib/extension-broker'
 import type { ExtensionCommand } from '@/lib/extension-contributions'
 import { listedExtension } from '@/lib/extensions'
 import { sentence } from '@/lib/words'
+import { openedWith } from './extension-frames'
+import { goInto } from './go-into'
 import { pressed } from './keys'
 import { registry } from './registry'
 import type { WorkbenchStore } from './store'
@@ -18,11 +21,17 @@ export interface CommandPlace {
   project: string // the picked project's root, or ''
 }
 
+// worksIn says whether a command can do its work in the project that is picked, or with none.
+export const worksIn = (command: ExtensionCommand, project: string) => command.needs !== 'project' || !!project
+
 export function runExtensionCommand(store: WorkbenchStore, command: ExtensionCommand, place: CommandPlace, beside = false) {
-  if (command.open) {
-    if (beside) store.openPanelBeside(command.open)
-    else store.openPanel(command.open)
+  if (!worksIn(command, place.project)) {
+    toast.add({ title: `${command.title}: pick a project first`, description: `${command.extension} does it in the picked project.`, data: { lamp: 'amber' } })
     return
+  }
+  if (command.open) {
+    if (command.begin) openedWith(command.extensionKey, command.begin.panel, command.begin.context, 'command')
+    return goInto(store, command.open, beside)
   }
   if (!command.act) return
   void runAction({ title: command.title, extension: command.extension, extensionKey: command.extensionKey, ...command.act }, place)

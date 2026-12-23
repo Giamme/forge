@@ -1,5 +1,6 @@
 // Where the keys go when a panel takes the focus by a key (Alt Shift arrows) or opens for typing: its
-// tab, unless the panel says otherwise. A terminal tile sends them into its terminal.
+// tab, unless the panel says otherwise. A terminal tile sends them into its terminal, an extension's panel into
+// its page.
 // It answers false while it cannot: a panel whose tab was behind is drawn a frame after it comes to the front.
 type TakeKeys = () => boolean | void
 const handlers = new Map<string, TakeKeys>()

@@ -1,22 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { inputFor, lastInputIn, watchInput } from './frame-input'
+import { givenTo, inputFor, lastInputIn, pressedIn, watchInput } from './frame-input'
 
-// The focus as the browser moves it, which jsdom does not do for frames.
+// The focus as the browser moves it, which jsdom does not do for frames, and the page's activation.
 let active: Element | null = null
+let activated = false
 beforeEach(() => {
   Object.defineProperty(document, 'activeElement', { configurable: true, get: () => active ?? document.body })
+  Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ isActive: activated, hasBeenActive: true }) })
   watchInput()
 })
 afterEach(() => {
   delete (document as unknown as Record<string, unknown>).activeElement
+  delete (navigator as unknown as Record<string, unknown>).userActivation
   document.body.innerHTML = ''
   active = null
+  activated = false
+  vi.useRealTimers()
 })
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
 
-function frame(): HTMLIFrameElement {
+function frame(extension?: string): HTMLIFrameElement {
   const f = document.createElement('iframe')
+  if (extension) f.dataset.extension = extension
   document.body.append(f)
   return f
 }
@@ -71,6 +77,90 @@ describe('where the last input went', () => {
     inputFor(a)
     vi.advanceTimersByTime(5000)
     expect(lastInputIn(a)).toBe(false)
-    vi.useRealTimers()
+  })
+})
+
+describe('a frame that the app gave the keys', () => {
+  // opened is a frame whose page the user just went to: a press on the page, and then the app gives it the focus.
+  const opened = (extension: string, f = frame(extension)) => {
+    window.dispatchEvent(new FocusEvent('focus'))
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    window.dispatchEvent(new PointerEvent('pointerup'))
+    activated = true
+    givenTo(f)
+    active = f
+    window.dispatchEvent(new FocusEvent('blur'))
+    f.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    vi.advanceTimersByTime(1)
+    return f
+  }
+  const says = (userActivation?: { isActive: boolean }) => Object.defineProperty(new MessageEvent('message'), 'userActivation', { value: userActivation ?? null })
+  const said = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'userActivation')!
+  const otherBrowser = () => delete (MessageEvent.prototype as unknown as Record<string, unknown>).userActivation
+  beforeEach(() => vi.useFakeTimers({ toFake: ['performance', 'setTimeout'] }))
+  afterEach(() => Object.defineProperty(MessageEvent.prototype, 'userActivation', said))
+
+  it('was not pressed in: in Chrome until the browser says so of a message', () => {
+    const f = opened('one')
+    expect(lastInputIn(f)).toBe(false)
+    pressedIn(f, says()) // the page's own word alone
+    pressedIn(f, says({ isActive: false }))
+    expect(lastInputIn(f)).toBe(false)
+    pressedIn(f, says({ isActive: true }))
+    expect(lastInputIn(f)).toBe(true)
+  })
+
+  it('shows by the time elsewhere: once no press from before can keep the page active, it was one there', () => {
+    otherBrowser()
+    const f = opened('two')
+    pressedIn(f, says()) // no page of it was pressed yet
+    expect(lastInputIn(f)).toBe('soon')
+    vi.advanceTimersByTime(4900)
+    expect(lastInputIn(f)).toBe('soon')
+    activated = false // nobody did
+    vi.advanceTimersByTime(200)
+    expect(lastInputIn(f)).toBe(false)
+    activated = true
+    expect(lastInputIn(f)).toBe(true)
+    // From then on the extension is believed, on a page of its that is opened anew too; another one is not.
+    const again = opened('two')
+    expect(lastInputIn(again)).toBe('soon')
+    pressedIn(again, says())
+    expect(lastInputIn(again)).toBe(true)
+    const other = opened('three')
+    pressedIn(other, says())
+    expect(lastInputIn(other)).toBe('soon')
+  })
+
+  it('is left out by a press in the frame that opened it', () => {
+    otherBrowser()
+    const [f, g] = [opened('four'), frame('five')]
+    vi.advanceTimersByTime(60_000)
+    activated = true // a press in f, whose page has g opened
+    givenTo(g)
+    active = g
+    g.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    expect(lastInputIn(g)).toBe('soon')
+    expect(lastInputIn(f)).toBe(false)
+  })
+
+  it('has them back from a menu as it had them before', () => {
+    otherBrowser()
+    const f = opened('six')
+    const back = () => {
+      window.dispatchEvent(new FocusEvent('focus'))
+      active = null
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      givenTo(f, true)
+      active = f
+      window.dispatchEvent(new FocusEvent('blur'))
+      vi.advanceTimersByTime(1)
+    }
+    back()
+    expect(lastInputIn(f)).toBe('soon') // it opened the menu by itself
+    vi.advanceTimersByTime(6000)
+    expect(lastInputIn(f)).toBe(true)
+    back()
+    expect(lastInputIn(f)).toBe(true)
   })
 })

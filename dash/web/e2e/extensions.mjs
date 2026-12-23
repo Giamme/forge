@@ -230,6 +230,11 @@ try {
   await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
   if ((await frameElement.getAttribute('sandbox')) !== 'allow-scripts allow-forms') fail('the frame is not sandboxed as Contract 2 says')
   const frame = await frameElement.contentFrame()
+  // Its last word is in the status bar. Playwright looking into the frame counts as a press there, so not before that.
+  await page.waitForSelector('[data-slot=extension-status]:has-text("probe ran")', { timeout: 60_000 }).then(
+    () => step('its status item shows'),
+    () => fail('its status item is not in the status bar'),
+  )
   await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
   const probe = await frame.evaluate(() => window.probe)
   for (const [name, outcome] of Object.entries(probe)) {
@@ -251,11 +256,6 @@ try {
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
   if (copied !== 'open') fail(`a copy after a click: ${copied}`)
   else step('a copy after a click in the frame: open')
-  // Its status item is in the status bar.
-  await page.waitForSelector('[data-slot=extension-status]:has-text("probe ran")', { timeout: 5_000 }).then(
-    () => step('its status item shows'),
-    () => fail('its status item is not in the status bar'),
-  )
 
   // The app is unharmed: still at its address, still running, no window opened.
   if (page.url() !== appAddress) fail(`the app's page moved to ${page.url()}`)
@@ -1383,9 +1383,13 @@ async function appStarter(page, axeIn, shots) {
   }
   if (entry?.state !== 'consent' || entry.problems?.length) return fail(`the app starter: ${JSON.stringify(entry)}`)
   await app('POST', '/app/extensions/allow', { key: entry.key, digest: entry.digest })
-  await goTo('#/extensions/team-notes/notes')
+  // A click on its tile, and its page has the keyboard, as an app of its own would.
+  await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Team notes' }).click({ timeout: 15_000 })
   const element = page.locator('iframe[title="Notes, Team notes"]')
   await element.waitFor({ timeout: 15_000 })
+  const typing = await page.waitForFunction(() => document.activeElement?.getAttribute('title'), null, { timeout: 10_000, polling: 100 }).then((h) => h.jsonValue(), () => 'nothing')
+  if (typing !== 'Notes, Team notes') fail(`after a click on its tile the keyboard is with ${typing}, not with its page`)
+  else step('a click on an extension’s tile gives its page the keyboard')
   const frame = await (await element.elementHandle()).contentFrame()
   const rows = () => frame.evaluate(() => [...document.querySelectorAll('.fd-tree-row, fd-tree [role=treeitem]')].map((row) => row.textContent.trim()))
   const file = (name) => join(projectDir, 'notes', `${name}.md`)
@@ -1478,5 +1482,14 @@ async function appStarter(page, axeIn, shots) {
   if (!opened.endsWith(run?.goal.split('\n')[0].replace(/[:,]/g, '')) || !marked || marks !== same) fail(`the app starter on a run's row: opened ${JSON.stringify(opened)}, marked ${marked}, ${marks} marks`)
   else step(`from a run's row its menu entry writes the note about that run (${opened}), and the row's mark says it has one`)
   if (shots) await page.screenshot({ path: join(shots, 'app-starter-row.png') })
+
+  // From another page of the app: the manifest's command in Ctrl K opens its page, which begins a new note.
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Search or run a command' }).fill('new note')
+  await page.getByRole('option', { name: /^New note/ }).click()
+  await page.getByLabel('Its name').fill('From anywhere')
+  await page.keyboard.press('Enter')
+  if (!(await holds('From anywhere', /^# From anywhere/))) fail('the app starter: “New note” of Ctrl K made none')
+  else step('Ctrl K begins a new note from another page of the app')
   await app('POST', '/app/extensions/disable', { key: entry.key })
 }
