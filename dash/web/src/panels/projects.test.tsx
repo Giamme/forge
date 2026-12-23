@@ -454,7 +454,7 @@ describe('a project’s detail pane', () => {
     expect(detail.getByText('Refund retries reuse the key, so a second refund is dropped without a word.')).toBeInTheDocument()
     expect(detail.getByText('confirmed it')).toBeInTheDocument()
     expect(detail.getByRole('link', { name: 'Idempotent refunds' })).toHaveAttribute('href', '#/runs/k1/tasks?task=refund-keys')
-    expect(detail.getByText('refund-keys · attempt 3')).toBeInTheDocument()
+    expect(detail.getByText('refund-keys · try 3')).toBeInTheDocument()
     expect(detail.getAllByRole('button').map((b) => b.textContent)).toEqual(['File as an issue', 'Dismiss', 'Mark fixed', 'See it in the diff'])
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     fireEvent.click(detail.getByRole('button', { name: 'See it in the diff' }))

@@ -49,6 +49,33 @@ class ForgeProcTests(unittest.TestCase):
                 proc.kill()
                 proc.wait(timeout=5)
 
+    def test_a_process_is_told_from_a_later_one_with_its_number(self) -> None:
+        mine = forge_proc.process_identity(os.getpid())
+        self.assertTrue(mine)
+        self.assertEqual(forge_proc.process_identity(os.getpid()), mine)
+        self.assertTrue(forge_proc.still_running(os.getpid(), mine))
+        self.assertTrue(forge_proc.still_running(os.getpid()))   # a file an older forge wrote keeps the pid alone
+        self.assertFalse(forge_proc.still_running(os.getpid(), 'an-earlier-boot:1'))
+        self.assertIsNone(forge_proc.process_identity(-1))
+
+        child = subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE)
+        theirs = forge_proc.process_identity(child.pid)
+        self.assertTrue(forge_proc.still_running(child.pid, theirs))
+        child.communicate(timeout=10)
+        self.assertFalse(forge_proc.still_running(child.pid, theirs))
+
+    @unittest.skipIf(forge_proc.IS_WINDOWS, 'a process that ended leaves no entry on Windows')
+    def test_a_process_that_ended_and_waits_for_its_parent_does_not_run(self) -> None:
+        child = subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE)
+        self.addCleanup(child.wait)
+        theirs = forge_proc.process_identity(child.pid)
+        child.stdin.close()
+        until = time.time() + 10
+        while forge_proc.process_identity(child.pid) != '' and time.time() < until:
+            time.sleep(0.02)
+        self.assertTrue(forge_proc.pid_alive(child.pid))   # its number is still taken
+        self.assertFalse(forge_proc.still_running(child.pid, theirs))
+
     def test_win_descendants_ignores_stale_ppid_before_parent_start(self) -> None:
         table = {
             100: (1, '2000', 'parent.exe'),

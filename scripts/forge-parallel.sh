@@ -195,7 +195,8 @@
 #   3. planning: the spec is --planner, else the routing.planner of the profile the plan flags
 #      select (neither: exit 2). A preflight (forge-dispatch.sh doctor) runs before any model
 #      call, the planner is dispatched into the plan dir (with the fast tier when planner is a
-#      fast role), and its reply is parsed strictly by forge-planner.py parse
+#      fast role), and its reply is parsed strictly by forge-planner.py parse. With --after it
+#      reads a checkout of the commit the plan starts from, not the repo as it is
 #   4. `plan` with every flag before `--` that is not auto's own, plus --collapse-chains unless
 #      --no-collapse. When its gates send items back (plan.sendback.md, exit 4), the planner is
 #      re-dispatched once with that file appended and the reply planned again
@@ -240,6 +241,10 @@ OUTPUT=summary
 
 die()  { printf 'forge: %s\n' "$1" >&2; exit "${2:-2}"; }
 note() { printf 'forge: %s\n' "$*" >&2; }
+has_a_commit() { # has_a_commit <repo>: every task branches off a commit, so a repository without one is refused
+  git -C "$1" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null 2>&1 \
+    || die "'$1' has no commit yet. Every task starts from the last commit: make the first one, then try again." 3
+}
 
 # --- tsv helpers --------------------------------------------------------------
 # awk rather than `read`, because tab is IFS-whitespace: `IFS=$'\t' read` collapses
@@ -942,6 +947,7 @@ do_plan() {
     esac
   done
   [ -d "$PLAN" ] || die "plan dir '$PLAN' does not exist"
+  plans_name_check "$PLAN"
   [ "$GRP_REVIEW" = 0 ] || [ "$GRP_SRC" = waves ] || die "--group-review goes with --groups waves (it sets the review of the groups waves derives)"
   # The decomposition limits (#153): a bad value, or a change after the first run froze them, refuses the call.
   forge_decompose_limits "$PLAN" "$SPLIT_DEPTH" "$SPLIT_CHILDREN" "$SPLIT_NODES"
@@ -4024,6 +4030,7 @@ do_run() {
   compute_waves "$PLAN"
   local REPO run_id wt_root int_wt int_br
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
+  [ -d "$REPO" ] || die "the repository '$REPO' is not there any more." 3
   # A plan made with --after: the plan it follows must still end where this one starts (#143).
   plans_chain_run_check "$PLAN" "$REPO"
   # Before any decision-model step: the privacy floor and the run budget read these.
@@ -4094,6 +4101,7 @@ do_run() {
     # A chained plan starts where the plan it follows ended, not at HEAD, even when its branch is gone.
     local int_start=HEAD
     [ ! -s "$PLAN/after" ] || [ ! -s "$PLAN/integration.base" ] || int_start="$(head -1 "$PLAN/integration.base")"
+    [ "$int_start" != HEAD ] || has_a_commit "$REPO"
     (cd "$REPO" && git branch "$int_br" "$int_start") || die "could not create $int_br" 3
     # Where the integration branch started, so a whole-run review can diff exactly what
     # this run added. Plans created before this file existed fall back to a merge-base.
@@ -4398,6 +4406,20 @@ do_verify() {
 }
 
 # --- integrate ----------------------------------------------------------------
+# How an integrate stands, for whoever looks at the run later (forge-ui, the dashboard app): integrate.result
+# in its folder, key=value lines. state: trying, then one of conflict (conflict.files lists where), checks (the
+# combined work failed its verification), review (the final review stopped it), moved (your branch or working
+# tree changed meanwhile) or merged, with the commit your branch is at. target is the run's own commit it takes in.
+# The one that merged is kept as `integrated` in the plan too: while its target is the commit the run accepted, all
+# of the run's work is in that branch.
+integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent> <target> [<commit>]
+  { echo "state=$2"; echo "branch=$3"; echo "parent=$4"; echo "target=$5"; [ -z "${6:-}" ] || echo "commit=$6"; echo "at=$(date +%s)"; } \
+    > "$1/.integrate.result.tmp" 2>/dev/null && mv -f "$1/.integrate.result.tmp" "$1/integrate.result" 2>/dev/null ||
+    note "could not record how the integrate stands in $1"
+  [ "$2" != merged ] || { cp "$1/integrate.result" "$PLAN/.integrated.tmp" 2>/dev/null &&
+    mv -f "$PLAN/.integrated.tmp" "$PLAN/integrated" 2>/dev/null; } || note "could not record in $PLAN that the run is integrated"
+}
+
 do_integrate() {
   local PLAN="${1:?}"; shift
   local APPROVED=0
@@ -4429,14 +4451,18 @@ $(printf '%s\n' "$dirty" | head -10)"
   candidate="$(cat "$PLAN/wt_root")/_candidate-$$"
   git -C "$REPO" worktree add --detach "$candidate" "$parent" > "$out/setup.log" 2>&1 || return 3
   forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
+  integrate_record "$out" trying "$cur" "$parent" "$target"
   if ! git -C "$candidate" merge --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
+    git -C "$candidate" diff --name-only --diff-filter=U > "$out/conflict.files" 2>/dev/null
+    integrate_record "$out" conflict "$cur" "$parent" "$target"
     forge_dataset_event integrate_conflict --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
       --set target="$target" --set conflicts="$(git -C "$candidate" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')" \
       --file merge_log="$out/merge.log"
     note "candidate merge conflicted; inspect $candidate and $out/merge.log"; return 6
   fi
   run_worktree_setup "$PLAN" "$REPO" "$candidate" "$out" integration-candidate
-  verify_result "$PLAN" "$candidate" "$out" || { report_verify_notes "$out"; return 5; }
+  verify_result "$PLAN" "$candidate" "$out" || {
+    integrate_record "$out" checks "$cur" "$parent" "$target"; report_verify_notes "$out"; return 5; }
   candidate_sha="$(git -C "$candidate" rev-parse HEAD)" || return 3
   report_verify_notes "$out"
   report_known_issues "$PLAN"
@@ -4455,13 +4481,17 @@ $(printf '%s\n' "$dirty" | head -10)"
   fi
   if [ -n "$PP_FINAL_REVIEW" ]; then
     declare -F final_review_for_integrate >/dev/null || die "the final review is not available in this build" 3
-    final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || return $?
+    local frc=0
+    final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || frc=$?
+    [ "$frc" = 0 ] || { integrate_record "$out" review "$cur" "$parent" "$target"; return "$frc"; }
   fi
   [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = "$cur" ] &&
     [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ] &&
     [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
-    [ -z "$(user_tree_changes "$REPO")" ] || die "branch or working tree changed during verification" 3
-  git -C "$REPO" merge --ff-only "$candidate_sha" || return 6
+    [ -z "$(user_tree_changes "$REPO")" ] || {
+      integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
+  git -C "$REPO" merge --ff-only "$candidate_sha" || { integrate_record "$out" moved "$cur" "$parent" "$target"; return 6; }
+  integrate_record "$out" merged "$cur" "$parent" "$target" "$candidate_sha"
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below
   # can still fail and make the command's exit code say otherwise.
   forge_dataset_event integrate_advanced --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
@@ -4526,15 +4556,17 @@ forge_auto_record_planner() { # forge_auto_record_planner <plan>
 # One planner dispatch: prompt in $PLAN/planner.prompt, reply in $PLAN/planner.last. Sets
 # AUTO_RC (0, 4 or 8) for the caller instead of exiting, so a send-back can reuse it.
 forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <repo> <spec> <fast-option-or-empty>
-  local plan="$1" repo="$2" spec="$3" tier="$4" rc=0
+  local plan="$1" repo="$2" spec="$3" tier="$4" rc=0 reads="$2"
   AUTO_RC=0
   AUTO_PLANNER_RECORDED=0
+  [ -z "${CHAIN_PREV:-}" ] || reads="$(plans_chain_tree "$plan" "$repo")" || exit $?
   note "auto: dispatching the planner ($spec) for the whole plan"
   # Last. The planner runs before `plan` stores retro_mode; AUTO_RETRO_FLAG says whether
   # this call's flags will turn it on. Off appends nothing, so the file stays as written.
   forge_retro_prompt "$plan" planner >> "$plan/planner.prompt"
-  bash "$DISPATCH" planner "$spec" --repo "$repo" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
+  bash "$DISPATCH" planner "$spec" --repo "$reads" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
     --output summary ${tier:+$tier} >&2 || rc=$?
+  [ "$reads" = "$repo" ] || plans_chain_tree_drop "$plan" "$repo"
   # No task: the planner is the whole plan. Its result is AUTO_RC, set below, not this.
   # run_id is written by `plan`, which has not run yet on a new directory. Record now only
   # when that file is already there (a send-back); otherwise the caller records after `plan`.
@@ -4593,6 +4625,8 @@ do_auto() {
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
   (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
     || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+  has_a_commit "$REPO"          # before the planner is paid for
+  plans_name_check "$PLAN"
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
   PLAN="$(cd "$PLAN" && pwd)"
 
@@ -4609,6 +4643,8 @@ do_auto() {
   fi
   local PLANNER_PY="$SKILL_DIR/scripts/forge-planner.py" REQUEST="$PLAN/request.md" rc=0 from_planner=0 fast_tier=""
   PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
+  # What `plan` refuses of --after is refused before the planner is paid for.
+  plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"
   [ -z "$DLEVEL" ] || PLAN_ARGS+=(--decompose-level "$DLEVEL")
   [ "$COLLAPSE" = 0 ] || PLAN_ARGS+=(--collapse-chains)
 

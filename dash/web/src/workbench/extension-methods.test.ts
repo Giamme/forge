@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ForgeData } from '@/lib/forgedata'
 import { draftNow } from '@/lib/plans'
 import { PrefsStore } from '@/lib/prefs'
+import type { Socket } from '@/lib/socket'
+import { runDetail } from '@/test/runs'
 import { frameMethods, type FrameEnv } from './extension-methods'
 import { Selection } from './selection'
 
@@ -37,6 +40,35 @@ describe('ui.start_run', () => {
     await frameMethods(env('/work/shop', prefs).value)['ui.start_run']({ goal: 'one' }, call)
     await frameMethods(env('', prefs).value)['ui.start_run']({ goal: 'two' }, call)
     expect(draftNow(prefs)).toMatchObject({ goal: 'two', repo: '/work/shop' })
+  })
+})
+
+describe('runs.get and runs.follow', () => {
+  it('give what forge says now, not what the page had of the run the last time', async () => {
+    const handlers = new Map<string, (data: unknown) => void>()
+    const socket = {
+      subscribe: (topic: string, handler: (data: unknown) => void) => {
+        handlers.set(topic, handler)
+        return () => handlers.delete(topic)
+      },
+    } as unknown as Socket
+    const data = new ForgeData(socket, { linger: 0 })
+    const methods = frameMethods({ ...env('/work/shop').value, data })
+    const say = (seq: number, goal: string) => handlers.get('run:k1')!({ seq, at: seq, full: runDetail({ goal }) })
+    const goalOf = async (answer: unknown) => ((await answer) as { goal: string }).goal
+
+    const first = goalOf(methods['runs.get']({ run: 'k1' }, call))
+    say(1, 'Before')
+    expect(await first).toBe('Before')
+    await vi.waitFor(() => expect(handlers.size).toBe(0)) // nobody watches the run any more
+
+    const events: unknown[] = []
+    const again = goalOf(methods['runs.get']({ run: 'k1' }, call))
+    methods['runs.follow']({ run: 'k1' }, { signal: new AbortController().signal, emit: (_: string, event: { detail: { goal: string } }) => events.push(event.detail.goal), keep: () => {} } as never)
+    expect(events).toEqual([])
+    say(1, 'After')
+    expect(await again).toBe('After')
+    expect(events).toEqual(['After'])
   })
 })
 

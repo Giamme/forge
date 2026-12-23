@@ -28,7 +28,7 @@ import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { lostOnTheWay } from './lost.mjs'
@@ -861,7 +861,7 @@ try {
   // Its section on a run's page: about the run, as high as its page, which loads once the section is on screen.
   await goTo(`#/runs/${encodeURIComponent(await firstRow.getAttribute('data-row'))}`)
   await everyRun.waitFor({ state: 'detached', timeout: 10_000 })
-  await page.getByRole('tablist', { name: 'Inspector' }).getByRole('tab', { name: 'Run' }).click()
+  await runFacts(page)
   const section = page.getByRole('region', { name: 'Starter’s note' }).first()
   await section.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {})
   const noteElement = section.locator('iframe[title="Starter’s note, Starter"]')
@@ -1461,7 +1461,10 @@ async function appStarter(page, axeIn, shots) {
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox', { name: 'Search or run a command' }).fill('new note')
   await page.getByRole('option', { name: /^New note/ }).click()
-  await page.getByLabel('Its name').fill('From anywhere')
+  await page.getByLabel('Its name').fill('From')
+  // The palette still fades: once it is gone, what is typed goes on into the question.
+  await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached' })
+  await page.keyboard.type(' anywhere')
   await page.keyboard.press('Enter')
   if (!(await holds('From anywhere', /^# From anywhere/))) fail('the app starter: “New note” of Ctrl K made none')
   else step('Ctrl K begins a new note from another page of the app')

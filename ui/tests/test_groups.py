@@ -175,6 +175,25 @@ class GroupsTests(unittest.TestCase):
         self.assertIsNone(ask['round'])
         self.assertIs(ask['merged'], False)
 
+    def test_a_group_that_waits_for_a_decision_says_what_was_found(self):
+        root = self.plan()
+        ask = root / 'groups' / 'ask'
+        self.assertEqual({item['id']: item for item in self.listed(root)[1]}['ask']['asks'], [])
+        F.write(ask / 'decision.md', 'reasons: ambiguous\n\nGroup ask stopped for your decision.\n\n'
+                'Ambiguous blocking findings:\n\n'
+                '- [P1][CONFIRMED] src/a.py:4 — a total is rounded twice {reach=main origin=new evidence=ran}\n\n'
+                'Choices:\n  name the task:          answer with the member task id(s)\n')
+        _, found = self.listed(root)
+        by_id = {item['id']: item for item in found}
+        self.assertEqual(by_id['ask']['decision'], 'reasons: ambiguous')
+        [asks] = by_id['ask']['asks']
+        self.assertEqual((asks['severity'], asks['status'], asks['location']), ('P1', 'CONFIRMED', 'src/a.py:4'))
+        self.assertIn('a total is rounded twice', asks['summary'])
+        # Only while it waits: an answered decision, and any other review, has nothing to ask.
+        self.assertNotIn('asks', by_id['ship'])
+        F.write(ask / 'status', 'FAIL\n')
+        self.assertNotIn('asks', {item['id']: item for item in self.listed(root)[1]}['ask'])
+
     def test_a_malformed_rounds_file_warns_and_keeps_the_good_row(self):
         reader, found = self.listed()
         broke = next(item for item in found if item['id'] == 'broke')
@@ -391,6 +410,7 @@ class GroupsTests(unittest.TestCase):
         self.assertIsNone(listed['ship']['decision'])
         self.assertIsNone(listed['alpha']['goal'])
         self.assertIsNone(listed['ask']['decision'])
+        self.assertIsNone(listed['ask']['asks'])
         stored = api[f'/api/runs/{key}/groups/ship']
         self.assertEqual(stored['execution']['id'], SHIP_QA)
         self.assertEqual(stored['title'], 'Ship the reader')

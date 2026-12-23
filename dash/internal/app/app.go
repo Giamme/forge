@@ -274,7 +274,7 @@ func Run(ctx context.Context, cfg Config) error {
 	talks := chatManager(found, hub)
 
 	// Every change the app makes is a command the user saw first.
-	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed})
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed}, poller.Again)
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -430,7 +430,7 @@ func stateFolder(cfg Config) string {
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
 	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans,
-	locked func() bool, acts command.Extensions) (*command.Log, *command.Runner) {
+	locked func() bool, acts command.Extensions, ended func()) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
 		logPath = filepath.Join(stateDir, "commands.jsonl")
@@ -441,6 +441,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
 		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
+		Ended: ended,
 	}
 	switch found.State {
 	case forgefind.Found:

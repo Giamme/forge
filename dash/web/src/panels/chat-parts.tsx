@@ -1,17 +1,21 @@
 // A chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a new line;
 // a picture is pasted, dropped or picked where the chat takes them, a text file too where its words are
 // the message), and the chips in it that pick the repository, the profile and the model to talk with.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { WordKey } from '@/components/word-key'
 import { MAX_MESSAGE, validSpec } from '@/lib/chats'
+import { repoAt } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
+import { bare, named, unseen } from '@/lib/hidden'
 import { messageBox } from '@/lib/message-boxes'
-import { specWords, useProfiles, useRepos } from '@/lib/plans'
+import { specWords, useProfiles } from '@/lib/plans'
+import { useRepos } from '@/lib/repos'
 import { cn } from '@/lib/utils'
 
 const MAX_HEIGHT = 240 // px: past this the box scrolls
@@ -34,6 +38,7 @@ export function Composer({
   onSend,
   onAlt,
   onStop,
+  stops = true,
   busy = false,
   disabled = false,
   placeholder,
@@ -54,6 +59,7 @@ export function Composer({
   onSend: () => void
   onAlt?: () => void // Ctrl Enter, where the text has a second way to go
   onStop?: () => void
+  stops?: boolean // whether there is an answer to stop yet
   busy?: boolean // the model is answering: the send key stops it
   disabled?: boolean
   placeholder: string
@@ -93,6 +99,7 @@ export function Composer({
     return () => observer.disconnect()
   }, [])
   const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
+  const hidden = useMemo(() => unseen(value), [value])
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
     event.preventDefault()
@@ -147,53 +154,84 @@ export function Composer({
         onPaste={paste}
         className="max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
       />
-      {/* Keys of its own go below the chips where one line has no room for both. */}
+      {hidden.length > 0 && (
+        <p role="status" className="m-0 flex items-start gap-2 px-3 pb-2 text-body text-warn-ink">
+          <Icon name="eye" size={14} className="mt-[3px] flex-none" />
+          <span>
+            Some letters in this text do not show: {named(hidden)}. A model reads them all the same.{' '}
+            <WordKey
+              onClick={() => {
+                box.current?.focus()
+                onChange(bare(value))
+              }}
+            >
+              Take them out
+            </WordKey>
+          </span>
+        </p>
+      )}
+      {/* Keys with names go below the chips where one line has no room for both; the chips break into lines beside the
+          round one, which stays in its corner. */}
       <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>
-        {onPictures && (
-          <>
-            <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
-              <Icon name="kit:image-plus" size={15} />
-            </Button>
-            <input
-              ref={file}
-              type="file"
-              accept={PICTURES}
-              multiple
-              hidden
-              aria-label="Pictures"
-              onChange={(event) => {
-                const files = picturesIn(event.target.files)
-                event.target.value = ''
-                if (files.length) onPictures(files)
-              }}
-            />
-          </>
-        )}
-        {onText && (
-          <>
-            <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
-              <Icon name="kit:file-text" size={15} />
-            </Button>
-            <input
-              ref={words}
-              type="file"
-              accept={TEXTS}
-              hidden
-              aria-label="The goal from a file"
-              onChange={(event) => {
-                const chosen = event.target.files?.[0]
-                event.target.value = ''
-                if (chosen) onText(chosen)
-              }}
-            />
-          </>
-        )}
-        {attach}
-        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>{chips}</div>
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>
+          {onPictures && (
+            <>
+              <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
+                <Icon name="kit:image-plus" size={15} />
+              </Button>
+              <input
+                ref={file}
+                type="file"
+                accept={PICTURES}
+                multiple
+                hidden
+                aria-label="Pictures"
+                onChange={(event) => {
+                  const files = picturesIn(event.target.files)
+                  event.target.value = ''
+                  if (files.length) onPictures(files)
+                }}
+              />
+            </>
+          )}
+          {onText && (
+            <>
+              <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
+                <Icon name="kit:file-text" size={15} />
+              </Button>
+              <input
+                ref={words}
+                type="file"
+                accept={TEXTS}
+                hidden
+                aria-label="The goal from a file"
+                onChange={(event) => {
+                  const chosen = event.target.files?.[0]
+                  event.target.value = ''
+                  if (chosen) onText(chosen)
+                }}
+              />
+            </>
+          )}
+          {attach}
+          {chips}
+        </div>
         {value.length > MAX_MESSAGE && <span className="self-center mono-meta text-alert-ink">{value.length - MAX_MESSAGE} over</span>}
         {extra}
         {keys ?? (busy && onStop ? (
-          <Button size="icon-lg" variant="outline" aria-label="Stop the answer" title="Stop the answer" onClick={onStop} className="rounded-full">
+          <Button
+            size="icon-lg"
+            variant="outline"
+            aria-label="Stop the answer"
+            title="Stop the answer"
+            disabled={!stops}
+            onClick={() => {
+              // The key gives way to Send: the keys go to what is written next.
+              box.current?.focus()
+              onStop()
+            }}
+            className="rounded-full"
+          >
             <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-ink" />
           </Button>
         ) : (
@@ -207,7 +245,7 @@ export function Composer({
 }
 
 const chip =
-  'inline-flex h-key-small max-w-[260px] min-w-0 items-center gap-1.5 rounded-full border border-rule bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink data-popup-open:bg-key-hover'
+  'inline-flex h-key-small max-w-[min(260px,100%)] min-w-0 items-center gap-1.5 rounded-full border border-rule bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink data-popup-open:bg-key-hover'
 
 // ProfileChip shows the profile a goal is planned with, which says what model plans, writes and reviews,
 // and picks another. With no default one and no routing in forge's own settings, forge would stop before
@@ -310,12 +348,14 @@ function SpecChoices({ picked, models, none, onPick }: { picked: string; models:
   )
 }
 
-// ModelChip shows the model the chat talks with, and picks another: one forge's profiles route, or any spec.
-export function ModelChip({ model, models, onPick, disabled }: { model: string; models: string[]; onPick: (spec: string) => void; disabled?: boolean }) {
+// ModelChip shows the model the chat talks with, and picks another: one forge's profiles route, or any spec. reading: the
+// profiles, and with them the model that stands in, are on their way.
+export function ModelChip({ model, models, reading, onPick, disabled }: { model: string; models: string[]; reading?: boolean; onPick: (spec: string) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className={chip} disabled={disabled} title={model ? `The model you talk with: ${model}` : undefined}>
+      {/* While the profiles are read it is as wide as with a model's name in it, so that the keys beside it stay. */}
+      <PopoverTrigger className={cn(chip, reading && !model && 'w-[117px]')} disabled={disabled} title={model ? `The model you talk with: ${model}` : undefined}>
         <Icon name="sparkle" size={12} />
         {model ? (
           <>
@@ -325,9 +365,9 @@ export function ModelChip({ model, models, onPick, disabled }: { model: string; 
             </span>
           </>
         ) : (
-          <span>Pick a model</span>
+          <span>{reading ? 'Model' : 'Pick a model'}</span>
         )}
-        <Icon name="chev-d" size={11} />
+        <Icon name="chev-d" size={11} className={cn(reading && !model && 'ml-auto')} />
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-64 gap-1 p-2">
         <PopoverTitle className="px-1 pb-1">Talk with</PopoverTitle>
@@ -407,6 +447,8 @@ export function SpecField({
 export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick?: (path: string) => void; fixed?: boolean }) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
+  const [problem, setProblem] = useState('')
+  const asked = useRef('') // the folder being looked at: what is typed or closed meanwhile gives it up
   const [browsing, setBrowsing] = useState(false)
   const repos = useRepos(repo)
   const id = useId()
@@ -419,14 +461,34 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
       </span>
     )
   }
+  const type = (text: string) => {
+    asked.current = ''
+    setTyped(text)
+    setProblem('')
+  }
   const pick = (path: string) => {
     onPick(path)
     setOpen(false)
-    setTyped('')
+    type('')
+  }
+  const use = async () => {
+    const path = typed.trim()
+    if (!path) return
+    asked.current = path
+    const found = await repoAt(path)
+    if (asked.current !== path) return
+    if ('repo' in found) pick(found.repo)
+    else setProblem(found.problem)
   }
   return (
     <>
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(to) => {
+        asked.current = ''
+        setOpen(to)
+      }}
+    >
       <PopoverTrigger className={chip} title={repo || undefined}>
         <Icon name="folder" size={12} />
         {repo && <span className="sr-only">Repository </span>}
@@ -453,17 +515,30 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
           className="mt-1 flex items-center gap-1.5 border-t border-rule pt-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (typed.trim()) pick(typed.trim())
+            void use()
           }}
         >
           <label htmlFor={`${id}-folder`} className="sr-only">
             Another folder
           </label>
-          <Input id={`${id}-folder`} className="h-key-small flex-1 font-mono text-[12px]" placeholder="/home/you/src/shop" value={typed} onChange={(event) => setTyped(event.target.value)} />
+          <Input
+            id={`${id}-folder`}
+            className="h-key-small flex-1 font-mono text-[12px]"
+            placeholder="/home/you/src/shop"
+            value={typed}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? `${id}-problem` : undefined}
+            onChange={(event) => type(event.target.value)}
+          />
           <Button type="submit" size="sm" variant="outline" disabled={!typed.trim()}>
             Use
           </Button>
         </form>
+        {problem && (
+          <p id={`${id}-problem`} role="alert" className="m-0 px-1 text-[12px] leading-[1.4] wrap-anywhere text-alert-ink">
+            {problem}
+          </p>
+        )}
         <Button
           type="button"
           size="sm"

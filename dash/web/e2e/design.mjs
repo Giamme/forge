@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pressOn, tabThrough, until } from './hands.mjs'
+import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 // A font of the app's own, as somebody would drop one on the canvas.
 const FONT = resolve(import.meta.dirname, '../../../ui/forge_ui/static/D-DINCondensed-Bold.woff2')
@@ -627,7 +627,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   writeFileSync(goalFile, goal)
   const key = ((await app('GET', '/api/runs')).body?.runs ?? []).find((one) => resolve(one.path) === resolve(runDir))?.key
   await goTo(`#/runs/${encodeURIComponent(key)}`)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const builds = page.getByRole('region', { name: 'Design: Checkout' })
   await builds.scrollIntoViewIfNeeded({ timeout: 15_000 }).catch(() => {})
   const opens = await page.getByRole('button', { name: 'Open in Design', exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)

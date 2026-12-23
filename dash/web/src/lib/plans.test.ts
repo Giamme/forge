@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubFetch } from '@/test/fakes'
 import { runSummary } from '@/test/runs'
-import { earlierGoals, goalOf, GOALS_KEY, keepGoal, specWords } from './plans'
+import { afterOf, DEFAULT_DRAFT, draftNow, earlierGoals, goalOf, GOALS_KEY, keepGoal, planRequest, planWords, readDraft, specWords, stageRequest, writeGoal } from './plans'
 import { PrefsStore } from './prefs'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -15,6 +15,15 @@ function prefs(values: Record<string, unknown> = {}): PrefsStore {
 
 it('reads a model as its plate does', () => {
   expect(['opus', 'sol:high:codex', 'sol:high,opus,luna:low'].map(specWords)).toEqual(['opus', 'sol high', 'sol high +2'])
+})
+
+it('tells a planner’s plan in a line, and leaves its other words', () => {
+  const block = (body: string) => `Here is the plan.\n\n\`\`\`forge-plan\n${body}\n\`\`\`\n\nTwo things to know.`
+  expect(planWords(block('{"tasks": [{"id": "a"}, {"id": "b"}]}'))).toBe('Here is the plan.\n\nWrote a plan of 2 tasks: a, b.\n\nTwo things to know.')
+  expect(planWords(block('{"tasks": []}'))).toContain('Wrote a plan with no tasks.')
+  expect(planWords(block('{"tasks": [{"id"'))).toContain('Wrote a plan.')
+  expect(planWords('```forge-plan\n{"tasks": [{"id": "a"}]}')).toBe('Wrote a plan of 1 task: a.') // never closed
+  expect(planWords('No plan, only `code`.')).toBe('No plan, only `code`.')
 })
 
 describe('the goals kept with their plans', () => {
@@ -38,9 +47,41 @@ describe('the goals kept with their plans', () => {
   it('says a plan’s whole goal: as forge’s list has it, else as it was written, else its first line', () => {
     const p = prefs({ [GOALS_KEY]: [{ plan: 'p1', goal: 'Paginate the search\n\nCursor, not offset.' }, 'not a goal'] })
     expect(goalOf(p, { key: 'p1', goal: 'Paginate the search' }, 'The request\n')).toBe('The request')
+    expect(goalOf(p, { key: 'p1', goal: 'Paginate the search', request: 'As forge kept it' })).toBe('As forge kept it')
     expect(goalOf(p, { key: 'p1', goal: 'Paginate the search' })).toBe('Paginate the search\n\nCursor, not offset.')
     expect(goalOf(p, { key: 'p2', goal: ' Made in a terminal ' }, null)).toBe('Made in a terminal')
     expect(goalOf(p, { key: 'p3', goal: null })).toBe('')
+  })
+})
+
+describe('a goal that goes on from a run', () => {
+  const after = { key: 'k1', title: 'The tests fail at the end' }
+
+  it('names it in the request, and is kept with it', () => {
+    const draft = { ...DEFAULT_DRAFT, goal: 'Fix it', repo: '/src/shop', after, planner: 'opus:high', profile: 'lite', gate: 'always', parallel: 2 } as const
+    expect(planRequest(draft)).toEqual({ kind: 'run.plan', repo: '/src/shop', goal: 'Fix it', after: 'k1', planner: 'opus:high', profile: 'lite', gate: 'always', max_parallel: 2 })
+    expect(readDraft(JSON.parse(JSON.stringify(draft)))).toEqual(draft)
+    for (const odd of [undefined, 'k1', {}, { key: 'k1' }, { key: 1, title: 'x' }]) expect(readDraft({ goal: 'x', after: odd }).after).toBeNull()
+  })
+
+  it('goes on from nothing once it is for another repository, or another goal takes its place', () => {
+    const p = prefs()
+    writeGoal(p, 'Fix it', '/src/shop', after)
+    expect(draftNow(p)).toMatchObject({ goal: 'Fix it', repo: '/src/shop', after })
+    writeGoal(p, 'Something else')
+    expect(draftNow(p)).toMatchObject({ goal: 'Something else', repo: '/src/shop', after: null })
+  })
+
+  it('is asked for as a stage, with the settings that differ and none of the models', () => {
+    expect(stageRequest('k1')).toEqual({ kind: 'run.next', plan: 'k1' })
+    expect(stageRequest('k1', { ...DEFAULT_DRAFT, profile: 'lite', gate: 'always', level: 'low', planner: 'sol', timeout: 600 })).toEqual({ kind: 'run.next', plan: 'k1', planner: 'sol', decompose_level: 'low', timeout: 600 })
+  })
+
+  it('is the run its plan follows', () => {
+    expect(afterOf({ follows: null })).toBeNull()
+    expect(afterOf({})).toBeNull()
+    expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: 'Carts', stage: 2 } })).toEqual({ key: 'k1', title: 'Carts' })
+    expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: null, stage: null } })?.title).toBe('an earlier run')
   })
 })
 

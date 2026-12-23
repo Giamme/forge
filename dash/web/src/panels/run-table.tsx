@@ -70,12 +70,13 @@ function GroupHead({ group, name, now }: { group: RunGroup; name: string; now: n
   )
 }
 
-// GroupNote says what of a group is at work, waits for you or failed.
+// GroupNote says what of a group is at work, waits for you (a question, or a plan to approve) or failed.
 const NOTED: RunState[] = ['running', 'needs-you', 'failed']
 
 function GroupNote({ runs }: { runs: RunSummary[] }) {
+  const states = runs.map((run) => runState(run)).map((state) => (state === 'planned' ? 'needs-you' : state))
   return NOTED.map((state) => {
-    const n = runs.filter((run) => runState(run) === state).length
+    const n = states.filter((one) => one === state).length
     return n > 0 ? (
       <span key={state} className="inline-flex items-center gap-1.5">
         <Lamp state={RUN_STATES[state].lamp} decorative pulse={false} />

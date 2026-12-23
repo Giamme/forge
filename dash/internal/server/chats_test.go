@@ -28,7 +28,7 @@ func TestTheChatsRoutesAndReadOnly(t *testing.T) {
 			return `{"chats":[{"chat_dir":"` + dir + `"}]}`, "", 0, nil
 		case "new", "show", "stop":
 			return `{"chat_dir":"` + dir + `","state":"idle","messages":[]}`, "", 0, nil
-		case "say":
+		case "say", "retry":
 			return `{"chat_dir":"` + dir + `","state":"replying","messages":[]}`, "", 0, nil
 		}
 		return "", "", 2, nil
@@ -66,14 +66,19 @@ func TestTheChatsRoutesAndReadOnly(t *testing.T) {
 	if status, _ := call("GET", "/app/chats/000000000000", ""); status != 404 {
 		t.Fatalf("an unknown chat: %d", status)
 	}
+	if status, answer := call("POST", "/app/chats/"+key+"/retry", `{"model":"opus:high"}`); status != 200 || answer["state"] != "replying" {
+		t.Fatalf("retry: %d %v", status, answer)
+	}
 	locked = true
-	if status, answer := call("POST", "/app/chats/"+key+"/say", `{"text":"more"}`); status != 403 || answer["error"] != "read-only" {
-		t.Fatalf("say while read-only: %d %v", status, answer)
+	for _, verb := range []string{"say", "retry"} {
+		if status, answer := call("POST", "/app/chats/"+key+"/"+verb, `{"text":"more"}`); status != 403 || answer["error"] != "read-only" {
+			t.Fatalf("%s while read-only: %d %v", verb, status, answer)
+		}
 	}
 	if status, _ := call("POST", "/app/chats/"+key+"/stop", "{}"); status != 200 {
 		t.Fatalf("stop while read-only: %d", status)
 	}
-	for _, want := range []string{"new --repo " + repo + " --model sol <", "say " + dir + " --text-file - --detach <Add limits.", "show " + dir + " --events 5 <", "stop " + dir + " <"} {
+	for _, want := range []string{"new --repo " + repo + " --model sol <", "say " + dir + " --text-file - --detach <Add limits.", "show " + dir + " --events 5 <", "retry " + dir + " --detach --model opus:high <", "stop " + dir + " <"} {
 		found := false
 		for _, line := range ran {
 			found = found || line == want

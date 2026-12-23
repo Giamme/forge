@@ -185,7 +185,6 @@ func (l *toolLab) post(path string, body any, into any) int {
 // page is a page of the app with its user, who answers each question of an AI with the next of answers (true: Run,
 // false: Cancel); it runs the background pages too.
 type page struct {
-	conn  *websocket.Conn
 	asked chan server.ToolAsk
 	// live answers a live tool's call, as the extension's background page would.
 	live atomic.Pointer[func(server.ToolCall) map[string]any]
@@ -212,9 +211,16 @@ func (l *toolLab) connect(topics ...string) *websocket.Conn {
 func (l *toolLab) openPage(answers ...bool) *page {
 	l.t.Helper()
 	conn := l.connect("background-runner", server.ToolAskTopic, server.ToolCallTopic)
-	p := &page{conn: conn, asked: make(chan server.ToolAsk, 8)}
-	runner := make(chan struct{})
+	p := &page{asked: make(chan server.ToolAsk, 8)}
+	runner, gone := make(chan struct{}), make(chan struct{})
+	// The page goes before the app does, once it is done with what it was in the middle of: the AI has an answer
+	// before the page hears that it arrived.
+	l.t.Cleanup(func() {
+		_ = conn.CloseNow()
+		<-gone
+	})
 	go func() {
+		defer close(gone)
 		var once sync.Once
 		next, seen := 0, map[string]bool{}
 		for {
@@ -461,7 +467,6 @@ func TestAHarnessCallsAnExtensionsToolsUnderItsRules(t *testing.T) {
 	if code, _, errOut := runCLI("ext", "call", "tagger__tag", "name=-x", "--project", l.project); code != exitRefused || errOut == "" {
 		t.Fatalf("ext call off the pattern: %d %q", code, errOut)
 	}
-	_ = p.conn.CloseNow()
 }
 
 // Every window has the question, one opened meanwhile too. The first answer counts, and takes it from the others.
@@ -636,7 +641,6 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 		t.Fatalf("the user was asked: %+v", ask)
 	default:
 	}
-	_ = p.conn.CloseNow()
 }
 
 // withStdin gives the program text as its standard input.

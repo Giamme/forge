@@ -119,7 +119,7 @@ function PaletteList({ store, items, data }: { store: WorkbenchStore; items: Pal
         meta: data.project && `in ${data.project.name}`,
         icon: 'plus',
         act: () => {
-          takeGoal(prefs, query.trim(), root)
+          takeGoal(prefs, { goal: query.trim(), repo: root })
           store.go('#/new/describe')
         },
       }

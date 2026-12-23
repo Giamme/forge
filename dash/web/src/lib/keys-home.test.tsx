@@ -175,6 +175,31 @@ describe('a dialog', () => {
     expect(give).not.toHaveBeenCalled()
   })
 
+  it('leaves them to the question that the page gone to asks while it still fades', async () => {
+    const give = home()
+    const both = (open: boolean, asks: boolean) => (
+      <>
+        {dialog(open)}
+        <Dialog open={asks}>
+          <DialogContent>
+            <DialogTitle>New note</DialogTitle>
+            <input aria-label="Its name" />
+          </DialogContent>
+        </Dialog>
+      </>
+    )
+    const { rerender } = render(both(true, false))
+    await settled()
+    page = 'two'
+    rerender(both(true, true))
+    const name = screen.getByRole('textbox', { name: 'Its name' })
+    await waitFor(() => expect(name).toHaveFocus())
+    rerender(both(false, true))
+    await settled()
+    expect(name).toHaveFocus()
+    expect(give).not.toHaveBeenCalled()
+  })
+
   it('sends them to the page that was gone to', async () => {
     const give = home()
     const close = await opened()

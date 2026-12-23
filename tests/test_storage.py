@@ -355,9 +355,13 @@ class StartCheckTests(StorageCase):
         other = self.make_plan('other')
         snapshot(other / 'tasks' / 'a', 'review-1-1')
         self.age(other)
+        waiting = self.make_plan('waiting')   # nothing to take back: it is not even locked
+        self.age(waiting)
+        before = sorted(p.name for p in waiting.iterdir())
         done = subprocess.run([sys.executable, str(COMPACT), '--auto', '--repo', str(self.repo), '--exclude', str(other)],
                               env=self.env, capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(p.name for p in waiting.iterdir()), before)
         self.assertFalse(any(s.exists() for s in self.snaps))
         self.assertFalse(self.copy.exists())
         self.assertTrue((other / 'tasks' / 'a' / 'review-1-1').exists())

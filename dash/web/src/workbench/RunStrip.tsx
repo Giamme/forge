@@ -7,26 +7,33 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
-import { Clock } from '@/components/forge/readout'
+import { useLanding } from '@/lib/acts'
+import { useChain } from '@/lib/chain'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
-import { useRun, useRuns } from '@/lib/live'
+import { useRun, useRuns, useSteady } from '@/lib/live'
 import { runAge, runTitle } from '@/lib/runview'
-import { STAGE_TITLES, STAGES, stageOf } from '@/lib/stage'
-import { RUN_STATES, runState } from '@/lib/status'
+import { STAGE_TITLES, STAGES, stageOf, type StageOf } from '@/lib/stage'
+import { mayWork, RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { GoesOnFrom } from '@/panels/chain-parts'
+import { NextToCome, RunNext } from '@/panels/run-next'
+import { WorkClock } from '@/panels/run-parts'
 import { useCommands } from './context'
 import { PieceKeys, PieceMarks } from './Pieces'
+import { StripToCome } from './StripToCome'
 import { usePlaced } from './use-pieces'
 
-export function RunStrip({ runKey }: { runKey: string }) {
+export function RunStrip({ runKey: picked }: { runKey: string }) {
+  // From one run to the next the strip changes when the panels under it do, all at once.
+  const runKey = useSteady(picked, picked)
   const commands = useCommands()
   const runs = useRuns()
   const live = useRun(runKey)
-  const now = useNow(30_000)
   // The list's answer has what the strip needs; the run's own answer comes when the list has not.
   const detail = live.value
+  const landing = useLanding(detail)
   const listed = runs.value?.runs.find((r) => r.key === runKey)
   // A run the list does not hold is newer than the list, or gone: its own answer says which.
   const gone = !listed && live.error === 'not found'
@@ -34,20 +41,28 @@ export function RunStrip({ runKey }: { runKey: string }) {
     if (gone) commands.runGone(runKey)
   }, [gone, commands, runKey])
   const summary: RunSummary | undefined = listed ?? (detail ? { ...detail, final_review: detail.final_review?.published ? detail.final_review.verdict : null } : undefined)
+  const { before } = useChain(summary)
+  const now = useNow(30_000)
   const placed = usePlaced('run.header', summary ? aboutRun(summary) : null)
   if (!summary) {
+    const reading = runs.loading || live.loading
     return (
-      <div data-slot="run-strip" className="px-4 pt-1 pb-3 mono-meta text-muted-foreground" aria-busy={runs.loading || live.loading}>
-        {runs.loading || live.loading ? 'Reading the run.' : 'forge does not list this run.'}
-      </div>
+      <StripToCome slot="run-strip" reading={reading} words={reading ? 'Reading the run.' : 'forge does not list this run.'}>
+        <Stages />
+        {reading && <NextToCome />}
+      </StripToCome>
     )
   }
-  const look = RUN_STATES[runState(summary)]
-  const at = stageOf(summary)
-  const now_ = STAGES.indexOf(at.stage)
+  const state = runState(summary)
+  const look = RUN_STATES[state]
+  // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
+  const at = stageOf(landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary)
   const branch = summary.repo_branch
   const atWork = working(summary)
-  const age = runAge(summary, atWork, now)
+  // A run held by a person is still up. What they asked for stands in place of its state.
+  const asked = detail?.scheduler?.live ? detail.scheduler : null
+  const paused = !!asked?.drained && !summary.counts.RUNNING
+  const word = asked?.stopping ? 'Stopping' : paused ? 'Paused' : look.word
   return (
     <section data-slot="run-strip" aria-label="This run" className="flex flex-col gap-3 px-4 pt-1 pb-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -60,46 +75,62 @@ export function RunStrip({ runKey }: { runKey: string }) {
             <PieceMarks placed={placed} />
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pl-5 mono-meta text-muted-foreground">
-            <span className="text-ink-2">{look.word}</span>
+            <span className="text-ink-2">{word}</span>
             <span>{repoName(repoOf(summary))}</span>
             {branch && <span className="mono-code">{branch}</span>}
             {summary.run_id && <span className="mono-code">{summary.run_id}</span>}
+            {before && <GoesOnFrom run={before} />}
           </div>
         </div>
-        {atWork ? <Clock className="px-2 py-0.5">{age}</Clock> : <span className="mono-meta text-muted-foreground">{age}</span>}
+        {atWork ? <WorkClock run={summary} className="px-2 py-0.5" /> : <span className="mono-meta text-muted-foreground">{runAge(summary, false, now)}</span>}
         <PieceKeys placed={placed} look="words" />
-        <Tip label="A Terminals view whose tiles are this run's tasks at work">
-          <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
-            <Icon name="term" size={14} />
-            Follow in Terminals
-          </Button>
-        </Tip>
+        {mayWork(summary) && (
+          <Tip label="A Terminals view whose tiles are this run's tasks at work">
+            <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
+              <Icon name="term" size={14} />
+              Follow in Terminals
+            </Button>
+          </Tip>
+        )}
       </div>
-      <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
-        {STAGES.map((stage, i) => {
-          // Shipped is the end of the way, not a step at work.
-          const done = i < now_ || at.stage === 'shipped'
-          const current = i === now_
-          return (
-            <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'h-1 rounded-full',
-                  done ? 'bg-lamp-green' : current ? (at.alert ? 'bg-lamp-red' : 'bg-lamp-amber') : 'bg-rule-2',
-                  current && !done && !at.alert && atWork && 'bar-live',
-                )}
-              />
-              <span className={cn('flex items-center gap-1.5 overflow-hidden mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
-                {STAGE_TITLES[stage]}
-                {done && <Icon name="check" size={12} className="text-lamp-green" />}
-                {current && at.note && <span className={cn('font-normal', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}
-                {done && <span className="sr-only">, done</span>}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
+      <Stages at={at} atWork={atWork && !paused} />
+      {/* A screen reader says it when the run asks something, stops or ends. */}
+      <div aria-live="polite" className="empty:-mt-3">
+        <RunNext key={runKey} runKey={runKey} expected={!atWork && summary.kind === 'plan' && !summary.parent} />
+      </div>
     </section>
+  )
+}
+
+// Stages is the way of a run in six steps, each with its bar: what is done, where it stands and what it says there. With
+// no stage known the bars are there, unlit.
+function Stages({ at, atWork = false }: { at?: StageOf; atWork?: boolean }) {
+  const here = at ? STAGES.indexOf(at.stage) : -1
+  return (
+    <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
+      {STAGES.map((stage, i) => {
+        // Shipped is the end of the way: with nothing left to say of it, it is done.
+        const done = i < here || (at?.stage === 'shipped' && !at.note)
+        const current = i === here
+        return (
+          <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'h-1 rounded-full',
+                done ? 'bg-lamp-green' : current ? (at?.alert ? 'bg-lamp-red' : 'bg-lamp-amber') : 'bg-rule-2',
+                current && !done && !at?.alert && atWork && 'bar-live',
+              )}
+            />
+            <span className={cn('flex items-center gap-1.5 overflow-hidden mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
+              {STAGE_TITLES[stage]}
+              {done && <Icon name="check" size={12} className="text-lamp-green" />}
+              {current && at?.note && <span className={cn('font-normal', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}
+              {done && <span className="sr-only">, done</span>}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }

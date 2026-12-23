@@ -36,7 +36,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const { models, model: chosen, choose } = useChatModels(def.extension)
   const model = desk.model ?? chat?.model ?? chosen
   const changedModel = model === chat?.model ? undefined : model
-  const busy = !!desk.sending || (!!chat && chat.state !== 'idle')
+  const busy = !!desk.sending || !!desk.doing || (!!chat && chat.state !== 'idle')
   const able = !!project && !readOnly && !!model
   const known = !key || !!chat || !!live.error // whether the chat shown has been read
 
@@ -49,8 +49,9 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
     if (differ) again()
   }, [differ, again])
 
-  const send = (text: string) =>
-    void sendFrom(place, { text, items, to: key ? chat : null, model, project, extension: { key: def.extensionKey ?? '', chat: def.panel } })
+  const extension = { key: def.extensionKey ?? '', chat: def.panel }
+  const send = (text: string) => void sendFrom(place, { text, items, to: key ? chat : null, model, project, extension })
+  const retry = () => void actIn(place, () => chatApi.retry(key!, changedModel, { extension, repo: project }), 'It could not be tried again', 'again')
 
   // Words the extension's page sends for the user go out at once, or wait in the box while the agent answers.
   const out = known ? desk.send : null
@@ -77,10 +78,10 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   return (
     <div data-slot="extension-chat" className="flex h-full min-h-0 flex-col">
       {(chats.value?.length ?? 0) > 0 && (
-        <Bar agent={agent} chat={chat} chats={chats.value!} current={key} busy={busy} readOnly={readOnly} onOpen={open} onGoal={() => void actIn(place, () => chatApi.goal(key!, changedModel), 'No goal was drafted')} />
+        <Bar agent={agent} chat={chat} chats={chats.value!} current={key} busy={busy} readOnly={readOnly} onOpen={open} onGoal={() => void actIn(place, () => chatApi.goal(key!, changedModel), 'No goal was drafted', 'goal')} />
       )}
       {shown ? (
-        <Messages chat={chat ?? { key: '', repo: project, messages: [], turn: null }} sending={desk.sending} />
+        <Messages chat={chat ?? { key: '', repo: project, messages: [], turn: null }} sending={desk.sending} doing={desk.doing} onRetry={able ? retry : undefined} />
       ) : (
         <Hello def={def} project={project} onStart={(text) => start({ text })} />
       )}
@@ -97,7 +98,8 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           value={desk.text}
           onChange={(text) => changeDesk(place, { text })}
           onSend={() => send(desk.text)}
-          onStop={() => void actIn(place, () => chatApi.stop(key!), 'It could not be stopped')}
+          onStop={() => void actIn(place, () => chatApi.stop(key!), 'It could not be stopped', 'stop')}
+          stops={!!chat?.turn && !desk.doing}
           busy={busy}
           disabled={!able}
           chips={

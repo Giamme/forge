@@ -1,8 +1,9 @@
 // A dwarf's or a reviewer's transcript as the Session panel prints it: one line per thing it said or
 // did, a label in the left column (as a terminal session would read) and the text beside it. Also which
-// of a task's steps the panel shows, and what its steer line can do.
+// step the panel shows (lib/say.ts: what one can say to its task).
 import { relPath } from './conversation'
-import type { Execution, RunDetail, Task, Transcript, TranscriptEvent } from './forge'
+import { cutOff, triesOn, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
+import { taskThatStopped } from './status'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
 
@@ -98,17 +99,24 @@ export const SHOWN_EVENTS = 400 // the newest events the view prints; the inspec
 export function transcriptLines(transcript: Transcript): { lines: Line[]; earlier: number } {
   const events = transcript.events
   const from = Math.max(0, events.length - SHOWN_EVENTS)
-  const role = transcript.role === 'qa' ? 'qa' : transcript.role
+  const role = transcript.role === 'qa' ? 'reviewer' : transcript.role
   const lines = events.slice(from).flatMap((event, i) => eventLines(event, from + i, role, [transcript.repo]))
   return { lines, earlier: from }
 }
 
 // ---- the steps of a task
 
-const ROLE_WORD: Record<string, string> = { dwarf: 'dwarf', qa: 'QA' }
+// tryName is a try by its number, inside a sentence: null is the merge. What a provider stopped before it got anywhere
+// has the number 0, for forge does not count it.
+export const tryName = (n: number | null) => (n === null ? 'the merge' : n ? `try ${n}` : 'its first start')
 
-function roleWord(step: Execution): string {
-  return `${step.shadow ? 'shadow ' : ''}${ROLE_WORD[step.role] ?? step.role}`
+export const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
+
+// stepWords says which step of its task one is: "Try 2", "Review of try 2", "The merge".
+export function stepWords(step: Pick<Execution, 'role' | 'attempt' | 'shadow' | 'purpose'>): string {
+  const what = step.purpose === 'merge' ? tryName(null) : step.attempt !== null ? tryName(step.attempt) : ''
+  const review = step.shadow ? 'second review' : 'review'
+  return capital(step.role !== 'qa' ? what || 'its work' : what ? `${review} of ${what}` : review)
 }
 
 // sessionSteps are the steps of a task the panel can show, newest first: its dwarfs and its reviewers.
@@ -123,18 +131,25 @@ export function atWork(task: Pick<Task, 'status' | 'executions'>): boolean {
   return task.status === 'RUNNING' || task.executions.some((step) => step.state === 'running')
 }
 
-// taskToRead is the task whose agent a panel reads while the user has picked none: the first at work, in the
-// plan's order so that it does not jump about, else the one whose agent ended last.
+// startsAgain is a task that was tried and waits for its next try, as in the seconds after Try again.
+export const startsAgain = (task: Pick<Task, 'status' | 'attempts_total' | 'attempt'>) => task.status === 'PENDING' && triesOn(task) > 0
+
+const endOf = (step: Pick<Execution, 'ended' | 'started'>) => step.ended ?? step.started ?? 0
+
+// taskToRead is the task whose agent a panel reads while the user has picked none: the first at work, in the plan's order
+// so that it does not jump about, else the one the run stopped on or starts again, else the one whose agent ended last.
 export function taskToRead(run: Pick<RunDetail, 'tasks'>): Task | null {
-  const busy = run.tasks.find(atWork)
-  if (busy) return busy
+  const first = run.tasks.find(atWork) ?? taskThatStopped(run.tasks) ?? run.tasks.find(startsAgain)
+  return first && sessionSteps(first).length ? first : lastToEnd(run.tasks)
+}
+
+function lastToEnd(tasks: readonly Task[]): Task | null {
   let last: Task | null = null
   let latest = 0
-  for (const task of run.tasks) {
+  for (const task of tasks) {
     for (const step of sessionSteps(task)) {
-      const at = step.ended ?? step.started ?? 0
-      if (at > latest) {
-        latest = at
+      if (endOf(step) > latest) {
+        latest = endOf(step)
         last = task
       }
     }
@@ -142,55 +157,60 @@ export function taskToRead(run: Pick<RunDetail, 'tasks'>): Task | null {
   return last
 }
 
+// reviewsToRead are the final reviews whose session forge kept, newest first, as steps: a panel reads the first of them
+// when it runs, or came after everything the tasks did.
+export function reviewsToRead(run: Pick<RunDetail, 'tasks' | 'final_reviews'>): Execution[] {
+  const steps = run.final_reviews.flatMap((review): Execution[] => {
+    if (!review.execution) return []
+    const [alias, effort] = (review.spec ?? '').split(':')
+    return [
+      {
+        id: review.execution,
+        role: 'qa',
+        parent: null,
+        attempt: null,
+        shadow: false,
+        state: review.state === 'running' || review.state === 'orphaned' ? review.state : 'done',
+        started: review.started,
+        ended: review.ended,
+        duration_s: review.duration_s,
+        phase: null,
+        phase_started: null,
+        phases: null,
+        exit_code: null,
+        infra_class: null,
+        timed_out: false,
+        model: alias ? { spec: review.spec, alias, harness: null, model: null, effort: effort ?? null, clamped: null } : null,
+        tokens: null,
+        verdict: review.verdict,
+        findings: review.findings,
+      },
+    ]
+  })
+  steps.sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
+  const [last] = steps
+  if (!last || run.tasks.some(atWork)) return []
+  const task = lastToEnd(run.tasks)
+  const before = task ? Math.max(0, ...sessionSteps(task).map(endOf)) : 0
+  return last.state === 'running' || endOf(last) > before ? steps : []
+}
+
 // currentStep is the step shown until the user picks another: the one at work now, else the newest.
-export function currentStep(task: Task, steps: Execution[]): Execution | undefined {
-  return steps.find((step) => step.id === task.now?.execution) ?? steps.find((step) => step.state === 'running') ?? steps[0]
+export function currentStep(task: Task | null, steps: Execution[]): Execution | undefined {
+  return steps.find((step) => step.id === task?.now?.execution) ?? steps.find((step) => step.state === 'running') ?? steps[0]
 }
 
-// stepName is a step as the panel names it: "tests · dwarf".
-export function stepName(task: string, step: Execution): string {
-  return `${task} · ${roleWord(step)}`
+// stepEnd is how a step ended, in a word; '' for one that simply did.
+export function stepEnd(step: Execution): string {
+  if (step.state === 'running') return 'at work'
+  if (cutOff(step)) return 'cut off'
+  if (step.timed_out) return 'out of time'
+  if (step.infra_class) return 'stopped by the provider'
+  if (step.verdict) return step.verdict === 'PASS' ? 'passed' : step.verdict === 'FAIL' ? 'asks for changes' : 'no verdict'
+  return step.exit_code ? 'stopped with an error' : ''
 }
 
-// stepOption is a step in the picker: "attempt 2 · dwarf · running".
+// stepOption is a step in the picker: "Review of try 1, asks for changes".
 export function stepOption(step: Execution): string {
-  const end =
-    step.state === 'running'
-      ? 'running'
-      : step.state === 'orphaned'
-        ? 'stopped'
-        : (step.verdict ?? (step.timed_out ? 'timed out' : step.exit_code ? `exit ${step.exit_code}` : 'done'))
-  return [step.attempt ? `attempt ${step.attempt}` : null, roleWord(step), end].filter(Boolean).join(' · ')
-}
-
-// ---- the steer line (forge control steer, #134 and #252)
-
-export const STEER_MAX = 8000 // characters in one message (forge-control STEER_MAX)
-export const STEER_QUEUE = 20 // messages forge keeps waiting at once for one task (STEER_QUEUE)
-const LIVE_HARNESSES = ['claude', 'openclaude'] // the implementers that take a message while they run
-
-export interface Steer {
-  waiting: number // messages waiting for the next attempt
-  sending: number // messages on their way to the running attempt
-  live: number | null // the attempt whose implementer takes messages now
-  queueFull: boolean
-  sendFull: boolean
-  why: string // where Send now goes, or why it cannot
-}
-
-export function steerOf(task: Task): Steer {
-  const waiting = task.steer_waiting?.length ?? 0
-  const sending = task.steer_sending?.length ?? 0
-  const live = task.steer_live ?? null
-  const dwarf = task.executions.find((step) => step.role === 'dwarf' && !step.shadow && step.state === 'running')
-  const harness = dwarf?.model?.harness ?? null
-  const why =
-    live !== null
-      ? `Send now reaches attempt ${live}'s implementer at its next tool call.`
-      : !dwarf
-        ? 'No implementer runs now: Queue gives the message to the next attempt.'
-        : harness && !LIVE_HARNESSES.includes(harness)
-          ? `Send now reaches a running claude or openclaude implementer; this one runs on ${harness}. Queue gives the message to its next attempt.`
-          : 'This implementer takes no messages now. Queue gives the message to its next attempt.'
-  return { waiting, sending, live, queueFull: waiting >= STEER_QUEUE, sendFull: sending >= STEER_QUEUE, why }
+  return [stepWords(step), stepEnd(step)].filter(Boolean).join(', ')
 }
