@@ -385,15 +385,34 @@ class OneTaskTests(PlannerCase):
         self.assertNotIn('#', row[6])
 
     def test_without_a_difficulty_the_size_of_the_request_picks_it(self):
-        lines = [f'- Requirement number {i} holds\n' for i in range(7)]
-        for request, difficulty in ((''.join(lines[:6]), 'medium'), (''.join(lines), 'high'),
-                                    ('x' * 1499 + '\n', 'medium'), ('x' * 1500 + '\n', 'high')):
+        # docs/bench-loop.md, "Who builds": how many sentences a request has says nothing, and a code block is not counted.
+        code = 'x' * 8000 + '\n'
+        for request, difficulty in ((''.join(f'- Requirement number {i} holds\n' for i in range(40)), 'medium'),
+                                    ('x' * 2999 + '\n', 'medium'), ('x' * 3000 + '\n', 'high'), (code, 'high'),
+                                    (f'Fix it.\n```yaml\n~~~\n{code}````\n', 'medium'), (f'~~~\r\n```\r\n{code}~~~ \r\n', 'medium'),
+                                    (f'```\na\n```\n{code}', 'high'), (f'```a`b```\n{code}', 'high'), (f'```\nnever closed\n{code}', 'medium')):
             with self.subTest(chars=len(request), difficulty=difficulty):
                 self.goal.write_text(request)
                 r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], difficulty)
                 (self.plan / 'tasks.tsv').unlink()
+
+    def test_where_there_is_no_program_yet_no_request_is_small(self):
+        repo = self.dir / 'repo'
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        for name, difficulty in (('README.md', 'high'), ('app.py', 'medium')):
+            (repo / name).write_text('x\n')
+            subprocess.run(['git', '-C', str(repo), 'add', name], check=True)
+            r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], difficulty)
+            (self.plan / 'tasks.tsv').unlink()
+            r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            prompt = (self.plan / 'planner.prompt').read_text()
+            self.assertEqual('The repository holds no program yet' in prompt, difficulty == 'high')
+            self.assertIn('nothing it does not ask for', prompt)     # of several implementers each builds its own part
 
     def test_refuses_an_existing_plan(self):
         (self.plan / 'tasks.tsv').write_text('mine\n')

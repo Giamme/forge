@@ -127,7 +127,7 @@ class RequestTests(SoloRequestCase):
 
 
 class ProfileTests(SoloRequestCase):
-    """The tier `auto` gives a one-task plan: medium up to 1,500 characters and six requirements, else high."""
+    """The tier `auto` gives a one-task plan: medium up to 3,000 characters outside code blocks, else high."""
 
     def tiers(self):
         path = self.root / 'config/forge/decide.json'
@@ -142,7 +142,7 @@ class ProfileTests(SoloRequestCase):
 
     def test_the_size_of_the_request_picks_the_pool(self):
         self.tiers()
-        large = 'Add a page.\n' + 'It shows one more thing that matters here. ' * 40
+        large = 'Add a page.\n' + 'It shows one more thing that matters here. ' * 80
         for request, profile, specs in (('Add a page\n', 'P', ['sonnet:low', 'sol']), (large, 'P', ['opus:low', 'opus:medium']),
                                         (large, 'any', ['sol:high', 'opus']), (large, 'old', ['sol:low', 'opus:low'])):
             with self.subTest(profile=profile, size=len(request)):
@@ -152,6 +152,18 @@ class ProfileTests(SoloRequestCase):
         run, _said = self.ask(large, '--profile', 'P', '--dwarf', 'sol')
         self.assertEqual(self.specs(run), ['sol', 'opus:medium'], 'a flag wins over its pool')
 
+    def test_where_there_is_no_program_yet_the_request_is_for_a_whole_one(self):
+        self.tiers()
+        self.git('rm', '-q', '-r', '--cached', '.')
+        (self.repo / 'README.md').write_text('Nothing yet\n')
+        self.git('add', 'README.md')
+        self.git('commit', '-qm', 'start')
+        self.git('clean', '-qfd')
+        run, _said = self.ask('Add a page\n', '--profile', 'P')
+        self.assertEqual(self.specs(run), ['opus:low', 'opus:medium'])
+        self.assertIn('The repository holds no program yet', (run / 'dwarf.input').read_text())
+        self.assertIn('The repository held no program before', (run / 'qa.input').read_text())
+
     def test_the_size_is_the_requests_own_and_a_hand_written_prompt_counts_as_it_is(self):
         self.tiers()
         run = self.root / 'mine'
@@ -159,7 +171,7 @@ class ProfileTests(SoloRequestCase):
         solo = lambda: subprocess.run(['python3', '-m', 'forge_decide.profiles', 'solo', run, '--repo', self.repo, '--profile', 'P'],
                                       env=dict(self.env, PYTHONPATH=str(ROOT / 'scripts')), capture_output=True, text=True).stdout
         self.assertIn('dwarf\tsonnet:low\n', solo(), 'no request yet')
-        for size, spec in ((1500, 'sonnet:low'), (1501, 'opus:low')):
+        for size, spec in ((3000, 'sonnet:low'), (3001, 'opus:low')):
             with self.subTest(size=size):
                 (run / 'prompt.md').write_text('x' * size)
                 (run / 'request.md').unlink(missing_ok=True)

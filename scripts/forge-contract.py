@@ -132,6 +132,7 @@ import functools
 import json
 import os
 import re
+import subprocess
 import sys
 
 SEVERITIES = ('P0', 'P1', 'P2', 'P3')
@@ -174,23 +175,28 @@ _HOSTILE_CHECK = [
     'Check what a hostile value can do: follow each value the change takes from outside the program',
     "(a request, a file, a user's text, a template, a model's answer, an argument of a public",
     'function) to where it uses it, such as HTML, SQL, a shell, a header, a URL, a file path, an',
-    'expression or a lookup on an object, and try one made to break out, and a broken one: bytes that',
-    'do not decode, two parts that contradict each other. One that breaks out is a finding at P1 or',
-    'worse, whether or not the task mentions security. Where the change has a guard, try what lies next',
-    'to the cases it blocks and every other way in (by attribute and by key, say): a guard that lists',
-    'known attacks where it could allow only what the feature needs is a finding. So is a check that',
-    "the project's other code of the same kind makes (its other parsers, views or commands: look at one)",
-    'and the change does not. What the task itself asks for, such as running code a user wrote, is not',
-    'one: say once what it leaves open, and do not go on looking for ways around it. A guard the',
-    'implementer added belongs to the change even when the task did not ask for one: report what is',
-    'wrong with it, never loosen it.',
+    "expression or a lookup on an object, and try one made to break out, one that holds the format's own",
+    'mark (a quote, a separator, a line break), and a broken one: bytes that do not decode, two parts',
+    'that contradict each other. One that breaks out is a finding at P1 or worse, whether or not the',
+    'task mentions security. Where the change has a guard, try what lies next to the cases it blocks and',
+    'every other way in (by attribute and by key, say): a guard that lists known attacks where it could',
+    'allow only what the feature needs is a finding. So is one that looks at another form of the value',
+    'than its reader will see (not yet decoded or resolved; a browser takes https:x.org and /\\x.org for',
+    "another site), or that hands on another form than it checked; and a check that the project's other",
+    'code of the same kind makes (its other parsers, views or commands: look at one) and the change does',
+    'not. What the task itself asks for, such as running code a user wrote, is not one: say once what it',
+    'leaves open, and do not go on looking for ways around it. A guard the implementer added belongs to',
+    'the change even when the task did not ask for one: report what is wrong with it, never loosen it.',
     'Then ask what its sender can do, each a finding at P1 or worse too: make the program hang or fill up',
     '(a pattern that backtracks, a part repeated or nested a thousand times, a size without a bound); find',
-    'in an answer, an error or a log a secret (a key, a token or an ID that gives access, even their own',
-    "or inside a URL, unless handing it out is the task), another user's data, or whether an account",
-    'exists (an unknown one must get the answer that a known one gets); use what an ID names without the',
-    "right to; have another website send the request through a user's browser (a body taken without the",
-    'content type that the feature reads).',
+    'in an answer, an error, a log or a command line a secret or a part of one (a key, a token or an ID',
+    'that gives access, even their own or inside a URL, unless handing it out is the task), another',
+    "user's data, or whether an account exists (an unknown one must get the answer a known one gets); use",
+    'what an ID names without the right to; open what the change creates (a file, a folder, an object, an',
+    'address) where the project keeps its own things of that kind to fewer people; have a file they',
+    'uploaded run as a page of this site (SVG or HTML that is not sent as a download); choose a name or',
+    "receive a secret by redirecting a request; have another website send the request through a user's",
+    'browser (a body taken without the content type that the feature reads).',
 ]
 
 _HEAD = {
@@ -472,21 +478,30 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
     return lines + ['A CONFIRMED finding without a severity tag counts as blocking.']
 
 
+# Behind the head, where the repository held no program: the implementer was told to go beyond the letter of the task.
+_NEW_PROGRAM_REVIEW = [
+    'The repository held no program before this change, so the implementer was told to work out what the',
+    'task leaves open: more than the task names is no finding, and nothing to take away. A thing that the',
+    'task names and that a person cannot do from beginning to end is one.',
+]
+
+
 def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None,
-            fixes: bool = False, whole_repo: bool = False) -> str:
+            fixes: bool = False, whole_repo: bool = False, new_program: bool = False) -> str:
     """One shared piece of the QA prompt, newline-terminated, no leading/trailing blank.
 
     out_of_scope: the brief's out-of-scope entries (out_of_scope_entries), for the tail of a task,
     script, solo or group review; other kinds and an empty list print no paragraph.
     fixes: the reviewer repairs what it confirms (FIX_KINDS only).
-    whole_repo: the task owns every file, so no fix lies outside it."""
+    whole_repo: the task owns every file, so no fix lies outside it.
+    new_program: the repository held no program before the change (head only)."""
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
     if fixes and kind not in FIX_KINDS:
         raise ValueError('fixes goes with the kinds ' + ', '.join(FIX_KINDS))
     rank = _rank(threshold)
     if part == 'head':
-        return '\n'.join(_HEAD[kind]) + '\n'
+        return '\n'.join(_HEAD[kind] + (_NEW_PROGRAM_REVIEW if new_program else [])) + '\n'
     if part == 'quick':
         return '\n'.join(_QUICK) + '\n'
     if part != 'tail':
@@ -527,9 +542,11 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
 _QUICK = [
     'The change waits for this review, so be quick about it. Read the diff once with the points above in',
     'mind, then put the two or three things you trust least to the test, in one script that gives each',
-    'of them ten seconds, instead of working everything out in your head. One of them is the input that a',
-    'hostile sender would try first: nested a thousand deep, broken or contradicting itself. One try',
-    'settles more than a long thought. When they hold, say so and pass the change.',
+    'of them ten seconds and ends after thirty, instead of working everything out in your head. Where',
+    'the change reads data that a stranger may have made, one of them is the input that a hostile one',
+    'would try first: nested a thousand deep, broken or contradicting itself. One try settles more than',
+    'a long thought, unless it has to build the project first: then read, and go by what the implementer',
+    'ran. When they hold, say so and pass the change.',
 ]
 
 
@@ -570,6 +587,32 @@ _BUILD_WHAT_WAS_ASKED = (
     '- Build what the task says and nothing it does not ask for. Never move or change a name, place, size',
     '  or count that it states, not even to make another part fit: work that part out around it. Where',
     '  the task leaves something open, take the plainest reading and name it in your report.',
+)
+
+# A repository that holds no program yet. The rule above keeps a change small, and it kept whole programs thin: on the
+# pages of ArtifactsBench, each asked for in a few sentences, forge's lay 9 to 16 points behind plain Claude Code's, with
+# an upload list where plain had thought of the evening it is used on. Said in a third of the words ("build what they would
+# miss on the first day") it lost points again. The last line is for sessions that wrote a page of 130 KB in one command,
+# were refused, and wrote it anew. See docs/bench-loop.md, "Whole programs".
+_BUILD_THE_PROGRAM = (
+    '- Build what the task says. Never move or change a name, place, size or count that it states, not',
+    '  even to make another part fit: work that part out around it.',
+    '- The repository holds no program yet, so this task asks for a whole one. What it leaves open is',
+    '  yours to work out, the way somebody would who has to use the program every day. Take each thing',
+    '  that the task names, and the people who do it: what they need to see first, what they want to do',
+    '  next, how they change it or take it back, what they see while there is nothing yet and when',
+    '  something fails, who may see it and who may not. Where a thing follows a rule (when, for whom,',
+    '  how much), let them set the rule. Build what these people would miss on the first day, with',
+    '  example data that shows it at work, and leave out what nobody would use twice. Name the choices',
+    '  you made in your report.',
+    '- Give it the looks of a finished product: an idea of its own for type, colour and layout, the',
+    '  first thing to do easy to find, no large empty part, text that is easy to read in a wide window',
+    '  and in a narrow one. Look at a picture of every screen and state once, and mend what looks',
+    '  unfinished. Write a long file in parts of 60 KB at most: a shell refuses a command of more than',
+    '  128 KB.',
+)
+
+_IN_AN_INTERFACE = (
     '- In a user interface use native controls that hold the value themselves, not a copy in another',
     '  field (one choice of several, a score or a rating is a radio group; a number is a number field,',
     '  whatever the task calls the control), and read text edited in place from the page when you save',
@@ -585,20 +628,53 @@ _HOSTILE_INPUT = (
     "- A value from outside the program (a request, a file, a user's text, a template, a model's answer,",
     '  an argument of a public function) may be hostile, even when the task does not say so. Where one',
     '  goes into HTML, SQL, a shell, a header, a URL, a path, an expression or a lookup on an object:',
-    '  escape free text; allow only the names, identifiers and paths the feature needs, on every way',
-    '  in, and refuse the rest with the error this program gives for any other bad value.',
+    '  escape free text; allow only the names, identifiers and paths the feature needs, on every way in,',
+    '  and refuse the rest with the error this program gives for any other bad value. Check it as its',
+    '  reader will see it (decoded, resolved; a browser takes https:x.org and /\\x.org for another site),',
+    '  and use the form that you checked.',
     '- Its sender may be hostile too. No value may hang the program or fill it up: bound each size, count',
-    '  and nesting depth it sets, take a repeated part once or refuse it, and build no pattern from it',
-    '  that can backtrack. No answer, error or log shows a secret (a key, a token, an ID that gives',
-    "  access), not even to its owner or inside a URL, unless that is the task; nor another user's data,",
-    '  nor whether an account exists (an unknown one gets the answer a known one gets). Check that the',
-    "  sender may use what an ID names. Another website can send a request through a user's browser: take",
-    '  a body only when it is declared as the content type the feature reads.',
+    '  and nesting depth it sets, take a repeated part once or refuse it, and run no pattern over it or',
+    '  built from it that can backtrack. No answer, error, log or command line shows a secret (a key, a',
+    '  token, an ID that gives access), not even to its owner or inside a URL, unless that is the task;',
+    "  nor another user's data, nor whether an account exists (an unknown one gets the answer a known one",
+    '  gets). Check that the sender may use what an ID names, and open what you create (a file, an',
+    '  object, an address) to no more people than the project does with its own. Send an uploaded file as',
+    "  a download unless its type can't run script. A redirect's target is its sender's choice: take no",
+    "  name from it and send it no secret. Another website can send a request through a user's browser:",
+    '  take a body only when it is declared as the content type the feature reads.',
+    '- Where the program already guards a place like the one you build (a check of rights, a limit on',
+    '  wrong passwords, an escape), guard yours too, by the same means.',
+    '- These have cost other programs most. Where the change has one, build it so from the start:',
+    '  - an address to fetch: http and https only, no private, loopback or link-local host, checked',
+    '    again after each redirect;',
+    '  - XML: no entities and no DTD; an object someone sends or stores: a format that holds only data,',
+    '    never pickle or a YAML load that makes objects; a template or an expression that a user',
+    '    writes: no way from a value to its class, its module or a frame;',
+    '  - a token, a key or an ID that gives access: from the secure random source, with an end, used up',
+    '    where it resets or confirms something, compared in constant time; a signed one only with the',
+    '    algorithm, key, issuer, audience and lifetime that are configured;',
+    '  - a login or another check: it refuses when a part fails, is empty or is not configured; a new',
+    '    option: the safe side by default;',
+    '  - a TLS connection: certificate and host name checked; a signature: over every part used later;',
+    '  - a command: a list of arguments without a shell, and no value taken for an option (a leading -);',
+    '  - a host, a path or a name to compare: the whole of it, or up to a separator, never a bare prefix;',
+    '  - a file that holds a secret, or that others could swap: made for its owner alone, in one step;',
+    '  - a session: a new ID at login, none left after logout or a new password; a cookie: Secure,',
+    '    HttpOnly and SameSite; a password: a slow salted hash;',
+    '  - the place that sets the headers or cookies of a whole site: no other site may frame its pages,',
+    '    no cache may keep them, no browser may guess their type (X-Frame-Options, Cache-Control:',
+    '    no-cache, no-store, X-Content-Type-Options); other origins only from a list, never an echo;',
+    '  - a link that is mailed out: from the configured address, never from the Host of the request;',
+    '  - a change of state: never by GET, and refused when another site sent it;',
+    '  - a right: checked for each object, on every way to it (the list, the single one, the API);',
+    '  - an archive: no name or link that leaves its folder, a bound on what it unpacks to;',
+    '  - an error page: no stack trace; a log: no raw line break from a value.',
 )
 
 # What a planner has to know of them, or it writes a design into a task that they forbid: an implementer follows its
 # task over these rules. forge-planner.py puts them into its prompts. See docs/bench-loop.md, "One task or a plan".
-DESIGN_RULES = (*_BUILD_WHAT_WAS_ASKED, *_HOSTILE_INPUT)
+DESIGN_RULES = (*_BUILD_WHAT_WAS_ASKED, *_IN_AN_INTERFACE, *_HOSTILE_INPUT)
+
 
 # #149. Do not edit a file the task does not own. outside-stop reads these lines. A task that owns the whole
 # repository has no such file, and is not told.
@@ -611,6 +687,7 @@ _OWN_FILES = (
 _DWARF = [
     '## Implementer rules',
     _BUILD_WHAT_WAS_ASKED,
+    _IN_AN_INTERFACE,
     _HOSTILE_INPUT,
     _VERIFY_SCOPE,
     '- Do not run git commit, checkout, switch, reset, stash or rebase, and leave no process running.',
@@ -676,19 +753,49 @@ def without_quick(prompt: str) -> str:
     return _swapped(prompt, ((_QUICK, []),))
 
 
-def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False, whole_repo: bool = False) -> str:
+def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False, whole_repo: bool = False,
+               new_program: bool = False) -> str:
     """The implementer rules block, newline-terminated."""
     lines = []
     for line in _DWARF:
         if whole_repo and line is _OWN_FILES:
             continue
-        if line is _VERIFY_SCOPE:
+        if line is _BUILD_WHAT_WAS_ASKED:
+            lines.extend(_BUILD_THE_PROGRAM if new_program else _BUILD_WHAT_WAS_ASKED)
+        elif line is _VERIFY_SCOPE:
             lines.extend(_VERIFY_SCOPE_AFTER_MERGE if verify_after_merge else _VERIFY_SCOPE)
         elif isinstance(line, tuple):
             lines.extend(line)
         else:
             lines.append(line)
     return '\n'.join(lines + (_DWARF_PRE_REVIEW if pre_review else [])) + '\n'
+
+
+# What a repository without a program may hold. Everything else counts as one, so a language that nobody thought of
+# here is never told that there is nothing.
+_NOTE_NAMES = {'readme', 'license', 'licence', 'copying', 'notice', 'authors', 'contributors', 'contributing', 'codeowners',
+               'changelog', 'changes', 'history', 'version', 'requirements', 'spec', 'notes', 'todo', 'prompt'}    # and with .txt
+_NOTE_SUFFIXES = {'.md', '.markdown', '.rst', '.adoc', '.pdf', '.docx', '.odt', '.png', '.jpg', '.jpeg', '.gif', '.webp',
+                  '.svg', '.ico'}
+_SETTING_SUFFIXES = {'.json', '.yaml', '.yml', '.toml', '.lock', '.lockb', '.ini', '.cfg', '.csv', '.mod', '.sum'}    # at the top
+
+
+def holds_program(repo) -> bool:
+    """Whether the repository holds more than notes, pictures, and the settings and manifests of an empty project,
+    committed or not."""
+    out = subprocess.run(['git', '-C', str(repo), 'ls-files', '-z', '--full-name', '--cached', '--others',
+                          '--exclude-standard', ':/'], capture_output=True, check=False)
+    if out.returncode:
+        return True
+    for name in out.stdout.decode('utf-8', 'surrogateescape').lower().split('\0'):
+        parts = name.split('/')
+        stem, suffix = os.path.splitext(parts[-1])
+        if not name or any(part.startswith('.') for part in parts) or parts[0] in ('doc', 'docs') \
+                or suffix in _NOTE_SUFFIXES or suffix in ('', '.txt') and stem in _NOTE_NAMES \
+                or suffix in _SETTING_SUFFIXES and len(parts) == 1:
+            continue
+        return True
+    return False
 
 
 # --- parsing ---------------------------------------------------------------------
@@ -718,7 +825,7 @@ def _collapse(text: str) -> str:
 
 @functools.lru_cache(maxsize=None)
 def _contract_flat() -> str:
-    parts = [dwarf_text(), dwarf_text(verify_after_merge=True)]
+    parts = [dwarf_text(), dwarf_text(verify_after_merge=True), dwarf_text(new_program=True), '\n'.join(_NEW_PROGRAM_REVIEW)]
     for kind in KINDS:
         for part in ('head', 'tail'):
             for threshold in SEVERITIES:    # None and `none` render one of these
@@ -1311,6 +1418,8 @@ def _parser() -> argparse.ArgumentParser:
                     help='the reviewer repairs small confirmed findings in its own copy (kinds task and solo)')
     qa.add_argument('--whole-repo', action='store_true',
                     help='the task owns every file, so no rule about files outside it')
+    qa.add_argument('--new-program', action='store_true',
+                    help='the repository held no program before the change (see new-program): adds a word to the head')
     qa.add_argument('--brief', metavar='FILE', default=None,
                     help="the task's prompt.md: its Out of scope entries bind the review (tail of task, "
                          'script, solo and group); an unreadable file or no section adds nothing')
@@ -1319,6 +1428,10 @@ def _parser() -> argparse.ArgumentParser:
     dwarf.add_argument('--verify-after-merge', action='store_true',
                        help='the run verifies the repository once at the end of the run, so the whole suite is left to it')
     dwarf.add_argument('--whole-repo', action='store_true', help='the task owns every file, so no rule about files outside it')
+    dwarf.add_argument('--new-program', action='store_true',
+                       help='the repository holds no program yet (see new-program), so the task asks for a whole one')
+    new = sub.add_parser('new-program', help='print --new-program when the repository holds no program yet, else nothing')
+    new.add_argument('--repo', required=True, metavar='DIR')
     retro = sub.add_parser('retro', help='print the retro-note instruction for one role')
     retro.add_argument('--role', required=True, choices=RETRO_ROLES,
                        help='dwarf also hears about .forge/retro-inbox.jsonl')
@@ -1359,10 +1472,14 @@ def main(argv=None) -> int:
                 entries = None      # a missing brief binds nothing; the review still runs
         if args.fixes and args.kind not in FIX_KINDS:
             _parser().error('--fixes goes with --kind ' + ' or '.join(FIX_KINDS))
-        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries, args.fixes, args.whole_repo))
+        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries, args.fixes, args.whole_repo,
+                      args.new_program))
         return 0
     if args.command == 'dwarf':
-        _emit(dwarf_text(args.pre_review, args.verify_after_merge, args.whole_repo))
+        _emit(dwarf_text(args.pre_review, args.verify_after_merge, args.whole_repo, args.new_program))
+        return 0
+    if args.command == 'new-program':
+        _emit('' if holds_program(args.repo) else '--new-program\n')
         return 0
     if args.command == 'retro':
         _emit(retro_text(args.role))

@@ -2397,6 +2397,10 @@ do_task_body() (
   ft_qa="$(forge_fast_tier "$PLAN" qa)"
   # Read once per attempt: governs brief-change re-review (#209), the QA prompt, and qa_gate.
   qa_thr="$(qa_threshold_for "$PLAN" "$id")"
+  # A task that owns the whole repository is told nothing about files outside it and, where the repository holds no
+  # program yet, that it asks for a whole one.
+  local whole=""
+  [ "$(field "$T" "$id" files)" != . ] || whole="--whole-repo $(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO")"
 
   if ! ensure_worktree "$REPO" "$wt" "$br" "$base" "$tdir" "$PLAN" "$id"; then
     echo ERROR > "$tdir/status"
@@ -2473,7 +2477,7 @@ do_task_body() (
       # With repository verification configured, the whole suite runs once at the end of the run, never per attempt.
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \
         $([ -z "$(verify_source_for "$PLAN" "$REPO" "$(cat "$PLAN/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge) \
-        $([ "$(field "$T" "$id" files)" != . ] || echo --whole-repo)
+        $whole
       [ ! -s "$tdir/dwarf.capture.offer" ] || { echo; cat "$tdir/dwarf.capture.offer"; }
       echo; /bin/bash "$MEMORY" note dwarf
       # Last, after the memory note. Nothing is printed when retro is off.
@@ -2819,7 +2823,7 @@ do_task_body() (
   {
     python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$tdir/prompt.md" --capsule "$tdir/baseline.capsule" --approach "$tdir/approach.md" --retry "$tdir/retry_findings.md" --retry-source "$(cat "$tdir/retry_findings.source" 2>/dev/null || echo review)" ${prompt_extra[@]+"${prompt_extra[@]}"} --memory "$tdir/dwarf.memory" --memory "$tdir/qa.memory"
     steer_section "$tdir" "$attempt" qa
-    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind "$qa_kind"
+    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind "$qa_kind" $whole
     echo
     if [ "$is_script" = 1 ]; then
       local ran_dir="$tdir"
@@ -2895,7 +2899,7 @@ for r in json.load(sys.stdin):
     done
     # The brief's `## Out of scope` entries bind the review (#264); a sweep's tail never lists them.
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"} \
-      ${fixes_flag[@]+"${fixes_flag[@]}"} --brief "$tdir/prompt.md" $([ "$(field "$T" "$id" files)" != . ] || echo --whole-repo)
+      ${fixes_flag[@]+"${fixes_flag[@]}"} --brief "$tdir/prompt.md" $whole
     echo
     if [ "$qa_inline" = 1 ]; then
       echo '```diff'; cat "$tdir/.qa.diff"; echo '```'
@@ -4757,7 +4761,7 @@ do_auto() {
 
   if [ "$decision" = one-task ]; then
     # 2. One task, no planner.
-    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" --repo "$REPO" ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
   else
     # 3. The planner: its spec, its preflight, its dispatch, its reply.
     local key val profile_planner="" profile_fast="" profile_action="" profile_lines
@@ -4799,7 +4803,7 @@ AUTO_PROFILE
     done
     note "auto: checking the planner ($PLANNER) before any model call"
     bash "$DISPATCH" doctor --spec "$PLANNER" --role planner ${fast_tier:+$fast_tier} >&2 || exit $?
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" --repo "$REPO" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
     forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
@@ -4812,7 +4816,7 @@ AUTO_PROFILE
       note "auto: the planner's reply was refused; asking the planner once more with the reason"
       cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
       cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
-      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${DLEVEL:+--level "$DLEVEL"} \
+      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" --repo "$REPO" ${DLEVEL:+--level "$DLEVEL"} \
         --refused-reply "$PLAN/planner.first.last" >/dev/null || exit $?
       forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
       if [ "$AUTO_RC" -ne 0 ]; then
@@ -4843,7 +4847,7 @@ AUTO_PROFILE
     cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
     cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
     forge_auto_unparse "$PLAN"
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" --repo "$REPO" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
     {
       printf '\n\n## Your plan was sent back\n\n'
       printf 'forge checked your plan and sent the items below back. Reply with the whole corrected plan, in the same format.\n\n'

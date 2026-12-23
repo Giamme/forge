@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from forge_dataset import harvest  # noqa: E402
 
 SMALL_GOAL = 'Add a limits section to the config.\n\n- It has a max_items key.\n- Defaults apply.\n'
-MIDDLE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 100 + '\n'
+MIDDLE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 200 + '\n'   # over the medium tier's limit (forge-planner.py SMALL_CHARS)
 LARGE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 2000 + '\n'   # over the one-task limit (forge-planner.py MAX_CHARS)
 USAGE_LIMIT = {'rc': 1, 'stderr': 'Claude AI usage limit reached|1760000000'}
 CRITERIA = '\n\n## Acceptance criteria\n\n- the file exists'
@@ -288,6 +288,25 @@ class GateTests(AutoCase):
         self.assertEqual(self.calls(), [])
         self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'high')])
         self.assertEqual(json.loads((plan / 'plan-gate.json').read_text())['decision'], 'one-task')
+
+    def test_where_there_is_no_program_yet_the_one_task_builds_a_whole_one(self):
+        self.git('mv', 'base.txt', 'README.md')
+        self.git('commit', '-qm', 'notes')
+        result, plan = self.auto('new', planner=None)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'high')])
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('- The repository holds no program yet', (plan / 'tasks/task/dwarf.input').read_text())
+        self.assertIn('The repository held no program before', (plan / 'tasks/task/qa.input').read_text())
+        # A part of a plan builds that part.
+        self.planner_says(reply(task('a'), task('b')))
+        result, plan = self.auto('parts', '--plan', 'always')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('**The repository holds no program yet', (plan / 'planner.prompt').read_text())
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        for name in ('dwarf.input', 'qa.input'):
+            self.assertNotIn('no program', (plan / 'tasks/a' / name).read_text())
 
     def test_a_large_goal_goes_to_the_planner_with_plan_auto(self):
         self.planner_says(reply(task('a'), task('b')))

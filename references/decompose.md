@@ -482,6 +482,11 @@ So:
   its prompt where the two differ. Say what a task must do and leave how to its implementer, unless
   the request or a seam decides it: "a hidden field that holds the score" in a prompt gets built,
   over the rule that a control holds its value itself. `forge-planner.py` tells its planners the same.
+- In a repository that holds no program yet, the implementer of a task that owns all of it (`files`
+  `.`) is told to build a whole program and to work out what the task leaves open (`forge-contract.py
+  dwarf --new-program`). With several tasks each implementer builds what its prompt says and no more,
+  so write there what the people who will use the program need. `forge-planner.py prompt --repo` tells
+  its planners the same.
 - When a task has edges a reviewer could probe forever (timeouts, parsing, input formats), add
   an `## Out of scope` section to its `prompt.md`, one list item per case the task need not
   handle ("a `fetch` that ignores the abort signal beyond the race above", "how code spans
@@ -582,14 +587,15 @@ job is mechanical, so a small model can drive it. `auto` copies the goal verbati
 `request.md` and writes `auto` to `orchestrator`, then:
 
 1. **The gate** (`--plan`, default `auto`). `forge-planner.py gate` prints `one-task` when
-   the request is at most 20,000 characters, otherwise `plan`, and records `plan-gate.json`
+   the request is at most 30,000 characters, otherwise `plan`, and records `plan-gate.json`
    (`decision`, `signals`, `thresholds`, `rule` `size`). `always` plans; `never` is one task.
    One task did at least as well as a plan on every benchmark that ran both, up to 12,400 characters
    ([One task or a plan](../docs/bench-loop.md#one-task-or-a-plan)).
 2. **One task** writes a single row, id `task`, files `.`, difficulty from
-   `--one-task-difficulty` (default: `medium` for a request of at most 1500 characters and 6
-   requirements, `high` for a larger one), and does not dispatch a planner. Its criterion is
-   that every requirement of the request is met and the tests for the files changed pass.
+   `--one-task-difficulty` (default: `medium` for a request of at most 3,000 characters outside
+   its code blocks, `high` for a larger one and in a repository that holds no program yet), and
+   does not dispatch a planner. Its criterion is that every requirement of the request is met and
+   the tests for the files changed pass.
 3. **Planning** uses `--planner`, or else `routing.planner` of the profile the plan flags
    select. With neither, exit 2. A doctor preflight runs before any model call. The planner
    is dispatched into the plan dir, with the fast tier when `planner` is a fast role, and

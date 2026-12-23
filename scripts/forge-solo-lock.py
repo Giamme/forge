@@ -63,6 +63,7 @@ def new_run(repo: str) -> str:
 
 def write_request(run: Path, request: str) -> None:
     planner = script('forge-planner')
+    (run / 'new_program').unlink(missing_ok=True)   # what the last request found (forge-solo.sh)
     planner.write_atomic(run / 'request.md', request)
     planner.write_atomic(run / 'goal.txt', planner.request_title(request, 200) + '\n')
     planner.write_atomic(run / 'prompt.md', planner.one_task_prompt(request))

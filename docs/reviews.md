@@ -31,11 +31,25 @@ Besides correctness, the prompt asks the reviewer what a hostile value can do. I
 the change takes from outside the program (a request, a file, a template, a model's answer) to where
 it is used, such as HTML, SQL, a shell, a header or a file path, and tries one made to break out. A
 way in is a finding at P1 or worse, whether or not the task mentions security. So is a guard that
-lists known attacks where it could allow only what the feature needs. Then it asks what the sender can
-do: make the program hang or fill up, learn what they may not know from an answer or a log, use what an
-ID names without the right to, or have another website send the request through a user's browser. The
-implementer gets the same rules: escape free text, allow the names, identifiers and paths the feature
-needs and refuse the rest, bound what a value sets, and give away nothing its reader may not know.
+lists known attacks where it could allow only what the feature needs, and one that looks at a value
+before it is decoded or resolved, as its reader will see it. Then it asks what the sender can do:
+
+- make the program hang or fill up;
+- learn what they may not know from an answer, a log or a command line;
+- use what an ID names without the right to, or reach what the change creates (a file, a folder, an
+  object, an address) where the project shows its own things of that kind to fewer people;
+- have a file they uploaded run as a page of the site;
+- choose a file's name, or receive a secret, by redirecting a request;
+- have another website send the request through a user's browser.
+
+The implementer gets the same rules: escape free text, allow the names, identifiers and paths the
+feature needs and refuse the rest, check a value in the form that is used, bound what a value sets, and
+give away nothing its reader may not know. It is also told to guard a place the way the program already
+guards others like it, and gets a list of the usual kinds of holes, each with the way to build such a
+thing safely: an address to fetch, a token, a login, a certificate, a session, an archive and nine more.
+`forge-contract.py dwarf` prints it. In the benchmarks an implementer that is told of a kind mostly
+closes it, and a reviewer that finds one on its own mostly leaves it to you
+([what the rules earn](bench-loop.md#what-the-implementers-rules-earn)).
 
 The reviewer does not take the implementer's word for what was tested, but it does get the evidence. forge
 copies the last commands the implementer ran on its finished change, with what they returned, from the

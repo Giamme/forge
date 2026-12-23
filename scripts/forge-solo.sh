@@ -303,6 +303,10 @@ if [ "$DRY" != 1 ]; then
 fi
 
 # --- dwarf --------------------------------------------------------------------
+# --new-program where the repository held no program when this run began: the reviewer, and a second start of the same
+# run, find what was built since.
+NEW="$(cat "$RUN/new_program" 2>/dev/null || python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO")"
+[ "$DRY" = 1 ] || printf '%s\n' "$NEW" > "$RUN/new_program"
 /bin/bash "$MEMORY" inject "$REPO" dwarf --run-dir "$RUN" > "$RUN/dwarf.memory"
 python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --approach "$APPROACH" --memory "$RUN/dwarf.memory" > "$RUN/context.md" || exit 3
 # The words of a one-task plan (forge-parallel.sh): what to do, then forge's rules, which also say how to test
@@ -311,7 +315,7 @@ python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --a
   cat "$RUN/context.md"
   echo "Implement this task in the repository."
   { [ -z "$APPROACH" ] || [ ! -s "$APPROACH" ]; } || echo "Follow the intended approach unless it is wrong; explain deviations."
-  echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf --whole-repo
+  echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf --whole-repo $NEW
   echo; /bin/bash "$MEMORY" note dwarf
 } > "$RUN/dwarf.input"
 
@@ -445,7 +449,7 @@ fi
 {
   # A request forge wrote (request.md) is all in prompt.md: its first line, goal.txt, adds nothing.
   python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --approach "$APPROACH" --goal "$([ -s "$RUN/request.md" ] || echo "$RUN/goal.txt")" --memory "$RUN/dwarf.memory" --memory "$RUN/qa.memory"
-  python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind solo
+  python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind solo $NEW
   echo
   cat "$RUN/review.deps"
   forge_review_ran "$RUN" "$REPO" "$START" "$END" > "$RUN/ran.txt"

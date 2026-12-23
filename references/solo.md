@@ -24,7 +24,9 @@ file needs no copying: pass its path. Writing a pasted one out again takes a ses
 | `--timeout <seconds>`, `--no-memory`, `--dry-run`, `--ui`, `--no-ui` | as in a decomposed run |
 
 A profile routes the run by the size of the request, as it does a one-task plan: its medium tier builds
-up to 1,500 characters with at most six requirements, its high tier anything larger.
+up to 3,000 characters (code blocks not counted), its high tier anything larger. In a repository that
+holds no program yet every request goes to the high tier, and the implementer is told to build a whole
+program and to work out what the request leaves open.
 
 The older form still works: write the implementation instruction to `prompt.md` and one line about the
 goal to `goal.txt` in a run directory of yours, and leave `--request` out.
@@ -57,6 +59,7 @@ The run directory also holds these, for forge-ui and for you:
 |---|---|
 | `status` | `RUNNING` while it works, then this invocation's outcome: a verdict word (`PASS`, `FAIL`, `UNKNOWN`, `NOCHANGES`, `INVALIDATED`) or `TIMEOUT`, `INFRA`, `INTERRUPTED`, `ERROR` |
 | `dwarf.spec`, `qa.spec` | the specs this run was given, one line each |
+| `new_program` | `--new-program` when the repository held no program before the run, else an empty line |
 | `attempts.tsv` | one row per invocation: epoch, attempt number, status, infrastructure class, dwarf spec |
 
 Both roles receive offline preflight before implementation starts. The runner records a

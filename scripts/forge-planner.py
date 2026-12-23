@@ -22,8 +22,8 @@ gate and the one-task plan. Standard library only; no shell wiring.
 
   forge-planner.py one-task --plan P --goal-file F [--difficulty low|medium|high]
       Writes a one-row plan without a planner: id `task`, files `.`, the request as its prompt.
-      Without --difficulty, `medium` for a small request (at most SMALL_CHARS characters and
-      SMALL_REQUIREMENTS requirements) and `high` for a larger one.
+      Without --difficulty, `medium` for a small request (at most SMALL_CHARS characters outside
+      code blocks) and `high` for a larger one.
 
   forge-planner.py node-prompt --plan P --task ID [--start keep|fresh]
       Writes P/tasks/ID/split.prompt, the question a planner gets about ONE task of an existing
@@ -66,9 +66,10 @@ from forge_jev.coverage import split_requirements  # noqa: E402  (read-only use)
 # characters every planner made a single task, after 100 seconds: docs/bench-loop.md, "One task or a
 # plan". The limit leaves some room above them; what is much larger than anything measured is planned.
 MAX_CHARS = 30000
-# One task is `medium` up to here and `high` above it.
-SMALL_CHARS = 1500
-SMALL_REQUIREMENTS = 6
+# One task is `medium` up to here and `high` above it, code blocks not counted: a schema, a log or an example is
+# something to read, not something to build. The small requests of the benchmarks end at 2,614 characters, the next
+# larger ones begin at 3,593: docs/bench-loop.md, "Who builds".
+SMALL_CHARS = 3000
 
 MAX_TASKS = 20
 TASK_KEYS = ('id', 'deps', 'difficulty', 'files', 'title', 'approach', 'prompt')
@@ -175,19 +176,38 @@ def write_atomic(path: Path, data):
 
 # --- prompt --------------------------------------------------------------------------------
 
+def contract():
+    spec = importlib.util.spec_from_file_location('forge_contract', Path(__file__).resolve().parent / 'forge-contract.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def new_program(repo) -> bool:
+    """Whether the request is for a program where none is yet."""
+    return bool(repo) and not contract().holds_program(repo)
+
+
+# One implementer of a whole program is told so by its own rules (forge-contract.py). Of several each builds what its
+# task says and no more, so here the planner thinks of the rest.
+WHOLE_PROGRAM = (
+    '**The repository holds no program yet, so the request asks for a whole one.** What it leaves open is yours to '
+    'work out, the way somebody would who has to use the program every day: what these people need to see first, what '
+    'they want to do next, how they change it or take it back, what they see while there is nothing yet and when '
+    'something fails, and one look for all of it. Write it into the prompts, with example data that shows the program '
+    'at work: an implementer builds what its task says and nothing else.')
+
+
 def design_rule(piece: str) -> str:
     """What every implementer is told besides its prompt. A planner that did not know it wrote "a visually hidden
     text input" behind the stars of a rating, and the implementers built that over their own rule."""
-    spec = importlib.util.spec_from_file_location('forge_contract', Path(__file__).resolve().parent / 'forge-contract.py')
-    contract = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(contract)
     return (f'**Every implementer also gets the rules below**, and follows its prompt where the two differ. Say what a '
             f'{piece} must do and leave how to its implementer, unless the request or a seam decides it; never write a '
             'design or a workaround that goes against them, and do not repeat them:\n'
-            + '\n'.join('   ' + line for line in contract.DESIGN_RULES))
+            + '\n'.join('   ' + line for line in contract().DESIGN_RULES))
 
 
-def build_prompt(request: str, level: str | None) -> str:
+def build_prompt(request: str, level: str | None, repo=None) -> str:
     rules = []
     if level:
         rules.append(f'Decomposition level: {LEVEL_GUIDANCE[level]} The counts are guidance, '
@@ -231,6 +251,7 @@ def build_prompt(request: str, level: str | None) -> str:
         'An example that itself holds a fenced block goes inside a longer fence (four backticks): a fence '
         'left open hides the acceptance criteria.',
         design_rule('task'),
+        *([WHOLE_PROGRAM] if new_program(repo) else []),
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
         'every task that touches it, so both sides build the same thing.',
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
@@ -335,7 +356,7 @@ def cmd_prompt(args) -> int:
     plan = plan_dir(args)
     request = read_text(args.goal_file, 'goal file')
     out = plan / 'planner.prompt'
-    text = build_prompt(request, args.level)
+    text = build_prompt(request, args.level, args.repo)
     if args.refused_reply:
         text += refused_section(plan, args.refused_reply)
     write_atomic(out, text)
@@ -768,9 +789,24 @@ def request_title(request: str, limit: int = 80) -> str:
     return ''
 
 
-def request_difficulty(request: str) -> str:
-    small = len(request) <= SMALL_CHARS and len(split_requirements(request)) <= SMALL_REQUIREMENTS
-    return 'medium' if small else 'high'
+def request_difficulty(request: str, whole_program: bool = False) -> str:
+    """The tier of a request that stays one task. A few sentences are a small change where there is a program, and a
+    whole program where there is none."""
+    return 'medium' if len(without_code(request)) <= SMALL_CHARS and not whole_program else 'high'
+
+
+def without_code(text: str) -> str:
+    """The text without its fenced code blocks."""
+    kept, fence = [], None
+    for line in text.splitlines(keepends=True):
+        found = FENCE_RE.match(line.rstrip('\r\n'))
+        if fence is None and not (found and not (found.group(1)[0] == '`' and '`' in found.group(2))):
+            kept.append(line)
+        elif fence is None:
+            fence = found.group(1)
+        elif found and found.group(1).startswith(fence) and not found.group(2).strip():
+            fence = None
+    return ''.join(kept)
 
 
 def one_task_prompt(request: str) -> str:
@@ -787,7 +823,7 @@ def cmd_one_task(args) -> int:
     if not title:
         die(f'goal file {args.goal_file} is empty')
     write_atomic(plan / 'tasks' / 'task' / 'prompt.md', one_task_prompt(request))
-    row = '\t'.join(['task', '-', args.difficulty or request_difficulty(request), '.', '-', '-', title])
+    row = '\t'.join(['task', '-', args.difficulty or request_difficulty(request, new_program(args.repo)), '.', '-', '-', title])
     write_atomic(plan / 'tasks.tsv', TSV_HEADER + '\n' + row + '\n')
     return 0
 
@@ -941,6 +977,7 @@ def main(argv=None) -> int:
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
     p.add_argument('--level', choices=LEVELS)
+    p.add_argument('--repo', metavar='DIR', help='the repository: one that holds no program yet changes what its implementers are told')
     p.add_argument('--refused-reply', metavar='FILE',
                    help='add why the reply in FILE was refused (P/planner.refused) and the reply, to be corrected')
     p.set_defaults(fn=cmd_prompt)
@@ -955,6 +992,7 @@ def main(argv=None) -> int:
     p = sub.add_parser('one-task', help='write a one-task plan without a planner')
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
+    p.add_argument('--repo', metavar='DIR', help='the repository: in one that holds no program yet no request is small')
     p.add_argument('--difficulty', choices=DIFFICULTIES, help='default: by the size of the request')
     p.set_defaults(fn=cmd_one_task)
     p = sub.add_parser('node-prompt', help='write the prompt that asks a planner about one task of a plan')

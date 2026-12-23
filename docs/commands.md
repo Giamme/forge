@@ -921,9 +921,9 @@ END
 
 `--profile` and `--fast` are the same flags as on `plan`, with two solo limits: `--fast`
 accepts only `dwarf`, `qa` or `none` (`planner`, `review` and `all` are refused), and the
-profile's dwarf and qa come from one tier: `medium` for a request of up to 1,500 characters and six
-requirements, `high` for a larger one, as in a one-task plan (a tier the profile leaves out falls back
-to its `any` pool, then its `medium` one). See
+profile's dwarf and qa come from one tier: `medium` for a request of up to 3,000 characters outside
+its code blocks, `high` for a larger one and for any in a repository that holds no program yet, as in
+a one-task plan (a tier the profile leaves out falls back to its `any` pool, then its `medium` one). See
 [profiles on a run](#profile-and---no-profile) and [the fast tier](#the-fast-tier).
 
 `--review-fixes` lets the reviewer repair small findings it confirmed in its own copy; forge takes the
@@ -972,6 +972,11 @@ background processes, finish measurements before the last message). If it commit
 run still reviews its changes, says so, and prints the `git reset --soft <old HEAD>` that would
 turn them back into uncommitted changes; forge never resets anything itself. Orphan processes
 and promised-later-work notes appear under "implementer guard notes".
+
+In a repository that holds no program yet (nothing but notes, settings and pictures, committed or not)
+the request is for a whole program. There the dwarf is told to work out what the request leaves open for
+the people who will use it, in place of taking the plainest reading, and the reviewer that more than
+the request names is no finding. A task of a plan gets the same when it owns the whole repository.
 
 `5` is the one worth recognising on sight. Headless dwarves genuinely stop to ask a
 clarifying question that nothing can answer; the run ends having spent the quota and changed
@@ -1187,7 +1192,8 @@ The other routing and policy keys were copied into plan files when the profile w
 
 Solo freezes the same file in the solo run dir. From a profile it takes the dwarf and the
 qa of one tier, chosen by the size of the request as for a one-task plan (`medium` up to
-1,500 characters and six requirements, `high` above; else the `any` tier, else `medium`),
+3,000 characters outside code blocks, `high` above and in a repository that holds no program
+yet; else the `any` tier, else `medium`),
 plus the QA threshold, the timeout, `policy.review_fixes` and the
 fast roles (`dwarf` and `qa` only) that no flag gave. It prints the profile line before
 it takes the run lock. It writes `profile.json` only under that lock, not on `--dry-run`,
@@ -1291,8 +1297,9 @@ Every other flag before `--` goes to `plan`. Flags after `--` are `run` argument
    least as well as a plan on every benchmark that ran both, up to 12,400 characters
    ([One task or a plan](bench-loop.md#one-task-or-a-plan)).
 2. **One task.** `forge-planner.py one-task`, with `--one-task-difficulty` when it is given.
-   Without it the task is `medium` when the request has at most 1500 characters and 6
-   requirements, and `high` when it is larger. No planner. The row is id `task`, deps `-`, files `.`, dwarf and
+   Without it the task is `medium` when the request has at most 3,000 characters outside
+   its code blocks, and `high` when it is larger or the repository holds no program yet.
+   No planner. The row is id `task`, deps `-`, files `.`, dwarf and
    qa `-`, and the title is the request's first line, cut at 80 characters. The prompt is
    the request plus one criterion: every requirement of the request is met, and the tests
    for the files you changed pass.
