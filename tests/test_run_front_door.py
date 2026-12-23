@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -407,6 +408,29 @@ class AfterTests(FrontDoorCase):
         self.assertIn('working tree is dirty', refused.stderr)
         self.assertIn('mine.txt', refused.stderr)
         self.assertEqual(self.state(refused)['after']['integrate']['exit'], 2)
+
+    def test_a_git_that_holds_the_repository_is_waited_for_and_named(self):
+        plan, before = self.over(), self.head()
+        lock = self.repo / '.git/index.lock'
+        lock.touch()                                            # one that broke off: nobody takes it away
+        self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual((code, self.head()), (6, before), log)
+        [kept] = plan.glob('integrate-*/integrate.result')
+        self.assertIn('state=refused', kept.read_text())
+        self.assertRegex((kept.parent / 'merge.log').read_text().splitlines()[-1], r'when none runs, remove \S.*index\.lock$')
+
+        def frees():                                            # one that is done in a moment
+            while len(list(plan.glob('integrate-*/merging'))) < 2:
+                time.sleep(0.05)
+            time.sleep(0.7)
+            lock.unlink()
+
+        threading.Thread(target=frees, daemon=True).start()
+        self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual(code, 0, log)
+        self.assertNotEqual(self.head(), before)
 
     def test_a_conflict_is_recorded_with_its_files(self):
         plan = self.over()

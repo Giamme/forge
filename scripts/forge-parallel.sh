@@ -4440,6 +4440,23 @@ integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent
     mv -f "$PLAN/.integrated.tmp" "$PLAN/integrated" 2>/dev/null; } || note "could not record in $PLAN that the run is integrated"
 }
 
+# The last step: the user's branch goes forward to the merged work. A git that holds the repository's index (an editor
+# that looks at it, another run that is taken in) is waited for, up to 5 s; what git says of a failure is added to the log.
+integrate_forward() { # integrate_forward <repo> <commit it is at> <commit it goes to> <log>
+  local lock said n=0
+  lock="$(git -C "$1" rev-parse --git-path index.lock)"
+  case "$lock" in /*|[A-Za-z]:*) ;; *) lock="$1/$lock" ;; esac
+  until said="$(git -C "$1" merge --ff-only "$3" 2>&1)"; do
+    if [ ! -e "$lock" ] || [ "$n" -ge 20 ] || [ "$(git -C "$1" rev-parse HEAD)" != "$2" ]; then
+      printf '%s\n' "$said" | tee -a "$4" >&2
+      [ ! -e "$lock" ] || echo "another git program is at work in $1, or one broke off there: when none runs, remove $lock" | tee -a "$4" >&2
+      return 1
+    fi
+    n=$((n + 1)); sleep 0.25
+  done
+  printf '%s\n' "$said"
+}
+
 do_integrate() {
   local PLAN="${1:?}"; shift
   local APPROVED=0
@@ -4517,7 +4534,13 @@ $(printf '%s\n' "$dirty" | head -10)"
     [ -z "$(user_tree_changes "$REPO")" ] || {
       integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
   : > "$out/merging"   # from here on `forge control stop --now` leaves it alone
-  git -C "$REPO" merge --ff-only "$candidate_sha" || { integrate_record "$out" moved "$cur" "$parent" "$target"; return 6; }
+  if ! integrate_forward "$REPO" "$parent" "$candidate_sha" "$out/merge.log"; then
+    if [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ]; then
+      integrate_record "$out" refused "$cur" "$parent" "$target"
+      note "git did not move $cur to the merged work; your branch is as it was. Inspect $candidate and $out/merge.log"
+    else integrate_record "$out" moved "$cur" "$parent" "$target"; fi
+    return 6
+  fi
   integrate_record "$out" merged "$cur" "$parent" "$target" "$candidate_sha"
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below
   # can still fail and make the command's exit code say otherwise.
