@@ -687,6 +687,10 @@ a panel's page where the panel shows: from its tab into its first control, and o
 rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and in a dialog Tab goes
 round. When a menu or a question of the app is closed, the focus is back where it was.
 
+The ring around what has the focus stays away after a click, also after the one that opened your page, and comes
+with the next key. Where you draw one of your own, on a canvas say, begin its rule with
+`:root:not([data-fd-pressed])`: `:root:not([data-fd-pressed]) #canvas:focus-visible { … }`.
+
 ## GitHub
 
 **GitHub** is where you read and answer what happens in the project's repository, on a page that fills the window.

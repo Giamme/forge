@@ -738,7 +738,9 @@ window.addEventListener('keydown', (event) => {
 let had = null
 document.addEventListener('focusin', ({ target }) => (had = { el: target, ring: target.matches(':focus-visible') }))
 window.addEventListener('pointerdown', ({ target }) => (had = had?.el.contains(target) ? had : null), { capture: true })
-// From a press until the next key the ring of the keyboard stays away (forge-kit.css).
+// From a press until the next key the ring of the keyboard stays away (forge-kit.css), and from the start on too: the app
+// gives a page the keys as somebody goes to it, mostly with a press.
+document.documentElement.dataset.fdPressed = ''
 window.addEventListener('pointerdown', () => (document.documentElement.dataset.fdPressed = ''), { capture: true })
 window.addEventListener('keydown', () => delete document.documentElement.dataset.fdPressed, { capture: true })
 document.addEventListener('focusout', () =>
