@@ -124,6 +124,10 @@ index 1..2 100644
     expect(piecesOf('sum.js', '')).toEqual([])
     expect(piecesOf('sum.js', "@@ -9,1 +9,1 @@ import { a } from './a.js'\n-1\n+2").map(({ words }) => words)).toEqual([''])
   })
+  it('counts an empty line, though git leaves it quite empty when it is told to', () => {
+    const [{ lines }] = piecesOf('sum.js', '@@ -1,5 +1,5 @@\n a\n\n-b\n+c\n\n d\n')
+    expect(lines.map(({ was, n }) => `${was} ${n}`)).toEqual([' 1', ' 2', 'gone 3', 'new 3', ' 4', ' 5'])
+  })
   it('opens at a line that did not change in the file as it is, and tells of one that only moved', async () => {
     const lines = (n) => Array.from({ length: 60 }, (_, i) => `export const a${i} = ${i === 50 ? n : i}\n`).join('')
     const one = repo.commit({ 'core/long.js': lines(0), 'core/old.js': 'export const old = 1\n' }, 'Long')

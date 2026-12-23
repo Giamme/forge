@@ -21,8 +21,17 @@ const FEWEST = 30
 export class GitError extends Error {
   constructor(message, kind = 'git') {
     super(message)
-    this.kind = kind // git: git itself said no · none: no repository here · otherwise the bridge's kind
+    this.kind = kind // git: git itself said no · none: no repository here · foreign: somebody else's · or the bridge's
   }
+}
+
+// refusal is what git said on its way out. It speaks the language of the computer: where there is no repository, all of
+// them end with the folder it looked for.
+function refusal(said, code) {
+  const [allow] = /git config .*safe\.directory .+/.exec(said) ?? []
+  if (allow) return new GitError(`This folder belongs to another user of this computer, so git leaves it alone. If you trust what is in it, run this in a terminal: ${allow}`, 'foreign')
+  const last = said.split('\n').pop().replace(/^(fatal|error): /, '')
+  return new GitError(last || `git ended with ${code}`, /not a git repository|[:：]\s*\.git$/i.test(said) ? 'none' : 'git')
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -68,8 +77,7 @@ export class Git {
           const { stdout, stderr, code, truncated } = await this.forge.act(name, fields)
           if (truncated) throw new GitError('git answered with more than the app takes', 'too_large')
           if (codes.includes(code)) return stdout
-          const said = String(stderr).trim().split('\n').pop().replace(/^(fatal|error): /, '')
-          throw new GitError(said || `git ended with ${code}`, /not a git repository/i.test(stderr) ? 'none' : 'git')
+          throw refusal(String(stderr).trim(), code)
         } catch (error) {
           if (error.kind !== 'busy' || turn > 60) throw error
           await wait(60 + Math.random() * 120)
@@ -207,6 +215,8 @@ export class Git {
         const words = line.split(' ')
         const path = words.slice(steps).join(' ')
         const from = line[0] === '2' ? entries[++i] : undefined
+        // What changes in a submodule is another repository's.
+        if (words[2][0] === 'S') continue
         const gone = words[1].includes('D') && words[1][1] !== 'M'
         if (from !== undefined) out.files.push({ path: from, state: 'gone' })
         out.files.push({ path, state: gone ? 'gone' : words[1][0] === 'A' || from !== undefined ? 'new' : 'changed', ...(from !== undefined && !gone && { from }) })

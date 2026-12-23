@@ -554,14 +554,14 @@
     },
     "status": {
       "title": "List what is not committed yet",
-      "run": ["git", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"],
+      "run": ["git", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--renames"],
       "cwd": "project",
       "timeout": 60
     },
     "now": {
       "title": "Read files as they stand now",
       "run": [
-        "git", "grep", "--untracked", "-I", "-n", "-z", "--heading", "--no-color", "-e", "", "--",
+        "git", "grep", "--untracked", "--no-recurse-submodules", "-I", "-n", "--no-column", "-z", "--heading", "--no-color", "-e", "", "--",
         ":(literal){p1}", ":(literal){p2}", ":(literal){p3}", ":(literal){p4}", ":(literal){p5}", ":(literal){p6}",
         ":(literal){p7}", ":(literal){p8}", ":(literal){p9}", ":(literal){p10}", ":(literal){p11}", ":(literal){p12}"
       ],
@@ -583,7 +583,7 @@
     },
     "history": {
       "title": "Read the last commits of a branch",
-      "run": ["git", "log", "--first-parent", "--format=%H%x00%P%x00%ct%x00%an%x00%s", "-n", "{count}", "--skip", "{skip}", "{commit}", "--"],
+      "run": ["git", "log", "--no-show-signature", "--first-parent", "--format=%H%x00%P%x00%ct%x00%an%x00%s", "-n", "{count}", "--skip", "{skip}", "{commit}", "--"],
       "fields": {
         "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
         "count": { "title": "How many", "pattern": "^[0-9]{1,4}$" },
@@ -593,7 +593,7 @@
     },
     "line": {
       "title": "List the commits of a branch",
-      "run": ["git", "log", "--first-parent", "--format=%H %ct", "-n", "{count}", "--skip", "{skip}", "{commit}", "--"],
+      "run": ["git", "log", "--no-show-signature", "--first-parent", "--format=%H %ct", "-n", "{count}", "--skip", "{skip}", "{commit}", "--"],
       "fields": {
         "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
         "count": { "title": "How many", "pattern": "^[0-9]{1,4}$" },
@@ -604,7 +604,7 @@
     },
     "together": {
       "title": "Read which files change together",
-      "run": ["git", "-c", "log.showRoot=false", "log", "--no-merges", "--numstat", "--no-renames", "--format=%x01%H%x00%ct%x00%an", "-n", "{count}", "{commit}", "--"],
+      "run": ["git", "-c", "log.showRoot=false", "log", "--no-show-signature", "--no-merges", "--numstat", "--no-renames", "--format=%x01%H%x00%ct%x00%an", "-n", "{count}", "{commit}", "--"],
       "fields": {
         "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
         "count": { "title": "How many", "pattern": "^[0-9]{1,4}$" }
@@ -652,7 +652,7 @@
     },
     "fetch": {
       "title": "Fetch a branch or a pull request",
-      "run": ["git", "fetch", "--no-tags", "{remote}", "{ref}"],
+      "run": ["git", "fetch", "--no-tags", "--no-recurse-submodules", "{remote}", "{ref}"],
       "fields": {
         "remote": { "title": "From", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$" },
         "ref": { "title": "What", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/#@+-]{0,250}$" }

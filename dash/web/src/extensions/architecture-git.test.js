@@ -1,10 +1,12 @@
 // How Architecture reads a repository: by git alone, at any commit, in parts that fit through the bridge. The
 // repositories here are real ones in a folder of their own; the actions run as the manifest declares them.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import manifest from '../../../internal/extensions/builtin/architecture/forge-extension.json'
 import { Git, unquote } from '../../../internal/extensions/builtin/architecture/read/git.js'
 import { hash, Keep, key, pack, unpack } from '../../../internal/extensions/builtin/architecture/read/keep.js'
 import { scan } from '../../../internal/extensions/builtin/architecture/read/scan.js'
+import { piecesOf } from '../../../internal/extensions/builtin/architecture/view/diff.js'
 import { fakeBridge } from './fake-bridge.js'
 import { gitBridge, tinyRepo } from './git-bridge.js'
 import { linksIn } from './read-project.js'
@@ -132,6 +134,13 @@ describe('a repository', () => {
     repo.write({ 'a.js': '' })
     await expect(git.refs()).rejects.toMatchObject({ kind: 'none' })
   })
+  it('knows it in other languages, and when the folder is another user’s', async () => {
+    const says = (stderr) => new Git({ act: async () => ({ stdout: '', stderr: `${stderr}\n`, code: 128 }) }).status()
+    await expect(says('errore fatale: non è un repository Git (né lo è alcuna delle directory genitrici): .git')).rejects.toMatchObject({ kind: 'none' })
+    await expect(says('fatal: 不是 git 仓库（或者任何父目录）：.git')).rejects.toMatchObject({ kind: 'none' })
+    const foreign = "fatal: detected dubious ownership in repository at '/srv/shop'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory /srv/shop"
+    await expect(says(foreign)).rejects.toMatchObject({ kind: 'foreign', message: expect.stringMatching(/another user.*: git config --global --add safe\.directory \/srv\/shop$/) })
+  })
 })
 
 describe('two commits', () => {
@@ -152,6 +161,50 @@ describe('two commits', () => {
     expect(await git.diff(one, side, 'src/new/place.js', 'src/old.js')).toContain('rename from src/old.js')
     repo.git('switch', '-q', '--orphan', 'other')
     expect(await git.base(repo.commit({ 'x.js': '' }), main)).toBeNull()
+  })
+})
+
+describe('git as people set it up', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  // signed gives the last commit a signature, as one has it who signs each of theirs.
+  const signed = () => {
+    const [head, ...about] = repo.git('cat-file', 'commit', 'HEAD').split('\n\n')
+    repo.write({ '.git/signed': `${head}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iHUEABYKAB0=\n -----END PGP SIGNATURE-----\n\n${about.join('\n\n')}\n` })
+    repo.git('reset', '-q', '--soft', repo.git('hash-object', '-t', 'commit', '-w', '.git/signed'))
+  }
+  it('says the same', async () => {
+    const one = repo.commit({ ...FIRST, 'src/sum.js': 'const a = 1\n\nconst b = 2\n\nconst c = 3\n', 'src/tax.js': 'export const tax = 22\n'.repeat(9) }, 'First')
+    repo.commit({ 'src/cart.js': 'export const cart = 2\n' }, 'Second')
+    signed()
+    repo.write({ 'src/sum.js': 'const a = 1\n\nconst b = 20\n\nconst c = 3\n', 'src/duty.js': 'export const tax = 22\n'.repeat(9), 'src/tax.js': 'export const tax = 22\n'.repeat(10) })
+    repo.git('add', 'src/duty.js', 'src/tax.js')
+    const all = async () => {
+      const { commit, files } = await git.status()
+      return {
+        commit,
+        files,
+        texts: [...(await git.now(['src/sum.js', 'src/duty.js']))],
+        history: await git.history(commit),
+        line: await git.commits(commit),
+        together: await git.together(commit),
+        changed: [await git.changed(one, commit), await git.changed(commit)],
+        diff: piecesOf('src/sum.js', await git.diff(commit, null, 'src/sum.js')),
+      }
+    }
+    const plain = await all()
+    expect(plain.files).toContainEqual({ path: 'src/duty.js', state: 'new' })
+    expect(plain.history.map(({ about }) => about)).toEqual(['Second', 'First'])
+    // Signatures shown with each commit (git itself stands in for the program that looks at them), columns beside what
+    // is found, copies looked for, and more that dotfiles have.
+    repo.write({ '.git/mine': '[log]\nshowSignature = true\n[gpg]\nprogram = git\n[submodule]\nrecurse = true\n[grep]\ncolumn = true\n[diff]\nrenames = copies\nsuppressBlankEmpty = true\nnoprefix = true\nexternal = false\n[color]\nui = always\n[status]\nshowUntrackedFiles = no\n' })
+    vi.stubEnv('GIT_CONFIG_GLOBAL', join(repo.folder, '.git/mine'))
+    expect(await all()).toEqual(plain)
+  })
+  it('leaves what changes in a submodule to its own repository', async () => {
+    const id = 'a'.repeat(40)
+    const said = [`# branch.oid ${id}`, '# branch.head main', `1 .M S.M. 160000 160000 160000 ${id} ${id} vendor/kit`, `1 .M N... 100644 100644 100644 ${id} ${id} src/main.js`, '']
+    const { files } = await new Git({ act: async () => ({ stdout: said.join('\0'), stderr: '', code: 0 }) }).status()
+    expect(files).toEqual([{ path: 'src/main.js', state: 'changed' }])
   })
 })
 

@@ -11,14 +11,16 @@ const IMPORT = /^(?:import|from|use|using|package|require|#include|@import)\b/ /
 // its number after the change, or before it of one that is gone.
 export function piecesOf(path, text) {
   const out = []
-  let [old, now] = [0, 0]
+  let [old, now, end] = [0, 0, 0]
   let lines = null
   for (const line of text.split('\n')) {
-    const head = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/.exec(line)
+    const head = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@ ?(.*)$/.exec(line)
     if (head) {
       ;[old, now] = [Number(head[1]), Number(head[2])]
-      out.push({ words: IMPORT.test(head[3]) ? '' : head[3].trim(), lines: (lines = []) })
-    } else if (lines && line && line[0] !== '\\') {
+      end = now + Number(head[3] ?? 1)
+      out.push({ words: IMPORT.test(head[4]) ? '' : head[4].trim(), lines: (lines = []) })
+      // git can be set to leave the space before an empty line away.
+    } else if (lines && (line ? line[0] !== '\\' : now < end)) {
       const was = { '+': 'new', '-': 'gone' }[line[0]] ?? ''
       // The mark that begins many a file is only told where it came or went.
       const words = was || now > 1 ? line.slice(1) : line.slice(1).replace(/^\ufeff/, '')
