@@ -10,16 +10,20 @@ export async function shown(bridge, text, work, { stop = new AbortController(), 
   const { jobs } = bridge
   let busy = true
   let told = 0
+  let far = 0
+  const tell = (mine) => mine && busy && jobs.progress({ id: mine.id, done: far })
   const job = wait(LONG).then(() => (busy ? jobs.start({ title: 'Speak', text }) : null)).catch(() => null) // another one is at work: this one is not shown then
+  job.then(tell).catch(() => {}) // it is over
   const off = bridge.on('jobs.stop', ({ id }) => job.then((mine) => mine?.id === id && stop.abort()))
   try {
     return await work({
       signal: stop.signal,
       on: (share) => {
         on(share)
+        far = share
         if (Date.now() - told < OFTEN) return
         told = Date.now()
-        job.then((mine) => mine && busy && jobs.progress({ id: mine.id, done: share })).catch(() => {}) // it is over
+        job.then(tell).catch(() => {})
       },
     })
   } finally {

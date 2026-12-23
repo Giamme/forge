@@ -147,6 +147,15 @@ describe('lines made into files', () => {
     expect([...each.made.keys()]).toEqual(['. hi/01-hello-there-dear-people-of.wav', '. hi/02-script.wav'])
   })
 
+  it('are stopped at once, whatever is being made just then', async () => {
+    const files = project()
+    const stop = new AbortController()
+    const slow = { whole: ({ id }) => (id === 'a' ? sounds.whole({ text: 'x' }) : new Promise(() => {})) }
+    const work = record(files, slow, [line('a', 'x'), line('b', 'y')], { path: 'a.wav', signal: stop.signal, on: () => stop.abort() })
+    await expect(work).rejects.toMatchObject({ kind: 'cancelled' })
+    expect(files.made.size).toBe(0)
+  })
+
   it('say what cannot be, and stop when nobody wants them', async () => {
     await expect(record(project(), sounds, [line('a', 'x')], { path: 'a.mp3' })).rejects.toThrow('.ogg or .wav')
     await expect(record(project(), sounds, [line('a', 'x')], { path: 'a.ogg' })).rejects.toThrow('save it as .wav')
@@ -187,7 +196,7 @@ describe('work that takes a while', () => {
     const long = shown(world.bridge, 'Long', work).catch((error) => error.message)
     await vi.advanceTimersByTimeAsync(1600)
     await world.emit('jobs.stop', { id: 7 })
-    expect(world.jobs[0].over).toBe(false)
+    expect(world.jobs).toEqual([{ text: 'Long', done: 0, over: false }]) // nothing is done yet, and the app says so
     await world.emit('jobs.stop', { id: 1 })
     expect(await long).toBe('stopped')
     await vi.advanceTimersByTimeAsync(0)

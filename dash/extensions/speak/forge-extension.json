@@ -468,7 +468,7 @@
   "models": [
     {
       "id": "kale",
-      "title": "The voices",
+      "title": "Kale voices",
       "about": "Ten voices that read English aloud on this computer, faster than one listens. Nothing you write is sent anywhere.",
       "license": "Apache-2.0",
       "home": "https://huggingface.co/KaleComputer/kale-tts-1-tiny",

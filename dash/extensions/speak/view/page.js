@@ -125,8 +125,8 @@ export class Page {
   who(item) {
     const { studio } = this
     const voice = voiceOfName(studio.script, item.who)
-    return html`<button type="button" class="who" aria-haspopup="dialog" ?disabled=${studio.readOnly} aria-label=${`${item.who}${voice.name === item.who ? '' : `, the voice ${voice.name}`}: change who speaks`} @click=${(event) => this.on.voice(event.currentTarget, item.id)}>
-      ${sign(voice, 14)}<b>${item.who}</b>${voice.name === item.who ? nothing : html`<span>${voice.name}</span>`}
+    return html`<button type="button" class="who" aria-haspopup="dialog" ?disabled=${studio.readOnly} aria-label=${`${item.who}${voice.name === item.who ? '' : ` ${voice.name}`}: change who speaks`} @click=${(event) => this.on.voice(event.currentTarget, item.id)}>
+      ${sign(voice, 14)}<b>${item.who}</b>${voice.name === item.who ? nothing : html` <span>${voice.name}</span>`}
     </button>`
   }
 

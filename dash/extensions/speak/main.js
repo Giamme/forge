@@ -81,8 +81,12 @@ const shelf = new Shelf(studio, $('left'), {
 const saying = new Saying(studio, $('words'))
 const aloud = new Aloud(studio, $('aloud'))
 
+let went = 0
 function draw() {
   const { project, place } = studio
+  // What was opened over one place is nothing for the next.
+  if (went !== studio.went) for (const { el } of [who, save, another]) el.close()
+  ;({ went } = studio)
   const app = $('app')
   app.dataset.place = place
   app.toggleAttribute('data-alone', !studio.loaded)

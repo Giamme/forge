@@ -26,23 +26,28 @@ export async function record(files, sounds, lines, { path, each = false, caption
   if (!KINDS.includes(kind)) throw new Error(`A sound is saved as ${KINDS.map((one) => `.${one}`).join(' or ')}`)
   if (kind === 'ogg' && !(await canOgg())) throw new Error('This browser cannot make an .ogg: save it as .wav')
   if (!lines.length) throw new Error('There is nothing to say yet')
+  // Who stops it does not wait for what is being made just then.
+  const stopped = new Promise((_, reject) => {
+    if (signal?.aborted) reject(cancelled())
+    signal?.addEventListener('abort', () => reject(cancelled()), { once: true })
+  })
+  stopped.catch(() => {}) // nobody waits for it once all is made
+  const unless = (work) => Promise.race([stopped, work])
   const whole = []
   const all = lines.reduce((sum, { text }) => sum + text.length, 0)
   let done = 0
   for (const line of lines) {
-    if (signal?.aborted) throw cancelled()
-    whole.push({ ...line, sound: await sounds.whole(line) })
+    whole.push({ ...line, sound: await unless(sounds.whole(line)) })
     done += line.text.length
     on((done / all) * 0.9)
   }
   const places = each ? placesOf(lines, path) : [path]
   const out = []
   for (const [i, place] of places.entries()) {
-    if (signal?.aborted) throw cancelled()
     const some = each ? [whole[i]] : whole
     const { samples, words } = mix(some, RATE)
     const about = { title: each ? some[0].text.slice(0, 200) : title, voice: `${each ? some[0].who : voices}, made with AI voices`, by: 'Speak' }
-    const bytes = kind === 'wav' ? wav(samples, RATE, about) : await ogg(samples, RATE, { about })
+    const bytes = await unless(kind === 'wav' ? wav(samples, RATE, about) : ogg(samples, RATE, { about }))
     await files.put({ folder: '.', path: place, data: bytes })
     if (captions) await files.write({ folder: '.', path: `${bare(place)}.${captions}`, text: CAPTIONS[captions](words) })
     out.push({ path: place, seconds: samples.length / RATE, size: bytes.length })

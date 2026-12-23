@@ -492,6 +492,12 @@ speak-wave > .heard {
 .gutter > span {
   opacity: 0.7;
 }
+.item:has(> .text:focus) > .gutter {
+  color: var(--fd-ink-strong);
+}
+.item:has(> .text:focus) > .gutter > span {
+  opacity: 1;
+}
 .gutter > fd-icon,
 .item:hover > .gutter[data-can] > span,
 .gutter:is([data-on], [data-can]:focus-visible) > span {
@@ -711,6 +717,7 @@ speak-wave > .heard {
 
 /* ---- what opens */
 .pop {
+  max-width: calc(100vw - 12px);
   padding: 16px;
 }
 .pop h3 {
@@ -834,7 +841,7 @@ speak-wave > .heard {
 }
 .saying {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1.3fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1.3fr) 28px 52px;
   align-items: center;
   gap: 8px;
 }
@@ -937,8 +944,24 @@ speak-wave > .heard {
     gap: 8px;
   }
   .saying {
-    grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 28px 52px;
     gap: 4px;
+  }
+}
+@media (max-width: 360px) {
+  .player > .fd-tools > .fd-tool,
+  .saying > fd-icon {
+    display: none;
+  }
+  .saying {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px 52px;
+  }
+  .pop {
+    padding: 12px;
+  }
+  .pop .row {
+    flex-wrap: wrap;
+    gap: 4px 16px;
   }
 }
 @media (hover: none) {

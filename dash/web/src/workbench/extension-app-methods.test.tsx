@@ -571,6 +571,8 @@ describe('the models and jobs of an extension', () => {
     expect(dialog).toHaveTextContent('2.6 GB')
     expect(dialog).toHaveTextContent('huggingface.co')
     expect(dialog).toHaveTextContent('MIT')
+    // Enter gets it, not the page about it.
+    expect(screen.getByRole('button', { name: /Get it/ })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: /Get it/ }))
     expect((await got()).result).toEqual({ state: 'waiting' })
     h.event('extension-models', { models: [{ ...MODEL, state: 'ready', have: MODEL.size }, { ...MODEL, extension: 'user:other' }] })
