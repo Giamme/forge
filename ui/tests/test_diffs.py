@@ -41,8 +41,8 @@ class ParserTests(unittest.TestCase):
     def test_modified_file_hunks_and_counts(self):
         [item] = parse(MODIFIED)
         self.assertEqual({key: item[key] for key in item if key != 'hunks'},
-                         dict(old='src/app.py', new='src/app.py', status='modified', mode=None, binary=False, additions=2,
-                              deletions=1, truncated=False))
+                         dict(old='src/app.py', new='src/app.py', status='modified', type=None, mode=None, ends=None,
+                              binary=False, additions=2, deletions=1, truncated=False))
         self.assertEqual(item['hunks'], [dict(old_start=10, old_lines=6, new_start=10, new_lines=7,
                                               section='def main():',
                                               lines=['     a = 1', '     b = 2', '-    c = 3', '+    c = 4',
@@ -89,6 +89,41 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(item['hunks'][0]['lines'], ['-old', '\\ No newline at end of file', '+new',
                                                          '\\ No newline at end of file'])
             self.assertEqual((item['additions'], item['deletions'], item['new']), (1, 1, 'a.txt'))
+
+    def test_a_file_whose_lines_only_end_another_way(self):
+        def ends(*lines, head=''):
+            text = 'diff --git a/a.txt b/a.txt{0}\n--- a/a.txt{0}\n+++ b/a.txt{0}\n@@ -1,{1} +1,{2} @@{0}\n'.format(
+                head, sum(line[0] in ' -' for line in lines), sum(line[0] in ' +' for line in lines))
+            [item] = parse(text + ''.join(line + '\n' for line in lines))
+            return item['ends']
+
+        none = '\\ No newline at end of file'
+        self.assertEqual(ends('-a', '-b', '+a\r', '+b\r'), dict(now='crlf', only=True))
+        self.assertEqual(ends('-a\r', '-b\r', '+a', '+c'), dict(now='lf', only=False))
+        self.assertEqual(ends(' x', '-a', '+a\r', ' y', '-b', '+b\r'), dict(now='crlf', only=True))
+        # The last line of a file may have no end at all.
+        self.assertEqual(ends('-a', '-b', none, '+a\r', '+b', none), dict(now='crlf', only=True))
+        # Lines that ended both ways, or that end as they did, or that only came or went.
+        for same in (('-a', '-b\r', '+a\r', '+b\r'), ('-a\r', '+c\r'), ('-a', '+c'), ('-a', '-b'), ('+a\r',)):
+            self.assertIsNone(ends(*same), same)
+        # A diff that somebody wrote with such ends says nothing of its files.
+        self.assertIsNone(ends('-a\r', '+b\r', head='\r'))
+        self.assertIsNone(ends('-a\r', '+b', head='\r'))
+        # Of a line that is cut nobody knows whether anything else of it changed.
+        self.assertEqual(ends('-' + 'x' * 3000, '+' + 'x' * 3000 + '\r'), dict(now='crlf', only=False))
+
+    def test_a_link_a_submodule_and_a_program(self):
+        def types(*heads):
+            return [item['type'] for item in parse(''.join(
+                f'diff --git a/f{n} b/f{n}\n{head}\n@@ -1 +1 @@\n-a\n+b\n' for n, head in enumerate(heads)))]
+
+        self.assertEqual(types('new file mode 120000\nindex 0..1', 'deleted file mode 120000\nindex 1..0',
+                               'index 1111111..2222222 160000', 'new file mode 100755\nindex 0..1',
+                               'index 1111111..2222222 100755'),
+                         ['link', 'link', 'submodule', 'program', 'program'])
+        self.assertEqual(types('index 1111111..2222222 100644', 'new file mode 100644\nindex 0..1', 'index 1..2',
+                               'old mode 100644\nnew mode 100755', 'old mode 100755\nnew mode 100644\nindex 1..2'),
+                         [None, None, None, 'program', None])
 
     def test_quoted_paths(self):
         text = ('diff --git "a/caf\\303\\251 \\"q\\".txt" "b/caf\\303\\251 \\"q\\".txt"\nnew file mode 100644\n'

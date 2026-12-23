@@ -6,7 +6,7 @@
 // the keys n and p, go to the next and previous file; the others, and j and k, to the next and previous finding.
 // A long diff draws only the lines in view.
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -45,6 +45,7 @@ import {
 } from '@/lib/diff'
 import { FilesAnswer } from '@/lib/files'
 import { repoOf, type RunDetail } from '@/lib/forge'
+import { partsOf, spelled } from '@/lib/hidden'
 import { useRead, useRun } from '@/lib/live'
 import { said } from '@/lib/results'
 import { useNow } from '@/lib/time'
@@ -275,7 +276,7 @@ function Sources({
           <NativeSelect size="sm" aria-label="File" className="max-w-[200px] font-mono" value={at.file} onChange={(event) => steps.current?.toFile(Number(event.target.value))}>
             {detail.files.map((file, i) => (
               <NativeSelectOption key={pathOf(file)} value={i}>
-                {pathOf(file)}
+                {spelled(pathOf(file))}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -336,6 +337,8 @@ function estimate(row: DiffRow): number {
       return 34
     case 'finding':
       return 96
+    case 'odd':
+      return 48
     default:
       return 32
   }
@@ -495,13 +498,14 @@ function DiffView({ url, detail, authors, pick, onReached, onAt, ref }: DiffView
         {past && files[spot.file] && (
           <div aria-hidden data-slot="diff-name" className="sticky top-0 z-10 h-0">
             <div className="flex items-center gap-3 border-b border-rule bg-panel-head px-3" style={{ height: NAME_HIGH }}>
-              <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold text-ink-strong">{shown}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold text-ink-strong">{spelled(shown)}</span>
               <Counts {...files[spot.file]} />
             </div>
           </div>
         )}
         {!files.length && !model.findings.length && <Say>This diff changes nothing.</Say>}
         {cut && <p className="m-0 px-3 py-1.5 text-body text-warn-ink">{cut}</p>}
+        {files.length > 1 && model.odd.length > 0 && <OddFiles files={files} odd={model.odd} onGo={goFile} />}
         {virtual ? (
           <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
             {virtualizer.getVirtualItems().map((item) => (
@@ -546,24 +550,30 @@ function FileList({ files, model, current, onGo }: { files: DiffFile[]; model: D
       {foldersOf(files).map(({ folder, files: here }) => (
         <div key={folder} className="[&+&]:mt-2">
           {folder && (
-            <p title={folder} className="m-0 truncate px-1.5 pb-0.5 text-left mono-code text-muted-foreground [direction:rtl]">
-              <bdi dir="ltr">{folder.slice(0, -1)}</bdi>
+            <p title={spelled(folder)} className="m-0 truncate px-1.5 pb-0.5 text-left mono-code text-muted-foreground [direction:rtl]">
+              <bdi dir="ltr">{spelled(folder.slice(0, -1))}</bdi>
             </p>
           )}
-          <ul className="m-0 list-none p-0" aria-label={folder ? `In ${folder.slice(0, -1)}` : undefined}>
+          <ul className="m-0 list-none p-0" aria-label={folder ? `In ${spelled(folder.slice(0, -1))}` : undefined}>
             {here.map((i) => (
               <li key={i}>
                 <button
                   type="button"
                   aria-current={i === current || undefined}
-                  title={pathOf(files[i])}
+                  title={spelled(pathOf(files[i]))}
                   onClick={() => onGo(i)}
                   className={cn(
                     'flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-key border-0 bg-transparent px-1.5 text-left text-ink-2 outline-none hover:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
                     i === current && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
                   )}
                 >
-                  <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{pathOf(files[i]).slice(folder.length)}</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{spelled(pathOf(files[i]).slice(folder.length))}</span>
+                  {model.odd.includes(i) && (
+                    <span className="flex-none text-warn-ink">
+                      <Icon name="eye" size={13} />
+                      <span className="sr-only">, letters that do not show or look like others</span>
+                    </span>
+                  )}
                   {model.count[i] > 0 && (
                     <span
                       className={cn('flex-none rounded-small border border-rule-2 px-1 text-[11px] tabular-nums', TONE[model.worst[i] ?? 'P3'])}
@@ -645,8 +655,19 @@ function Row({ row, file, model, authors, spot, first, folded, onFold }: RowProp
           </Button>
         </div>
       )
+    case 'odd':
+      return (
+        <p role="note" className="m-0 flex items-start gap-2 px-3 py-1.5 text-body text-warn-ink">
+          <Icon name="eye" size={14} className="mt-[3px] flex-none" />
+          {row.text}
+        </p>
+      )
     case 'hunk':
-      return <div className="px-3 pt-2.5 pb-1 font-mono text-[12px] [overflow-wrap:anywhere] text-muted-foreground">{row.text}</div>
+      return (
+        <div className="px-3 pt-2.5 pb-1 font-mono text-[12px] [overflow-wrap:anywhere] text-muted-foreground">
+          <Shown text={row.text} />
+        </div>
+      )
     case 'line':
       return (
         <div data-sign={row.sign} data-line={row.number ?? undefined} className={cn('flex font-mono text-[12.5px] leading-5', SIGN_CLASS[row.sign])}>
@@ -659,7 +680,7 @@ function Row({ row, file, model, authors, spot, first, folded, onFold }: RowProp
           <span className="min-w-0 flex-1 pr-3 whitespace-pre-wrap [overflow-wrap:anywhere]">
             {row.sign === '+' && <span className="sr-only">added: </span>}
             {row.sign === '-' && <span className="sr-only">removed: </span>}
-            {row.text}
+            <Shown text={row.text} />
           </span>
         </div>
       )
@@ -670,11 +691,60 @@ function Row({ row, file, model, authors, spot, first, folded, onFold }: RowProp
   }
 }
 
+// Shown is a text of the change as it runs: a letter that does not show, or turns the words around it, stands there by
+// its number, and one that only looks like another is underlined.
+function Shown({ text }: { text: string }) {
+  const parts = partsOf(text)
+  if (parts.length === 1 && typeof parts[0] === 'string') return text
+  return parts.map((part, i) =>
+    typeof part === 'string' ? (
+      part
+    ) : (
+      <span
+        key={i}
+        title={part.about}
+        className={part.alike ? 'text-warn-ink underline decoration-2 underline-offset-2' : 'mx-px rounded-small border border-warn-rule px-0.5 text-[11px] text-warn-ink not-italic'}
+      >
+        {part.name}
+      </span>
+    ),
+  )
+}
+
+const SOME = 3 // files that are named, of the ones with letters that do not show
+
+// OddFiles says over a change of several files which of them have letters that are not what they look like: one of
+// sixty is easy to pass by.
+function OddFiles({ files, odd, onGo }: { files: DiffFile[]; odd: number[]; onGo: (file: number) => void }) {
+  const more = odd.length - SOME
+  return (
+    <p className="m-0 flex items-start gap-2 border-b border-rule px-3 py-1.5 text-body text-warn-ink">
+      <Icon name="eye" size={14} className="mt-[3px] flex-none" />
+      <span>
+        Letters that do not show, or look like others, are in{' '}
+        {odd.slice(0, SOME).map((i, n) => (
+          <Fragment key={i}>
+            {n > 0 && (more <= 0 && n === odd.length - 1 ? ' and ' : ', ')}
+            <WordKey onClick={() => onGo(i)} title={spelled(pathOf(files[i]))} className="mono-code">
+              {spelled(pathOf(files[i]).split('/').at(-1) ?? '')}
+            </WordKey>
+          </Fragment>
+        ))}
+        {more > 0 && ` and ${more} more`}.
+      </span>
+    </p>
+  )
+}
+
 // FileHead is a file's name over its lines, which it folds; the first stands at the top edge.
 function FileHead({ file, authors, count, current, first, folded, onFold }: { file: DiffFile; authors: Authors | null; count: number; current: boolean; first: boolean; folded: boolean; onFold: (on: boolean) => void }) {
   const renamed = file.status === 'renamed' && file.old && file.new && file.old !== file.new
   const path = pathOf(file)
-  const name = <span className="min-w-0 [overflow-wrap:anywhere]">{renamed ? `${file.old} → ${file.new}` : path}</span>
+  const name = (
+    <span className="min-w-0 [overflow-wrap:anywhere]">
+      <Shown text={renamed ? `${file.old} → ${file.new}` : path} />
+    </span>
+  )
   const tasks = authors?.of(path) ?? []
   const words = fileWords(file)
   return (
