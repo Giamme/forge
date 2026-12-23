@@ -473,7 +473,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await page.keyboard.press('ControlOrMeta+KeyA')
   await page.keyboard.type(`forge/${id}/basket`)
   await page.keyboard.press('Enter')
-  const both = await until(() => frame.evaluate(() => !window.studio.work && window.studio.compare && { title: window.studio.compare.title, headline: window.studio.compare.headline }))
+  const both = await until(() => frame.evaluate(() => !window.studio.work && window.studio.compare && { title: window.studio.compare.title, headline: window.studio.compare.headline }), 200)
   await rest()
   const afterForm = await focused()
   await page.keyboard.press('KeyO')
@@ -607,7 +607,9 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
     await frame.waitForFunction((one) => document.documentElement.dataset.theme === one, mode)
     for (const tab of ['health', 'parts', 'changes', 'flows']) {
       await frame.evaluate((one) => window.studio.tab(one), tab)
-      await frame.waitForFunction((one) => !document.getElementById(one).hidden && document.getAnimations().every((moving) => moving.playState !== 'running'), tab, { timeout: 10_000, polling: 30 })
+      // What moves for as long as it shows, such as the sign of work that goes on, does not count.
+      const settled = (one) => !document.getElementById(one).hidden && document.getAnimations().every((moving) => moving.playState !== 'running' || moving.effect?.getComputedTiming().iterations === Infinity)
+      await frame.waitForFunction(settled, tab, { timeout: 10_000, polling: 30 })
       serious.push(...(await seriousIn(frame)).map((line) => `${mode}, ${tab}: ${line}`))
     }
     await picture(`architecture-${mode}`)
