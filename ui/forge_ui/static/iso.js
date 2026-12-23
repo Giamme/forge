@@ -477,6 +477,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   // (the dashboard's "Less motion") gives one to what had none
   probe.style.setProperty('transition', 'none', 'important');
   const COLORS = new Map();
+  let unread = false;   // a colour was asked for while the stage was out of the page, in a tab behind another: it has none there
   // a custom property's colour, resolved by the browser (tokens are light-dark() pairs, so the raw value is not a colour)
   function cssColor(className, prop) {
     const key = className + '|' + prop;
@@ -485,6 +486,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
       probe.style.setProperty('color', `var(${prop})`);
       const cs = getComputedStyle(probe), v = cs.getPropertyValue(prop).trim() ? cs.color : '';
       let c = null; try { if (v) c = new THREE.Color(v); } catch (_) { c = null; }
+      if (!probe.isConnected) { unread = true; return c; }
       COLORS.set(key, c);
     }
     return COLORS.get(key);
@@ -502,7 +504,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   let appliedKey = '';
   function setTheme(t) {
     theme = t; const T = THEMES[t], light = t === 'light';
-    COLORS.clear();
+    COLORS.clear(); unread = false;
     const styles = getComputedStyle(host);
     mono = styles.getPropertyValue('--stage-mono').trim() || MONO3;
     prose = styles.getPropertyValue('--stage-words').trim();
@@ -689,7 +691,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   controls.addEventListener('start', () => { autoFrame = null; });
   const onVisibility = () => { visible = document.visibilityState === 'visible'; if (visible) invalidate(); };
   document.addEventListener('visibilitychange', onVisibility);
-  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { onScreen = es.some(e => e.isIntersecting); if (onScreen) invalidate(); }) : null;
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { onScreen = es.some(e => e.isIntersecting); if (onScreen) { if (unread) setTheme(theme); invalidate(); } }) : null;
   if (io) io.observe(host);
   function resize() {
     const [w, h] = box(); if (w === VW && h === VH) return;

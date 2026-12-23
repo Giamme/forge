@@ -336,6 +336,41 @@ describe('what lies over the stage', () => {
   })
 })
 
+describe('a block of a run', () => {
+  const run = (...statuses) => runDetail({ tasks: statuses.map((status, i) => task({ id: `t${i}`, status })) })
+  const colours = (stage) => stage.debug().nodes.flatMap(({ id, col }) => (id.startsWith('t:') ? [col] : []))
+
+  it('has the colour of a state that it came to while its tab was behind another', async () => {
+    const lamps = { 'st-merged': '#2fae55', 'st-running': '#d8b000' }
+    // Only what is in the page has a colour there.
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      const color = (el.isConnected && lamps[el.className.split(' ').at(-1)]) || ''
+      return { color, getPropertyValue: () => color }
+    })
+    let seen
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(then) {
+          seen = then
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    document.body.append(host)
+    const stage = await createStage(host, {})
+    stage.showRun(run('MERGED', 'PENDING'))
+    host.remove()
+    stage.showRun(run('MERGED', 'RUNNING'))
+    document.body.append(host)
+    seen([{ isIntersecting: true }])
+    expect(colours(stage)).toEqual(['#2fae55', '#d8b000'])
+    stage.dispose()
+    host.remove()
+  })
+})
+
 describe("a run's time axis", () => {
   const T0 = 1_765_900_000
   const attempts = (...ends) => ends.map((ended, i) => execution({ id: `task-${i}`, role: 'task', attempt: i + 1, started: ended - 100, ended }))
