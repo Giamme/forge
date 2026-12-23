@@ -25,9 +25,9 @@ export async function runFacts(page) {
 // comes, though the press did all it should: the pass stood still until CI's time was over. What a press does is for
 // the next step to see.
 export function steadyHands({ mouse, keyboard }, most = 5000) {
-  const answered = (sent) => {
+  const answered = (sent, within = most) => {
     let timer
-    const late = new Promise((done) => (timer = setTimeout(done, most, false)))
+    const late = new Promise((done) => (timer = setTimeout(done, within, false)))
     return Promise.race([sent.then(() => true), late]).finally(() => clearTimeout(timer))
   }
   for (const name of ['down', 'up']) {
@@ -40,6 +40,9 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
     // The way down was not answered, so the keys were never let go: the next one would come with them held.
     for (const key of keys.split('+').reverse()) await answered(keyboard.up(key))
   }
+  // A text is sent key by key, and none goes out before the last one was answered.
+  const type = keyboard.type.bind(keyboard)
+  keyboard.type = async (text, ...how) => void (await answered(type(text, ...how), most + 100 * text.length))
 }
 
 // pressOn presses something once the pointer is on it: its own page says so. It is also the way to press what closes

@@ -388,12 +388,17 @@ describe('themes', () => {
       files: [
         { name: 'nord.forge-theme.json', text, modified: 1 },
         { name: 'broken.json', modified: 1, problems: ['shared.radius-key: "8em" is not a length value'] },
+        { name: 'nothing.json', text: '{"forge_dash_theme": 2, "name": "Nothing"}', modified: 1 },
       ],
     }
     const h = await renderSettings({}, {}, { '/app/themes/files': files })
     const folder = await screen.findByRole('region', { name: 'The themes folder' })
     expect(within(folder).getByText(/shared.radius-key/)).toBeInTheDocument()
-    fireEvent.click(within(folder).getByRole('button', { name: 'Add' }))
+    const told = vi.spyOn(toast, 'add')
+    const [nord, nothing] = within(folder).getAllByRole('button', { name: 'Add' })
+    fireEvent.click(nothing)
+    await waitFor(() => expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'nothing.json was not added', description: 'It is not a Forge theme: it sets no colour, face or shape.' })))
+    fireEvent.click(nord)
     await waitFor(() =>
       expect(h.saved.get('themes.custom')).toEqual([{ id: 'my-nord', name: 'Nord', source: 'nord.forge-theme.json', dark: {}, light: {}, shared: { 'radius-key': '8px' } }]),
     )
@@ -525,6 +530,25 @@ describe('themes', () => {
     expect(css()).toBe(before)
     fireEvent.click(undo)
     expect(css()).toBe(blue)
+  })
+
+  it('takes a type style back whole, in one step', async () => {
+    const shared = { 'label-small-size': '13px', 'label-small-face': 'mono', 'label-small-case': 'uppercase', 'radius-key': '2px' }
+    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': [{ ...MINE, shared }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    const editor = await editing()
+    fireEvent.click(within(editor).getByRole('button', { name: 'Type' }))
+    const face = () => within(editor).getByRole('combobox', { name: 'Small labels: face' })
+    const reset = within(editor).getByRole('button', { name: 'Reset Small labels' })
+    fireEvent.click(reset)
+    expect(reset).toBeDisabled()
+    expect(face()).not.toHaveValue('mono')
+    fireEvent.click(within(editor).getByRole('button', { name: 'Undo' }))
+    expect(face()).toHaveValue('mono')
+    expect(within(editor).getByRole('button', { name: 'Undo' })).toBeDisabled()
+    fireEvent.click(reset)
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual([{ ...MINE, shared: { 'radius-key': '2px' } }]))
   })
 
   it('goes on showing the theme being edited when light or dark is picked', async () => {

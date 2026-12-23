@@ -88,17 +88,21 @@ export function ThemeSettings() {
     return null
   }
 
-  const importTheme = async (event: ChangeEvent<HTMLInputElement>) => {
-    const chosen = event.target.files?.[0]
-    event.target.value = ''
-    if (!chosen) return
+  // take adds the theme a file holds, or says why it holds none.
+  const take = async (name: string, text: string | Promise<string>, from: { source?: string; called?: string }) => {
     let problem: string | null
     try {
-      problem = add(themeText(await chosen.text()), { called: chosen.name.replace(/(\.forge-theme)?\.json$/i, '') })
+      problem = add(themeText(await text), from)
     } catch (error) {
       problem = error instanceof Error ? error.message : String(error)
     }
-    if (problem) toast.add({ title: `${chosen.name} was not added`, description: problem, data: { lamp: 'red' } })
+    if (problem) toast.add({ title: `${name} was not added`, description: problem, data: { lamp: 'red' } })
+  }
+
+  const importTheme = (event: ChangeEvent<HTMLInputElement>) => {
+    const chosen = event.target.files?.[0]
+    event.target.value = ''
+    if (chosen) void take(chosen.name, chosen.text(), { called: chosen.name.replace(/(\.forge-theme)?\.json$/i, '') })
   }
 
   const remove = () => {
@@ -155,7 +159,7 @@ export function ThemeSettings() {
         <Button variant="ghost" size="sm" onClick={() => file.current?.click()}>
           Import…
         </Button>
-        <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-label="A theme file to import" onChange={(e) => void importTheme(e)} />
+        <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-label="A theme file to import" onChange={importTheme} />
         <Button variant="ghost" size="sm" aria-expanded={asking} onClick={() => setAsking(!asking)}>
           <Icon name="sparkle" size={13} />
           Make one with AI
@@ -182,7 +186,7 @@ export function ThemeSettings() {
         </p>
       )}
       {asking && <MakeWithAI onAdd={(data) => add(data)} onClose={() => setAsking(false)} />}
-      <FolderThemes custom={custom} onAdd={(data, source) => add(data, { source })} />
+      <FolderThemes custom={custom} onAdd={(name, text) => void take(name, text, { source: name })} />
       {draft && (
         <ThemeEditor
           key={draft.theme.id}
