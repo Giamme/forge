@@ -57,7 +57,7 @@ function FindingDetail({ project, finding, onChanged }: { project: ProjectRow; f
   const p = severityOf(finding)
   const { run, task, attempt, location } = finding
   const seen = finding.occurrences ?? []
-  const at = [task ?? (finding.final_review ? 'final review' : null), attempt ? `attempt ${attempt}` : null].filter(Boolean).join(' · ')
+  const at = [task ?? (finding.final_review ? 'final review' : null), attempt ? `try ${attempt}` : null].filter(Boolean).join(' · ')
   return (
     <div data-slot="finding-detail" className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
@@ -98,7 +98,7 @@ function FindingDetail({ project, finding, onChanged }: { project: ProjectRow; f
               <ul className="m-0 flex w-full list-none flex-col gap-1 p-0">
                 {seen.map((one, i) => (
                   <li key={i} className="flex min-w-0 items-center gap-2 mono-meta">
-                    <span className="min-w-0 flex-1 truncate text-ink-2">{[one.task, one.attempt ? `attempt ${one.attempt}` : null].filter(Boolean).join(' · ') || one.run_id}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-2">{[one.task, one.attempt ? `try ${one.attempt}` : null].filter(Boolean).join(' · ') || one.run_id}</span>
                     <span className="flex-none text-muted-foreground">{one.reviewer?.split(':')[0]}</span>
                     <span className="flex-none text-muted-foreground">{one.at ? ago(now - one.at * 1000) : ''}</span>
                   </li>

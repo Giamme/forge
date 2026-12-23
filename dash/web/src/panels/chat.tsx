@@ -3,7 +3,6 @@
 // commands, and changes nothing. While it works, what it reads and runs shows under the talk. When the
 // talk is done, "Draft the goal" has the model write the goal for forge's planner from it; the goal shows
 // as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit on Describe.
-import { useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/lib/chat-desk'
@@ -115,21 +114,16 @@ function Talk({ chat }: { chat: Chat }) {
   const { models, choose } = useChatModels()
   const place = placeOf(chat.key)
   const desk = useDesk(place)
-  const [acting, setActing] = useState(false)
-  const busy = chat.state !== 'idle' || !!desk.sending
+  const busy = chat.state !== 'idle' || !!desk.sending || !!desk.doing
   const readOnly = status?.read_only ?? false
   const shown = desk.model ?? chat.model ?? ''
   const spoke = chat.messages.some((m) => m.role === 'user')
   const changedModel = shown === chat.model ? undefined : shown
 
-  const act = async (what: () => Promise<Chat>, failed: string) => {
-    setActing(true)
-    await actIn(place, what, failed)
-    setActing(false)
-  }
   const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '' })
-  const draftGoal = () => void act(() => chatApi.goal(chat.key, changedModel), 'No goal was drafted')
-  const stop = () => void act(() => chatApi.stop(chat.key), 'It could not be stopped')
+  const draftGoal = () => void actIn(place, () => chatApi.goal(chat.key, changedModel), 'No goal was drafted', 'goal')
+  const retry = () => void actIn(place, () => chatApi.retry(chat.key, changedModel), 'It could not be tried again', 'again')
+  const stop = () => void actIn(place, () => chatApi.stop(chat.key), 'It could not be stopped', 'stop')
 
   return (
     <div data-slot="chat" className="flex h-full min-h-0 flex-col">
@@ -140,7 +134,7 @@ function Talk({ chat }: { chat: Chat }) {
         <Button
           size="sm"
           variant="outline"
-          disabled={!spoke || busy || acting || readOnly}
+          disabled={!spoke || busy || readOnly}
           onClick={draftGoal}
           title="The model writes the goal for forge's planner from this talk"
         >
@@ -152,7 +146,7 @@ function Talk({ chat }: { chat: Chat }) {
           New chat
         </Button>
       </div>
-      <Messages chat={chat} sending={desk.sending} />
+      <Messages chat={chat} sending={desk.sending} doing={desk.doing} onRetry={readOnly ? undefined : retry} />
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-1.5 px-4 pt-1 pb-3">
         <Problem text={desk.problem} />
         <ChatComposer
@@ -164,8 +158,9 @@ function Talk({ chat }: { chat: Chat }) {
           onChange={(text) => changeDesk(place, { text })}
           onSend={send}
           onStop={stop}
+          stops={!!chat.turn && !desk.doing}
           busy={busy}
-          disabled={readOnly || acting}
+          disabled={readOnly}
           chips={
             <>
               <RepoChip repo={chat.repo ?? ''} fixed />

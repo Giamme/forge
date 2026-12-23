@@ -299,6 +299,40 @@ def process_start_time(pid: int) -> str | None:
         _kernel32.CloseHandle(handle)
 
 
+def process_identity(pid: int) -> str | None:
+    """What tells a process from a later one with the same number: text that stays the same while it runs, '' for one
+    that ended and still waits for its parent, None when this system does not say. A file that names a forge process
+    keeps it beside the pid: after the computer restarts, another program can have that number."""
+    if IS_WINDOWS:
+        return process_start_time(pid)
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    try:
+        with open(f'/proc/{pid}/stat', 'rb') as stat, open('/proc/sys/kernel/random/boot_id') as boot:
+            fields = stat.read().rpartition(b')')[2].split()   # the program's name, in brackets, can hold anything
+            return '' if fields[0] in (b'Z', b'X') else f'{boot.read().strip()}:{int(fields[19])}'
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        said = subprocess.run(['/bin/ps', '-p', str(pid), '-o', 'stat=', '-o', 'lstart='], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=5, env=dict(os.environ, LC_ALL='C')).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    state, _, started = ' '.join(said.decode(errors='replace').split()).partition(' ')
+    return '' if state.startswith('Z') else started or None
+
+
+def still_running(pid: int, identity: str | None = None) -> bool:
+    """pid_alive for a process a file named some time ago: also the same one, when the file kept its
+    process_identity."""
+    if not pid_alive(pid):
+        return False
+    if not isinstance(identity, str) or not identity:
+        return True
+    now = process_identity(pid)
+    return now is None or now == identity
+
+
 def win_ps_table() -> dict[int, tuple[int, str, str]]:
     """Windows snapshot matching forge-guard.ps_table(): {pid: (ppid, start_time, exe)}."""
     if not IS_WINDOWS:

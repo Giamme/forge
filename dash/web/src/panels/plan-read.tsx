@@ -1,14 +1,15 @@
-// PlanRead is a plan that waits, to read before it is approved: its tasks wave by wave, in a list or drawn
-// with the lines between them, and beside it the task that is picked: who does it, what it waits for, its
-// files, and what its agent will be told, checks and all.
+// PlanRead is a plan that waits, to read before it is approved: its tasks in the groups its planner made, or else wave
+// by wave, in a list or drawn with the lines between them, and beside it the task that is picked: who does it, what it
+// waits for, its files, and what its agent will be told, checks and all.
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { Markdown } from '@/components/forge/markdown'
 import { PathName } from '@/components/forge/path-name'
 import { Spec } from '@/components/forge/spec'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { TaskDetail, type RunDetail } from '@/lib/forge'
+import { filesText, TaskDetail, type PlanGroup, type RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
+import { inGroups } from '@/lib/plan-groups'
 import type { Plan, PlannedTask } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useScrollFocus } from '@/lib/scroll-focus'
@@ -51,7 +52,7 @@ export function PlanRead({ plan, run }: { plan: Plan; run?: RunDetail }) {
               <RunPlan run={run} now={now} task={task?.id ?? null} onPickTask={pick} />
             </div>
           ) : (
-            <Waves tasks={tasks} picked={task?.id} onPick={pick} />
+            <TaskList tasks={tasks} groups={plan.groups} picked={task?.id} onPick={pick} />
           )}
         </div>
         {task && <Brief key={task.id} task={task} tasks={tasks} run={run} onPick={pick} />}
@@ -67,10 +68,26 @@ function wavesOf(tasks: readonly PlannedTask[]): { wave: number; tasks: PlannedT
   return [...by].sort(([a], [b]) => a - b).map(([wave, of]) => ({ wave, tasks: of }))
 }
 
-function Waves({ tasks, picked, onPick }: { tasks: readonly PlannedTask[]; picked?: string; onPick: (id: string) => void }) {
+// A part of the list: a group of the plan, or a wave of it.
+interface Part {
+  key: string
+  name: string
+  note?: string
+  tasks: PlannedTask[]
+}
+
+function partsOf(tasks: readonly PlannedTask[], groups: readonly PlanGroup[] | undefined): Part[] {
+  const grouped = inGroups(tasks, groups)
+  if (grouped) return grouped.map((group) => ({ key: `group:${group.id}`, name: group.title, note: group.goal ?? undefined, tasks: group.tasks }))
+  return wavesOf(tasks).map(({ wave, tasks: of }, i, waves) => {
+    const note = [of.length > 1 && `${of.length} side by side`, i > 0 && `after wave ${waves[i - 1].wave}`].filter(Boolean).join(', ')
+    return { key: `wave:${wave}`, name: Number.isFinite(wave) ? `Wave ${wave}` : 'In no wave', note: note || undefined, tasks: of }
+  })
+}
+
+function TaskList({ tasks, groups, picked, onPick }: { tasks: readonly PlannedTask[]; groups?: readonly PlanGroup[]; picked?: string; onPick: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const waves = wavesOf(tasks)
-  // The arrow keys go through the tasks across the waves.
+  // The arrow keys go through the tasks across the parts.
   const keyDown = (event: KeyboardEvent) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     if (!step) return
@@ -83,13 +100,10 @@ function Waves({ tasks, picked, onPick }: { tasks: readonly PlannedTask[]; picke
   }
   return (
     <div ref={box} role="region" aria-label="The plan's tasks" data-scroll-key="plan-tasks" className="min-h-0 flex-1 overflow-auto pb-2" onKeyDown={keyDown}>
-      {waves.map(({ wave, tasks: of }, i) => (
-        <section key={wave} aria-label={Number.isFinite(wave) ? `Wave ${wave}` : 'No wave'}>
-          <h3 className="sticky top-0 z-1 m-0 flex items-baseline gap-2 bg-module px-3.5 pt-3 pb-1 text-[12px] font-normal text-muted-foreground">
-            <span className="font-semibold text-ink-strong">{Number.isFinite(wave) ? `Wave ${wave}` : 'In no wave'}</span>{' '}
-            {of.length > 1 ? `${of.length} side by side` : ''}
-            {of.length > 1 && i > 0 ? ', ' : ''}
-            {i > 0 ? `after wave ${waves[i - 1].wave}` : ''}
+      {partsOf(tasks, groups).map(({ key, name, note, tasks: of }) => (
+        <section key={key} aria-label={name}>
+          <h3 className="sticky top-0 z-1 m-0 flex flex-wrap items-baseline gap-x-2 bg-module px-3.5 pt-3 pb-1 text-[12px] leading-4 font-normal text-muted-foreground">
+            <span className="font-semibold text-ink-strong">{name}</span> {note}
           </h3>
           <ul className="m-0 flex list-none flex-col gap-0.5 px-1.5 py-0.5">
             {of.map((task) => (
@@ -155,18 +169,20 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
               <Spec spec={task.dwarf} />
               {task.difficulty && <span className="text-[12px] text-muted-foreground">{task.difficulty} difficulty</span>}
             </Fact>
-            <Fact name="QA">
+            <Fact name="Reviewer">
               <Spec spec={task.qa} />
             </Fact>
             <Fact name="After">{task.deps.length ? task.deps.map(go) : <span className="text-ink-2">nothing: it can start at once</span>}</Fact>
             {then.length > 0 && <Fact name="Then">{then.map(go)}</Fact>}
             <Fact name="Files">
               {task.files.length ? (
-                <span className="flex min-w-0 flex-col gap-1">
-                  {task.files.map((file) => (
-                    <PathName key={file} path={file} />
-                  ))}
-                </span>
+                (filesText(task.files) ?? (
+                  <span className="flex min-w-0 flex-col gap-1">
+                    {task.files.map((file) => (
+                      <PathName key={file} path={file} />
+                    ))}
+                  </span>
+                ))
               ) : (
                 <span className="text-ink-2">none named</span>
               )}

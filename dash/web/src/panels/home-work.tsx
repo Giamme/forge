@@ -14,7 +14,7 @@ import { useCommands } from '@/workbench/context'
 import { runHref } from '@/workbench/pages'
 import { AddressLink, More, ROW, Section } from './home-parts'
 
-const DETAILED = 3 // how many runs say what their agents do: each is read live
+export const DETAILED = 3 // how many runs say what their agents do: each is read live
 const AGENTS = 4 // how many agents of a run show
 
 export function AtWork({ runs, plans, loading, now }: { runs: RunSummary[]; plans: Plan[]; loading: boolean; now: number }) {
@@ -77,7 +77,8 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
         </span>
         <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
           <Strip tasks={stripOf(run)} wrap />
-          <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+          {/* The blocks of a run with many tasks go on to a second row before the name is cut to a letter. */}
+          <span className="min-w-[9ch] flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
           {tag && <span className={cn('label-small whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
           <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, state === 'running', now)}</span>
         </span>
@@ -104,18 +105,17 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
 function Agent({ run, task }: { run: string; task: Task }) {
   const now = useNow(1000) / 1000
   const words = nowText(task, now)
-  const command = !!task.now?.call // a command has a line of its own
   return (
     <AddressLink href={runHref(run, task.id)} className={cn(ROW, 'flex min-h-7 flex-col justify-center px-2 py-1')} title={task.title}>
       <span className="flex min-w-0 items-baseline gap-2">
-        <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong">{task.id}</span>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">
+        <span className="min-w-0 truncate mono-code text-ink-strong">{task.id}</span>
+        <span className="min-w-0 flex-1 truncate mono-meta text-ink-2">
           {words.text}
-          {!command && words.detail && <span className="text-muted-foreground"> {words.detail}</span>}
+          {words.detail && <span className="text-muted-foreground"> {words.detail}</span>}
         </span>
         {words.quiet && <span className="flex-none label-small text-warn-ink">{words.quiet}</span>}
       </span>
-      {command && words.detail && <span className="truncate font-mono text-[11.5px] leading-4 text-muted-foreground">{words.detail}</span>}
+      {words.code && <span className="truncate mono-code text-muted-foreground">{words.code}</span>}
     </AddressLink>
   )
 }

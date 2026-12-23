@@ -369,10 +369,10 @@ def scheduler_pid(run):
     if run.kind != 'plan':
         return None
     try:
-        pid = json.loads(read_text(os.path.join(run.path, 'scheduler.live'), 64 * 1024) or '')['pid']
-    except (ValueError, KeyError, TypeError, Refused):
+        live = json.loads(read_text(os.path.join(run.path, 'scheduler.live'), 64 * 1024) or '')
+        return live['pid'] if forge_proc.still_running(live['pid'], live.get('id')) else None
+    except (ValueError, KeyError, TypeError, AttributeError, Refused):
         return None
-    return pid if forge_proc.pid_alive(pid) else None
 
 
 def take_lock(run):

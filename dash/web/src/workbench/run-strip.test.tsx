@@ -1,10 +1,12 @@
-// The run page's strip: which stages are done, which one is current, and what it says of the run.
-import { cleanup, screen, within } from '@testing-library/react'
+// The run page's strip: which stages are done, which one is current, and what it says of the run. It has its place, and a
+// project's too, before the run or the project is read.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunSummary } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { runSummary } from '@/test/runs'
+import { runDetail, runSummary, task } from '@/test/runs'
 import { RunStrip } from './RunStrip'
 
 afterEach(() => {
@@ -26,9 +28,93 @@ describe('RunStrip', () => {
     expect(items[3]).toHaveAttribute('aria-current', 'step')
   })
 
-  it('says Shipped is done, for it is the end of the way', async () => {
-    const items = await stages({ task_count: 2, counts: { MERGED: 2 }, final_review: 'PASS', final_review_outdated: false, verification_status: 'PASS' })
+  it('lets a screen reader say it when a run at work stops, but not each second of it', async () => {
+    const h = await renderPanel(<RunStrip runKey="k1" />)
+    const says = (status: string, over: object) => {
+      const run = { key: 'k1', counts: { [status]: 1 }, task_count: 1, ...over }
+      h.send('runs', { runs: [runSummary(run)] })
+      h.send('run:k1', runDetail({ ...run, tasks: [task({ id: 'cart', status, verdict: null })] } as never))
+    }
+    says('RUNNING', { at_work: { command: 'run', at: Date.now() / 1000 } })
+    await screen.findByText('Running', { selector: 'span:not(.sr-only)' })
+    const live = document.querySelector('[data-slot=run-strip] > [aria-live=polite]')!
+    expect(live).toBeEmptyDOMElement()
+    says('FAIL', { at_work: undefined })
+    const said = await within(live as HTMLElement).findByText(/cart failed/)
+    expect(said.closest('[aria-live]')).toBe(live)
+    for (const time of live.querySelectorAll('p > span')) expect(time).toHaveAttribute('aria-live', 'off')
+  })
+
+  it('says Shipped is done once the work is in your branch, for it is the end of the way', async () => {
+    const passed = { task_count: 2, counts: { MERGED: 2 }, final_review: 'PASS', final_review_outdated: false, verification_status: 'PASS' } as const
+    const before = await stages(passed)
+    // Reviewed and well: what is left is to take it in, so the review is behind it.
+    expect(before[4]).toHaveTextContent('Review, done')
+    expect(before[5]).toHaveAttribute('aria-current', 'step')
+    expect(before[5]).toHaveTextContent('to take in')
+    expect(before[5]).not.toHaveTextContent('done')
+    cleanup()
+    const items = await stages({ ...passed, landed: { branch: 'main', at: 1_765_900_600 } })
     expect(items[5]).toHaveTextContent('Shipped, done')
     expect(items[5]).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('says what a person asked of a run that is still up: Paused once nothing is at work, and Stopping', async () => {
+    const up = { live: true, drained: false, stopping: null, pauses: [], max_parallel: 3, stale: [] }
+    const at_work = { command: 'run', at: Date.now() / 1000 - 65 }
+    const h = await renderPanel(<RunStrip runKey="k1" />)
+    const says = (counts: Record<string, number>, scheduler: object) => {
+      const run = { key: 'k1', counts, task_count: 2, at_work }
+      h.send('runs', { runs: [runSummary(run)] })
+      h.send('run:k1', runDetail({ ...run, scheduler: { ...up, ...scheduler } } as never))
+    }
+    says({ RUNNING: 1, PENDING: 1 }, { drained: true })
+    expect(await screen.findByText('Running', { selector: 'span:not(.sr-only)' })).toBeInTheDocument()
+    says({ MERGED: 1, PENDING: 1 }, { drained: true })
+    expect(screen.getByText('Paused')).toBeInTheDocument()
+    expect(document.querySelector('.bar-live')).toBeNull() // no light passes where nothing moves
+    says({ MERGED: 1, RUNNING: 1 }, { stopping: 'graceful' })
+    expect(screen.getByText('Stopping')).toBeInTheDocument()
+    expect(document.querySelector('.bar-live')).not.toBeNull()
+    // Its clock is the time it has been at work.
+    expect(document.querySelector('[data-slot=clock]')).toHaveTextContent(/^1m0\ds$/)
+  })
+
+  it('has its place while the run is read, with no stage said', async () => {
+    await renderPanel(<RunStrip runKey="k1" />)
+    expect(await screen.findByText('Reading the run.')).toHaveAttribute('aria-busy', 'true')
+    expect(document.querySelectorAll('[data-slot=run-strip] li')).toHaveLength(6)
+    expect(screen.queryByRole('list', { name: 'Stages of this run' })).toBeNull()
+  })
+
+  it('stays with the run before until the next one was read, as the panels under it do', async () => {
+    const Two = () => {
+      const [run, setRun] = useState('k1')
+      return (
+        <>
+          <button onClick={() => setRun('k2')}>the other</button>
+          <RunStrip runKey={run} />
+        </>
+      )
+    }
+    const h = await renderPanel(<Two />)
+    const goals = { k1: 'Add a cart', k2: 'Mend the prices' }
+    h.send('runs', { runs: Object.entries(goals).map(([key, goal]) => runSummary({ key, goal })) })
+    h.send('run:k1', runDetail({ key: 'k1', goal: goals.k1 }))
+    expect(screen.getByRole('heading', { name: goals.k1 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'the other' }))
+    expect(screen.getByRole('heading', { name: goals.k1 })).toBeInTheDocument()
+    h.send('run:k2', runDetail({ key: 'k2', goal: goals.k2 }))
+    expect(screen.getByRole('heading', { name: goals.k2 })).toBeInTheDocument()
+  })
+
+  it('finds the work a person took in by hand, which only git knows', async () => {
+    const run = { key: 'k1', task_count: 1, counts: { MERGED: 1 } }
+    const landing = { run: 'k1', gone: false, branch: 'main', has: true, dirty: null, change: null }
+    const h = await renderPanel(<RunStrip runKey="k1" />, { routes: { '/api/runs/k1/landing': landing } })
+    h.send('runs', { runs: [runSummary(run)] })
+    expect(within(await screen.findByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')[5]).not.toHaveTextContent('done')
+    h.send('run:k1', runDetail({ ...run, tasks: [task({ status: 'MERGED' })] }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')[5]).toHaveTextContent('Shipped, done'))
   })
 })

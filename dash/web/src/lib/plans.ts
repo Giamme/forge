@@ -3,14 +3,16 @@
 // outlives the page: closing the app while the planner works loses nothing, and the plan is still there
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
 // (run.plan, run.start, run.discard in lib/commands.ts).
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
-import { repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
+import { CallFailure } from './failure'
+import { PlanGroup, PlanStage, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
+import { noPlan } from './no-plan'
 import { usePrefsStore, type PrefsStore } from './prefs'
 import { standingOf } from './profile-words'
-import { useSetup, type Routing } from './setup'
-import { arr, bool, int, literal, nullable, num, obj, optional, str, type Infer } from './shape'
+import { useSetup, type Routing, type Setup } from './setup'
+import { arr, bool, int, literal, nullable, num, obj, optional, problemsOf, str, unknown, type Infer } from './shape'
 import { eventLines, type Line } from './transcript'
 
 export const PlannedTask = obj('planned task', {
@@ -40,15 +42,21 @@ export const Plan = obj('plan', {
   repo: optional(nullable(str)),
   goal: optional(nullable(str)),
   made: optional(nullable(num)), // epoch seconds, when `forge run plan` made it; null: made another way
+  // The run whose work it goes on from; stage: which part of a larger goal it is, when it is one.
+  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int) }))),
   error: optional(str),
   plan: optional(
     obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
   ),
+  failure: optional(CallFailure), // why there is no plan (lib/no-plan.ts puts it in words)
+  request: optional(nullable(str)), // the whole goal, while there is no plan
   log: optional(arr(str)), // the end of plan.log
   planner_events: optional(arr(TranscriptEvent)), // the planner's transcript while it plans
   run_id: optional(nullable(str)),
   planner: optional(nullable(str)), // the planner's spec, once planned
   tasks: optional(arr(PlannedTask)),
+  groups: optional(arr(PlanGroup)),
+  later: optional(arr(PlanStage)), // the parts of its goal that are planned after it
   waves: optional(int),
   start: optional(CommandLine),
   run_command: optional(CommandLine),
@@ -171,38 +179,34 @@ export function plannerOf(plan: Pick<Plan, 'planner' | 'log'>): string | null {
   return null
 }
 
-// planFailure says why forge ended a plan with no table, from auto's exit code.
-export function planFailure(exit: number | null | undefined): string {
-  switch (exit) {
-    case 2:
-      return 'forge refused the request: the log says what was wrong'
-    case 4:
-      return 'the planner failed, or forge refused its reply'
-    case 8:
-      return 'the planner stopped on an infrastructure failure (quota, sign-in or network); nothing else was called'
-    case 3:
-      return 'the repository is not ready: the log says what is missing'
-  }
-  return exit === null || exit === undefined ? 'it ended without a plan' : `it ended with exit ${exit}`
-}
-
 function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-// forgeSaid are forge's own lines about the planning, without the command's name in front of each.
-export function forgeSaid(plan: Pick<Plan, 'log'>): string[] {
-  return (plan.log ?? []).map((text) => text.replace(/^auto: /, '')).filter((text) => text.trim() !== '')
+// planWords is what a planner said, with its plan in a line: the block itself is for forge to read.
+export function planWords(text: string): string {
+  const lines = text.split('\n')
+  const from = lines.findIndex((line) => /^\s*```+\s*forge-plan\b/.test(line))
+  if (from < 0) return text
+  const rest = lines.slice(from + 1)
+  const end = rest.findIndex((line) => /^\s*```+\s*$/.test(line))
+  let told = 'Wrote a plan.'
+  try {
+    const { tasks } = JSON.parse(rest.slice(0, end < 0 ? undefined : end).join('\n')) as { tasks: { id: unknown }[] }
+    told = tasks.length ? `Wrote a plan of ${count(tasks.length, 'task', 'tasks')}: ${tasks.map((task) => String(task.id)).join(', ')}.` : 'Wrote a plan with no tasks.'
+  } catch {
+    // cut short, or not as forge reads it: that there is one is all to say
+  }
+  return [...lines.slice(0, from), told, ...(end < 0 ? [] : rest.slice(end + 1))].join('\n').trim()
 }
 
-// plannerLines are the lines the panel prints: the planner's events, forge's own lines when the planner
-// logged none or no plan came of it (they hold the reason), then one that says how the planning ended.
+// plannerLines are the lines the panel prints: the planner's events, what is known of the end where no plan came of it
+// and the planner logged none, then one that says how the planning ended.
 export function plannerLines(plan: Plan): Line[] {
-  const events = plan.planner_events ?? []
-  const lines = events.flatMap((event, index) => eventLines(event, index, 'planner', [plan.repo]))
-  if (plan.state === 'failed' || plan.state === 'stopped' || (lines.length === 0 && plan.state !== 'waiting')) {
-    for (const [index, text] of forgeSaid(plan).entries()) lines.push({ key: `log:${index}`, label: 'forge', labelTone: 'dim', text, tone: 'dim' })
-  }
+  const said = (event: TranscriptEvent) => (event.kind === 'message' || event.kind === 'result' ? { ...event, text: event.text && planWords(event.text) } : event)
+  // The planner of one that goes on from a run reads a copy of that run's work, beside the plan.
+  const roots = [plan.follows && `${plan.plan_dir}/planner.tree`, plan.repo]
+  const lines = (plan.planner_events ?? []).flatMap((event, index) => eventLines(said(event), index, 'planner', roots))
   const end = (label: string, text: string, tone: Line['tone']): Line => ({ key: 'end', label, labelTone: tone === 'red' ? 'red' : 'amber', text, tone })
   switch (plan.state) {
     case 'waiting': {
@@ -211,14 +215,14 @@ export function plannerLines(plan: Plan): Line[] {
       break
     }
     case 'failed':
-      lines.push(end('error', `No plan: ${planFailure(plan.plan?.exit)}.`, 'red'))
-      break
     case 'stopped':
-      lines.push(end('stopped', 'The planning was stopped before it ended.', 'red'))
+    case 'unknown': {
+      const { text, log, words } = noPlan(plan, 0)
+      const rest = lines.length ? undefined : (log ?? words)
+      if (rest) lines.push({ key: 'log', label: '', labelTone: 'dim', text: rest, tone: 'dim' })
+      lines.push(end('error', text, 'red'))
       break
-    case 'unknown':
-      lines.push(end('error', `forge could not read the plan: ${plan.error ?? 'no reason given'}.`, 'red'))
-      break
+    }
     case 'started':
       lines.push(end('done', 'The plan was approved, and its run started: Runs has it.', 'strong'))
       break
@@ -255,9 +259,16 @@ export const DRAFT_KEY = 'newrun.draft'
 export type Level = '' | 'low' | 'medium' | 'high' // '': as the profile says
 export type Gate = 'auto' | 'always' | 'never'
 
+// After is the finished run whose work a new one goes on from, though it is not in the user's branch yet.
+export interface After {
+  key: string
+  title: string
+}
+
 export interface Draft {
   goal: string
   repo: string
+  after: After | null
   profile: string // '': the default profile
   planner: string // '': the profile's planner
   level: Level
@@ -267,7 +278,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -275,6 +286,7 @@ const GATES: readonly string[] = ['auto', 'always', 'never']
 export function readDraft(value: unknown): Draft {
   const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   const text = (key: keyof Draft) => (typeof v[key] === 'string' ? (v[key] as string) : (DEFAULT_DRAFT[key] as string))
+  const after = v.after as Partial<After> | null | undefined
   const count = (key: 'parallel' | 'timeout', low: number, high: number) => {
     const n = v[key]
     return typeof n === 'number' && Number.isInteger(n) && n >= low && n <= high ? n : DEFAULT_DRAFT[key]
@@ -282,6 +294,7 @@ export function readDraft(value: unknown): Draft {
   return {
     goal: text('goal'),
     repo: text('repo'),
+    after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title } : null,
     profile: text('profile'),
     planner: text('planner'),
     level: (LEVELS.includes(text('level')) ? text('level') : '') as Level,
@@ -315,10 +328,19 @@ class DraftStore {
   }
 
   change = (next: Partial<Draft>) => {
-    this.draft = { ...this.draft, ...next }
+    // Work to go on from is in its own repository.
+    const moved = next.repo !== undefined && next.repo !== this.draft.repo
+    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...next }
     for (const listener of [...this.listeners]) listener()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
+  }
+
+  // lean puts the draft in a repository while nobody picked one. It is kept with the first thing that is written.
+  lean = (repo: string) => {
+    if (this.draft.repo.trim()) return
+    this.draft = { ...this.draft, repo }
+    for (const listener of [...this.listeners]) listener()
   }
 }
 
@@ -333,9 +355,10 @@ function draftStore(prefs: PrefsStore): DraftStore {
   return store
 }
 
-// writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it.
-export function writeGoal(prefs: PrefsStore, goal: string, repo?: string) {
-  draftStore(prefs).change(repo ? { goal, repo } : { goal })
+// writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it. after is the
+// run it goes on from, when it is one that does.
+export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, after: After | null = null) {
+  draftStore(prefs).change({ goal, after, ...(repo ? { repo } : {}) })
 }
 
 // draftNow is Start a run's draft as it stands.
@@ -347,6 +370,11 @@ export function draftNow(prefs: PrefsStore): Draft {
 export function useDraft(): [Draft, (change: Partial<Draft>) => void] {
   const store = draftStore(usePrefsStore())
   return [useSyncExternalStore(store.subscribe, store.get), store.change]
+}
+
+// leanOn puts Start a run's draft in a repository while nobody picked one.
+export function leanOn(prefs: PrefsStore, repo: string) {
+  draftStore(prefs).lean(repo)
 }
 
 // ---- the goals of the plans made here
@@ -375,9 +403,14 @@ export function keepGoal(prefs: PrefsStore, plan: string, goal: string) {
   void prefs.set(GOALS_KEY, [{ plan, goal }, ...others].slice(0, GOALS_KEPT))
 }
 
-// goalOf is a plan's whole goal: as forge's run list has it, else as it was written here, else its first line.
-export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal'>, request?: string | null): string {
-  return request?.trim() || readGoals(prefs.get(GOALS_KEY)).find((kept) => kept.plan === plan.key)?.goal || plan.goal?.trim() || ''
+// goalOf is a plan's whole goal: as forge has it, else as it was written here, else its first line.
+export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal' | 'request'>, request?: string | null): string {
+  return request?.trim() || plan.request?.trim() || readGoals(prefs.get(GOALS_KEY)).find((kept) => kept.plan === plan.key)?.goal || plan.goal?.trim() || ''
+}
+
+// afterOf is the run a plan goes on from, as a draft of its goal names it.
+export function afterOf(plan: Pick<Plan, 'follows'>): After | null {
+  return plan.follows ? { key: plan.follows.key, title: plan.follows.goal?.trim() || 'an earlier run' } : null
 }
 
 // earlierGoals are the goals of the runs so far, the newest first and each once: those of one repository
@@ -416,10 +449,23 @@ export function planRequest(draft: Draft) {
     kind: 'run.plan' as const,
     repo: draft.repo.trim(),
     goal: draft.goal,
-    ...(draft.planner.trim() ? { planner: draft.planner.trim() } : {}),
+    ...(draft.after ? { after: draft.after.key } : {}),
     ...(draft.profile ? { profile: draft.profile } : {}),
-    ...(draft.level ? { decompose_level: draft.level } : {}),
     ...(draft.gate !== 'auto' ? { gate: draft.gate } : {}),
+    ...howOf(draft),
+  }
+}
+
+// stageRequest is the run.next request that plans the next stage of a run's goal. Its models are that run's; of a
+// draft it takes the rest of what differs from forge's own.
+export function stageRequest(run: string, draft?: Draft) {
+  return { kind: 'run.next' as const, plan: run, ...(draft ? howOf(draft) : {}) }
+}
+
+function howOf(draft: Draft) {
+  return {
+    ...(draft.planner.trim() ? { planner: draft.planner.trim() } : {}),
+    ...(draft.level ? { decompose_level: draft.level } : {}),
     ...(draft.parallel !== DEFAULT_DRAFT.parallel ? { max_parallel: draft.parallel } : {}),
     ...(draft.timeout !== DEFAULT_DRAFT.timeout ? { timeout: draft.timeout } : {}),
   }
@@ -434,34 +480,64 @@ export interface ProfileChoice {
   routing?: Routing
 }
 
+export interface Profiles {
+  value?: ProfileChoice[]
+  error?: string
+  routed: boolean
+  stops?: string
+}
+
+function profilesOf({ profiles, setup }: Setup): Profiles {
+  const routing = setup?.answers?.routing
+  const standing = standingOf(profiles.default?.name, profiles.profiles)
+  return {
+    value: profiles.profiles.map((row) => ({ name: row.name, default: row.default, odd: !!row.problems?.length, routing: row.body?.routing })),
+    routed: typeof routing === 'object' && routing !== null && Object.keys(routing).length > 0,
+    stops: standing.stops ? standing.text : undefined,
+  }
+}
+
+// forge takes half a second to say its profiles, seconds on a busy computer, and nearly always says what it said the last
+// time: that stands there until it has. Kept by this browser, not with the settings: nobody chose it.
+const LAST_KEY = 'fd.profiles'
+const LastProfiles = obj('profiles', {
+  value: arr(obj('profile', { name: str, default: bool, odd: bool, routing: optional(unknown) })),
+  routed: bool,
+  stops: optional(str),
+})
+
+let last: { from: string | null; profiles?: Profiles } = { from: null }
+
+function lastProfiles(): Profiles | undefined {
+  try {
+    const from = localStorage.getItem(LAST_KEY)
+    if (from !== last.from) {
+      const kept: unknown = JSON.parse(from ?? 'null')
+      last = { from, profiles: problemsOf(LastProfiles, kept).length ? undefined : (kept as Profiles) }
+    }
+    return last.profiles
+  } catch {
+    return undefined // no storage here, or what is there is not what this wrote
+  }
+}
+
+function keepProfiles(profiles: Profiles) {
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify(profiles))
+  } catch {
+    // Full, or not allowed: the next page waits for forge.
+  }
+}
+
 // useProfiles are forge's model profiles, and whether forge's own settings route models with no profile
 // (`forge config` routing): without either, the planner's tasks get no dwarf, and forge stops before
 // the table.
 // stops is why a run that names no profile stops at once, when the default is one that forge cannot take.
-export function useProfiles(): { value?: ProfileChoice[]; error?: string; routed: boolean; stops?: string } {
+export function useProfiles(): Profiles {
   const { value: setup, error } = useSetup()
-  const profiles = setup?.profiles
-  const routing = setup?.setup?.answers?.routing
-  const standing = profiles && standingOf(profiles.default?.name, profiles.profiles)
-  return {
-    value: profiles?.profiles.map((row) => ({ name: row.name, default: row.default, odd: !!row.problems?.length, routing: row.body?.routing })),
-    error,
-    routed: typeof routing === 'object' && routing !== null && Object.keys(routing).length > 0,
-    stops: standing?.stops ? standing.text : undefined,
-  }
-}
-
-// useRepos are the repositories runs worked in, the most recent first, and the draft's own.
-export function useRepos(current: string): { path: string; label: string }[] {
-  const runs = useRuns()
-  const latest = new Map<string, number>()
-  for (const run of runs.value?.runs ?? []) {
-    const path = repoOf(run)
-    if (path) latest.set(path, Math.max(latest.get(path) ?? 0, run.updated ?? 0))
-  }
-  if (current && !latest.has(current)) latest.set(current, Infinity)
-  const paths = [...latest.entries()].sort((a, b) => b[1] - a[1]).map(([path]) => path)
-  const names = new Map<string, number>()
-  for (const path of paths) names.set(repoName(path), (names.get(repoName(path)) ?? 0) + 1)
-  return paths.map((path) => ({ path, label: (names.get(repoName(path)) ?? 0) > 1 ? path : repoName(path) }))
+  const profiles = useMemo(() => setup && profilesOf(setup), [setup])
+  useEffect(() => {
+    if (profiles) keepProfiles(profiles)
+  }, [profiles])
+  return profiles ?? (error ? { error, routed: false } : (lastProfiles() ?? { routed: false }))
 }

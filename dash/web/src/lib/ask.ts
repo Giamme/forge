@@ -13,6 +13,14 @@ export interface AskChoice {
   apply: (request: CommandRequest, on: boolean) => CommandRequest
 }
 
+// AskPick is one of a few the user picks before anything runs, such as the model that reviews a run.
+export interface AskPick {
+  label: string
+  options: { value: string; text: string }[]
+  value: string // the one picked to begin with
+  apply: (request: CommandRequest, value: string) => CommandRequest
+}
+
 export interface Ask {
   // unasked: it comes from an AI or an extension, not from a key the person pressed here. It waits for its turn and
   // until they stop typing, and takes no key or press that was meant for something else (lib/unasked.ts).
@@ -24,9 +32,10 @@ export interface Ask {
   action: string // the key that runs it: "Apply", "Stop now", "Delete"
   request: CommandRequest
   choice?: AskChoice
+  pick?: AskPick
   // dryRun: the request runs as a dry run first (dry_run: true), and its action only after that dry run
-  // ended well and the user confirmed again.
-  dryRun?: boolean
+  // ended well and the user confirmed again. 'now': the key that led here asked for the dry run, so it starts by itself.
+  dryRun?: boolean | 'now'
   destructive?: boolean // the action key is the red one
   // wait: an update of a harness. While a session or a forge agent uses the harness it waits, and runs
   // once nothing does (no update starts under a running session); the dialog says what it waits for.

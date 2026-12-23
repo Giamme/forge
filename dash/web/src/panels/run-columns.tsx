@@ -1,6 +1,7 @@
 // The columns of the runs table, and the table itself (All runs draws it and its Columns menu).
 import { useMemo } from 'react'
 import { useDataGrid, type GridColumn, type GridTable } from '@/components/data-grid/grid'
+import { isIn } from '@/components/forge/states'
 import { Strip } from '@/components/forge/strip'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { reviewOf, verificationOf } from '@/lib/results'
@@ -14,7 +15,7 @@ const TASKS_ROOM = 92 // px, the strip of a run
 
 const share = (run: RunSummary) => {
   const tasks = stripOf(run)
-  return tasks.length ? tasks.filter((t) => t === 'green').length / tasks.length : 0
+  return tasks.length ? tasks.filter(isIn).length / tasks.length : 0
 }
 
 // The columns, without the one the headings say already.
@@ -55,7 +56,7 @@ function runColumns(group: RunGroup): GridColumn<RunSummary>[] {
       cell: ({ row }) => <Strip tasks={stripOf(row.original)} room={TASKS_ROOM} />,
       size: 148,
       sortFn: 'basic',
-      meta: { title: 'Tasks, merged of all' },
+      meta: { title: 'Tasks, done of all' },
     },
     {
       id: 'review',
