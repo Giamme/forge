@@ -18,6 +18,7 @@ import { useRuns } from '@/lib/live'
 import {
   countsOf,
   filterFindings,
+  FINDING_STATES,
   findingKey,
   fpOf,
   SEVERITIES,
@@ -45,7 +46,7 @@ import { useFindingsPick, useProjectHere } from './use-project'
 
 const GRID = 'findings' // the settings key of its columns
 const NONE: ReadonlySet<string> = new Set()
-const STATES = ['all', 'open', 'to-file', 'filed', 'fixed', 'swept', 'dismissed', 'duplicate', 'superseded'] as const
+const STATES = ['all', ...FINDING_STATES] as const
 
 export default function FindingsPanel() {
   const { project, projects, loading, own } = useProjectHere()
@@ -64,6 +65,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
   const rows = useMemo(() => findings.value?.rows ?? [], [findings.value])
   const shown = useMemo(() => filterFindings(rows, filter), [rows, filter])
   const counts = useMemo(() => countsOf(rows, filter.shadow), [rows, filter.shadow])
+  const shadows = useMemo(() => rows.filter((row) => row.kind === 'shadow').length, [rows])
 
   // What is checked and still shown: a box under a filter that hides it does not act.
   const ticked = shown.filter((row) => {
@@ -129,10 +131,18 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
           className="min-w-32 flex-[1_1_140px]"
         />
         <span className="flex flex-none items-center gap-1.5">
-          <label className="mr-1 flex items-center gap-1.5 text-[12.5px] text-ink-2" title="Findings of shadow reviews, which check a reviewer and hold nothing back">
-            <input type="checkbox" checked={filter.shadow} onChange={(e) => setFilter({ ...filter, shadow: e.target.checked })} className="accent-[var(--fd-route)]" />
-            Shadow reviews
-          </label>
+          {shadows > 0 && (
+            <label className="mr-1 flex items-center gap-1.5 text-[12.5px] text-ink-2" title="Findings of shadow reviews, which check a reviewer and hold nothing back">
+              <input
+                type="checkbox"
+                checked={filter.shadow}
+                // Without them, no state holds only them.
+                onChange={(e) => setFilter({ ...filter, shadow: e.target.checked, status: filter.status === 'shadow' ? 'all' : filter.status })}
+                className="accent-[var(--fd-route)]"
+              />
+              Shadow reviews <span className="font-mono text-[11px] text-muted-foreground">{shadows}</span>
+            </label>
+          )}
           <GridColumnsMenu table={table} id={GRID} />
           <Tip label="Read the findings again">
             <Button variant="ghost" size="icon-sm" aria-label="Read the findings again" onClick={changed}>
@@ -180,7 +190,17 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
             onTick={toggle}
             onContextMenu={row.onContextMenu}
             rowHeight={50}
-            empty={<Say>{rows.length === 0 ? 'No review finding in this project yet.' : filter.status === 'open' && !narrowed ? 'Nothing is open: every finding was dealt with.' : 'No finding matches.'}</Say>}
+            empty={
+              <Say>
+                {rows.length === 0
+                  ? 'No review finding in this project yet.'
+                  : counts.all === 0
+                    ? 'Only shadow reviews found something. Tick Shadow reviews to see it.'
+                    : filter.status === 'open' && !narrowed
+                      ? 'Nothing is open: every finding was dealt with.'
+                      : 'No finding matches.'}
+              </Say>
+            }
           />
         )}
       </div>
@@ -188,7 +208,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
       {findings.value && (
         <Foot className="flex-nowrap">
           <span aria-live="polite" className="flex-none">
-            {shown.length} of {rows.length} shown
+            {shown.length} of {counts.all} shown
           </span>
           {(findings.value.notes ?? []).map((note) => (
             <span key={note} className="min-w-0 truncate" title={note}>
