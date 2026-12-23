@@ -34,6 +34,7 @@ export class Studio {
     this.files = null // the project's pictures (pictures/project.js)
     this.loaded = false
     this.orders = [] // what is being drawn, and what waits, as the page that runs unseen says it
+    this.word = 0 // how often that page said so
     this.becoming = new Map() // an order's id -> the picture that it is at, as it is so far: {n, step, src}
     this.stands = null // whether each engine can draw: {bonsai: why it cannot, or null, comfyui: the same}
     this.model = new Model(this)
@@ -77,9 +78,11 @@ export class Studio {
 
   // ask has the page that runs unseen say what it can draw with, and what it is at.
   async ask() {
+    const { word } = this
     const [{ engines, orders }, device] = await Promise.all([this.background.ask('stands'), this.bridge.models.device()])
     if (/cannot run here/.test(engines.bonsai ?? '') && !whyNot(device)) engines.bonsai += ` ${OTHER}`
-    Object.assign(this, { stands: engines, orders })
+    this.stands = engines
+    if (word === this.word) this.orders = orders // else it has said more since
     this.draw()
   }
 
@@ -273,6 +276,7 @@ export class Studio {
   // anew is for when another window of the app draws from now on: what the last one was at has ended.
   anew() {
     if (this.orders.length) this.say('The drawing ended early', 'The window that drew it was closed.', 'amber')
+    this.word++
     this.orders = []
     this.becoming.clear()
     this.attempt(() => this.ask())
@@ -280,11 +284,21 @@ export class Studio {
   }
 
   heard({ tells, ...data }) {
-    if (tells === 'now') {
-      this.orders = data.orders
-      for (const id of this.becoming.keys()) if (!data.orders.some((one) => one.id === id)) this.becoming.delete(id)
-    } else if (tells === 'picture') this.becoming.set(data.id, data)
+    if (tells === 'now') return this.follow(data.orders)
+    if (tells === 'picture') this.becoming.set(data.id, data)
     else if (tells === 'wrong') this.say(`“${titleOf(data.words, 40)}” was not drawn`, data.wrong, 'red')
+    return this.draw()
+  }
+
+  // follow takes in what is being drawn now. The library is read first where a picture was made: the app tells of the new
+  // file a moment later, and until then the picture would be neither in its order nor on the wall.
+  async follow(orders) {
+    const word = ++this.word
+    const made = ({ id, refs }) => orders.find((one) => one.id === id)?.refs.length !== refs.length
+    if (this.orders.some(made)) await this.library.load().catch(() => {}) // it is read again with the app's word
+    if (word !== this.word) return
+    this.orders = orders
+    for (const id of this.becoming.keys()) if (!orders.some((one) => one.id === id)) this.becoming.delete(id)
     this.draw()
   }
 
