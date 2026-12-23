@@ -22,16 +22,37 @@ try {
   // settings load.
 }
 
+// A file of the app that did not come may be there a moment later: a browser drops what it asks for while the computer's
+// network changes, and a window that opens as a laptop wakes would stay empty. Three times in a minute the page loads
+// itself again, and says whether it does.
+function loadAgain() {
+  try {
+    var before = JSON.parse(window.sessionStorage.getItem('forge-dash-loads') || '[]').filter(function (at) {
+      return Date.now() - at < 60000
+    })
+    if (before.length >= 3) return false
+    window.sessionStorage.setItem('forge-dash-loads', JSON.stringify(before.concat(Date.now())))
+    window.setTimeout(function () {
+      window.location.reload()
+    }, 200 * Math.pow(4, before.length))
+    return true
+  } catch {
+    return false
+  }
+}
+
 // The app's code may not run at all: a file of it did not come, or the browser is older than the app is made for. The
 // window would stay empty, so it says so here. Once the app has drawn anything, it has a page of its own for what goes
 // wrong (src/workbench/AppStopped.tsx).
+var loading = false
 window.addEventListener(
   'error',
   function (event) {
     var root = document.getElementById('root')
-    if (!root || root.firstChild) return
+    if (!root || root.firstChild || loading) return
     var element = event.target && event.target.tagName // the one whose file did not come; an error of the code has none
-    if (element && element !== 'SCRIPT') return // a typeface: the app starts without it
+    if (element && element !== 'SCRIPT' && event.target.rel !== 'stylesheet') return // a typeface: the app starts without it
+    if (element && (loading = loadAgain())) return
     var page = document.createElement('div')
     page.setAttribute('role', 'alert')
     page.style.cssText = 'box-sizing:border-box;max-width:640px;padding:48px 40px;display:flex;flex-direction:column;align-items:flex-start;gap:12px'
@@ -44,7 +65,7 @@ window.addEventListener(
       return part
     }
     add('h1', 'The app did not start in this window', '600 20px/1.3 system-ui, sans-serif')
-    add('p', element ? 'A file of it did not come: ' + event.target.src : event.message || 'It gave no reason.')
+    add('p', element ? 'A file of it did not come: ' + (event.target.src || event.target.href) : event.message || 'It gave no reason.')
     add('p', 'If loading it again does not help, the browser of this window may be too old for the app. In a terminal, forge dash open --tab opens it in your own browser.')
     add('button', 'Load it again').onclick = function () {
       window.location.reload()

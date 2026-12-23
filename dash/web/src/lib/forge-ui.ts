@@ -6,6 +6,7 @@
 // a module object; either way the app takes it from there, so the app words and counts what forge-ui
 // does, from one copy of the code.
 import { useSyncExternalStore } from 'react'
+import { loadCode } from './again'
 
 declare global {
   interface Window {
@@ -99,7 +100,7 @@ const listeners = each(() => new Set<() => void>())
 function load(name: ForgeUIModule) {
   loading[name] ??= (async () => {
     try {
-      const module = await LOAD[name]()
+      const module = await loadCode(LOAD[name])
       if (!module) throw new Error(`${name} has no exports`)
       loaded[name] = { module, failure: null }
     } catch (error) {

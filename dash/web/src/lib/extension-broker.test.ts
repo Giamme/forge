@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { WAITS } from './again'
 import { brokerCall, longCall } from './extension-broker'
 
 // A websocket of the app's, with the app's part played by the test.
@@ -58,6 +59,32 @@ describe('a call to the broker', () => {
   })
 })
 
+describe('a call that gets lost on its way', () => {
+  const lost = () => vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockImplementation(answered({ result: 1 }) as typeof fetch)
+  const make = async (method: string) => {
+    vi.useFakeTimers()
+    try {
+      const done = brokerCall('user:ci', '/p', method, {}).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(WAITS[0])
+      return await done
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it.each(['store.get', 'store.set', 'files.read', 'runs.events', 'secrets.status', 'bus.send'])('is made again when that does no harm: %s', async (method) => {
+    const fetch = stub(lost() as unknown as ReturnType<typeof answered>)
+    expect(await make(method)).toEqual({ result: 1 })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['files.write', 'files.move', 'ui.notify'])('is not when it may have done its work: %s', async (method) => {
+    const fetch = stub(lost() as unknown as ReturnType<typeof answered>)
+    expect(await make(method)).toMatchObject({ kind: 'unavailable', message: 'the app did not answer' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('a long call', () => {
   function begin(signal?: AbortSignal) {
     stub()
@@ -87,5 +114,24 @@ describe('a long call', () => {
     const { socket, done } = begin()
     socket.onclose?.()
     await expect(done).rejects.toMatchObject({ kind: 'unavailable', message: 'the app did not answer: the call broke off' })
+    expect(AppSocket.all).toHaveLength(1)
+  })
+
+  it('that never reached the app is made again', async () => {
+    vi.useFakeTimers()
+    try {
+      stub()
+      const done = longCall('{"method":"act"}')
+      AppSocket.all[0].onclose?.()
+      await vi.advanceTimersByTimeAsync(WAITS[0])
+      const [first, second] = AppSocket.all
+      expect(first.sent).toEqual([])
+      second.onopen?.()
+      expect(second.sent).toEqual(['{"method":"act"}'])
+      second.onmessage?.({ data: '{"status": 200, "body": {"result": 1}}' })
+      expect(await done).toEqual({ result: 1 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

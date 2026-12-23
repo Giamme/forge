@@ -109,13 +109,16 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	}
 	kind := strings.ToLower(path.Ext(name))
 	w.Header().Set("Content-Type", extensions.FileTypes[kind])
-	if scheme != "" && schemed[kind] && info.Size() <= mostSchemed {
+	own := scheme == "" && kind == ".html" && !strings.HasPrefix(name, "~") // a page of the extension
+	if (own || scheme != "" && schemed[kind]) && info.Size() <= mostSchemed {
 		data, err := io.ReadAll(file)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		if data = inScheme(data, scheme); kind == ".html" {
+		if own {
+			data = withWatch(data)
+		} else if data = inScheme(data, scheme); kind == ".html" {
 			data = withLive(data)
 		}
 		http.ServeContent(w, r, "", info.ModTime(), bytes.NewReader(data))
@@ -187,6 +190,9 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	// WebAssembly compiles only where the policy says so. A worker starts from a blob the page makes
 	// (forge.worker in the kit): an opaque origin's page may start none from an address, its own neither.
 	scripts, workers := self, "'none'"
+	if base != "" {
+		scripts += " " + watchSource
+	}
 	if m.Can(extensions.CapWasm) {
 		scripts += " 'wasm-unsafe-eval'"
 	}

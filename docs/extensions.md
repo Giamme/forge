@@ -89,6 +89,11 @@ forge dash ext check my-panel                # what is wrong, each problem with 
 and its panels are in the palette and the Extensions sidebar. Each save reloads them. A change to what
 it asks for shows the card again.
 
+A page that asks for a script its folder does not have says so in its panel, by the file's name, and in
+the extension's Problems. One that only loses a file on the way is loaded again by the app: a browser
+drops what it asks for while the computer's network changes, as when a laptop wakes. So keep what a page
+does as it starts such that it can start twice.
+
 ### Where a panel shows
 
 A panel's `role` says what it is, and the app places it: `main` is a tab of a page (the extension's

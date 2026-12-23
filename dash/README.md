@@ -76,6 +76,10 @@ get it and exits 127.
   the workbench says why and when it tries again.
 - **Live updates** come on one websocket, `/app/ws`, on topics: `status`, `prefs`, `terminals`, the
   run list and each run a page shows.
+- **What gets lost is asked for again** (`web/src/lib/again.ts`). A browser drops the requests that wait for a
+  connection when the computer's network changes, those to this computer too, and tells nobody when it is over.
+  A read, a setting and a panel's code are asked for again; an extension's page says what of it did not come
+  (`internal/server/watch.js`) and is loaded again (`web/src/workbench/whole-page.ts`). A command is never sent twice.
 - **Terminals live in the app** (`internal/term`): a shell or program on a PTY (ConPTY on Windows)
   keeps its newest 2 MB of output, so a page that reloads finds it running and sees what it missed.
   Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output

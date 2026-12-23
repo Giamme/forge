@@ -27,6 +27,7 @@ import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
 import { local } from './local.mjs'
+import { lostOnTheWay } from './lost.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
 const windows = process.platform === 'win32'
@@ -1151,6 +1152,7 @@ try {
   const backgroundsThere = await second.locator('iframe[title="Starter, background"]').count()
   if (backgroundsHere !== 1 || backgroundsThere !== 0) fail(`background pages: ${backgroundsHere} in the first window, ${backgroundsThere} in the second`)
   else step('two windows of the app run one background page, in the window opened first')
+  await lostOnTheWay(second, { address: '#/extensions/starter/runs', title: 'Starter runs, Starter', ready: () => window.starterReady, step, fail })
   await second.close()
   await page.bringToFront()
   const layoutBefore = await page.evaluate(() => window.location.hash)
