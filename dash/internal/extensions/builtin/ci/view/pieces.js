@@ -9,7 +9,7 @@ import { carried, goalOf, questionOf } from '../hub/goals.js'
 import { checksOf, mainOf } from '../hub/marks.js'
 import { branchesOf, branchOf, calledOf, saysOf, share, usual, whereOf } from '../hub/past.js'
 import { nameOf, spanOf } from '../hub/shapes.js'
-import { about, took, upper } from '../hub/words.js'
+import { about, clip, took, upper } from '../hub/words.js'
 import { bare, commit, fill, icon, key, lamp, tool, trouble, wait, when } from './bits.js'
 
 const [CALM, LIVELY] = [60_000, 15_000] // ms after which what shows is read again, the second while a check runs
@@ -28,7 +28,7 @@ let context = hello.context ?? {}
 let wrong = null // a Trouble: why nothing could be read
 const reasons = new Map() // `run attempt` -> {groups}, or a promise of it
 
-const tell = (error) => error.kind !== 'cancelled' && forge.ui.toast({ title: error.message, lamp: 'red' }).catch(() => {})
+const tell = (error) => error.kind !== 'cancelled' && forge.ui.toast({ title: clip(error.message, 200), lamp: 'red' }).catch(() => {})
 const open = (about_) => forge.ui.open({ panel: 'ci', context: about_ }).catch(tell)
 
 // reasonsOf reads why a run failed, once for each of its attempts: [{jobs, title, why, log}].
@@ -191,7 +191,7 @@ function walk(event) {
 }
 
 function toPick() {
-  if (wrong && !failed) return html`<fd-empty heading=${wrong.message} description=${wrong.help || wrong.detail}></fd-empty>`
+  if (wrong && !failed) return html`<div class="lacks"><fd-empty heading=${wrong.message} description=${wrong.help || wrong.detail}></fd-empty>${wrong.kind === 'unpicked' ? nothing : key('Try again', again, { icon: 'refresh-cw' })}</div>`
   if (!failed) return html`<div class="fd-scroll">${wait([80, 62, 74, 58, 70], 'Reading the checks')}</div>`
   if (!failed.rows.length) return html`<fd-empty heading="No check fails now" description="A check that fails shows here with why, to go with a message."></fd-empty>`
   const words = find.trim().toLowerCase()

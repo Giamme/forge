@@ -132,6 +132,17 @@ body > #app > .trouble {
   flex-direction: column;
   min-height: 0;
 }
+/* Nothing could be read: why, and below it the key that asks again. */
+.lacks {
+  display: grid;
+  justify-items: start;
+}
+.lacks > fd-empty {
+  padding-bottom: var(--fd-space-3);
+}
+.lacks > button {
+  margin-left: var(--fd-space-4);
+}
 .fd-app fd-empty {
   flex: 1;
 }

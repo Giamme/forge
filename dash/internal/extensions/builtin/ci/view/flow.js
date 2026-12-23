@@ -5,7 +5,7 @@ import { cronNext } from '../hub/flows.js'
 import { rateOf, share, usual, whereOf } from '../hub/past.js'
 import { nameOf, spanOf } from '../hub/shapes.js'
 import { about, exactly, fewOf, plural, took } from '../hub/words.js'
-import { counted, fill, headRow, icon, key, lamp, tool, wait, when } from './bits.js'
+import { counted, fill, headRow, icon, key, lamp, tool, unread, wait, when } from './bits.js'
 import { further } from './branch.js'
 import { bars } from './chart.js'
 import { faultRows, fileView } from './file.js'
@@ -30,13 +30,14 @@ export function flowPane(page, id) {
     <div class="alone" id="reading" tabindex="0" role="tabpanel" aria-labelledby=${`tab-${desk.tab}`}>${desk.tab === 'file' ? fileView(page, { path: flow.path, ref: desk.repo.base, says: html`on ${desk.repo.base}`, mark: page.mark }) : goes(page, flow, file)}</div>`
 }
 
-// unlisted is a workflow that GitHub does not name any more: its runs are still there.
+// unlisted is a workflow that GitHub does not name any more, or that could not be read: its runs are still there.
 function unlisted(page, id) {
   const { desk } = page
+  const { flows, noFlows } = desk
   const [run] = desk.ofFlow(id)
-  if (!desk.flows || !run) return html`${headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`)}<div class="alone">${desk.flows && !desk.past('flow', id).busy ? html`<fd-empty heading="This workflow is gone" description="GitHub does not list it any more, nor a run of it."></fd-empty>` : wait()}</div>`
+  if (!run || (!flows && !noFlows)) return html`${headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`)}<div class="alone">${!flows && noFlows ? unread(page, noFlows, { title: 'The workflow could not be read', again: () => desk.refresh() }) : flows && !desk.past('flow', id).busy ? html`<fd-empty heading="This workflow is gone" description="GitHub does not list it any more, nor a run of it."></fd-empty>` : wait()}</div>`
   return html`${headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`)}
-    <div class="top"><h1>${run.name}</h1><div class="top-line"><span class="mono">${run.path}</span><span class="pill">${icon('trash', 13)}Its file is gone</span></div></div>
+    <div class="top"><h1>${run.name}</h1><div class="top-line"><span class="mono">${run.path}</span>${flows ? html`<span class="pill">${icon('trash', 13)}Its file is gone</span>` : nothing}</div></div>
     <div class="alone" id="reading" tabindex="0" role="region" aria-label="Its runs">${goes(page, { id }, null)}</div>`
 }
 
@@ -50,19 +51,19 @@ function goes(page, flow, file) {
   const { good, all, again } = rateOf(runs)
   return html`
     ${runs.length > 1 ? html`<section class="part"><h2>How it has gone</h2>
-      <p class="rate"><b>${all ? `${Math.round((good / all) * 100)}%` : 'None'}</b> of the last ${plural(all, 'run')} passed${again ? html`, ${again} of them only when tried again` : nothing}${ms ? html`. As a rule it takes <b>${about(ms)}</b>` : nothing}.</p>
+      <p class="rate">${all ? html`<b>${Math.round((good / all) * 100)}%</b> of the last ${plural(all, 'run')} passed${again ? html`, ${again} of them only when tried again` : nothing}` : html`None of its last ${plural(runs.length, 'run')} has passed or failed`}${ms ? html`. As a rule it takes <b>${about(ms)}</b>` : nothing}.</p>
       ${bars(page, runs.slice(0, MOST), { ms })}</section>` : nothing}
     ${file?.value?.faults.length ? html`<section class="part"><h2>${lamp({ lamp: 'red', word: 'a mistake' })}${plural(file.value.faults.length, 'mistake')} in its file</h2>${faultRows(page, file.value.faults, (line) => page.toFault(line))}</section>` : nothing}
     ${comesAndGoes(page, flow)}
-    ${file?.value?.on.length ? html`<section class="part"><h2>When it runs</h2><ul class="files">${file.value.on.map(({ event, title, cron }) => html`<li>${icon(EVENT_ICONS[event] ?? 'zap', 15)}<span>${title}</span>${cron ? next(cron) : nothing}</li>`)}</ul></section>` : nothing}
+    ${file?.value?.on.length ? html`<section class="part"><h2>When it runs</h2><ul class="files">${file.value.on.map(({ event, title, cron, zone }) => html`<li>${icon(EVENT_ICONS[event] ?? 'zap', 15)}<span>${title}</span>${cron ? next(cron, zone) : nothing}</li>`)}</ul></section>` : nothing}
     ${file?.value?.jobs.length ? html`<section class="part"><h2>Its jobs${counted(file.value.jobs.length)}</h2>${graph(page, flow, file.value.jobs, runs)}</section>` : nothing}
     <section class="part"><h2>Runs${past.value ? counted(past.value.total) : nothing}</h2>
-      ${runs.length ? html`<div class="run-rows" data-rows>${repeat(runs.slice(0, page.on(`runs ${flow.id}`) ? undefined : ROWS), ({ id }) => id, (run) => runRow(page, run, ms))}</div>` : past.busy ? wait([70, 54, 62]) : html`<p class="quiet">It has not run yet.</p>`}
-      ${more(page, flow, runs, past)}</section>`
+      ${runs.length ? html`<div class="run-rows" data-rows>${repeat(runs.slice(0, page.on(`runs ${flow.id}`) ? undefined : ROWS), ({ id }) => id, (run) => runRow(page, run, ms))}</div>` : past.busy ? wait([70, 54, 62]) : past.trouble ? unread(page, past.trouble, { title: 'Its runs could not be read', again: () => desk.tryAgain(past) }) : html`<p class="quiet">It has not run yet.</p>`}
+      ${runs.length || past.value ? more(page, flow, runs, past) : nothing}</section>`
 }
 
-function next(cron) {
-  const at = cronNext(cron)
+function next(cron, zone) {
+  const at = cronNext(cron, Date.now(), zone)
   if (at === null) return html`<span class="row-by">that day never comes</span>`
   return at ? html`<span class="row-by" title="By your clock. GitHub begins some minutes later when it has much to do.">next ${exactly(at).replace(/ \d{4},/, ',')}</span>` : nothing
 }

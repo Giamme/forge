@@ -10,7 +10,9 @@ import { commit as commitNo, fill, headRow, icon, key, lamp, pill, tool, unread,
 export function branchPane(page, name) {
   const { desk } = page
   const branch = desk.branch(name)
-  const past = desk.past('branch', name.includes(':') ? name.split(':')[1] : name)
+  // GitHub picks runs out by the name of their branch alone, whoever's it is: of a fork's it cannot say how many there are.
+  const [fork, there] = name.includes(':') ? name.split(':') : [null, name]
+  const past = desk.past('branch', there)
   const queue = queueOf(name)
   const pull = branch?.head?.pull ?? (queue && { number: queue.pull, title: 'Show the pull request' })
   const own = page.ownRun(name)
@@ -38,15 +40,17 @@ export function branchPane(page, name) {
       ${ahead ? html`<p class="notice">${icon('git-commit-horizontal', 15)}<span>Nothing ran yet on its newest commit, ${commitNo(ahead.sha)} ${ahead.title}.</span></p>` : nothing}
       ${first ? (first.title === title ? html`<section class="commit" data-open aria-label="Its newest commit">${runsOf(page, first)}</section>` : commitBlock(page, first, { open: true })) : past.busy ? wait([60, 80, 44]) : past.trouble ? unread(page, past.trouble, { title: 'Its runs could not be read', again: () => desk.tryAgain(past) }) : html`<fd-empty heading="Nothing ran on this branch" description="Workflows run on it once their triggers fit: a push, a pull request, or a start by hand."></fd-empty>`}
       ${rest.length ? html`<h2>Before that</h2><div class="commits">${rest.map((one) => commitBlock(page, one))}</div>` : nothing}
-      ${further(page, past, branch?.runs.length ?? 0, () => desk.past('branch', name, { more: true }))}
+      ${first || past.value ? further(page, past, fork ? null : branch?.runs.length ?? 0, () => desk.past('branch', there, { more: true })) : nothing}
     </div>`
 }
 
-// further is the key that reads the runs before those that were read, and says how many there are.
+// further is the key that reads the runs before those that were read. It says how many of all these are (n), unless
+// nobody knows that.
 export function further(page, past, n, more) {
-  if (!past.value || past.value.from === -Infinity) return nothing
+  if (past.value?.from === -Infinity) return nothing
   if (past.trouble) return unread(page, past.trouble, { title: 'No more could be read', again: more })
-  return html`<div class="foot"><span class="fd-caption">${n.toLocaleString('en')} of ${plural(past.value.total, 'run')}</span>${key(past.busy ? 'Reading' : 'Read further back', more, { variant: 'ghost', disabled: past.busy })}</div>`
+  if (!past.value) return nothing
+  return html`<div class="foot">${n === null ? nothing : html`<span class="fd-caption">${n.toLocaleString('en')} of ${plural(past.value.total, 'run')}</span>`}${key(past.busy ? 'Reading' : 'Read further back', more, { variant: 'ghost', disabled: past.busy })}</div>`
 }
 
 function commitBlock(page, one, { open = false } = {}) {

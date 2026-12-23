@@ -99,6 +99,22 @@ describe('the main branch', () => {
     await quiet()
     expect(stands()).toBe('Prices fails on main')
   })
+
+  it('is not said to pass where its last runs were cancelled or left out', async () => {
+    const says = async (...ends) => {
+      await open((data) => {
+        flows(data, ends.length)
+        data.runs = []
+        add(data, ...ends.map((ended, i) => ({ flow: `Part ${i}`, at: ago(2 + i), ...(ended && { ended }) })))
+      })
+      return [stands(), words($('.stand-title span span'))]
+    }
+    expect(await says(null, null, null)).toEqual(['main passes', 'All 3 workflows passed, the last 2 h ago.'])
+    expect(await says('cancelled', null, null)).toEqual(['main passes', '2 of 3 workflows passed, the last 3 h ago. Part 0 has no result.'])
+    expect(await says(null, 'skipped', 'cancelled', null, null)).toEqual(['main passes', '3 of 5 workflows passed, the last 2 h ago. The other 2 have no result.'])
+    expect(await says('cancelled')).toEqual(['main has no result', 'Part 0 ended without one.'])
+    expect(await says('cancelled', 'skipped')).toEqual(['main has no result', 'Part 0 and Part 1 ended without one.'])
+  })
 })
 
 describe('a branch', () => {
@@ -131,6 +147,36 @@ describe('a branch', () => {
     expect(window.desk.branch('feat/old').state.word).toBe('passed')
     await show({ kind: 'branch', name: 'feat/old' }) // where all of its runs are read
     expect(window.desk.branch('feat/old').state.word).toBe('passed')
+  })
+
+  it('of a fork is read further back by its own name', async () => {
+    await open((data) => {
+      crowd(data)
+      add(data, ...many(130, (i) => ({ branch: 'patch-1', fork: 'june/shop', by: 'june', event: 'pull_request', sha: hex(500 + i), at: ago(10 + i), title: `Try ${i}` })))
+    })
+    await show({ kind: 'branch', name: 'june:patch-1' })
+    await until(() => expect($$('.commit')).toHaveLength(100))
+    expect(words($('#reading .foot'))).toBe('Read further back') // GitHub counts those of every branch of this name
+    press('Read further back')
+    await until(() => expect($$('.commit')).toHaveLength(130))
+    await quiet()
+    expect($('#reading .foot')).toBeNull()
+  })
+
+  it('says it when the runs before those of late could not be read', async () => {
+    await open((data) => {
+      crowd(data)
+      add(data, { branch: 'feat/old', sha: hex(77), at: ago(0.04), title: 'The newest' }, { branch: 'feat/old', sha: hex(78), at: ago(900), title: 'Long ago' })
+    })
+    shop.world.data.mode = 'offline'
+    await show({ kind: 'branch', name: 'feat/old' })
+    expect($$('.commit')).toHaveLength(1)
+    await until(() => expect(words($('#reading'))).toContain('GitHub cannot be reached'))
+    shop.world.data.mode = null
+    press('Try again', $('#reading'))
+    await until(() => expect($$('.commit')).toHaveLength(2))
+    await quiet()
+    expect(words($('#reading'))).not.toMatch(/reached|Read further/)
   })
 })
 
@@ -226,6 +272,11 @@ describe('what waits or runs', () => {
     expect(words($('.home'))).not.toContain('Still goes on')
   })
 
+  it('since it was tried again says so by that time, and not by when it first ran', async () => {
+    await open((data) => add(data, { title: 'Once more', branch: 'feat/a', sha: hex(1), before: [{ at: ago(72), jobs: RED }], at: ago(0.25), jobs: own(['train', 9_000_000, good, { machine: 'gpu-a100' }]) }))
+    expect(words($$('.todo').find((el) => words(el).startsWith('Once more')))).toContain('waiting for a machine for 15 min')
+  })
+
   it('at five environments is one part with a row for each, and one key for those the person may open', async () => {
     let id
     await open((data) => {
@@ -256,6 +307,47 @@ describe('what waits or runs', () => {
     press('Let all 2 in')
     await until(() => expect(shop.asked).toHaveLength(2))
     expect(shop.asked.map((line) => /runs\/(\d+)\/approve/.exec(line)[1])).toEqual([String(first), String(first + 1)])
+  })
+})
+
+describe('a workflow', () => {
+  it('whose runs all wait has none that passed or failed yet, and no chart of how long they took', async () => {
+    await open((data) => {
+      flows(data, 1)
+      add(data, ...many(3, (i) => ({ flow: 'Part 0', branch: `wait/${i}`, sha: hex(60 + i), at: ago(0.1 + 0.1 * i), jobs: own(['train', 9_000_000, good, { machine: 'gpu-a100' }]) })))
+    })
+    await show({ kind: 'flow', id: window.desk.flows.find(({ name }) => name === 'Part 0').id })
+    expect(words($('.rate'))).toBe('None of its last 3 runs has passed or failed.')
+    expect([$$('#pane .bars').length, $$('.run-rows .todo').length]).toEqual([0, 3])
+  })
+
+  it('is not said never to have run when its runs could not be read', async () => {
+    await open((data) => {
+      crowd(data)
+      flows(data, 1)
+    })
+    shop.world.data.mode = 'offline'
+    await show({ kind: 'flow', id: window.desk.flows.find(({ name }) => name === 'Part 0').id })
+    await until(() => expect(words($('#reading'))).toContain('GitHub cannot be reached'))
+    expect(words($('#reading'))).not.toContain('It has not run yet')
+    shop.world.data.mode = null
+    press('Try again', $('#reading'))
+    await until(() => expect(words($('#reading'))).toContain('It has not run yet.'))
+  })
+
+  it('is started on a branch that GitHub is asked for, and it says so when GitHub cannot be', async () => {
+    await open((data) => data.branches.push(...many(150, (i) => ({ name: `a/${String(i).padStart(3, '0')}`, sha: hex(i), at: ago(900), title: `Old ${i}`, by: 'june' }))))
+    await show({ kind: 'flow', id: '102' })
+    press('Start', $('.head-row'))
+    await until(() => expect(button('On the branch main')).toBeTruthy())
+    press('On the branch main')
+    const seek = (value) => type($('#start fd-popover input, #start [popover] input') ?? $$('#start input').at(-1), value)
+    await seek('a/149')
+    await until(() => expect($$('#start [role=option]').map(words)).toEqual(['a/149']))
+    shop.world.data.mode = 'offline'
+    await seek('b/7')
+    await until(() => expect(words($('#start'))).toContain('GitHub could not be asked for more'))
+    expect(words($('#start'))).not.toContain('Nothing has these words')
   })
 })
 
@@ -506,6 +598,46 @@ describe('a run', () => {
   it('that waits for days says so in days, and what machine it asks for', async () => {
     await opened({ at: ago(72), jobs: own(['train', 9_000_000, good, { machine: 'gpu-a100' }]) })
     expect(words($('.notice'))).toBe('No machine took train for 3 days. It asks for one called gpu-a100.')
+  })
+
+  // The app refuses what is longer than it takes, so each menu, question, notice and file here has to cut its words.
+  it('with names as long as GitHub lets them be has each menu, question and notice', async () => {
+    const branch = `feat/${'long-'.repeat(48)}end`
+    const [flow, job] = [`Flow ${'f'.repeat(190)}`, `unit ${'j'.repeat(190)}`]
+    const places = ['one', 'two'].map((name) => `${name}-${'p'.repeat(190)}`)
+    const title = 'T'.repeat(250)
+    let [failed, waits] = []
+    await open((data) => {
+      data.branches.push({ name: branch, sha: hex(70), at: ago(1), title, by: 'mira' })
+      data.workflows.push({ id: 2005, name: flow, path: '.github/workflows/long.yml', state: 'active' })
+      ;[failed, waits] = add(data, { flow, branch, sha: hex(70), title, jobs: own([job, 1, bad('no such lamp')]) }, { flow, branch: 'v2', sha: hex(71), title, jobs: own(['build', 1, good], ...places.map((name, i) => [`put ${i}`, 1, good, { after: ['build'], gate: name }])), gates: Object.fromEntries(places.map((name) => [name, { who: ['mira'] }])) })
+    })
+    const menus = (...all) => all.forEach(([name, from]) => press(name, from))
+    await run(failed)
+    menus(['Run again'], ['More', $('.head-row')], [$('.repo')], ['Narrow the list'])
+    press('Switch to its branch')
+    expect(forge.terminal.open).toHaveBeenLastCalledWith({ line: `git fetch origin; git switch ${branch}`, title: expect.stringMatching(/^Switch to feat\/long-.*…$/) })
+    window.page.tab('log')
+    await until(() => expect($('ci-log')).toBeTruthy())
+    $('.jobs .job').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    press('More for this log')
+    item('Save it as a file').run()
+    expect(shop.bridge.ui.save).toHaveBeenLastCalledWith({ name: expect.stringMatching(/^flow-f+\.log$/), data: expect.any(Blob) })
+    await show({ kind: 'branch', name: branch })
+    menus(['More', $('.head-row')])
+    await show({ kind: 'flow', id: '2005' })
+    menus(['More', $('.head-row')])
+
+    await run(waits)
+    await until(() => expect(button('Refuse')).toBeTruthy())
+    press('Tell me when it ends')
+    await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalled())
+    shop.bridge.ui.prompt.mockResolvedValueOnce({ value: null })
+    await window.page.answer(window.desk.run(waits), window.desk.waits(window.desk.run(waits)).value, false)
+    expect(shop.bridge.ui.prompt).toHaveBeenCalledTimes(1)
+    shop.bridge.ui.toast.mockClear()
+    press('Approve both')
+    await until(() => expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: expect.stringMatching(/^It goes on to one-p+/), lamp: 'green' }))
   })
 
   it('of a workflow whose file is gone still leads to the other runs of it', async () => {

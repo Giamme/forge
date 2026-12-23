@@ -81,6 +81,7 @@ export function runOf(raw) {
     made: ms(raw.made),
     from,
     to: own.live ? null : ms(raw.to),
+    touched: ms(raw.to), // GitHub's word for when it changed last, also while it goes on
     pulls: queue ? [queue.pull] : (raw.pulls ?? []),
     fork: !!raw.fork,
     said: raw.said ?? '',

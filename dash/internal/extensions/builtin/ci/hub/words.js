@@ -3,13 +3,14 @@
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
 export const short = (sha) => (sha ?? '').slice(0, 7)
 export const firstLine = (text) => (text ?? '').trim().split('\n')[0]
-export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
+// clip cuts a text that is longer than most. An emoji takes the room of two letters, and is not cut in half.
+export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : text)
 export const listed = (names) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 // fewOf names the first few of many: "a, b, c and 10 more".
 export const fewOf = (names, most = 3) => (names.length > most + 1 ? `${names.slice(0, most).join(', ')} and ${(names.length - most).toLocaleString('en')} more` : listed(names))
 export const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
-const MINUTE = 60_000
+export const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 export const DAY = 24 * HOUR
 const day = (options) => new Intl.DateTimeFormat('en-GB', options)
@@ -29,6 +30,12 @@ export function ago(at, now = Date.now()) {
   return on(at, now)
 }
 export const on = (at, now = Date.now()) => (new Date(at).getFullYear() === new Date(now).getFullYear() ? NEAR : FAR).format(new Date(at))
+// dayOf names the day of something by the clock of the person. A day can have 23 hours, or 25.
+const midnight = (at) => new Date(at).setHours(0, 0, 0, 0)
+export function dayOf(at, now = Date.now()) {
+  const past = Math.round((midnight(now) - midnight(at)) / DAY)
+  return past <= 0 ? 'Today' : past === 1 ? 'Yesterday' : on(at, now)
+}
 export const exactly = (at) => (at ? FULL.format(new Date(at)) : '')
 export const clock = (at) => CLOCK.format(new Date(at))
 
