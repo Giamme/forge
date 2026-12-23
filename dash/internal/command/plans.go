@@ -19,9 +19,9 @@ import (
 // forge works on its own in each: the command ends at once, and the run says how it goes (`forge run show`).
 //
 //	run.plan       repo, goal, planner?, profile?,  forge run plan --repo REPO --goal-file - --detach
-//	               decompose_level?, gate?,           [--planner SPEC] [--profile NAME] [--decompose-level L]
-//	               max_parallel?, timeout?            [--plan GATE] [-- [--max-parallel N] [--timeout S]]
-//	                                                  (the goal on stdin)
+//	               decompose_level?, gate?,           [--replace PLAN_DIR] [--planner SPEC] [--profile NAME]
+//	               max_parallel?, timeout?,           [--decompose-level L] [--plan GATE]
+//	               replaces?                          [-- [--max-parallel N] [--timeout S]]   (the goal on stdin)
 //	run.start      plan, max_parallel?, timeout?    forge run start PLAN_DIR [--max-parallel N] [--timeout S]
 //	run.discard    plan                             forge run discard PLAN_DIR
 //	run.resume     plan, retry?, take_over?         forge control retry PLAN_DIR ID --actor ui   (each task of retry)
@@ -30,7 +30,8 @@ import (
 //	run.review     plan, qa?                        forge run review PLAN_DIR [--qa SPEC]
 //	run.integrate  plan, final_review?              forge run integrate PLAN_DIR --approved [--final-review SPEC]
 //
-// plan is a plan's key: one the app started, or a run forge lists (Plans.Dir). The user's yes in the dialog that
+// plan is a plan's key: one the app started, or a run forge lists (Plans.Dir). So is replaces, the plan that failed or
+// was not approved and that the new one takes the place of. The user's yes in the dialog that
 // shows `run integrate` is the approval it asks for: it puts the run's work on the branch the run started from.
 
 // Plans finds the plans the run.* commands act on, and is told how each ended (internal/plans).
@@ -50,7 +51,7 @@ const (
 )
 
 var runKinds = map[string][]string{
-	"run.plan":      {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout"},
+	"run.plan":      {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces"},
 	"run.start":     {"plan", "max_parallel", "timeout"},
 	"run.discard":   {"plan"},
 	"run.resume":    {"plan", "retry", "take_over"},
@@ -74,6 +75,7 @@ type runRequest struct {
 	Gate           *string  `json:"gate"`
 	MaxParallel    *int     `json:"max_parallel"`
 	Timeout        *int     `json:"timeout"`
+	Replaces       string   `json:"replaces"`
 	Plan           string   `json:"plan"`
 	Retry          []string `json:"retry"`
 	TakeOver       bool     `json:"take_over"`
@@ -141,6 +143,14 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 			return State{}, err
 		}
 		args = []string{"run", "plan", "--repo", repo, "--goal-file", "-", "--detach"}
+		if q.Replaces != "" {
+			old, err := r.planDir(ctx, "replaces", q.Replaces)
+			if err != nil {
+				return State{}, err
+			}
+			args = append(args, "--replace", old)
+			c.lock = old
+		}
 		if q.Planner != nil {
 			spec, err := field("planner", *q.Planner)
 			if err != nil {
@@ -207,13 +217,7 @@ func (r *Runner) ofPlan(ctx context.Context, c *command, key string) error {
 	if key == "" {
 		return invalid("plan is required for %s", c.kind)
 	}
-	if !runKey.MatchString(key) {
-		return invalid("plan is not a plan's key")
-	}
-	if r.opts.Plans == nil {
-		return &Unavailable{Detail: "the app starts no run here"}
-	}
-	dir, err := r.opts.Plans.Dir(ctx, key)
+	dir, err := r.planDir(ctx, "plan", key)
 	if err != nil {
 		return err
 	}
@@ -221,6 +225,17 @@ func (r *Runner) ofPlan(ctx context.Context, c *command, key string) error {
 	c.plan = key
 	c.lock = dir
 	return nil
+}
+
+// planDir is the folder of the plan whose key the request's field gives.
+func (r *Runner) planDir(ctx context.Context, field, key string) (string, error) {
+	if !runKey.MatchString(key) {
+		return "", invalid("%s is not a plan's key", field)
+	}
+	if r.opts.Plans == nil {
+		return "", &Unavailable{Detail: "the app starts no run here"}
+	}
+	return r.opts.Plans.Dir(ctx, key)
 }
 
 // withSpec adds a flag and its model spec, when there is one.

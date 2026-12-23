@@ -93,8 +93,8 @@ import time
 _SCRIPTS = Path(__file__).resolve().parent
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
+import forge_failure  # noqa: E402
 import forge_flock  # noqa: E402
-import forge_infra  # noqa: E402
 import forge_proc  # noqa: E402
 
 ROOT = _SCRIPTS.parent
@@ -109,7 +109,6 @@ HISTORY = 120000             # characters of conversation a prompt carries at mo
 EVENTS = 30
 STEPS = 120                  # steps kept of one answer, the newest
 STEP_TEXT = 200              # characters of one
-LOG_LINES, LOG_TEXT = 12, 2000              # of a failed answer's log: lines and characters kept
 MAX_SETUP = 1 << 20          # bytes of a setup
 MAX_CONTEXT, MAX_ITEMS = 8000, 8            # characters and items of context one message carries
 MAX_IMAGES, MAX_IMAGE = 4, 5 << 20          # pictures with one message, bytes of one
@@ -388,8 +387,8 @@ def settle(folder: Path, chat: dict) -> dict:
     elif alive(pid):
         return chat
     steps = work_of(folder / 'turns' / str(turn.get('n')), turn, chat, folder)['steps']
-    add_message(chat, 'assistant', 'error', 'The answer was cut off: its process is gone.', turn.get('model'), steps=steps,
-                failure=dict(code=None, hint='the computer went to sleep or restarted, or something ended it'),
+    failure = forge_failure.of_gone('The answer was cut off: its process is gone.')
+    add_message(chat, 'assistant', 'error', failure.pop('text'), turn.get('model'), steps=steps, failure=failure,
                 asked=asked_of(turn))
     chat['turn'] = None
     write_chat(folder, chat)
@@ -676,47 +675,6 @@ def clean_goal(text: str) -> str:
 
 # --- a turn --------------------------------------------------------------------------------------------
 
-_COLOURS = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
-_SEE = re.compile(r' \u2014 see \S.*$')
-
-
-def log_lines(turn_dir: Path) -> list:
-    """The lines of a turn's log that a person can read: not forge's record of the model it picked, nor the
-    harness's own JSON."""
-    record = set((read_text(turn_dir / 'side.resolved', 1 << 16) or '').splitlines())
-    lines = (_COLOURS.sub('', line).strip() for line in re.split(r'[\r\n]+', read_text(turn_dir / 'dispatch.log') or ''))
-    return [l for l in lines if l and l not in record and not l.startswith(('{"', 'forge: Ripwire skipped'))]
-
-
-def why_of(lines: list) -> str:
-    """The line of a log that says why a call failed: the harness's last error, else its last word, else forge's."""
-    own = [l for l in lines if not l.startswith('forge: ')]
-    told = [l for l in own if re.match(r'(fatal|\w*error)\b', l, re.I)]
-    line = _SEE.sub('', (told or own or lines or [''])[-1])
-    line = re.sub(r'^(forge|fatal|error):\s*', '', line, flags=re.I)[:400]
-    return line[:1].upper() + line[1:]
-
-
-def failure_of(turn_dir: Path, code: int, spec: str, limit: int) -> tuple:
-    """Why the model gave no answer: a sentence for a person, and what is known of it for a program."""
-    resolved = dict(l.split('=', 1) for l in (read_text(turn_dir / 'side.resolved', 1 << 16) or '').splitlines() if '=' in l)
-    lines, harness = log_lines(turn_dir), resolved.get('harness')
-    known = dict(code=code, harness=harness, model=resolved.get('model'), log='\n'.join(lines[-LOG_LINES:])[-LOG_TEXT:])
-    who = forge_infra.name_of(harness) or 'The model'
-    if code == 8:
-        infra = dict({'class': 'empty', 'harness': harness or ''}, **forge_infra.parse_stop(read_text(turn_dir / 'side.infra', 1 << 14)))
-        stop, cause = forge_infra.stop_of('', infra, [], time.time()), forge_infra.cause_of(infra['class'])
-        text = forge_infra.sentence(cause, infra['harness'])
-        # What forge says to do about a usage limit is about a run's pool of models: a chat takes another one.
-        known.update(cause=cause, reset_at=stop['reset_at'], hint=None if cause == 'usage_limit' else stop['hint'])
-    elif code == 7:
-        text = f'{who} had no answer after {limit // 60} minutes, and forge stopped it.'
-    else:
-        text = {2: f'forge cannot use the model {spec}.', 3: f'{who} cannot run here.'}.get(code, f'{who} stopped with an error.')
-        known['words'] = why_of(lines)
-    return text, {k: v for k, v in known.items() if v or k == 'code'}
-
-
 def asked_of(turn: dict) -> str | None:
     """What a turn was to give when it was not an answer: a message that says it failed keeps it, for retry."""
     return 'goal' if turn.get('kind') == 'goal' else None
@@ -778,8 +736,8 @@ def run_turn(folder: Path, n: int) -> int:
                 chat.pop('session', None)
             result = 0
         else:
-            text, failure = failure_of(turn_dir, code if code else 8, spec, limit)
-            add_message(chat, 'assistant', 'error', text, spec, failure=failure, asked=asked_of(turn), **did)
+            failure = forge_failure.of_call(turn_dir, 'side', code if code else 8, read_text(turn_dir / 'dispatch.log') or '', spec, limit)
+            add_message(chat, 'assistant', 'error', failure.pop('text'), spec, failure=failure, asked=asked_of(turn), **did)
             result = 4
         chat['turn'] = None
         write_chat(folder, chat)

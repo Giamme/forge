@@ -92,6 +92,12 @@ class PlanTests(FrontDoorCase):
         # The plan is registered, as every plan is, so forge-ui lists it.
         self.assertIn(str(real), forge_registry.runs_registry(self.repo).read_text())
 
+    def test_a_goal_taken_for_one_task_was_planned_by_nobody(self):
+        plan, shown = self.planned(args=('--plan', 'never'))
+        self.assertEqual([(t['id'], t['files']) for t in shown['tasks']], [('task', ['.'])])
+        self.assertIsNone(shown['planner'])   # --planner named one, and it was not asked
+        self.assertEqual(self.calls(), [])
+
     def test_the_goal_can_come_from_stdin_into_a_plan_dir_of_your_choice(self):
         self.planner_says(reply(task('a'), task('b')))
         mine = self.root / 'plans' / 'mine'
@@ -128,6 +134,52 @@ class PlanTests(FrontDoorCase):
         shown = self.state(result)
         self.assertEqual((shown['state'], shown['plan']['exit']), ('failed', 4))
         self.assertTrue(any('refused' in line for line in shown['log']), shown['log'])
+        # In a sentence for a person, with the planner's own words; and the whole goal, to plan it again.
+        self.assertEqual({k: shown['failure'].get(k) for k in ('text', 'cause', 'code', 'harness', 'said')},
+                         dict(text='Codex answered without a plan.', cause='no_plan', code=4, harness='codex',
+                              said='There is no plan in this reply.'))
+        self.assertEqual(shown['request'], auto.SMALL_GOAL)
+
+    def test_a_plan_that_did_not_come_says_why(self):
+        def failure(*args, repo=None):
+            result = self.front('plan', '--repo', repo or self.repo, '--goal-file', self.goal(), '--plan', 'always',
+                                '--explore', '0', '--no-memory', '--no-profile', *args)
+            shown = self.state(result)
+            self.assertEqual((shown['state'], result.returncode), ('failed', shown['plan']['exit']), result.stderr)
+            return shown['failure']
+        crew = ('--dwarf', 'sol', '--qa', 'opus')
+        with self.subTest('a mistake in the plan'):
+            self.planner_says(reply(dict(task('a'), id='Not An Id')))
+            why = failure('--planner', 'sol', *crew)
+            self.assertEqual((why['text'], why['cause']), ('forge could not use the plan Codex wrote.', 'refused'))
+            self.assertIn("id 'Not An Id' does not match", why['words'])
+        with self.subTest('no model for its tasks'):
+            self.planner_says(reply(task('a'), task('b')))
+            why = failure('--planner', 'sol', '--qa', 'opus')
+            self.assertEqual((why['text'], why['cause']), ('No model is set for 2 of the tasks Codex planned.', 'unassigned'))
+        with self.subTest('a usage limit'):
+            self.scenario({'change.qa.*': auto.USAGE_LIMIT})
+            why = failure('--planner', 'sol', *crew)
+            self.assertEqual((why['text'], why['cause']), ("Codex's usage limit is reached.", 'usage_limit'))
+            self.assertIn('reset_at', why)
+        with self.subTest('its command failed'):
+            self.scenario({'change.qa.*': {'rc': 1, 'stderr': 'Error: the connection was closed'}})
+            why = failure('--planner', 'opus', *crew)
+            self.assertEqual((why['text'], why['words']), ('Claude stopped with an error.', 'The connection was closed'))
+        # Before any model is called.
+        with self.subTest('a model forge does not know'):
+            why = failure('--planner', 'nosuch:high', *crew)
+            self.assertEqual((why['text'], why['cause']), ('forge cannot use the model nosuch:high.', 'unknown_model'))
+        with self.subTest('no planner'):
+            self.assertEqual(failure(*crew)['cause'], 'no_planner')
+        with self.subTest('not a repository'):
+            plain = self.root / 'plain'
+            plain.mkdir()
+            self.assertEqual(failure('--planner', 'sol', *crew, repo=plain)['text'], 'plain is not a git repository.')
+        with self.subTest('a flag plan does not take'):
+            self.planner_says(reply(task('a')))
+            why = failure('--planner', 'sol', *crew, '--no-such-flag')
+            self.assertEqual((why['text'], why['words']), ('forge could not make a plan of what Codex answered.', "Plan: unknown option '--no-such-flag'"))
 
     def test_bad_command_lines_change_nothing(self):
         for args, why in [(('plan', '--goal-file', self.goal()), 'needs --repo'),
@@ -318,10 +370,22 @@ class DiscardTests(FrontDoorCase):
         plan, _ = self.planned(task('a'), task('b'))
         self.assertEqual(self.front('start', plan).returncode, 0)
         self.ended(plan)
-        refused = self.front('discard', plan)
-        self.assertEqual(refused.returncode, 3)
-        self.assertIn('forge runs rm', self.state(refused)['error'])
+        # Neither discard nor a plan that would take its place removes it.
+        for args in (('discard', plan), ('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS, '--replace', plan)):
+            refused = self.front(*args)
+            self.assertEqual(refused.returncode, 3, args)
+            self.assertIn('forge runs rm', self.state(refused)['error'])
         self.assertTrue((plan / 'tasks.tsv').exists())
+        self.assertEqual([p.name for p in plan.parent.iterdir()], [plan.name])
+
+    def test_a_new_plan_takes_the_place_of_one_that_failed(self):
+        self.planner_says('No plan here.')
+        failed = Path(self.state(self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS))['plan_dir'])
+        self.assertTrue(failed.is_dir())
+        plan, _ = self.planned(task('a'), task('b'), args=('--replace', failed))
+        self.assertFalse(failed.exists())
+        self.assertTrue((plan / 'tasks.tsv').is_file())
+        self.assertNotIn('--replace', (plan / 'plan.log').read_text())
 
 
 class LauncherTests(FrontDoorCase):
