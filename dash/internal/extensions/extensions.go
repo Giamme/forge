@@ -33,6 +33,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 // Topic is the hub topic the list goes out on (List without a project).
@@ -918,5 +920,5 @@ func writeFile(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	return paths.Replace(tmp.Name(), path)
 }
