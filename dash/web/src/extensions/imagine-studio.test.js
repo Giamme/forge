@@ -214,6 +214,22 @@ describe('taking back', () => {
     expect(world.has('site/logo.png')).toBe(false)
   })
 
+  it('takes each press of the keys in its turn, also those that come before the last is done', async () => {
+    void studio.remove([studio.item('site/logo.png')])
+    void studio.back()
+    await studio.back(false)
+    expect(world.has('site/logo.png')).toBe(false)
+    expect(studio.canBack).toEqual({ undo: { title: 'Delete logo.png' }, redo: null })
+    // A picture is deleted once, however often the key was pressed.
+    const [hero, team] = ['public/img/hero.png', 'public/img/team.jpg'].map((path) => studio.item(path))
+    void studio.remove([hero])
+    await studio.remove([hero, team])
+    expect([hero, team].map(({ key }) => world.has(key))).toEqual([false, false])
+    expect(said()).not.toContainEqual(expect.stringMatching(/That did not work/))
+    await studio.back()
+    expect([hero, team].map(({ key }) => world.has(key))).toEqual([false, true])
+  })
+
   it('shows the picture that was open also when its file has another ending again', async () => {
     studio.open('public/img/hero.png')
     await studio.files.measure()

@@ -48,6 +48,7 @@ export class Studio {
     this.one = null // the picture that is open large, by its key: k3f9-1, or a file's path
     this.at = null // the one that the keys are at on the wall
     this.picked = new Set() // the keys of those that are picked
+    this.busy = Promise.resolve() // what the keys Delete, undo and redo asked for goes in its turn
   }
 
   draw() {
@@ -296,10 +297,17 @@ export class Studio {
       await this.background.ask('star', { refs: items.map(({ key }) => key), on })
     })
 
+  // turn has a press of a key wait for the one before it: only then it is known what there is to delete or to take back.
+  turn(work) {
+    this.busy = this.busy.then(() => this.attempt(work))
+    return this.busy
+  }
+
   // remove deletes pictures: those that Imagine made from its library, the others from the project.
-  remove = (items) =>
-    this.attempt(async () => {
+  remove = (asked) =>
+    this.turn(async () => {
       this.must()
+      const items = asked.filter(({ key }) => this.item(key)) // some may have gone with the press before
       if (!items.length) return
       const keys = new Set(items.map(({ key }) => key))
       const next = this.one ? this.after(keys) : null
@@ -331,7 +339,7 @@ export class Studio {
   }
 
   back = (undo = true) =>
-    this.attempt(async () => {
+    this.turn(async () => {
       this.must()
       const { [undo ? 'undo' : 'redo']: what } = this.canBack
       if (!what) return
