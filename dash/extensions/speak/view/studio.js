@@ -228,9 +228,11 @@ export class Studio {
     await this.make({ ...structuredClone(script), title: `${script.title || 'Script'} copy`, file: {} })
   }
 
-  // turn has a press wait for the one before it: only then it is known what there is to delete, or to take back.
+  // turn has a press wait for the one before it: only then it is known what there is to delete, or to take back. Where
+  // no project was read yet, or another one is picked by then, there is nothing to do.
   turn(work) {
-    const mine = this.busy.then(work)
+    const { library } = this
+    const mine = this.busy.then(() => (library && library === this.library ? work() : undefined))
     this.busy = mine.catch(() => {})
     return mine
   }
@@ -402,12 +404,16 @@ export class Studio {
     return { undo: this.steps.undoes(), redo: this.steps.redoes() }
   }
 
-  // back takes the last step back, or does it again: that of the open script, or any where none is open.
-  back = (undo = true) => this.turn(() => this.takeBack(undo))
+  // back takes the last step back, or does it again: that of the open script, or any where none is open. A press is for
+  // the script it was made in, also when the person has opened another by its turn.
+  back = (undo = true) => {
+    const { doc } = this
+    return this.turn(() => this.takeBack(undo, this.library.scripts.some(({ path }) => path === doc?.path) ? doc : this.doc))
+  }
 
-  async takeBack(undo) {
+  async takeBack(undo, doc) {
     this.must()
-    const { doc, thrown } = this
+    const { thrown } = this
     if (undo && !doc && thrown) {
       this.thrown = null
       await this.bridge.files.restore({ folder: '.', path: thrown.path, trash: thrown.trash })
