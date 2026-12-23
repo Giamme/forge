@@ -264,8 +264,9 @@ Three things are for your page to do:
   on, as after a rename, say that too: `forge.panel.set({ document: 'models/teapot', title: 'Teapot' })`.
 - Keep what belongs to one document, such as the zoom, with `forge.state`: each tab has its own. What `forge.store`
   holds is one for all of them.
-- Expect your page several times at once. Two of them may show the same document: each hears `files.changed`. If your tools
-  ask which document is open, a page tells them each time it gets the keyboard (`focus`), not only when it loads.
+- Expect your page several times at once. Two of them may show the same document: each hears `files.changed`. One that
+  waits behind another tab need not draw: `hello.visible` and `visible.changed` say so. If your tools ask which document is
+  open, a page tells them each time it gets the keyboard (`focus`), not only when it loads.
 
 ## Chats with an agent of its own
 
