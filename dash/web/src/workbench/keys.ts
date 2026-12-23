@@ -197,6 +197,12 @@ export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
   { title: IN_TERMINAL, kinds: ['split'] },
 ]
 
+// aboutPanel says whether a command acts on the panel in use, so that it does the same from a window of the panel's own.
+// What any other brings shows in the app's window.
+export function aboutPanel({ kind }: Command): boolean {
+  return ['undo', 'redo', 'zoom', 'split'].includes(kind) || KEY_GROUPS.some((group) => group.title === 'The active panel' && group.kinds.includes(kind))
+}
+
 // IN_PALETTE are the palette's own keys, for the keys sheet.
 export const IN_PALETTE: [string, string][] = [
   ['↑ ↓', 'Move through the results'],

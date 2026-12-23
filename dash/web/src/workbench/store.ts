@@ -3110,6 +3110,12 @@ export class WorkbenchStore {
     api.addFloatingGroup(panel, FLOATING)
   }
 
+  // hearsKeys takes what has a window hear the app's keys (App.tsx): each panel's own window does, as it opens.
+  private hear: ((own: Window) => void) | null = null
+  hearsKeys(hear: ((own: Window) => void) | null) {
+    this.hear = hear
+  }
+
   // popout opens a panel in a window of its own. dockview takes out a panel that is alone in its group by
   // taking the group, and does nothing when that group is a dock. With empty groups kept for the moment of
   // the call it takes the panel and leaves the dock empty, as a drag out of it does.
@@ -3123,7 +3129,8 @@ export class WorkbenchStore {
     if (await opening) {
       const own = panel.api.getWindow()
       guardDroppedFiles(own)
-      own.document.title = `${panel.title ?? ''} · forge`
+      this.hear?.(own)
+      own.document.title = `${nameOfPanel(panel)} · forge` // then as its tab says (tab-name.ts)
     } else {
       toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'amber' } })
     }

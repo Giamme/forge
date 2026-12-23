@@ -41,7 +41,7 @@ import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
-import { heldByDialog, match } from '@/workbench/keys'
+import { aboutPanel, heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
 import { TerminalAsks } from '@/panels/terminal-asks'
@@ -98,6 +98,14 @@ function Desk() {
   )
 }
 
+// comeForward has the app's window come to the front as a key in a panel's own window shows something in it. No window
+// may do so by itself (focus() does nothing then): the one that has the key asks for it, by its name.
+function comeForward(from: Window) {
+  window.name ||= `forge-${Math.random().toString(36).slice(2)}`
+  const found = from.open('', window.name)
+  if (found && found !== window) found.close()
+}
+
 function LoadedDesk() {
   const prefs = usePrefsStore()
   const [store] = useState(() => new WorkbenchStore(prefs))
@@ -144,11 +152,18 @@ function LoadedDesk() {
       event.preventDefault()
       root.dataset.keyboard = 'on'
       store.run(command)
+      if (event.view && event.view !== window && !aboutPanel(command)) comeForward(event.view)
     }
     const onPointer = () => delete root.dataset.keyboard
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('pointerdown', onPointer, true)
+    // A panel in a window of its own has the same keys.
+    const hear = (win: Window) => {
+      win.addEventListener('keydown', onKey)
+      win.addEventListener('pointerdown', onPointer, true)
+    }
+    hear(window)
+    store.hearsKeys(hear)
     return () => {
+      store.hearsKeys(null)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onPointer, true)
       delete root.dataset.keyboard

@@ -13,6 +13,7 @@ import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { report } from '@/test/harnesses'
 import { harbor } from '@/test/pieces'
 import { runSummary, whole } from '@/test/runs'
+import { fakeWindows } from '@/test/workbench'
 import { BAR_VIEWS_KEY, MAX_BAR_VIEWS } from './bar-views'
 import { KEYMAP, shortcut, words } from './keys'
 import { BAR_AREAS } from './pages'
@@ -337,6 +338,29 @@ describe('the command palette', () => {
     expect(option).toHaveTextContent('Webhook retries with backoff · Changes · retry-backoff')
     fireEvent.click(option)
     await waitFor(() => expect(window.location.hash).toBe('#/runs/k2/changes?task=retry-backoff'))
+  })
+
+  it('opens from the window of a panel too, which has the app’s keys, and brings the app’s to the front', async () => {
+    const windows = fakeWindows()
+    await renderApp()
+    act(() => void (window.location.hash = '#/runs/k1/tasks'))
+    await waitFor(() => expect(document.querySelector('.dv-tab')).not.toBeNull())
+    fireEvent.keyDown(document.body, { code: 'KeyO', key: 'O', altKey: true, shiftKey: true })
+    await waitFor(() => expect(windows[0]?.document.title).toMatch(/ · forge$/))
+    const front = vi.fn(() => window)
+    windows[0].open = front
+    const press = (init: KeyboardEventInit) => act(() => void windows[0].document.body.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, view: windows[0] })))
+    press({ code: 'KeyK', key: 'k', ctrlKey: true })
+    expect(await screen.findByRole('dialog', { name: 'Search or run a command' })).toBeInTheDocument()
+    expect(front).toHaveBeenCalledExactlyOnceWith('', window.name)
+    expect(window.name).toMatch(/^forge-/)
+    press({ code: 'KeyK', key: 'k', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search or run a command' })).toBeNull())
+    // What is about the panel is done where it is.
+    front.mockClear()
+    press({ code: 'KeyW', key: 'W', altKey: true, shiftKey: true })
+    await waitFor(() => expect(windows[0].closed).toBe(true))
+    expect(front).not.toHaveBeenCalled()
   })
 
   it('keeps every key to itself while it is open, and shows the keyboard map on ?', async () => {
