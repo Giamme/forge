@@ -365,6 +365,8 @@ def _scripts():
 
 def _first_line(path) -> str | None:
     try:
+        if not os.path.isfile(path):
+            return None                                    # a pipe would be waited for without end
         with open(path, 'rb') as stream:
             line = stream.read(64 * 1024).decode('utf-8', 'replace').split('\n', 1)[0].strip()
     except OSError:
