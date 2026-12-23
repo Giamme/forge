@@ -257,11 +257,15 @@ func someOf(n, total int) string {
 	return fmt.Sprintf("%d of %s", n, plural(total, "task"))
 }
 
+// brokenIn says which of a run's tasks broke, and how. A part of one that was split has a name here. Where they are too
+// many for names, the task it is a part of counts, and once.
 func brokenIn(run summary, read func() *detail) string {
 	var broken []taskState
-	for _, task := range run.Tasks {
+	tasks := map[string]bool{}
+	for _, task := range slices.Concat(run.Tasks, run.parts()) {
 		if brokenStatus[task.Status] {
-			broken = append(broken, task)
+			whole, _, _ := strings.Cut(task.ID, "/")
+			broken, tasks[whole] = append(broken, task), true
 		}
 	}
 	d, how := read(), broke["FAIL"]
@@ -274,10 +278,10 @@ func brokenIn(run summary, read func() *detail) string {
 		return broken[0].ID + " " + how.one
 	case len(broken) == 2 && alike:
 		return broken[0].ID + " and " + broken[1].ID + " " + how.many
-	case len(broken) == run.total():
-		return allOf(len(broken)) + " " + how.many
+	case len(tasks) == run.total():
+		return allOf(len(tasks)) + " " + how.many
 	}
-	return someOf(len(broken), run.total()) + " " + how.many
+	return someOf(len(tasks), run.total()) + " " + how.many
 }
 
 // howItBroke says more of a task that broke than its status does, where the run's detail has it.
@@ -337,11 +341,9 @@ func (d *detail) findings() string {
 // stopped is what stopped a run at a provider: first what waits for the user.
 func (d *detail) stopped() string {
 	var found *stop
-	if d != nil {
-		for _, task := range d.Tasks {
-			if task.Infra != nil && (found == nil || task.Infra.NeedsYou && !found.NeedsYou) {
-				found = task.Infra
-			}
+	for _, task := range d.all() {
+		if task.Infra != nil && (found == nil || task.Infra.NeedsYou && !found.NeedsYou) {
+			found = task.Infra
 		}
 	}
 	if found == nil {

@@ -88,10 +88,14 @@ type summary struct {
 	FollowedBy []json.RawMessage `json:"followed_by"` // the runs that go on from it
 	Parent     *struct{}         `json:"parent"`      // the task whose subtasks this plan has
 	Tasks      []taskState       `json:"task_statuses"`
+	// Decomposition has the parts of the tasks that were split, through every level, each after what it is a part of.
+	Decomposition *struct {
+		Statuses []taskState `json:"statuses"`
+	} `json:"decomposition"`
 }
 
 type taskState struct {
-	ID     string `json:"id"`
+	ID     string `json:"id"` // a part's is its path in the run: cart/cart-code
 	Status string `json:"status"`
 	Title  string `json:"title"`
 }
@@ -123,6 +127,37 @@ func (s summary) total() int {
 }
 
 func (s summary) done() int { return s.count("MERGED", "PASS", "NOCHANGES") }
+
+// parts are the parts of its tasks that were split. Those of a task that is in are none any more: what became of them
+// is over.
+func (s summary) parts() []taskState {
+	if s.Decomposition == nil {
+		return nil
+	}
+	in := map[string]bool{}
+	for _, task := range s.Tasks {
+		in[task.ID] = doneStatus[task.Status]
+	}
+	var out []taskState
+	for _, part := range s.Decomposition.Statuses {
+		whole := part.ID[:max(0, strings.LastIndexByte(part.ID, '/'))]
+		if !in[whole] {
+			out = append(out, part)
+		}
+		in[part.ID] = in[whole] || doneStatus[part.Status]
+	}
+	return out
+}
+
+// has says whether one of its tasks, or a part of one, stands like that.
+func (s summary) has(statuses map[string]bool) bool {
+	for status := range statuses {
+		if s.Counts[status] > 0 {
+			return true
+		}
+	}
+	return slices.ContainsFunc(s.parts(), func(part taskState) bool { return statuses[part.Status] })
+}
 
 // asksForChanges: the final review of this very work did not pass it.
 func (s summary) asksForChanges() bool {
@@ -194,6 +229,9 @@ type taskDetail struct {
 		Files []string `json:"files"` // of a conflict: none when git did not merge it for another reason
 		Said  string   `json:"said"`  // that reason
 	} `json:"stopped"`
+	Decomposition *struct {
+		Tasks []taskDetail `json:"tasks"` // its parts, each with its id among them
+	} `json:"decomposition"`
 }
 
 type decision struct {
@@ -209,11 +247,29 @@ type stop struct {
 	NeedsYou bool   `json:"needs_you"`
 }
 
-func (d *detail) task(id string) taskDetail {
-	if d != nil {
-		if i := slices.IndexFunc(d.Tasks, func(t taskDetail) bool { return t.ID == id }); i >= 0 {
-			return d.Tasks[i]
+// all are its tasks, each followed by the parts of one that was split, which have their paths for ids.
+func (d *detail) all() []taskDetail {
+	var out []taskDetail
+	var add func(of string, tasks []taskDetail)
+	add = func(of string, tasks []taskDetail) {
+		for _, task := range tasks {
+			task.ID = of + task.ID
+			out = append(out, task)
+			if task.Decomposition != nil {
+				add(task.ID+"/", task.Decomposition.Tasks)
+			}
 		}
+	}
+	if d != nil {
+		add("", d.Tasks)
+	}
+	return out
+}
+
+func (d *detail) task(id string) taskDetail {
+	all := d.all()
+	if i := slices.IndexFunc(all, func(t taskDetail) bool { return t.ID == id }); i >= 0 {
+		return all[i]
 	}
 	return taskDetail{ID: id}
 }
@@ -315,6 +371,7 @@ var (
 	// brokenStatus: what a task stops on by itself. One that is blocked only waits on such a task, and one that was cut
 	// off did not fail.
 	brokenStatus = set("FAIL", "ERROR", "CONFLICT", "TIMEOUT")
+	doneStatus   = set("MERGED", "PASS", "NOCHANGES")
 	ends         = set(stateFinished, stateFailed, stateStopped)
 )
 
@@ -332,7 +389,7 @@ func stateOf(s summary) string {
 	switch {
 	case s.count("RUNNING") > 0 || s.Verification == "RUNNING" || s.AtWork != nil:
 		return stateRunning
-	case s.count("NEEDS_INPUT", "NEEDS_DECISION", "EXTERNAL") > 0:
+	case s.has(waitingStatus):
 		return stateNeedsYou
 	case total == 0:
 		return statePlanned
@@ -344,7 +401,7 @@ func stateOf(s summary) string {
 			return stateFailed
 		}
 		return stateStopped // it ended before its first task
-	case s.count("FAIL", "ERROR", "CONFLICT", "TIMEOUT") > 0:
+	case s.has(brokenStatus):
 		return stateFailed
 	case done == total:
 		if (s.Verification == "FAIL" || s.asksForChanges()) && s.Landed == nil && len(s.FollowedBy) == 0 {
@@ -358,7 +415,7 @@ func stateOf(s summary) string {
 // runMemo is what the center last saw of a run.
 type runMemo struct {
 	State        string            `json:"state"`
-	Tasks        map[string]string `json:"tasks,omitempty"` // task → status
+	Tasks        map[string]string `json:"tasks,omitempty"` // task → status, and those of the parts of one that was split
 	Verification string            `json:"verification,omitempty"`
 	Review       string            `json:"review,omitempty"`
 	Approval     string            `json:"approval,omitempty"`
@@ -451,7 +508,7 @@ func (c *Center) look(ctx context.Context, body []byte) time.Duration {
 		before, known := memos[run.Key]
 		after := runMemo{State: stateOf(run), Tasks: map[string]string{}, Verification: run.Verification,
 			Review: run.FinalReview, Approval: run.Approval, Seen: today}
-		for _, task := range run.Tasks {
+		for _, task := range slices.Concat(run.Tasks, run.parts()) {
 			after.Tasks[task.ID] = task.Status
 		}
 		switch {
@@ -554,10 +611,18 @@ func (c *Center) follow(ctx context.Context, run summary, before runMemo, after 
 	read := sync.OnceValue(func() *detail { return c.detail(ctx, run.Key) }) // once at most, and only when a note needs it
 
 	after.Told = before.told()
-	for _, task := range run.Tasks {
+	for id, was := range before.Tasks {
+		if _, listed := after.Tasks[id]; !listed && waitingStatus[was] {
+			out.answered = append(out.answered, [2]string{run.Key, id}) // the task it is a part of is in without it
+		}
+	}
+	for _, task := range slices.Concat(run.Tasks, run.parts()) {
 		was, knew := before.Tasks[task.ID]
 		if was == task.Status {
 			continue
+		}
+		if !knew && strings.Contains(task.ID, "/") {
+			continue // its run goes on with the task that was split, if it does
 		}
 		after.Told = ""
 		if !knew {

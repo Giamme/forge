@@ -6,7 +6,7 @@
 // dwarf something while it works or for its next try, answers its question, or tries it again with a word to it.
 // Each asks first, with the forge command.
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Lamp } from '@/components/forge/lamp'
 import { LogRow } from '@/components/forge/log-row'
 import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
@@ -17,16 +17,17 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import { useFollowEnd } from '@/lib/follow-end'
-import { cutOff, Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
+import { Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useFollow, useRun } from '@/lib/live'
 import { messageBox } from '@/lib/message-boxes'
 import { useOnScreen } from '@/lib/onscreen'
+import { homeOf } from '@/lib/parts'
 import { answerAsk, retryAsk, sayAsk, sayLine, STEER_MAX, STEER_QUEUE } from '@/lib/say'
 import { isDone } from '@/lib/status'
-import { storyOf } from '@/lib/task-story'
+import { stepLook, storyOf } from '@/lib/task-story'
 import { duration, useNow } from '@/lib/time'
-import { atWork, currentStep, reviewsToRead, sessionSteps, stepEnd, stepOption, stepWords, taskToRead, transcriptLines } from '@/lib/transcript'
+import { atWork, atWorkIn, currentStep, readFor, reviewsToRead, sessionSteps, stepOption, stepWords, taskToRead, transcriptLines } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { PickTask } from '@/workbench/PickInPlace'
@@ -44,12 +45,12 @@ export default function SessionPanel() {
   if (!run) return <Reading what="the run" error={live.error} />
   const reviews = picked.task ? [] : reviewsToRead(run)
   if (reviews.length) return <Session key={`${run.key}:review`} run={run} task={null} name="Final review" steps={reviews} />
-  const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToRead(run)
+  const task = picked.task ? readFor(run, picked.task) : taskToRead(run)
   if (!task) {
     if (!picked.task) return <PickTask run={run} what="Session" />
-    return <Say>{picked.task} is not a task of this run: a subtask's sessions are in its own plan.</Say>
+    return <Say>{picked.task} is not a task of this run.</Say>
   }
-  const busy = run.tasks.filter(atWork)
+  const busy = atWorkIn(run.tasks)
   return (
     <TaskSession
       key={`${run.key}:${task.id}`}
@@ -94,24 +95,24 @@ function Session({ run, task, name, steps, others, named = false }: { run: RunDe
     <div data-slot="session" className="flex h-full min-h-0 flex-col">
       <div className={named && !step ? 'sr-only' : 'flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1'}>
         {others}
-        {step && !named && <Lamp {...stepLamp(step)} />}
+        {step && !named && <Lamp {...stepLook(step, task)} />}
         {/* The key of a task at work says its name already, and so does the tab of a tile. */}
         <h2 className={named || (others && task && atWork(task)) ? 'sr-only' : `m-0 text-row text-ink-strong ${task ? 'font-mono' : ''}`}>{name}</h2>
         {step && steps.length > 1 && (
           <NativeSelect aria-label="Step" size="sm" value={step.id} onChange={(event) => setChosen(event.target.value)}>
             {steps.map((s) => (
               <NativeSelectOption key={s.id} value={s.id}>
-                {stepOption(s)}
+                {stepOption(s, task)}
               </NativeSelectOption>
             ))}
           </NativeSelect>
         )}
-        {step && steps.length === 1 && task && <span className="mono-meta text-muted-foreground">{stepOption(step)}</span>}
+        {step && steps.length === 1 && task && <span className="mono-meta text-muted-foreground">{stepOption(step, task)}</span>}
         {step?.model?.alias && <ModelPlate model={step.model.alias} effort={step.model.effort ?? undefined} />}
         {step && <StepTime step={step} />}
       </div>
       {step ? (
-        <SessionLog key={step.id} run={run} name={name} step={step} />
+        <SessionLog key={step.id} run={run.key} home={task ? homeOf(run, task).run : run.key} name={name} task={task} step={step} />
       ) : (
         <div className="flex min-h-0 flex-1 overflow-auto px-3.5 py-2.5">
           <Say className={QUIET}>{task && <NoSession run={run} task={task} />}</Say>
@@ -126,13 +127,6 @@ function NoSession({ run, task }: { run: RunDetail; task: Task }) {
   if (isDone(task.status)) return `${task.id} kept no session of its dwarf.`
   const story = storyOf(task, Date.now() / 1000, run.tasks).text
   return `No dwarf has started on ${task.id} yet.${story.startsWith('It ') ? ` ${story}` : ''}`
-}
-
-function stepLamp(step: Execution): { state: LampState; label: string } {
-  const label = stepEnd(step) || 'done'
-  if (step.state === 'running') return { state: 'amber', label }
-  if (cutOff(step)) return { state: 'hollow-amber', label }
-  return { state: step.timed_out || step.exit_code || (step.verdict && step.verdict !== 'PASS') ? 'red' : 'green', label }
 }
 
 function StepTime({ step }: { step: Execution }) {
@@ -152,17 +146,18 @@ interface Sent {
 const NONE: Sent[] = []
 const useSent = (run: string, name: string) => useKept(`sent:${run}:${name}`, NONE)
 
-function SessionLog({ run, name, step }: { run: RunDetail; name: string; step: Execution }) {
+// home is the key of the plan that has the step: the run's own, or that of a task that was split.
+function SessionLog({ run, home, name, task, step }: { run: string; home: string; name: string; task: Task | null; step: Execution }) {
   const box = useRef<HTMLDivElement>(null)
   const seen = useOnScreen(box)
   const running = step.state === 'running'
-  const path = `/api/runs/${enc(run.key)}/executions/${enc(step.id)}/transcript`
+  const path = `/api/runs/${enc(home)}/executions/${enc(step.id)}/transcript`
   const live = useFollow(path, Transcript, running && seen ? POLL : null, step.state)
   const transcript = live.value
-  const [sent] = useSent(run.key, name)
+  const [sent] = useSent(run, name)
   const unread = running ? sent.filter((one) => one.step === step.id && !transcript?.events.some((event) => event.kind === 'steer' && event.text?.trim() === one.text)) : NONE
   const { lines, earlier } = useMemo(() => (transcript ? transcriptLines(transcript) : { lines: [], earlier: 0 }), [transcript])
-  const { follow, setFollow, log } = useFollowEnd(box, `session:${run.key}:${step.id}`, unread.length ? `${lines.length} ${unread.length}` : lines)
+  const { follow, setFollow, log } = useFollowEnd(box, `session:${home}:${step.id}`, unread.length ? `${lines.length} ${unread.length}` : lines)
   const empty = !transcript || transcript.events.length
     ? null
     : running
@@ -181,7 +176,7 @@ function SessionLog({ run, name, step }: { run: RunDetail; name: string; step: E
       <div
         ref={box}
         role="log"
-        aria-label={step.attempt === null && !step.purpose ? name : `${name}: ${stepWords(step)}`}
+        aria-label={step.attempt === null && !step.purpose ? name : `${name}: ${stepWords(step, task)}`}
         aria-busy={!transcript || undefined}
         tabIndex={0}
         data-glass={silent ? undefined : ''}

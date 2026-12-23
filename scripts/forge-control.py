@@ -89,7 +89,12 @@ control.log has one line with `live` false. A task-level change or a pin on a ME
 started an attempt: PENDING, or BLOCKED behind one that failed (a running, finished, merged or retried
 task keeps its model: a pin or a retry changes that one), and leaves a scripted task's dwarf column alone. It needs no live run, so a plan can
 be adjusted before `run`. The file is replaced atomically, and only if no other writer changed it in
-between (an escalation rewrites a started task's row). `show --json` lists each tier's pending tasks
+between (an escalation rewrites a started task's row).
+
+What is set for a run holds for the subtasks of its split tasks too, at every level (#153): `models` and `agents`
+rewrite the subtasks of the tier that have not started, and `set` without --task writes the keys that a sub-plan has
+of its own into each one whose work is not in yet. A subtask goes by its path there (`cart/cart-code`), also in the
+`log` of `show`, which has what was asked of a subtask in its own plan. `show --json` lists each tier's pending tasks
 and their specs (`tiers`), the model each spec of the plan resolves to (`models`) and the registry
 (`registry`, {alias: [[harness, model], ...]}, the first row the default), so forge-ui can show what a
 spec runs before it is applied (#169, #187).
@@ -412,6 +417,20 @@ def load(plan_arg):
     return plan, rows
 
 
+def below(plan, done=False):
+    """[(prefix, sub-plan)] for the tasks of a plan that were split and still wait for their subtasks (with `done`, also
+    those whose subtasks are all in), through every level (#153), a parent before its children. What is set for a run
+    holds for the subtasks of its tasks too. In the run a subtask goes by its place in the tree, which is the prefix and
+    its id: `cart/cart-code`."""
+    found = []
+    for row in forge_decompose.read_rows(plan):
+        if (forge_decompose.is_split if done else forge_decompose.is_open)(plan, row['id']):
+            sub = os.path.realpath(forge_decompose.sub_dir(plan, row['id']))
+            found.append((row['id'] + '/', sub))
+            found += [(f"{row['id']}/{prefix}", inner) for prefix, inner in below(sub, done)]
+    return found
+
+
 def require_task(rows, task):
     if not valid_task_id(task):
         raise Invalid(f'invalid task id: {task!r}')
@@ -438,6 +457,17 @@ def holder_of(plan):
     except (ValueError, KeyError, TypeError, AttributeError):
         pass
     return None
+
+
+def goes_on_by(plan, otherwise):
+    """What takes up a task that was prepared with no run live, in words: `otherwise` for a plan of its own. A subtask's
+    plan is run by the plan it is part of (#153), at once while that one's run is live."""
+    root = str(forge_decompose.root_of(plan))
+    if forge_decompose.parent_link(plan) is None:
+        return otherwise
+    if is_live(root):
+        return f'the run of {root} goes on with it by itself'
+    return f'forge handoff resume {shlex.quote(root)} goes on with the run it is part of'
 
 
 def held_by(holder):
@@ -560,20 +590,31 @@ def show(plan, rows):
             info = forge_infra.parse_stop(get(base + 'infra.txt'))
             tasks[task]['infra'] = forge_infra.stop_of(task, info, pauses, now)
     agents = agents_view(plan)
-    log = []
+    # What was asked of a subtask is in the log of its own plan. Here it goes by its place in the tree.
+    log = last_changes(plan)
+    for prefix, sub in below(plan, done=True):
+        log += [dict(entry, task=f"{prefix}{entry.get('task') or ''}".rstrip('/')) for entry in last_changes(sub)]
+        log.sort(key=lambda entry: entry['at'] if isinstance(entry.get('at'), (int, float)) else 0, reverse=True)
+    log = log[:LOG_SHOWN]
+    return dict(plan=plan, run_id=get('run_id') or os.path.basename(plan).removeprefix('forge-'),
+                live=live, removed='Fractal' if forge_legacy.was_fractal(plan) else None, run=run, tasks=tasks, log=log,
+                tiers=tier_summary(plan, rows, agents), models=spec_models(tasks), registry=registry_map(),
+                decomposition=decomposition(plan), agents=agents)
+
+
+def last_changes(plan):
+    """The newest LOG_SHOWN entries of a plan's control.log, the newest first."""
+    found = []
     for line in reversed((read_file(plan, 'control.log', tail=LOG_TAIL) or '').splitlines()):
         try:
             entry = json.loads(line)
         except ValueError:
             continue
         if isinstance(entry, dict):
-            log.append(entry)
-            if len(log) == LOG_SHOWN:
+            found.append(entry)
+            if len(found) == LOG_SHOWN:
                 break
-    return dict(plan=plan, run_id=get('run_id') or os.path.basename(plan).removeprefix('forge-'),
-                live=live, removed='Fractal' if forge_legacy.was_fractal(plan) else None, run=run, tasks=tasks, log=log,
-                tiers=tier_summary(plan, rows, agents), models=spec_models(tasks), registry=registry_map(),
-                decomposition=decomposition(plan), agents=agents)
+    return found
 
 
 def agents_view(plan):
@@ -624,8 +665,17 @@ def not_started(plan, task):
 
 def tier_summary(plan, rows, agents=None):
     """{tier: {tasks, pending, dwarf: [specs], qa: [specs], agents: {dwarf: [names], qa: [names]}}}: the specs
-    and agents (`none` for a task without one) the not-started tasks of the tier use. `agents` is plan_view's."""
+    and agents (`none` for a task without one) the not-started tasks of the tier use, subtasks included. `agents` is
+    plan_view's."""
     out = {tier: dict(tasks=0, pending=0, dwarf=[], qa=[], agents=dict(dwarf=[], qa=[])) for tier in DIFFICULTIES}
+    add_tiers(out, plan, rows, agents)
+    for _, sub in below(plan, done=True):
+        add_tiers(out, sub, load(sub)[1], agents_view(sub))
+    return out
+
+
+def add_tiers(out, plan, rows, agents):
+    """The tasks of one plan of the tree, counted into tier_summary's `out`."""
     per_task = (agents or {}).get('tasks') or {}
     for row in rows:
         if len(row) != 7 or row[2] not in out or not valid_task_id(row[0]):
@@ -642,7 +692,6 @@ def tier_summary(plan, rows, agents=None):
             name = ((per_task.get(row[0]) or {}).get(key) or {}).get('agent') or 'none'
             if name not in entry['agents'][key]:
                 entry['agents'][key].append(name)
-    return out
 
 
 # ------------------------------------------------------------------------------------ changes
@@ -789,6 +838,10 @@ KEYS = {
     'summaries-model': ('plan', _summaries_model, 'summaries_model', False, NEXT_CHANGE),
     'brief-model': ('plan', _brief_model, 'brief_model', False, NEXT_BRIEF),
 }
+# The ones that a sub-plan has as well (forge_decompose.OPTION_FILES, and the budgets its run is given): set for a run,
+# they hold for the subtasks of its split tasks too. The others are the whole run's, or judge what it makes.
+FOR_SUBTASKS = ('qa-threshold', 'timeout', 'escalate-after', 'escalate-effort', 'retry-budget', 'infra-retries', 'infra-backoff',
+                'infra-fallback', 'pre-review-tests', 'pre-review-parallel', 'max-attempts', 'converge-window')
 
 
 def emit(plan, entry):
@@ -862,19 +915,27 @@ def cmd_set(args):
     # Plan-wide stop markers go when the policy that wrote them changes: the policy turned off
     # (escalate-after 0), or the effort step turned on, which may yet have a move for them.
     wide = (args.key == 'escalate-after' and value == '0') or (args.key == 'escalate-effort' and value == 'on')
-    markers = [f'tasks/{row[0]}/{m}' for row in rows if valid_task_id(row[0]) for m in STOP_MARKERS] if wide else []
+
+    def put(here, rows):
+        previous = text_of(here, rel, strict=True)
+        markers = [f'tasks/{row[0]}/{m}' for row in rows if valid_task_id(row[0]) for m in STOP_MARKERS] if wide else []
+        for target in markers:   # all checked before the first change: nothing is half done
+            probe(here, target)
+        if drop:
+            changed = remove_safe(here, rel)
+        else:
+            write_atomic(here, rel, value + '\n')
+            changed = previous != value
+        swept = [remove_safe(here, target) for target in markers]   # as `run --escalate-after 0` and `--escalate-effort`
+        return previous, changed or any(swept)
 
     def work():
-        previous = text_of(plan, rel, strict=True)
-        for target in markers:   # all checked before the first change: nothing is half done
-            probe(plan, target)
-        if drop:
-            changed = remove_safe(plan, rel)
-        else:
-            write_atomic(plan, rel, value + '\n')
-            changed = previous != value
-        swept = [remove_safe(plan, target) for target in markers]   # as `run --escalate-after 0` and `--escalate-effort`
-        return value, previous, changed or any(swept)
+        previous, changed = put(plan, rows)
+        for _, sub in below(plan) if task is None and args.key in FOR_SUBTASKS else ():
+            if not live_only or is_live(sub):
+                with control_lock(sub):
+                    changed = put(sub, load(sub)[1])[1] or changed
+        return value, previous, changed
 
     where = f'task {task}' if task else 'the plan'
     done = change(args, plan, rows, 'set', task, args.key, work, applies,
@@ -1008,8 +1069,8 @@ def cmd_agent(args):
 
 
 def cmd_agents(args):
-    """The agent of every not-started task of one difficulty tier, per role (#239): what `models` does for
-    the model. Each task gets its own agent file, so tasks already started keep theirs."""
+    """The agent of every not-started task of one difficulty tier, per role (#239), subtasks included: what `models` does
+    for the model. Each task gets its own agent file, so tasks already started keep theirs."""
     plan, rows = load(args.plan)
     if args.tier not in DIFFICULTIES:
         raise Invalid('the tier is low, medium or high')
@@ -1033,15 +1094,14 @@ def cmd_agents(args):
         for role, name in wanted.items():
             if name in frozen and not forge_agents.for_role(frozen[name], role):
                 raise Invalid(f'agent {name} is meant for {", ".join(frozen[name]["roles"])}, not {role}')
-    tier_tasks = [r[0] for r in rows if len(r) == 7 and r[2] == args.tier and valid_task_id(r[0])]
     changed, kept = [], {}
-    with control_lock(plan):
-        probe(plan, 'control.log')
-        for task in tier_tasks:
-            if not not_started(plan, task):
-                kept[task] = task_status(plan, task)
+
+    def rewrite(prefix, here, rows):
+        for task in [r[0] for r in rows if len(r) == 7 and r[2] == args.tier and valid_task_id(r[0])]:
+            if not not_started(here, task):
+                kept[prefix + task] = task_status(here, task)
                 continue
-            current = ss.read_task_agents(plan, task)
+            current = ss.read_task_agents(here, task)
             before = dict(current)
             for role, name in wanted.items():
                 if name == 'inherit':
@@ -1049,12 +1109,19 @@ def cmd_agents(args):
                 else:
                     current[role] = '-' if name == 'none' else name
             if current != before:
-                ss.write_task_agents(plan, task, current)
-                changed.append(dict(task=task, **{role: [before.get(role), current.get(role)] for role in wanted}))
+                ss.write_task_agents(here, task, current)
+                changed.append(dict(task=prefix + task, **{role: [before.get(role), current.get(role)] for role in wanted}))
         if frozen:
-            data = ss.load_plan(plan)
+            data = ss.load_plan(here)
             data['agents'].update(frozen)
-            ss.save_plan(plan, data)
+            ss.save_plan(here, data)
+
+    with control_lock(plan):
+        probe(plan, 'control.log')
+        rewrite('', plan, rows)
+        for prefix, sub in below(plan):
+            with control_lock(sub):
+                rewrite(prefix, sub, load(sub)[1])
         value = ';'.join(f'{role}={name}' for role, name in wanted.items())
         if changed:
             audit(plan, args.actor, 'agents', None, args.tier, value, None, tasks=[c['task'] for c in changed])
@@ -1134,7 +1201,7 @@ def pool_specs(text, what):
 
 
 def cmd_models(args):
-    """The implementer and/or reviewer of every not-started task of one difficulty tier (#169)."""
+    """The implementer and/or reviewer of every not-started task of one difficulty tier (#169), subtasks included."""
     plan, rows = load(args.plan)
     if args.tier not in DIFFICULTIES:
         raise Invalid('the tier is low, medium or high')
@@ -1146,16 +1213,17 @@ def cmd_models(args):
         doctor(spec, 'dwarf')
     for spec in qas or []:
         doctor(spec, 'qa')
-    result = {}
+    result = dict(changed=[], kept={})
+    given = dict(dwarf=0, qa=0)      # how many of each pool's specs are given out: they go round over the whole tree
 
-    def rewrite(text):
-        lines, changed, kept, d_i, q_i = text.split('\n'), [], {}, 0, 0
+    def rewrite(prefix, here, text):
+        lines, changed, kept, d_i, q_i = text.split('\n'), [], {}, given['dwarf'], given['qa']
         for i, line in enumerate(lines):
             cells = line.split('\t')
             if line.startswith('#') or len(cells) != 7 or cells[2] != args.tier or not valid_task_id(cells[0]):
                 continue
-            if not not_started(plan, cells[0]):
-                kept[cells[0]] = task_status(plan, cells[0])
+            if not not_started(here, cells[0]):
+                kept[prefix + cells[0]] = task_status(here, cells[0])
                 continue
             before = list(cells)
             if dwarfs and cells[4] != 'script':
@@ -1166,30 +1234,34 @@ def cmd_models(args):
                 q_i += 1
             if cells != before:
                 lines[i] = '\t'.join(cells)
-                changed.append(dict(task=cells[0], dwarf=[before[4], cells[4]], qa=[before[5], cells[5]]))
-        return '\n'.join(lines), changed, kept
+                changed.append(dict(task=prefix + cells[0], dwarf=[before[4], cells[4]], qa=[before[5], cells[5]]))
+        return '\n'.join(lines), changed, kept, dict(dwarf=d_i, qa=q_i)
 
-    def work():
+    def work(prefix, here):
         for _ in range(5):
-            text = read_file(plan, 'tasks.tsv', strict=True)
-            new, changed, kept = rewrite(text)
-            result.update(changed=changed, kept=kept)
-            if not changed:
-                return None, None, False
-            # Compare and swap: an escalation may rewrite a started task's row meanwhile.
-            if read_file(plan, 'tasks.tsv', strict=True) != text:
-                continue
-            write_atomic(plan, 'tasks.tsv', new)
-            value = ';'.join(x for x in (f'dwarf={args.dwarf}' if dwarfs else '', f'qa={args.qa}' if qas else '') if x)
-            return value, None, True
+            text = read_file(here, 'tasks.tsv', strict=True)
+            new, changed, kept, now = rewrite(prefix, here, text)
+            if changed:
+                # Compare and swap: an escalation may rewrite a started task's row meanwhile.
+                if read_file(here, 'tasks.tsv', strict=True) != text:
+                    continue
+                write_atomic(here, 'tasks.tsv', new)
+            given.update(now)
+            result['changed'] += changed
+            result['kept'].update(kept)
+            return
         raise Refused('tasks.tsv kept changing under the change; try again')
 
+    value = None
     with control_lock(plan):
         probe(plan, 'control.log')
-        value, previous, changed = work()
-        if changed:
-            audit(plan, args.actor, 'models', None, args.tier, value, previous,
-                  tasks=[c['task'] for c in result['changed']])
+        work('', plan)
+        for prefix, sub in below(plan):
+            with control_lock(sub):
+                work(prefix, sub)
+        if result['changed']:
+            value = ';'.join(x for x in (f'dwarf={args.dwarf}' if dwarfs else '', f'qa={args.qa}' if qas else '') if x)
+            audit(plan, args.actor, 'models', None, args.tier, value, None, tasks=[c['task'] for c in result['changed']])
     controls = show(plan, load(args.plan)[1])
     models = forge_models.registry_rows()
     labels = {s: forge_models.describe(s, models) for s in (dwarfs or []) + (qas or [])}
@@ -1590,7 +1662,8 @@ def retry_split(args, plan, decision):
             json.dump(dict(queued=False, prepared=True, split=True), sys.stdout)
             sys.stdout.write('\n')
         elif rc == 0:
-            print(f'no run is live: task {args.task} is split; the next `forge-parallel.sh run {plan}` runs its subtasks')
+            print(f'no run is live: task {args.task} is split; '
+                  + goes_on_by(plan, f'the next `forge-parallel.sh run {plan}` runs its subtasks'))
         return rc
     name = f'split.request.{time.time_ns()}-{os.getpid()}.json'
     stored = os.path.join(plan, 'tasks', args.task, name)
@@ -2015,8 +2088,8 @@ def retry_prepared(args, plan, answer):
         json.dump(dict(queued=False, prepared=True), sys.stdout)
         sys.stdout.write('\n')
     elif rc == 0:
-        print(f'no run is live: task {args.task} is prepared with your answer; the next `forge-parallel.sh run {plan}` '
-              'dispatches it')
+        print(f'no run is live: task {args.task} is prepared with your answer; '
+              + goes_on_by(plan, f'the next `forge-parallel.sh run {plan}` dispatches it'))
     return rc
 
 
@@ -2040,7 +2113,8 @@ def retry_ready(args, plan, dwarf, decision):
         json.dump(dict(queued=False, prepared=True), sys.stdout)
         sys.stdout.write('\n')
     elif rc == 0:
-        print(f'no run is live: task {args.task} is prepared; forge handoff resume {shlex.quote(plan)} goes on with the run')
+        print(f'no run is live: task {args.task} is prepared; '
+              + goes_on_by(plan, f'forge handoff resume {shlex.quote(plan)} goes on with the run'))
     return rc
 
 

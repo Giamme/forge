@@ -6,7 +6,7 @@ import { toast } from '@/components/ui/toast'
 import type { RunDetail, Task } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { runDetail, task } from '@/test/runs'
+import { partTask, runDetail, splitTask, task } from '@/test/runs'
 import { useRunCommands } from './palette-run'
 
 afterEach(() => {
@@ -119,6 +119,15 @@ describe('what the palette can do with the run picked', () => {
     await waitFor(() => expect(names()).toEqual(['Try prices again']))
   })
 
+  it('tries a part of a task again, by its path', async () => {
+    const cart = splitTask([partTask('cart-code', { status: 'ERROR' }), partTask('cart-tests', { status: 'TIMEOUT' })])
+    const { bodies } = await commands(runDetail({ goal: NAME, tasks: [cart], counts: { BLOCKED: 1 }, task_count: 1, at_work: undefined }), { picked: 'cart/cart-tests' })
+    await waitFor(() => expect(names()).toEqual(['Try cart/cart-code and cart/cart-tests again', 'Try cart/cart-tests again']))
+    await press('Try cart/cart-tests again')
+    await screen.findByRole('alertdialog')
+    expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'cart/cart-tests', go_on: true }])
+  })
+
   it('takes what had nothing to change as done, and the task picked beside one that broke', async () => {
     const empty = { status: 'FAIL', stopped: { why: 'empty' as const } }
     const { bodies } = await commands(run({ prices: empty, cart: empty }), { picked: 'cart' })
@@ -165,7 +174,7 @@ describe('what the palette can do with the run picked', () => {
     expect(names()[0]).toBe('Let the run go on')
   })
 
-  it('leaves the subtasks of a task, and a run that is gone, to their owner', async () => {
+  it('leaves the plan of a task’s parts, and a run that is gone, to their owner', async () => {
     await commands(done({ parent: { run: 'k0', task: 'cart' } as never }))
     expect(names()).toEqual([])
     cleanup()

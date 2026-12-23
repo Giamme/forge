@@ -288,7 +288,7 @@ interrupted, and `forge control resume` continues the same run.
 A split task resumes the same way. Its subtasks are a plan of their own
 (`<plan-dir>/tasks/<id>/sub`): `run <plan-dir>` enters the task again, runs the subtasks that
 have not merged, and never makes a subtask twice. A failed subtask is retried in that plan
-(`retry <plan-dir>/tasks/<id>/sub <subtask>`).
+(`retry <plan-dir>/tasks/<id>/sub <subtask>`); while the run goes on, that alone is enough.
 
 A plan made with Fractal, the backend forge 0.23 removed, can still be read (`forge runs`,
 forge-ui) but `run`, `retry` and `forge handoff resume` refuse it (exit 3). Start a new run for
@@ -436,6 +436,8 @@ first steered attempt on unless given `--include-steered`. forge-ui's leaderboar
 
 A stop skips verification and exits 130, unless every task had merged by then, and a drain
 with nothing left to start lets the run end as usual: both act on work still to do.
+Both hold for the subtasks of a split task as well: the ones at work finish, no other starts, and the
+task waits for those that are left.
 Once the tasks are over, or before the first one starts, no scheduler is live and `stop --now` ends what is at
 work on the plan itself: a run that gets ready or is at its checks (checks that hang, say), `verify`, `review`,
 `attribute`, a standalone `retry`, or `integrate` for as long as it has not begun to merge into your branch.
@@ -688,21 +690,30 @@ refused.
 A split that would pass a limit is not made. The task is recorded as `bounded`, with the limit
 it met, and runs as one task.
 
-**When a subtask fails.** The task waits (`BLOCKED`, with the subtasks it waits for in
-`tasks/<id>/sub.waiting`); no attempt of the task is spent. Retry the subtask in its own plan,
-then run the plan again:
+**When a subtask fails or asks.** The task waits (`BLOCKED`, with the subtasks it waits for in
+`tasks/<id>/sub.waiting`); no attempt of the task is spent. The run says which subtask needs you
+and goes on with its other tasks. Answer the subtask, retry it or accept it in its own plan:
 
 ```bash
-bash scripts/forge-parallel.sh retry "$PLAN/tasks/config/sub" docs
-bash scripts/forge-parallel.sh run "$PLAN"
+forge control retry "$PLAN/tasks/config/sub" docs --answer "The short names."
+forge control retry "$PLAN/tasks/config/sub" docs
+forge control accept "$PLAN/tasks/config/sub" docs --reason "…" --approved
 ```
 
-`run --retry-failed N` and `--infra-retries M` apply to the subtasks too. Retrying the task
-itself continues its subtasks: accepted decisions are kept and no subtask is made twice.
+A run that is still going enters the task again by itself, within a second or so. One that has
+ended goes on with `forge handoff resume "$PLAN"`, or `forge-parallel.sh run "$PLAN"`.
+
+`run --retry-failed N` and `--infra-retries M` apply to the subtasks too, and so does what
+`forge control` sets for the whole run: a limit or a switch holds for a task's subtasks from their next
+attempt on, and `models` and `agents` change the ones that have not started along with the other
+tasks of that difficulty. What you set for one task (`--task`) is that task's own; to set it for a
+subtask, name the subtask's plan. Retrying the task itself continues its subtasks: accepted
+decisions are kept and no subtask is made twice.
 
 **Reading the tree.** `forge runs tree <plan-dir>` prints every level with each node's status,
 decision and reason, and where each sub-plan is. `forge control show`, `forge handoff` and
-`forge watch` list subtasks by path (`config/docs`). forge-ui shows the tree on the task, with
+`forge watch` list subtasks by path (`config/docs`); the recent changes that `forge control show` lists
+include those made to a subtask in its own plan. forge-ui shows the tree on the task, with
 the decision, who made it, its reason, the model, the tokens and the diff of every node. A
 subtask is a task of its sub-plan, so every command that takes a plan dir and a task id works
 on it: `forge control pin <plan-dir>/tasks/config/sub docs sol:high`.

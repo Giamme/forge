@@ -201,6 +201,16 @@ export function union<A, B>(a: Shape<A>, b: Shape<B>): Shape<A | B> {
   }
 }
 
+// lazy is a shape looked up only once it is used, for one that has itself in it: a task has the parts it was split into.
+export function lazy<T>(name: string, shape: () => Shape<T>): Shape<T> {
+  return {
+    name,
+    check: (value, path, problems): value is T => shape().check(value, path, problems),
+    mend: (value) => shape().mend(value),
+    empty: () => shape().empty(),
+  }
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

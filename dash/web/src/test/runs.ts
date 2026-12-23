@@ -90,6 +90,43 @@ export function task(over: Partial<Task> = {}): Task {
   }
 }
 
+// splitTask is a task that was split. Its parts are in a plan of its own, by their own names: partTask makes one that has
+// not begun. forge calls the task running while that plan runs, and blocked once it ended with a part to go.
+export function splitTask(parts: Task[], over: Partial<Task> = {}): Task {
+  const id = over.id ?? 'cart'
+  return task({
+    id,
+    title: 'Add and take out items of a cart',
+    status: 'BLOCKED',
+    verdict: null,
+    merged_at: null,
+    attempt: 0,
+    attempts_total: 0,
+    executions: [execution({ id: `${id}-task-1`, role: 'task', model: null, exit_code: 1 })],
+    decomposition: {
+      decision: 'split',
+      reason: 'The module and its tests can be written side by side.',
+      by: 'planner',
+      sub: { key: `${id}-parts`, run_id: `20261216-101744-52e6--${id}`, path: `/home/me/.forge/runs/k1/tasks/${id}/sub` },
+      nodes: [],
+      tasks: parts,
+      scheduler: null,
+    },
+    ...over,
+  })
+}
+
+export const partTask = (id: string, over: Partial<Task> = {}): Task =>
+  task({ id, title: `The ${id}`, status: 'PENDING', verdict: null, merged_at: null, attempt: null, attempts_total: 0, executions: [], ...over })
+
+// partsIn is what a run's answer says of the parts of its tasks: {'cart/cart-code': 'NEEDS_INPUT'}.
+export const partsIn = (statuses: Record<string, string>): NonNullable<RunSummary['decomposition']> => ({
+  limits: { depth: 2, children: 6, nodes: 24, frozen: true },
+  split: 1,
+  subtasks: Object.keys(statuses).length,
+  statuses: Object.entries(statuses).map(([id, status]) => ({ id, status, title: `The ${id}` })),
+})
+
 export function runDetail(over: Partial<RunDetail> = {}): RunDetail {
   const { final_review: _summaryVerdict, ...summary } = runSummary()
   void _summaryVerdict
