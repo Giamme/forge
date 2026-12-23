@@ -8,6 +8,7 @@ export const SHOWN = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif']
 export const WRITTEN = ['png', 'jpg', 'jpeg', 'webp']
 export const HEAVY = 300 * 1024 // bytes from which on a picture is slow to load on a page
 const ASIDE = /(^|\/)(tests?|__tests__|__snapshots__|fixtures?|e2e|examples?|node_modules|vendor|dist|build|coverage)(\/|$)/i // folders whose pictures are not those of the product
+const ICON = /(^|\/)(favicon|apple-touch-icon|android-chrome|mstile|ic_launcher|appicon|icon)(?![a-z])[^/]*$|\.appiconset\/|\/mipmap-/i // the app's own icons, which lie where they have to
 const FIRST_PLACE = 'assets/pictures'
 const PLACE = { key: 'place', scope: 'project' }
 const AT_ONCE = 6
@@ -51,8 +52,10 @@ export class Project {
   // goes is the folder a new picture goes to: the one that was picked, or the one with the most pictures of the product.
   get goes() {
     if (this.place !== null) return this.place
-    const [first] = this.folders.filter(({ path }) => !ASIDE.test(path)).sort((a, b) => b.count - a.count)
-    return first?.path ?? FIRST_PLACE
+    const counts = new Map()
+    for (const { path, folder } of this.files) if (!ASIDE.test(path) && !ICON.test(path)) counts.set(folder, (counts.get(folder) ?? 0) + 1)
+    const [first] = [...counts].sort(([a, some], [b, more]) => more - some || a.localeCompare(b))
+    return first?.[0] ?? FIRST_PLACE
   }
 
   async puts(folder) {

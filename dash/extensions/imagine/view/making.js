@@ -10,8 +10,9 @@ import { bytes, many } from './words.js'
 const REST = 180 // ms after the last change before the files are made anew
 const WHOLE = { value: '', title: 'As it is' }
 
-// able are the kinds that this browser writes: Safari writes no WebP.
-const able = Promise.all(Object.keys(KINDS).map((kind) => fileOf(canvas(1, 1), kind).then(() => kind, () => null))).then((all) => all.filter(Boolean))
+// able answers the kinds that this browser writes: Safari writes no WebP.
+let known = null
+const able = () => (known ??= Promise.all(Object.keys(KINDS).map((kind) => fileOf(canvas(1, 1), kind).then(() => kind, () => null))).then((all) => all.filter(Boolean)))
 
 export class Making {
   // items are pictures as the studio has them. changed is called whenever there is something new to show.
@@ -24,7 +25,7 @@ export class Making {
     this.over = false
     this.busy = true
     this.begin = rested(() => this.work(), REST)
-    able.then((kinds) => {
+    able().then((kinds) => {
       this.kinds = kinds
       if (!kinds.includes(this.how.kind)) this.how.kind = 'jpg'
       this.work()

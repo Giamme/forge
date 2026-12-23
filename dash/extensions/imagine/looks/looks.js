@@ -2,7 +2,7 @@
 // picture beside it in this folder: the same lighthouse, drawn from the same seed. The person adds their own, and a project
 // can have one that everything new in it is drawn in.
 export const LOOKS = [
-  { id: 'photo', title: 'Photograph', words: 'Photograph, natural light, fine detail, shallow depth of field' },
+  { id: 'photo', title: 'Photo', words: 'Photograph, natural light, fine detail, shallow depth of field' },
   { id: 'night', title: 'Night film', words: 'Cinematic night scene, deep blues, one warm light, slight film grain' },
   { id: 'flat', title: 'Flat', words: 'Flat vector illustration, few clean shapes, limited palette, no outlines' },
   { id: 'isometric', title: 'Isometric', words: 'Isometric illustration, soft pastel colors, clean edges, plain background' },

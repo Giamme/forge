@@ -64,7 +64,9 @@ export class Studio {
   // ---- what there is
 
   async load() {
-    await Promise.all([this.library.load(), this.bridge.files.watch({ folder: OWN })])
+    // The app tells a page that ComfyUI has started or ended once that page has asked whether it runs.
+    const heard = this.bridge.local('comfyui').status().catch(() => null) // the engine says what is wrong with it
+    await Promise.all([this.library.load(), this.bridge.files.watch({ folder: OWN }), heard])
     this.loaded = true
     this.draw()
     await this.ask()

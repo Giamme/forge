@@ -8,8 +8,8 @@ import { crc32, deflateSync } from 'node:zlib'
 
 const CHECKPOINTS = ['dreams-xl-lightning.safetensors', 'sketch_v1-5.safetensors']
 
-// png is a picture of some bands that lean to one side.
-export function png(width, height, seed) {
+// png is a picture of some bands that lean to one side. With level 0 its file is as heavy as such a picture can be.
+export function png(width, height, seed, { level = 1 } = {}) {
   const rows = Buffer.alloc((width * 3 + 1) * height)
   const color = (i) => [0, 1, 2].map((c) => 60 + ((seed * (c + 3) * 37 + i * (41 + c * 23)) % 170))
   for (let y = 0, at = 0; y < height; y++) {
@@ -32,7 +32,7 @@ export function png(width, height, seed) {
   head.writeUInt32BE(width, 0)
   head.writeUInt32BE(height, 4)
   head.set([8, 2, 0, 0, 0], 8)
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(rows, { level: 1 })), part('IEND', Buffer.alloc(0))])
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(rows, { level })), part('IEND', Buffer.alloc(0))])
 }
 
 // comfy starts it: {port, asked (the graphs it was sent), stopped (the ids), slow: ms that a picture takes, hold: whether it

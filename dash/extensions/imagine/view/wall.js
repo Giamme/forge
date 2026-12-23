@@ -127,7 +127,7 @@ export class Wall {
     const picked = studio.picked.has(key)
     return html`<div class="cell" id=${idOf(key)} role="option" data-key=${key} aria-selected=${String(picked)} aria-label=${said(item)} ?data-at=${studio.at === key} style=${`width: ${width}px`}>
       <span class="picture" style=${`height: ${height}px`}><img src=${small} alt="" loading="lazy" decoding="async" draggable="false">${picture?.star ? html`<fd-icon class="star" name="star" size="14"></fd-icon>` : nothing}${picked ? html`<fd-icon class="tick" name="check" size="14"></fd-icon>` : nothing}</span>
-      ${all ? html`<span class="name">${title}</span><span class="fact" ?data-heavy=${file.size >= HEAVY}>${file.width ? `${pixels(file)}, ` : ''}${bytes(size)}</span>` : nothing}
+      ${all ? html`<span class="name">${title}</span> <span class="fact" ?data-heavy=${file.size >= HEAVY}>${file.width ? `${pixels(file)}, ` : ''}${bytes(size)}</span>` : nothing}
     </div>`
   }
 

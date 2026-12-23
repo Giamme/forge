@@ -85,7 +85,7 @@ export class Library {
   }
 
   // add keeps a picture of a drawing, which is new with its first one.
-  add({ pictures, ...drawing }, picture) {
+  add(drawing, picture) {
     return this.change((all) => {
       let one = all.drawings.find(({ id }) => id === drawing.id)
       if (!one) all.drawings.unshift((one = { ...drawing, pictures: [] }))
