@@ -56,6 +56,11 @@ function again(press: Press, now: HTMLElement[]): HTMLElement | undefined {
   return likes[Math.min(left.like, likes.length - 1)]
 }
 
+// chosen is, of a row of choices, the one that is on: a press too many changes nothing there.
+function chosen(key: HTMLElement | undefined): HTMLElement | undefined {
+  return (key?.hasAttribute('aria-pressed') && key.closest('[role="group"]')?.querySelector<HTMLElement>('[aria-pressed="true"]')) || key
+}
+
 // beside is what stands in its place by now, else the nearest of what stood around it: the next one, or the last before.
 function beside({ at, name, keys, around }: Press, now: HTMLElement[]): HTMLElement | undefined {
   const here = keys.indexOf(at)
@@ -65,7 +70,7 @@ function beside({ at, name, keys, around }: Press, now: HTMLElement[]): HTMLElem
     const there = now.filter((key) => box.contains(key))[index]
     if (there && may.includes(there) && !keys.includes(there)) return there
     const inside = may.filter((key) => box.contains(key))
-    if (inside.length) return nearest.find((key) => inside.includes(key)) ?? inside.at(-1)
+    if (inside.length) return chosen(nearest.find((key) => inside.includes(key)) ?? inside.at(-1))
   }
   return undefined
 }
@@ -79,15 +84,23 @@ export function keysStay(): KeysStay {
   let timer: ReturnType<typeof setTimeout> | undefined
   let last: Press | undefined // what had them last in the page: a menu or a dialog that it opened is gone sooner
   let mouse = false // who points takes them where they go next
+  let held = false // a key that is held presses again and again, and must not press its way down a list
   const stop = () => clearTimeout(timer)
 
   const watch = (press: Press) => {
     const { at, place } = press
-    const began = performance.now()
+    const pressed = performance.now()
+    let began = pressed
     const look = () => {
-      const past = performance.now() - began
+      const time = performance.now()
       const has = document.activeElement
       if (has && has !== document.body && has !== at) return // something else has them
+      if (held && time - pressed < LONGEST) {
+        began = time
+        timer = setTimeout(look, LOOKS[0])
+        return
+      }
+      const past = time - began
       const waits = has !== at && isOff(at)
       if (has !== at && !waits && place.isConnected) {
         const now = tabbables(place)
@@ -102,8 +115,8 @@ export function keysStay(): KeysStay {
 
   // take remembers what has the keys, and watches over it for a while.
   const take = (at: Element | null) => {
-    stop()
     if (!(at instanceof HTMLElement) || at === document.body) return
+    stop()
     const popup = !!at.closest(POPUP)
     const place = at.matches(OWN) ? null : at.closest<HTMLElement>(popup ? DIALOG : PANEL)
     const press = place ? pressOf(at, place) : undefined
@@ -111,12 +124,17 @@ export function keysStay(): KeysStay {
     if (press && !mouse) watch(press)
   }
 
-  const onKey = ({ key }: KeyboardEvent) => {
+  const onKey = ({ key, repeat }: KeyboardEvent) => {
     mouse = false
-    if (HELD.includes(key)) return
+    if (repeat || HELD.includes(key)) return
     const at = document.activeElement
-    if (PRESSES.includes(key) && !((key === ' ' || key === 'Backspace' || key === 'Delete') && at?.matches(WRITES))) take(at)
+    const presses = PRESSES.includes(key) && !((key === ' ' || key === 'Backspace' || key === 'Delete') && at?.matches(WRITES))
+    held = presses
+    if (presses) take(at)
     else stop() // they go where the person takes them
+  }
+  const onUp = () => {
+    held = false
   }
   // A screen reader presses without a key: a click that no pointer made.
   const onClick = ({ detail, target }: MouseEvent) => {
@@ -130,6 +148,8 @@ export function keysStay(): KeysStay {
     if (!(target instanceof Element && target.closest(POPUP))) last = undefined
   }
   document.addEventListener('keydown', onKey, true)
+  document.addEventListener('keyup', onUp, true)
+  window.addEventListener('blur', onUp)
   document.addEventListener('click', onClick, true)
   document.addEventListener('focusin', onFocus, true)
   document.addEventListener('pointerdown', onPointer, true)
@@ -144,6 +164,8 @@ export function keysStay(): KeysStay {
     end() {
       stop()
       document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('keyup', onUp, true)
+      window.removeEventListener('blur', onUp)
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('focusin', onFocus, true)
       document.removeEventListener('pointerdown', onPointer, true)

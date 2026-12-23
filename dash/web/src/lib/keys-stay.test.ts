@@ -46,7 +46,9 @@ function press(at: string | HTMLElement, then: (at: HTMLElement) => void, key = 
   expect(document.activeElement).toBe(it)
   it.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
   then(it)
+  up(key)
 }
+const up = (key = 'Enter') => document.body.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }))
 const goes = (at: HTMLElement) => at.remove()
 
 describe('a key that went by its own press', () => {
@@ -93,6 +95,29 @@ describe('a key that went by its own press', () => {
     expect(has()).toBe('Words')
   })
 
+  it('leaves them to the choice that is on, of a row of choices', () => {
+    panel('<div><button>Reset Size</button><div role="group"><button aria-pressed="false">75%</button><button aria-pressed="true" tabindex="-1">90%</button></div></div>')
+    press('Reset Size', goes)
+    wait(400)
+    expect(has()).toBe('90%')
+  })
+
+  it('does not press its way down a list while the key is held', () => {
+    panel('<ul>' + ['a', 'b'].map((row) => `<li id="${row}"><button>Remove</button></li>`).join('') + '</ul>')
+    const at = el('#a button')
+    at.focus()
+    at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    el('#a').remove()
+    for (let ms = 0; ms < 5000; ms += 33) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, repeat: true }))
+      wait(33)
+    }
+    expect(has()).toBeNull()
+    up()
+    wait(100)
+    expect(document.activeElement).toBe(el('#b button'))
+  })
+
   it('has them again when it is drawn anew, at once or a while later with its whole list', () => {
     const row = '<tr><td><input type="checkbox" aria-label="Pick: one"></td></tr>'
     const at = panel(`<button>Other</button><table tabindex="0"><tbody>${row}</tbody></table>`)
@@ -106,6 +131,15 @@ describe('a key that went by its own press', () => {
     at.innerHTML = `<button>Other</button><table tabindex="0"><tbody>${row}</tbody></table>`
     wait(400)
     expect(has()).toBe('Pick: one')
+  })
+
+  it('leaves them there after a second press too, which came before', () => {
+    panel('<button>Show</button><button>Next</button>')
+    press('Show', goes)
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    up()
+    wait(400)
+    expect(has()).toBe('Next')
   })
 
   it('goes later than its press, once forge answered', () => {
@@ -164,6 +198,7 @@ describe('what it leaves alone', () => {
       at.focus()
       at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       at.remove()
+      up()
       wait(3000)
       expect(has(), html).toBeNull()
     }
