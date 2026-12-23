@@ -61,8 +61,9 @@ const bare = (list) => (list.length ? list : undefined)
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
 // glbOf gives the bytes of the file. builder has to be ready (see build.js); pictures gives { bytes, mime } for the
-// path of a material's picture. What is hidden is left out.
-export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips) } = {}) {
+// path of a material's picture; title is what others call the scene, and stamp says of what it was made (stamp.js). What
+// is hidden is left out.
+export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp } = {}) {
   const pack = new Pack()
   const doc = { nodes: [], meshes: [], materials: [], images: [], textures: [], samplers: [], cameras: [], lights: [], animations: [] }
   const used = new Set()
@@ -223,9 +224,9 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
   }
 
   const json = {
-    asset: { version: '2.0', generator: 'Model, an extension of Forge' },
+    asset: { version: '2.0', generator: 'Model, an extension of Forge', extras: stamp && { scene: stamp } },
     scene: 0,
-    scenes: [{ ...(scene.title ? { name: scene.title } : {}), ...(roots.length ? { nodes: roots } : {}) }],
+    scenes: [{ ...(title ? { name: title } : {}), ...(roots.length ? { nodes: roots } : {}) }],
     nodes: bare(doc.nodes),
     meshes: bare(doc.meshes),
     materials: bare(doc.materials),
@@ -273,11 +274,11 @@ function bound(json, pack) {
 // ---- for a printer -------------------------------------------------------------------------------------------
 
 // stlOf is all solid parts of a scene as one binary .stl, as printers' programs read it: in millimetres, with z up.
-export function stlOf(scene, builder) {
+export function stlOf(scene, builder, { title = scene.title ?? '' } = {}) {
   const parts = placed(scene, builder).filter(({ made }) => made?.mesh.index.length)
   const count = parts.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0)
   const out = new DataView(new ArrayBuffer(84 + count * 50))
-  new Uint8Array(out.buffer).set(new TextEncoder().encode(`Model ${scene.title ?? ''}`.replace(/[^\x20-\x7e]/g, '').slice(0, 78)))
+  new Uint8Array(out.buffer).set(new TextEncoder().encode(`Model ${title}`.replace(/[^\x20-\x7e]/g, '').slice(0, 78)))
   out.setUint32(80, count, true)
   let at = 84
   const up = matrixOf([0, 0, 0], turnOf([90, 0, 0]), [1000, 1000, 1000])

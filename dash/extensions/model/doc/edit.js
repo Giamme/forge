@@ -508,6 +508,14 @@ export function usersOf(scene, name) {
 // unused are the materials that no object says.
 export const unused = (scene) => Object.keys(scene.materials).filter((name) => !usersOf(scene, name).length)
 
+// worded gives the scene another title or other words about it; an empty one takes it away. Both stand at the head of
+// the file.
+export function worded({ forge_model, title, about, ...rest }, words) {
+  const now = { title, about, ...words }
+  const [name, note] = [now.title, now.about].map((one) => one?.trim())
+  return { forge_model, ...(name ? { title: name.slice(0, 200) } : {}), ...(note ? { about: note.slice(0, 2000) } : {}), ...rest }
+}
+
 export function changeWorld(scene, fields) {
   const strange = Object.keys(fields).filter((key) => !(key in WORLD))
   if (strange.length) throw new Cannot(`the world has no ${strange.join(', ')}: it has ${Object.keys(WORLD).join(', ')}`)

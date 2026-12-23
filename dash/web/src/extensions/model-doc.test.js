@@ -50,6 +50,28 @@ describe('a model that is open', () => {
     expect(doc.redoes).toBeNull()
   })
 
+  it('keeps a change that comes while the one before it is being written', async () => {
+    const { bridge, open, scene, steps } = await lab()
+    const doc = await open()
+    const { write: put } = bridge.files
+    let answer = null
+    // The file has it already, and the page has not heard so yet.
+    bridge.files.write = async (...how) => {
+      const done = await put(...how)
+      await new Promise((next) => (answer = next))
+      return done
+    }
+    const first = doc.change('Foot: Radius', null, set('Foot', { radius: 0.2 }))
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+    bridge.files.write = put
+    const second = doc.change('Head: Radius', null, set('Head', { radius: 0.3 }))
+    answer()
+    await Promise.all([first, second])
+    expect([scene('lamp').objects[0].radius, scene('lamp').objects[1].children[1].radius]).toEqual([0.2, 0.3])
+    expect([radius(doc), radius(doc, 'Head')]).toEqual([0.2, 0.3])
+    expect(steps.list.map((one) => one.title)).toEqual(['Foot: Radius', 'Head: Radius'])
+  })
+
   it('what is changed again and again at the same place is one step, and nothing is none', async () => {
     const { open, steps } = await lab()
     const doc = await open()
@@ -176,17 +198,17 @@ describe('whose steps they are', () => {
 
 describe('whole models', () => {
   it('are made, copied with their own files, renamed and thrown away, and each of it is taken back', async () => {
-    const files = { [FILE]: model([...LAMP, { name: 'Chair', shape: 'file', file: 'models/lamp/parts/chair.glb' }], { title: 'Lamp' }), 'models/lamp/parts/chair.glb': new Uint8Array([1, 2]), 'models/lamp/lamp.glb': 'old' }
+    const files = { [FILE]: model([...LAMP, { name: 'Chair', shape: 'file', file: 'models/lamp/parts/chair.glb' }], { title: 'The harbour’s lamp' }), 'models/lamp/parts/chair.glb': new Uint8Array([1, 2]), 'models/lamp/lamp.glb': 'old' }
     const { on, steps, library, paths, scene, text } = await lab(files)
     const all = paths()
     expect(await acts.create(on, 'A chair!', EMPTY, null)).toBe('models/a-chair')
-    expect(scene('a-chair').title).toBe('A chair')
+    expect(scene('a-chair').title).toBeUndefined() // the folder says it
     const copy = await acts.duplicate(on, 'models/lamp', null)
     expect(copy).toBe('models/lamp-copy')
-    expect([scene('lamp-copy').title, scene('lamp-copy').objects.at(-1).file]).toEqual(['Lamp, a copy', 'models/lamp-copy/parts/chair.glb'])
+    expect([scene('lamp-copy').title, scene('lamp-copy').objects.at(-1).file]).toEqual(['The harbour’s lamp, a copy', 'models/lamp-copy/parts/chair.glb'])
     expect(paths()).toContain('models/lamp-copy/parts/chair.glb')
     const to = await acts.rename(on, 'models/lamp', 'Big Lamp', null)
-    expect([to, text('models/big-lamp/big-lamp.glb'), scene('big-lamp').objects.at(-1).file]).toEqual(['models/big-lamp', 'old', 'models/big-lamp/parts/chair.glb'])
+    expect([to, scene('big-lamp').title, text('models/big-lamp/big-lamp.glb'), scene('big-lamp').objects.at(-1).file]).toEqual(['models/big-lamp', 'The harbour’s lamp', 'old', 'models/big-lamp/parts/chair.glb'])
     await expect(acts.rename(on, to, '!!', null)).rejects.toThrow('A name needs letters or numbers')
     await acts.remove(on, [to, copy], null)
     expect(library.models.map((one) => one.name)).toEqual(['a-chair'])
@@ -198,6 +220,27 @@ describe('whole models', () => {
     expect(paths()).toEqual(['models/a-chair/scene.json'])
   })
 
+  it('one that another program laid out is as it was again, to the byte, once what changed it is taken back', async () => {
+    const crane = [
+      { name: 'Foot', shape: 'box', size: [0.6, 0.12, 0.6], bevel: 0.02, position: [0, 0.06, 0], material: 'steel' },
+      { name: 'Tower', shape: 'box', size: [0.16, 1.6, 0.16], position: [0, 0.92, 0], material: 'paint' },
+      { name: 'Head', position: [0, 1.72, 0], children: [{ name: 'Hook', shape: 'torus', radius: 0.05, tube: 0.012, position: [1.2, -0.5, 0], rotation: [90, 0, 0], material: 'steel' }] },
+    ]
+    const looks = { paint: { color: '#d9862b', roughness: 0.4 }, steel: { color: '#8a9099', metalness: 1, roughness: 0.35 } }
+    const clips = { turn: { length: 4, play: 'swing', tracks: { Head: { rotation: [[0, [0, -40, 0]], [4, [0, 40, 0]]] } } } }
+    const was = `${JSON.stringify({ forge_model: 1, title: 'Crane', objects: crane, materials: looks, clips }, null, 2)}\n`
+    const { on, open, text } = await lab({ [FILE]: was })
+    const doc = await open()
+    await doc.change('Add Lantern', null, (scene) => ({ ...scene, materials: { ...scene.materials, glow: { emissive: '#ffcf85' } }, objects: [...scene.objects, { name: 'Lantern', shape: 'cylinder', radius: 0.08, material: 'glow' }] }))
+    await doc.change('Hook: Radius', null, set('Hook', { radius: 0.06 }))
+    const last = text(FILE)
+    await Promise.all([doc.undo(), doc.undo()])
+    expect(text(FILE)).toBe(was)
+    await Promise.all([doc.redo(), doc.redo()])
+    expect(text(FILE)).toBe(last)
+    expect(on.steps.list.every((one) => !one.undone)).toBe(true)
+  })
+
   it('a step in a model that has another name since still finds it', async () => {
     const { on, open, scene } = await lab()
     const doc = await open()
@@ -207,6 +250,13 @@ describe('whole models', () => {
     expect(now.undoes.title).toBe('Rename lamp to torch')
     await on.steps.undo((step) => step.title === 'Foot: Radius')
     expect(scene('torch').objects[0].radius).toBe(0.08)
+  })
+
+  it('say a title only where it is another than their folder’s name, which would be wrong once that is another', async () => {
+    const { on, scene } = await lab({ [FILE]: model(LAMP, { title: 'Lamp' }) })
+    const made = async (name, title) => scene((await acts.create(on, name, { ...EMPTY, title }, null)).slice('models/'.length)).title
+    expect([await made('Desk lamp', 'Desk lamp'), await made('desk lamp', 'Desk Lamp!'), await made('Desk lamp', 'A lamp that nods')]).toEqual([undefined, undefined, 'A lamp that nods'])
+    expect(scene(await acts.duplicate(on, 'models/lamp', null).then((path) => path.slice('models/'.length))).title).toBeUndefined()
   })
 
   it('are found by the folder they lie in, and the 3D files beside them that are not theirs', async () => {

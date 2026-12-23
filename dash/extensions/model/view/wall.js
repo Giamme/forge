@@ -99,14 +99,14 @@ export class Wall {
 
   look(one) {
     const got = this.seen.has(one.path) ? this.thumbs.of(one) : null
-    return html`<span class="shot">${got?.src ? html`<img src=${got.src} alt="" draggable="false" />` : got?.wrong ? html`<i class="wrong-look" data-tip=${got.wrong}><fd-icon name="warning" size="18"></fd-icon></i>` : html`<i class="waits"></i>`}${got?.clips ? html`<span class="moves" data-tip="It moves"><fd-icon name="play" size="10"></fd-icon></span>` : nothing}</span>`
+    return html`<span class="shot">${got?.src ? html`<img src=${got.src} alt="" draggable="false" />` : got?.wrong ? html`<i class="wrong-look" data-tip=${got.wrong}><fd-icon name="warning" size="18"></fd-icon></i>` : html`<i class="waits"></i>`}${got?.left ? html`<span class="left" data-tip=${`Not all of it reads. ${got.left}`}><fd-icon name="warning" size="14"></fd-icon></span>` : nothing}${got?.clips ? html`<span class="moves" data-tip="It moves"><fd-icon name="play" size="10"></fd-icon></span>` : nothing}</span>`
   }
 
   model(one) {
     const { studio } = this
     const { theirs } = studio
     const got = this.seen.has(one.path) ? this.thumbs.of(one) : null
-    const says = [got?.count ? `${got.count} ${got.count === 1 ? 'object' : 'objects'}` : '', ago(one.modified)].filter(Boolean).join(', ')
+    const says = [got?.wrong ? 'does not read' : '', got?.left ? 'not all of it reads' : '', got?.count ? `${got.count} ${got.count === 1 ? 'object' : 'objects'}` : '', ago(one.modified)].filter(Boolean).join(', ')
     return html`<div class="card" id=${`card-${one.name}`} role="option" tabindex="0" data-path=${one.path} aria-selected=${studio.marked.has(one.path)} ?data-theirs=${theirs?.told?.path === one.path} aria-label=${`${wordsOf(one.name)}, ${says}`} @click=${(event) => this.press(event, one)} @dblclick=${() => this.on.open(one)} @keydown=${(event) => this.key(event, one)}>
       ${this.look(one)}<b>${wordsOf(one.name)}</b><small>${says}</small>
     </div>`

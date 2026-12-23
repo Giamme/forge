@@ -202,7 +202,7 @@
         "type": "object",
         "properties": {
           "name": { "type": "string", "description": "Its name, such as desk-lamp", "minLength": 1, "maxLength": 80 },
-          "title": { "type": "string", "description": "Its name for people, such as Desk lamp", "minLength": 1, "maxLength": 120 },
+          "title": { "type": "string", "description": "Its name for people, where it is another than the folder’s", "minLength": 1, "maxLength": 120 },
           "about": { "type": "string", "description": "What it is, in a sentence", "minLength": 1, "maxLength": 500 },
           "objects": {
             "type": "array",
@@ -540,7 +540,7 @@
             "maxLength": 200
           },
           "set": { "type": "object", "description": "The world’s fields: see guide world; null takes one back" },
-          "title": { "type": "string", "description": "The model’s name for people", "minLength": 1, "maxLength": 120 },
+          "title": { "type": "string", "description": "The model’s name for people, where it is another than the folder’s", "minLength": 1, "maxLength": 120 },
           "about": { "type": "string", "description": "What it is, in a sentence", "minLength": 1, "maxLength": 500 },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         }

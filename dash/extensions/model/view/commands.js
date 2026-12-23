@@ -145,7 +145,11 @@ const up = (studio) => {
   const { path } = find(studio.scene, studio.picked[0])
   return studio.pick(path.length ? [path.at(-1).name] : [])
 }
-const into = (studio) => studio.objects[0].children?.length && studio.pick([studio.objects[0].children[0].name])
+// into goes to the first thing of the group that is picked, or of the model.
+const into = (studio) => {
+  const [first] = studio.objects.length ? (studio.objects[0].children ?? []) : studio.scene.objects
+  if (first) studio.pick([first.name])
+}
 const next = (by) => (studio) => {
   const all = siblings(studio)
   if (!all.length) return
@@ -296,9 +300,10 @@ export const COMMANDS = [
   { id: 'delete', title: 'Delete', icon: 'trash', keys: 'Delete', also: 'Backspace', danger: true, when: writes((s) => s.keys.length > 0 || on.any(s)), run: (s) => (s.keys.length ? removeKeys(s) : removePicked(s)) },
   { id: 'all', title: 'Pick all beside it', keys: 'Ctrl A', when: on.doc, run: pickAll },
   { id: 'none', title: 'Pick what holds it, then nothing', keys: 'Escape', also: 'Shift Enter', when: (s) => on.any(s) || s.keys.length > 0, run: up },
-  { id: 'into', title: 'Go into it', keys: 'Enter', when: on.one, run: into },
-  { id: 'next', title: 'Pick the next one', keys: 'Tab', when: on.doc, run: next(1) },
-  { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.doc, run: next(-1) },
+  { id: 'into', title: 'Go into it', keys: 'Enter', when: (s) => !!s.doc && s.objects.length < 2, run: into },
+  // With nothing picked Tab goes on through the page.
+  { id: 'next', title: 'Pick the next one', keys: 'Tab', when: on.any, run: next(1) },
+  { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.any, run: next(-1) },
   { id: 'box', title: 'Pick with a box', icon: 'square-dashed-mouse-pointer', keys: 'B', when: on.doc, run: (s) => s.stage.hands?.boxes() },
   { id: 'alike', title: 'Pick all of this material', icon: 'palette', when: on.one, run: alike },
   { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', when: writes(on.any), run: (s) => groupPicked(s) },

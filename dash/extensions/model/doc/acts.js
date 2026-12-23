@@ -5,14 +5,23 @@ import { readScene } from './scene.js'
 import { write } from './format.js'
 import { FILE } from './doc.js'
 import { at } from './steps.js'
-import { slugOf, wordsOf } from './library.js'
+import { worded } from './edit.js'
+import { slugOf } from './library.js'
 
 const taken = (library, path) => library.model(path) !== null
+const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1)
+
+// titled is a scene as the model in a folder keeps it: a title that only says what the folder is called is left out,
+// since it would be wrong once the folder has another name.
+export function titled(scene, path) {
+  const name = nameOf(path)
+  return scene.title && [name, name.replace(/-\d+$/, '')].includes(slugOf(scene.title)) ? worded(scene, { title: null }) : scene
+}
 
 // create puts a new model into the project and answers its folder. scene is one of doc/scene.js.
 export async function create({ steps, library }, name, scene, by, title = `New model: ${name}`) {
   const path = library.freshPath(name)
-  await steps.run({ title, by }, (work) => work.create(`${path}/${FILE}`, write({ ...scene, title: scene.title ?? wordsOf(path.slice(path.lastIndexOf('/') + 1)) })))
+  await steps.run({ title, by }, (work) => work.create(`${path}/${FILE}`, write(titled(scene, path))))
   await library.load()
   return path
 }
@@ -22,7 +31,7 @@ export async function rewrite({ steps, library }, path, scene, by, title) {
   const file = `${path}/${FILE}`
   await steps.run({ title, by }, async (work) => {
     const before = (await work.read(file)) ?? ''
-    const now = write(scene)
+    const now = write(titled(scene, path))
     await work.put(file, now)
     work.notes.push({ path: file, hunks: diff(before, now) })
   })
@@ -40,7 +49,8 @@ export async function duplicate({ steps, library }, path, by) {
   const { scene } = readScene(text)
   const from = library.model(path)?.name ?? path
   const to = library.freshPath(`${from} copy`)
-  const copy = moved(write({ ...scene, title: `${scene.title ?? wordsOf(from)}, a copy` }), path, to)
+  const { title } = titled(scene, path)
+  const copy = moved(write(worded(scene, { title: title ? `${title}, a copy` : null })), path, to)
   const files = []
   for (const one of ownFiles(text, path)) {
     try {
@@ -61,7 +71,7 @@ export async function duplicate({ steps, library }, path, by) {
 export async function rename({ steps, library }, path, name, by) {
   const slug = slugOf(name)
   if (!slug) throw new Error('A name needs letters or numbers')
-  const old = path.slice(path.lastIndexOf('/') + 1)
+  const old = nameOf(path)
   if (slug === old) return path
   const to = `${path.slice(0, path.lastIndexOf('/'))}/${slug}`
   if (taken(library, to)) throw new Error(`there is a model called ${slug} already`)
@@ -80,7 +90,7 @@ export async function rename({ steps, library }, path, name, by) {
 }
 
 export async function remove({ steps, library }, paths, by) {
-  const names = paths.map((path) => path.slice(path.lastIndexOf('/') + 1))
+  const names = paths.map(nameOf)
   await steps.run({ title: names.length === 1 ? `Delete ${names[0]}` : `Delete ${names.length} models`, by }, async (work) => {
     for (const path of paths) await work.remove(path)
   })

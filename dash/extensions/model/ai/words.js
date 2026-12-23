@@ -7,6 +7,7 @@ import { GROUPS, MATERIAL } from '../doc/looks.js'
 import { CAMERA, FILE, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk } from '../doc/scene.js'
 import { usersOf } from '../doc/edit.js'
 import { write } from '../doc/format.js'
+import { slugOf } from '../doc/library.js'
 import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
 import { SHAPES } from '../geo/shapes.js'
@@ -88,7 +89,7 @@ export function headOf(name, scene, { box, triangles } = {}) {
   if (triangles) words.push(count(triangles, 'triangle'))
   const clips = Object.keys(scene.clips)
   if (clips.length) words.push(`${clips.length === 1 ? 'clip' : 'clips'} ${listed(clips)}`)
-  return `${name}${scene.title ? ` ${quoted(scene.title)}` : ''}: ${words.join('; ')}`
+  return `${name}${scene.title && slugOf(scene.title) !== name ? ` ${quoted(scene.title)}` : ''}: ${words.join('; ')}`
 }
 
 // ---- what the format takes: the guide

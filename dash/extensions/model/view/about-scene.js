@@ -1,11 +1,12 @@
 // about-scene.js: what the whole model has: its light, its ground, what is behind it, how large it is, and what is
 // wrong in it. It shows when nothing is picked.
 import { html, live, nothing } from '../~kit/html.js'
-import { changeWorld } from '../doc/edit.js'
+import { changeWorld, worded } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
 import { WORLD, walk } from '../doc/scene.js'
 import { round } from '../geo/vec.js'
 import { choice, control, labelOf, row, text } from './fields.js'
+import { exportInto, sized } from './files.js'
 
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
 const LIGHTS = { studio: 'Studio', soft: 'Soft', day: 'Day', sunset: 'Sunset', night: 'Night', none: 'None' }
@@ -34,7 +35,7 @@ export class AboutScene {
       </section>
       ${this.wrong()}
       ${this.facts(stage)}
-      ${readOnly && !scene.about ? nothing : html`<section class="fd-section last"><h3>Note</h3>${text({ area: true, label: 'Note', value: scene.about, of: 'scene note', disabled: readOnly, placeholder: 'What the model is for, for you and your AI', set: (about) => studio.edit('Note on the model', ({ about: _, forge_model, title, ...rest }) => ({ forge_model, ...(title ? { title } : {}), ...(about ? { about: about.slice(0, 2000) } : {}), ...rest })) })}</section>`}`
+      ${readOnly && !scene.about ? nothing : html`<section class="fd-section last"><h3>Note</h3>${text({ area: true, label: 'Note', value: scene.about, of: 'scene note', disabled: readOnly, placeholder: 'What the model is for, for you and your AI', set: (about) => studio.edit('Note on the model', (now) => worded(now, { about })) })}</section>`}`
   }
 
   // wrong tells what was left out of the file, and what could not be made.
@@ -64,6 +65,17 @@ export class AboutScene {
       <dt>Triangles</dt><dd>${triangles.toLocaleString('en')}</dd>
       ${points ? html`<dt>Points</dt><dd>${points.toLocaleString('en')}</dd>` : nothing}
       <dt>Movements</dt><dd>${Object.keys(studio.scene.clips).length || 'None'}</dd>
+      ${this.exported()}
     </dl></section>`
+  }
+
+  // exported is the model's .glb in the project, for whatever uses it there, and a key where the model is another since.
+  exported() {
+    const { studio } = this
+    const { doc, library, readOnly, stamps } = studio
+    const file = doc.fixed ? null : library.exported({ path: doc.folder, name: doc.name })
+    if (!file) return nothing
+    const older = stamps.isOlder(file, doc.text)
+    return html`<dt>Its .glb</dt><dd>${sized(file.size)}${older ? html`, older than this${readOnly ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => exportInto(studio))}>Export again</button>`}` : nothing}</dd>`
   }
 }

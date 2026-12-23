@@ -105,8 +105,8 @@ export class Library {
     return this.models.find((one) => one.path === key || one.name === key) ?? this.models.find((one) => one.name === slug) ?? null
   }
 
-  // bytes reads a file of any size.
-  async bytes(path) {
+  // bytes reads a file of any size, or as many bytes of its beginning.
+  async bytes(path, many = null) {
     const known = this.file(path)
     let href = known?.href
     if (!href) {
@@ -115,14 +115,17 @@ export class Library {
       if (told.text !== undefined && !told.href) return new TextEncoder().encode(told.text)
       href = told.href
     }
-    const answer = await fetch(new URL(href, document.baseURI))
+    const answer = await fetch(new URL(href, document.baseURI), many ? { headers: { Range: `bytes=0-${many - 1}` } } : undefined)
     if (!answer.ok) throw new Error(`${path} cannot be read (${answer.status})`)
     return new Uint8Array(await answer.arrayBuffer())
   }
 
-  // scene reads a model of the library, or makes a scene that has one of its files in it.
-  async scene(one) {
-    if (one.file) return readScene(new TextDecoder().decode(await this.bytes(one.file))).scene
-    return { ...EMPTY, objects: [{ name: wordsOf(stemOf(one.path)), shape: 'file', file: one.path }] }
+  // whole reads a model of the library, with what of it does not read: { scene, problems }. Of another 3D file it makes a
+  // scene that has it in it.
+  async whole(one) {
+    if (one.file) return readScene(new TextDecoder().decode(await this.bytes(one.file)))
+    return { scene: { ...EMPTY, objects: [{ name: wordsOf(stemOf(one.path)), shape: 'file', file: one.path }] }, problems: [] }
   }
+
+  scene = async (one) => (await this.whole(one)).scene
 }

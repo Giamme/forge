@@ -4,6 +4,9 @@ import { Album, asImage, keyFor } from './album.js'
 import { small } from './small.js'
 import { idle } from './soon.js'
 
+// leftOf says what of a file does not read.
+const leftOf = ([{ where, message }, ...more]) => `${where}: ${message}${more.length ? `, and ${more.length} more` : ''}`
+
 export class Thumbs {
   // draw is called when more are there.
   constructor(studio, draw) {
@@ -22,7 +25,8 @@ export class Thumbs {
     await this.album.begin()
   }
 
-  // of is the picture of a model or a file: { src, wrong }, or null until it is there.
+  // of is the picture of a model or a file: { src, wrong, left }, or null until it is there. left is what of it does not
+  // read, wrong why there is no picture.
   of(one) {
     const key = keyFor(one, this.studio.stage?.painter?.colours.back)
     if (this.known.has(key)) return this.known.get(key)
@@ -46,7 +50,8 @@ export class Thumbs {
     const { key, one } = this.queue[0]
     let made
     try {
-      made = await this.picture(await library.scene(one))
+      const { scene, problems } = await library.whole(one)
+      made = { ...(await this.picture(scene)), ...(problems.length ? { left: leftOf(problems) } : {}) }
     } catch (error) {
       made = { wrong: error.message }
     }

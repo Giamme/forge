@@ -49,7 +49,7 @@ export class Hands {
       return
     }
     this.swallow = false
-    stage.canvas.focus({ preventScroll: true })
+    stage.focus()
     stage.el.setPointerCapture(event.pointerId)
     this.down.set(event.pointerId, at)
     if (this.down.size === 2) {

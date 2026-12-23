@@ -54,6 +54,7 @@ export function add(studio, value, { at = studio.stage.middle(), title = 'Add' }
   if (position.some(Boolean)) object.position = position
   if (object.material && READY[object.material] && !scene.materials[object.material]) scene = withLook(scene, object.material, READY[object.material])
   if (into) need(scene, into)
+  studio.stage.fresh = false // it is as large as fits the view: that stays where the person has it
   studio.commit(insert(scene, [object], { into }), `${title} ${name}`, { pick: [name] })
   return name
 }
@@ -88,7 +89,7 @@ export class Add {
     document.body.append(this.pop)
     this.pop.addEventListener('close', () => {
       this.studio.draw()
-      if (this.back) this.studio.stage.canvas.focus({ preventScroll: true })
+      if (this.back) this.studio.stage.focus()
     })
   }
 

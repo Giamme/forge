@@ -9,6 +9,7 @@ import { idle } from './soon.js'
 import { World } from './world.js'
 
 const SIZE = 88 // px of one, for a dense screen
+const SHOWN = 250 // ms after which those that are there show, while others are still drawn
 
 export class Balls {
   // draw is called when more are there.
@@ -17,6 +18,7 @@ export class Balls {
     this.changed = draw
     this.known = new Map() // key -> an address, or null while it is wanted
     this.queue = []
+    this.showed = 0 // when what was there was shown last
     this.builder = new Builder()
   }
 
@@ -39,9 +41,12 @@ export class Balls {
     if (!painter || this.stage.lost) return
     // While a hand is at work the card is for the view.
     if (studio.gesture || studio.playing) return void setTimeout(() => this.work(), 300)
-    const end = performance.now() + 24
-    while (this.queue.length && performance.now() < end) this.make(this.queue.shift())
-    this.changed()
+    const now = performance.now()
+    while (this.queue.length && performance.now() < now + 24) this.make(this.queue.shift())
+    if (!this.queue.length || now - this.showed > SHOWN) {
+      this.showed = now
+      this.changed()
+    }
     if (this.queue.length) idle(() => this.work())
   }
 

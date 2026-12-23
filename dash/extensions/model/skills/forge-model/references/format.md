@@ -1,7 +1,8 @@
 # The format of a model
 
 A model is `models/<name>/scene.json`, a text file of the project. What the file does not say is as it is when left out, so say only
-what is different. Fields that Model does not know stay in the file. A name of a ready material, a colour or a look may stand where an
+what is different. `title` is what people call the model, where that is another name than its folder's; `about` says what it is for.
+Fields that Model does not know stay in the file. A name of a ready material, a colour or a look may stand where an
 object says its material.
 
 ```json
@@ -13,7 +14,7 @@ A small one, whole:
 ```json
 {
   "forge_model": 1,
-  "title": "Desk lamp",
+  "title": "The lamp of the harbour master",
   "about": "Nods when it is spoken to",
   "world": { "light": "studio", "strength": 0.5, "ground": "floor" },
   "materials": {

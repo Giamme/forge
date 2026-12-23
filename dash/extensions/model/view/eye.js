@@ -15,7 +15,7 @@ export const VIEWS = {
   behind: { label: 'From behind', turn: 214, lift: 22 },
 }
 
-export const START = { target: [0, 0.25, 0], turn: 34, lift: 22, far: 3, fov: 32, flat: false }
+export const START = { target: [0, 0.4, 0], turn: 34, lift: 22, far: 4.5, fov: 32, flat: false }
 
 export class Eye {
   constructor(state = START) {

@@ -234,3 +234,19 @@ describe('a tree', () => {
     expect(told).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
   })
 })
+
+describe('choices that are handed over again', () => {
+  const given = () => [{ value: 'left', title: 'Left' }, { value: 'right', title: 'Right' }]
+  it.each([['fd-segmented', 'button'], ['fd-select', 'option']])('%s keeps what somebody may be pressing', (tag, each) => {
+    const one = document.createElement(tag)
+    one.options = given()
+    one.value = 'left'
+    document.body.replaceChildren(one)
+    const there = [...one.querySelectorAll(each)]
+    one.options = given()
+    expect([...one.querySelectorAll(each)]).toEqual(there)
+    expect(there.every((el) => el.isConnected)).toBe(true)
+    one.options = [...given(), { value: 'middle', title: 'Middle' }]
+    expect(one.querySelectorAll(each)).toHaveLength(3)
+  })
+})

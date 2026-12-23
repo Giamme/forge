@@ -24,7 +24,7 @@ const LAMP = [
 ] // prettier-ignore
 const LOOKS = { Red: { color: '#b3261e', roughness: 0.4 }, steel: { color: '#c3c7cb', metalness: 1, roughness: 0.32 } }
 const NOD = { nod: { length: 1, tracks: { Head: { rotation: [[0, [0, 0, 0]], [0.5, [20, 0, 0]], [1, [0, 0, 0]]] } } } } // prettier-ignore
-const ONE = { 'models/desk-lamp/scene.json': model(LAMP, { title: 'Desk lamp', materials: LOOKS, clips: NOD }) }
+const ONE = { 'models/desk-lamp/scene.json': model(LAMP, { title: 'The harbour’s lamp', materials: LOOKS, clips: NOD }) }
 
 function desk(files = ONE, { open = false } = {}) {
   const lab = project(files)
@@ -66,14 +66,14 @@ describe('an AI finds its way', () => {
     await has({ open: 'models/desk-lamp' })
     const told = await call('models')
     expect(told).toContain('2 models:')
-    expect(told).toContain('- desk-lamp "Desk lamp": 5 objects; clip nod; models/desk-lamp/desk-lamp.glb, 3 KB; the user has it open')
+    expect(told).toContain('- desk-lamp "The harbour’s lamp": 5 objects; clip nod; models/desk-lamp/desk-lamp.glb, 3 KB; the user has it open')
     expect(told).toMatch(/- odd: does not read, .*not JSON/)
     expect(told).toContain('1 3D file beside them, which bring puts into a model: assets/chair.obj (8 B)')
   })
 
   it('to one of them, by its name, its title or its path, and to what is in it', async () => {
     const { call } = desk({ ...ONE, 'models/table/scene.json': model([{ name: 'Top', shape: 'box' }]) })
-    for (const said of ['desk-lamp', 'Desk lamp', 'models/desk-lamp', './models/desk-lamp/scene.json']) expect(await call('read', { model: said }), said).toMatch(/^desk-lamp "Desk lamp": 5 objects; 0\.16 x 0\.25 x 0\.16 m; x -0\.08 to 0\.08, y 0 to 0\.25,/)
+    for (const said of ['desk-lamp', 'Desk lamp', 'models/desk-lamp', './models/desk-lamp/scene.json']) expect(await call('read', { model: said }), said).toMatch(/^desk-lamp "The harbour’s lamp": 5 objects; 0\.16 x 0\.25 x 0\.16 m; x -0\.08 to 0\.08, y 0 to 0\.25,/)
     const told = await call('read', { model: 'desk-lamp' })
     expect(told).toContain('- Foot: cylinder, radius 0.08, height 0.02, material Red, origin bottom; in the scene x -0.08 to 0.08, y 0 to 0.02, z -0.08 to 0.08')
     expect(told).toContain('  - Head: group, position [0,0.2,0]; in the scene x -0.06 to 0.06, y 0.19 to 0.25, z -0.06 to 0.06; turns about [0, 0.22, 0]')
@@ -82,7 +82,7 @@ describe('an AI finds its way', () => {
     expect(JSON.parse(`[${await call('read', { model: 'desk-lamp', objects: ['Head'], as: 'json' })}]`)).toEqual([LAMP[1].children[1]])
     expect(await call('read', { model: 'desk-lamp', as: 'materials' })).toContain('- Red: color #b3261e, roughness 0.4; on Foot, Shade')
     expect(await call('read', { model: 'desk-lamp', as: 'clips' })).toContain('{"Head":{"rotation":[[0,[0,0,0]],[0.5,[20,0,0]],[1,[0,0,0]]]}}')
-    expect(JSON.parse(await call('read', { model: 'desk-lamp', as: 'file' }))).toMatchObject({ title: 'Desk lamp' })
+    expect(JSON.parse(await call('read', { model: 'desk-lamp', as: 'file' }))).toMatchObject({ title: 'The harbour’s lamp' })
     await expect(call('read', { model: 'desk' })).rejects.toThrow('There is no model desk. There is desk-lamp.')
     await expect(call('read', { model: 'desk-lamp', objects: ['Hed'] })).rejects.toThrow('there is no object called Hed')
   })
@@ -93,13 +93,13 @@ describe('an AI finds its way', () => {
     await expect(call('read')).rejects.toThrow('Say which model: there are')
     await has({ place: 'edit', open: 'models/desk-lamp', picked: ['Head'], many: 1, look: 'Red', clip: 'nod', time: 0.5, view: { turn: 34, lift: 22 } })
     const told = await call('selection')
-    expect(told).toContain('The user has a model open. desk-lamp "Desk lamp"')
+    expect(told).toContain('The user has a model open. desk-lamp "The harbour’s lamp"')
     expect(told).toContain('Picked in it:\n- Head: group')
     expect(told).toContain('"name": "Shade"')
     expect(told).toContain('The material Red is open: Red: color #b3261e')
     expect(told).toContain('is open at 0.5 s.')
     expect(told).toContain('They look at it from turn 34, lift 22')
-    expect(await call('read')).toContain('desk-lamp "Desk lamp"')
+    expect(await call('read')).toContain('desk-lamp "The harbour’s lamp"')
     // One that it works on itself, beside another that the user has open, has to be said.
     await call('change', { model: 'table', objects: [{ name: 'Top', bevel: 0.1 }] })
     await expect(call('change', { objects: [{ name: 'Top', bevel: 0.2 }] })).rejects.toThrow('Say which model: the user has desk-lamp open, and you worked on table last.')
@@ -112,7 +112,7 @@ describe('an AI finds its way', () => {
     const { call, scene } = desk()
     expect(await call('read')).toContain('desk-lamp')
     await expect(call('world', { title: 'Another' })).rejects.toThrow('Say which model: there is desk-lamp.')
-    expect(scene('desk-lamp').title).toBe('Desk lamp')
+    expect(scene('desk-lamp').title).toBe('The harbour’s lamp')
   })
 
   it('to how large things are and how far apart', async () => {
@@ -134,9 +134,9 @@ describe('an AI finds its way', () => {
 describe('an AI builds', () => {
   it('a new model in one go, as one step in its name', async () => {
     const { call, scene, steps, done } = desk({})
-    const told = await call('create', { name: 'Desk lamp', about: 'It nods', objects: LAMP, materials: { Red: LOOKS.Red }, clips: NOD, world: { ground: 'floor', strength: 0.4 } })
-    expect(told).toMatch(/^models\/desk-lamp\/scene\.json is there now\.\ndesk-lamp "Desk lamp": 5 objects; .*; clip nod$/)
-    expect(scene('desk-lamp')).toMatchObject({ forge_model: 1, title: 'Desk lamp', about: 'It nods', world: { ground: 'floor', strength: 0.4 }, clips: NOD, materials: { Red: LOOKS.Red } })
+    const told = await call('create', { name: 'Desk lamp', title: 'The lamp that nods', about: 'It nods', objects: LAMP, materials: { Red: LOOKS.Red }, clips: NOD, world: { ground: 'floor', strength: 0.4 } })
+    expect(told).toMatch(/^models\/desk-lamp\/scene\.json is there now\.\ndesk-lamp "The lamp that nods": 5 objects; .*; clip nod$/)
+    expect(scene('desk-lamp')).toMatchObject({ forge_model: 1, title: 'The lamp that nods', about: 'It nods', world: { ground: 'floor', strength: 0.4 }, clips: NOD, materials: { Red: LOOKS.Red } })
     expect(scene('desk-lamp').objects).toEqual(LAMP)
     expect(await steps()).toMatchObject([{ title: 'New model: Desk lamp', by: 'Claude Code' }])
     expect(done()).toMatchObject([{ project: 'shop', by: 'Claude Code', title: 'New model: desk-lamp', path: 'models/desk-lamp', show: true }])
@@ -165,7 +165,7 @@ describe('an AI builds', () => {
   it('from a starter, from another model, from a 3D file, or over one that is there', async () => {
     const { call, scene, has, put } = desk({ ...ONE, 'assets/Chair.obj': 'o Seat\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n' })
     expect(await call('create', { name: 'robot', from: 'robot' })).toContain('models/robot/scene.json is there now.')
-    expect(scene('robot').title).toBe('Robot')
+    expect(scene('robot').title).toBeUndefined() // the folder says it
     await call('create', { name: 'second', from: 'desk-lamp', objects: [{ name: 'Foot', shape: 'box' }] })
     expect(scene('second').objects.map((one) => one.name)).toEqual(['Foot', 'Arm', 'Foot 2'])
     await call('create', { name: 'chair', from: 'chair.obj' })
@@ -393,6 +393,23 @@ describe('an AI brings things in and out', () => {
     expect((await steps()).map((one) => one.title)).toEqual(['Export desk-lamp.glb', 'Export lamp.glb', 'Export desk-lamp.stl'])
   })
 
+  it('and hears when the .glb beside a model is not what the model is any more, whatever the files’ times say', async () => {
+    const { call, text, put } = desk()
+    const told = async () => /desk-lamp\.glb, \d+ KB(.*)/.exec(await call('models'))[1]
+    await call('export', { model: 'desk-lamp' })
+    expect(await told()).toBe('')
+    const file = 'models/desk-lamp/scene.json'
+    const was = text(file)
+    put(file, was.replaceAll('\n', '\r\n')) // as git writes it on Windows
+    expect(await told()).toBe('')
+    put(file, was.replace('"radius": 0.08', '"radius": 0.09'))
+    expect(await told()).toBe(', made before the model was changed')
+    put(file, was)
+    expect(await told()).toBe('')
+    put('models/desk-lamp/desk-lamp.glb', new Uint8Array(3000)) // one that another program wrote says nothing of it
+    expect(await told()).toBe('')
+  })
+
   it('before the user: in the page when that is open, by a key in the app when not', async () => {
     const open = desk(ONE, { open: true })
     expect(await open.call('show', { objects: ['Head'], clip: 'Nod', view: 'right' })).toBe('The user has Head before them now, and nod plays.')
@@ -435,7 +452,7 @@ describe('the skills', () => {
   it('for a terminal say the same as the guide does', async () => {
     const { call } = desk()
     const example = {
-      forge_model: 1, title: 'Desk lamp', about: 'Nods when it is spoken to', world: { light: 'studio', strength: 0.5, ground: 'floor' }, materials: LOOKS, objects: LAMP, clips: NOD,
+      forge_model: 1, title: 'The lamp of the harbour master', about: 'Nods when it is spoken to', world: { light: 'studio', strength: 0.5, ground: 'floor' }, materials: LOOKS, objects: LAMP, clips: NOD,
     } // prettier-ignore
     const files = Object.fromEntries(await Promise.all(CRAFT.map(async (name) => [`${name}.md`, `${await call('guide', { about: name })}\n`])))
     files['format.md'] = await format(call, example)
@@ -462,7 +479,8 @@ async function format(call, example) {
   const text = `# The format of a model
 
 A model is \`models/<name>/scene.json\`, a text file of the project. What the file does not say is as it is when left out, so say only
-what is different. Fields that Model does not know stay in the file. A name of a ready material, a colour or a look may stand where an
+what is different. \`title\` is what people call the model, where that is another name than its folder's; \`about\` says what it is for.
+Fields that Model does not know stay in the file. A name of a ready material, a colour or a look may stand where an
 object says its material.
 
 \`\`\`json

@@ -11,6 +11,7 @@ import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
 import { Shelf } from '../in/files.js'
+import { Stamps } from '../out/stamp.js'
 import { soon } from './soon.js'
 
 export const YOU = 'You'
@@ -36,6 +37,7 @@ export class Studio {
     this.ready = null // { name, data }: a file that was made and waits for a press to be saved (files.js)
     this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
     this.shelf = new Shelf((path) => this.library.bytes(path))
+    this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many), () => this.draw())
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
       load: (path, part) => this.shelf.load(path, part),
@@ -85,7 +87,8 @@ export class Studio {
     return this.locked || !!this.doc?.problem || !!this.doc?.fixed
   }
 
-  // draw has the page drawn again before the next picture: all of it, or only 'view'.
+  // draw has the page drawn again before the next picture: all of it, only its 'panes', or only what goes along with the
+  // 'view'.
   draw(part = 'all') {
     this.parts.add(part)
     this.frame ||= requestAnimationFrame(() => this.now())
@@ -98,7 +101,7 @@ export class Studio {
     this.frame = 0
     const { parts } = this
     this.parts = new Set()
-    this.paint(parts.has('all') ? 'all' : 'view')
+    this.paint(['all', 'panes', 'view'].find((one) => parts.has(one)))
   }
 
   // ---- the project's models

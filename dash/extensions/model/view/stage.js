@@ -379,6 +379,11 @@ export class Stage {
     return [target[0], 0, target[2]].map((n) => Math.round(n / (this.step * 10)) * this.step * 10)
   }
 
+  // focus has the keys go to the view.
+  focus() {
+    this.el.focus({ preventScroll: true })
+  }
+
   // picture is what the view shows as a canvas, for the chat and for files.
   async picture({ width = 960, height = Math.round(width / this.shape), ...options } = {}) {
     await Promise.all([this.studio.builder.ready(this.studio.scene), this.pictures.ready(this.studio.scene)])

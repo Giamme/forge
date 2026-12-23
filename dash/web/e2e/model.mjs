@@ -1,0 +1,417 @@
+// Model's part of the extensions' end-to-end pass (extensions.mjs runs it): the 3D modeller, which comes from
+// dash/extensions and not in the binary, over a small game's project. A person builds something by hand, from the first
+// cylinder to a movement, and every step is a change of one file that can be taken back. An AI builds a lamp that nods from
+// one sentence, and Khronos's own checker and a plain three.js viewer open the .glb of it. Files from outside come in, the
+// app's own pages show the models and what a run did to them, and an app that may only look changes nothing.
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import validator from 'gltf-validator'
+import { rolldown } from 'rolldown'
+import { caller, pageOf, serious, shown, until } from './asks.mjs'
+import { drawn, pressOn, tabThrough } from './hands.mjs'
+
+const PANEL = 'iframe[data-extension=model][title="Model"]'
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`
+const near = (a, b, by = 1e-3) => Math.abs(a - b) <= by
+
+// ---- the project: a small game about a harbour, with its models, and files that could become some
+
+const scene = (title, objects, more = {}) => json({ forge_model: 1, title, objects, ...more })
+const crane = (paint, reach) =>
+  scene(
+    'Crane',
+    [
+      { name: 'Foot', shape: 'box', size: [0.6, 0.12, 0.6], bevel: 0.02, position: [0, 0.06, 0], material: 'steel' },
+      { name: 'Tower', shape: 'box', size: [0.16, 1.6, 0.16], position: [0, 0.92, 0], material: 'paint' },
+      { name: 'Jib', position: [0, 1.72, 0], children: [{ name: 'Beam', shape: 'box', size: [reach, 0.1, 0.1], position: [reach / 2 - 0.3, 0, 0], material: 'paint' }, { name: 'Hook', shape: 'torus', radius: 0.05, tube: 0.012, position: [reach - 0.4, -0.5, 0], rotation: [90, 0, 0], material: 'steel' }] },
+    ],
+    { materials: { paint: { color: paint, roughness: 0.4 }, steel: { color: '#8a9099', metalness: 1, roughness: 0.35 } }, clips: { turn: { length: 4, play: 'swing', tracks: { Jib: { rotation: [[0, [0, -40, 0]], [4, [0, 40, 0]]] } } } } },
+  )
+const buoy = scene('Buoy', [{ name: 'Body', shape: 'sphere', radius: 0.3, position: [0, 0.2, 0], material: 'red' }, { name: 'Mast', shape: 'cylinder', radius: 0.02, height: 0.6, position: [0, 0.7, 0] }], { materials: { red: { color: '#c4312b', roughness: 0.5 } } })
+const lighthouse = scene('Lighthouse', [{ name: 'Tower', shape: 'cylinder', radius: 0.5, top: 0.35, height: 2.4, position: [0, 1.2, 0] }, { name: 'Lantern', shape: 'cylinder', radius: 0.25, height: 0.4, position: [0, 2.6, 0], material: 'glow' }], { materials: { glow: { color: '#ffe9a8', emissive: '#ffd36b', glow: 3 } } })
+
+// A crate, as another program writes one.
+const CORNERS = [[-1, 0, -1], [1, 0, -1], [1, 2, -1], [-1, 2, -1], [-1, 0, 1], [1, 0, 1], [1, 2, 1], [-1, 2, 1]]
+const SIDES = [[4, 3, 2, 1], [5, 6, 7, 8], [1, 2, 6, 5], [2, 3, 7, 6], [3, 4, 8, 7], [4, 1, 5, 8]]
+const CRATE = `o crate\n${CORNERS.map((at) => `v ${at.map((n) => n * 0.25).join(' ')}`).join('\n')}\n${SIDES.map((side) => `f ${side.join(' ')}`).join('\n')}\n`
+const ANCHOR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#1b3a57" d="M22 14h4v22c5-1 9-4 10-9l3 3 3-5-9-3 1 4c-1 3-4 5-8 6V20h6v-4h-6v-2z"/><circle cx="24" cy="9" r="5" fill="#c4312b"/></svg>\n'
+
+const FILES = {
+  'package.json': json({ name: 'harbour-game', private: true }),
+  'models/crane/scene.json': crane('#d9862b', 1.6),
+  'models/buoy/scene.json': buoy,
+  'models/old-boat/scene.json': scene('Old boat', [{ name: 'Hull', shape: 'capsule', radius: 0.3, height: 1.4, position: [0, 0.3, 0], rotation: [0, 0, 90] }]),
+  'models/quay/scene.json': scene('Quay', [{ name: 'Wall', shape: 'bix' }, { name: 'Post', shape: 'cylinder', radius: 0.1, height: 0.5, position: [0, 0.25, 0] }]), // there is no such shape
+  'models/broken/scene.json': '{ "forge_model": 1, "objects": [ { "name": "Wall" \n',
+  'assets/crate.obj': CRATE,
+}
+
+// ---- the lamp that an AI builds from one sentence: what it calls, one after the other
+
+const SENTENCE = 'A desk lamp that nods'
+const LAMP = [
+  { say: 'A foot, an arm, and a head that hangs from the end of the arm, so that it can nod.' },
+  {
+    tool: 'model__create',
+    input: {
+      name: 'Desk lamp',
+      about: 'A small desk lamp. Its head nods in the movement nod.',
+      materials: { enamel: { base: 'car paint', color: '#d9482b' }, brass: { base: 'brass' }, bulb: { base: 'warm light' } },
+      objects: [
+        { name: 'Foot', shape: 'cylinder', radius: 0.09, height: 0.02, bevel: 0.006, origin: 'bottom', material: 'enamel' },
+        {
+          name: 'Arm',
+          position: [0, 0.02, 0],
+          rotation: [-12, 0, 0],
+          children: [
+            { name: 'Rod', shape: 'capsule', radius: 0.007, height: 0.32, origin: 'bottom', material: 'brass' },
+            {
+              name: 'Head',
+              position: [0, 0.32, 0],
+              rotation: [62, 0, 0],
+              children: [
+                { name: 'Shade', shape: 'lathe', profile: [[0, 0.03], [0.022, 0.03], [0.03, 0.01], [0.07, -0.09]], wall: 0.002, material: 'enamel' },
+                { name: 'Bulb', shape: 'sphere', radius: 0.022, position: [0, -0.04, 0], material: 'bulb' },
+                { name: 'Light', light: 'spot', color: '#ffd9a0', intensity: 6, angle: 70, position: [0, -0.05, 0] },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  { tool: 'model__motion', input: { model: 'desk-lamp', objects: ['Head'], kind: 'nod', clip: 'nod', length: 2 } },
+  { tool: 'model__look', input: { model: 'desk-lamp', clip: 'nod', times: [0, 0.5, 1] } },
+  { tool: 'model__check', input: { model: 'desk-lamp' } },
+  { tool: 'model__export', input: { model: 'desk-lamp', as: 'glb' } },
+  { say: 'It nods, and the .glb of it is beside its scene.' },
+]
+
+// inViewer opens a .glb in a page that has nothing in it but three.js as npm has it, of another version than the one that
+// Model draws with. It answers the names in it, its clips, its size, how many degrees the object called `name` has turned
+// at each of the times, and how much of a picture of it is not the ground.
+async function inViewer(page, bytes, name, times) {
+  const code = "export * from 'three'; export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'"
+  const bundle = await rolldown({ input: 'viewer', cwd: fileURLToPath(new URL('..', import.meta.url)), plugins: [{ name: 'viewer', resolveId: (id) => (id === 'viewer' ? id : null), load: (id) => (id === 'viewer' ? code : null) }] })
+  const { output } = await bundle.generate({ format: 'iife', name: 'three' })
+  const own = await page.context().newPage()
+  try {
+    await own.addScriptTag({ content: output[0].code })
+    return await own.evaluate(
+      async ([data, name, times]) => {
+        const { AmbientLight, AnimationMixer, Box3, GLTFLoader, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer } = window.three
+        const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer, '')
+        const names = []
+        scene.traverse((one) => one.name && names.push(one.name))
+        const mixer = new AnimationMixer(scene)
+        for (const clip of animations) mixer.clipAction(clip).play()
+        const turnAt = (time) => {
+          mixer.setTime(time)
+          scene.updateMatrixWorld(true)
+          return scene.getObjectByName(name).getWorldQuaternion(new Quaternion())
+        }
+        const rest = turnAt(0)
+        const turned = times.map((time) => Math.round((rest.angleTo(turnAt(time)) * 180) / Math.PI))
+        const box = new Box3().setFromObject(scene)
+        const [size, middle] = [box.getSize(new Vector3()), box.getCenter(new Vector3())]
+        const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+        renderer.setClearColor('#ffffff')
+        renderer.setSize(320, 240)
+        const camera = new PerspectiveCamera(35, 4 / 3, size.length() / 100, size.length() * 10)
+        camera.position.copy(middle).add(new Vector3(0.8, 0.5, 1).multiplyScalar(size.length() * 1.4))
+        camera.lookAt(middle)
+        const room = new Scene()
+        room.add(scene, new AmbientLight('#ffffff', 2))
+        renderer.render(room, camera)
+        const flat = Object.assign(document.createElement('canvas'), { width: 320, height: 240 })
+        const context = flat.getContext('2d')
+        context.drawImage(renderer.domElement, 0, 0)
+        const { data: pixels } = context.getImageData(0, 0, 320, 240)
+        let there = 0
+        for (let i = 0; i < pixels.length; i += 4) if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) < 235) there++
+        return { names, clips: animations.map((one) => `${one.name} ${one.duration}`), size: size.toArray().map((n) => Math.round(n * 1000) / 1000), turned, there: there / (320 * 240), picture: flat.toDataURL() }
+      },
+      [bytes.toString('base64'), name, times],
+    )
+  } finally {
+    await own.close()
+    await page.bringToFront()
+  }
+}
+
+// ---- the pass
+
+// model runs the parts one after the other: all of them, or `only` those that somebody works on.
+export async function model(given, only = Object.keys(PARTS)) {
+  const stand = await begin(given)
+  if (!stand) return
+  for (const name of only) await PARTS[name](stand)
+  await given.app('POST', '/app/extensions/disable', { key: stand.key })
+  const before = ((await given.app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === given.projectDir)
+  if (before) await given.app('PUT', '/app/prefs/projects.picked', before.id)
+}
+
+// begin makes the project, adds the extension and opens it on its wall.
+async function begin(given) {
+  const { page, app, step, fail, shots, env, projectDir, runDir, install, openFromPalette } = given
+  const dir = join(dirname(projectDir), 'harbour')
+  const picture = async (name) => shots && (await page.screenshot({ path: join(shots, `${name}.png`) }))
+  const at = (path) => join(dir, ...path.split('/'))
+  const read = (path) => readFileSync(at(path), 'utf8')
+  const write = (path, content) => {
+    mkdirSync(dirname(at(path)), { recursive: true })
+    writeFileSync(at(path), content)
+  }
+  const git = (...args) => {
+    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8' })
+    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr}`)
+    return got.stdout.trim()
+  }
+
+  // ---- The project, and a run of forge that worked on its models in a branch of its own.
+  mkdirSync(dir)
+  for (const [path, text] of Object.entries(FILES)) write(path, text)
+  git('init', '-q', '-b', 'main')
+  git('config', 'core.autocrlf', 'false')
+  git('add', '-A')
+  git('commit', '-q', '-m', 'A place to start')
+  const base = git('rev-parse', 'HEAD')
+  const id = readFileSync(join(runDir, 'run_id'), 'utf8').trim()
+  git('checkout', '-q', '-b', `forge/${id}-integration`)
+  write('models/crane/scene.json', crane('#2b7bd9', 2.2))
+  write('models/lighthouse/scene.json', lighthouse)
+  rmSync(at('models/old-boat'), { recursive: true })
+  git('add', '-A')
+  git('commit', '-q', '-m', 'forge: merge models')
+  git('checkout', '-q', 'main')
+  writeFileSync(join(runDir, 'repo'), `${dir}\n`)
+  writeFileSync(join(runDir, 'repo.identity'), json({ root: dir, branch: 'main' }))
+  writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
+  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir), 20)
+  if (!project) return fail(`the project of the models is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body?.projects?.map((one) => one.root))}`)
+  // The project is newer than the app's list of them: its own page has the app read the list again.
+  const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
+  await goTo(`#/projects/${encodeURIComponent(project.id)}`)
+  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'harbour' }).waitFor({ timeout: 15_000 })
+  await app('PUT', '/app/prefs/projects.picked', project.id)
+
+  // ---- Added as a person adds an extension that does not come with the app: it is off until its card is accepted.
+  install()
+  const entry = await until(async () => ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((one) => one.key === 'user:model'), 20)
+  if (entry?.state !== 'consent' || entry.frame) return fail(`Model, just added: ${JSON.stringify(entry)}`)
+  const warned = (entry.warnings ?? []).join()
+  await app('POST', '/app/extensions/allow', { key: entry.key, digest: entry.digest })
+  const element = page.locator(PANEL)
+  await openFromPalette('Open Model', element)
+  const frame = await pageOf(page, 'model', 'Model', () => window.model?.studio.loaded)
+  const studio = (look, ...args) => frame.evaluate(look, ...args)
+  const wall = frame.locator('#wall')
+  const card = (name) => wall.getByRole('option', { name: new RegExp(`^${name},`) })
+
+  // ---- The wall: the project's models with their pictures, one that does not read, and the 3D files it has.
+  const pictured = await until(() => studio(() => [...document.querySelectorAll('#wall .card, #wall .starter')].every((one) => one.querySelector('img')?.naturalWidth > 0 || one.querySelector('.wrong-look, fd-icon'))), 60)
+  const cards = await wall.locator('.card').evaluateAll((all) => all.map((one) => `${one.dataset.path}${one.querySelector('.wrong-look') ? ' (does not read)' : ''}${one.querySelector('.left') ? ' (not all of it reads)' : ''}${one.querySelector('.moves') ? ' (moves)' : ''}`).sort())
+  await picture('model-wall')
+  if (warned || !pictured || cards.join() !== 'assets/crate.obj,models/broken (does not read),models/buoy,models/crane (moves),models/old-boat,models/quay (not all of it reads)') fail(`the wall: ${JSON.stringify({ warned, pictured: !!pictured, cards })}`)
+  else step('Model, added as a folder and allowed, shows the project’s models with their pictures, says which does not read, and offers the 3D file beside them')
+
+  const keys = async (...all) => {
+    for (const one of all) await page.keyboard.press(one)
+  }
+  // drag goes from a place in the window by so many pixels, and spot is the middle of something in the page there. The
+  // interface's size is 100 % here.
+  const drag = async ([x, y], [dx, dy], steps = 8) => {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    for (let i = 1; i <= steps; i++) await page.mouse.move(x + (dx * i) / steps, y + (dy * i) / steps)
+    await page.mouse.up()
+  }
+  const corner = async () => {
+    const { x, y } = await element.boundingBox()
+    return [x, y]
+  }
+  const spot = async (locator) => {
+    const [x, y] = await corner()
+    const inside = await locator.evaluate((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect()
+      return [left + width / 2, top + height / 2]
+    })
+    return [x + inside[0], y + inside[1]]
+  }
+  return { ...given, key: entry.key, project, dir, at, read, write, picture, goTo, element, frame, studio, wall, card, view: frame.locator('#view'), keys, drag, corner, spot }
+}
+
+// byHand begins with an empty model: a cylinder, moved with the keys, turned by its ring, sized by its cube, given a
+// material, in a group that moves. Each is a change of one file; undo takes all of them back, to the byte.
+async function byHand({ page, step, fail, picture, at, read, frame, studio, view, keys, drag, corner, spot }) {
+  await page.getByRole('button', { name: 'New model', exact: true }).click()
+  await pressOn(page, page.getByRole('menuitem', { name: 'Empty', exact: true }))
+  await frame.waitForFunction(() => window.model.studio.doc, null, { polling: 50 })
+  const mine = 'models/untitled/scene.json'
+  const empty = await until(() => existsSync(at(mine)) && read(mine))
+  const now = () => JSON.parse(read(mine))
+  // settled is what the file holds once it fits.
+  const settled = (fits) => until(() => {
+    const got = now()
+    return fits(got) && got
+  })
+  await view.focus()
+  await keys('Shift+KeyA')
+  await frame.locator('fd-popover.add').getByRole('button', { name: 'Box', exact: true }).waitFor()
+  await keys('ArrowRight', 'Enter')
+  const one = await settled((got) => got.objects?.length === 1)
+  if (one?.objects[0].shape !== 'cylinder') return fail(`the first shape by hand: ${read(mine)}`)
+  const { name, position: stood = [0, 0, 0] } = one.objects[0]
+  // With the keys: G to move, X to hold it to one direction, a number for how far.
+  await keys('KeyG', 'KeyX', 'Period', 'Digit3', 'Enter')
+  const moved = await settled((got) => near((got.objects[0].position ?? [0])[0], stood[0] + 0.3))
+  await picture('model-hand')
+  if (!moved) fail(`moved with G X .3: from ${JSON.stringify(stood)} to ${read(mine)}`)
+  // By the handles: a ring turns it, in steps of 15 degrees, and the upper cube makes it higher.
+  const handle = (id) => view.locator(`[data-handle="${id}"]`)
+  await frame.getByRole('button', { name: 'Turn', exact: true }).click()
+  await handle('turn-1').waitFor()
+  await drawn(frame)
+  const [ringAt, along] = await handle('turn-1').locator('.bar').evaluate((path) => {
+    const { left, top } = path.ownerSVGElement.getBoundingClientRect()
+    const middle = path.getTotalLength() / 2
+    const [a, b] = [path.getPointAtLength(middle), path.getPointAtLength(middle + 2)]
+    return [[left + a.x, top + a.y], [b.x - a.x, b.y - a.y]]
+  })
+  const far = Math.hypot(...along) || 1
+  const [x, y] = await corner()
+  await drag([x + ringAt[0], y + ringAt[1]], along.map((by) => (by / far) * 60))
+  const turned = await settled((got) => got.objects[0].rotation)
+  const angle = turned?.objects[0].rotation
+  if (!angle || angle[0] || angle[2] || !angle[1] || angle[1] % 15) fail(`turned by its ring: ${JSON.stringify(angle)}`)
+  await frame.getByRole('button', { name: 'Size', exact: true }).click()
+  await handle('size-1').waitFor()
+  await drawn(frame)
+  await picture('model-size')
+  await drag(await spot(handle('size-1').locator('.tip')), [0, -60])
+  const sized = await settled((got) => got.objects[0].height !== turned?.objects[0].height || got.objects[0].scale)
+  if (!sized) fail(`sized by its cube: ${read(mine)}`)
+  // A material from the pane, a second thing, the two as a group with a name, and a ready movement for it.
+  const left = frame.locator('#left')
+  await left.getByRole('radio', { name: 'Materials', exact: true }).or(left.getByRole('button', { name: 'Materials', exact: true })).first().click()
+  await frame.locator('#materials').getByRole('button', { name: 'brass', exact: true }).click()
+  const brass = await settled((got) => got.objects[0].material === 'brass' && got.materials?.brass)
+  await picture('model-materials')
+  await view.focus()
+  await keys('Escape', 'Shift+KeyA', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter')
+  const two = await settled((got) => got.objects.length === 2 && got.objects[1].shape === 'sphere')
+  await keys('Control+KeyA', 'Control+KeyG') // one right after the other: the second goes on from what the first left
+  const grouped = await settled((got) => got.objects.length === 1 && got.objects[0].children?.length === 2)
+  await keys('F2')
+  const called = frame.locator('#right').getByRole('textbox', { name: 'Name', exact: true })
+  await called.fill('Buoy light')
+  await called.press('Enter')
+  const named = await settled((got) => got.objects[0].name === 'Buoy light')
+  if (!brass || !two || !grouped || !named) fail(`brass ${!!brass}, a sphere ${!!two}, a group ${!!grouped}, its name ${!!named}: ${read(mine)}`)
+  await frame.getByRole('button', { name: 'Have it move', exact: true }).click()
+  await pressOn(page, page.getByRole('menuitem', { name: 'Bob', exact: true }))
+  const moves = await settled((got) => Object.keys(got.clips ?? {}).length === 1)
+  const playing = await until(() => studio(() => window.model.studio.playing))
+  await drawn(frame)
+  await picture('model-timeline')
+  await view.focus()
+  await keys('Space')
+  // Its second key goes to another time with the pointer, on a step of 0.05 s.
+  const key = frame.locator('#time .key').nth(1)
+  const track = await frame.locator('#time .keys-row').first().boundingBox()
+  const clipOf = (got) => Object.values(got.clips)[0]
+  const times = (got) => Object.values(clipOf(got).tracks['Buoy light'])[0].map(([time]) => time)
+  const was = moves && times(moves)
+  if (was) await drag(await spot(key), [track.width * 0.1, 0])
+  const later = was && (await settled((got) => times(got).join() !== was.join()))
+  if (!moves || !playing || !later || times(later).length !== was.length) fail(`a movement: ${JSON.stringify({ moves: !!moves, playing, was, later: later && times(later) })}`)
+  // All of it back, to the byte, and all of it again.
+  const last = read(mine)
+  let back = 0
+  while (read(mine) !== empty && back < 20) {
+    const text = read(mine)
+    await keys('Control+KeyZ')
+    if (!(await until(() => read(mine) !== text, 3))) break
+    back++
+  }
+  const cleared = read(mine) === empty
+  for (let i = 0; i < back; i++) {
+    const text = read(mine)
+    await keys('Control+Shift+KeyZ')
+    await until(() => read(mine) !== text, 3)
+  }
+  if (!cleared || back !== 10 || read(mine) !== last) fail(`undo by hand: ${back} steps back, ${cleared ? 'empty again' : 'something is left'}, then again: ${read(mine) === last ? 'the same' : 'something else'}`)
+  else step(`by hand: ${name} is added, moved with the keys, turned and sized by its handles, made of brass, grouped with a sphere, named, and it bobs; undo takes all ${back} steps back, to the byte, and brings them again`)
+}
+
+// fromWords has an AI build a lamp that nods: the person says it in one sentence on the wall, the app's chat has their AI
+// (the stand-in claude, which calls the tools as the real one does) make it, and others open the .glb of it.
+async function fromWords({ page, step, fail, shots, picture, harnessDir, at, read, frame, studio, wall, view, keys }) {
+  writeFileSync(join(harnessDir, 'chat.json'), json(LAMP))
+  await studio(() => window.model.studio.go('wall'))
+  const say = wall.getByRole('textbox', { name: 'Say what to build', exact: true })
+  await say.fill(SENTENCE)
+  await say.press('Enter')
+  const answered = await shown(page.locator('main'), /the \.glb of it is beside its scene/, 60)
+  const [scene, glb] = ['models/desk-lamp/scene.json', 'models/desk-lamp/desk-lamp.glb']
+  const made = await until(() => existsSync(at(glb)) && readFileSync(at(glb)), 20)
+  const open = await until(() => studio(() => window.model.studio.doc?.name === 'desk-lamp' && window.model.studio.scene.clips.nod && window.model.studio.doc.name))
+  await drawn(frame)
+  await picture('model-words')
+  if (!answered || !made || !open) return fail(`"${SENTENCE}": a .glb ${!!made}, open ${open}; the app says: ${(await page.locator('main').innerText()).slice(-900)}`)
+  const { issues } = await validator.validateBytes(new Uint8Array(made))
+  const seen = await inViewer(page, made, 'Head', [0.35, 1, 2])
+  if (shots) writeFileSync(join(shots, 'model-viewer.png'), Buffer.from(seen.picture.split(',')[1], 'base64'))
+  const whole = ['Desk_lamp', 'Foot', 'Arm', 'Rod', 'Head', 'Shade', 'Bulb', 'Light'].every((name) => seen.names.includes(name))
+  const [down, half, end] = seen.turned
+  if (issues.numErrors || issues.numWarnings || !whole || seen.clips.join() !== 'nod 2' || down < 8 || half || end || !near(seen.size[1], 0.406, 0.01) || seen.there < 0.03 || seen.there > 0.6) {
+    fail(`the lamp's .glb elsewhere: ${JSON.stringify({ issues, ...seen, picture: undefined })}`)
+  } else step(`"${SENTENCE}", said on the wall: the AI builds it with the tools, Khronos's checker finds nothing wrong with its .glb, and a plain three.js viewer opens it, where the head nods by ${down} degrees`)
+
+  // Each call of the AI is a step of its own, which the person takes back and brings again.
+  const last = read(scene)
+  await view.focus()
+  await keys('Control+KeyZ')
+  const unexported = await until(() => !existsSync(at(glb)))
+  await keys('Control+KeyZ')
+  const still = await until(() => !JSON.parse(read(scene)).clips?.nod)
+  await keys('Control+Shift+KeyZ', 'Control+Shift+KeyZ')
+  const again = await until(() => read(scene) === last && existsSync(at(glb)) && readFileSync(at(glb)).equals(made))
+  if (!unexported || !still || !again) fail(`the AI's steps taken back: its .glb ${!!unexported}, its movement ${!!still}, both again ${!!again}`)
+  else step('what the AI did is taken back step by step, and comes again to the byte')
+  return undefined
+}
+
+// fromTerminal is an AI in a terminal beside the app, which calls the same tools: the person sees what it does while it
+// does it, and what it says is wrong helps it on.
+async function fromTerminal({ page, step, fail, picture, bin, env, dir, at, read, frame, studio, view, keys }) {
+  const call = caller({ bin, env, projectDir: dir, extension: 'model' })
+  await studio(() => window.model.studio.open('models/crane'))
+  const crane = 'models/crane/scene.json'
+  const was = read(crane)
+  const [models, wrong] = await Promise.all([call('models', {}), call('change', { model: 'crane', objects: [{ name: 'Towr', material: 'steel' }] })])
+  const listed = ['- crane: 5 objects; clip turn; the user has it open', '- broken: does not read', '1 3D file beside them, which bring puts into a model: assets/crate.obj'].every((words) => models.text.includes(words))
+  if (models.code || !listed || !wrong.code || !wrong.text.includes('there is no object called Towr: there are Foot, Tower, Jib, Beam, Hook') || read(crane) !== was) fail(`an AI in a terminal looks around: ${models.code} ${models.text}; a wrong name: ${wrong.code} ${wrong.text}`)
+  // It hangs a lamp under the hook, where the numbers are Model's to find.
+  const add = await call('add', { objects: [{ name: 'Lantern', shape: 'cylinder', radius: 0.08, height: 0.16, material: 'warm light' }] })
+  const place = await call('place', { objects: ['Lantern'], beside: 'Hook', side: 'bottom' })
+  const says = await shown(frame.locator('#told'), /Claude Code Place Lantern/)
+  const { marks, hangs } = await studio(() => {
+    const { studio, stage } = window.model
+    const [low, high] = ['Hook', 'Lantern'].map((name) => stage.world.boxOf([name]))
+    return { marks: studio.marks.join(), hangs: low.min[1] - high.max[1] }
+  })
+  await drawn(frame)
+  await picture('model-terminal')
+  const seen = /\S+\.(jpg|jpeg|png)/.exec(place.text)?.[0] // the picture that came with the answer lies in a file
+  if (add.code || place.code || !says || marks !== 'Lantern' || !near(hangs, 0, 0.004) || !seen || !existsSync(seen)) fail(`a lantern under the hook: ${add.code} ${add.text}; ${place.code} ${place.text}; the person sees ${says}, marked ${marks}, ${hangs} m from the hook; its picture ${seen}`)
+  else step('an AI in a terminal hangs a lantern under the crane’s hook with the same tools: the person sees it come, with a line that says who did it, and the AI gets a picture of it')
+  await view.focus()
+  await keys('Control+KeyZ', 'Control+KeyZ')
+  if (!(await until(() => read(crane) === was))) fail(`the AI's lantern taken back: ${read(crane)}`)
+  void [page, at]
+}
+
+const PARTS = { byHand, fromWords, fromTerminal }

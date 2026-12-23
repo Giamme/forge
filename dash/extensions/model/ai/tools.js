@@ -12,6 +12,7 @@ import { boxCentre, boxSize, distance, isNothing, sub } from '../geo/vec.js'
 import { bodiesOf } from '../in/drawing.js'
 import { partsOf } from '../in/files.js'
 import { glbOf, stlOf } from '../out/glb.js'
+import { stampOf } from '../out/stamp.js'
 import { STARTERS } from '../starter/list.js'
 import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
@@ -104,7 +105,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
     if (FILES.some((kind) => id.endsWith(`.${kind}`))) {
       const path = bench.file(from, FILES)
       const name = wordsOf(stemOf(path))
-      return { ...EMPTY, title: name, objects: [readObject({ name, shape: 'file', file: path }, { used: new Set(), say: () => () => {} })] }
+      return { ...EMPTY, objects: [readObject({ name, shape: 'file', file: path }, { used: new Set(), say: () => () => {} })] }
     }
     const { scene } = await bench.doc(from, { reads: true })
     return scene
@@ -121,9 +122,10 @@ export function toolsOf(desk, { picture, starter, shown }) {
         else {
           lines.push(`${count(library.models.length, 'model')}:`)
           for (const model of library.models.slice(0, 40)) {
-            const { scene, wrong } = await tried(library.bytes(model.file).then((bytes) => readScene(new TextDecoder().decode(bytes))))
+            const { text, scene, wrong } = await tried(library.bytes(model.file).then((bytes) => new TextDecoder().decode(bytes)).then((text) => ({ text, ...readScene(text) })))
             const own = library.exported(model)
-            lines.push(`- ${wrong ? `${model.name}: does not read, ${wrong}` : headOf(model.name, scene)}${own ? `; ${own.path}, ${sized(own.size)}${own.modified < model.modified ? ', older than the model' : ''}` : ''}${picked?.open === model.path ? '; the user has it open' : ''}`)
+            const older = own && text && ![null, stampOf(text)].includes(await bench.stamps.read(own))
+            lines.push(`- ${wrong ? `${model.name}: does not read, ${wrong}` : headOf(model.name, scene)}${own ? `; ${own.path}, ${sized(own.size)}${older ? ', made before the model was changed' : ''}` : ''}${picked?.open === model.path ? '; the user has it open' : ''}`)
           }
           if (library.models.length > 40) lines.push(`… and ${listed(library.models.slice(40).map((one) => one.name), 200)}`)
         }
@@ -258,15 +260,15 @@ export function toolsOf(desk, { picture, starter, shown }) {
     create({ name, title, about, objects = [], materials, clips, world, from, replace = false, look = true }, call) {
       return desk.on(call, async (bench) => {
         const base = await begun(bench, from)
-        const made = take({ ...base, title: title ?? (from === undefined ? wordsOf(slugOf(name) || 'model') : base.title), ...(about === undefined ? {} : { about }) }, { objects, materials, clips }, { strict: true })
-        const scene = world ? edit.changeWorld(made.scene, world) : made.scene
         const there = replace ? bench.library.find(name) : null
+        const made = take(edit.worded(base, { title, ...(about === undefined ? {} : { about }) }), { objects, materials, clips }, { strict: true })
+        const scene = world ? edit.changeWorld(made.scene, world) : made.scene
         if (there) {
           const doc = await bench.doc(there.path, { broken: true })
           if (doc.problem) {
             await bench.act((on, by) => acts.rewrite(on, there.path, scene, by, `Write ${there.name} anew`))
             await doc.follow()
-          } else await doc.change(`Write ${there.name} anew`, bench.by, () => scene)
+          } else await doc.change(`Write ${there.name} anew`, bench.by, () => acts.titled(scene, there.path))
         } else bench.last.set(bench.by, await bench.act((on, by) => acts.create(on, name, scene, by)))
         const doc = await bench.doc(there?.path ?? bench.last.get(bench.by))
         bench.tell(there ? `Write ${doc.name} anew` : `New model: ${doc.name}`, { path: doc.folder, show: true })
@@ -498,7 +500,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model)
         const words = Object.fromEntries(Object.entries({ title, about }).filter(([, value]) => value !== undefined))
-        const done = await bench.change(doc, Object.keys(set).length ? `Light and ground of ${doc.name}` : `Words about ${doc.name}`, (scene) => ({ ...edit.changeWorld(scene, set), ...words }))
+        const done = await bench.change(doc, Object.keys(set).length ? `Light and ground of ${doc.name}` : `Words about ${doc.name}`, (scene) => acts.titled(edit.worded(edit.changeWorld(scene, set), words), doc.folder))
         return done ? tell(bench, doc, done, { head: worldSay(doc.scene.world), look: look && Object.keys(set).length > 0, shots: [{ caption: 'from a corner', view: { turn: 34, lift: 22 } }] }) : nothing
       })
     },
@@ -588,18 +590,19 @@ export function toolsOf(desk, { picture, starter, shown }) {
     export({ model, as = 'glb', file, view = 'corner', width = 1600, height = 1200 }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true })
-        const { scene, folder, name } = doc
+        const { scene, folder, name, text } = doc
+        const title = scene.title ?? wordsOf(name)
         if (!bodied(bench, scene)) throw new Error(`${name} has no bodies yet: there is nothing to export.`)
         const path = file === undefined ? `${folder}/${name}.${as}` : fileFor(file, as, folder)
         let bytes
         let what
         if (as === 'glb') {
           const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
-          bytes = glbOf(scene, bench.builder, { pictures })
+          bytes = glbOf(scene, bench.builder, { title, pictures, stamp: stampOf(text) })
           const clips = Object.keys(scene.clips)
           what = `a binary glTF 2.0 that browsers, game engines and other modellers open, with its objects by name${clips.length ? ` and ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}` : ''}`
         } else if (as === 'stl') {
-          bytes = stlOf(scene, bench.builder)
+          bytes = stlOf(scene, bench.builder, { title })
           what = 'an STL in millimetres with z up, as printers take it'
         } else {
           const user = bench.person(doc)?.view ?? null

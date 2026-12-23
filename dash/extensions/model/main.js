@@ -48,7 +48,7 @@ const at = (anchor) => anchor ?? { x: innerWidth / 2, y: innerHeight / 2 }
 const menuHere = (anchor) => forge.menu(at(anchor), objectMenu(studio, { ask, rename, paste }))
 
 const balls = new Balls(stage, () => {
-  studio.draw()
+  studio.draw('panes')
   if (adding.opened) adding.draw()
 })
 const adding = new Add(studio, balls, { file: () => chooseFile() })
@@ -162,7 +162,7 @@ function draw(part) {
     inspector.draw()
     if (studio.pane === 'materials') materials.draw()
     else outliner.draw()
-    if (!studio.doc.problem) stage.wake()
+    if (part === 'all' && !studio.doc.problem) stage.wake()
   }
   render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()
@@ -287,8 +287,8 @@ document.addEventListener('keydown', (event) => {
   if (studio.doc.problem) return EVERYWHERE[keys] || keys === 'Ctrl Backspace' ? run(IN_MODEL[keys]) : undefined
   // While something follows the pointer all keys are for that.
   if (studio.gesture) return press(studio, event) && event.preventDefault()
-  const here = event.target === stage.canvas || event.target === document.body
-  if (!here && keys === 'Escape') return stage.canvas.focus({ preventScroll: true })
+  const here = event.target === stage.el || event.target === document.body
+  if (!here && keys === 'Escape') return stage.focus()
   if (!here && THEIRS.test(keys)) return undefined
   if (keys === 'F2' && !studio.readOnly) return run(rename)
   if (IN_MODEL[keys]) return run(IN_MODEL[keys])

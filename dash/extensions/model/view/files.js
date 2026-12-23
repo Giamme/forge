@@ -6,6 +6,7 @@ import { baseOf, slugOf, stemOf, wordsOf } from '../doc/library.js'
 import { EMPTY, namesOf, readObject, readScene } from '../doc/scene.js'
 import { take as takeIn } from '../doc/take.js'
 import { glbOf, stlOf } from '../out/glb.js'
+import { stampOf } from '../out/stamp.js'
 import { bodiesOf } from '../in/drawing.js'
 import { KINDS, kindOfFile } from '../in/files.js'
 import { toBlob } from '../~kit/picture.js'
@@ -114,7 +115,7 @@ export async function fresh(studio, name, scene = EMPTY) {
 export async function modelOf(studio, path) {
   const name = wordsOf(stemOf(path))
   const object = readObject({ name, shape: 'file', file: path }, strict(namesOf(EMPTY)))
-  return fresh(studio, name, { ...EMPTY, title: name, objects: [object] })
+  return fresh(studio, name, { ...EMPTY, objects: [object] })
 }
 
 // dropped is what becomes of files that a person lets go of over the wall: each a model of its own.
@@ -142,10 +143,11 @@ export async function removeModels(studio, models) {
 // ---- out
 
 async function bytes(studio, kind) {
-  const { scene } = studio.doc
+  const { scene, name, text } = studio.doc
+  const title = scene.title ?? wordsOf(name)
   await studio.builder.ready(scene)
-  if (kind === 'stl') return stlOf(scene, studio.builder)
-  return glbOf(scene, studio.builder, { pictures: await picturesOf(scene, (path) => studio.library.bytes(path)) })
+  if (kind === 'stl') return stlOf(scene, studio.builder, { title })
+  return glbOf(scene, studio.builder, { title, stamp: stampOf(text), pictures: await picturesOf(scene, (path) => studio.library.bytes(path)) })
 }
 
 // exportInto writes the model as a .glb beside its scene, for whatever uses it.

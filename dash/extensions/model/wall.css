@@ -15,15 +15,18 @@
   padding: 20px 24px 40px;
 }
 
-/* ---- what makes a new one */
+/* ---- what makes a new one: the line for the AI is as wide as the starters below it */
 .begin {
   display: grid;
   gap: 14px;
+  width: fit-content;
+  max-width: 100%;
   margin-bottom: 12px;
 }
 .begin[data-first] {
   padding-top: 5vh;
   justify-items: center;
+  justify-self: center;
 }
 .begin > h1 {
   margin: 0;
@@ -34,8 +37,7 @@
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  width: 100%;
-  max-width: 640px;
+  min-width: 0;
   padding: 6px 6px 6px 14px;
   border-radius: var(--fd-radius-panel);
   background: var(--fd-module);
@@ -198,7 +200,7 @@
   height: 100%;
   object-fit: cover;
 }
-.shot > .moves {
+.shot > :is(.moves, .left) {
   position: absolute;
   right: 7px;
   bottom: 7px;
@@ -209,6 +211,11 @@
   background: color-mix(in srgb, var(--fd-module) 82%, transparent);
   color: var(--fd-ink-2);
   place-items: center;
+}
+.shot > .left {
+  right: auto;
+  left: 7px;
+  color: var(--fd-lamp-amber);
 }
 .shot > .wrong-look {
   display: grid;
