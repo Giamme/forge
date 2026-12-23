@@ -529,6 +529,14 @@ p[aria-busy='true']::before {
   @apply on-in-contrast;
 }
 
+/* A row of a list whose bullet or number stays as it is when its words are marked, which are in a part of their own.
+   WebKit draws the mark over those too, and leaves it there when nothing is marked any more. */
+@utility bullet-apart {
+  &::selection {
+    background: transparent;
+  }
+}
+
 /* The heading of a group in a list. Room above it sets the group apart, and a line under it holds it to its rows: a grey
    strip would say more than the rows do. It has the sheet's colour, for one that stays in view while its rows go by. */
 @utility group-head {

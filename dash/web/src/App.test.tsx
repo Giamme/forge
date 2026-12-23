@@ -138,12 +138,12 @@ describe('App', () => {
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).not.toHaveTextContent('ago')
     expect(areaOn('Home, 1 waiting')).toBeInTheDocument()
-    expect(bar).not.toHaveTextContent('mismatch')
+    expect(bar).not.toHaveTextContent('differ')
     // A field forge retyped is named in the status bar; the page goes on.
     act(() =>
       ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/runs/0/task_count', value: 'two' }] } }),
     )
-    expect(bar).toHaveTextContent('forge API mismatch')
+    expect(bar).toHaveTextContent('forge and the app differ')
     expect(bar).toHaveTextContent('1 run working')
     // Once forge's data is a while old, the bar says so.
     act(() => ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now() - 125_000 } }))

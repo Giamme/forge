@@ -26,6 +26,7 @@ const xterm = vi.hoisted(() => {
     selected = ''
     pasted: string[] = []
     clears = 0
+    redrawn: [from: number, to: number][] = []
     textarea = document.createElement('textarea')
     unicode = { activeVersion: '' }
     modes = { mouseTrackingMode: 'none' }
@@ -60,6 +61,9 @@ const xterm = vi.hoisted(() => {
     }
     clear() {
       this.clears++
+    }
+    refresh(from: number, to: number) {
+      this.redrawn.push([from, to])
     }
     paste(text: string) {
       this.pasted.push(text)
@@ -371,6 +375,12 @@ describe('a terminal view', () => {
     expect(await screen.findByRole('menuitem', { name: /Copy/ })).not.toHaveAttribute('aria-disabled', 'true')
     await user.click(screen.getByRole('menuitem', { name: 'Clear' }))
     expect(term.clears).toBe(1)
+    // A copy leaves nothing selected, as with its key.
+    const copied = clipboard()
+    fireEvent.contextMenu(box)
+    await user.click(await screen.findByRole('menuitem', { name: /Copy/ }))
+    expect(copied).toHaveBeenCalledWith('all of it')
+    expect(term.selected).toBe('')
     fireEvent.contextMenu(box)
     await user.click(await screen.findByRole('menuitem', { name: /Find/ }))
     expect(onSearch).toHaveBeenCalledOnce()
@@ -415,6 +425,16 @@ describe('a terminal view', () => {
     expect(open).not.toHaveBeenCalled()
     activate(new MouseEvent('mouseup', { ctrlKey: true }), uri)
     expect(open).toHaveBeenCalledOnce()
+  })
+
+  it('draws what is selected again when it has the keys back, for it has another shade meanwhile', () => {
+    const { term } = view()
+    act(() => term.focus())
+    expect(term.redrawn).toEqual([])
+    term.selected = 'npm test'
+    act(() => term.textarea.blur())
+    act(() => term.focus())
+    expect(term.redrawn).toEqual([[0, 23]])
   })
 
   it('says whether it has the keys', () => {

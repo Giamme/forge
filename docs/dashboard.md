@@ -824,7 +824,7 @@ waits.
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
 | A window that does not answer, or stays empty | close it, then `forge dash open --no-extensions`; `forge dash ext disable ID` turns one off without a window |
-| The status bar says "forge API mismatch" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |
+| The status bar says "forge and the app differ" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |
 | A banner says forge's data is down | the app restarts forge-ui's server by itself and says when it tries again; `server.log` in the state folder says why it stopped |
 | It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |
 | It opens in a tab, not a window | install Chrome, Edge, Brave or Chromium, or name your Chromium-based browser in `FORGE_DASH_CHROME` |

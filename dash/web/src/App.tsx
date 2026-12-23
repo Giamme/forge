@@ -50,6 +50,7 @@ import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
 import { aboutPanel, goesOn, heldByDialog, match } from '@/workbench/keys'
 import { markHere } from '@/workbench/mark-here'
+import { markWithin } from '@/workbench/mark-within'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
 import { TerminalAsks } from '@/panels/terminal-asks'
@@ -177,7 +178,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
-      const stops = [mendDrags(win), nameTab(win), heedPresses(win)]
+      const stops = [mendDrags(win), nameTab(win), heedPresses(win), markWithin(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
       return () => {
@@ -242,7 +243,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
       ) : (
         <div
           ref={measured}
-          className="relative flex h-full min-w-[480px] overflow-hidden"
+          className="relative flex h-full min-w-[480px] overflow-hidden select-none"
           data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
         >
           <AreaBar waiting={waiting} working={working} />
