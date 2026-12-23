@@ -20,7 +20,7 @@ import { BridgeHost } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
-import { lastInputIn, watchInput } from '@/lib/frame-input'
+import { activated, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
 import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
@@ -154,7 +154,10 @@ function useHello(
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
       if (!target || event.source !== target) return
-      if (isPress(event.data)) return pressedInFrame()
+      if (isPress(event.data)) {
+        pressedIn(element, event)
+        return pressedInFrame()
+      }
       whole.heard(event.data)
       const nonce = readyNonce(event.data)
       if (!nonce || connectionRef.current?.nonce === nonce) return
@@ -370,9 +373,7 @@ function useActEvents(connection: RefObject<Connection | null>, latest: RefObjec
 // The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
 // frame's parents), and the user's last input went to the frame, not somewhere else in the app
 // (lib/frame-input.ts).
-function clickedIn(element: HTMLIFrameElement): boolean {
-  return !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive && element.isConnected && lastInputIn(element)
-}
+const clickedIn = (element: HTMLIFrameElement) => element.isConnected && activated(element) && lastInputIn(element)
 if (typeof window !== 'undefined') watchInput()
 
 // FrameSpec is whose page a frame shows, and what it is there.

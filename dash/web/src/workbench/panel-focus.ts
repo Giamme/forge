@@ -1,36 +1,52 @@
 // Where the keys go when a panel takes the focus by a key (Alt Shift arrows) or opens for typing: its
-// tab, unless the panel says otherwise. A terminal tile sends them into its terminal, an extension's panel
-// into its page.
-type Focus = (then?: () => void) => void // then: what waits until the panel has them
+// tab, unless the panel says otherwise. A terminal tile sends them into its terminal, an extension's panel into
+// its page.
+// It answers false while it cannot: a panel whose tab was behind is drawn a frame after it comes to the front.
+type TakeKeys = () => boolean | void
+const handlers = new Map<string, TakeKeys>()
+let wanted: { panel: string; free: () => boolean } | null = null
 
-const LATEST = 15_000 // ms after which a panel that comes is no longer the one the user waits for
-const handlers = new Map<string, Focus>()
-let wanted: { panel: string; until: number } | null = null
+// keysFree, called as a wait begins (a terminal starts, a panel is drawn), says at its end whether what came may take
+// the keys: not from a field that the person went to write in since.
+export function keysFree(at = document.activeElement): () => boolean {
+  return () => {
+    const now = document.activeElement
+    return now === at || !(now instanceof HTMLElement && (now.isContentEditable || now.matches('input, textarea, select, iframe')))
+  }
+}
 
-// onPanelFocus says how a panel takes the keys; a panel asked for before it could is given them then, unless
-// the user pressed something else meanwhile.
-export function onPanelFocus(panel: string, focus: Focus): () => void {
+// onPanelFocus says how a panel takes the keys; a panel asked for before it could is given them then, unless the
+// person went to write somewhere else since.
+export function onPanelFocus(panel: string, focus: TakeKeys): () => void {
   handlers.set(panel, focus)
   if (wanted?.panel === panel) {
-    if (performance.now() < wanted.until) queueMicrotask(focus)
+    const { free } = wanted
     wanted = null
+    if (free()) queueMicrotask(() => give(focus))
   }
   return () => {
     if (handlers.get(panel) === focus) handlers.delete(panel)
   }
 }
 
-// focusPanel gives a panel the keys, now or once it says how; false when it has not said yet. then is done
-// once the panel has them, and at once where that is not known.
-export function focusPanel(panel: string, then?: () => void): boolean {
+let turn = 0 // of the panel given the keys last
+
+// give has a panel take the keys, in one of the next frames if it cannot now.
+function give(focus: TakeKeys, free = keysFree(), mine = ++turn, tries = 10) {
+  if (focus() !== false || !tries) return
+  requestAnimationFrame(() => {
+    if (mine === turn && free()) give(focus, free, mine, tries - 1)
+  })
+}
+
+// focusPanel gives a panel the keys, now or once it says how; false when it has not said yet.
+export function focusPanel(panel: string): boolean {
   const focus = handlers.get(panel)
   if (focus) {
-    focus(then)
+    give(focus)
     return true
   }
-  wanted = { panel, until: performance.now() + LATEST }
-  document.addEventListener('pointerdown', () => (wanted = null), { capture: true, once: true })
-  then?.()
+  wanted = { panel, free: keysFree() }
   return false
 }
 
@@ -53,6 +69,22 @@ export function focusGroup(group: HTMLElement, pageTab: HTMLElement | null) {
     place?.focus()
     if (place && document.activeElement === place) return // what is gone or hidden takes no focus
   }
+}
+
+// focusEmptyView gives the keys to the main key of a page that has no panel (data-main), or on the page of all
+// workspaces to the first of them.
+export function focusEmptyView() {
+  const main = document.querySelector<HTMLElement>('[data-main]') ?? document.querySelector<HTMLElement>('[data-slot="workspaces-home"] [data-opens]')
+  main?.focus({ preventScroll: true })
+}
+
+// focusEmptyGroup gives the keys to the first key of a group that holds no panel, once it is drawn.
+export function focusEmptyGroup(group: HTMLElement) {
+  give(() => {
+    const key = group.querySelector<HTMLElement>('[data-slot="empty"] button')
+    key?.focus({ preventScroll: true })
+    return !!key && document.activeElement === key
+  })
 }
 
 const sidebar = () => document.querySelector<HTMLElement>('[data-slot="sidebar"]')

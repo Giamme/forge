@@ -105,7 +105,7 @@ describe('what is picked on a page', () => {
   })
 
   it('shows the arrangement of the run’s project, when each has its own, at the same tab', () => {
-    mounted = mountWorkbench({ 'layouts.perProject': true }, [], '#/runs/k1/map')
+    mounted = mountWorkbench({ 'layouts.per-project': true }, [], '#/runs/k1/map')
     const m = mounted
     m.store.setRuns([{ key: 'k1', repo: 'shop' }, { key: 'k2', repo: 'site' }])
     m.api.getPanel('inspector')!.api.setActive()

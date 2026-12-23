@@ -1,12 +1,16 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
-import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { DockviewReact, type DockviewApi, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
 import { watchTheme } from '@/lib/bridge-theme'
+import { keysHome } from '@/lib/keys-home'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
+import { DeskClicks } from './DeskClicks'
 import { detailOver, useDetailOver } from './detail-over'
+import { dragPictures } from './drag-picture'
+import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
 import { useNarrow } from './narrow'
 import { panelBody } from './panel-body'
@@ -123,19 +127,33 @@ export function Workbench() {
   const store = useWorkbench()
   useEdgesFollowThePointer()
   // Let go of the dock before dockview disposes it (a parent's cleanup runs before its children's), so
-  // the store saves the layout while it can still be read and never uses a disposed dock.
-  useLayoutEffect(() => () => store.detach(), [store])
+  // the store saves the layout while it can still be read and never uses a disposed dock. React in development
+  // runs each effect twice over the one dock (StrictMode), so the store takes it again.
+  const dock = useRef<DockviewApi | null>(null)
+  useLayoutEffect(() => {
+    if (dock.current && !store.api) store.attach(dock.current)
+    return () => store.detach()
+  }, [store])
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
-  // A narrow window's detail pane lays over the main area (Z28).
   const root = useRef<HTMLDivElement>(null)
+  useEffect(
+    () =>
+      keysHome({
+        give: () => store.giveKeys(),
+        page: () => store.pageKey(),
+        holds: (at) => at instanceof HTMLIFrameElement || !!root.current?.contains(at),
+      }),
+    [store],
+  )
+  // A narrow window's detail pane lays over the main area (Z28).
   useDockFillsItsBox(root)
   useNarrow()
   useDetailOver(store, root)
   const over = detailOver(store)
   const theme = useDockTheme()
   return (
-    <div
+    <DeskClicks
       ref={root}
       className="h-full w-full"
       onClickCapture={keepDocksOpen}
@@ -149,16 +167,24 @@ export function Workbench() {
         defaultTabComponent={Tab}
         rightHeaderActionsComponent={HeaderActions}
         watermarkComponent={Watermark}
-        onReady={(event) => store.attach(event.api)}
+        onReady={({ api }) => {
+          dock.current = api
+          dropZonesAsSeen(api, root.current)
+          dragPictures(api)
+          store.attach(api)
+        }}
         popoutUrl="/popout.html"
         floatingGroupBounds="boundedWithinViewport"
         floatingGroupDragHandle="tabbar"
         tabGroupAccent="off"
         singleTabMode="default"
+        // The browser scrolls a row of tabs. dockview's own bar writes the place back that it reads, which WebKit rounds:
+        // the row crept back by up to 9 px, and cut its last tab.
+        scrollbars="native"
         // Not dockview's numbered chevron list of hidden tabs: the tab row scrolls, and every panel's
         // More menu lists the tabs of its group.
         disableTabsOverflowList
       />
-    </div>
+    </DeskClicks>
   )
 }

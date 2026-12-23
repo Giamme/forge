@@ -169,6 +169,9 @@ func (p *conpty) closeConsole() {
 	}
 }
 
+// Foreground: a console has no process group in front.
+func (p *conpty) Foreground() int { return p.pid }
+
 // Redraw: the console host draws its whole screen when it starts and when it is resized.
 func (p *conpty) Redraw() {}
 

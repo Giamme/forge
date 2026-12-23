@@ -103,7 +103,7 @@ export function appMethods(env: FrameEnv): PageMethods {
   // inputHere says whether the person's last click or key went to this frame.
   const inputHere = () => {
     const frame = env.frame()
-    return !!frame && lastInputIn(frame)
+    return !!frame && lastInputIn(frame) === true
   }
 
   // The panel's face, made when the frame first says something of it. It goes when the frame closes.
@@ -122,7 +122,7 @@ export function appMethods(env: FrameEnv): PageMethods {
         inputFor(env.frame())
         call.emit('command.run', { id })
       },
-      focus: (then) => intoFrame(env.frame(), then),
+      focus: () => intoFrame(env.frame()),
     }
     setFace(panelId, face)
   }

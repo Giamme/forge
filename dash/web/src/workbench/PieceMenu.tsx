@@ -1,6 +1,6 @@
 // The menus the extensions' pieces are in (Contract 10): a menu at a point, a piece's own menu, and pieces as
 // entries under their extensions' names.
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -8,11 +8,13 @@ import type { Piece } from '@/lib/extension-pieces'
 import { useCommands } from './context'
 import { addressOf, hidePiece, kindOf, titleOf, type Point, type Shown } from './use-pieces'
 
-// PointMenu is a menu open at a point.
+// PointMenu is a menu open at a point. onClose comes once it has closed: taken away before, it would give the keys back
+// after a dialog that one of its entries opens has taken them.
 export function PointMenu({ point, onClose, children }: { point: Point; onClose: () => void; children: ReactNode }) {
   const anchor = useMemo(() => ({ getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) }), [point])
+  const [closed, setClosed] = useState<Point | null>(null) // the point it was closed at: another opens it again
   return (
-    <DropdownMenu open onOpenChange={(open) => !open && onClose()}>
+    <DropdownMenu open={closed !== point} onOpenChange={(open) => !open && setClosed(point)} onOpenChangeComplete={(open) => !open && closed === point && onClose()}>
       <DropdownMenuContent side="bottom" align="start" sideOffset={2} anchor={anchor} container={point.at.ownerDocument.body} className="max-w-80 min-w-52">
         {children}
       </DropdownMenuContent>

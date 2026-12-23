@@ -52,8 +52,8 @@ export interface HostOptions {
   report: (method: string, kind: ErrorKind | 'script', problem: string) => void
   methods: PageMethods
   // activated: the user clicked or typed in the frame just now (the browser's user activation, and the
-  // focus in the frame).
-  activated: () => boolean
+  // focus in the frame); 'soon' while that is not known yet.
+  activated: () => boolean | 'soon'
   timeout?: number // ms; a call not answered by then ends with timeout
   heard?: () => void // the frame's page said its first word over the port, so it has read its hello
 }
@@ -318,13 +318,14 @@ export class BridgeHost {
 
 // A frame of another process (an extension's, with its opaque origin) tells the page of its click
 // through the browser, and that can reach the page a moment after the frame's own message about it:
-// activatedSoon looks again for a short while before it says no.
+// activatedSoon looks again for a short while before it says no, and for as long as that only shows soon.
 export const ACTIVATION_GRACE = 250
 
-async function activatedSoon(activated: () => boolean): Promise<boolean> {
+async function activatedSoon(activated: () => boolean | 'soon'): Promise<boolean> {
   for (let waited = 0; ; waited += 25) {
-    if (activated()) return true
-    if (waited >= ACTIVATION_GRACE) return false
+    const now = activated()
+    if (now === true) return true
+    if (!now && waited >= ACTIVATION_GRACE) return false
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
 }

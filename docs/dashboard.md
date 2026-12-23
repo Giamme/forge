@@ -202,8 +202,8 @@ puts them under the icons.
 Below the areas sit **your own views**: **+** (or **Pin to the bar** in a page's menu) adds one, with a
 name, what it opens (a workspace, the page as it is, the page's address, a run filter such as **Runs
 that need me**, or a project) and an icon from 28 of the app's own. A view opens the same address every
-time; the first two take Ctrl 8 and Ctrl 9. Drag one to move it; a right click (or the menu key) renames
-it, changes its icon, moves it or takes it off the bar, which deletes nothing it opens.
+time; the first two take Ctrl 8 and Ctrl 9, and the bar holds twelve. Drag one to move it; a right click (or
+the menu key) renames it, changes its icon, moves it or takes it off the bar, which deletes nothing it opens.
 
 Beside the bar, the **sidebar** lists the open area's items: the runs by
 state, the projects, the terminals, the library's pages, the extensions and their panels, your
@@ -236,8 +236,11 @@ it was. Each change of an arrangement (a move, a split, a close, a float, **Add 
 says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu undoes
 the last 20, newest first; going somewhere is no change, and an **Undo** pressed on another page goes
 back to the page it is about. A panel's menu also opens it in a window of its own, to keep on another
-screen: that is no change to the page, and the panel is back in its place when the window closes.
-**Lock this page** (in the page's menu) stops a drag, a resize, a float or a close on that page. An
+screen: that is no change to the page, and the panel is back in its place when the window closes. The
+app's keys work in that window too: those about a panel act on the one in it, and any other brings the
+app's window to the front with what it shows.
+**Lock this page** (in the page's menu) stops a drag, a resize, a float or a close on that page; a key
+that would change it says that the page is locked, with **Unlock** beside it. An
 update that gives a page new panels shows them on a page you left as it came, and leaves one you
 arranged alone (**Reset** has them); there, a panel an update took out leaves its place with its name
 and **Remove it**, rather than moving its neighbours.
@@ -282,7 +285,8 @@ for a pick (a run, a task) lists what there is to pick, in place.
 Every action has a key. In the app's own window the areas are on Ctrl 1..7; in a browser tab, which
 keeps its Ctrl keys, they are on Alt Shift 1..7 (Option+Shift on a Mac). Both work in both; a
 terminal keeps every Ctrl key for the shell. They work while you write in a field too, except those that
-write there: `?`, and on a Mac the Option ones.
+write there: `?`, and on a Mac the Option ones. On a Mac, Cmd takes the place of Ctrl in this table and
+Option that of Alt, and a terminal leaves the Cmd ones to the app.
 
 | Keys | Action |
 |---|---|
@@ -296,16 +300,26 @@ write there: `?`, and on a Mac the Option ones.
 | Alt Shift R | show or hide the detail pane |
 | Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
+| Alt Shift Page Up / Page Down | the tab before, the tab after |
+| Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
+| Ctrl A | mark the words of the panel you are in, to copy them |
 | Alt Shift N | start a run |
+| Alt Shift A | go to what waits for you, one after the other (on a Mac also Cmd Shift A, in the app's own window) |
+| Alt Shift T | open a terminal (on a Mac also Cmd T, in the app's own window) |
+| Alt Shift D / E | split the terminal in use to the right, or down (on a Mac also Cmd D / Cmd Shift D there) |
 
-The **command palette** (Ctrl K, or **Search or go to** in the page header) is ordered by where things
-are. **Go to** has the areas, the tabs of the run and the project you are on, every sidebar's items, your
-views on the bar and the places you went last; **Do** has the commands, what the extensions offer for the
-run, the task or the project you picked, and **Undo** with what it undoes; then runs, tasks, projects,
-skills, agents, models and harnesses. Each place shows its address, and a name always leads to one place.
-An address or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a
-few words starts a run: it opens in New run, and what you were writing there comes back with Undo. Enter
-goes; Ctrl Enter opens a panel beside the active one.
+The **command palette** (Ctrl K, or **Search or go to** in the page header) opens with a short list: where
+you were last, the commands that fit where you are, and your terminals. Type, and it finds the rest by any
+words of theirs, also with a letter or two wrong: every place (the areas, the tabs of the run and the
+project you are on, each sidebar's items, your views on the bar), the commands under **Do**, then
+settings, terminals, runs, tasks, projects, skills, agents, models and harnesses. **Do** has every key's
+command, what the menus of the page, its view and its terminals do (rename, duplicate, pin, add a panel,
+open a harness in the folder you are in), what the extensions offer for the run, the task or the project
+you picked, and **Undo** with what it undoes. The line at the bottom has the address of the marked place,
+and what Enter does; when Ctrl Enter does something else, such as opening a panel beside the active one,
+it says so. A setting opens on its page, in sight and marked. A name always leads to one place. An address
+or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a few words
+starts a run: it opens in New run, and what you were writing there comes back with Undo.
 
 The app fits a narrow window. Under 1,100 pixels the sidebar lays over the page instead of taking room
 from it: Ctrl B or the page header opens it, and it closes once you pick something, press Esc or click
@@ -401,21 +415,34 @@ The app runs terminals itself: a shell, or a harness session in the folder you p
 keeps running when the page reloads (it keeps its newest 2 MB of output), and ends, with everything
 it started, when you end it or stop the app. Keys go to the terminal, except the app's Alt+Shift
 keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C, V and F elsewhere;
-Ctrl or Cmd and a click opens a link. Settings has the shell, the text size, how many lines each
-terminal keeps, and a screen reader mode.
+Shift Enter writes a new line in a harness, without sending. Ctrl +, Ctrl − and Ctrl 0 change the text size
+of the terminals while one has the keys. Settings has the shell, the text size, how many lines each terminal
+keeps, and a screen reader mode.
+
+A **link** shows where it leads while the pointer rests on it. Ctrl or Cmd and a click opens it in your browser;
+a click alone tells you that, with a key to open it. Right-click a link to open or copy it.
+
+**Find** takes a word that is selected, or the one you looked for last. It starts from the newest match: Enter
+goes to an older one, Shift Enter to a newer one, and Esc gives the keys back to the terminal. It says which
+match shows and how many there are, and **Match case** (Aa) tells capitals apart.
 
 The **Terminals** area tiles terminals. A view with no tile offers the ways to one: a card for each
 harness on this machine, with the model it starts with, and one for a shell, all in the folder named above
 them (the repositories runs worked in, or any folder you browse to); then the sessions still running with
 no tile there, and the runs at work to follow. Each terminal is a tile you can drag, split, put as a tab of
-another, float or pop out, like any panel. Its tab, and its row in the sidebar, show what its program says it
-is doing (the window title it sets: Claude Code names its task there, most shells their folder), or else the
-folder it started in. A new terminal (**+** in the sidebar, or **Split right** and
-**Split down** on a tile) takes half of the tile in focus while both halves stay at least 320 by 160
-pixels, and opens as a tab of it after that. Alt+Shift and an arrow moves the keys to the next tile.
-Closing a tile takes the terminal off the view and leaves it running; **End the terminal** in a
-tile's menu ends it, and asks first while it runs. A tile whose terminal ended, or is gone after the
-app restarted, offers **Start again** as it was started.
+another, float or pop out, like any panel; the empty part of a tile's head drags it with all its tabs, and
+what you drop on an edge of the page takes that whole side. Its tab, and its row in the sidebar, show what its
+program says it is doing (the window title it sets: Claude Code names its task there, most shells their
+folder), or else the folder it started in. A lamp beside the name says whose turn it is: a harness works, it
+has finished its turn, or it asks you something. **Rename** in the menu gives the terminal a name of your own.
+
+A new terminal (**+** in the sidebar) takes half of the largest tile, or of the one in focus when that is as
+large, while both halves stay at least 320 by 160 pixels, and opens as a tab after that. **Split right** and
+**Split down** halve the tile they are on. What you type while a terminal opens waits for it, and goes into it.
+Alt+Shift and an arrow moves the keys to the next tile. Closing a tile takes the terminal off the view and
+leaves it running; **End the terminal** in a tile's menu ends it, and asks first while something runs in it. A
+tile whose terminal ended, or is gone after the app restarted, offers **Start again** as it was started; where
+several are gone, one key starts them all in their places. At most sixteen terminals are open at once.
 
 The area's tabs are views: **Scratch**, and the ones you make, rename, duplicate or delete. Each view
 keeps its own tiles at its own address (`#/terminals/<view>`). **Tiles** lays a view's terminals out at
@@ -427,7 +454,8 @@ sidebar lists the tiles in the view, the other sessions with the view that holds
 ended today; drag a session onto the view to tile it there.
 
 On other pages the drawer keeps a small Terminals panel: one terminal with a tab for each, and **Open
-in Terminals** to move it to a view.
+in Terminals** to move it to a view. The drawer's key gives it the keys as it opens, and gives them back to
+where you were as it closes.
 
 ## Harnesses
 
@@ -517,12 +545,18 @@ against your layers and rules.
 
 ## Notifications
 
-The bell lists what happened: a task that needs you, a run that ended, a final review's verdict, a
-failed verification, a plan ready for approval, a newer harness, and forge's data going down. A failed
-task is off by default, since forge often retries it. Each kind has a switch in Settings; a new one
-also shows as a toast, and as a system notification when you allow them. The app tells each thing
-once. With system notifications on, your system also tells you that an AI waits for you to confirm a change,
-while no window of the app is in front.
+The bell has two lists. **Needs you** is what waits for you now: a task that needs an answer or a decision, a
+plan to approve, a harness in a terminal that asks you something or has finished its turn. What is settled
+leaves it by itself, wherever you settled it. **Next** there, and Alt Shift A anywhere, goes to what waits, one
+after the other: to the task, the plan or the very terminal. **What happened** has the rest: a run that ended, a
+final review's verdict, a failed verification, a long command that is done or a program that ended in a terminal
+you were not looking at, a newer harness, and forge's data going down. **Clear** empties that list alone, and
+looking at a terminal reads its note.
+
+Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
+also shows as a toast, and as a system notification when you allow them. The app tells each thing once. With
+system notifications on, your system also tells you that an AI waits for you to confirm a change, while no
+window of the app is in front.
 
 ## Read-only mode
 

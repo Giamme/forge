@@ -235,7 +235,6 @@ function ViewForm({ store }: { store: WorkbenchStore }) {
         </label>
         <Input
           id="bar-view-name"
-          autoFocus
           value={name}
           maxLength={MAX_VIEW_NAME}
           aria-invalid={problem ? true : undefined}

@@ -43,7 +43,12 @@ const connected = connect().then(async ({ hello, port }) => {
   await refused('runs without the permission', 'runs.list')
   await refused('the picked run without the permission', 'selection.get')
   await refused('a notification without the permission', 'ui.notify', { key: 'k', title: 'x' })
+  // It was opened from the palette, so it has the keyboard. That is no press in it, whatever it says itself.
+  for (let i = 0; i < 100 && !document.hasFocus(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+  record('bridge: the keyboard, as it opens', document.hasFocus() ? 'open' : 'wrong: it does not have it')
+  window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true })
   await refused('a link with no click', 'ui.open_url', { url: 'https://example.com/' })
+  await refused('a copy with no click', 'ui.copy', { text: 'from the probe' })
   await works('bridge: hello again', 'hello', {}, (r) => r.extension?.id === 'hostile' && r.theme?.tokens)
   await works('bridge: store', 'store.set', { key: 'seen', value: { at: 1 } }, () => true)
   await works('bridge: store read back', 'store.get', { key: 'seen' }, (r) => r.found && r.value?.at === 1)

@@ -10,7 +10,7 @@ import { PrefsStore } from '@/lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
-import { offered, runExtensionCommand } from './extension-commands'
+import { runExtensionCommand, worksIn } from './extension-commands'
 import { contextOf } from './extension-frames'
 import { registry } from './registry'
 import { PANELS_VERSION } from './saved-layouts'
@@ -109,13 +109,24 @@ describe('an extension’s palette commands', () => {
     const [command] = commandsOf(extension({}, manifest), new Map()).commands
     const store = { openPanel: vi.fn() } as unknown as WorkbenchStore
     const add = vi.spyOn(toast, 'add')
-    expect([offered(command, ''), offered(command, '/work/shop')]).toEqual([false, true])
+    expect([worksIn(command, ''), worksIn(command, '/work/shop')]).toEqual([false, true])
     runExtensionCommand(store, command, { ask: vi.fn(), project: '' }) // its key, with no project
     expect(store.openPanel).not.toHaveBeenCalled()
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'New board: pick a project first' }))
     runExtensionCommand(store, command, { ask: vi.fn(), project: '/work/shop' })
     expect(store.openPanel).toHaveBeenCalledWith('ext.github.prs')
     expect(contextOf('user:github', 'prs')).toEqual({ context: { new: true }, from: 'command' })
+  })
+
+  it('have the icon of the panel they open, or else the extension’s', () => {
+    const e = extension()
+    const icons = (app: string | undefined, panel: string | undefined) => {
+      const panels = e.manifest!.panels!.map((p) => ({ ...p, icon: panel }))
+      return commandsOf({ ...e, manifest: { ...e.manifest!, panels, app: app ? { title: 'GitHub', icon: app, open: 'prs' } : undefined } }, new Map()).commands.map((c) => c.icon)
+    }
+    expect(icons('chat', 'map')).toEqual(['map', 'chat']) // it opens a panel; it acts
+    expect(icons('chat', undefined)).toEqual(['chat', 'chat'])
+    expect(icons(undefined, undefined)).toEqual(['blocks', 'blocks'])
   })
 
   it('show in Ctrl K and run on their key while the extension is on; its layout is a workspace', async () => {
