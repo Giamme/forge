@@ -79,7 +79,7 @@ export type RunState = 'running' | 'needs-you' | 'planned' | 'finished' | 'faile
 export const RUN_STATES: Record<RunState, Look> = {
   running: { lamp: 'amber', word: 'Running' },
   'needs-you': { lamp: 'hollow-red', word: 'Needs you' },
-  planned: { lamp: 'off', word: 'Planned' },
+  planned: { lamp: 'hollow-red', word: 'Plan waiting' },
   finished: { lamp: 'green', word: 'Finished' },
   failed: { lamp: 'red', word: 'Failed' },
   stopped: { lamp: 'hollow-amber', word: 'Stopped' },
