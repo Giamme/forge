@@ -140,6 +140,8 @@ class RunSplitTests(split_fixtures.SplitCase):
         for args, code, said in (
                 (('split', p, 'd', '--approved', '--reason', ' '), 2, 'needs --reason TEXT'),
                 (('split', p, 'd', '--reason', 'x'), 2, '--approved'),
+                (('split', p, '--reason', 'x', '--approved'), 2, 'needs a TASK'),
+                (('split', p, 'd', '--stop'), 2, '--stop takes no task'),
                 (('split', p, 'nobody', '--reason', 'x', '--approved'), 3, "no task 'nobody'"),
                 (('split', p, 'd/../d', '--reason', 'x', '--approved'), 3, 'no task'),
                 (('split', p, 'c', '--reason', 'x', '--approved'), 3, 'waits for an answer'),
@@ -189,8 +191,14 @@ class RunSplitTests(split_fixtures.SplitCase):
         [last] = (p / 'control.log').read_text().splitlines()[-1:]
         self.assertEqual((json.loads(last)['action'], json.loads(last)['stopped']), ('stop', 'split'))
 
-    def test_stop_now_ends_it_beside_a_run_at_work(self):
-        p, run = self.at_work({'d.qa.2': says(*DONE_ALONE, sleep=60)})
+    def test_the_planner_alone_can_be_stopped_and_stop_now_ends_it_with_a_run_at_work(self):
+        p, run = self.at_work({f'd.qa.{n}': says(*DONE_ALONE, sleep=60) for n in (2, 3)})
+        self.assertEqual(self.ask(p).returncode, 0)
+        stopped = self.command('forge-run.py', 'split', p, '--stop')
+        self.assertEqual((stopped.returncode, json.loads(stopped.stdout)['split']['state']), (0, 'stopped'), stopped.stderr)
+        self.assertEqual((forge_split.live(p), self.status(p, 'b')), (True, 'RUNNING'))
+        again = self.command('forge-run.py', 'split', p, '--stop')
+        self.assertEqual((again.returncode, 'no planner is asked' in again.stderr), (3, True), again.stderr)
         self.assertEqual(self.ask(p).returncode, 0)
         self.assertEqual(self.command('forge-control.py', 'stop', p, '--now').returncode, 0)
         self.assertEqual(forge_split.read(p)['state'], 'stopped')

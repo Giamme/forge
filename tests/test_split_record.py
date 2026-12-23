@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -96,6 +97,26 @@ class BesideTests(RecordCase):
         self.assertFalse(since(5, now=True))
         (self.plan / 'control.log').write_text(json.dumps(dict(entry, value='now')) + '\n')
         self.assertTrue(since(5, now=True))
+
+
+class StopTests(RecordCase):
+    def test_the_process_at_work_on_it_is_ended(self):
+        at_work = subprocess.Popen([sys.executable, '-c', 'input()'], stdin=subprocess.PIPE)
+        self.addCleanup(at_work.stdin.close)
+        waited = threading.Thread(target=at_work.wait)       # else it stays in the list of processes
+        waited.start()
+        self.addCleanup(waited.join)
+        self.tell(task='a', at=time.time(), pid=at_work.pid, id=forge_proc.process_identity(at_work.pid))
+        self.assertEqual(forge_split.stop(self.plan)['state'], 'stopped')
+        with self.assertRaisesRegex(forge_split.Refused, 'no planner is asked to split a task of this run'):
+            forge_split.stop(self.plan)
+
+    def test_there_is_nothing_to_stop(self):
+        for told in (None, dict(task='a', at=1), dict(task='a', at=time.time(), outcome='whole')):
+            if told:
+                self.tell(**told)
+            with self.assertRaises(forge_split.Refused):
+                forge_split.stop(self.plan)
 
 
 class RefusedTests(RecordCase):

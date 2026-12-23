@@ -1312,7 +1312,6 @@ def cmd_resume(args):
 
 # The commands that `stop --now` ends when no scheduler is live. Any other is done in a moment.
 STOPPABLE = ('run', 'retry', 'verify', 'review', 'attribute', 'integrate')
-STOP_S = 30        # how long one may take to end: stop-tree kills what is left of it after 20 s
 
 
 def split_at_work(plan):
@@ -1330,13 +1329,8 @@ def named(command):
 
 def end_command(command):
     """End a forge command with everything it started."""
-    subprocess.run([sys.executable, os.path.join(SKILL, 'scripts', 'forge-guard.py'), 'stop-tree', str(command['pid'])],
-                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    end = time.monotonic() + STOP_S
-    while forge_proc.still_running(command['pid'], command.get('id')):
-        if time.monotonic() >= end:
-            raise Refused(f'{named(command)} was told to end, and still runs')
-        time.sleep(0.05)
+    if not forge_split.end(command):
+        raise Refused(f'{named(command)} was told to end, and still runs')
 
 
 def stop_commands(args, plan, commands):

@@ -44,6 +44,7 @@ import forge_proc  # noqa: E402
 FILE, LOCK = 'split.json', 'split.lock'
 BEGINS_S = 15       # how long the process that works on it may take to write down that it does
 LOOK_S = 0.5        # between two looks at a command that holds the plan
+STOP_S = 30         # how long a command may take to end: stop-tree kills what is left of it after 20 s
 EXITS = dict(split=0, refused=3, failed=4, whole=5)     # how the process ends, by the outcome
 
 
@@ -53,22 +54,26 @@ class Refused(Exception):
 
 # --- what is known of one -------------------------------------------------------------------------------------
 
-def read(run) -> dict | None:
-    """What split.json tells, with `state`: `working`, an outcome, or `stopped` when it ended without one."""
-    try:
-        told = json.loads((Path(run) / FILE).read_text(encoding='utf-8'))
-        at = float(told['at'])
-        if not isinstance(told['task'], str):
-            return None
-    except (OSError, ValueError, KeyError, TypeError):
+def state_of(told) -> str | None:
+    """How the one that split.json tells of stands: `working`, an outcome, or `stopped` when it ended without one. None
+    when that is no record of one."""
+    if not isinstance(told, dict) or not isinstance(told.get('task'), str) or type(told.get('at')) not in (int, float):
         return None
     if told.get('outcome') in EXITS:
-        state = told['outcome']
-    elif told.get('pid') is None:
-        state = 'working' if 0 <= time.time() - at < BEGINS_S else 'stopped'
-    else:
-        state = 'working' if forge_proc.still_running(told['pid'], told.get('id')) else 'stopped'
-    return dict(told, state=state)
+        return told['outcome']
+    if told.get('pid') is None:
+        return 'working' if 0 <= time.time() - told['at'] < BEGINS_S else 'stopped'
+    return 'working' if forge_proc.still_running(told['pid'], told.get('id')) else 'stopped'
+
+
+def read(run) -> dict | None:
+    """What split.json tells, with `state`."""
+    try:
+        told = json.loads((Path(run) / FILE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    state = state_of(told)
+    return dict(told, state=state) if state else None
 
 
 def write(run, told: dict) -> None:
@@ -125,6 +130,31 @@ def stopped_since(run, at: float, now: bool = False) -> bool:
         except (ValueError, KeyError, TypeError):
             continue
     return False
+
+
+def end(told: dict) -> bool:
+    """Ends the process that `told` ({pid, id}) names with everything it started; whether it is gone."""
+    subprocess.run([sys.executable, str(_SCRIPTS / 'forge-guard.py'), 'stop-tree', str(told['pid'])],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    late = time.monotonic() + STOP_S
+    while forge_proc.still_running(told['pid'], told.get('id')):
+        if time.monotonic() >= late:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def stop(run) -> dict:
+    """Ends the split at work, and nothing else of the run: its record as it is then. Refused when there is none."""
+    told, late = read(run), time.monotonic() + BEGINS_S
+    while told and told['state'] == 'working' and told.get('pid') is None and time.monotonic() < late:
+        time.sleep(0.05)        # it is about to begin
+        told = read(run)
+    if not told or told['state'] != 'working':
+        raise Refused('no planner is asked to split a task of this run')
+    if told.get('pid') is None or not end(told):
+        raise Refused(f"the planner that is asked to split {told['task']} was told to end, and still runs")
+    return read(run)
 
 
 # --- may it be asked ------------------------------------------------------------------------------------------

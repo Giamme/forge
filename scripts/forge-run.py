@@ -10,6 +10,7 @@ usage: forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR] [--plan-d
        forge run review PLAN_DIR [--qa SPEC] [review flags...]
        forge run integrate PLAN_DIR --approved [--final-review SPEC] [integrate flags...]
        forge run split PLAN_DIR TASK --reason TEXT --approved [--planner SPEC] [--fresh] [--harness H] [--take-over]
+       forge run split PLAN_DIR --stop
        forge run discard PLAN_DIR
        forge run chat new|say|goal|show|stop|list|rm ...   (forge run chat --help)
 
@@ -49,11 +50,12 @@ split    Has a planner split one task that has not passed into subtasks, as `for
          --planner` does, and the run go on with them. It works detached and does not hold the plan: a run at work goes
          on with its other tasks meanwhile and takes the subtasks up; one that stands still is started again, as
          `forge handoff resume --harness H` does (forge-run by default; --take-over goes to it), unless it was told to
-         stop in the meantime. `forge control stop --now` ends the asking too. The planner is the plan's own (its
-         --split-planner, else its --planner) unless --planner names one; --fresh sets aside the work done on the task
-         so far. TASK is a task, or a subtask by its path (cart/cart-code). One task of a run is split at a time. A task
-         that cannot be split says why on stderr with exit code 3, and nobody is asked. What came of it is in `split`,
-         below: the planner may keep the task in one piece.
+         stop in the meantime. The planner is the plan's own (its --split-planner, else its --planner) unless --planner
+         names one; --fresh sets aside the work done on the task so far. TASK is a task, or a subtask by its path
+         (cart/cart-code). One task of a run is split at a time. A task that cannot be split says why on stderr with exit
+         code 3, and nobody is asked. What came of it is in `split`, below: the planner may keep the task in one piece.
+         --stop ends the planner that is asked, and nothing else of the run; `forge control stop --now` ends it with the
+         run.
 discard  Removes a plan dir that `forge run plan` made and that never ran, after stopping its planning
          when that still goes on. A plan that ran is kept: `forge runs rm` removes one.
 chat     Talks the run over with a model you choose before planning it (read-only in the repository), then
@@ -91,7 +93,7 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
 Exit codes: 0 ok (plan: the plan waits for approval) | 2 usage, or a path that is not a plan dir |
   3 refused: the plan is not in the state the command needs (start: it does not wait for approval;
   verify, review, integrate, split: it has no run yet; split: the task has passed, runs, is split already, has a
-  question or is at a limit; discard, plan --replace: it ran; next: it has no stage left to plan,
+  question or is at a limit, or nobody is asked, of --stop; discard, plan --replace: it ran; next: it has no stage left to plan,
   or tasks that are not merged) | split: 4 the planner gave no subtasks, 5 it keeps the task in one piece, when that
   is known at once | plan without --detach otherwise
   exits with auto's code (4 the planner failed or its reply was refused, 8 the planner stopped on an infrastructure
@@ -640,8 +642,9 @@ def cmd_split(argv) -> int:
     """A planner splits one task, and the run goes on: forge_split.py does it, started as start starts a run."""
     parser = argparse.ArgumentParser(prog='forge run split', description='Have a planner split a task into subtasks; the run goes on with them.')
     parser.add_argument('plan_dir')
-    parser.add_argument('task', help='a task, or a subtask by its path: cart/cart-code')
-    parser.add_argument('--reason', required=True)
+    parser.add_argument('task', nargs='?', help='a task, or a subtask by its path: cart/cart-code')
+    parser.add_argument('--stop', action='store_true', help='end the planner that is asked')
+    parser.add_argument('--reason', default='')
     parser.add_argument('--approved', action='store_true')
     parser.add_argument('--planner', default='')
     parser.add_argument('--fresh', action='store_true')
@@ -650,6 +653,18 @@ def cmd_split(argv) -> int:
     parser.add_argument('--actor', choices=('ui', 'cli'), default='cli')
     args = parser.parse_args(argv)
     reason = ' '.join(args.reason.split())
+    if args.stop:
+        if args.task:
+            raise Usage('split --stop takes no task: one task of a run is split at a time')
+        plan = plan_dir(args.plan_dir)
+        try:
+            forge_split.stop(forge_decompose.root_of(plan))
+        except forge_split.Refused as error:
+            raise Refused(str(error), describe(plan, 0, 0)) from None
+        print_json(describe(plan, 0, 0))
+        return 0
+    if not args.task:
+        raise Usage('split needs a TASK')
     if not reason or not args.approved:
         raise Usage('split needs --reason TEXT and --approved: it is a decision about the task, and it asks a model')
     plan = plan_dir(args.plan_dir)
