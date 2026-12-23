@@ -69,9 +69,18 @@
     text-wrap-style: auto;
   }
 
+  /* What has the keys. A browser draws an outline in whole pixels of the screen and rounds down: at an interface size
+     under 100% two would come out as one. */
+  :root {
+    --ring-line: max(2px, calc(2.1px / var(--fd-zoom, 0.9))) solid var(--fd-route);
+  }
   :focus-visible {
-    outline: 2px solid var(--fd-route);
+    outline: var(--ring-line);
     outline-offset: 2px;
+  }
+  /* Bare words that open something, such as a link in a line, have round corners then too. */
+  :where(a, button, summary):focus-visible {
+    border-radius: var(--fd-radius-small);
   }
 
   ::selection {
@@ -194,6 +203,14 @@
   cursor: nwse-resize !important;
 }
 
+/* Less motion as numbers too, for what reads the times itself: an extension's page gets them with the theme
+   (lib/bridge-theme.ts), and so stands still as the app does. */
+:root[data-motion='less'] {
+  --fd-motion-fast: 0ms;
+  --fd-motion-base: 0ms;
+  --fd-motion-slow: 0ms;
+}
+
 /* Words that say something is being read show only when that takes a moment: most answers come sooner, and words
    that come and go at once are a flicker. */
 :is(p, [data-slot='run-strip'], [data-slot='tiles-empty'])[aria-busy='true'] {
@@ -206,17 +223,106 @@
   }
 }
 
-/* A running lamp breathes; only a lamp that is running moves on the page. */
-@keyframes fd-pulse {
-  0%,
-  100% {
-    opacity: 1;
+/* Light stands where work goes on: the lamp of what is running sends out a halo that grows and fades, and a light
+   passes along the bar of the stage at work. Nothing else on a page moves by itself. Only transform and opacity change,
+   so the browser draws neither again. */
+@keyframes fd-halo {
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
   }
-  50% {
-    opacity: 0.45;
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
   }
 }
 
-@utility animate-pulse-lamp {
-  animation: fd-pulse 1.6s ease-in-out infinite;
+@utility lamp-live {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    animation: fd-halo 2.2s var(--fd-ease-out) infinite;
+  }
+}
+
+@keyframes fd-pass {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
+}
+
+@utility bar-live {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 25%;
+    background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
+    opacity: 0.7;
+    animation: fd-pass 2.6s var(--fd-ease-in-out) infinite;
+  }
+}
+
+/* What opens comes from where it was asked for: a menu, a card or a tip a few pixels from its key, a dialog from a
+   little further back. It closes faster than it opens, since nobody waits for it any more. */
+@utility opens {
+  transition-property: opacity, scale, translate;
+  transition-duration: var(--fd-motion-base);
+  transition-timing-function: var(--fd-ease-out);
+  &[data-starting-style] {
+    opacity: 0;
+    scale: 0.97;
+  }
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.985;
+    transition-duration: var(--fd-motion-fast);
+  }
+  &[data-starting-style][data-side='bottom'] {
+    translate: 0 -4px;
+  }
+  &[data-starting-style][data-side='top'] {
+    translate: 0 4px;
+  }
+  &[data-starting-style][data-side='right'] {
+    translate: -4px 0;
+  }
+  &[data-starting-style][data-side='left'] {
+    translate: 4px 0;
+  }
+}
+
+/* What is on has one look everywhere: a filled tile with a 1px ring. On a sheet the tile is a shade off it; on the
+   app's ground, and in the groove of a bank, it stands up. The line and the shadow go through Tailwind's own variables,
+   so that the ring of the keyboard (ring-2) still shows on a tile that is on. */
+@utility tile-on {
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
+  --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+
+@utility tile-raised {
+  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+  --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
+  --tw-shadow: var(--fd-shadow-key);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+
+/* The page's tab that shows: the same tile, or what the theme chose instead (emphasis: Shown tab). */
+@utility tab-shown {
+  background: var(--fd-tab-active-fill);
+  --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tab-active-line), inset 0 calc(-1 * var(--fd-tab-mark)) 0 var(--fd-route);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
 }

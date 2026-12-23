@@ -25,7 +25,7 @@ export function RunPath({ afterGoal = false, className }: { afterGoal?: boolean;
             <span
               aria-hidden="true"
               className={cn(
-                'inline-flex size-6 flex-none items-center justify-center rounded-full border font-mono text-[12px]',
+                'inline-flex size-6 flex-none items-center justify-center rounded-full border text-[12px] tabular-nums',
                 yours ? 'border-route bg-module-2 text-ink-strong' : 'border-rule-2 bg-module text-ink-2',
               )}
             >

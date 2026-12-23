@@ -26,8 +26,8 @@ export function NewRunSteps({ store, added }: { store: WorkbenchStore; added?: R
     else if (planKey) store.openPlan(planKey)
   }
   return (
-    <div data-slot="page-tabs-row" className="flex flex-wrap items-center gap-x-3 border-t border-rule px-2.5">
-      <ol aria-label="Steps of a new run" className="m-0 flex min-h-9 list-none flex-wrap items-center gap-x-1.5 gap-y-1 p-0">
+    <div data-slot="page-tabs-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 pb-1.5">
+      <ol aria-label="Steps of a new run" className="m-0 flex list-none flex-wrap items-center gap-x-1.5 gap-y-1 p-0.5">
         {STEPS.map((s, i) => {
           const state = states[i]
           const now = state === 'now' && !aside
@@ -41,8 +41,8 @@ export function NewRunSteps({ store, added }: { store: WorkbenchStore; added?: R
                   disabled={now || !reachable}
                   onClick={() => go(i)}
                   className={cn(
-                    'inline-flex h-[26px] items-center gap-1.5 rounded-small border-0 bg-transparent px-2 text-[13px] disabled:cursor-default',
-                    now && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+                    'inline-flex h-key-small items-center gap-1.5 rounded-small border-0 bg-transparent px-2.5 label-plate text-[13px] transition-colors disabled:cursor-default',
+                    now && 'tab-shown text-ink-strong',
                     !now && state !== 'next' && 'cursor-pointer text-ink-2 hover:bg-key-hover hover:text-ink-strong',
                     state === 'next' && 'text-muted-foreground',
                   )}
@@ -50,9 +50,7 @@ export function NewRunSteps({ store, added }: { store: WorkbenchStore; added?: R
                   {state === 'done' ? (
                     <Icon name="check" size={14} className="text-lamp-green" />
                   ) : (
-                    <span data-glass={now ? '' : undefined} className="rounded-small px-1.5 font-mono text-[12px]">
-                      {i + 1}
-                    </span>
+                    <span className={cn('grid size-[17px] place-items-center rounded-full text-[11px] leading-none tabular-nums', now ? 'bg-route font-semibold text-route-ink' : 'bg-key-hover')}>{i + 1}</span>
                   )}
                   {s.title}
                   {state === 'done' && <span className="sr-only">, done</span>}
@@ -86,8 +84,8 @@ function DescribeKey({ store, on, tab, label }: { store: WorkbenchStore; on: boo
       aria-pressed={on}
       onClick={() => goTab(store, tab)}
       className={cn(
-        'h-[26px] cursor-pointer rounded-small border-0 bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink-strong',
-        on && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+        'h-key-small cursor-pointer rounded-small border-0 bg-transparent px-2.5 label-plate text-ink-2 transition-colors hover:text-ink-strong',
+        on ? 'tab-shown text-ink-strong' : 'hover:bg-key-hover',
       )}
     >
       {label}

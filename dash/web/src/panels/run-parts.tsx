@@ -2,6 +2,7 @@
 // a list of runs.
 import { memo, useRef } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { Clock } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
@@ -47,7 +48,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
         onDoubleClick={() => onOpen(run.key)}
         className={cn(
           'flex cursor-default flex-col gap-1.5 border-b border-rule px-3 py-2.5',
-          selected ? 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]' : 'hover:bg-module-2/60',
+          selected ? 'tile-on' : 'hover:bg-module-2/60',
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -56,9 +57,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
             {runTitle(run)}
           </span>
           {state === 'running' && (
-            <span data-glass="" className="rounded-small px-1.5 font-mono text-[12px]">
-              {runAge(run, true, now)}
-            </span>
+            <Clock>{runAge(run, true, now)}</Clock>
           )}
         </span>
         <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
