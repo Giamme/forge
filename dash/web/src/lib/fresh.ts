@@ -41,7 +41,8 @@ function entered(event: KeyboardEvent) {
   ran = setTimeout(cameBack, RAN)
 }
 
-function join(look: Look): () => void {
+// onComeBack calls look each time the person comes back, and after a change of the app's own. What it returns ends that.
+export function onComeBack(look: Look): () => void {
   if (looks.size === 0) {
     document.addEventListener('keydown', entered, true) // xterm.js keeps its keys from going further
     window.addEventListener('focus', cameBack)
@@ -72,7 +73,7 @@ export function useLookAgain(look: Look, about?: unknown) {
   const now = useEffectEvent(look)
   useEffect(() => {
     now(Date.now() - YOUNG)
-    return join((since) => now(since))
+    return onComeBack((since) => now(since))
   }, [about])
 }
 

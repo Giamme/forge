@@ -32,9 +32,12 @@ const (
 	// lookFor is the most time one listing of a project takes.
 	lookFor = 10 * time.Second
 	// projectEvery is the least time between two looks at a watched project. A look at a large one takes
-	// longer, so the next waits projectRest times as long as the last one took.
+	// longer, so the next waits projectRest times as long as the last one took, and from projectLong on
+	// projectLeast times (restAfter).
 	projectEvery = 1500 * time.Millisecond
 	projectRest  = 25
+	projectLong  = 10 * time.Second
+	projectLeast = 10
 )
 
 // FileKinds are the kinds of files an extension opens wherever the project keeps them, by their ending with
