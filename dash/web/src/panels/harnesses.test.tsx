@@ -80,6 +80,23 @@ describe('Harnesses', () => {
     expect(open).toHaveBeenCalledWith('harness')
   })
 
+  it('asks for the install of a missing harness from its row, also of the one picked already', async () => {
+    const m = await render({ 'harness.picked': 'antigravity' })
+    m.event('harnesses', report())
+    fireEvent.click(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' }))
+    expect(await screen.findByRole('alertdialog', { name: "Install antigravity with Antigravity's installer?" })).toBeInTheDocument()
+    await waitFor(() => expect(posted(m, '/app/commands')).toEqual([{ kind: 'harness.install', harness: 'antigravity', channel: 'installer' }]))
+  })
+
+  it('only shows a missing harness that one installs by hand', async () => {
+    const m = await render()
+    const byHand = { channel: 'installer', name: "Antigravity's installer", manual: { note: 'It asks questions, so run it in a terminal.' } }
+    m.event('harnesses', report({ install: { antigravity: [byHand] } }))
+    fireEvent.click(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' }))
+    expect(m.saved.get('harness.picked')).toBe('antigravity')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
   it('picks a harness for This harness, from its row', async () => {
     const m = await render()
     m.event('harnesses', report())

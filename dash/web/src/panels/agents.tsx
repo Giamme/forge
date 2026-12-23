@@ -4,9 +4,9 @@
 // opens it in the editor, and New agent starts an empty one.
 import { Fragment, type CSSProperties } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { AgainKey } from '@/components/again-key'
 import { Icon } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
-import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -69,11 +69,7 @@ export default function AgentsPanel() {
           </NativeSelect>
         </label>
         <span className="flex-1" />
-        <Tip label="Read the agents again">
-          <Button variant="ghost" size="icon-sm" aria-label="Read the agents again" onClick={changed}>
-            <Icon name="refresh" size={14} />
-          </Button>
-        </Tip>
+        <AgainKey label="Read the agents again" onAgain={changed} />
         <Button size="sm" variant="outline" onClick={() => edit('+')}>
           <Icon name="plus" size={13} />
           New agent

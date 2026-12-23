@@ -258,6 +258,38 @@ class DuTests(StorageCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([run['path'] for run in json.loads(done.stdout)['runs']], [str(self.plan)])
 
+    def test_du_tells_what_can_go_now_from_what_a_batch_leaves_for_later(self):
+        def du(*args):
+            done = subprocess.run([sys.executable, str(DU), '--repo', str(self.repo), *args], env=self.env, cwd=self.root,
+                                  capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout
+
+        def told():
+            result = json.loads(du('--json'))
+            [run] = result['runs']
+            can = [c for c in result['commands'] if 'compact' in c['command']]
+            return run['held'], result['totals']['reclaimable'], result['totals']['later'], bool(can)
+        now = json.loads(du('--json'))['runs'][0]['reclaimable']
+        self.assertGreater(now, 0)
+        self.assertEqual(told(), (None, now, 0, True))
+        self.assertNotIn('later', du())
+        # what `compact --repo` would skip is no space to take back now, and du offers no command that would free nothing
+        live = self.plan / 'scheduler.live'
+        live.write_text(json.dumps({'pid': os.getpid(), 'started': OLD}))
+        os.utime(live, (OLD, OLD))
+        self.assertEqual(told(), ('active', 0, now, False))
+        self.assertEqual([r['status'] for r in self.compactj('--repo', self.repo, '--logs', '--dry-run')[1]['runs']], ['active'])
+        live.unlink()
+        (self.plan / 'run.out').write_text('just now\n')
+        held, can_go, later, offered = told()
+        self.assertEqual((held, can_go, offered), ('recent', 0, False))
+        self.assertGreaterEqual(later, now)
+        self.assertEqual([r['status'] for r in self.compactj('--repo', self.repo, '--logs', '--dry-run')[1]['runs']], ['recent'])
+        text = du()
+        self.assertNotIn('can be taken back', text)
+        self.assertRegex(text, r'about [\d.]+ [KM]B later: the runs that hold it are at work or changed less than an hour ago')
+
     def test_du_reports_what_the_removed_fractal_runtime_left_and_never_deletes_it(self):
         # forge 0.23 removed Fractal: its state dir is reported with the command that deletes it, and stays.
         state = self.root / 'state'

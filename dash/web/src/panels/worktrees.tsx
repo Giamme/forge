@@ -9,9 +9,8 @@ import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { CommandLine } from '@/components/command-line'
-import { Icon } from '@/components/icons'
+import { AgainKey } from '@/components/again-key'
 import { Reading, Say } from '@/components/say'
-import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -151,11 +150,7 @@ export default function WorktreesPanel() {
         <span className="flex-1" />
         {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">Read {ago(now - answer.computed * 1000).replace(/^now$/, 'just now')}</span>}
         <GridColumnsMenu table={table} id="worktrees" />
-        <Tip label="Read git and the run dirs again now">
-          <Button variant="ghost" size="icon-sm" aria-label="Read the worktrees again" disabled={reading} onClick={() => void readAgain()}>
-            <Icon name="refresh" size={14} />
-          </Button>
-        </Tip>
+        <AgainKey label="Read the worktrees again" tip="Read git and the run dirs again now" disabled={reading} onAgain={() => void readAgain()} />
       </Bar>
       {[...(answer.notes ?? []), ...(answer.truncated ? ['only the first rows are listed'] : [])].map((note) => (
         <p key={note} className="m-0 border-b border-rule px-3 py-1.5 mono-meta text-warn-ink">

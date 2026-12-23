@@ -1,21 +1,22 @@
 // The Marketplace (G5, board 9): forge's six harnesses, installed or not. A card for each, as the skills have: what it
 // is best at, who makes it and under which licence, how many of forge's models run on it and its efforts, and Manage or
-// Install (both show it in This harness, where the exact lines are, as a press anywhere on the card does). Below, side
-// by side, what each does with forge. Every claim links to the page it was read from (the app's catalogue,
-// internal/harness/catalogue.json).
+// Install. A press anywhere on the card shows it in This harness, as Manage does; Install asks for it too, with the
+// exact lines. Below, side by side, what each does with forge. Every claim links to the page it was read from (the
+// app's catalogue, internal/harness/catalogue.json).
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useAsk } from '@/lib/ask'
 import { OFFER_ROWS, useCatalogue, useHarnesses, type CatalogueEntry, type Found, type Offer } from '@/lib/harnesses'
 import { followOutside } from '@/lib/outside'
 import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import type { PanelProps } from '@/workbench/panels'
-import { usePicked } from './harness-logic'
+import { installAsk, useInstall, usePicked } from './harness-logic'
 import { HarnessLamp, Source } from './harness-parts'
 
 function isFilter(value: unknown): value is 'all' | 'missing' {
@@ -38,6 +39,8 @@ export default function MarketplacePanel(_props: PanelProps) {
   const [picked, pick] = usePicked(report)
   const [filter, setFilter] = usePref<'all' | 'missing'>('harness.market.filter', 'all', isFilter)
   const commands = useCommands()
+  const ask = useAsk()
+  const [installOf] = useInstall(report)
   const entries = catalogue.value?.harnesses ?? []
   const foundOf = (id: string): Found | undefined => report?.harnesses.find((f) => f.id === id)
   const shown = entries.filter((entry) => filter === 'all' || foundOf(entry.id)?.state === 'missing')
@@ -45,6 +48,11 @@ export default function MarketplacePanel(_props: PanelProps) {
   const show = (id: string) => {
     pick(id)
     commands.openPanel('harness')
+  }
+  const install = (id: string) => {
+    show(id)
+    const action = installOf(id)
+    if (action && !action.manual) ask(installAsk(id, action))
   }
 
   if (catalogue.error) {
@@ -76,7 +84,7 @@ export default function MarketplacePanel(_props: PanelProps) {
         ) : (
           <ul aria-label="Harnesses" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5 p-3">
             {shown.map((entry) => (
-              <Card key={entry.id} entry={entry} found={foundOf(entry.id)} picked={entry.id === picked} onShow={() => show(entry.id)} />
+              <Card key={entry.id} entry={entry} found={foundOf(entry.id)} picked={entry.id === picked} onShow={() => show(entry.id)} onInstall={() => install(entry.id)} />
             ))}
           </ul>
         )}
@@ -86,7 +94,7 @@ export default function MarketplacePanel(_props: PanelProps) {
   )
 }
 
-function Card({ entry, found, picked, onShow }: { entry: CatalogueEntry; found?: Found; picked: boolean; onShow: () => void }) {
+function Card({ entry, found, picked, onShow, onInstall }: { entry: CatalogueEntry; found?: Found; picked: boolean; onShow: () => void; onInstall: () => void }) {
   const installed = !!found && found.state !== 'missing'
   const models = found?.models?.length ?? 0
   return (
@@ -101,7 +109,7 @@ function Card({ entry, found, picked, onShow }: { entry: CatalogueEntry; found?:
           {entry.id}
         </button>
         <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{installed ? (found?.version ?? 'installed') : 'not installed'}</span>
-        <Button size="sm" variant="outline" aria-label={`${installed ? 'Manage' : 'Install'} ${entry.id}`} onClick={onShow} className="relative z-10 flex-none">
+        <Button size="sm" variant="outline" aria-label={`${installed ? 'Manage' : 'Install'} ${entry.id}`} onClick={installed ? onShow : onInstall} className="relative z-10 flex-none">
           {installed ? 'Manage' : 'Install'}
         </Button>
       </div>
