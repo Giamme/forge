@@ -23,7 +23,16 @@ describe('the app gone', () => {
   it('tells a stopped app from one that started again', async () => {
     expect(await whyGone(vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))).toBe('stopped')
     expect(await whyGone(vi.fn().mockResolvedValue(new Response('{}', { status: 401 })))).toBe('restarted')
-    expect(await whyGone(vi.fn().mockResolvedValue(new Response('{}', { status: 200 })))).toBeNull()
+    const json = { 'Content-Type': 'application/json' }
+    expect(await whyGone(vi.fn().mockResolvedValue(new Response('{}', { status: 200, headers: json })))).toBeNull()
+    expect(await whyGone(vi.fn().mockResolvedValue(new Response('{}', { status: 503, headers: json })))).toBeNull()
+  })
+
+  it('takes a program that got the port after the app for what it is', async () => {
+    for (const status of [200, 404, 501]) {
+      const page = new Response('<!DOCTYPE html>', { status, headers: { 'Content-Type': 'text/html' } })
+      expect(await whyGone(vi.fn().mockResolvedValue(page)), `${status}`).toBe('stopped')
+    }
   })
 
   it('covers the page a few seconds after the socket goes, and goes when it is back', async () => {

@@ -40,8 +40,8 @@ export function AppGone({ gone }: { gone: Gone | null }) {
         </h2>
         <p id="app-gone-text" aria-live="polite" className="m-0 text-body">
           {stopped
-            ? 'This window shows what was there before, and nothing in it changes any more.'
-            : 'This window shows what was there before, and the app no longer takes its sign-in.'}
+            ? 'This window shows what was there when it stopped.'
+            : 'This window is from before, and the app no longer takes its sign-in.'}
         </p>
         <GoOn stopped={stopped} />
       </div>

@@ -328,7 +328,7 @@ body.fd-app {
   background: transparent;
   color: var(--fd-muted);
   box-shadow: none;
-  cursor: not-allowed;
+  cursor: default;
 }
 fd-icon {
   display: inline-flex;

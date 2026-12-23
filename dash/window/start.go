@@ -90,7 +90,7 @@ func (s starter) throughShell(shell string) []string {
 var linkIn = regexp.MustCompile(`http://127\.0\.0\.1:\d+/\?token=[\w-]+`)
 
 // runOpen runs argv and answers the link that it prints. The link opens the app, so it goes into no log, and neither does
-// anything else that was printed beside it.
+// anything else that was printed beside it. Its errors are read after "It did not start: ".
 func runOpen(argv, env []string, wait time.Duration) (*url.URL, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
@@ -105,15 +105,15 @@ func runOpen(argv, env []string, wait time.Duration) (*url.URL, error) {
 		return parseLink(string(link))
 	}
 	if ctx.Err() != nil {
-		return nil, fmt.Errorf("the app did not start within %s", wait)
+		return nil, fmt.Errorf("it gave no answer for %s", wait)
 	}
 	if why := lastLine(said.String()); why != "" {
 		return nil, errors.New(why)
 	}
 	if err == nil {
-		err = errors.New("it said no address")
+		return nil, errors.New("it gave no address")
 	}
-	return nil, fmt.Errorf("the app did not start: %w", err)
+	return nil, fmt.Errorf("it ended with %w", err)
 }
 
 // lastLine is the last line that a program said, without what `forge dash` begins each with.
@@ -136,7 +136,7 @@ func (d *desktop) startAgain() {
 	link, err := d.starter.open(d.stderr)
 	if err != nil {
 		fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
-		d.sayNotStarted(upperFirst(err.Error()))
+		d.sayNotStarted(err.Error())
 		return
 	}
 	d.forward(link)
@@ -173,11 +173,4 @@ func versionOf(program string) string {
 		return words[1]
 	}
 	return ""
-}
-
-func upperFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }

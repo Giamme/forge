@@ -64,7 +64,7 @@ func TestTheAppIsStartedForItsLink(t *testing.T) {
 func TestAnAppThatDoesNotStartSaysWhy(t *testing.T) {
 	for does, want := range map[string]string{
 		"refuses":      "the running app has 2 terminals open",
-		"says nothing": "the app did not start: exit status 1",
+		"says nothing": "it ended with exit status 1",
 	} {
 		if _, err := fakeStarter(t, does).open(os.Stderr); err == nil || err.Error() != want {
 			t.Errorf("%s: %v", does, err)
@@ -74,7 +74,7 @@ func TestAnAppThatDoesNotStartSaysWhy(t *testing.T) {
 		t.Error("an app that nobody named was started")
 	}
 	s := fakeStarter(t, "hangs")
-	if _, err := runOpen([]string{s.Program}, os.Environ(), 200*time.Millisecond); err == nil || err.Error() != "the app did not start within 200ms" {
+	if _, err := runOpen([]string{s.Program}, os.Environ(), 200*time.Millisecond); err == nil || err.Error() != "it gave no answer for 200ms" {
 		t.Errorf("hangs: %v", err)
 	}
 }
@@ -129,7 +129,7 @@ func TestTheWindowStartsTheAppAgain(t *testing.T) {
 	for range 2 { // the second time says it again: the page waits for a word
 		w.starter = fakeStarter(t, "refuses")
 		w.startAgain()
-		if got := w.done(); !strings.HasSuffix(got, `"canStart":true,"notStarted":"The running app has 2 terminals open"});`) {
+		if got := w.done(); !strings.HasSuffix(got, `"canStart":true,"notStarted":"the running app has 2 terminals open"});`) {
 			t.Errorf("did %q", got)
 		}
 	}
