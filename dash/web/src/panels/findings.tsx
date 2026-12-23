@@ -338,7 +338,7 @@ function findingColumns({ checked, toggle, root, goals }: Cells): GridColumn<Fin
       id: 'status',
       header: 'State',
       accessorFn: (row) => row.status,
-      size: 108,
+      size: 122, // “Second review” in full
       cell: ({ row }) => (
         <span className="flex">
           <FindingState finding={row.original} />
