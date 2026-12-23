@@ -119,6 +119,7 @@ function receive(message) {
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
     if (message.method === 'press.passed') passPress(message.params)
+    if (message.method === 'visible.changed') behind = !message.params.visible
     if (message.method === 'page.left') return void leave()
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
@@ -223,6 +224,7 @@ const hasMore = () => unsaved || running + queue.length + asked.size > 0 || perf
 async function leave() {
   // What the page asks for from now on, but for what it writes, is refused as cancelled. Nobody has to catch that.
   window.addEventListener('unhandledrejection', (event) => event.reason?.kind === 'cancelled' && event.preventDefault())
+  behind = true
   leaveField()
   emit('page.left', {})
   const told = {}
@@ -872,5 +874,22 @@ document.addEventListener('focusout', () =>
   }),
 )
 window.addEventListener('focus', () => {
+  lostAt = -Infinity
   if (document.activeElement === document.body && had?.el.isConnected) had.el.focus({ preventScroll: true, focusVisible: had.ring })
 })
+
+// The page does not take the keyboard back by itself. A browser lets it do so for some seconds after a press in it, and
+// what the person types elsewhere by then would go into it. So a field that wants the focus back as soon as it loses it
+// has it when the page has the keyboard again, and a page that nobody sees gives the focus to nothing. What a frame in
+// the page itself has, it may take back.
+const AT_ONCE = 300 // ms
+let lostAt = -Infinity // when the page lost the keyboard
+let behind = false // its panel is behind another one, or it was left
+window.addEventListener('blur', () => (lostAt = performance.now()))
+for (const { prototype } of [HTMLElement, SVGElement]) {
+  const { focus } = prototype
+  prototype.focus = function (...how) {
+    const wantsItBack = performance.now() < lostAt + AT_ONCE && !document.hasFocus() && (this === had?.el || had?.el.shadowRoot?.contains(this))
+    if (!behind && !wantsItBack) focus.apply(this, how)
+  }
+}

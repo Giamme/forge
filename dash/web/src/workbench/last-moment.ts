@@ -4,6 +4,7 @@
 // is. Where a browser cannot move a frame without loading its page again, the page ends at once.
 import type { BridgeHost, PageMethods } from '@/lib/bridge-host'
 import { someUnsaved } from '@/lib/panel-face'
+import { staysOut } from './out-of-sight'
 
 const WORD = 300 // ms for the page's first word: one that is stuck says none
 const MOMENT = 5_000 // ms for what it writes
@@ -23,11 +24,13 @@ export function lastMoment(frame: HTMLIFrameElement, host: BridgeHost, late: () 
   for (const name of ['data-slot', 'data-extension', 'title']) frame.removeAttribute(name)
 
   const end = () => {
+    keysFree()
     for (const timer of [soon, told, most]) clearTimeout(timer)
     unsaved.delete(frame)
     host.close()
     frame.remove()
   }
+  const keysFree = staysOut(frame, () => end()) // moved like this, it would keep the keys
   let soon = setTimeout(end, WORD)
   const told = setTimeout(() => unsaved.has(frame) && late(), MOMENT)
   const most = setTimeout(end, UNSAVED)

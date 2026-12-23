@@ -424,6 +424,53 @@ describe('a page that does not answer any more', () => {
   })
 })
 
+describe('a page behind another tab', () => {
+  it('that does not stop taking the keys is ended, and says so', async () => {
+    let seen: (now: boolean) => void = () => {}
+    const api = Object.assign(fakeApi('ext.github.prs'), {
+      onDidVisibilityChange: (tell: (now: { isVisible: boolean }) => void) => {
+        seen = (isVisible) => act(() => tell({ isVisible }))
+        return { dispose() {} }
+      },
+    })
+    const h = await renderFrame(api)
+    const { port, heard } = connect()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const field = document.body.appendChild(document.createElement('input'))
+    vi.useFakeTimers()
+    onTestFinished(() => (field.remove(), void vi.useRealTimers()))
+    const takes = () => {
+      frame.focus()
+      act(() => void vi.advanceTimersByTime(100))
+      return document.activeElement
+    }
+    field.focus()
+    seen(false)
+    for (let i = 0; i < 3; i++) expect(takes()).toBe(field)
+    seen(true) // the person is there: it may have them
+    expect(takes()).toBe(frame)
+    expect(screen.queryByRole('status')).toBeNull()
+
+    field.focus()
+    seen(false)
+    act(() => void vi.advanceTimersByTime(100))
+    for (let i = 0; i < 4; i++) expect(takes()).toBe(field)
+    expect(frame.getAttribute('src')).toBe('about:blank')
+    fireEvent.load(frame)
+    seen(true)
+    expect(screen.getByRole('status')).toHaveTextContent('Pull requests stoppedWhat you typed elsewhere went into its page while it was out of sight, again and again. So the app ended it.')
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([
+      { key: 'user:github', method: 'script', kind: 'script', problem: 'prs.html: it went on taking the keys while its panel was behind another one' },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Load it again' }))
+    expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
+    expect(screen.queryByRole('status')).toBeNull()
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(heard.map((m) => m.method)).toEqual(expect.arrayContaining(['visible.changed'])))
+    port.close()
+  })
+})
+
 // connect does the kit's part: asks for the hello and answers the port, with call() over it.
 function connect() {
   const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement

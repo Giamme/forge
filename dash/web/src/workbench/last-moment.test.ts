@@ -17,13 +17,14 @@ afterEach(() => {
 })
 
 // leave has a page's frame taken over, and answers what its kit says from there on.
-function leave() {
+function leave(first: (frame: HTMLIFrameElement) => void = () => {}) {
   const frame = document.body.appendChild(document.createElement('iframe'))
   frame.title = 'Notes'
   frame.dataset.extension = 'notes'
   let says = (how: Left) => void how
   const host = { leave: vi.fn((told: typeof says) => (says = told)), close: vi.fn() }
   const late = vi.fn()
+  first(frame)
   const taken = lastMoment(frame, host as unknown as BridgeHost, late)
   return { frame, host, late, taken, says: (more: boolean, unsaved = false) => says({ more, unsaved }) }
 }
@@ -37,6 +38,21 @@ it('lives on out of sight until its page is done', () => {
   vi.advanceTimersByTime(4000)
   expect([frame.isConnected, host.close.mock.calls.length]).toEqual([true, 0])
   says(false)
+  expect([frame.isConnected, host.close.mock.calls.length]).toEqual([false, 1])
+})
+
+it('takes no keys with it, and ends when it goes on taking them', () => {
+  const field = document.body.appendChild(document.createElement('input'))
+  const { frame, host, says } = leave((frame) => frame.focus())
+  expect(document.activeElement).toBe(document.body)
+  field.focus()
+  says(true, true)
+  for (let i = 0; i < 4 && frame.isConnected; i++) {
+    vi.advanceTimersByTime(100)
+    expect(document.activeElement).toBe(field)
+    frame.focus()
+  }
+  vi.advanceTimersByTime(100)
   expect([frame.isConnected, host.close.mock.calls.length]).toEqual([false, 1])
 })
 

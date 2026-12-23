@@ -296,11 +296,12 @@ function useFrameEvents(connection: RefObject<Connection | null>, entry: Extensi
 }
 
 // Stopped is why a page is not there: what kept it from starting, or, with loss, what of it did not come, or, with gone,
-// that it was there and does not answer any more.
+// that it was there and does not answer any more, or, with ended, that the app ended it for what it did.
 export interface Stopped {
   why: string
   loss?: PageLoss
   gone?: boolean
+  ended?: boolean
 }
 
 const lostWords = ({ file, gone }: PageLoss) => {
@@ -515,8 +516,8 @@ export interface FrameSpec {
 }
 
 // useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load. stopped is why its page
-// did not start, when it did not, and again loads it once more. leave is for just before the place of the frame goes: its
-// page finishes what it has begun.
+// did not start, when it did not, and again loads it once more. stop ends its page, for what it does. leave is for just
+// before the place of the frame goes: its page finishes what it has begun.
 export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, ask, project: at, where = '' }: FrameSpec) {
   const { frame, frameNow, reload } = useFrameElement(src)
   const connection = useRef<Connection | null>(null)
@@ -571,7 +572,19 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     pulse.doubt()
     whole.again()
   }, [pulse, whole])
-  const listen = useHello(frameNow, connection, key, env, latest, where, src, whole, pulse, broke)
+  const hello = useHello(frameNow, connection, key, env, latest, where, src, whole, pulse, broke)
+  const listen = useCallback(() => void (stoppedNow()?.ended || hello()), [hello, stoppedNow])
+  const stop = useCallback(
+    (why: string) => {
+      const element = frameNow()
+      if (!element || stoppedNow()) return
+      report(key, 'script', 'script', `${nameOf(src)}: ${why}`)
+      broke({ why, ended: true })
+      whole.stop()
+      element.src = 'about:blank'
+    },
+    [frameNow, stoppedNow, key, src, broke, whole],
+  )
   const leave = useCallback(() => {
     const element = frameNow()
     const was = connection.current
@@ -596,5 +609,5 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
   useActEvents(connection, latest)
-  return { frame, connection, listen, stopped, again, leave }
+  return { frame, connection, listen, stopped, stop, again, leave }
 }

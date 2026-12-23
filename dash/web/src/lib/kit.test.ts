@@ -1,7 +1,7 @@
 // The extensions' kit (#363), as a page gets it at ./~kit/: its elements in the DOM, and its bridge
 // client over a port, with the app's part played by the test. The kit is plain JavaScript served as it
 // is, so it is loaded here from its folder.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 interface Kit {
   forge: Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -54,8 +54,19 @@ const answer = (id: number, result: unknown) => app.postMessage({ jsonrpc: '2.0'
 // heard waits until all has come that the kit has said so far. A timeout cannot tell: on a slow machine it ends first.
 const heard = () => new Promise<void>((done) => (askers.push(done), near.postMessage('that was all')))
 
+// shown says whether somebody sees the page, and waits until the kit has heard it.
+const shown = (visible: boolean) =>
+  new Promise<void>((done) => {
+    const off = kit.forge.on('visible.changed', () => {
+      off()
+      done()
+    })
+    app.postMessage({ jsonrpc: '2.0', method: 'visible.changed', params: { visible } })
+  })
+
 // A page has eight calls on their way at most: what a test leaves without an answer would hold the next one's back.
 afterEach(async () => {
+  await shown(true)
   await heard()
   for (const { id } of calls.splice(0)) answer(id, {})
 })
@@ -733,6 +744,39 @@ describe('the keyboard in a page', () => {
     return handed.length ? `the app ${JSON.stringify([handed[0].method, (handed[0].params as { shift: boolean }).shift])}` : event.defaultPrevented ? here() : 'the browser'
   }
   const back = (from: string) => tab(from, true)
+  it('does not take it back by itself: not at once, and not while nobody sees the page', async () => {
+    page('<input id="own"><input id="other">')
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    onTestFinished(() => (clock.mockRestore(), has.mockRestore()))
+    const goes = (id: string) => (el(id).focus(), here())
+    const loses = () => {
+      away()
+      window.dispatchEvent(new Event('blur'))
+      now += 20
+    }
+    expect(goes('own')).toBe('own')
+    // The person goes on to a field of the app, and this one wants the keyboard back whenever it loses it.
+    loses()
+    expect(goes('own')).toBe('nothing')
+    expect(again()).toBe('own') // the page has it again
+    // Another field, or the same one later, is a thing of its own, and so is what a frame in the page had.
+    loses()
+    expect(goes('other')).toBe('other')
+    loses()
+    now += 400
+    expect(goes('other')).toBe('other')
+    loses()
+    has.mockReturnValue(true)
+    expect(goes('other')).toBe('other')
+
+    await shown(false)
+    expect(goes('own')).toBe('other')
+    await shown(true)
+    expect(goes('own')).toBe('own')
+  })
+
   // The app takes the keyboard out of the page for a menu of its own, and gives it back to the page's window.
   const away = () => (document.activeElement as HTMLElement).blur()
   const again = () => {

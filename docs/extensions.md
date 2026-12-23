@@ -713,6 +713,10 @@ goes through a panel's page where the panel shows: from its tab into its first c
 rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and in a dialog Tab goes
 round. When a menu or a question of the app is closed, the focus is back where it was.
 
+What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
+that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
+takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
+
 ## GitHub
 
 **GitHub** is where you read and answer what happens in the project's repository, on a page that fills the window.
