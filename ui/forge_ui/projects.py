@@ -26,6 +26,7 @@ are cached by its `updated` time, the CLI answers for CACHE_S, and ?refresh=1 re
 """
 from __future__ import annotations
 
+import functools
 import importlib.machinery
 import importlib.util
 import inspect
@@ -97,15 +98,24 @@ def parsed_finding(first_line):
         return None
 
 
-def fingerprint(first_line):
-    """`forge issues`' key for a finding whose first line it can parse, else None (such rows never collapse)."""
+@functools.lru_cache(maxsize=1 << 16)
+def _keyed(first_line, slug=None):
+    """(key, file) of the finding with this first line: its key in the repository named `slug`, or the one `forge
+    issues` has for it before it knows a name. (None, None) for a line it cannot parse. Kept, since a project with
+    thousands of findings asks for all of them again each time one of its runs moves on."""
     parsed = parsed_finding(first_line)
     if parsed is None:
-        return None
+        return None, None
     try:
-        return issues_module().finding_key(parsed)
+        module = issues_module()
+        return module.finding_key(parsed) if slug is None else module.fingerprint(slug, parsed), parsed.get('file')
     except Exception:
-        return None
+        return None, parsed.get('file')
+
+
+def fingerprint(first_line):
+    """`forge issues`' key for a finding whose first line it can parse, else None (such rows never collapse)."""
+    return _keyed(first_line)[0]
 
 
 class _Record:
@@ -393,9 +403,10 @@ def _real(path):
 
 def issue_index(listing):
     """{(run dir, task, forge issues key): entry} of an offline `forge issues --json --all-runs` listing. The key
-    holds the run and the task: the same text found in two runs is two findings, each with its own state."""
+    holds the run and the task: the same text found in two runs is two findings, each with its own state. (run dir,
+    key) is the first entry of the run with that key, whatever its task."""
     module = issues_module()
-    out = {}
+    out, dirs = {}, {}
     for entry in (listing or {}).get('findings') or []:
         if not isinstance(entry, dict) or not isinstance(entry.get('text'), str):
             continue
@@ -404,20 +415,21 @@ def issue_index(listing):
         except Exception:
             key = None
         if key:
-            out.setdefault((_real(entry.get('plan_dir')), entry.get('task'), key), entry)
+            path = entry.get('plan_dir')
+            where = dirs[path] if path in dirs else dirs.setdefault(path, _real(path))
+            out.setdefault((where, entry.get('task'), key), entry)
+            out.setdefault((where, key), entry)
     return out
 
 
-def issue_for(index, row, run_path):
-    """The entry of a row found in a run dir: same run, same task (none for a final review). A solo run's task is
-    named after its dir in forge issues and `solo` here: any entry of that run with the key is its own."""
-    if not row['fp'] or row['source'] != 'run' or not run_path:
+def issue_for(index, row, where):
+    """The entry of a row found in the run dir `where` (its real path): same run, same task (none for a final
+    review). A solo run's task is named after its dir in forge issues and `solo` here: any entry of that run with the
+    key is its own."""
+    if not row['fp'] or row['source'] != 'run' or not where:
         return None
-    where = _real(run_path)
     found = index.get((where, row['task'], row['fp']))
-    if found is None and row['task'] == 'solo':
-        found = next((e for (w, _t, k), e in index.items() if w == where and k == row['fp']), None)
-    return found
+    return index.get((where, row['fp'])) if found is None and row['task'] == 'solo' else found
 
 
 def _first_of(row):
@@ -582,13 +594,7 @@ class Screen:
         """The record's key of a row: its issues entry's `fp`, else the one forge-issues computes for its first line."""
         if issue is not None and isinstance(issue.get('fp'), str) and issue['fp']:
             return issue['fp']
-        parsed = parsed_finding(_first_of(row))
-        if parsed is None:
-            return None
-        try:
-            return issues_module().fingerprint(slug, parsed)
-        except Exception:
-            return None
+        return _keyed(_first_of(row), slug)[0]
 
     def detail(self, catalog, pid):
         p = self.project(catalog, pid)
@@ -667,7 +673,7 @@ class Screen:
             if hist:
                 occ += _dataset_occurrences(hist, gone)
             index = issue_index(listing)
-            paths = {run['key']: run['path'] for run in p['runs']}
+            dirs = {run['key']: _real(run['path']) for run in p['runs']}
             rows = collapse(occ)
             record = read_record(p['root']) if p['exists'] else (None, {})
             modules = record_modules()
@@ -675,19 +681,21 @@ class Screen:
             slug = (listing or {}).get('repo') if listing is not None else None
             if not isinstance(slug, str):
                 slug = _slug_of(ident) if (ident and listing is None) else ''
+            tags = {}                                      # the default ones, by file
             for row in rows:
-                issue = issue_for(index, row, paths.get(row['run']))
+                issue = issue_for(index, row, dirs.get(row['run']))
                 row['record_fp'] = self._record_fp(slug, row, issue)
                 if modules is None or record is None:
                     row['status'], row['record'], row['tags'], row['draft'] = status_of(row, issue), None, [], None
                 else:
                     entry = entries.get(row['record_fp']) if row['record_fp'] else None
-                    parsed = None if issue else parsed_finding(_first_of(row))
-                    where = ((issue or {}).get('file') or (parsed or {}).get('file')
-                             or str(row.get('location') or '').rsplit(':', 1)[0])
+                    where = (issue.get('file') if issue else _keyed(_first_of(row), slug)[1]) or \
+                        str(row.get('location') or '').rsplit(':', 1)[0]
                     row['record'] = entry
                     row['status'] = modules.status.effective(entry, issue, row)
-                    row['tags'] = modules.tags.tags_for(entry, where)
+                    if entry is None and where not in tags:
+                        tags[where] = modules.tags.tags_for(None, where)
+                    row['tags'] = tags[where] if entry is None else modules.tags.tags_for(entry, where)
                     row['draft'] = entry.get('draft') if isinstance(entry, dict) else None
                 row['fileable'] = (issue is not None and row['status'] in ('open', 'to-file')
                                    and row['source'] == 'run')

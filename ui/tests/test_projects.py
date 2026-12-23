@@ -228,6 +228,10 @@ class FindingsCase(unittest.TestCase):
     def findings(self, history=None, issues=None):
         return P.Screen().findings(self.catalog, self.pid, lambda: history, lambda path: issues)
 
+    def entry(self, file, text, task, plan_dir=None, **extra):
+        return dict(dict(file=file, text=text, task=task, plan_dir=str(plan_dir or self.plan), origin='tolerated',
+                         filed=None, dismissed={'at': 't', 'reason': 'by design'}), **extra)
+
     def by_summary(self, rows):
         return {r['summary'].split(' — ', 1)[-1][:30]: r for r in rows}
 
@@ -259,10 +263,6 @@ class FindingsTests(FindingsCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]['count'], [o['attempt'] for o in rows[0]['occurrences']]), (2, [1, 2]))
         self.assertEqual(rows[0]['attempt'], 2)                                      # the newest leads
-
-    def entry(self, file, text, task, plan_dir=None, **extra):
-        return dict(dict(file=file, text=text, task=task, plan_dir=str(plan_dir or self.plan), origin='tolerated',
-                         filed=None, dismissed={'at': 't', 'reason': 'by design'}), **extra)
 
     def test_dismissed_and_filed_come_from_forge_issues(self):
         listing = dict(findings=[self.entry('ui/page.html', 'the empty-state text is not localised.', 'page')])
@@ -306,6 +306,38 @@ class FindingsTests(FindingsCase):
         self.assertTrue(any('forge issues could not be read' in n for n in notes))
         notes = self.findings(history=dict(enabled=False, runs=[], findings=[], learnings=[], ledger=[]))['notes']
         self.assertTrue(any('FORGE_DATASET=off' in n for n in notes))
+
+
+class SecondReadTests(FindingsCase):
+    """A project's findings are read again each time one of its runs moves on, and it can have tens of thousands."""
+
+    def test_only_what_is_new_is_worked_out_again(self):
+        entries = [self.entry(row['location'].rsplit(':', 1)[0], row['summary'].split(' — ', 1)[-1], row['task'])
+                   for row in self.findings()['rows'] if row['location']]
+        self.assertGreater(len(entries), 3)
+        listing, screen = dict(repo='acme/app', findings=entries), P.Screen()
+        read = lambda: screen.findings(self.catalog, self.pid, lambda: None, lambda path: listing)
+        first = read()
+        with patch.object(P, 'parsed_finding', wraps=P.parsed_finding) as parsed, \
+                patch.object(P, '_real', wraps=P._real) as real:
+            second = read()
+        self.assertEqual(second['rows'], first['rows'])
+        self.assertIn('dismissed', {row['status'] for row in second['rows']})
+        self.assertEqual(parsed.call_count, 0, 'the first line of a finding is parsed once')
+        # one run, named by the project and by every entry: its folder is looked up for the one and for the other
+        self.assertEqual(real.call_count, 2)
+
+    def test_a_solo_runs_finding_has_the_first_entry_of_its_run(self):
+        text = '- [P2][CONFIRMED] a.py:1 — a bug.'
+        entry = lambda run, task: dict(file='a.py', text='a bug.', task=task, plan_dir=run, origin=task)
+        index = P.issue_index(dict(findings=[entry('/runs/other', 'other'), entry('/runs/solo-1', 'solo-1'),
+                                             entry('/runs/solo-1', 'again')]))
+        found = lambda task, run='/runs/solo-1': P.issue_for(
+            index, dict(fp=P.fingerprint(text), source='run', task=task), os.path.realpath(run))
+        self.assertEqual(found('solo')['origin'], 'solo-1')
+        self.assertEqual(found('again')['origin'], 'again')
+        self.assertIsNone(found('elsewhere'), 'only a solo run has findings without its task')
+        self.assertIsNone(found('solo', '/runs/none'))
 
 
 class MemoriesTests(unittest.TestCase):

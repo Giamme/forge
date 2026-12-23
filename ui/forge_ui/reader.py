@@ -4212,6 +4212,18 @@ class Catalog:
         result = read(path, *args, source=source)
         return result if _kind(path) else None
 
+    def _find_whole(self, key, read):
+        """_find for what looks at every task of the run."""
+        with self._whole(key):
+            return self._find(key, read)
+
+    @staticmethod
+    def _whole(key):
+        """One at a time for who reads all of a run: a page asks for the run, its findings and its files at the same
+        moment, and so do the notes and another window. Python lets go of its lock at every file, so three such
+        readers of 300 tasks get in each other's way for four times as long as they take one after the other."""
+        return executions._CACHE.turn(('run', key))
+
     def locate(self, key):
         """(path, kind) of the run with this key, kind 'plan' or 'solo'; None for an unknown key.
 
@@ -4227,7 +4239,7 @@ class Catalog:
         if known is None:
             return None
         found, path, source, identity = known
-        with executions._CACHE.turn(('run', key)):  # its page, the notes and another window ask at the same moment
+        with self._whole(key):
             result = _with_repo(detail(path, source=source), identity)
         result['followed_by'] = _followers(found, result['path'])
         return result
@@ -4270,7 +4282,7 @@ class Catalog:
         return self._find(key, task_checks, task_id)
 
     def environment(self, key):
-        return self._find(key, run_environment)
+        return self._find_whole(key, run_environment)
 
     def final_review_diff(self, key, name):
         return self._find(key, final_review_diff, name)
@@ -4282,10 +4294,10 @@ class Catalog:
         return self._find(key, adoption_diff, name)
 
     def files(self, key):
-        return self._find(key, files_detail)
+        return self._find_whole(key, files_detail)
 
     def findings(self, key):
-        return self._find(key, run_findings)
+        return self._find_whole(key, run_findings)
 
     def verification_log(self, key, lane=None, k=None, first=None, retry=False):
         return self._find(key, verification_log, lane, k, first, retry)
