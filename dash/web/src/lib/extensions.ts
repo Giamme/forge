@@ -8,6 +8,7 @@ import { syncContributions, takeIn, takenAnew } from './extension-contributions'
 import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, setHidden } from './extension-hidden'
 import { iconOf } from './extension-icons'
 import { piecesOf } from './extension-pieces'
+import { extensionsOff } from './extensions-off'
 import { useTopic } from './live'
 import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
@@ -473,12 +474,32 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-// useExtensions is the list of extensions, the picked project's own included; undefined until the
-// topic's arrives.
-export function useExtensions(): ExtensionList | undefined {
+// useInstalledExtensions is the list of extensions as the app has them, the picked project's own included;
+// undefined until the topic's arrives. Manage's pages read this one: what is on is on, also in a window whose
+// extensions are turned off.
+export function useInstalledExtensions(): ExtensionList | undefined {
   const topic = useTopic<ExtensionList>('extensions')
   const list = useSyncExternalStore(subscribe, () => withProject)
   return topic && list ? list : topic
+}
+
+// useExtensions is that list as this window has it: the one for all that an extension adds.
+export function useExtensions(): ExtensionList | undefined {
+  return inThisWindow(useInstalledExtensions())
+}
+
+// inThisWindow is the list as this window has it: one whose extensions are turned off (lib/extensions-off.ts)
+// has every one that is on as off. The same list gives the same answer, so a reader is not drawn again for it.
+const asOff = new WeakMap<ExtensionList, ExtensionList>()
+function inThisWindow<L extends ExtensionList | undefined>(list: L): L
+function inThisWindow(list: ExtensionList | undefined): ExtensionList | undefined {
+  if (!list || !extensionsOff()) return list
+  let off = asOff.get(list)
+  if (!off) {
+    off = { ...list, extensions: (list.extensions ?? []).map((e) => (e.state === 'on' ? { ...e, state: 'off' } : e)) }
+    asOff.set(list, off)
+  }
+  return off
 }
 
 // usePickedRoot is the picked project's root folder, while it is there.
@@ -545,7 +566,7 @@ export function isListed(id: string): boolean {
 // useExtensionPanels keeps the list with the picked project's extensions, and the registry's extension
 // panels in step with it. The app's root calls it once.
 export function useExtensionPanels() {
-  const topic = useTopic<ExtensionList>('extensions')
+  const topic = inThisWindow(useTopic<ExtensionList>('extensions'))
   const root = usePickedRoot()
   // No root before the projects are read is not yet no project.
   const projectsRead = !!useProjects()[0].value
@@ -568,7 +589,7 @@ export function useExtensionPanels() {
         (list) => {
           if (!live) return
           keepWithProject(list)
-          syncAll(list.extensions ?? [], true)
+          syncAll(inThisWindow(list).extensions ?? [], true)
         },
         () => {},
       )

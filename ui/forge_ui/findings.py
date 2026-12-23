@@ -1,6 +1,7 @@
 """QA findings, parsed by forge's own contract module (scripts/forge-contract.py), never re-implemented."""
 from __future__ import annotations
 
+import functools
 import importlib.machinery
 import importlib.util
 from pathlib import Path
@@ -60,19 +61,23 @@ def verdict(text):
     return match.group(1) if match else None
 
 
-def _parse(text):
-    module = _load()
-    if module is None or not text:
-        return None, None
+@functools.lru_cache(maxsize=32)    # a review is summed up, and then its findings are listed
+def _found(module, text):
     try:
         found = []
-        for item in module.parse_findings(text[:_MAX_CHARS]):
+        for item in module.parse_findings(text):
             severity = item.severity if type(item.severity) is int and 0 <= item.severity <= 3 else None
             if item.status in ('CONFIRMED', 'PLAUSIBLE', 'UNSTATED') and isinstance(item.text, str):
                 found.append((item.status, severity, item.line if type(item.line) is int else None, item.text))
-        return module, found
+        return tuple(found)
     except Exception:
-        return None, None
+        return None
+
+
+def _parse(text):
+    module = _load()
+    found = _found(module, text[:_MAX_CHARS]) if module is not None and text else None
+    return (None, None) if found is None else (module, found)
 
 
 def summarize(text):

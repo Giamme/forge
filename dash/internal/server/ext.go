@@ -5,7 +5,6 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -93,10 +92,7 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(name, "~"):
 		err = fs.ErrNotExist
 	case e.Dir != "":
-		var real string
-		if real, err = extensions.Inside(e.Dir, name); err == nil {
-			file, err = os.Open(real)
-		}
+		file, err = extensions.OpenInside(e.Dir, name)
 	default:
 		file, err = e.FS().Open(name)
 	}
@@ -120,20 +116,17 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	}
 	kind := strings.ToLower(path.Ext(name))
 	w.Header().Set("Content-Type", extensions.FileTypes[kind])
-	own := kind == ".html" && scheme == "" && !strings.HasPrefix(name, "~")
+	own := scheme == "" && kind == ".html" && !strings.HasPrefix(name, "~") // a page of the extension
 	if (own || scheme != "" && schemed[kind]) && info.Size() <= mostSchemed {
 		data, err := io.ReadAll(file)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		switch {
-		case own:
+		if own {
 			data = withWatch(data, "/ext/"+id+"/"+key+"/")
-		case kind == ".html":
-			data = withLive(inScheme(data, scheme))
-		default:
-			data = inScheme(data, scheme)
+		} else if data = inScheme(data, scheme); kind == ".html" {
+			data = withLive(data)
 		}
 		http.ServeContent(w, r, "", info.ModTime(), bytes.NewReader(data))
 		return
@@ -163,13 +156,8 @@ func (s *Server) serveModel(w http.ResponseWriter, r *http.Request, e extensions
 // servable says whether name is a path the /ext/ routes may serve: clean, inside the folder, no dot
 // files, and a file type of extensions.FileTypes.
 func servable(name string) bool {
-	if name == "" || !fs.ValidPath(name) || strings.Contains(name, `\`) {
+	if name == "" || !fs.ValidPath(name) || strings.Contains(name, `\`) || extensions.DotPart(name) {
 		return false
-	}
-	for _, segment := range strings.Split(name, "/") {
-		if strings.HasPrefix(segment, ".") {
-			return false
-		}
 	}
 	if strings.HasPrefix(name, "~models/") {
 		return true // the manifest lists a model's files one by one
@@ -204,6 +192,9 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	// WebAssembly compiles only where the policy says so. A worker starts from a blob the page makes
 	// (forge.worker in the kit): an opaque origin's page may start none from an address, its own neither.
 	scripts, workers := self, "'none'"
+	if base != "" {
+		scripts += " " + watchSource
+	}
 	if m.Can(extensions.CapWasm) {
 		scripts += " 'wasm-unsafe-eval'"
 	}

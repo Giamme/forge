@@ -259,16 +259,28 @@ func ActionEnv(environ []string) []string {
 	return append(out, "NO_COLOR=1", "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0")
 }
 
-// read runs a read at once: MaxReads of the extension at a time, until its time runs out or the call
-// is cancelled.
+// read runs a read at once: MaxReads of the extension at a time, until its time runs out, the call is
+// cancelled or the app stops.
 func (m *Manager) read(ctx context.Context, act Act) (ActResult, *CallError) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	m.mu.Lock()
+	if m.ended.Err() != nil {
+		m.mu.Unlock()
+		return ActResult{}, callError(KindUnavailable, "the app is stopping")
+	}
 	if m.reading[act.Key] >= MaxReads {
 		m.mu.Unlock()
 		return ActResult{}, callError(KindBusy, "%d actions of an extension run at once at most: wait for one to end", MaxReads)
 	}
 	m.reading[act.Key]++
+	m.reads.Add(1)
 	m.mu.Unlock()
+	defer m.reads.Done()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(m.ended, cancel)()
 	defer func() {
 		m.mu.Lock()
 		if m.reading[act.Key]--; m.reading[act.Key] <= 0 {
@@ -281,9 +293,6 @@ func (m *Manager) read(ctx context.Context, act Act) (ActResult, *CallError) {
 
 // runAct runs an act and gives back what it printed.
 func runAct(ctx context.Context, act Act) (ActResult, *CallError) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	dir := act.Dir
 	if dir == "" {
 		empty, err := os.MkdirTemp("", "forge-dash-act-")

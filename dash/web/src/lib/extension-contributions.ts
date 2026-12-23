@@ -7,6 +7,7 @@ import type { SerializedDockview } from 'dockview-react'
 import { describe, takenByApp, type Chord } from '@/workbench/keys'
 import { registry, extensionPanelId } from '@/workbench/registry'
 import { PANELS_VERSION, readLayoutFile } from '@/workbench/saved-layouts'
+import { again, NO_ANSWER } from './again'
 import { methodDef } from './bridge-api'
 import { isHidden, piece } from './extension-hidden'
 import type { Extension } from './extensions'
@@ -118,12 +119,15 @@ async function readLayout(e: Extension, path: string, index: number): Promise<Ex
   let found = read.get(cacheKey)
   if (!found) {
     found = (async () => {
-      const response = await fetch(`${e.frame}${path}`, { headers: { Accept: 'application/json' } })
+      const response = await again(() => fetch(`${e.frame}${path}`, { headers: { Accept: 'application/json' } }))
       if (!response.ok) return `${path} did not load (${response.status})`
       const file = readLayoutFile(await response.text())
       if (typeof file === 'string') return `${path}: ${file}`
       return { id: `x-${e.id}-${index + 1}`, name: file.name, extension: e.name, panels: PANELS_VERSION, arrangement: file.arrangement }
-    })().catch((error: unknown) => `${path} did not load: ${String(error)}`)
+    })().catch(() => {
+      read.delete(cacheKey)
+      return `${path} did not load: ${NO_ANSWER}`
+    })
     read.set(cacheKey, found)
   }
   return found

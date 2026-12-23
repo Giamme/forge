@@ -5,13 +5,12 @@
 // It talks to the app over one MessagePort, sent with the hello when the page's kit asks for it
 // (forge-kit.js posts {forge: 'ready', nonce} to its parent until it is answered); a new page, after a
 // reload or a move to another window, asks with a new nonce and gets a new port, and the old one closes.
-// Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request
-// and what is wrong with a page whose kit does not run ({forge: 'broken'}, the kit's watch.js), and only from
-// this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides what needs a
-// permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings, project and
-// selection changes go to the frame as events, and the frames of an extension reach each other through
-// extension-frames.ts.
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+// Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request, what came of
+// its page (whole-page.ts), and what is wrong with a page whose kit does not run ({forge: 'broken'}, the kit's watch.js),
+// and only from this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides what needs a
+// permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings, project and selection changes
+// go to the frame as events, and the frames of an extension reach each other through extension-frames.ts.
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import type { AskFunction } from '@/lib/ask'
 import { brokenOf, helloFor, readyNonce, type Broken } from '@/lib/bridge'
@@ -21,7 +20,7 @@ import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
 import { lastInputIn, watchInput } from '@/lib/frame-input'
-import { useAppStatus, useForgeData, useSocket } from '@/lib/live'
+import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
@@ -29,6 +28,7 @@ import { useCommands } from './context'
 import { didNotStart, joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { extensionPanelId } from './registry'
+import { WholePage, type PageLoss } from './whole-page'
 
 // RUN_EVENTS_TOPIC is the app's topic of the run events (internal/notify EventsTopic).
 const RUN_EVENTS_TOPIC = 'run-events'
@@ -119,7 +119,7 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
 
 // A page has the app's theme from its hello on. Before that it is in the kit's own colours, which are light where the
 // app is dark, so the frame is not seen until it is dressed: once the page said a word after the hello, or a while after
-// that for one that says nothing, or after it loaded for one that has no kit.
+// that for one that says nothing, or after it loaded for one that has no kit. One that lost its page never is.
 const QUIET = 300 // ms
 const dress = (element: HTMLIFrameElement) => element.setAttribute('data-dressed', '')
 export const UNDRESSED = 'not-data-dressed:opacity-0'
@@ -136,7 +136,8 @@ function useHello(
   latest: RefObject<Latest>,
   where: string,
   src: string,
-  broke: (why: string | null) => void,
+  whole: WholePage,
+  broke: (stopped: Stopped | null) => void,
 ) {
   const listening = useRef(new Map<Window, (event: MessageEvent) => void>())
   const broken = useRef<number[]>([]) // when the page last told of errors without its kit
@@ -158,18 +159,20 @@ function useHello(
     // before it; one that is empty goes on, and only a panel's place says so: nobody sees a background page, and a piece
     // may have nothing to show.
     const wrong = ({ text, stopped, empty }: Broken) => {
-      if (empty !== undefined) return void (env.api && broke(empty ? text : null))
+      if (empty !== undefined) return void (env.api && broke(empty ? { why: text } : null))
       const now = Date.now()
       broken.current = broken.current.filter((at) => at > now - 10_000)
       if (broken.current.push(now) > 10) return
       if (!stopped) return report(key, 'script', 'script', text)
       reportStopped(key, src, text)
+      whole.stop() // what is wrong with it is known: loaded again it is no better
       disconnect()
-      broke(text)
+      broke({ why: text })
     }
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
       if (!target || event.source !== target) return
+      whole.heard(event.data)
       const problem = brokenOf(event.data)
       if (problem) return wrong(problem)
       const nonce = readyNonce(event.data)
@@ -197,7 +200,7 @@ function useHello(
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
-  }, [frameNow, connectionRef, disconnect, key, env, latest, src, broke])
+  }, [frameNow, connectionRef, disconnect, key, env, latest, src, whole, broke])
 
   useEffect(() => {
     const views = listening.current
@@ -214,9 +217,8 @@ function useHello(
   // loaded is for the frame's load event.
   return useCallback(() => {
     listen()
-    const element = frameNow()
-    if (element) window.setTimeout(dress, 2 * QUIET, element)
-  }, [listen, frameNow])
+    whole.loaded()
+  }, [listen, whole])
 }
 
 // useFrameEvents sends what a frame gets unasked: theme.changed, and settings.changed after the user
@@ -258,6 +260,62 @@ function useFrameEvents(connection: RefObject<Connection | null>, entry: Extensi
     lastHash.current = hash
     if (was) reload()
   }, [hash, reload])
+}
+
+// Stopped is why a page is not there: what kept it from starting, or, with loss, what of it did not come.
+export interface Stopped {
+  why: string
+  loss?: PageLoss
+}
+
+const lostWords = ({ file, gone }: PageLoss) => {
+  if (!file) return gone ? 'the extension no longer has this page' : 'its page did not come'
+  return gone ? `${file} is not in its folder, and a page of it asks for it` : `${file} did not come, or a script that it imports`
+}
+
+// useWholePage has a frame that lost its page, or a file of it, load it again. What cannot be had stops the page when it
+// is nothing without it: the page itself, or a script of one whose kit never said a word. The kit's watch.js knows more of
+// a script that is not there, so what it said of the page stands.
+function useWholePage(
+  src: string,
+  reload: () => void,
+  frameNow: () => HTMLIFrameElement | null,
+  connection: RefObject<Connection | null>,
+  key: string,
+  stopped: RefObject<Stopped | null>,
+  broke: (stopped: Stopped | null) => void,
+) {
+  const whole = useMemo(
+    () =>
+      new WholePage({
+        page: src,
+        load: () => {
+          broke(null)
+          frameNow()?.removeAttribute('data-dressed')
+          reload()
+        },
+        there: () => {
+          const element = frameNow()
+          if (element) window.setTimeout(dress, 2 * QUIET, element)
+        },
+        lost: (loss) => {
+          if (stopped.current && !stopped.current.loss) return
+          const why = lostWords(loss)
+          if (loss.file) report(key, 'script', 'script', why)
+          if (!connection.current && !loss.sheet) broke({ why, loss })
+        },
+      }),
+    [src, reload, frameNow, connection, key, stopped, broke],
+  )
+  useEffect(() => () => whole.stop(), [whole])
+  const back = useSocketState() === 'open'
+  const comeBack = useEffectEvent(() => {
+    if (stopped.current?.loss) whole.again()
+  })
+  useEffect(() => {
+    if (back) comeBack()
+  }, [back])
+  return whole
 }
 
 // useFrameElement is the frame's element, a getter for it, and reload, which loads its page again.
@@ -377,19 +435,17 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const prefs = usePrefsStore()
   const [project, there, projectAt, lookAgain] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
-  const [stopped, setStopped] = useState<string | null>(null)
+  const [stopped, setStopped] = useState<Stopped | null>(null)
+  const why = useRef<Stopped | null>(null) // the same, as it is told
   const broke = useCallback(
-    (why: string | null) => {
-      setStopped(why)
-      didNotStart(key, panel, why)
+    (now: Stopped | null) => {
+      why.current = now
+      setStopped(now)
+      didNotStart(key, panel, now?.why ?? null)
     },
     [key, panel],
   )
   useEffect(() => () => didNotStart(key, panel, null), [key, panel])
-  const again = useCallback(() => {
-    broke(null)
-    reload()
-  }, [broke, reload])
   const env = useMemo<FrameEnv>(
     () => ({
       key,
@@ -416,7 +472,9 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     }),
     [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
-  const listen = useHello(frameNow, connection, key, env, latest, where, src, broke)
+  const whole = useWholePage(src, reload, frameNow, connection, key, why, broke)
+  const again = useCallback(() => whole.again(), [whole])
+  const listen = useHello(frameNow, connection, key, env, latest, where, src, whole, broke)
   useFrameEvents(connection, extension, again)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)

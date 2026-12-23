@@ -285,6 +285,39 @@ func TestFourReadsRunAtOnceAndACancelledOneStops(t *testing.T) {
 	}
 }
 
+func TestAnAppThatStopsEndsWhatTheCallsRun(t *testing.T) {
+	toolPath(t)
+	l := newLab(t, nil)
+	e := l.on("acting", strings.Replace(acting, `"timeout": 1`, `"timeout": 60`, 1), "index.html")
+	ended := make(chan *CallError, 1)
+	go func() {
+		_, err := l.m.Call(Call{Key: e.Key, Method: "act", Params: json.RawMessage(`{"name": "slow"}`)})
+		ended <- err
+	}()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		l.m.mu.Lock()
+		n := l.m.reading[e.Key]
+		l.m.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the call did not start")
+		}
+	}
+	start := time.Now()
+	l.m.Close()
+	if took := time.Since(start); took > 10*time.Second {
+		t.Fatalf("stopping took %s", took)
+	}
+	if err := <-ended; err == nil || err.Kind != KindCancelled {
+		t.Fatalf("the call that ran: %v", err)
+	}
+	if _, err := l.act(e.Key, `{"name": "fail"}`); err == nil || err.Kind != KindUnavailable {
+		t.Fatalf("a call after that: %v", err)
+	}
+}
+
 func TestAChangeIsLeftToTheConfirmDialog(t *testing.T) {
 	toolPath(t)
 	l := newLab(t, nil)

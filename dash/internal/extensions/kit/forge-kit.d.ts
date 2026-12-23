@@ -127,7 +127,7 @@ export interface Forge {
     open(params?: Params, options?: CallOptions): Promise<any>
     /** The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with. */
     openers(params?: Params, options?: CallOptions): Promise<any>
-    /** A toast: {title, description, lamp}. */
+    /** A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them. */
     toast(params?: Params, options?: CallOptions): Promise<any>
     /** The extension's status bar item: {text, lamp}; an empty text takes it away. */
     status(params?: Params, options?: CallOptions): Promise<any>

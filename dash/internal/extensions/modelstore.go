@@ -602,7 +602,7 @@ func (m *Manager) OpenModelFile(e Extension, id, name string) (io.ReadSeekCloser
 			continue
 		}
 		if !f.Fetched() {
-			file, err := e.fsys.Open(f.Path)
+			file, err := openPlain(e.fsys, f.Path)
 			if err != nil {
 				return nil, time.Time{}, err
 			}

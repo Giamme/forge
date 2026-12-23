@@ -109,7 +109,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
 
   return (
     <>
-      {!drawn && (
+      {!drawn && !stopped && (
         <p aria-busy="true" className="absolute inset-x-3 top-1 m-0 text-body text-muted-foreground">
           Loading.
         </p>
@@ -129,7 +129,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
         }}
         className={cn('block w-full border-0 bg-transparent transition-opacity duration-150', UNDRESSED, !drawn && 'opacity-0', stopped && 'invisible', className)}
       />
-      {stopped && <NotStarted compact extension={piece.extensionKey} name={piece.title} why={stopped} again={again} />}
+      {stopped && <NotStarted compact extension={piece.extensionKey} name={piece.title} stopped={stopped} again={again} />}
     </>
   )
 }

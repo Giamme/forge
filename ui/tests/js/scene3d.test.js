@@ -2,35 +2,16 @@
 // node --test: scene3d part stagger window stays inside [0, 1] regardless of attempt count (#195).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { register } = require('node:module');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { withoutThree } = require('./three-stub.js');
 
 const RM = require(path.join(__dirname, '..', '..', 'forge_ui', 'static', 'runmodel.js'));
-
-const THREE_STUB_LOADER = `
-export async function resolve(spec, ctx, next) {
-  if (spec === 'three' || spec.startsWith('three/')) {
-    return { shortCircuit: true, url: 'three-stub:' + spec };
-  }
-  return next(spec, ctx);
-}
-export async function load(url, ctx, next) {
-  if (url.startsWith('three-stub:')) {
-    return {
-      shortCircuit: true,
-      format: 'module',
-      source: 'export default {}; export class OrbitControls {} export class EffectComposer {} export class RenderPass {} export class OutputPass {} export class ShaderPass {} export class LineMaterial {} export class LineSegments2 {} export class LineSegmentsGeometry {} export function mergeVertices() {}',
-    };
-  }
-  return next(url, ctx);
-}
-`;
 
 let scene3d;
 async function loadScene3d() {
   if (scene3d) return scene3d;
-  register('data:text/javascript,' + encodeURIComponent(THREE_STUB_LOADER));
+  withoutThree();
   globalThis.window = { ForgeRunModel: RM };
   scene3d = await import(pathToFileURL(path.join(__dirname, '..', '..', 'forge_ui', 'static', 'scene3d.js')).href);
   return scene3d;

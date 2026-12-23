@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
 import { extensionIcon } from '@/lib/extension-icons'
-import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@/lib/extensions'
+import { extensionBySlug, manageAddress, useExtensions, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useRun, useRuns, useTopic } from '@/lib/live'
@@ -719,7 +719,7 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
 const EXT_STATE: Record<Extension['state'], string> = { on: 'on', off: 'off', consent: 'asks', changed: 'asks again', problems: 'problems', replaced: 'stands back' }
 
 function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: string }) {
-  const list = useExtensions()
+  const list = useInstalledExtensions()
   usePanels() // the workspaces they bring come with their panels
   const r = store.resolved
   const slug = r?.page.id === 'extensions/extension' ? r.params.extension : undefined

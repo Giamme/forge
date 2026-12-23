@@ -1,5 +1,6 @@
 // An extension's panel: its page in a sandboxed frame, served by frame-bridge.ts, which hears when the
-// panel shows or hides and takes the focus when Tab comes to it.
+// panel shows or hides and takes the focus when Tab comes to it. A page that is not there says why in its place
+// (NotStarted.tsx).
 import { useCallback, useEffect, useSyncExternalStore, type RefObject } from 'react'
 import type { DockviewApi, DockviewPanelApi } from 'dockview-react'
 import { useAsk } from '@/lib/ask'
@@ -109,7 +110,7 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
         onLoad={listen}
         className={cn('block h-full w-full border-0 bg-transparent', UNDRESSED, stopped && 'invisible')}
       />
-      {stopped && <NotStarted extension={key} name={def.title} why={stopped} again={again} />}
+      {stopped && <NotStarted extension={key} name={def.title} stopped={stopped} again={again} />}
     </div>
   )
 }

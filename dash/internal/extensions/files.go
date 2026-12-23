@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Giamme/forge/dash/internal/paths"
@@ -99,7 +100,7 @@ func (m *Manager) folderOf(e Extension, project, folder string, write bool) (str
 		return "", callError(KindPermission, "%q is not a folder the extension lists in permissions.folders", clipText(folder, 200)).
 			at("/permissions/folders", "list the folder in permissions.folders, relative to the project's root")
 	}
-	real, err := Inside(project, filepath.FromSlash(folder))
+	real, err := shown(project, filepath.FromSlash(folder))
 	if errors.Is(err, fs.ErrNotExist) && write {
 		real, err = makeFolder(project, filepath.FromSlash(folder))
 	}
@@ -110,6 +111,9 @@ func (m *Manager) folderOf(e Extension, project, folder string, write bool) (str
 	}
 	if errors.Is(err, ErrOutside) {
 		return "", callError(KindPermission, "the folder %s leads out of the picked project", folder)
+	}
+	if errors.Is(err, errHidden) {
+		return "", callError(KindPermission, "the folder %s is a dot folder in the picked project, or leads to one", folder)
 	}
 	if err != nil {
 		return "", callError(KindUnavailable, "the folder %s could not be opened: %v", folder, err)
@@ -124,7 +128,7 @@ func (m *Manager) folderOf(e Extension, project, folder string, write bool) (str
 // it that is there must be inside the project before anything is made below it.
 func makeFolder(project, folder string) (string, error) {
 	for up := filepath.Dir(folder); ; up = filepath.Dir(up) {
-		_, err := Inside(project, up)
+		_, err := shown(project, up)
 		if errors.Is(err, fs.ErrNotExist) && up != "." {
 			continue
 		}
@@ -136,7 +140,7 @@ func makeFolder(project, folder string) (string, error) {
 	if err := os.MkdirAll(filepath.Join(project, folder), 0o755); err != nil {
 		return "", err
 	}
-	return Inside(project, folder)
+	return shown(project, folder)
 }
 
 // localPath checks a path inside a folder: relative, '/' between parts, no '..', no '\'.
@@ -145,14 +149,31 @@ func localPath(name string) bool {
 }
 
 // DotPart says whether a part of a '/' path starts with a dot: a dot file or folder (.git, .env,
-// .forge…), which files.* never lists, reads, writes or serves, and a folder may not be.
+// .forge…), which files.* never lists, reads, writes or serves, and a folder may not be. A character that
+// shows nothing hides no dot: an older Mac's disk reads past it.
 func DotPart(name string) bool {
 	for _, part := range strings.Split(name, "/") {
-		if strings.HasPrefix(part, ".") {
+		if strings.HasPrefix(strings.TrimLeftFunc(part, func(r rune) bool { return unicode.Is(unicode.Cf, r) }), ".") {
 			return true
 		}
 	}
 	return false
+}
+
+// errHidden is shown's answer for a dot file and for anything in a dot folder.
+var errHidden = errors.New("it is a dot file or in a dot folder")
+
+// shown is Inside for what files.* touches: never a dot file nor anything in a dot folder, whatever the name
+// it is asked for by. A link can lead to one, and Windows gives each a short name too: GIT~1 is .git.
+func shown(root, name string) (string, error) {
+	real, rel, err := inside(root, name)
+	if err != nil {
+		return "", err
+	}
+	if rel != "." && DotPart(filepath.ToSlash(rel)) {
+		return "", errHidden
+	}
+	return real, nil
 }
 
 // files carries out files.list, files.read and the methods that change files.
@@ -234,7 +255,7 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 		if !localPath(sub) || DotPart(sub) {
 			return nil, callError(KindInvalid, "path is relative to the folder, with '/' between parts and no '..'")
 		}
-		real, err := Inside(root, filepath.FromSlash(sub))
+		real, err := shown(root, filepath.FromSlash(sub))
 		if err != nil {
 			return nil, outsideOrMissing(err, sub)
 		}
@@ -258,8 +279,8 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 				continue
 			}
 			full := filepath.Join(dir, name)
-			// A link is listed only when it stays inside the folder.
-			real, err := Inside(root, mustRel(root, full))
+			// A link is listed only when it stays inside the folder, and leads to no dot file.
+			real, err := shown(root, mustRel(root, full))
 			if err != nil {
 				continue
 			}
@@ -304,6 +325,9 @@ func outsideOrMissing(err error, name string) *CallError {
 	if errors.Is(err, fs.ErrNotExist) {
 		return callError(KindUnavailable, "there is no %s in the folder", clipText(name, 200))
 	}
+	if errors.Is(err, errHidden) {
+		return callError(KindPermission, "%s is a dot file or in a dot folder, which files.* does not touch", clipText(name, 200))
+	}
 	return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
 }
 
@@ -314,7 +338,7 @@ func readFile(root, href, name string) (any, *CallError) {
 	if DotPart(name) {
 		return nil, callError(KindPermission, "files.read reads no dot file or folder (%s)", clipText(name, 200))
 	}
-	real, err := Inside(root, filepath.FromSlash(name))
+	real, err := shown(root, filepath.FromSlash(name))
 	if err != nil {
 		return nil, outsideOrMissing(err, name)
 	}
@@ -405,8 +429,13 @@ func writable(root, method, name string) (target, dir string, cerr *CallError) {
 		return "", "", cerr
 	}
 	// A link where the file goes is not followed: it is refused, whatever it points at.
-	if info, err := os.Lstat(target); err == nil && !info.Mode().IsRegular() {
-		return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
+	if info, err := os.Lstat(target); err == nil {
+		if !info.Mode().IsRegular() {
+			return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
+		}
+		if _, err := shown(root, mustRel(root, target)); err != nil {
+			return "", "", outsideOrMissing(err, name)
+		}
 	}
 	return target, dir, nil
 }
@@ -418,7 +447,9 @@ func staysIn(root, dir, name string) *CallError {
 		if _, err := os.Lstat(up); err != nil {
 			continue
 		}
-		if _, err := Inside(root, mustRel(root, up)); err != nil {
+		if _, err := shown(root, mustRel(root, up)); errors.Is(err, errHidden) {
+			return outsideOrMissing(err, name)
+		} else if err != nil {
 			return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
 		}
 		break
@@ -795,19 +826,26 @@ func (m *Manager) ProjectFile(e Extension, id, name string) (*os.File, error) {
 		if err != nil {
 			return nil, fs.ErrNotExist
 		}
-		real, ierr := Inside(root, filepath.FromSlash(rest))
-		if ierr != nil {
-			return nil, fs.ErrNotExist
-		}
-		return os.Open(real)
+		return openShown(root, rest)
 	}
 	// A file of a kind it opens wherever it is.
 	if e.Manifest.Permissions.Files.reads(name) && localPath(name) && !DotPart(name) {
-		if real, err := Inside(project, filepath.FromSlash(name)); err == nil {
-			return os.Open(real)
-		}
+		return openShown(project, name)
 	}
 	return nil, fs.ErrNotExist
+}
+
+// openShown opens a file that files.* may touch, or answers fs.ErrNotExist.
+func openShown(root, name string) (*os.File, error) {
+	real, err := shown(root, filepath.FromSlash(name))
+	if err != nil {
+		return nil, fs.ErrNotExist
+	}
+	file, err := openReal(real)
+	if err != nil {
+		return nil, fs.ErrNotExist
+	}
+	return file, nil
 }
 
 // sawProject keeps a project the page gave a call of the extension, so its files can be served: the one
@@ -929,7 +967,7 @@ func (w *folderWatch) look() []string {
 		w.next = time.Now().Add(max(projectEvery, projectRest*time.Since(began)))
 	} else {
 		if w.root == "" {
-			w.root, _ = Inside(w.change.Project, filepath.FromSlash(w.change.Folder))
+			w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))
 		}
 		now = snapshot(w.root)
 	}

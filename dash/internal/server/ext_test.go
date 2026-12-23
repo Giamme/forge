@@ -209,7 +209,7 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 	csp := headers.Get("Content-Security-Policy")
 	origin := "http://127.0.0.1:" + strconv.Itoa(l.f.port)
 	for _, want := range []string{
-		"sandbox allow-scripts allow-forms;", "default-src 'none'", "script-src " + origin + l.hello.Frame + ";",
+		"sandbox allow-scripts allow-forms;", "default-src 'none'", "script-src " + origin + l.hello.Frame + " " + watchSource + ";",
 		"connect-src " + origin + l.hello.Frame + " data: blob:;", "frame-ancestors " + origin, "form-action 'none'", "base-uri 'none'",
 		"worker-src 'none'",
 	} {

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -8,6 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
 )
@@ -45,6 +49,10 @@ import (
 //	                                    made (the page knows whose frame): {page: true} when the page
 //	                                    carries it out, {result} when the broker did, or {error: {kind,
 //	                                    message}} with 200, as the bridge's own error
+//	GET  /app/extensions/call           the same on a websocket of its own, for a call that can take long (a
+//	                                    program, a host): a browser keeps six connections to a server for all
+//	                                    its windows together, and calls would leave none for the app's own
+//	                                    requests until they are answered
 //	POST /app/extensions/report         {key, method, kind, problem}: a call the page refused (busy,
 //	                                    too_large), kept with the broker's refusals
 //
@@ -61,18 +69,26 @@ func (s *Server) listExtensions(w http.ResponseWriter, r *http.Request) {
 
 // extensionProject checks a project's root as the page sends it: absolute, clean, and a folder.
 func extensionProject(w http.ResponseWriter, project string) (string, bool) {
-	if project == "" {
-		return "", true
-	}
-	if !filepath.IsAbs(project) || filepath.Clean(project) != project {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": "the project is its root folder's absolute path"})
-		return "", false
-	}
-	if info, err := os.Stat(project); err != nil || !info.IsDir() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": project + " is not a folder"})
+	if problem := projectProblem(project); problem != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": problem})
 		return "", false
 	}
 	return project, true
+}
+
+// projectProblem is what is wrong with a project's root as a call gives it, "" when nothing is, or no
+// project is named.
+func projectProblem(project string) string {
+	if project == "" {
+		return ""
+	}
+	if !filepath.IsAbs(project) || filepath.Clean(project) != project {
+		return "the project is its root folder's absolute path"
+	}
+	if info, err := os.Stat(project); err != nil || !info.IsDir() {
+		return project + " is not a folder"
+	}
+	return ""
 }
 
 func (s *Server) changeExtension(verb string) http.HandlerFunc {
@@ -252,35 +268,69 @@ func (s *Server) refuseReadOnly(w http.ResponseWriter) bool {
 const maxCall = 1<<20 + 64<<10
 
 func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
-	var call extensions.Call
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
+	sent, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindTooLarge, Message: "a message is 1 MB at most"}})
+		writeJSON(w, http.StatusOK, callTooLarge)
 		return
 	}
-	if json.Unmarshal(body, &call) != nil || call.Key == "" || call.Method == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, method, params}"})
+	status, answer := s.brokerAnswer(r.Context(), sent)
+	writeJSON(w, status, answer)
+}
+
+var callTooLarge = map[string]any{"error": extensions.CallError{Kind: extensions.KindTooLarge, Message: "a message is 1 MB at most"}}
+
+// callExtensionLong is callExtension for a call that can take long, on a websocket of its own. The page
+// sends the call, hears {status, body}, what the request would have answered, and closes it to end the
+// call before.
+func (s *Server) callExtensionLong(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+	if err != nil {
+		return // Accept has answered the request
+	}
+	defer func() { _ = conn.CloseNow() }()
+	conn.SetReadLimit(maxCall + 1)
+	// Not the request's context: a hijacked connection outlives it. The call ends with its websocket.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first, late := context.WithTimeout(ctx, 30*time.Second)
+	kind, sent, err := conn.Read(first)
+	late()
+	if err != nil || kind != websocket.MessageText {
 		return
+	}
+	// The page says nothing more: from here on, its end of the line closing ends the call.
+	ctx = conn.CloseRead(ctx)
+	status, answer := http.StatusOK, any(callTooLarge)
+	if len(sent) <= maxCall {
+		status, answer = s.brokerAnswer(ctx, sent)
+	}
+	data, err := json.Marshal(map[string]any{"status": status, "body": answer})
+	if err == nil && s.send(ctx, conn, websocket.MessageText, data) {
+		_ = conn.Close(websocket.StatusNormalClosure, "")
+	}
+}
+
+// brokerAnswer is what the page hears of a call it sent: the broker's answer, or why there is none.
+func (s *Server) brokerAnswer(ctx context.Context, sent []byte) (status int, answer any) {
+	var call extensions.Call
+	if json.Unmarshal(sent, &call) != nil || call.Key == "" || call.Method == "" {
+		return http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, method, params}"}
 	}
 	// A project whose folder went is news for the page, as any other refusal: a mark on the runs of a
 	// project that was moved, say.
 	if info, err := os.Stat(call.Project); call.Project != "" && filepath.IsAbs(call.Project) && (err != nil || !info.IsDir()) {
-		writeJSON(w, http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindUnavailable, Message: "the project's folder is not there: " + call.Project}})
-		return
+		return http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindUnavailable, Message: "the project's folder is not there: " + call.Project}}
 	}
-	project, ok := extensionProject(w, call.Project)
-	if !ok {
-		return
+	if problem := projectProblem(call.Project); problem != "" {
+		return http.StatusBadRequest, map[string]string{"error": "bad project", "detail": problem}
 	}
-	call.Project = project
-	call.Ctx = r.Context()
+	call.Ctx = ctx
 	call.ReadOnly = s.readOnly()
-	answer, cerr := s.opts.Extensions.Call(call)
+	result, cerr := s.opts.Extensions.Call(call)
 	if cerr != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"error": cerr})
-		return
+		return http.StatusOK, map[string]any{"error": cerr}
 	}
-	writeJSON(w, http.StatusOK, answer)
+	return http.StatusOK, result
 }
 
 func (s *Server) reportExtension(w http.ResponseWriter, r *http.Request) {

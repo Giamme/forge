@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/proc"
 )
 
 // OriginName is the file an extension installed from a repository keeps beside its manifest: which
@@ -122,29 +124,57 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-// gitOutput runs git with no prompt, no config of the user's that runs programs, and no hooks.
+// gitOutput runs git with no prompt, no config of the user's that runs programs, and no hooks. When ctx ends,
+// so does git with the programs it started: one of them holds the connection, and waits for as long as the
+// other side is silent.
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
 	full := append([]string{
 		"-c", "core.hooksPath=" + os.DevNull, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
 		"-c", "protocol.file.allow=" + map[bool]string{true: "always", false: "never"}[allowLocal],
 		"-c", "credential.helper=", "-c", "core.fsmonitor=false", "-c", "advice.detachedHead=false",
 	}, args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd := exec.Command("git", full...)
 	cmd.Dir = dir
 	cmd.Env = append(ActionEnv(os.Environ()), "GIT_CONFIG_NOSYSTEM=1", "GIT_ASKPASS=", "SSH_ASKPASS=", "GIT_LFS_SKIP_SMUDGE=1")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		said := strings.TrimSpace(stderr.String())
-		if len(said) > 400 {
-			said = said[:400]
-		}
-		if errors.Is(err, exec.ErrNotFound) {
-			return "", errors.New("installing from a repository needs git, and PATH has none")
-		}
-		return "", fmt.Errorf("git %s: %s", args[0], said)
+	cmd.WaitDelay = stopGrace
+	proc.Group(cmd)
+	err := ctx.Err()
+	if err == nil {
+		err = cmd.Start()
 	}
-	return stdout.String(), nil
+	if err == nil {
+		done := make(chan struct{})
+		go func() {
+			err = cmd.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			proc.Stop(cmd, done, stopGrace)
+			<-done
+		}
+	}
+	switch {
+	case err == nil:
+		return stdout.String(), nil
+	case errors.Is(err, exec.ErrNotFound):
+		return "", errors.New("installing from a repository needs git, and PATH has none")
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return "", fmt.Errorf("git %s did not end in time: the repository's host answers too slowly, or not at all", args[0])
+	case ctx.Err() != nil:
+		return "", fmt.Errorf("git %s was stopped", args[0])
+	}
+	said := strings.TrimSpace(stderr.String())
+	if len(said) > 400 {
+		said = said[:400]
+	}
+	if said == "" {
+		said = err.Error()
+	}
+	return "", fmt.Errorf("git %s: %s", args[0], said)
 }
 
 // FetchRepo gets o's repository at o.Ref (its default branch when empty) into a new folder under
@@ -337,7 +367,7 @@ func holdsManifest(dir string) bool {
 
 // ReadOrigin reads the origin an installed extension keeps; nil when it came from a folder.
 func ReadOrigin(dir string) *Origin {
-	data, err := os.ReadFile(filepath.Join(dir, OriginName))
+	data, err := readLimited(os.DirFS(dir), OriginName, 64<<10)
 	if err != nil {
 		return nil
 	}

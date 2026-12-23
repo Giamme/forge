@@ -4,7 +4,10 @@
 // runs its dry run first, shows what that reported, and asks again before the real command. Escape and
 // Cancel run nothing; the action key works once. In read-only mode the dialog only offers to copy.
 //
-// Panels ask with useAsk()(…) (lib/ask.ts). A dialog closed while its command runs leaves it running; a notice says
+// Panels ask with useAsk()(…) (lib/ask.ts), and so do AIs and extensions, whenever they like (unasked): theirs come
+// one at a time, once the person does not type, and none takes the place of a question that is open.
+//
+// A dialog closed while its command runs leaves it running; a notice says
 // how it ended, with a key to what it made. A command of several steps (a harness update: the update, the harness started once,
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
@@ -36,6 +39,7 @@ import {
 import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
 import { lookAgain } from '@/lib/fresh'
 import { useAppStatus } from '@/lib/live'
+import { useOnceQuiet, watchTyping } from '@/lib/unasked'
 import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
 
@@ -44,23 +48,58 @@ interface Watched {
   ask: Ask
 }
 
+interface Question {
+  key: number
+  ask: Ask
+}
+
 export function CommandDialogProvider({ children }: { children: ReactNode }) {
   const status = useAppStatus()
   const readOnly = status?.read_only ?? false
-  const [open, setOpen] = useState<{ key: number; ask: Ask } | null>(null)
+  const [asked, setAsked] = useState<Question[]>([]) // the oldest first
   const [watched, setWatched] = useState<Watched[]>([])
   const count = useRef(0)
-  const ask = useCallback<AskFunction>((next) => {
-    count.current += 1
-    setOpen({ key: count.current, ask: next })
-  }, [])
-  const close = useCallback(() => setOpen(null), [])
+  const shown = useOnceQuiet(asked[0], !!asked[0]?.ask.unasked)
+  // The question that is up, and how far it is: the user confirmed it, so it is not taken back any more; its change
+  // ended, so the next one may take its place.
+  const up = useRef({ key: 0, confirmed: false, over: false })
+  useEffect(() => {
+    up.current = { key: shown?.key ?? 0, confirmed: false, over: false }
+  }, [shown?.key])
+  useEffect(() => watchTyping(), [])
+
+  const drop = useCallback((key: number) => setAsked((list) => list.filter((question) => question.key !== key)), [])
+  const ask = useCallback<AskFunction>(
+    (asks) => {
+      if (asks.until?.aborted) return
+      const question = { key: ++count.current, ask: asks }
+      const { key, over } = up.current
+      setAsked((list) => {
+        if (asks.unasked) return [...list, question]
+        const open = list.findIndex((other) => other.key === key)
+        if (open < 0) return [question, ...list]
+        return over ? list.with(open, question) : list.toSpliced(open + 1, 0, question)
+      })
+      asks.until?.addEventListener('abort', () => (up.current.key === question.key && up.current.confirmed) || drop(question.key), { once: true })
+    },
+    [drop],
+  )
   const watch = useCallback((id: string, asked: Ask) => setWatched((list) => [...list, { id, ask: asked }]), [])
   const unwatch = useCallback((id: string) => setWatched((list) => list.filter((item) => item.id !== id)), [])
   return (
     <AskContext.Provider value={ask}>
       {children}
-      {open && <CommandDialog key={open.key} ask={open.ask} readOnly={readOnly} onClose={close} onLeave={watch} />}
+      {shown && (
+        <CommandDialog
+          key={shown.key}
+          ask={shown.ask}
+          readOnly={readOnly}
+          onConfirm={(yes) => (up.current.confirmed = yes)}
+          onOver={() => (up.current.over = true)}
+          onClose={() => drop(shown.key)}
+          onLeave={watch}
+        />
+      )}
       {watched.map((item) => (
         <Watcher key={item.id} id={item.id} ask={item.ask} onEnd={unwatch} />
       ))}
@@ -119,11 +158,15 @@ function lampOf(state: CommandState): LampState {
 function CommandDialog({
   ask,
   readOnly,
+  onConfirm,
+  onOver,
   onClose,
   onLeave,
 }: {
   ask: Ask
   readOnly: boolean
+  onConfirm: (yes: boolean) => void // the user pressed the action key; false when the change did not start after all
+  onOver: () => void // the change ended
   onClose: () => void
   onLeave: (id: string, ask: Ask) => void
 }) {
@@ -165,6 +208,13 @@ function CommandDialog({
     }
   }, [wantReal, request])
 
+  // Before the panel hears of the end below: what it asks next then takes this one's place.
+  const isOver = !!realState && ended(realState)
+  useEffect(() => {
+    if (isOver) onOver()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it ends
+  }, [isOver])
+
   const told = useRef<string | null>(null)
   useEffect(() => {
     if (realState && succeeded(realState) && told.current !== realState.id) {
@@ -196,9 +246,12 @@ function CommandDialog({
     const id = step.id
     setConfirming(id)
     setRefusal(undefined)
-    runCommand(id, !!ask.wait && !isDryStep).catch((error: unknown) => {
+    onConfirm(true)
+    const started = ask.run && !isDryStep ? ask.run(id) : runCommand(id, !!ask.wait && !isDryStep)
+    started.catch((error: unknown) => {
       setRefusal(errorText(error))
       setConfirming(undefined)
+      onConfirm(false)
     })
   }
 
@@ -240,7 +293,7 @@ function CommandDialog({
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent guarded={ask.unasked}>
         <AlertDialogBody>
           <div>
             <div className={cn('label-small', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>

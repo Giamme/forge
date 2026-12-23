@@ -40,8 +40,32 @@ export class FakeWebSocket {
   }
 }
 
+// The websocket of an extension's long call (lib/extension-broker.ts longCall): the app answers on it what the
+// request would have answered, so a test gives the one answer, 'POST /app/extensions/call', and finds the call
+// among those of its fetch. Closing it ends the call, as it does in the app.
+class CallSocket {
+  static OPEN = 1
+  onopen: (() => void) | null = null
+  onmessage: ((event: { data: unknown }) => void) | null = null
+  onclose: (() => void) | null = null
+  readonly #ended = new AbortController()
+  constructor(readonly url: string) {
+    if (!url.endsWith('/app/extensions/call')) throw new Error(`a websocket to ${url} in a test`)
+    queueMicrotask(() => this.onopen?.())
+  }
+  send(call: string) {
+    void fetch('/app/extensions/call', { method: 'POST', body: call, signal: this.#ended.signal }).then(
+      async (answer) => this.onmessage?.({ data: JSON.stringify({ status: answer.status, body: await answer.json() }) }),
+      () => this.onclose?.(),
+    )
+  }
+  close() {
+    this.#ended.abort()
+  }
+}
+
 export function fakeSocket(): Socket {
-  vi.stubGlobal('WebSocket', { OPEN: 1 })
+  vi.stubGlobal('WebSocket', CallSocket)
   return new Socket('ws://127.0.0.1/app/ws', (url) => new FakeWebSocket(url) as unknown as WebSocket, [10], 0)
 }
 
@@ -64,6 +88,7 @@ export function stubFetch(routes: Record<string, Answer> = {}) {
     return new Response(JSON.stringify(method === 'GET' ? routes[path] : {}), { status: 200 })
   })
   vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('WebSocket', CallSocket)
   return fetch
 }
 

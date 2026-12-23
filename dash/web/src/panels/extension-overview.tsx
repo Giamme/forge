@@ -20,6 +20,7 @@ import { api } from '@/lib/api'
 import { cardDiff, cardLines } from '@/lib/extension-card'
 import { useExtensionProblems } from '@/lib/extension-problems'
 import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
+import { extensionsOff } from '@/lib/extensions-off'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
@@ -172,6 +173,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
 function stateLine(e: Extension, app: boolean): string {
   switch (e.state) {
     case 'on':
+      if (extensionsOff()) return 'It is on, but not in this window, which was started without extensions.'
       return app ? 'It is on, as an app of its own.' : 'It is on: its panels are in the palette and the Extensions sidebar.'
     case 'off':
       return 'It is off: nothing of it runs.'

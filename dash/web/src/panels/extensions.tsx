@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
+import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { useAddress, useWorkbench } from '@/workbench/context'
 import { useApps, usePanels } from '@/workbench/registry'
@@ -25,7 +25,7 @@ const LIST = '#/extensions/manage'
 
 export default function ExtensionsPanel() {
   const store = useWorkbench()
-  const list = useExtensions()
+  const list = useInstalledExtensions()
   const readOnly = !!useAppStatus()?.read_only
   const { path, query } = useAddress()
   const get = path[0] === 'extensions' && path[1] === 'manage' ? query.get : undefined
