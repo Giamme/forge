@@ -18,6 +18,7 @@ from forge_ui.reader import Catalog, detail, run_key, sub_plans, summarize
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import forge_decompose  # noqa: E402
+import forge_proc  # noqa: E402
 
 
 def child(tid, files, deps=(), **more):
@@ -117,6 +118,91 @@ class SummaryTests(Case):
         inner = summarize(sub / 'tasks/a/sub')
         self.assertEqual((inner['parent']['key'], inner['parent']['task']), (run_key(sub), 'a'))
         self.assertEqual(inner['decomposition']['limits']['depth'], 4)
+
+
+class SplittingTests(Case):
+    """A planner is asked to split a task now: by `forge run split`, which says so in the run's split.json, or by a run
+    or a retry, which say so in the task's own split.asked."""
+    HERE = dict(pid=os.getpid(), id=forge_proc.process_identity(os.getpid()))
+    GONE = dict(pid=2 ** 22 + 1, id='another')
+
+    def asked(self, plan, **told):
+        (plan / 'split.json').write_text(json.dumps(dict(dict(task='d', planner='sol:high', at=1000.5, asked=dict(reason='r')), **told)))
+
+    def seen(self, plan):
+        data = detail(plan)
+        return summarize(plan), data, {task['id']: task for task in data['tasks']}
+
+    def test_a_task_a_planner_reads_waits_for_nobody_and_works_the_run(self):
+        plan = self.plan()
+        self.status(plan, 'd', 'NEEDS_DECISION')
+        (plan / 'tasks/d/decision.md').write_text('reasons: split\nSplit it?\n')
+        self.asked(plan, **self.HERE)
+        summary, data, tasks = self.seen(plan)
+        self.assertEqual(summary['at_work'], dict(command='split', at=1000.5))
+        self.assertEqual(summary['split'], dict(task='d', planner='sol:high', at=1000.5, state='working', waits=None, ended=None,
+                                                parts=None, text=None, words=None, failure=None))
+        self.assertEqual((summary['counts'], summary['task_statuses'][0]['status']), (dict(SPLITTING=1, PENDING=1), 'SPLITTING'))
+        self.assertEqual((tasks['d']['status'], tasks['d']['decision']), ('SPLITTING', None))
+        self.assertEqual(tasks['d']['splitting'], dict(planner='sol:high', at=1000.5, waits=None))
+        self.assertNotIn('splitting', tasks['c'])
+        self.assertEqual((data['split'], data['at_work']), (summary['split'], summary['at_work']))
+
+    def test_what_came_of_it_stays_and_the_task_is_as_it_was(self):
+        plan = self.plan()
+        self.status(plan, 'd', 'FAIL')
+        failure = dict(code=4, text='Claude stopped with an error.', words='The pipe broke')
+        for state, told in (('whole', dict(outcome='whole', text='one change', ended=1060)), ('stopped', {}),
+                            ('failed', dict(outcome='failed', text=failure['text'], failure=failure, ended=1060))):
+            self.asked(plan, **self.GONE, **told)
+            summary, _data, tasks = self.seen(plan)
+            self.assertNotIn('at_work', summary)
+            self.assertEqual({key: summary['split'][key] for key in ('state', 'text', 'ended', 'failure')},
+                             dict(state=state, text=told.get('text'), ended=told.get('ended'), failure=told.get('failure')))
+            self.assertEqual(tasks['d']['status'], 'FAIL')
+            self.assertNotIn('splitting', tasks['d'])
+
+    def test_a_subtask_is_named_by_its_path(self):
+        plan = self.plan()
+        sub = self.split(plan)
+        self.status(sub, 'b', 'FAIL')
+        self.asked(plan, task='d/b', **self.HERE)
+        summary, _data, tasks = self.seen(plan)
+        part = {one['id']: one for one in tasks['d']['decomposition']['tasks']}['b']
+        self.assertEqual((part['status'], part['splitting']['planner']), ('SPLITTING', 'sol:high'))
+        self.assertEqual({one['id']: one['status'] for one in summary['decomposition']['statuses']}['d/b'], 'SPLITTING')
+        self.assertEqual(tasks['d']['status'], 'PENDING')
+        own = summarize(sub)        # the sub-plan's own answer: the record is its run's
+        self.assertNotIn('split', own)
+        self.assertEqual(own['counts']['SPLITTING'], 1)
+
+    def test_a_run_that_splits_its_own_tasks_says_so_on_the_task(self):
+        plan = self.plan()
+        self.status(plan, 'd', 'NEEDS_DECISION')
+        mark = plan / 'tasks/d/split.asked'
+        mark.write_text(json.dumps(dict(planner='opus', at=1000, **self.HERE)))
+        summary, _data, tasks = self.seen(plan)
+        self.assertEqual((tasks['d']['status'], tasks['d']['splitting']), ('SPLITTING', dict(planner='opus', at=1000, waits=None)))
+        self.assertNotIn('split', summary)
+        mark.write_text(json.dumps(dict(planner='opus', at=1000, **self.GONE)))
+        self.assertEqual(self.seen(plan)[2]['d']['status'], 'NEEDS_DECISION')
+
+    def test_a_task_that_an_agent_took_up_meanwhile_runs(self):
+        plan = self.plan()
+        self.asked(plan, **self.HERE)
+        for status in ('RUNNING', 'MERGED'):
+            self.status(plan, 'd', status)
+            if status == 'MERGED':
+                (plan / 'tasks/d/merged').write_text('')
+            self.assertEqual(self.seen(plan)[2]['d']['status'], status)
+
+    def test_a_record_that_makes_no_sense_is_left_out(self):
+        plan = self.plan()
+        for text in ('', '[]', '{"task": "d"}', '{"task": ["d"], "at": 1}', '{"task": "d", "at": NaN, "pid": "x"}'):
+            (plan / 'split.json').write_text(text)
+            summary, _data, tasks = self.seen(plan)
+            self.assertNotIn('at_work', summary, text)
+            self.assertEqual(tasks['d']['status'], 'PENDING')
 
 
 class DetailTests(Case):

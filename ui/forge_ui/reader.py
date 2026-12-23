@@ -24,6 +24,7 @@ try:
     import forge_external  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
+    import forge_split  # noqa: E402
 finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
@@ -533,6 +534,7 @@ def _tasks(reader):
                           qa=_nullable(qa), status=status,
                           merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
     _mark_stale(reader, tasks)
+    _mark_splitting(reader, tasks)
     return tasks
 
 
@@ -575,15 +577,21 @@ def _in_hand(reader, began):
     return False
 
 
-def _at_work(reader, launches):
+def _at_work(reader, launches, split):
     """RunSummary.at_work: the forge command that works on this plan now, {command, at}, whether or not a task of it
     runs: the one holding the plan lock (`run` until it ends, `review`, `verify`, `integrate`...), else its
-    scheduler, else the one that was just started. None when nothing does."""
+    scheduler, else the one that was just started, else `split` (RunSummary.split), which holds nothing. None when
+    nothing does."""
     holder = _process(reader, 'schedule.holder')
     if holder is not None and isinstance(holder.get('command'), str):
         return dict(command=holder['command'], at=_finite(holder.get('at')))
     live = _process(reader, 'scheduler.live')
-    return _starting(reader, launches) if live is None else dict(command='run', at=_finite(live.get('started')))
+    if live is not None:
+        return dict(command='run', at=_finite(live.get('started')))
+    starts = _starting(reader, launches)
+    if starts is None and split is not None and split['state'] == 'working':
+        return dict(command='split', at=split['at'])
+    return starts
 
 
 # How long a command started on its own may take until it holds the plan lock, in seconds: bash and Python begin slowly on
@@ -626,6 +634,47 @@ def _mark_stale(reader, tasks):
         return
     for task in running:
         task.update(status='INTERRUPTED', stale=True)
+
+
+def _split(reader):
+    """RunSummary.split, the last `forge run split` of the run (scripts/forge_split.py): {task, planner, at, state, waits,
+    ended, parts, text, words, failure}, or None when there was none. `state` is `working`, how it ended (`split`,
+    `whole`, `failed`, `refused`) or `stopped`."""
+    told = reader.object('split.json') if reader.exists('split.json') else None
+    state = forge_split.state_of(told)
+    if state is None:
+        return None
+    if state == 'working':
+        _unsettled()
+    texts = {key: _str(told.get(key)) for key in ('planner', 'waits', 'text', 'words')}
+    return dict(texts, task=told['task'], at=_finite(told['at']), state=state, ended=_finite(told.get('ended')),
+                parts=told['parts'] if type(told.get('parts')) is int else None,
+                failure=told['failure'] if isinstance(told.get('failure'), dict) else None)
+
+
+# The tasks nobody asks a planner to split: their work is in, or an agent is at it.
+_NEVER_SPLIT = frozenset(('MERGED', 'PASS', 'RUNNING', 'IMPLEMENTED'))
+
+
+def _mark_splitting(reader, tasks):
+    """A task that a planner is asked to split now reads as SPLITTING, whatever it stopped on before, and has
+    `splitting` {planner, at, waits}: nobody has to decide about it before the planner has answered. It is asked by
+    `forge run split`, by a retry, or by a run that splits its tasks itself (tasks/<id>/split.asked)."""
+    tasks = [task for task in tasks if task['status'] not in _NEVER_SPLIT]
+    if not tasks:
+        return
+    above, plan = '', reader.path
+    while (parent := _parent_plan(plan)) is not None and above.count('/') < _MAX_TREE_DEPTH:
+        plan, above = parent[0], f'{parent[1]}/{above}'
+    asked = _split(reader if plan == reader.path else _Read(plan))
+    for task in tasks:
+        if asked is not None and asked['state'] == 'working' and asked['task'] == above + task['id']:
+            told = asked
+        else:
+            told = _process(reader, f"tasks/{task['id']}/split.asked")
+        if told is not None:
+            task.update(status='SPLITTING', splitting=dict(planner=_str(told.get('planner')), at=_finite(told.get('at')),
+                                                           waits=_str(told.get('waits'))))
 
 
 _TITLE_CAP = 160
@@ -1092,10 +1141,12 @@ def _summary(reader, source):
     if waiting_on:
         result['waiting_on'] = waiting_on
     # What forge does with the plan now. Absent on a plan nothing works on, whatever its tasks say.
-    launches = _launches(reader.path)
-    at_work = _at_work(reader, launches)
+    launches, split = _launches(reader.path), _split(reader)
+    at_work = _at_work(reader, launches, split)
     if at_work is not None:
         result['at_work'] = at_work
+    if split is not None:
+        result['split'] = split
     # The branch `forge integrate` took all of its work into. Absent before, and once the run did more since.
     landed = _landed(reader)
     if landed is not None:
@@ -1464,7 +1515,7 @@ _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONF
 # IMPLEMENTED is waiting, with NEEDS_INPUT and NEEDS_DECISION: awaiting the group's review.
 # It is not done, not active and not failed.
 _DONE_STATUS = frozenset(('MERGED',))
-_ACTIVE_STATUS = frozenset(('RUNNING',))
+_ACTIVE_STATUS = frozenset(('RUNNING', 'SPLITTING'))
 _WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED', forge_external.STATUS))
 
 
