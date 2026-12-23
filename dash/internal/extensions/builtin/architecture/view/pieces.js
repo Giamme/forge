@@ -212,7 +212,7 @@ function attach(ids) {
           title: titleOf(atlas, id).slice(0, 80),
           icon: plainPictureOf(atlas, id),
           text: partWords(atlas, id, { most: 8, lines: 2 }).slice(0, Math.floor(7600 / ids.length)),
-          ...(i < PICTURES && near.length > 1 && { image: await toBlob(still(document.createElement('canvas'), atlas, { only: near, size: { width: 900, height: 520 }, scale: 1.5, ground: 'desk' })) }),
+          ...(i < PICTURES && near.length > 1 && { image: await toBlob(still(document.createElement('canvas'), atlas, { only: near, size: { width: 900, height: 520 }, least: { width: 360, height: 240 }, scale: 1.5, ground: 'desk' })) }),
         })
       }
       await forge.pieces.pick({ items })

@@ -7,7 +7,7 @@
 import { SYSTEM_ICONS } from '../map/sorts.js'
 import { briefly, labelOf } from '../map/names.js'
 import { bent, bowed } from './bows.js'
-import { turned } from './camera.js'
+import { LOWEST, turned } from './camera.js'
 import { mix } from './colours.js'
 import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { GROUND, HEIGHT, lowered, tall } from './heights.js'
@@ -34,12 +34,15 @@ export class Solid extends Painter {
   draw(what) {
     const { camera, scale, at } = what
     Object.assign(this, { camera, scale, at, cards: new Map(), opened: [], dimmed: 1, grown: 1, quarter: turned(camera.yaw, this.quarter) })
-    // Low over the sheet the blocks are as good as flat: up to there what is on them is that of the flat map.
-    this.standing = smooth(0.08, 0.6, camera.tilt)
+    this.standing = smooth(0.08, 0.6, camera.tilt) // the colours, the shades and the bows come little by little
+    // What is written on them is that of the flat map or that of the blocks: nobody stays where a part of each shows.
+    this.told = smooth(0, LOWEST, camera.tilt)
     this.tones = this.shades(what.colours)
     this.passed = this.clocked ? Math.min(60, performance.now() - this.clocked) : 16
     this.clocked = performance.now()
+    this.raised = []
     super.draw(what)
+    this.flags()
   }
 
   // ---- levels
@@ -110,7 +113,7 @@ export class Solid extends Painter {
 
   // stripes are the layers as the flat map shows them: they fade while the floors come out of them.
   stripes(width, zoom) {
-    const alpha = 1 - this.standing * 2.2
+    const alpha = 1 - this.told
     if (alpha <= 0) return
     const { ctx, scene, atlas, colours } = this
     const far = width + this.size.width * 3
@@ -144,7 +147,7 @@ export class Solid extends Painter {
         (wide, tall) => {
           const pad = Math.max(7, 22 * zoom)
           const name = fitted(ctx, colours, title, { width: wide - pad, height: tall - pad, most: Math.max(11.5, 34 * zoom), least: 8.5, lead: 1.15 })
-          ctx.globalAlpha = this.standing * (layers[band] ? 0.85 : 0.6)
+          ctx.globalAlpha = this.told * (layers[band] ? 0.85 : 0.6)
           ctx.fillStyle = colours.ink2
           this.name(name.rows, pad, tall / 2, name, { lead: 1.15 })
         },
@@ -489,8 +492,8 @@ export class Solid extends Painter {
 
   // both draws what the flat map has and what stands here in its place: on the way from one to the other a part of each.
   both(flat, solid) {
-    const { ctx, standing } = this
-    for (const [share, draw] of [[1 - standing, flat], [standing, solid]]) {
+    const { ctx, told } = this
+    for (const [share, draw] of [[1 - told, flat], [told, solid]]) {
       if (share < 0.02) continue
       ctx.save()
       ctx.globalAlpha *= share
@@ -678,40 +681,50 @@ export class Solid extends Painter {
     }
     return all
   }
-  // post has that name stand over the corner of the floor, higher than what would hide it.
+  // post has that name stand over the corner of the floor, higher than what would hide it, on a flag: they are drawn last,
+  // over the bows that pass there.
   post(card, sign, hides, alpha) {
     const { ctx, colours, atlas, z } = this
     const { id, at, round } = card
     const strong = this.strength(card) * alpha
     this.top.push(() => {
       const [x, y] = this.seenAt(...this.onSign(card, round, round), z)
-      ctx.save()
-      this.window()
-      ctx.globalAlpha = strong
       ctx.font = font(colours, 11.5, { weight: 600 })
       const words = cut(ctx, labelOf(atlas, id), Math.max(60, Math.min(200, at.width)))
       const width = widthOf(ctx, words) + 33
       const roofs = hides.map(([{ x: left, y: top, width: wide, height: long }, high]) => [[left, top], [left + wide, top], [left + wide, top + long], [left, top + long]].map(([px, py]) => this.seenAt(px, py, z + high)))
       const over = (from, to) => Math.min(...roofs.map((roof) => topOf(roof, from, to)))
       const foot = Math.min(y - 10, over(x - 5, x - 5 + width) - 4)
-      ctx.beginPath()
-      ctx.moveTo(x, Math.min(y, over(x, x)))
-      ctx.lineTo(x, foot)
-      ctx.lineWidth = 1
-      ctx.strokeStyle = colours.muted
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.roundRect(x - 5, foot - 21, width, 21, 5)
-      ctx.fillStyle = colours.module2
-      ctx.fill()
-      ctx.strokeStyle = colours.rule2
-      ctx.stroke()
-      glyph(ctx, pictureOf(atlas, id), x + 2, foot - 17, 13, colours.muted)
-      ctx.fillStyle = colours.strong
-      ctx.textBaseline = 'middle'
-      ctx.fillText(words, x + 20, foot - 10)
-      ctx.restore()
+      this.signs.push({ x: x - 5, y: foot - 21, width, height: 21 })
+      this.raised.push(() => this.flag(id, words, { x, width, foot, pole: Math.min(y, over(x, x)), strong }))
     })
+  }
+  flags() {
+    for (const raise of this.raised.splice(0)) raise()
+  }
+  flag(id, words, { x, width, foot, pole, strong }) {
+    const { ctx, colours, atlas } = this
+    ctx.save()
+    this.window()
+    ctx.globalAlpha = strong
+    ctx.font = font(colours, 11.5, { weight: 600 })
+    ctx.beginPath()
+    ctx.moveTo(x, pole)
+    ctx.lineTo(x, foot)
+    ctx.lineWidth = 1
+    ctx.strokeStyle = colours.muted
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.roundRect(x - 5, foot - 21, width, 21, 5)
+    ctx.fillStyle = colours.module2
+    ctx.fill()
+    ctx.strokeStyle = colours.rule2
+    ctx.stroke()
+    glyph(ctx, pictureOf(atlas, id), x + 2, foot - 17, 13, colours.muted)
+    ctx.fillStyle = colours.strong
+    ctx.textBaseline = 'middle'
+    ctx.fillText(words, x + 20, foot - 10)
+    ctx.restore()
   }
 
   // ring marks a block that is picked, or under the pointer: around its roof, and down to where it stands.
@@ -830,13 +843,16 @@ export class Solid extends Painter {
     const { colours, cards } = this
     const quiet = all.length > 24 ? 0.6 : 1
     this.top.push(() => {
+      const wrongs = []
       for (const { from, to, way, weight, wrong } of all) {
         if (!cards.has(from) || !cards.has(to)) continue
         const colour = { uses: colours.uses, used: colours.used, felt: colours.felt, new: colours.newLine, gone: colours.goneLine }[way]
         const at = this.bow(cards.get(from), cards.get(to), { colour, width: Math.min(3.4, 1.3 + Math.log2(weight) * 0.45), alpha: 0.92 * quiet * this.standing, dash: way === 'gone' ? [6, 5] : null })
         this.trails.push({ at: way === 'felt' ? (share) => at(1 - share) : at, long: at.long, colour })
-        if (wrong) super.warn({ points: [[0, 0], [0, 0]] }, ...at(0.5), 1)
+        if (wrong) wrongs.push(at(0.5))
       }
+      if (!this.look.flow) this.flags()
+      for (const place of wrongs) super.warn({ points: [[0, 0], [0, 0]] }, ...place, 1)
     })
   }
 
@@ -882,17 +898,24 @@ export class Solid extends Painter {
   leap(from, to, how) {
     return Object.assign(this.bow(from.card, to.card, how), { seen: () => true })
   }
-  roof({ card: { at, high } }) {
-    const all = [[at.x, at.y], [at.x + at.width, at.y], [at.x, at.y + at.height], [at.x + at.width, at.y + at.height]].map(([x, y]) => this.seenAt(x, y, high))
+  corners({ card: { at, high } }) {
+    return [[at.x, at.y], [at.x + at.width, at.y], [at.x, at.y + at.height], [at.x + at.width, at.y + at.height]].map(([x, y]) => this.seenAt(x, y, high))
+  }
+  roof(one) {
+    const all = this.corners(one)
     const [x, y] = [0, 1].map((i) => Math.min(...all.map((place) => place[i])))
     return { x, y, width: Math.max(...all.map(([a]) => a)) - x, height: Math.max(...all.map(([, b]) => b)) - y }
   }
-  brow({ card: { at, high } }) {
-    // Over the corner of the roof that is furthest away.
-    const { down, right } = this.camera
-    const [x, y] = this.seenAt(down === right ? at.x : at.x + at.width, down ? at.y : at.y + at.height, high)
+  brow(one) {
+    // On the roof's corner to the right: at the one behind stands the name of its folder. While the map is turned it goes
+    // from one corner to the next along the edge between them.
+    const all = this.corners(one)
+    const most = Math.max(...all.map(([x]) => x))
+    const near = all.map(([x]) => Math.exp((x - most) / 4))
+    const sum = near.reduce((a, b) => a + b)
+    const flat = super.brow({ box: this.roof(one) })
     this.window()
-    return [x, y - 6]
+    return flat.map((from, k) => from + (all.reduce((so, corner, i) => so + corner[k] * near[i], 0) / sum - from) * this.standing)
   }
   flow(flow, at) {
     this.window()

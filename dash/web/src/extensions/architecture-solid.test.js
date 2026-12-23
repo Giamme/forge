@@ -9,6 +9,7 @@ import { HEIGHT, heightsOf, lowered } from '../../../internal/extensions/builtin
 import { Lights } from '../../../internal/extensions/builtin/architecture/view/lights.js'
 import { MapView } from '../../../internal/extensions/builtin/architecture/view/map.js'
 import { SvgPen } from '../../../internal/extensions/builtin/architecture/view/pen.js'
+import { edgesOf, still } from '../../../internal/extensions/builtin/architecture/view/picture.js'
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
 import { crosses, ordered, Solid, topOf } from '../../../internal/extensions/builtin/architecture/view/solid.js'
 import { spotOfParts } from '../../../internal/extensions/builtin/architecture/view/spot.js'
@@ -250,9 +251,9 @@ describe('the map that stands up', () => {
     }
   })
 
-  const drawn = (atlas, { layers = false, look = {}, yaw = 0.5, zoom = null } = {}) => {
+  const drawn = (atlas, { layers = false, look = {}, yaw = 0.5, tilt = 0.9, zoom = null } = {}) => {
     const scene = new Scene(atlas, { layers })
-    const camera = cameraOf({ yaw, tilt: 0.9 })
+    const camera = cameraOf({ yaw, tilt })
     const pen = new SvgPen(size, COLOURS)
     const painter = new Solid({ width: 0, height: 0 }, pen)
     const at = scene.view([zoom ?? ''], { x: 0, y: 0, ...size }, camera)
@@ -267,6 +268,13 @@ describe('the map that stands up', () => {
     for (const yaw of [0.5, 1.8, 3.3, 5]) {
       expect(drawn(atlasOf(), { yaw }).words).toEqual(expect.arrayContaining(['web', 'core', 'store', 'PostgreSQL']))
       expect(drawn(atlasOf(), { yaw, layers: true }).words).toEqual(expect.arrayContaining(['Pages', 'Rules', 'Data', 'Outside', 'web']))
+    }
+  })
+  it('writes each of them once, from however high one looks', () => {
+    const count = (words) => ['web', 'core', 'store', 'PostgreSQL', 'a.js', 'c.js'].map((name) => words.filter((one) => one === name).length)
+    for (const tilt of [LOWEST, 0.2, 0.42, 0.6, 0.9, DEEPEST]) {
+      expect([tilt, count(drawn(atlasOf(), { tilt }).words)]).toEqual([tilt, [1, 1, 1, 1, 0, 0]])
+      expect([tilt, count(drawn(atlasOf(), { tilt, zoom: 'web' }).words).slice(-2)]).toEqual([tilt, [1, 1]])
     }
   })
   it('opens a folder one is near to, and has what is in it stand on its floor', () => {
@@ -289,6 +297,23 @@ describe('the map that stands up', () => {
     const roof = [[0, 10], [40, 20], [30, 40], [-10, 30]]
     expect([topOf(roof, 0, 40), topOf(roof, 20, 60), topOf(roof, 50, 60)]).toEqual([10, 15, Infinity])
   })
+  it('has that name over the steps of a flow that pass there, and their numbers off it', () => {
+    const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`store/${i}.js`, lines(90)]))
+    const flow = { steps: [{ to: 'store/0.js', says: 'a' }, { from: 'store/0.js', to: 'store/9.js', says: 'b' }, { from: 'store/9.js', to: 'store/2.js', says: 'c' }] }
+    const { painter, page } = drawn(atlasOf({ ...FILES, ...files }), { zoom: 'store', look: { heights: { of: () => 1 }, flow: { flow, step: null } } })
+    const [sign] = painter.signs
+    expect(painter.signs).toHaveLength(1)
+    const all = [...page.querySelectorAll('path, text')]
+    const words = (one) => all.findIndex((it) => it.textContent === one)
+    const bows = all.map((it, i) => (/Q/i.test(it.getAttribute('d') ?? '') && it.getAttribute('fill') === 'none' ? i : -1)).filter((i) => i >= 0)
+    expect(bows.length).toBeGreaterThan(1)
+    expect(words('store')).toBeGreaterThan(Math.max(...bows))
+    expect(words('store')).toBeLessThan(words('2'))
+    for (const number of ['2', '3']) {
+      const [x, y] = ['x', 'y'].map((name) => Number(all[words(number)].getAttribute(name)))
+      expect(x < sign.x || x > sign.x + sign.width || y < sign.y || y > sign.y + sign.height).toBe(true)
+    }
+  })
   it('sends what one looks at through the air, from the block that shows it', () => {
     const atlas = atlasOf()
     const lit = spotOfParts(atlas, atlas, ['core'])
@@ -310,6 +335,52 @@ describe('the map that stands up', () => {
   it('shows a flow from roof to roof, with the numbers of its steps', () => {
     const flow = { steps: [{ to: 'web', says: 'a' }, { from: 'web', to: 'core', says: 'b' }, { from: 'core', to: 'store', says: 'c' }] }
     expect(drawn(atlasOf(), { look: { flow: { flow, step: null } } }).words).toEqual(expect.arrayContaining(['1', '2', '3']))
+  })
+  it('has the number of a step that stays on a block at its corner to the right, off the name of its folder', () => {
+    const flow = { flow: { steps: [{ to: 'web/a.js', says: 'a' }] }, step: null }
+    const browAt = (yaw, tilt = 0.9) => {
+      const { painter } = drawn(atlasOf(), { look: { flow }, zoom: 'web', yaw, tilt })
+      const one = painter.shown('web/a.js')
+      return { brow: painter.brow(one), corners: painter.corners(one), box: painter.roof(one) }
+    }
+    const { brow, corners } = browAt(0.5)
+    near(brow.map(Math.round), corners.reduce((a, b) => (b[0] > a[0] ? b : a)).map(Math.round))
+    // Turned a little, it moves a little, also where another corner becomes the one to the right.
+    for (let yaw = -0.4; yaw < 0.4; yaw += 0.02) {
+      const [one, two] = [browAt(yaw), browAt(yaw + 0.02)]
+      expect(Math.hypot(one.brow[0] - two.brow[0], one.brow[1] - two.brow[1])).toBeLessThan(one.box.width * 0.3)
+    }
+    // Lying down it is where the flat map has it.
+    const flat = browAt(0, 0.02)
+    near(flat.brow.map(Math.round), [flat.box.x + 14, flat.box.y - 5].map(Math.round))
+  })
+})
+
+describe('a still picture', () => {
+  // dots are what a canvas gives of a picture with one box drawn on it.
+  const dots = (width, height, box) => {
+    const data = new Uint8ClampedArray(width * height * 4)
+    for (let y = box?.y; y < box?.y + box?.height; y++) for (let x = box.x; x < box.x + box.width; x++) data[(y * width + x) * 4 + 3] = 9
+    return { data, width, height }
+  }
+  it('knows where something is drawn on it', () => {
+    for (const box of [{ x: 3, y: 2, width: 4, height: 5 }, { x: 0, y: 0, width: 12, height: 9 }, { x: 11, y: 8, width: 1, height: 1 }]) expect(edgesOf(dots(12, 9, box))).toEqual(box)
+    expect(edgesOf(dots(12, 9))).toBeNull()
+  })
+  it('is cut to what is on it where that is asked for, with an edge around it, and no smaller than it may be', () => {
+    const cut = (box, least = { width: 100, height: 80 }) => {
+      const puts = []
+      const pen = new Proxy({ measureText: (text) => ({ width: text.length * 6 }), getImageData: (x, y, width, height) => (height === 600 ? dots(width, height, box) : { x, y, width, height }), putImageData: (...of) => puts.push(of) }, { get: (own, key) => own[key] ?? (() => {}), set: () => true })
+      const canvas = still({ width: 0, height: 0, getContext: () => pen }, atlasOf(), { size: { width: 400, height: 300 }, scale: 2, only: ['web', 'core'], colours: COLOURS, least })
+      return [canvas.width, canvas.height, ...puts]
+    }
+    // 28 on each side, in dots of which each has two.
+    expect(cut({ x: 300, y: 100, width: 200, height: 300 })).toEqual([312, 412, [{ x: 300, y: 100, width: 200, height: 300 }, 56, 56]])
+    expect(cut({ x: 390, y: 290, width: 20, height: 20 })).toEqual([200, 160, [{ x: 390, y: 290, width: 20, height: 20 }, 90, 70]])
+    // What is drawn as far as the edges stays as it is.
+    expect(cut({ x: 0, y: 200, width: 800, height: 100 })).toEqual([800, 212, [{ x: 0, y: 200, width: 800, height: 100 }, 0, 56]])
+    expect(cut({ x: 300, y: 100, width: 200, height: 300 }, null)).toEqual([800, 600])
+    expect(cut(undefined)).toEqual([800, 600]) // nothing is on it
   })
 })
 

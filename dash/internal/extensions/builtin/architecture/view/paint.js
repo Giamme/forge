@@ -58,7 +58,7 @@ export class Painter {
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, lies, zoom: at.zoom, top: [], trails: [], closed: new Map(), cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
+    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, lies, zoom: at.zoom, top: [], trails: [], signs: [], closed: new Map(), cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
     if (!scene.atlas.root.parts.length) return
     this.sheet(at)
     for (const late of this.top) late()
@@ -85,6 +85,8 @@ export class Painter {
   }
   // ground is what lies under the parts of an open folder.
   ground() {}
+  // flags draws the names that stand up: over the lines of a flow, and under its numbers. signs are their places.
+  flags() {}
   // strength is how much of a card's own words shows, and through how much of what is in it when it is open.
   strength({ alpha, dim }) {
     return alpha * dim
@@ -995,6 +997,7 @@ export class Painter {
       if (last?.id === to.id && last.to === i) Object.assign(last, { to: i + 1, now: last.now || now })
       else stays.push({ id: to.id, place: this.brow(to), from: i + 1, to: i + 1, now })
     }
+    this.flags()
     // The numbers keep off the names of the cards, and off each other. On a small map they are small.
     const cards = [...new Map(steps.flatMap(({ from, to }) => [from, to]).filter(Boolean).map((one) => [one.id, this.roof(one)])).values()]
     const high = Math.min(20, Math.max(15, Math.min(...cards.map(({ height }) => height)) * 0.55))
@@ -1007,7 +1010,7 @@ export class Painter {
       taken.push([x - high / 2 + width / 2, place[1]])
     }
     for (const { along, words, now } of numbers) {
-      const place = this.calm(along, this.closed.size ? [...this.closed.values()] : cards, taken, high)
+      const place = this.calm(along, [...(this.closed.size ? this.closed.values() : cards), ...this.signs], taken, high)
       if (!place) continue
       taken.push(place)
       this.number(place, words, now, { high })

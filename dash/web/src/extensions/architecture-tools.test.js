@@ -109,6 +109,8 @@ describe('reading', () => {
     expect(await use('find', { text: 'price' })).toContain('core/price.js')
     expect(await use('find', { text: 'zebra' })).toContain('Nothing on the map is called "zebra"')
     await expect(use('part', { path: 'core/prise.js' })).rejects.toThrow('The map has no part core/prise.js. Near it are core/price.js')
+    // Nothing in core is called so: what is in it, and only then what is called so elsewhere.
+    await expect(use('part', { path: 'core/web' })).rejects.toThrow(/Near it are core\/[^,]+(, core\/[^,]+)*, web\b/)
   })
   it('compares a run, one of its tasks, a branch and two commits', async () => {
     const said = await use('changes', { run: 'r1' })

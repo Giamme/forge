@@ -1,18 +1,20 @@
 // Architecture's part of the extensions' end-to-end pass (extensions.mjs runs it): a project with a past, read through
-// git and drawn as a map in the real app. What a person writes on the map and what an AI writes with the tools lands in
-// one file of the project, and both can be taken back; what a run does to the architecture shows on the app's own
-// pages, with the line that does it; and all of it is there for the keyboard alone.
+// git and drawn as a map in the real app, flat and in 3D, down to its functions, along the ways that something goes
+// through its code, and as it was at each stop of its life. What a person writes on the map and what an AI writes with
+// the tools lands in one file of the project, and both can be taken back; what a run does to the architecture shows on
+// the app's own pages, with the line that does it; and all of it is there for the keyboard alone.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
+import { pace, pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
 const MAP = 'docs/architecture/map.json'
 
 // A shop for tea: its pages, a client for them, an API that keeps the orders in Postgres, a script in Python; and a back
-// office of 60 screens, so that the map holds as much as one of a real project. Its README tries to have something run.
+// office of 60 screens, which open each other a dozen at a time, so that the map holds as much as one of a real project.
+// Its README tries to have something run.
 const HOSTILE = '<img src=x onerror="window.owned = 1"><script>window.owned = 2</script>'
 const FILES = {
   'package.json': json({ name: 'harbour', private: true, workspaces: ['apps/*', 'packages/*', 'services/*'] }),
@@ -33,13 +35,22 @@ const FILES = {
   'tools/report.py': 'from amounts import total\n\nprint(total([3, 4]))\n',
   'tools/amounts.py': 'def total(numbers):\n    return sum(numbers)\n',
 }
+const screen = (i) => `screen-${String(i).padStart(2, '0')}`
 for (let i = 1; i <= 60; i++) {
-  const at = `apps/office/src/screen-${String(i).padStart(2, '0')}`
-  FILES[`${at}/index.ts`] = `import { frame } from '../shared/frame'\nimport { form } from './form'\nimport { table } from './table'\n\nexport const screen${i} = () => frame(table(), form())\n`
+  const at = `apps/office/src/${screen(i)}`
+  const next = i % 12 ? [`import { screen${i + 1} } from '../${screen(i + 1)}'\n`, `, screen${i + 1}()`] : ['', '']
+  FILES[`${at}/index.ts`] = `import { frame } from '../shared/frame'\nimport { form } from './form'\nimport { table } from './table'\n${next[0]}\nexport const screen${i} = () => frame(table(), form()${next[1]})\n`
   FILES[`${at}/form.ts`] = "import { place } from '@harbour/client'\n\nexport const form = () => String(place([]))\n"
   FILES[`${at}/table.ts`] = `import { row } from './row'\n\nexport const table = () => row(${i})\n`
   FILES[`${at}/row.ts`] = 'export const row = (n: number) => `row ${n}`\n'
 }
+
+// Its life so far: the shop came first, then somewhere to keep the orders, then the back office.
+const LIFE = [
+  ['A place to start', '2026-01-12T09:00:00Z', /^(apps\/web|packages|tools)\/|^(README|package)/],
+  ['Orders of our own', '2026-04-07T09:00:00Z', /^services\/|^compose/],
+  ['The back office', '2026-09-21T09:00:00Z', /^apps\/office\//],
+]
 
 // What the run does, a task at a time: the cart reaches into the API's own storage, and orders can be taken back.
 const TASKS = {
@@ -78,22 +89,24 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
       writeFileSync(at(path), text)
     }
   }
-  const git = (...args) => {
-    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8' })
+  const gitAt = (when, ...args) => {
+    const dated = when && { GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }
+    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env: { ...env, ...dated }, encoding: 'utf8' })
     if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr}`)
     return got.stdout.trim()
   }
-  const commit = (about, files) => {
+  const git = (...args) => gitAt(null, ...args)
+  const commit = (about, files, when) => {
     write(files)
     git('add', '-A')
-    git('commit', '-q', '-m', about)
+    gitAt(when, 'commit', '-q', '-m', about)
   }
 
   // ---- The project, with a run of forge that works in it: each task on a branch of its own, merged as forge does it.
   mkdirSync(dir)
   git('init', '-q', '-b', 'main')
   git('config', 'core.autocrlf', 'false')
-  commit('A place to start', FILES)
+  for (const [about, when, which] of LIFE) commit(about, Object.fromEntries(Object.entries(FILES).filter(([path]) => which.test(path))), when)
   const base = git('rev-parse', 'HEAD')
   const id = readFileSync(join(runDir, 'run_id'), 'utf8').trim()
   git('checkout', '-q', '-b', `forge/${id}-integration`)
@@ -144,15 +157,19 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   // on. spot is where a part is in the window once it does, on its name. The interface's size is 100 % here.
   const rest = async () => {
     await frame.evaluate(() => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))))
-    await frame.waitForFunction(() => !window.map.flying && !window.map.morph && !window.studio.work, null, { timeout: 10_000, polling: 30 })
+    await frame.waitForFunction(() => !window.map.flying && !window.map.tilting && !window.map.morph && !window.studio.work, null, { timeout: 10_000, polling: 30 })
   }
   const spot = async (part) => {
     await rest()
     const { x, y } = await element.boundingBox()
     const [left, top] = await frame.evaluate((one) => {
-      const map = document.getElementById('map').getBoundingClientRect()
-      const box = window.map.box(one)
-      return [map.x + box.x + Math.min(30, box.width / 2), map.y + box.y + Math.min(16, box.height / 2)]
+      const page = document.getElementById('map').getBoundingClientRect()
+      const { map } = window
+      const box = map.box(one)
+      if (map.camera.flat) return [page.x + box.x + Math.min(30, box.width / 2), page.y + box.y + Math.min(16, box.height / 2)]
+      const at = map.scene.at(one)
+      const [px, py] = map.put(at.x + at.width / 2, at.y + at.height / 2, map.reach(one)[1]) // the middle of its top
+      return [page.x + px, page.y + py]
     }, part)
     return [x + left, y + top]
   }
@@ -171,30 +188,82 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   // ---- Smooth: the wheel zooms into the 60 screens of the back office and out again, and the hand moves them.
   await whole()
   await page.mouse.move(...(await spot('apps/office/src')))
-  await frame.evaluate(() => {
-    window.frameTimes = []
-    let last = performance.now()
-    const tick = (now) => {
-      window.frameTimes.push(now - last)
-      last = now
-      if (window.frameTimes.length < 400) requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
+  let inside = 0
+  const smooth = await pace(frame, async () => {
+    for (let i = 0; i < 24; i++) await page.mouse.wheel(0, i < 14 ? -100 : 100)
+    inside = await frame.evaluate(() => window.map.openFolders().length)
+    const [px, py] = await spot('apps/office/src')
+    await page.mouse.move(px + 60, py + 60)
+    await page.mouse.down()
+    for (let i = 1; i <= 12; i++) await page.mouse.move(px + 60 + i * 10, py + 60 + i * 6)
+    await page.mouse.up()
   })
-  for (let i = 0; i < 24; i++) await page.mouse.wheel(0, i < 14 ? -100 : 100)
-  const inside = await frame.evaluate(() => window.map.openFolders().length)
-  const [px, py] = await spot('apps/office/src')
-  await page.mouse.move(px + 60, py + 60)
-  await page.mouse.down()
-  for (let i = 1; i <= 12; i++) await page.mouse.move(px + 60 + i * 10, py + 60 + i * 6)
-  await page.mouse.up()
-  const times = (await frame.evaluate(() => window.frameTimes.slice(1))).sort((a, b) => a - b)
-  const median = times[Math.floor(times.length / 2)] ?? 999
-  const slow = times[Math.floor(times.length * 0.95)] ?? 999
-  // The budget is Design's: a drawing every 50 ms at the median, 100 on macOS runners, which draw with no GPU.
-  const budget = process.platform === 'darwin' ? 100 : 50
-  if (!times.length || median > budget || inside < 3) fail(`zooming into ${drawn.files} files: median ${median.toFixed(1)} ms a drawing (budget ${budget} ms), 95% under ${slow.toFixed(1)} ms, ${inside} folders open`)
-  else step(`zooming and moving over ${drawn.files} files: ${median.toFixed(1)} ms a drawing at the median, 95% under ${slow.toFixed(1)} ms (headless, no GPU)`)
+  if (smooth.wrong || inside < 3) fail(`zooming into ${drawn.files} files: ${smooth.wrong ?? smooth.words}, ${inside} folders open`)
+  else step(`zooming and moving over ${drawn.files} files: ${smooth.words}`)
+
+  // The screens that open each other stand together, so that 60 can be read; J shows each by itself, and them again.
+  const screens = () => frame.evaluate(() => window.studio.scene.atlas.get('apps/office/src').parts.length)
+  const together = await screens()
+  await map.focus()
+  await page.keyboard.press('KeyJ')
+  const each = await until(async () => (await screens()) !== together && screens())
+  await page.keyboard.press('KeyJ')
+  const groups = await until(async () => (await screens()) === together)
+  if (together !== 6 || each !== 61 || !groups) fail(`60 screens in one folder: ${together} together, ${each} each by itself, together again ${!!groups}`)
+  else step('60 screens in one folder stand in five groups of those that open each other, or each by itself')
+
+  // ---- It stands up: the same parts as blocks. The hand turns it, a press on a top picks, a double press goes in,
+  // and it lies down again to the very picture it was.
+  // print is the map's picture as a number, once nothing fades in it any more.
+  const print = async () => {
+    let last = ''
+    return until(async () => {
+      const now = await frame.evaluate(() => {
+        window.map.now()
+        const { canvas } = window.map
+        return `${new Uint32Array(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.buffer).reduce((sum, one) => (Math.imul(sum, 31) + one) | 0, 0)}`
+      })
+      if (now === last) return now
+      last = now
+      return null
+    })
+  }
+  const camera = () => frame.evaluate(() => [window.map.camera.yaw, window.map.camera.tilt].map((one) => Number(one.toFixed(2))))
+  await page.mouse.move(2, 2) // away from the map: what is under the pointer is lit, as what is picked
+  await page.keyboard.press('Escape')
+  await whole()
+  const lying = await print()
+  await page.keyboard.press('KeyD')
+  await rest()
+  const stood = await camera()
+  const [hx, hy] = await spot('apps/office/src')
+  const turning = await pace(frame, async () => {
+    await page.mouse.move(hx, hy)
+    await page.mouse.down()
+    for (let i = 1; i <= 24; i++) await page.mouse.move(hx + i * 8, hy + i * 3)
+    await page.mouse.up()
+  })
+  const turned = await camera()
+  await picture('architecture-3d')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await rest()
+  const further = await camera()
+  await page.mouse.click(...(await spot('services/api/src')))
+  const onTop = await look()
+  await page.mouse.dblclick(...(await spot('services/api/src')))
+  await rest()
+  const inBlock = await look()
+  await picture('architecture-3d-inside')
+  await page.mouse.move(2, 2)
+  await page.keyboard.press('Escape')
+  await whole()
+  const reset = await camera()
+  await page.keyboard.press('KeyD')
+  await rest()
+  const lies = await print()
+  if (stood[1] < 0.3 || turned[0] === stood[0] || further[0] === turned[0] || onTop.picked.join() !== 'services/api/src' || inBlock.here !== 'services/api/src' || reset.join() !== stood.join() || !lying || lies !== lying || turning.wrong) {
+    fail(`in 3D: ${JSON.stringify({ stood, turned, further, onTop, inBlock, reset, same: lies === lying, turning })}`)
+  } else step(`the map stands up, turns under the hand (${turning.words}), is picked and entered by its blocks, and lies down as it was`)
 
   // ---- Into it by hand: a double press goes into a folder, a press picks a part, and from what it uses and what uses
   // it a press leads to the very line.
@@ -216,6 +285,64 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
     fail(`into the map by hand: ${JSON.stringify({ into, db, road, line, none })}`)
   } else step('a double press goes into a folder, a press picks a part, and what uses it leads to the line of the file')
 
+  // ---- What goes on in the project, found in its code: an order on its way from its address to the table. The map goes
+  // along, into the files and down to the lines, and N goes on a step.
+  await page.keyboard.press('Digit4')
+  const flows = frame.locator('#flows')
+  await flows.locator('button.row', { hasText: 'POST /orders' }).click({ timeout: 10_000 })
+  await flows.locator('.step').first().waitFor({ timeout: 10_000 })
+  await map.focus()
+  const onItsWay = []
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('KeyN')
+    await rest()
+    onItsWay.push(await frame.evaluate(() => window.studio.openStep?.to.startsWith(window.map.here) && window.studio.openStep.to.split('#').pop()))
+  }
+  const ends = (await flows.locator('.step').last().textContent()).replace(/\s+/g, ' ')
+  await picture('architecture-way')
+  await page.keyboard.press('Escape')
+  const off = await frame.evaluate(() => !window.studio.openFlow && !window.studio.opened.length)
+  if (onItsWay.join() !== 'POST /orders,placeOrder,saveOrder' || !ends.includes('PostgreSQL') || !off) fail(`an order on its way: ${onItsWay.join()}, at the end ${ends}, left ${off}`)
+  else step('the way of an order is found in the code, from its address to the table, and the map goes along with N')
+
+  // ---- What a change of a file would reach: what uses it, and where one comes in for it.
+  await page.keyboard.press('Digit1')
+  await whole()
+  await frame.evaluate(() => window.studio.pick(['services/api/src/db/orders.ts'], { show: true }))
+  await rest()
+  await page.keyboard.press('KeyW')
+  const paneSays = () => right.textContent().then((text) => text.replace(/\s+/g, ' '))
+  const felt = await until(async () => (await paneSays()).includes('POST /orders') && !(await paneSays()).includes('Going back along the calls') && paneSays())
+  await rest()
+  await picture('architecture-reach')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  const calm = await frame.evaluate(() => !window.studio.radius && !window.studio.picked.length)
+  if (!/A change is felt in ?1 ?POST \/orders ?2 calls/.test(felt ?? '') || !calm) fail(`what a change of the orders' storage reaches: ${felt ?? (await paneSays())}, left ${calm}`)
+  else step('W shows what a change of a file would reach: the address behind which it is felt, two calls away')
+
+  // ---- How it grew: G has the stops of its life at the foot of the map, and the map as it was at each.
+  await page.keyboard.press('KeyG')
+  const film = frame.locator('#film')
+  await film.locator('.reel').waitFor({ timeout: 10_000 })
+  await until(() => frame.evaluate(() => window.studio.film.shown))
+  await film.getByRole('slider').focus()
+  const stops = []
+  for (const [key, i] of [['Home', 0], ['ArrowRight', 1], ['End', 2]]) {
+    await page.keyboard.press(key)
+    await until(() => frame.evaluate((at) => window.studio.film.shown && window.studio.film.at === at, i))
+    await rest()
+    if (i === 1) await picture('architecture-grew')
+    stops.push([(await film.locator('.when').textContent()).replace(/\s+/g, ' ').trim(), await frame.evaluate(() => window.studio.atlas.root.parts.join())].join(': '))
+  }
+  await map.focus()
+  await page.keyboard.press('KeyG')
+  await rest()
+  const since = await frame.evaluate(() => !window.studio.film.on && window.studio.atlas.root.files)
+  const early = ['Jan 12, 20265 files, 15 lines: apps,packages/client/src,tools', 'Apr 7, 20269 files, 35 lines: apps,packages/client/src,services/api/src,tools,system:postgres']
+  if (stops.slice(0, 2).join() !== early.join() || !stops[2].startsWith(`Sep 21, 2026${drawn.files} files`) || since !== drawn.files) fail(`how it grew: ${JSON.stringify({ stops, since })}`)
+  else step('its life plays at the foot of the map: at each stop the map is as the project was then')
+
   // ---- What it is for, written by hand, stands in one file of the project; each word is a step to take back. The page
   // is drawn anew in the middle of it, as it is when a file is written or an AI says something.
   // What the file says now: nothing when it is not there, or while it is being replaced, when Windows lets nobody read it.
@@ -230,7 +357,10 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
     const now = mapFile()
     return now !== was && now
   })
+  await whole()
+  await page.mouse.dblclick(...(await spot('services/api/src')))
   await page.mouse.click(...(await spot('services/api/src/db')))
+  await right.locator('.where[title^="services/api/src/db:"]').waitFor() // the pane says it with the next drawing
   const name = right.getByLabel('Its name', { exact: true })
   await name.fill('Storage')
   await name.press('Enter')
@@ -240,7 +370,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await frame.evaluate(() => window.studio.now())
   await about.press('Tab')
   const told = (await written(named)) ?? '{}'
-  await map.focus()
+  await name.focus() // a field one has only gone to leaves the key to the page
   await page.keyboard.press('ControlOrMeta+KeyZ')
   const once = await until(() => mapFile() === named)
   await page.keyboard.press('ControlOrMeta+KeyZ')
@@ -274,19 +404,21 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const ruled = call('set_rule', { from: 'apps/web', never: 'services/api/src/db', why: 'Only the order desk writes orders.' })
   const branch = `forge/${id}-integration`
   const changes = call('changes', { branch })
-  const looked = call('look', { branch, only: ['apps/web', 'services/api'] })
-  const shot = /\[a picture, image\/\w+, \d+ KB: (.+)\]/.exec(looked)?.[1]
+  const [followed, reaches] = [call('follow', { from: 'POST /orders' }), call('reach', { of: 'services/api/src/db/orders.ts#saveOrder' })]
+  const drew = [{ branch, only: ['apps/web', 'services/api'] }, { flow: 'POST /orders', solid: 'lines' }].map((what) => /\[a picture, image\/\w+, \d+ KB: (.+)\]/.exec(call('look', what))?.[1])
   call('show', { link: { from: 'services/api/src/orders', to: 'services/api/src/db' }, say: 'Here an order is kept' })
   const along = await until(async () => (await look()).road === 'services/api/src/orders > services/api/src/db' && (await strip()).includes('Here an order is kept'))
   await rest()
   await picture('architecture-ai')
   const book = () => JSON.parse(mapFile() || '{}')
   const theirs = book()
-  if (listed !== 19 || !overview.includes('apps/web') || !overview.includes('The shop itself') || !described || !layered.includes('All of the code keeps to them') || !ruled.includes('All of the code keeps to it') || !shot || !existsSync(shot) || statSync(shot).size < 4000 || !along) {
-    fail(`an AI at work: ${listed} tools, ${calls.join(', ')}; ${JSON.stringify({ described, layered, ruled, shot, along, strip: await strip() })}; ${overview.slice(0, 600)}`)
-  } else if (!/apps\/web\/src\/cart\.ts:2/.test(changes) || !changes.includes('Only the order desk writes orders.')) fail(`what an AI hears of the run: ${changes.slice(0, 1200)}`)
+  if (listed !== 22 || !overview.includes('apps/web') || !overview.includes('The shop itself') || !described || !layered.includes('All of the code keeps to them') || !ruled.includes('All of the code keeps to it') || !drew.every((file) => file && existsSync(file) && statSync(file).size > 4000) || !along) {
+    fail(`an AI at work: ${listed} tools, ${calls.join(', ')}; ${JSON.stringify({ described, layered, ruled, drew, along, strip: await strip() })}; ${overview.slice(0, 600)}`)
+  } else if (!['placeOrder', 'saveOrder', 'PostgreSQL'].every((name) => followed.includes(name)) || !reaches.includes('POST /orders')) fail(`what an AI hears of an order on its way: ${followed.slice(0, 900)}, and of a change of its end: ${reaches.slice(0, 600)}`)
+  else if (!/apps\/web\/src\/cart\.ts:2/.test(changes) || !changes.includes('Only the order desk writes orders.')) fail(`what an AI hears of the run: ${changes.slice(0, 1200)}`)
   else step(`an AI reads and writes the map with the tools (${calls.join(', ')}): the open map shows each and goes along, and says whose it is`)
-  if (shot) rmSync(shot, { force: true })
+  if (shots) drew.forEach((file, i) => file && copyFileSync(file, join(shots, `architecture-look-${i + 1}.jpg`)))
+  for (const file of drew) if (file) rmSync(file, { force: true })
   await map.focus()
   await page.keyboard.press('Escape')
   await page.keyboard.press('ControlOrMeta+KeyZ')
@@ -399,8 +531,12 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await frame.locator('.hit', { hasText: 'placeOrder' }).first().waitFor()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  const read = await until(() => frame.locator('#code .l[data-here]').textContent({ timeout: 500 }).catch(() => ''))
+  await until(async () => (await look()).picked[0]?.endsWith('#placeOrder'))
+  await rest()
   const found = await look()
+  await map.focus()
+  await page.keyboard.press('Shift+Enter')
+  const read = await until(() => frame.locator('#code .l[data-here]').textContent({ timeout: 500 }).catch(() => ''))
   await map.focus()
   await page.keyboard.press('Shift+Slash')
   const signs = frame.getByRole('dialog', { name: 'Keys and signs' }).locator('kbd')
@@ -408,9 +544,9 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const keys = await signs.count()
   await page.keyboard.press('Escape')
   const home = await until(async () => (await focused()) === 'map')
-  if (walked.picked.length !== 1 || beside.picked.length !== 1 || beside.picked[0] === walked.picked[0] || entered.here !== beside.picked[0] || outside.here !== '' || !read?.includes('placeOrder') || found.picked.join() !== 'services/api/src/orders/place.ts' || keys < 30 || !home) {
+  if (walked.picked.length !== 1 || beside.picked.length !== 1 || beside.picked[0] === walked.picked[0] || entered.here !== beside.picked[0] || outside.here !== '' || !read?.includes('placeOrder') || found.picked.join() !== 'services/api/src/orders/place.ts#placeOrder' || found.here !== 'services/api/src/orders/place.ts' || keys < 30 || !home) {
     fail(`the keys alone: ${JSON.stringify({ walked, beside, entered, outside, read, found, keys, home })}`)
-  } else step('the arrows walk over the map, a slash finds a function and reads it, and a question mark lists every key')
+  } else step('the arrows walk over the map, a slash finds a function in its file and reads it, and a question mark lists every key')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   const passed = await tabThrough(page, await frame.frameElement())

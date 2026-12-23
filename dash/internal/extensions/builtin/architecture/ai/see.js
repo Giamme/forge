@@ -15,7 +15,8 @@ import { compares, cut, nameOfAI, placeFor, quoted, SHOWN } from './answer.js'
 import { atlasAt, comparisonOf, openOf, pairOf, partOf } from './ask.js'
 import { allMeant, feltFrom, feltOf, meantBy, openIn, thingOf, wayFrom } from './code.js'
 
-const PICTURE = { width: 1200, height: 800 }
+const PICTURE = { width: 1200, height: 800 } // of what there is to see: it is smaller where little is
+const LEAST = { width: 480, height: 320 }
 const SHARP = 1.25
 const REACHED = 24 // folders with what a change reaches that a picture of it shows
 
@@ -90,7 +91,7 @@ export function seeingOf(desks, { picture, shown }) {
         const place = spread.length ? around(atlas, spread) : files && inside ? [...new Set(parts.map(fileOf))] : files ? around(atlas, parts) : parts.length ? parts : steps.length ? around(atlas, steps) : [compare ? placeOf(atlas) : '']
         const history = lens || health || solid ? await desk.history() : null
         await learn(desk.book.data)
-        const canvas = still(document.createElement('canvas'), atlas, { size: PICTURE, scale: SHARP, of: place, only: some, changes: compare ? show : '', layers, lens, health, history, solid, flow, step: at, felt, parts: files ? parts : [], ground: 'desk' })
+        const canvas = still(document.createElement('canvas'), atlas, { size: PICTURE, least: LEAST, scale: SHARP, of: place, only: some, changes: compare ? show : '', layers, lens, health, history, solid, flow, step: at, felt, parts: files ? parts : [], ground: 'desk' })
         const where = place.length === 1 && place[0] === '' ? 'the whole project' : list(place.map((id) => nameOf(atlas, id)), 4)
         const said = at === null ? '' : `, step ${at + 1} of ${flow.steps.length}, ${quoted(sayOf(flow.steps[at]))}`
         const what = some

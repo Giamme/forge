@@ -16,6 +16,7 @@ import { againstOf, lensOf, lensOfFelt, marksOf, spotFor, spotOfFelt, wrongOf } 
 // A sketch's cards are as wide as their names, in letters of one of these sizes.
 const CARD = { width: 138, most: 300, height: 42 }
 const LETTERS = [16, 20, 24]
+const EDGE = 28 // what is left free around a picture that is cut to what is on it
 
 // around is what to have in the picture so that some parts are seen where they stand: a file in its folder, and parts
 // that lie far from each other by the folders they are in, where the ways to them begin to differ.
@@ -37,7 +38,8 @@ export function around(atlas, ids) {
 //   felt     how far a change is felt (map/felt.js), which stays bright then, tinted and as high as it is near
 //   layers, lens, health, history   how the map is looked at
 //   solid    what the height of a part says, where the map is to stand up (heights.js)
-export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, solid = '', flow = null, step = null, felt = null, colours = readColours(), ground = '', ...lit }) {
+//   least    cut it to what is on it, but to no less than this, {width, height}: two parts need no large picture
+export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, solid = '', flow = null, step = null, felt = null, colours = readColours(), ground = '', least = null, ...lit }) {
   const shown = only ? sketch(atlas, only) : atlas
   const painter = new (solid ? Solid : Painter)(canvas)
   const camera = cameraOf(solid ? standsFor(size.width / size.height) : {})
@@ -77,12 +79,39 @@ export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], 
     const best = cuts.indexOf(Math.min(...cuts))
     if (best < cuts.length - 1) draw(LETTERS[best])
   }
+  if (least) trim(canvas, painter.ctx, least, scale)
   if (ground) {
     const { ctx } = painter
-    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalCompositeOperation = 'destination-over'
     ctx.fillStyle = colours[ground] ?? ground
-    ctx.fillRect(0, 0, size.width, size.height)
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
   }
   return canvas
+}
+
+// edgesOf is where the dots of a picture ({data, width, height}, as a canvas gives them) are drawn on, or null where
+// none is.
+export function edgesOf({ data, width, height }) {
+  const drawn = (from, to, step) => {
+    for (let i = from; i <= to; i += step) if (data[i * 4 + 3]) return true
+    return false
+  }
+  const row = (y) => drawn(y * width, y * width + width - 1, 1)
+  let [top, bottom, left, right] = [0, height - 1, 0, width - 1]
+  while (top < height && !row(top)) top++
+  if (top === height) return null
+  while (!row(bottom)) bottom--
+  const column = (x) => drawn(top * width + x, bottom * width + x, width)
+  while (!column(left)) left++
+  while (!column(right)) right--
+  return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 }
+}
+function trim(canvas, ctx, least, scale) {
+  const box = edgesOf(ctx.getImageData(0, 0, canvas.width, canvas.height))
+  if (!box) return
+  const [width, height] = ['width', 'height'].map((side) => Math.min(canvas[side], Math.ceil(Math.max(least[side], box[side] / scale + EDGE * 2) * scale)))
+  const kept = ctx.getImageData(box.x, box.y, box.width, box.height)
+  Object.assign(canvas, { width, height })
+  ctx.putImageData(kept, Math.round((width - box.width) / 2), Math.round((height - box.height) / 2))
 }

@@ -26,18 +26,18 @@ export function partOf(atlas, name) {
 }
 
 // nearest are the parts that may have been meant: those whose name begins as the last word does, the longer the better,
-// and first those of the folder it was looked for in.
+// and first those of the folder it was looked for in. Where none of that folder is called so, it is all that is in it.
 function nearest(atlas, asked) {
   const word = asked.split('/').pop()
   let over = asked
   do over = over.includes('/') ? over.slice(0, over.lastIndexOf('/')) : ''
   while (over && atlas.at(over) === null)
-  for (let length = word.length; length >= Math.min(3, word.length); length--) {
-    const found = search(atlas, word.slice(0, length), { parts: 30, names: 0 }).parts.map(({ id }) => id)
-    const here = over ? found.filter((id) => atlas.holds(atlas.at(over), id)) : []
-    if (found.length) return [...here, ...found.filter((id) => !here.includes(id))].slice(0, 6)
-  }
-  return over ? atlas.get(atlas.at(over)).parts.slice(0, 12) : []
+  let found = []
+  for (let length = word.length; !found.length && length >= Math.min(3, word.length); length--) found = search(atlas, word.slice(0, length), { parts: 30, names: 0 }).parts.map(({ id }) => id)
+  if (!over) return found.slice(0, 6)
+  const called = found.filter((id) => atlas.holds(atlas.at(over), id))
+  const here = called.length ? called : atlas.get(atlas.at(over)).parts
+  return [...here, ...found.filter((id) => !here.includes(id))].slice(0, called.length ? 6 : 12)
 }
 
 // namedOf is what a rule, a flow or a written link says of something: the path of a part, as it was given where one was,
