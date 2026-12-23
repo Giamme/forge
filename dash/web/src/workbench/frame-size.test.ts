@@ -17,6 +17,17 @@ it('leaves a frame to a browser that hands the interface size on to its page', a
   expect(frameOfItsSize()).toBe('')
 })
 
+it('knows such a browser on a screen at 125% too, where half of the frame does not end at a whole dot', async () => {
+  browser(101)
+  expect((await import('./frame-size')).framesFollowZoom()).toBe(true)
+  vi.resetModules()
+  browser(99)
+  expect((await import('./frame-size')).framesFollowZoom()).toBe(true)
+  vi.resetModules()
+  browser(51)
+  expect((await import('./frame-size')).framesFollowZoom()).toBe(false)
+})
+
 it('scales a frame itself where its page is laid out too small, and asks once', async () => {
   browser(50)
   const make = vi.spyOn(document, 'createElement')
