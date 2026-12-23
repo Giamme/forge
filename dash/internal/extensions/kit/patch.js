@@ -1,5 +1,6 @@
 // patch.js: what a change did to a text, small enough to keep, and how to do it again or take it back on a text that
-// has changed since in other places; and what comes of two changes of the same text.
+// has changed since in other places; what comes of two changes of the same text; and the changes of a text that its file
+// does not have yet.
 
 const AROUND = 60 // characters around a part that are kept, to find it again
 const NEAR = 8 // characters between two parts that make one of them, and the fewest that say where a part is
@@ -90,11 +91,13 @@ export function diff(before, after) {
   }))
 }
 
-// merge is what comes of two changes of the same text, null where both are at the same place. What both put in between two
-// tags, rules or lines stands there one after the other, theirs first. With wins, mine stays where theirs is at the same place.
+// merge is what comes of two changes of the same text, undefined where both are at the same place. null is a file that is
+// not there. What both put in between two tags, rules or lines stands there one after the other, theirs first. With wins,
+// mine stays where theirs is at the same place.
 export function merge(base, mine, theirs, { wins = false } = {}) {
   if (mine === base || mine === theirs) return theirs
   if (theirs === base) return mine
+  if (base === null || mine === null || theirs === null) return undefined
   const [own, others] = [mine, theirs].map((text) => partsOf(base, text).map(({ at, end, at2, end2 }) => ({ at, end, now: text.slice(at2, end2) })))
   const edge = (at) => at === 0 || /[>;{}\n]/.test(base[at - 1])
   const adds = (part) => part.at === part.end
@@ -112,9 +115,53 @@ export function merge(base, mine, theirs, { wins = false } = {}) {
       put(others.shift())
       if (a.now === b.now) own.shift()
     } else if (wins) others.shift()
-    else return null
+    else return undefined
   }
   return out + base.slice(from)
+}
+
+// Changes are those of a text that its file does not have yet, one on top of the other. Each is
+//   from    the text it was made of
+//   now     what it made of it
+//   before  the text its step began with: an older one where the step goes on with the one before it
+//   lost    whether somebody else changed the same place meanwhile
+// What a step did is diff(before, now): these go on with what others write, so that it is only what the step did.
+export class Changes {
+  list = []
+  last = null // the last one, also once the file has it, for the next to go on with
+
+  add(change) {
+    this.last = { before: change.from, lost: false, ...change }
+    this.list.push(this.last)
+    return this.last
+  }
+
+  // onto answers what a text says once somebody else made there of its file, which said was before. Theirs stays where both
+  // changed the same place: the change there is lost, and the others are not.
+  onto(was, mine, there) {
+    const whole = merge(was, mine, there)
+    let text = whole === undefined ? there : whole
+    for (const one of new Set([this.last, ...this.list])) {
+      if (!one) continue
+      const { from, before, now } = one
+      if (whole === undefined && this.list.includes(one)) {
+        const [then, next] = [before, now].map((said) => merge(from, said, text))
+        Object.assign(one, { from: text, before: then === undefined ? text : then, now: next === undefined ? text : next, lost: one.lost || next === undefined })
+        text = one.now
+        continue
+      }
+      const all = [from, before, now].map((said) => merge(was, said, there))
+      // They changed what it did: it stays as it was, and nothing goes on with it.
+      if (!all.includes(undefined)) Object.assign(one, { from: all[0], before: all[1], now: all[2] })
+      else if (one === this.last) this.last = null
+    }
+    return text
+  }
+
+  // written takes out one that the file has by now, and those before it.
+  written(change) {
+    this.list.splice(0, this.list.indexOf(change) + 1)
+  }
 }
 
 // place finds where a piece of text is, nearest to where it was: by what is around it when it moved. Where one of its

@@ -6,7 +6,8 @@
 //   await steps.run({ title: 'Rename it', by: 'You' }, (work) => work.move('a.md', 'b.md'))
 //   await steps.undo(), await steps.redo()                 // or only what touches a file: steps.undo(touches('b.md'))
 //
-// An undo takes back what the step did, not what others wrote in the same file since.
+// An undo takes back what the step did, not what others wrote in the same file since. Each time a step is taken back or
+// done again, what it changed is noted anew, with what stands around it by then.
 import { diff, merge, patch } from './patch.js'
 
 const PLACE = { key: 'steps', scope: 'project' }
@@ -82,7 +83,7 @@ class Work {
     const { was, text: now } = await this.turn(path, (there) => {
       if (there === null) throw gone(path)
       const next = on === null ? text : merge(on, text, there)
-      if (next === null) throw new Error(CLASH)
+      if (next === undefined) throw new Error(CLASH)
       return next
     })
     // One that this step made comes and goes as a whole.
@@ -226,7 +227,9 @@ export class Steps {
       if (files.length > 1) await fits(own, files, back)
       for (const file of files) {
         if (file.hunks) {
-          texts.set(file.path, (await own.turn(file.path, (text) => turned(file, file.path, text, back))).text)
+          const { was, text } = await own.turn(file.path, (there) => turned(file, file.path, there, back))
+          file.hunks = back ? diff(text, was) : diff(was, text)
+          texts.set(file.path, text)
         } else if (file.from) {
           const [now, to] = back ? [file.path, file.from] : [file.from, file.path]
           await this.bridge.files.move({ ...this.at(now), to })

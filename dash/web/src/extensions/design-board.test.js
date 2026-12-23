@@ -144,8 +144,41 @@ describe('following the folder', () => {
     expect(project.text('shop/board.json')).toBe(board.text('board.json'))
     await board.loadSteps()
     expect(board.steps.list.map((step) => step.title).sort()).toEqual(['Move Home', 'Move the phone', 'Rename', 'Say hi'])
+    const all = ['shop/board.json', 'shop/frames/home.html'].map(project.text)
     for (let n = 0; n < 4; n++) await board.undo()
-    expect([project.text('shop/board.json'), project.text('shop/frames/home.html')]).toEqual([BOARD, HOME])
+    expect(['shop/board.json', 'shop/frames/home.html'].map(project.text)).toEqual([BOARD, HOME])
+    for (let n = 0; n < 4; n++) await other.redo()
+    expect(['shop/board.json', 'shop/frames/home.html'].map(project.text)).toEqual(all)
+  })
+
+  it('has a step that goes on hold only what was done here, whatever others wrote in between', async () => {
+    const to = (x) => board.change('Move Home', 'you', (draft) => draft.set('home', { x }), { join: 'move home' })
+    await to(10)
+    project.put('shop/board.json', project.text('shop/board.json').replace('"name": "The shop"', '"name": "Shop"'))
+    project.put('shop/frames/home.html', HOME.replace('Hello', 'Good day'))
+    await board.follow()
+    await to(20)
+    expect(board.steps.list).toHaveLength(1)
+    await board.undo()
+    expect(project.text('shop/board.json')).toBe(BOARD.replace('"name": "The shop"', '"name": "Shop"'))
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('Hello', 'Good day'))
+  })
+
+  it('loses only the change that is at the same place as theirs, and not those after it', async () => {
+    const save = (title, work) => {
+      const draft = board.draft()
+      work(draft)
+      return board.commit(draft, { title, by: 'you' }).saved
+    }
+    const [first, second] = [save('Say hi', say('Hi')), save('Move Home', (draft) => draft.set('home', { x: 10 }))]
+    const third = save('Lead', (draft) => draft.edit('frames/home.html', [{ start: draft.text('frames/home.html').indexOf('Hello'), end: draft.text('frames/home.html').indexOf('Hello') + 5, text: 'Good day' }]))
+    project.put('shop/frames/home.html', HOME.replace('>Home<', '>Ours<'))
+    await expect(first).rejects.toThrow('what they wrote stays')
+    await Promise.all([second, third])
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('>Home<', '>Ours<').replace('Hello', 'Good day'))
+    expect(board.steps.list.map((step) => step.title)).toEqual(['Move Home', 'Lead'])
+    await board.undo()
+    expect(project.text('shop/frames/home.html')).toBe(HOME.replace('>Home<', '>Ours<'))
   })
 
   it('keeps what came into it while a change was made ready', async () => {

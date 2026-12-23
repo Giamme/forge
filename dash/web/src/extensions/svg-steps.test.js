@@ -200,6 +200,55 @@ describe('an open drawing', () => {
     expect(text('icons/a.svg')).toBe(A)
   })
 
+  it('can have all of it taken back and done again, whichever page asks', async () => {
+    const { bridge, steps, text } = await start()
+    const mine = await Doc.open(steps, 'icons/a.svg')
+    const theirs = await Doc.open(await Steps.open(bridge), 'icons/a.svg')
+    const add = (doc, id) => doc.change(`Add ${id}`, 'you', (draft) => draft.do((change, { root }) => change.insert(root, root.kids.length, `<path id="${id}"/>`)))
+    // Both add at the end, where each has not seen yet what the other did.
+    for (const n of [1, 2, 3]) await Promise.all([add(mine, `m${n}`), add(theirs, `t${n}`), nudge(mine, 'b', n)])
+    const all = text('icons/a.svg')
+    for (const id of ['m1', 'm2', 'm3', 't1', 't2', 't3']) expect(all.split(`"${id}"`), id).toHaveLength(2)
+    for (let n = 0; n < 9; n++) expect(await theirs.undo()).not.toBeNull()
+    expect(await theirs.undo()).toBeNull()
+    expect(text('icons/a.svg')).toBe(A)
+    for (let n = 0; n < 9; n++) expect(await mine.redo()).not.toBeNull()
+    expect(text('icons/a.svg')).toBe(all)
+  })
+
+  it('has a step that goes on hold only what was done here, whatever others wrote in between', async () => {
+    const { steps, put, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    await nudge(doc, 'b', 1, { join: 'arrows' })
+    put('icons/a.svg', text('icons/a.svg').replace('<rect id="a"', '<rect id="a" fill="red"'))
+    await doc.follow()
+    await nudge(doc, 'b', 1, { join: 'arrows' })
+    expect(steps.list).toHaveLength(1)
+    await doc.undo()
+    expect(text('icons/a.svg')).toBe(A.replace('<rect id="a"', '<rect id="a" fill="red"'))
+    // Nothing goes on with a step whose place somebody else changed since.
+    await nudge(doc, 'b', 1, { join: 'arrows' })
+    put('icons/a.svg', text('icons/a.svg').replace('cx="1"', 'cx="20"'))
+    await doc.follow()
+    await nudge(doc, 'b', 1, { join: 'arrows' })
+    await doc.undo()
+    expect(text('icons/a.svg')).toContain('cx="20"')
+  })
+
+  it('loses only the change that is at the same place as theirs, and not those after it', async () => {
+    const { steps, put, text } = await start()
+    const doc = await Doc.open(steps, 'icons/a.svg')
+    const first = nudge(doc, 'b', 1)
+    const second = doc.change('Paint', 'you', (draft) => draft.do((change, drawing) => change.set(drawing.byId('a'), 'fill', 'red')))
+    put('icons/a.svg', A.replace('r="3"', 'r="3" cx="7"'))
+    await expect(first).rejects.toThrow('what they wrote stays')
+    expect((await second).title).toBe('Paint')
+    expect(text('icons/a.svg')).toBe(A.replace('r="3"', 'r="3" cx="7"').replace('height="4"', 'height="4" fill="red"'))
+    expect(doc.text).toBe(text('icons/a.svg'))
+    await doc.undo()
+    expect(text('icons/a.svg')).toBe(A.replace('r="3"', 'r="3" cx="7"'))
+  })
+
   it('keeps what came into it while a change was made ready', async () => {
     const { steps, text } = await start()
     const doc = await Doc.open(steps, 'icons/a.svg')

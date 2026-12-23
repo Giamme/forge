@@ -6,7 +6,7 @@ import * as css from './css.js'
 import * as json from './json.js'
 import { Page } from './markup.js'
 import { apply } from '../~kit/css.js'
-import { diff, merge, patch } from '../~kit/patch.js'
+import { Changes, diff, merge, patch } from '../~kit/patch.js'
 
 export const FOLDER = 'design/boards'
 
@@ -195,7 +195,8 @@ export class Board {
     this.hand = false // whether something of it is held on the canvas
     this.turns = 0 // how often a file of it came to say something else
     this.steps = { list: [], at: 0 }
-    this.last = null // the last step made here, with the texts before it, for the next to join
+    this.changes = new Map() // path -> those that its file does not have yet
+    this.last = null // the last step made here, with its changes, for the next to join
     this.busy = Promise.resolve() // what reads or writes the folder waits its turn
   }
 
@@ -347,10 +348,10 @@ export class Board {
     this.assets = assets
     for (const { file, text } of news) {
       this.seen.set(file.path, stamp(file))
-      if (this.meet(file.path, text).changed) changed.add(file.path)
+      if (this.meet(file.path, text)) changed.add(file.path)
     }
     const there = new Set(files.map((file) => file.path))
-    for (const path of [...this.disk.keys()]) if (!there.has(path) && this.meet(path, null).changed) changed.add(path)
+    for (const path of [...this.disk.keys()]) if (!there.has(path) && this.meet(path, null)) changed.add(path)
     return changed
   }
 
@@ -365,19 +366,23 @@ export class Board {
     return { files, base: known?.href.slice(0, -known.path.length), news }
   }
 
-  // meet brings into the board what somebody else wrote in a file. What the board changed there meanwhile
-  // stays, unless it is the same place: then theirs does, and clash says so.
+  // meet brings into the board what somebody else wrote in a file, and answers whether the board says something else by
+  // that. What the board changed there meanwhile stays, unless it is the same place: then theirs does.
   meet(path, there) {
     const was = this.disk.get(path) ?? null
+    if (there === was) return false
     const mine = this.texts.get(path) ?? null
-    if (there === was) return { changed: false, clash: false }
+    const text = this.changesOf(path).onto(was, mine, there)
     if (there === null) this.disk.delete(path)
     else this.disk.set(path, there)
-    if (there === mine) return { changed: false, clash: false }
-    const both = mine === was ? there : merged(was, mine, there)
-    const clash = both === undefined
-    this.say(path, clash ? there : both)
-    return { changed: true, clash }
+    if (text === mine) return false
+    this.say(path, text)
+    return true
+  }
+
+  changesOf(path) {
+    if (!this.changes.has(path)) this.changes.set(path, new Changes())
+    return this.changes.get(path)
   }
 
   say(path, text, page = null) {
@@ -403,6 +408,8 @@ export class Board {
       if ((await this.fetch('board.json')).text !== null) return []
       this.disk.clear()
       this.seen.clear()
+      this.changes.clear()
+      this.last = null
       for (const [path, text] of [...this.texts].sort(([a], [b]) => (a === 'board.json') - (b === 'board.json'))) {
         await this.bridge.files.write({ ...at(this.name, path), text })
         this.disk.set(path, text)
@@ -412,14 +419,15 @@ export class Board {
       return lost.filter((path) => !this.assets.some((asset) => asset.path === path))
     })
 
-  // write puts files as the board has them. Where somebody else writes one at the same moment, theirs is taken in first.
-  async write(paths) {
-    const clashes = new Set()
-    for (const path of paths) {
+  // write puts the files of changes, a Map(path -> change), as the board has them, and answers what each of them did, for a
+  // step. Where somebody else writes a file at the same moment, theirs is taken in first.
+  async write(changes, done = []) {
+    const lost = []
+    for (const [path, change] of changes) {
       for (let written = false; !written; ) {
         let there = await this.fetch(path)
         if (there.text !== (this.disk.get(path) ?? null)) there = await this.still(() => this.fetch(path))
-        if (this.meet(path, there.text).clash) clashes.add(path)
+        this.meet(path, there.text)
         const now = this.texts.get(path) ?? null
         if (now === there.text) break
         this.seen.delete(path)
@@ -430,8 +438,11 @@ export class Board {
         }
         written = await this.put(path, now, there.version)
       }
+      this.changesOf(path).written(change)
+      if (change.lost) lost.push(path)
+      else done.push(difference(path, change.before, change.now))
     }
-    if (clashes.size) throw new Error(`Somebody else changed the same place of ${[...clashes].join(' and ')} meanwhile: what they wrote stays`)
+    if (lost.length) throw new Error(`Somebody else changed the same place of ${lost.join(' and ')} meanwhile: what they wrote stays`)
   }
 
   // ---- changing it
@@ -463,7 +474,7 @@ export class Board {
     const said = new Map()
     for (const [path, text] of draft.texts) {
       const [was, now] = [draft.base.get(path) ?? null, this.texts.get(path) ?? null]
-      const next = now === was || now === text ? text : merged(was, text, now)
+      const next = merge(was, text, now)
       if (next === undefined) throw new Error(`${path} was changed at the same place meanwhile: what is there now stays`)
       if (next === now) continue
       before.set(path, now)
@@ -473,19 +484,22 @@ export class Board {
     const { last } = this
     const joined = join && last && last.step.join === join && last.step.by === by && Date.now() - last.step.when < JOIN && !draft.assets.length && !draft.gone.length ? last : null
     for (const [path, text] of said) this.say(path, text, text === draft.text(path) ? draft.pages.get(path) : draft.pages.get(path)?.follow(text))
-    const written = [...before.keys()]
-    if (joined) for (const [path, text] of joined.before) before.set(path, text)
-    const files = [...before].map(([path, old]) => difference(path, old, this.texts.get(path) ?? null)).filter(Boolean)
+    const changes = new Map([...said].map(([path, now]) => [path, { from: before.get(path), now }]))
+    for (const [path, one] of joined?.changes ?? []) changes.set(path, { ...(changes.get(path) ?? { from: this.texts.get(path) ?? null, now: this.texts.get(path) ?? null }), before: one.before })
+    for (const [path, one] of changes) changes.set(path, this.changesOf(path).add(one))
+    const files = [...changes].map(([path, one]) => difference(path, one.before, one.now)).filter(Boolean)
     const assets = [...draft.assets.map((path) => ({ path, asset: HERE })), ...draft.gone.map((path) => ({ path, asset: HERE, gone: true }))]
     const step = { id: joined?.step.id ?? fresh(), title: joined?.step.title ?? title, by, join, when: Date.now(), files: [...files, ...assets] }
-    this.last = { step, before }
+    this.last = { step, changes }
     if (draft.gone.length) this.assets = this.assets.filter(({ path }) => !draft.gone.includes(path))
     const saved = this.queue(async () => {
       await this.here()
+      const done = []
       try {
-        await this.write(written)
+        await this.write(changes, done)
         for (const file of assets) if (file.gone) await this.toTrash(file)
       } finally {
+        step.files = [...done.filter(Boolean), ...assets]
         await this.keep(step)
       }
     })
@@ -591,16 +605,23 @@ export class Board {
         await this.stuck(step, back, error.message)
       }
     }
-    for (const [path, text] of texts) this.say(path, text)
+    const changes = new Map()
+    for (const [path, now] of texts) {
+      changes.set(path, this.changesOf(path).add({ from: this.texts.get(path) ?? null, now }))
+      this.say(path, now)
+    }
     if (goes.length) this.assets = this.assets.filter(({ path }) => !goes.some((file) => file.path === path))
     this.last = null
-    await this.write(texts.keys())
+    await this.write(changes)
+    // What the step changed is noted anew, with what stands around it by now.
+    const files = [...changes].map(([path, one]) => (back ? difference(path, one.now, one.before) : difference(path, one.before, one.now)))
+    const next = { ...step, files: [...files.filter(Boolean), ...others] }
     try {
       for (const file of goes) await this.toTrash(file)
     } finally {
-      await this.changeSteps((steps) => (back ? withoutStep(steps, step) : withStep(steps, step)))
+      await this.changeSteps((steps) => (back ? withoutStep(steps, next) : withStep(steps, next)))
     }
-    return step
+    return next
   }
 }
 
@@ -628,9 +649,6 @@ function withStep({ list, at }, step) {
   if (i >= 0 && i < at) return { list, at }
   return i === at ? { list: list.with(i, step), at: at + 1 } : { list: [...list.slice(0, at), step], at: at + 1 }
 }
-
-// merged is a file with two changes of it, null for none: undefined where both are at the same place, or one took it away.
-const merged = (was, mine, theirs) => (was === null || mine === null || theirs === null ? undefined : (merge(was, mine, theirs) ?? undefined))
 
 // difference is what a step keeps of one file.
 function difference(path, old, now) {

@@ -3,7 +3,7 @@
 // when a file that another program wrote is laid out anew, and where others changed the lines beside it meanwhile. And
 // what comes of two changes of the same text.
 import { describe, expect, it } from 'vitest'
-import { diff, merge, patch } from '../../../internal/extensions/kit/patch.js'
+import { Changes, diff, merge, patch } from '../../../internal/extensions/kit/patch.js'
 
 // seeded gives the same numbers in every run.
 const seeded = (n) => () => {
@@ -91,15 +91,15 @@ describe('two changes of the same text', () => {
     const same = add(list, 'three')
     expect(merge(list, same.replace('one', 'eins'), same)).toBe(same.replace('one', 'eins'))
     // Words that are put in between others of one line are at the same place.
-    expect(merge('<p>Hi</p>', '<p>Hi, Amy</p>', '<p>Hi, Jack</p>')).toBeNull()
+    expect(merge('<p>Hi</p>', '<p>Hi, Amy</p>', '<p>Hi, Jack</p>')).toBeUndefined()
   })
 
   it('do not go together at the same place, unless one is to win there', () => {
     const [mine, theirs] = [FADES.replace('x1="0"', 'x1="0.5"'), FADES.replace('x1="0"', 'x1="0.25"').replace('id="three"', 'id="drei"')]
-    expect(merge(FADES, mine, theirs)).toBeNull()
+    expect(merge(FADES, mine, theirs)).toBeUndefined()
     expect(merge(FADES, mine, theirs, { wins: true })).toBe(mine.replace('id="three"', 'id="drei"'))
     // One took away what the other changed.
-    expect(merge(FADES, mine, fade('two') + fade('three'))).toBeNull()
+    expect(merge(FADES, mine, fade('two') + fade('three'))).toBeUndefined()
   })
 
   it('are both whole, whatever each did to its own lines', () => {
@@ -121,8 +121,58 @@ describe('two changes of the same text', () => {
       const [base, a, b, both] = [text(), text(mine), text(theirs), text(mine, theirs)]
       const made = merge(base, a, b)
       // Where rows that are alike go, it can be told in more than one way which of them went: then it may say no.
-      if (made !== null) expect(made.split('\n').sort(), `${seed}`).toEqual(both.split('\n').sort())
+      if (made !== undefined) expect(made.split('\n').sort(), `${seed}`).toEqual(both.split('\n').sort())
       if (new Set(lines).size === lines.length) expect(made, `${seed}`).toBe(both)
     }
+  })
+})
+
+describe('changes that a file does not have yet', () => {
+  const TEXT = 'one\ntwo\nthree\nfour\n'
+  const did = ({ before, now }) => diff(before, now).map((hunk) => [hunk.old, hunk.now])
+
+  it('go on top of what somebody else writes, and each says what it did itself', () => {
+    const changes = new Changes()
+    const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1') })
+    const second = changes.add({ from: first.now, now: first.now.replace('two', '2') })
+    const there = TEXT.replace('four', 'four\nfive')
+    expect(changes.onto(TEXT, second.now, there)).toBe('1\n2\nthree\nfour\nfive\n')
+    expect([did(first), did(second)]).toEqual([[['one', '1']], [['two', '2']]])
+    // The file has the first by now, and then somebody writes again.
+    changes.written(first)
+    const [is, next] = [first.now, first.now.replace('three', 'drei')]
+    expect(changes.onto(is, second.now, next)).toBe('1\n2\ndrei\nfour\nfive\n')
+    expect([second.from, second.now, second.lost]).toEqual([next, '1\n2\ndrei\nfour\nfive\n', false])
+  })
+
+  it('are lost one by one, where theirs is at the same place', () => {
+    const changes = new Changes()
+    const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1') })
+    const second = changes.add({ from: first.now, now: first.now.replace('two', '2') })
+    expect(changes.onto(TEXT, second.now, TEXT.replace('one', 'eins'))).toBe('eins\n2\nthree\nfour\n')
+    expect([first.lost, second.lost]).toEqual([true, false])
+    expect([did(first), did(second)]).toEqual([[], [['two', '2']]])
+  })
+
+  it('go on with the last one, as long as nobody changed that', () => {
+    const changes = new Changes()
+    const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1') })
+    changes.written(first)
+    const there = first.now.replace('four', '4')
+    expect(changes.onto(first.now, first.now, there)).toBe(there)
+    expect(changes.last.before).toBe(TEXT.replace('four', '4'))
+    changes.onto(there, there, there.replace('1', 'eins'))
+    expect(changes.last).toBeNull()
+  })
+
+  it('may be of a file that comes, or goes', () => {
+    const changes = new Changes()
+    const made = changes.add({ from: null, now: TEXT })
+    expect(changes.onto(null, TEXT, 'theirs\n')).toBe('theirs\n')
+    expect(made.lost).toBe(true)
+    changes.written(made)
+    const edited = changes.add({ from: 'theirs\n', now: 'mine\n' })
+    expect(changes.onto('theirs\n', 'mine\n', null)).toBeNull()
+    expect(edited.lost).toBe(true)
   })
 })
