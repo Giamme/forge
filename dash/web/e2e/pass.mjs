@@ -823,6 +823,45 @@ try {
   await put('app.motion', 'system')
   step(`animations that keep going: ${moving}; with reduced motion ${reduced}; with Less motion ${less}`)
   if (reduced || less) fail(`animations keep going with less motion: ${reduced} (the system's), ${less} (the app's)`)
+
+  // --- A setting by its name: the sidebar's filter leads to it. A theme being made. ---
+  step('a setting found by another word for it, and the theme editor')
+  await go('#/settings')
+  await page.getByRole('searchbox', { name: 'Filter settings' }).fill('scrollback')
+  await page.getByRole('link', { name: /^Lines kept/ }).click()
+  const led = await page
+    .waitForFunction(() => document.activeElement?.getAttribute('data-setting-name') === 'lines-kept', null, { timeout: 5000 })
+    .then(() => true, () => false)
+  if (!led) fail(`the setting found by “scrollback” does not have the focus at ${await hash()}`)
+  await page.getByRole('searchbox', { name: 'Filter settings' }).fill('')
+  await page.locator('[data-slot=app-settings]').evaluate((box) => box.scrollTo(0, box.scrollHeight))
+  const last = page.getByRole('complementary', { name: 'Settings sidebar' }).locator('[aria-current=page]').filter({ hasText: 'About' })
+  if (!(await last.waitFor({ timeout: 5000 }).then(() => true, () => false))) fail('at the end of the settings the sidebar does not mark About')
+  await page.getByRole('button', { name: /^Customise / }).click()
+  await page.getByRole('button', { name: 'Surprise me' }).click()
+  await axeCheck('the theme editor')
+  await page.getByRole('region', { name: 'Themes' }).getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  // --- The first launch, by the keyboard and in half the screen of a small laptop: Enter goes from step to step,
+  // nothing is cut off, and a door of the last one leads out. ---
+  step('the first launch: its four steps by the keyboard in a narrow window, and out of it')
+  await page.setViewportSize({ width: 683, height: 700 })
+  await put('setup.done', false)
+  for (const name of ['Look', 'Harnesses', 'Models', 'Start']) {
+    const there = page.getByRole('list', { name: 'Setup steps' }).locator('[aria-current=step]').filter({ hasText: name })
+    if (!(await there.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
+      fail(`the first launch did not come to ${name}`)
+      break
+    }
+    await axeCheck(`the first launch, ${name}`)
+    const cut = await page.locator('[data-slot=setup]').evaluate((setup) => [...setup.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > innerWidth + 1).map((element) => element.textContent.trim().slice(0, 40)))
+    if (cut.length) fail(`the first launch, ${name}: the window cuts off ${JSON.stringify(cut.slice(0, 3))}`)
+    if (name !== 'Start') await page.keyboard.press('Enter')
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.getByRole('list', { name: 'What to do first' }).getByRole('button', { name: /^See the extensions/ }).press('Enter')
+  if (!(await reached('#/extensions'))) fail(`the first launch's door to the extensions went to ${await hash()}`)
+  if (await page.locator('[data-slot=setup]').count()) fail('the first launch still shows after one of its doors')
   step(`${focusStops} focus stops walked with Tab`)
   for (const error of pageErrors) fail(error)
   if (pageErrors.length) for (const said of await Promise.all(refusals)) if (said) console.error(`       ${said}`)

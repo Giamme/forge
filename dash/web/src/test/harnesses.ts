@@ -35,7 +35,7 @@ export function report(over: Partial<Report> = {}): Report {
     found('grok', { version: '0.4.1', models: [{ alias: 'grok', model: 'grok-5' }] }),
   ]
   return {
-    at: 1_700_000_000_000,
+    at: Date.now(), // just looked at: an older look is taken again (useScanAgain)
     looked: ['~/.local/bin', '~/.opencode/bin'],
     harnesses,
     scanning: false,

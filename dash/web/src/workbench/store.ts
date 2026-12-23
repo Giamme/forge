@@ -16,7 +16,7 @@ import { guardDroppedFiles } from '@/lib/dropped-files'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import { isListed, manifestScope } from '@/lib/extensions'
-import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
+import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
 import { byKey } from '@/lib/keys-home'
 import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
@@ -783,7 +783,7 @@ export class WorkbenchStore {
   }
 
   // applyParams puts what the address names in the selection: the run and task, the project, the plan
-  // or chat, the settings section.
+  // or chat, the settings section or the one setting.
   private applyParams(r: Resolved, a: Address) {
     const { run, project, section } = r.params
     if (run) this.selection.pickTask(a.query.task ?? null, run)
@@ -799,14 +799,17 @@ export class WorkbenchStore {
       this.selection.pickPlan(a.query.plan ?? null)
       if ('chat' in a.query || r.tab?.id === 'chat') this.selection.pickChat(a.query.chat ?? null)
     }
-    if (r.page.id === 'settings' && section && SECTIONS.some((s) => s.id === section)) queueMicrotask(() => showSection(section as SectionId))
+    if (r.page.id !== 'settings') return
+    const { setting } = a.query
+    if (setting) queueMicrotask(() => showSetting(setting))
+    else if (section && SECTIONS.some((s) => s.id === section)) queueMicrotask(() => showSection(section as SectionId))
   }
 
   // remember keeps the address as the last one, and the last of its area or its app. The page of an
   // extension that is not here (yet) may turn out to be an app's: it is the last of neither.
   private remember(a: Address, r: Resolved) {
     const last = this.navLast()
-    const text = format(a)
+    const text = format(r.page.id === 'settings' ? withQuery(a, { setting: null }) : a) // led to a setting once, not each time
     const next: NavLast = { ...last, address: text }
     if (r.app) next.apps = { ...last.apps, [r.app.extension]: text }
     else if (!isAbsent(r)) next.areas = { ...last.areas, [r.page.area]: text }

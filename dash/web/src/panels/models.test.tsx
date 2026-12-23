@@ -1,12 +1,13 @@
 // The Models screen (H2, board 15): the implementers and reviewers tables, counted by forge-ui's own
 // modelstats.js from /api/models, the filters they share, and the picked model's panel.
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
 import { forgetSharedScan } from '@/lib/model-scan'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
+import { runSummary } from '@/test/runs'
 import ModelPanel from './model'
 import ModelsPanel from './models'
 import ReviewersPanel from './reviewers'
@@ -152,6 +153,18 @@ describe('Models', () => {
     expect(cells(s).slice(2)).toEqual(['—', '83%5/6', '0/1', '2', '0', '0', '0 gate · 0 you', '5m00s', '11k'])
     expect(screen.getByText(/forge picks models on purpose/)).toBeInTheDocument()
     expect(screen.getByText('10 of 10 tasks · 12 attempts · 2 runs')).toBeInTheDocument()
+  })
+
+  it('counts again when a run ends', async () => {
+    const m = await renderPanel(<ModelsPanel />, { routes })
+    m.send('runs', { runs: [runSummary({ key: 'k1' })] })
+    await screen.findByLabelText('Implementers', { selector: 'table' })
+    const asked = () => m.fetch.mock.calls.filter(([path]) => path === '/api/models').length
+    const before = asked()
+    m.send('runs', { runs: [runSummary({ key: 'k1', updated: now })] }) // it goes on
+    expect(asked()).toBe(before)
+    m.send('runs', { runs: [runSummary({ key: 'k1', task_count: 1, counts: { MERGED: 1 } })] })
+    await waitFor(() => expect(asked()).toBe(before + 1))
   })
 
   it('filters by period and difficulty, kept in the settings', async () => {
