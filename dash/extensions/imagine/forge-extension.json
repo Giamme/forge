@@ -220,6 +220,7 @@
     }
   ],
   "permissions": {
+    "runs": "read",
     "files": {
       "read": [
         "png",

@@ -12,3 +12,6 @@ export function whyNot(device) {
   if (device.software) return 'This window draws without a graphics card, and the model needs one.'
   return null
 }
+
+// engineNames are the engines as they are called to people and to AIs.
+export const engineNames = { bonsai: 'Imagine’s own model', comfyui: 'ComfyUI' }

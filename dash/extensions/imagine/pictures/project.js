@@ -85,23 +85,22 @@ export class Project {
 
   read = async ({ href }) => (await fetch(href)).blob()
 
-  // add writes a new picture. put writes one in the place of another, whose file has the same name or goes.
-  add(path, file, { by, title = `Add ${nameOf(path)}`, join }) {
-    return this.steps.run({ title, by, join }, (work) => work.create(path, file))
-  }
-
-  async put(old, path, file, { by, title = `Change ${nameOf(old)}`, join }) {
-    let gone = false
+  // write puts pictures into the project, all of them as one step: each is {path, file}, and old when it stands in the place
+  // of another, whose file goes, whether it has the same name or not. Where one of them fails, none is there.
+  async write(pieces, { by, title }) {
+    const { steps } = this
+    const before = steps.undoes()?.id
     try {
-      return await this.steps.run({ title, by, join }, async (work) => {
-        if (path !== old && this.has(path)) throw new Error(`${path} is there already.`)
-        await work.remove(old)
-        gone = true
-        await work.create(path, file)
-        gone = false
+      return await steps.run({ title, by }, async (work) => {
+        for (const { path, file, old } of pieces) {
+          if (old && path !== old && this.has(path)) throw new Error(`${path} is there already.`)
+          if (old) await work.remove(old)
+          await work.create(path, file)
+        }
       })
     } catch (error) {
-      if (gone) await this.steps.undo((step) => step.files.some((one) => one.path === old)) // what it was is better than nothing
+      const half = steps.undoes()
+      if (half && half.id !== before) await steps.undo((one) => one.id === half.id)
       throw error
     }
   }

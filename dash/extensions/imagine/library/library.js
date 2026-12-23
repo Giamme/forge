@@ -118,7 +118,7 @@ export class Library {
         pieces.push({ drawing: { ...drawing, pictures: [] }, at: all.drawings.indexOf(drawing), picture, trash })
       }
       all.drawings = all.drawings.filter((one) => one.pictures.length)
-      if (pieces.length) all.gone = [...all.gone, { pieces }].slice(-BACK)
+      if (pieces.length) all.gone = [...all.gone, { when: Date.now(), pieces }].slice(-BACK)
       return pieces.length
     })
   }

@@ -6,7 +6,11 @@ export const KINDS = {
 }
 const SMALL = { width: 960, height: 400 } // the most that a picture has on the wall, on a sharp screen
 
-export const canvas = (width, height) => new OffscreenCanvas(width, height)
+export function canvas(width, height) {
+  const own = new OffscreenCanvas(width, height)
+  own.getContext('2d') // one without it cannot be written as a file
+  return own
+}
 
 // canvasOf is what an engine answers, as a canvas: numbers {data, width, height}, or a file {blob}.
 export async function canvasOf({ data, width, height, blob }) {
@@ -25,9 +29,19 @@ export async function canvasOf({ data, width, height, blob }) {
 // fileOf is a canvas as a file of a kind, a Blob. A browser that cannot write a kind writes a PNG and says nothing of it.
 export async function fileOf(own, kind = 'png', quality = 0.82) {
   const { type, title } = KINDS[kind]
-  const file = await own.convertToBlob({ type, quality })
+  const file = await (kind === 'jpg' ? onWhite(own) : own).convertToBlob({ type, quality })
   if (file.type !== type) throw Object.assign(new Error(`This browser cannot write ${title}.`), { kind: 'cannot' })
   return file
+}
+
+// onWhite is a canvas with nothing to see through it: JPEG would make it black there.
+function onWhite(own) {
+  const flat = canvas(own.width, own.height)
+  const pen = flat.getContext('2d')
+  pen.fillStyle = '#ffffff'
+  pen.fillRect(0, 0, own.width, own.height)
+  pen.drawImage(own, 0, 0)
+  return flat
 }
 
 // within is a size in the same shape that fits in another, never larger than it is.

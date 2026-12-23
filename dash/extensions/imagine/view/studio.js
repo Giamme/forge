@@ -1,12 +1,12 @@
 // studio.js: what the parts of the page share: what Imagine made, the project's pictures, what is being drawn, what the
 // person is about to draw, and where on the page they are. left.js, ask.js, wall.js, one.js and the others show it.
-import { MODEL } from '../engine/about.js'
 import { Bell } from '../engine/door.js'
-import { Library, OWN, refOf } from '../library/library.js'
+import { Library, OWN } from '../library/library.js'
 import { titleOf } from '../library/names.js'
 import { Looks, told } from '../looks/looks.js'
 import { HEAVY, Project } from '../pictures/project.js'
 import { SHAPES, shapeById } from '../pictures/shapes.js'
+import { Model } from './model.js'
 import { many } from './words.js'
 
 export const YOU = 'You'
@@ -34,7 +34,7 @@ export class Studio {
     this.orders = [] // what is being drawn, and what waits, as the page that runs unseen says it
     this.becoming = new Map() // an order's id -> the picture that it is at, as it is so far: {n, step, src}
     this.stands = null // whether each engine can draw: {bonsai: why it cannot, or null, comfyui: the same}
-    this.model = null // what the app says of Imagine's own model
+    this.model = new Model(this)
     this.bell = new Bell(bridge, { hear: (data) => this.heard(data) })
     this.draft = { words: '', look: null, shape: SHAPES[0].id, width: SHAPES[0].width, height: SHAPES[0].height, count: 1, engine: null, seed: null }
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
@@ -114,6 +114,13 @@ export class Studio {
     }
     const file = this.files?.find(key)
     return file ? fileItem(file) : null
+  }
+
+  // called is the name of the place that the wall shows.
+  get called() {
+    const { place, folder, heavy, project } = this
+    if (place === 'files') return heavy ? 'Heavy' : (folder === '' ? 'The project’s own folder' : (folder ?? 'All pictures'))
+    return { made: 'Made here', starred: 'Starred', kept: `Kept in ${project?.name}` }[place]
   }
 
   // items are the pictures that the wall shows now.
@@ -266,13 +273,6 @@ export class Studio {
     this.draw()
   }
 
-  took(models) {
-    const before = this.model?.state
-    this.model = models.find(({ id }) => id === MODEL) ?? null
-    if (before && before !== this.model?.state) this.attempt(() => this.ask())
-    this.draw()
-  }
-
   // ---- changes
 
   star = (items) =>
@@ -370,5 +370,3 @@ const madeItem = ({ ref, drawing, picture }) => ({
 })
 
 const fileItem = (file) => ({ key: file.path, file, title: file.name, src: file.href, small: file.href, width: file.width, height: file.height, size: file.size, day: null })
-
-export { refOf }

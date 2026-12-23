@@ -13,7 +13,7 @@ export const LOOKS = [
   { id: 'watercolor', title: 'Watercolor', words: 'Loose watercolor painting on textured paper, soft edges' },
   { id: 'gouache', title: 'Gouache', words: 'Gouache painting, matte layered shapes, muted colors' },
   { id: 'linocut', title: 'Linocut', words: 'Linocut print, bold carved lines, two ink colors on cream paper' },
-  { id: 'poster', title: 'Poster', words: 'Vintage travel poster, bold simplified shapes, warm grain' },
+  { id: 'poster', title: 'Poster', words: 'Retro travel art, bold simplified shapes, few flat colors, warm paper grain' },
   { id: 'comic', title: 'Comic', words: 'Comic book panel, inked outlines, flat colors, halftone dots' },
   { id: 'pixel', title: 'Pixel art', words: 'Pixel art, 16-bit game style, limited palette, crisp pixels' },
   { id: 'blueprint', title: 'Blueprint', words: 'Technical blueprint drawing, thin white lines on deep blue paper' },
