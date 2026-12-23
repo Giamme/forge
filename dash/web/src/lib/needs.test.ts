@@ -24,6 +24,10 @@ describe('what waits for you', () => {
     expect(stoppedOnYou(stopped, now)).toBe(true)
     expect(stoppedOnYou({ ...stopped, updated: now - 4 * day }, now)).toBe(false)
     expect(stoppedOnYou({ ...stopped, counts: { MERGED: 2 }, verification_status: 'FAIL' }, now)).toBe(true)
+    // Its work is in a branch, or another run took it up.
+    const wrong = { ...stopped, counts: { MERGED: 2 }, verification_status: 'FAIL' }
+    expect(stoppedOnYou({ ...wrong, landed: { branch: 'main', at: 1 } }, now)).toBe(false)
+    expect(stoppedOnYou({ ...wrong, followed_by: [{ key: 'k2', run_id: null }] }, now)).toBe(false)
     // At work, finished, asking, or not the user's to go on with.
     expect(stoppedOnYou({ ...stopped, at_work: { command: 'run', at: now } }, now)).toBe(false)
     expect(stoppedOnYou({ ...stopped, counts: { MERGED: 2 } }, now)).toBe(false)

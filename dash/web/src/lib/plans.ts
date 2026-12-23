@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
-import { PlanGroup, repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
+import { PlanGroup, PlanStage, repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { usePrefsStore, type PrefsStore } from './prefs'
@@ -42,6 +42,8 @@ export const Plan = obj('plan', {
   repo: optional(nullable(str)),
   goal: optional(nullable(str)),
   made: optional(nullable(num)), // epoch seconds, when `forge run plan` made it; null: made another way
+  // The run whose work it goes on from; stage: which part of a larger goal it is, when it is one.
+  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int) }))),
   error: optional(str),
   plan: optional(
     obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
@@ -54,6 +56,7 @@ export const Plan = obj('plan', {
   planner: optional(nullable(str)), // the planner's spec, once planned
   tasks: optional(arr(PlannedTask)),
   groups: optional(arr(PlanGroup)),
+  later: optional(arr(PlanStage)), // the parts of its goal that are planned after it
   waves: optional(int),
   start: optional(CommandLine),
   run_command: optional(CommandLine),
@@ -201,7 +204,9 @@ export function planWords(text: string): string {
 // and the planner logged none, then one that says how the planning ended.
 export function plannerLines(plan: Plan): Line[] {
   const said = (event: TranscriptEvent) => (event.kind === 'message' || event.kind === 'result' ? { ...event, text: event.text && planWords(event.text) } : event)
-  const lines = (plan.planner_events ?? []).flatMap((event, index) => eventLines(said(event), index, 'planner', [plan.repo]))
+  // The planner of one that goes on from a run reads a copy of that run's work, beside the plan.
+  const roots = [plan.follows && `${plan.plan_dir}/planner.tree`, plan.repo]
+  const lines = (plan.planner_events ?? []).flatMap((event, index) => eventLines(said(event), index, 'planner', roots))
   const end = (label: string, text: string, tone: Line['tone']): Line => ({ key: 'end', label, labelTone: tone === 'red' ? 'red' : 'amber', text, tone })
   switch (plan.state) {
     case 'waiting': {
@@ -254,9 +259,16 @@ export const DRAFT_KEY = 'newrun.draft'
 export type Level = '' | 'low' | 'medium' | 'high' // '': as the profile says
 export type Gate = 'auto' | 'always' | 'never'
 
+// After is the finished run whose work a new one goes on from, though it is not in the user's branch yet.
+export interface After {
+  key: string
+  title: string
+}
+
 export interface Draft {
   goal: string
   repo: string
+  after: After | null
   profile: string // '': the default profile
   planner: string // '': the profile's planner
   level: Level
@@ -266,7 +278,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -274,6 +286,7 @@ const GATES: readonly string[] = ['auto', 'always', 'never']
 export function readDraft(value: unknown): Draft {
   const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   const text = (key: keyof Draft) => (typeof v[key] === 'string' ? (v[key] as string) : (DEFAULT_DRAFT[key] as string))
+  const after = v.after as Partial<After> | null | undefined
   const count = (key: 'parallel' | 'timeout', low: number, high: number) => {
     const n = v[key]
     return typeof n === 'number' && Number.isInteger(n) && n >= low && n <= high ? n : DEFAULT_DRAFT[key]
@@ -281,6 +294,7 @@ export function readDraft(value: unknown): Draft {
   return {
     goal: text('goal'),
     repo: text('repo'),
+    after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title } : null,
     profile: text('profile'),
     planner: text('planner'),
     level: (LEVELS.includes(text('level')) ? text('level') : '') as Level,
@@ -314,7 +328,9 @@ class DraftStore {
   }
 
   change = (next: Partial<Draft>) => {
-    this.draft = { ...this.draft, ...next }
+    // Work to go on from is in its own repository.
+    const moved = next.repo !== undefined && next.repo !== this.draft.repo
+    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...next }
     for (const listener of [...this.listeners]) listener()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
@@ -339,9 +355,10 @@ function draftStore(prefs: PrefsStore): DraftStore {
   return store
 }
 
-// writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it.
-export function writeGoal(prefs: PrefsStore, goal: string, repo?: string) {
-  draftStore(prefs).change(repo ? { goal, repo } : { goal })
+// writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it. after is the
+// run it goes on from, when it is one that does.
+export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, after: After | null = null) {
+  draftStore(prefs).change({ goal, after, ...(repo ? { repo } : {}) })
 }
 
 // draftNow is Start a run's draft as it stands.
@@ -400,6 +417,11 @@ export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal' | 'req
   return request?.trim() || plan.request?.trim() || readGoals(prefs.get(GOALS_KEY)).find((kept) => kept.plan === plan.key)?.goal || plan.goal?.trim() || ''
 }
 
+// afterOf is the run a plan goes on from, as a draft of its goal names it.
+export function afterOf(plan: Pick<Plan, 'follows'>): After | null {
+  return plan.follows ? { key: plan.follows.key, title: plan.follows.goal?.trim() || 'an earlier run' } : null
+}
+
 // earlierGoals are the goals of the runs so far, the newest first and each once: those of one repository
 // when it is given and has any.
 export function earlierGoals(runs: readonly RunSummary[], repo: string, most: number): RunSummary[] {
@@ -436,10 +458,23 @@ export function planRequest(draft: Draft) {
     kind: 'run.plan' as const,
     repo: draft.repo.trim(),
     goal: draft.goal,
-    ...(draft.planner.trim() ? { planner: draft.planner.trim() } : {}),
+    ...(draft.after ? { after: draft.after.key } : {}),
     ...(draft.profile ? { profile: draft.profile } : {}),
-    ...(draft.level ? { decompose_level: draft.level } : {}),
     ...(draft.gate !== 'auto' ? { gate: draft.gate } : {}),
+    ...howOf(draft),
+  }
+}
+
+// stageRequest is the run.next request that plans the next stage of a run's goal. Its models are that run's; of a
+// draft it takes the rest of what differs from forge's own.
+export function stageRequest(run: string, draft?: Draft) {
+  return { kind: 'run.next' as const, plan: run, ...(draft ? howOf(draft) : {}) }
+}
+
+function howOf(draft: Draft) {
+  return {
+    ...(draft.planner.trim() ? { planner: draft.planner.trim() } : {}),
+    ...(draft.level ? { decompose_level: draft.level } : {}),
     ...(draft.parallel !== DEFAULT_DRAFT.parallel ? { max_parallel: draft.parallel } : {}),
     ...(draft.timeout !== DEFAULT_DRAFT.timeout ? { timeout: draft.timeout } : {}),
   }

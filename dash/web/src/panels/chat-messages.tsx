@@ -304,9 +304,9 @@ function GoalCard({ message, repo, latest }: { message: ChatMessage; repo: strin
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const status = useAppStatus()
-  const plan = () => planIt({ ...draft, goal: message.text, repo })
+  const plan = () => planIt({ ...draft, goal: message.text, repo, after: null })
   const edit = () => {
-    takeGoal(prefs, message.text, repo)
+    takeGoal(prefs, { goal: message.text, repo })
     store.openPlan(null)
   }
   return (

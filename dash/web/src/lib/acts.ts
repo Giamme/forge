@@ -1,13 +1,14 @@
 // What the keys of lib/next.ts say and ask for. One that changes something has a dialog with the exact forge command
 // first; the others only show a page. useLanding is where the work of a run that is done would go.
 import type { Ask } from './ask'
+import { NO_CHAIN, type Chain } from './chain'
 import type { CommandRequest, GoOn } from './commands'
 import { RunLanding, type RunDetail, type Task } from './forge'
 import { useFollow } from './live'
 import { driverOf, type Act } from './next'
 import { allDone } from './status'
 import { ago } from './time'
-import { listed } from './words'
+import { listed, quoted } from './words'
 
 const HARD = ['high', 'medium', 'low']
 const rank = (task: Task) => (HARD.includes(task.difficulty ?? '') ? HARD.indexOf(task.difficulty ?? '') : HARD.length)
@@ -22,8 +23,15 @@ export function reviewersOf(run: RunDetail): string[] {
 export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null): string {
   switch (act.do) {
     case 'plan':
+    case 'run':
     case 'see':
       return act.label
+    case 'fix':
+      return 'Plan a fix'
+    case 'follow-up':
+      return 'Plan a follow-up'
+    case 'next-stage':
+      return 'Plan the next stage'
     case 'go-on':
       return act.retry.length === 0 ? 'Go on' : act.retry.length === 1 ? 'Try again' : act.retry.length === 2 ? 'Try both again' : 'Try them again'
     case 'carry-on':
@@ -52,7 +60,7 @@ export function tryText(ids: readonly string[], run: RunDetail): string {
 }
 
 // askOfAct is the dialog of an act that changes something, or null for one that only shows a page.
-export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null): Ask | null {
+export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, { before }: Chain = NO_CHAIN): Ask | null {
   const action = actLabel(act, run, landing)
   const base = { action, closeOnDone: true } as const
   switch (act.do) {
@@ -91,7 +99,7 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null):
       return {
         ...base,
         title: `Take this run into ${branch}?`,
-        text: `forge merges it with a copy of ${branch} and runs the checks on both together. ${branch === 'your branch' ? 'Your branch' : branch} moves only when they pass.${other}`,
+        text: `forge merges it with a copy of ${branch} and runs the checks on both together. ${branch === 'your branch' ? 'Your branch' : branch} moves only when they pass.${before && !before.landed ? ` The work of ${quoted(before.title)}, which it goes on from, comes with it.` : ''}${other}`,
         request: { kind: 'run.integrate', plan: run.key },
         choice:
           reviewer && !reviewed

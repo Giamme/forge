@@ -8,14 +8,16 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
 import { useLanding } from '@/lib/acts'
+import { useChain } from '@/lib/chain'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns, useSteady } from '@/lib/live'
 import { runAge, runTitle } from '@/lib/runview'
 import { STAGE_TITLES, STAGES, stageOf, type StageOf } from '@/lib/stage'
-import { RUN_STATES, runState } from '@/lib/status'
+import { mayWork, RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { GoesOnFrom } from '@/panels/chain-parts'
 import { NextToCome, RunNext } from '@/panels/run-next'
 import { WorkClock } from '@/panels/run-parts'
 import { useCommands } from './context'
@@ -39,6 +41,7 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
     if (gone) commands.runGone(runKey)
   }, [gone, commands, runKey])
   const summary: RunSummary | undefined = listed ?? (detail ? { ...detail, final_review: detail.final_review?.published ? detail.final_review.verdict : null } : undefined)
+  const { before } = useChain(summary)
   const now = useNow(30_000)
   const placed = usePlaced('run.header', summary ? aboutRun(summary) : null)
   if (!summary) {
@@ -76,12 +79,12 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
             <span>{repoName(repoOf(summary))}</span>
             {branch && <span className="mono-code">{branch}</span>}
             {summary.run_id && <span className="mono-code">{summary.run_id}</span>}
+            {before && <GoesOnFrom run={before} />}
           </div>
         </div>
         {atWork ? <WorkClock run={summary} className="px-2 py-0.5" /> : <span className="mono-meta text-muted-foreground">{runAge(summary, false, now)}</span>}
         <PieceKeys placed={placed} look="words" />
-        {/* In a run that has finished no task will work again: there is nothing to follow. */}
-        {state !== 'finished' && (
+        {mayWork(summary) && (
           <Tip label="A Terminals view whose tiles are this run's tasks at work">
             <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
               <Icon name="term" size={14} />

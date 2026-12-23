@@ -5,3 +5,6 @@ export const upper = (text: string): string => text.charAt(0).toUpperCase() + te
 export function listed(items: readonly string[], word = 'and'): string {
   return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${word} ${items[items.length - 1]}`
 }
+
+// quoted is a title in a sentence, cut where it would run on.
+export const quoted = (title: string, most = 72): string => `“${title.length > most ? `${title.slice(0, most - 2).trimEnd()}…` : title}”`

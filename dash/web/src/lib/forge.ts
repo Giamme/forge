@@ -73,7 +73,14 @@ const runFields = {
   at_work: optional(obj('at work', { command: str, at: nullable(num) })),
   worked: optional(nullable(num)), // seconds, of the commands on it that have ended
   landed: optional(obj('landed', { branch: nullable(str), at: nullable(num) })), // forge took all of its work into this branch
+  // The run whose work it goes on from, and those that go on from its own (`forge run plan --after`).
+  after: optional(nullable(obj('the run before', { key: str, run_id: nullable(str), path: str }))), // run_id is null once it is gone
+  followed_by: optional(arr(obj('a run after', { key: str, run_id: nullable(str) }))),
 }
+
+// PlanStage is a part of a goal that is larger than one plan, planned once the part before it is done.
+export const PlanStage = obj('stage', { title: str, goal: str })
+export type PlanStage = Infer<typeof PlanStage>
 
 export const RunSummary = obj('RunSummary', {
   ...runFields,
@@ -437,6 +444,8 @@ export const RunDetail = obj('RunDetail', {
   ...runFields,
   request: nullable(str),
   groups: optional(arr(PlanGroup)), // absent when the plan has none
+  // Of a goal in stages: those still to come, and which one this is (null: the first). Absent for a plan that is all of it.
+  later: optional(obj('the stages of its goal', { stages: arr(PlanStage), stage: nullable(int) })),
   launch: optional(nullable(Launch)),
   integration: optional(nullable(Integration)),
   retro: optional(nullable(Retro)),

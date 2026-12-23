@@ -1,36 +1,50 @@
 // The next run, as Home, a new chat and Describe write it together: the goal and the settings (lib/plans.ts)
 // and what is attached to the goal (the desk NEW_RUN). It is talked over with a model first, or planned. A plan that
-// is not wanted is thrown away, and its goal comes back.
+// is not wanted is thrown away, and its goal comes back. One may go on from the work of a finished run: to put right
+// what failed in it, to add to it, or as the next stage of its goal.
+import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
 import { changeDesk, clearDesk, goalWith, NEW_RUN, sendFrom, useDesk } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
+import type { CommandRequest } from '@/lib/commands'
+import { checksGoal, reviewGoal, reviewToFix } from '@/lib/fix-goal'
+import { repoOf, type FinalReviewDetail, type RunDetail } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
-import { draftProblem, goalOf, keepGoal, planRequest, useDraft, useRepoToStart, type Draft, type Plan } from '@/lib/plans'
+import { afterOf, draftProblem, goalOf, keepGoal, planRequest, stageRequest, useDraft, useRepoToStart, type Draft, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
+import { runTitle } from '@/lib/runview'
+import { quoted } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
-import { giveBack } from './take-goal'
+import { giveBack, takeGoal } from './take-goal'
 
 const MAX_FILE = 256 << 10 // a goal is a paragraph or a short spec
 
 const say = (problem: string | null) => changeDesk(NEW_RUN, { problem })
 
+interface PlanOptions {
+  again?: boolean // it was planned before, and that plan stays
+  replaces?: string // the planning that failed, and that goes
+  note?: string
+  request?: CommandRequest & { kind: 'run.plan' | 'run.next' } // in place of the draft's own
+  onPlanned?: () => void
+}
+
 // usePlanIt asks to plan a goal: the command shows first, and only the planner is called. The plan opens once
-// forge has it, and keeps the goal it was made from. again: it was planned before, and that plan stays; replaces: the
-// planning that failed, and that goes.
+// forge has it, and keeps the goal it was made from.
 export function usePlanIt() {
   const ask = useAsk()
   const prefs = usePrefsStore()
   const store = useCommands()
-  return (draft: Draft, { again = false, replaces, note = '', onPlanned }: { again?: boolean; replaces?: string; note?: string; onPlanned?: () => void } = {}) =>
+  return (draft: Draft, { again = false, replaces, note = '', request = planRequest(draft), onPlanned }: PlanOptions = {}) =>
     ask({
       title: again || replaces ? 'Plan this goal again?' : 'Plan this run?',
       text: `forge calls the planner alone, in the background, and stops at the plan for you to approve: nothing else runs before you do. ${
-        replaces ? 'It takes the place of the one that failed.' : again ? 'The plan you have now stays until you discard it.' : 'Closing the app loses nothing.'
-      }${note}`,
+        draft.after ? `It reads the work of ${quoted(draft.after.title)}, and the new run goes on from there. ` : ''
+      }${replaces ? 'It takes the place of the one that failed.' : again ? 'The plan you have now stays until you discard it.' : 'Closing the app loses nothing.'}${note}`,
       action: 'Plan it',
       closeOnDone: true,
-      request: { ...planRequest(draft), ...(replaces ? { replaces } : {}) },
+      request: { ...request, ...(replaces ? { replaces } : {}) },
       onDone: (state) => {
         if (!state.plan) return
         if (replaces) store.planOver(replaces)
@@ -41,18 +55,61 @@ export function usePlanIt() {
     })
 }
 
-// usePlanAgain plans the goal of a planning that failed once more, with the settings as they are now, in its place; null
-// where it cannot.
-export function usePlanAgain(plan: Plan): (() => void) | null {
+// usePlanOnce plans the goal of a plan once more, with the settings as they are now and on the same work; null where
+// it cannot. A stage of a larger goal is asked for as that stage.
+export function usePlanOnce(plan: Plan, request?: string | null): ((options: PlanOptions) => void) | null {
   const [draft] = useDraft()
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const readOnly = useAppStatus()?.read_only ?? false
-  const whole = { ...draft, goal: goalOf(prefs, plan), repo: plan.repo ?? '' }
+  const whole = { ...draft, goal: goalOf(prefs, plan, request), repo: plan.repo ?? '', after: afterOf(plan) }
   if (readOnly || draftProblem(whole) !== null) return null
+  return (options) => planIt(whole, { ...options, ...(plan.follows?.stage ? { request: stageRequest(plan.follows.key, draft) } : {}) })
+}
+
+// usePlanAgain plans the goal of a planning that failed once more, in its place; null where it cannot.
+export function usePlanAgain(plan: Plan): (() => void) | null {
+  const planOnce = usePlanOnce(plan)
   // forge throws away only what `forge run plan` made, and only when it can read it.
   const mine = plan.state !== 'unknown' && plan.made !== null && plan.made !== undefined
-  return () => planIt(whole, mine ? { replaces: plan.key } : { again: true })
+  return planOnce && (() => planOnce(mine ? { replaces: plan.key } : { again: true }))
+}
+
+// usePlanStage asks to plan the next stage of a run's goal, on the run's work.
+export function usePlanStage() {
+  const ask = useAsk()
+  const store = useCommands()
+  return (run: Pick<RunDetail, 'key' | 'later'>) => {
+    const next = run.later?.stages[0]
+    ask({
+      title: 'Plan the next stage?',
+      text: `${next ? `${quoted(next.title)}: ` : ''}forge calls the planner alone, with the models and the settings of this run. It reads this run's work as it is now, and stops at the plan for you to approve.`,
+      action: 'Plan it',
+      closeOnDone: true,
+      request: stageRequest(run.key),
+      goOn: (state) => state.plan && store.openPlan(state.plan),
+    })
+  }
+}
+
+// useGoOnFrom writes a goal that goes on from a finished run in the composer: what its checks or its final review found
+// to put right, or, without a reason, nothing yet.
+export function useGoOnFrom() {
+  const prefs = usePrefsStore()
+  const store = useCommands()
+  return async (run: RunDetail, of?: 'checks' | 'review') => {
+    const way = fromHere(store)
+    let goal = of === 'checks' ? checksGoal(run) : ''
+    if (of === 'review') {
+      const name = reviewToFix(run)
+      // Its findings are read as the key is pressed. Without them the goal still says what to do.
+      const found = name ? await api.get<FinalReviewDetail>(`/api/runs/${encodeURIComponent(run.key)}/final-reviews/${encodeURIComponent(name)}`).catch(() => null) : null
+      goal = reviewGoal(run, found?.findings ?? [])
+      if (!way.here()) return
+    }
+    takeGoal(prefs, { goal, repo: repoOf(run), after: { key: run.key, title: runTitle(run) } })
+    store.openPlan(null)
+  }
 }
 
 // useDiscardPlan asks to throw a plan away: forge stops its planning first. Its goal stays.
@@ -60,16 +117,22 @@ export function useDiscardPlan() {
   const ask = useAsk()
   const prefs = usePrefsStore()
   const store = useCommands()
-  return (plan: Pick<Plan, 'key' | 'goal' | 'repo' | 'state' | 'request'>, { request, label = 'Discard' }: { request?: string | null; label?: string } = {}) =>
+  return (plan: Pick<Plan, 'key' | 'goal' | 'repo' | 'state' | 'request' | 'follows'>, { request, label = 'Discard' }: { request?: string | null; label?: string } = {}) => {
+    // A stage is planned from the run before it, which has its goal.
+    const stage = !!plan.follows?.stage
     ask({
       title: plan.state === 'planning' ? 'Stop planning and discard this plan?' : 'Discard this plan?',
-      text: 'forge removes the plan folder. Nothing ran, so nothing else changes. The goal stays, to plan it another way.',
+      text: `forge removes the plan folder. Nothing ran, so nothing else changes. ${stage ? 'The stage can be planned again from the run before it.' : 'The goal stays, to plan it another way.'}`,
       action: label,
       destructive: true,
       closeOnDone: true,
       request: { kind: 'run.discard', plan: plan.key },
-      onDone: () => giveBack(prefs, goalOf(prefs, plan, request), plan.repo, store.leavePlan(plan.key)),
+      onDone: () => {
+        const shown = store.leavePlan(plan.key)
+        if (!stage) giveBack(prefs, { goal: goalOf(prefs, plan, request), repo: plan.repo, after: afterOf(plan) }, shown)
+      },
     })
+  }
 }
 
 export function useNextRun() {
@@ -82,7 +145,7 @@ export function useNextRun() {
 
   // clear empties the composer: its goal went out, and the next one starts anew.
   const clear = () => {
-    change({ goal: '' })
+    change({ goal: '', after: null })
     clearDesk(NEW_RUN)
   }
 

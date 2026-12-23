@@ -63,7 +63,10 @@ export type CommandRequest =
       max_parallel?: number
       timeout?: number
       replaces?: string // the plan it takes the place of, one that failed
+      after?: string // the run whose work it goes on from, taken in or not
     }
+  // The next stage of the goal of plan, which its planner found larger than one plan.
+  | { kind: 'run.next'; plan: string; planner?: string; decompose_level?: 'low' | 'medium' | 'high'; max_parallel?: number; timeout?: number; replaces?: string }
   | { kind: 'run.start'; plan: string; max_parallel?: number; timeout?: number }
   | { kind: 'run.discard'; plan: string }
   // What goes on with a run that stopped (each task of retry made ready for another try first), and what ends one:

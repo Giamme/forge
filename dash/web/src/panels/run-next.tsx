@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { lands, useLanding } from '@/lib/acts'
+import { useChain } from '@/lib/chain'
 import type { Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
@@ -18,6 +19,7 @@ const askKey = (task: Task) => `${task.id}:${task.status}:${task.attempts_total}
 export function RunNext({ runKey, expected = false }: { runKey: string; expected?: boolean }) {
   const run = useRun(runKey).value
   const landing = useLanding(run)
+  const chain = useChain(run)
   // Where the work of a run that is done goes, git says: the sentence waits for it.
   const settled = useSettled(run ? !lands(run) || landing !== undefined : !expected)
   // What just started is there a moment later, and a command at work has its time.
@@ -27,7 +29,7 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   const [sent, setSent] = useState<string | null>(null)
   if (!settled) return <NextToCome />
   if (!run) return null
-  const next = nextOf(run, now, landing)
+  const next = nextOf(run, now, landing, chain)
   if (!next) return null
   const asking = next.ask ? run.tasks.find((task) => task.id === next.ask) : undefined
   if (asking) {
@@ -50,7 +52,7 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
     <Place>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <NextWords next={next} now={now} className="flex-[1_1_360px]" />
-        <ActKeys run={run} next={known} landing={landing} />
+        <ActKeys run={run} next={known} landing={landing} chain={chain} />
       </div>
     </Place>
   )

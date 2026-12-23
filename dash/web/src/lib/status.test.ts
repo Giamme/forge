@@ -82,6 +82,9 @@ describe('status words', () => {
     expect(state({ ...done, verification_status: 'FAIL' })).toBe('failed')
     expect(state({ ...done, final_review: 'FAIL', final_review_outdated: false })).toBe('failed')
     expect(state({ ...done, final_review: 'FAIL', final_review_outdated: true })).toBe('finished')
+    // What was wrong with it is done with once its work is in a branch, or another run took it up.
+    expect(state({ ...done, verification_status: 'FAIL', landed: { branch: 'main', at: 1 } })).toBe('finished')
+    expect(state({ ...done, verification_status: 'FAIL', followed_by: [{ key: 'k2', run_id: null }] })).toBe('finished')
     expect(state({ ...done, verification_status: 'PASS', final_review: 'PASS' })).toBe('finished')
   })
 })

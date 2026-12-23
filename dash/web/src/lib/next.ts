@@ -1,27 +1,35 @@
 // What comes next on a run: what happened, in one sentence, why, and the key that goes on from there. The run page
 // says it under the run's stages (panels/run-next.tsx), Needs you for a run that stopped (panels/needs-you.tsx). It
-// is a pure function of the run's details and, for one that is done, of where its work would go.
+// is a pure function of the run's details and, for one that is done, of where its work would go and of the runs that go
+// on from it.
 //
 // Only the first thing that holds the run back is said: a task that asks, then what broke, then what is left to do,
 // then the checks, the final review and the way into the user's branch.
 import type { LampState } from '@/components/forge/states'
+import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, triesOn, working, type RunDetail, type RunLanding, type Task } from './forge'
 import { foundIn } from './results'
-import { allDone, asksForChanges, countTasks } from './status'
+import { allDone, asksForChanges, countTasks, isDone } from './status'
 import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
-import { listed } from './words'
+import { listed, quoted } from './words'
 
 // What a key does. go-on starts the run again (forge handoff resume), after each task of retry was made ready for
-// another try; see shows one of the run page's tabs, task one of its tasks, plan the plan in New run.
+// another try; see shows one of the run page's tabs, task one of its tasks, plan the plan in New run (of another run
+// when it names one). fix and follow-up open New run on a goal that goes on from the run: written for what failed, or
+// yours to write.
 export type Act =
-  | { do: 'plan'; label: string }
+  | { do: 'plan'; label: string; run?: string }
+  | { do: 'fix'; of: 'checks' | 'review' }
+  | { do: 'follow-up' }
+  | { do: 'next-stage' }
+  | { do: 'run'; run: string; label: string }
   | { do: 'go-on'; retry: string[] }
   | { do: 'carry-on' } // a live run that starts nothing new (forge control resume)
   | { do: 'checks' }
   | { do: 'review' }
   | { do: 'take-in' }
   | { do: 'by-hand' } // a terminal with the merge typed
-  | { do: 'see'; tab: 'verification' | 'changes'; label: string }
+  | { do: 'see'; tab: 'verification' | 'changes'; label: string; findings?: boolean }
   | { do: 'task'; task: string }
 
 export interface Next {
@@ -37,7 +45,7 @@ export interface Next {
   also: Act[]
 }
 
-const counted = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
+const counted = (n: number, one: string) => `${n.toLocaleString('en')} ${n === 1 ? one : `${one}s`}`
 const joined = (...parts: (string | number | null | undefined | false)[]) => parts.filter(Boolean).join(' ') || undefined
 // some names a few things, and how many more there are.
 const some = (names: readonly string[], total = names.length) => (total <= 3 ? listed(names) : `${names.slice(0, 2).join(', ')} and ${total - 2} more`)
@@ -47,8 +55,8 @@ const some = (names: readonly string[], total = names.length) => (total <= 3 ? l
 const BROKEN = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'UNKNOWN', 'INVALIDATED', 'STALE'])
 const ASKS: Record<string, string> = { NEEDS_INPUT: 'has a question', NEEDS_DECISION: 'waits for your decision', EXTERNAL: 'is a step outside forge' }
 
-// waitLine names the tasks that wait, one after the other, on any of these.
-function waitLine(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): string | null {
+// heldUp are these tasks and the ones that wait, one after the other, on any of them.
+function heldUp(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): ReadonlySet<string> {
   const held = new Set(ids)
   for (let grown = true; grown; ) {
     grown = false
@@ -58,6 +66,12 @@ function waitLine(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): string
       grown = true
     }
   }
+  return held
+}
+
+// waitLine names the tasks that wait on any of these.
+function waitLine(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): string | null {
+  const held = heldUp(run, ids)
   const waits = run.tasks.filter((task) => held.has(task.id) && !ids.includes(task.id)).map((task) => task.id)
   if (!waits.length) return null
   return `${waits.length > 3 ? `${waits.length} tasks` : listed(waits)} ${waits.length === 1 ? 'waits' : 'wait'} for ${ids.length === 1 ? 'it' : 'them'}.`
@@ -133,7 +147,8 @@ function broke(run: RunDetail, broken: Task[]): Next {
   const ids = broken.map((task) => task.id)
   const next = { lamp: 'red', act: { do: 'go-on', retry: ids } } as const
   const waits = waitLine(run, ids)
-  const rest = working(run) && 'The rest of the run goes on.'
+  const held = heldUp(run, ids)
+  const rest = working(run) && run.tasks.some((task) => !held.has(task.id) && !isDone(task.status)) && 'The rest of the run goes on.'
   if (broken.length === 1) {
     const { what, why, words } = whatBroke(broken[0])
     return { ...next, text: `${ids[0]} ${what}.`, why: joined(why, waits, rest), words, also: [{ do: 'task', task: ids[0] }] }
@@ -199,6 +214,8 @@ function notStarted(run: RunDetail): Next | null {
   return { lamp: 'red', text: refused.text, tried: launch.at, words: words ?? undefined, why: words ? undefined : 'Its process is gone: the computer went to sleep or restarted, or something ended it.', act: refused.act, also: [] }
 }
 
+const FINDINGS: Act = { do: 'see', tab: 'changes', label: 'See its findings', findings: true }
+
 // The ways a try to take the run in ended, other than merged.
 function notTaken(run: RunDetail): Next | null {
   const last = run.integration?.integrations[0]
@@ -219,31 +236,70 @@ function notTaken(run: RunDetail): Next | null {
     case 'checks':
       return { ...next, text: `The checks fail on ${branch} and this run together.`, why: kept }
     case 'review':
-      return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'see', tab: 'changes', label: 'See its findings' }, also: [{ do: 'take-in' }] }
+      return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'fix', of: 'review' }, also: [FINDINGS, { do: 'take-in' }] }
     case 'moved':
       return { ...next, lamp: 'hollow-amber', text: `${Branch} moved on while the checks ran, so the run is not in it yet.` }
   }
   return null
 }
 
-function finished(run: RunDetail, landing: RunLanding | null | undefined): Next {
+// Where the run or the plan that goes on from this one stands: after its title, and the key that goes there.
+const GOES_ON: Record<Link['state'], { lamp: LampState; text: string }> = {
+  planning: { lamp: 'amber', text: 'goes on from here: it is being planned.' },
+  planned: { lamp: 'hollow-red', text: 'goes on from here: its plan waits for your approval.' },
+  running: { lamp: 'amber', text: 'goes on from here: it is at work.' },
+  'needs-you': { lamp: 'hollow-red', text: 'goes on from here, and needs you.' },
+  failed: { lamp: 'red', text: 'goes on from here, and failed.' },
+  stopped: { lamp: 'hollow-amber', text: 'goes on from here, and stopped.' },
+  finished: { lamp: 'green', text: 'went on from here and is done. Taking it in brings this run too.' },
+}
+
+const goTo = ({ key, state }: Link): Act =>
+  state === 'planned' || state === 'planning' ? { do: 'plan', run: key, label: state === 'planned' ? 'Review its plan' : 'See its planning' } : { do: 'run', run: key, label: 'Open that run' }
+
+// stagesLeft says where the run stands in a goal of several plans, or null when no part of it is left.
+function stagesLeft(run: Pick<RunDetail, 'later'>): string | null {
+  const { stages = [], stage } = run.later ?? {}
+  if (!stages.length) return null
+  const at = stage ?? 1
+  return `This is stage ${at} of ${at + stages.length} of its goal. Next: ${stages[0].title.replace(/[.\s]+$/, '')}.`
+}
+
+function finished(run: RunDetail, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `All ${total} tasks are in`
   const see: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
   const change = landing?.change
-  const size = change && `${counted(change.files, 'file')}, ${change.added.toLocaleString('en')} lines added and ${change.removed.toLocaleString('en')} removed.`
+  const size = change && `${counted(change.files, 'file')}, ${counted(change.added, 'line')} added and ${change.removed.toLocaleString('en')} removed.`
+  const left = stagesLeft(run)
+  const fails = run.verification_status === 'FAIL'
+  const changes = !fails && asksForChanges(run)
   if (landing ? landing.has : run.landed) {
-    return { lamp: 'green', text: total === 1 ? `The run's work is in ${landing?.branch ?? run.landed?.branch ?? 'your branch'}.` : `All ${total} tasks are in ${landing?.branch ?? run.landed?.branch ?? 'your branch'}.`, why: joined(size), also: [see] }
+    const branch = landing?.branch ?? run.landed?.branch ?? 'your branch'
+    const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `All ${total} tasks are in ${branch}.` } as const
+    if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: [see] }
+    return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: [see] }
   }
   const held = heldBy(landing)
-  if (run.verification_status === 'FAIL') {
+  if (then) {
+    const well = !fails && !changes && !held && !landing?.gone && then.state !== 'finished'
+    const broke = then.state === 'failed' || then.state === 'stopped'
+    return {
+      lamp: GOES_ON[then.state].lamp,
+      text: `${all}${fails ? ', but the checks fail' : changes ? ', and the final review asks for changes' : ''}.`,
+      why: `${quoted(then.title)} ${GOES_ON[then.state].text}`,
+      act: goTo(then),
+      also: [...(broke && (fails || changes) ? [{ do: 'fix', of: fails ? 'checks' : 'review' } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), see],
+    }
+  }
+  if (fails) {
     const failing = (run.verification?.failing ?? []).filter((test) => !test.known).length
     return {
       lamp: 'red',
       text: `${all}, but the checks fail.`,
       why: joined(failing > 0 && `${counted(failing, 'test')} ${failing === 1 ? 'fails' : 'fail'}.`),
-      act: { do: 'see', tab: 'verification', label: 'See what failed' },
-      also: [{ do: 'checks' }],
+      act: { do: 'fix', of: 'checks' },
+      also: [{ do: 'see', tab: 'verification', label: 'See what failed' }, { do: 'checks' }],
     }
   }
   const refused = notStarted(run)
@@ -251,26 +307,28 @@ function finished(run: RunDetail, landing: RunLanding | null | undefined): Next 
   if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? [see] : [{ do: 'take-in' }, see] }
   const tried = notTaken(run)
   if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
-  if (asksForChanges(run)) {
+  if (changes) {
     const found = run.final_review?.findings
     return {
       lamp: 'red',
       text: 'The final review asks for changes.',
       why: joined(found?.confirmed && `It has ${counted(found.confirmed, 'finding')}${found.worst ? `, the worst ${found.worst}` : ''}.`),
-      act: { do: 'see', tab: 'changes', label: 'See its findings' },
-      also: [{ do: 'review' }, { do: 'take-in' }],
+      act: { do: 'fix', of: 'review' },
+      also: [FINDINGS, { do: 'take-in' }],
     }
   }
   const reviewed = finalVerdict(run)?.toUpperCase() === 'PASS' && !run.final_review_outdated
   const checked = run.verification_status === 'PASS'
   const well = checked && reviewed ? '. The checks and the final review pass' : checked ? ' and the checks pass' : reviewed ? ' and the final review passes' : ''
+  // One key is the way on: the next stage while its goal has one, else its way into the user's branch.
+  const way: Act[] = [...(left ? [{ do: 'next-stage' } as const] : []), ...(landing?.gone ? [] : [{ do: 'take-in' } as const])]
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(size, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
-    ...(landing?.gone ? {} : { act: { do: 'take-in' } as const }),
-    held: !!held,
-    also: [...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), see],
+    why: joined(left, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    act: way[0],
+    held: !!held && way[0]?.do === 'take-in',
+    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), see, ...(left ? [] : [{ do: 'follow-up' } as const])],
   }
 }
 
@@ -285,8 +343,8 @@ export function heldBy(landing: RunLanding | null | undefined): string | null {
 
 // nextOf is what comes next on a run, or null when there is nothing to say: its work goes on, or it is a solo run or
 // the subtasks of a task, which their owner looks after. now is in epoch seconds; landing is where its work would go,
-// once it is done.
-export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null): Next | null {
+// once it is done, and chain the runs around it.
+export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null, chain: Chain = NO_CHAIN): Next | null {
   if (run.kind !== 'plan' || run.removed || run.parent || !countTasks(run).total) return null
   if (run.approval === 'waiting') return { lamp: 'hollow-red', text: 'The plan waits for your approval.', why: 'Nothing runs before that.', act: { do: 'plan', label: 'Review plan' }, also: [] }
   if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'New run has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
@@ -298,5 +356,5 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null)
   const broken = run.tasks.filter((task) => BROKEN.has(task.status))
   if (broken.length) return broke(run, broken)
   if (working(run)) return atWork(run, now)
-  return allDone(run) ? finished(run, landing) : stopped(run, now)
+  return allDone(run) ? finished(run, landing, chain) : stopped(run, now)
 }

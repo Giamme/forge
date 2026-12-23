@@ -51,6 +51,7 @@ import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
+import { RunChain } from './chain-parts'
 import { FindingCounts as RunFindings, RunModels, RunStats } from './run-facts'
 
 type Tab = 'task' | 'run' | 'prompts'
@@ -530,6 +531,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
         {more && <p className="m-0 text-body whitespace-pre-wrap text-ink-2">{more}</p>}
         <RunStats totals={totals} />
         <div>
+          <RunChain run={run} />
           <RunFindings totals={totals} />
           <RunModels run={run} />
           {verification?.status && (

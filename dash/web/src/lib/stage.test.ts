@@ -44,9 +44,16 @@ describe('stageOf', () => {
     expect(stageOf(run(done))).toEqual({ stage: 'review', note: 'to review', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'RUNNING' }))).toEqual({ stage: 'review', note: 'checking', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'FAIL' }))).toEqual({ stage: 'review', note: 'checks fail', alert: true })
-    expect(stageOf(run({ ...done, final_review: 'FAIL' }))).toEqual({ stage: 'review', note: 'asks for changes', alert: true })
+    expect(stageOf(run({ ...done, final_review: 'FAIL' }))).toEqual({ stage: 'review', note: 'failed', alert: true })
     expect(stageOf(run({ ...done, verification_status: 'PASS', final_review: 'PASS' }))).toEqual({ stage: 'shipped', note: 'to take in', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'PASS', landed: { branch: 'main', at: 1 } }))).toEqual({ stage: 'shipped', alert: false })
+  })
+
+  it('goes on while another run does from its work, whatever its checks said, until that is in a branch', () => {
+    const followed = { task_count: 1, counts: { MERGED: 1 }, verification_status: 'FAIL', followed_by: [{ key: 'k2', run_id: null }] }
+    expect(stageOf(run(followed))).toEqual({ stage: 'review', note: 'goes on', alert: false })
+    expect(stageOf(run({ ...followed, landed: { branch: 'main', at: 1 } }))).toEqual({ stage: 'shipped', alert: false })
+    expect(stageOf(run({ ...followed, followed_by: [] })).alert).toBe(true)
   })
 
   it('says which command works on the whole of a run that is done', () => {

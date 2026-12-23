@@ -55,6 +55,7 @@ import { PieceKeys } from '@/workbench/Pieces'
 import { usePlaced } from '@/workbench/use-pieces'
 import { Bank, Labelled, Note, SetField, Spec, Why } from './controls-parts'
 import { OneModel } from './one-model'
+import { RunChain } from './chain-parts'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 import { TaskAsk } from './task-asks'
 import { TaskWays } from './task-ways'
@@ -105,6 +106,7 @@ function RunPage({ run }: { run: RunDetail }) {
       )}
       <RunStats totals={totals} />
       <div>
+        <RunChain run={run} />
         <RunVerdicts run={run} />
         <FindingCounts totals={totals} />
         <RunModels run={run} />
