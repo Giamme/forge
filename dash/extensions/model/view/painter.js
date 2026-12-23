@@ -661,9 +661,17 @@ export class Painter {
 
   // ---- pictures ----------------------------------------------------------------------------------------------
 
-  // picture takes a picture of a world as a canvas. clear leaves what is behind the scene see-through. within is for how
-  // many milliseconds it may draw: a slow machine then makes the mean of fewer.
-  picture(world, eye, { width = 960, height = 720, samples = this.soft ? 14 : 48, within = Infinity, ...options } = {}) {
+  // picture takes a picture of a world as a canvas.
+  picture(world, eye, options) {
+    const image = this.shoot(world, eye, options)
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+    canvas.getContext('2d').putImageData(image, 0, 0)
+    return canvas
+  }
+
+  // shoot takes one as an ImageData. clear leaves what is behind the scene see-through. within is for how many milliseconds
+  // it may draw: a slow machine then makes the mean of fewer.
+  shoot(world, eye, { width = 960, height = 720, samples = this.soft ? 14 : 48, within = Infinity, ...options } = {}) {
     const [w, h] = [Math.round(width), Math.round(height)]
     if (this.shots?.width !== w || this.shots.height !== h) {
       this.shots?.dispose()
@@ -704,10 +712,7 @@ export class Painter {
     const image = new ImageData(width, height)
     // A picture of a card has its lowest row first.
     for (let row = 0; row < height; row++) image.data.set(pixels.subarray((height - 1 - row) * width * 4, (height - row) * width * 4), row * width * 4)
-    const canvas = document.createElement('canvas')
-    Object.assign(canvas, { width, height })
-    canvas.getContext('2d').putImageData(image, 0, 0)
-    return canvas
+    return image
   }
 
   dispose() {

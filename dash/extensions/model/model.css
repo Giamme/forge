@@ -1352,8 +1352,8 @@ i.ball.mixed {
     0 0 0 3px var(--fd-route);
 }
 
-/* ---- every key */
-.help {
+/* ---- the dialogs */
+dialog {
   width: min(860px, 94vw);
   max-height: 86vh;
   padding: 0;
@@ -1364,24 +1364,81 @@ i.ball.mixed {
   color: var(--fd-ink-2);
   box-shadow: var(--fd-shadow-float);
 }
-.help[open] {
+dialog[open] {
   display: flex;
   flex-direction: column;
 }
-.help::backdrop {
+dialog:focus {
+  outline: 0;
+}
+dialog::backdrop {
   background: color-mix(in srgb, var(--fd-desk) 60%, transparent);
 }
-.help > header {
+dialog > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 12px 4px 20px;
 }
-.help h2 {
+dialog h2 {
   margin: 0;
   color: var(--fd-ink-strong);
   font: 600 15px / 1.3 var(--fd-font-sans);
 }
+
+/* a picture that moves */
+.filming {
+  width: min(780px, 94vw);
+}
+.filming .halves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: 20px;
+  align-items: start;
+  padding: 8px 20px 16px;
+  overflow: auto;
+}
+.filming figure {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 58vh * var(--shape));
+  aspect-ratio: var(--shape);
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--fd-radius-control);
+  background-color: var(--fd-stage-bg);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+}
+.filming figure > :is(canvas, img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.filming figure > fd-progress {
+  position: absolute;
+  inset: auto 12px 12px;
+}
+.filming figure > fd-empty {
+  height: 100%;
+}
+.filming .quiet {
+  margin: 4px 0 12px;
+}
+.filming footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--fd-rule);
+}
+@media (width < 640px) {
+  .filming .halves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* every key */
 .help h3 {
   margin: 16px 0 6px;
   color: var(--fd-ink-strong);

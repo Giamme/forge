@@ -58,11 +58,9 @@ export class Eye {
   }
 }
 
-// fitting is a view that has some points fill the picture: the state with another target and distance. points are
-// three numbers each, one after the other. margin leaves a part of the picture free around them.
-export function fitting(state, points, shape = 1, margin = 0.16) {
-  const box = boxOf(points)
-  if (isNothing(box)) return { ...state, target: START.target, far: START.far }
+// sighted is how points are seen from a side with a target in the middle: each as [x, y, z] from there, z towards the eye,
+// and how far away that has to be for all of them to be in the picture.
+function sighted(state, points, target, shape, margin) {
   const eye = Eye.at({ ...state, target: [0, 0, 0], far: 1 })
   const steep = Math.abs(state.lift) > 89.9
   const a = state.turn * RAD
@@ -70,18 +68,27 @@ export function fitting(state, points, shape = 1, margin = 0.16) {
   const up = steep ? [-Math.sin(a) * Math.sign(state.lift), 0, -Math.cos(a) * Math.sign(state.lift)] : cross(eye, right)
   const high = Math.tan((state.fov * RAD) / 2) * (1 - margin)
   const wide = high * shape
-  let target = boxCentre(box)
   let far = 0.002
+  const seen = []
+  for (let i = 0; i < points.length; i += 3) {
+    const p = [points[i] - target[0], points[i + 1] - target[1], points[i + 2] - target[2]]
+    const [x, y, z] = [dot(right, p), dot(up, p), state.flat ? 0 : dot(eye, p)]
+    far = Math.max(far, z + Math.max(Math.abs(x) / wide, Math.abs(y) / high))
+    seen.push([x, y, z])
+  }
+  return { seen, far, right, up }
+}
+
+// fitting is a view that has some points fill the picture: the state with another target and distance. points are
+// three numbers each, one after the other. margin leaves a part of the picture free around them.
+export function fitting(state, points, shape = 1, margin = 0.16) {
+  const box = boxOf(points)
+  if (isNothing(box)) return { ...state, target: START.target, far: START.far }
+  let target = boxCentre(box)
   // What fills the picture from here may be more on one side: the target moves there, and it is measured again.
-  for (let pass = 0; pass < 4; pass++) {
-    far = 0.002
-    const seen = []
-    for (let i = 0; i < points.length; i += 3) {
-      const p = [points[i] - target[0], points[i + 1] - target[1], points[i + 2] - target[2]]
-      const [x, y, z] = [dot(right, p), dot(up, p), state.flat ? 0 : dot(eye, p)]
-      far = Math.max(far, z + Math.max(Math.abs(x) / wide, Math.abs(y) / high))
-      seen.push([x, y, z])
-    }
+  for (let pass = 0; ; pass++) {
+    const { seen, far, right, up } = sighted(state, points, target, shape, margin)
+    if (pass === 3) return { ...state, target, far }
     const ends = [Infinity, -Infinity, Infinity, -Infinity]
     for (const [x, y, z] of seen) {
       const k = state.flat ? 1 : far / Math.max(far - z, far * 0.05)
@@ -90,11 +97,18 @@ export function fitting(state, points, shape = 1, margin = 0.16) {
       ends[2] = Math.min(ends[2], y * k)
       ends[3] = Math.max(ends[3], y * k)
     }
-    if (pass === 3) break
     const [dx, dy] = [(ends[0] + ends[1]) / 2, (ends[2] + ends[3]) / 2]
     target = target.map((n, k) => n + right[k] * dx + up[k] * dy)
   }
-  return { ...state, target, far }
+}
+
+// around is a view from which one can go once round some points and have them all in the picture from every side.
+export function around(state, points, shape = 1, margin = 0.12) {
+  const box = boxOf(points)
+  if (isNothing(box)) return { ...state, target: START.target, far: START.far }
+  const target = boxCentre(box)
+  const sides = Array.from({ length: 12 }, (_, i) => sighted({ ...state, turn: i * 30 }, points, target, shape, margin).far)
+  return { ...state, target, far: Math.max(...sides) }
 }
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]

@@ -1,9 +1,11 @@
 // menu.js: what the menus offer: in the view for what is picked or for the view itself, on the wall for models and
 // files, and the ways to have a model as something else.
 import { MOTIONS } from '../anim/motions.js'
+import { walk } from '../doc/scene.js'
 import { VIEWS } from './eye.js'
 import { command, lined, moveBy, spread } from './commands.js'
 import * as files from './files.js'
+import { openFilming } from './filming.js'
 import { viewFile } from './viewed.js'
 
 // The app draws its menus with its own icons: the page's own ones have one there that means about the same.
@@ -87,14 +89,23 @@ function viewMenu(studio, { ask, paste }) {
   ]
 }
 
+// blind says that there is no view to take a picture of, bodied that the model has something to be seen in one.
+const blind = ({ stage }) => !!stage.problem
+function bodied({ scene }) {
+  let bodies = 0
+  walk(scene, (object) => (object.hidden ? false : void (object.shape && bodies++)))
+  return bodies > 0
+}
+
 // exportMenu is the open model as something else.
 export const exportMenu = (studio) => [
   { title: 'Into the project, as .glb', icon: 'package', keys: 'Ctrl E', disabled: studio.readOnly, run: run(studio, () => files.exportInto(studio)) },
   { title: 'Download .glb', icon: 'download', run: run(studio, () => files.save(studio, 'glb')) },
   { title: 'Download .stl, to print', icon: 'download', run: run(studio, () => files.save(studio, 'stl')) },
   null,
-  { title: 'Picture of the view', icon: 'file-image', run: run(studio, () => files.savePicture(studio)) },
-  { title: 'Picture, see-through behind', icon: 'file-image', run: run(studio, () => files.savePicture(studio, { clear: true })) },
+  { title: 'Picture of the view', icon: 'file-image', disabled: blind(studio), run: run(studio, () => files.savePicture(studio)) },
+  { title: 'Picture, see-through behind', icon: 'file-image', disabled: blind(studio), run: run(studio, () => files.savePicture(studio, { clear: true })) },
+  { title: 'Picture that moves', icon: 'film', disabled: blind(studio) || !bodied(studio), run: () => openFilming(studio) },
   null,
   { title: 'Copy it as JSON', icon: 'code', run: run(studio, () => studio.bridge.ui.copy({ text: studio.doc.text })) },
 ]

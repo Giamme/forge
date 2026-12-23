@@ -239,6 +239,12 @@ function answers(running) {
 }
 
 const did = (id, item) => {
+  // What is asked for in the app's own bar comes in place of a dialog that is open here.
+  const dialog = document.querySelector('dialog[open]')
+  if (dialog) {
+    dialog.addEventListener('close', () => did(id, item), { once: true })
+    return dialog.close()
+  }
   if (id === 'undo' || id === 'redo') return studio.attempt(() => studio.back(id === 'undo'))
   if (id === 'wall') return studio.go('wall')
   if (id === 'new') return studio.attempt(() => fresh(item ?? 'empty'))

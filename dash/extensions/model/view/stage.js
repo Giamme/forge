@@ -42,6 +42,7 @@ export class Stage {
     this.cost = 0 // ms that the last picture took, which shows in the frames right after it: `after` is how many more
     this.after = 0
     this.done = 0 // pictures in the mean that shows
+    this.rests = false // whether the painter has other work, and the view stands still
     this.kept = new Map() // how each model was looked at last
     this.width = this.height = 0
     this.scale = 1 // how much smaller than its own px the app draws the page, where the browser does not say so
@@ -181,6 +182,12 @@ export class Stage {
     this.frame = requestAnimationFrame((now) => this.tick(now))
   }
 
+  // rest has the view stand still while the painter has other work.
+  rest(on) {
+    this.rests = on
+    if (!on) this.wake()
+  }
+
   get shows() {
     const { studio } = this
     return studio.place === 'edit' && !!studio.doc && !this.lost && this.width > 0 && this.height > 0
@@ -190,7 +197,7 @@ export class Stage {
     const took = now - this.last
     this.last = now
     this.frame = 0
-    if (!this.shows) return
+    if (!this.shows || this.rests) return
     const { studio, painter } = this
     if (this.flight) this.fly(now)
     if (studio.playing) {

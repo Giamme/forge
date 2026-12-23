@@ -2,6 +2,7 @@
 // there already, and what moves is drawn smaller once a machine shows that it is slow. The painter, which needs WebGL, is a
 // stand-in that writes down what it is told to draw, and the frames of the browser come when a test says so.
 import { afterEach, expect, it, vi } from 'vitest'
+import { change } from '../../../extensions/model/doc/edit.js'
 import { Stage } from '../../../extensions/model/view/stage.js'
 import { Studio } from '../../../extensions/model/view/studio.js'
 import { project, serve, worker } from './model-kit.js'
@@ -220,4 +221,18 @@ it('has the card made ready while the wall shows, step by step, and leaves it wh
   await stage.warm()
   await step()
   expect(drew().filter((one) => one.startsWith('warm'))).toEqual([])
+})
+
+it('stands still while the painter has other pictures to take, and is as the model is after that', async () => {
+  const { studio, stage, still, drew } = await opened()
+  still()
+  drew()
+  stage.rest(true)
+  studio.commit(change(studio.doc.scene, 'Shade', { position: [0, 2, 0] }), 'Move it up')
+  stage.changed()
+  still()
+  expect(drew()).toEqual([])
+  stage.rest(false)
+  still()
+  expect(drew().slice(0, 2)).toEqual(['whole', 'finer'])
 })
