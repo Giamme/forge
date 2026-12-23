@@ -119,6 +119,20 @@ describe('what the palette can do with the run picked', () => {
     await waitFor(() => expect(names()).toEqual(['Try prices again']))
   })
 
+  it('takes what had nothing to change as done, and the task picked beside one that broke', async () => {
+    const empty = { status: 'FAIL', stopped: { why: 'empty' as const } }
+    const { bodies } = await commands(run({ prices: empty, cart: empty }), { picked: 'cart' })
+    await waitFor(() => expect(names()).toEqual(['Try prices and cart again', 'Take prices and cart as done', 'Try cart again', 'Take cart as done']))
+    await press('Take cart as done')
+    expect(bodies).toEqual([{ kind: 'control.accept', run: 'k1', task: 'cart', reason: 'The work is in the code already', go_on: true }])
+    cleanup()
+    await commands(run({ prices: { status: 'MERGED' }, cart: empty }), { picked: 'cart' })
+    await waitFor(() => expect(names()).toEqual(['Try cart again', 'Take cart as done']))
+    cleanup()
+    await commands(run({ prices: { status: 'ERROR' }, cart: empty }), { picked: 'cart' })
+    await waitFor(() => expect(names()).toEqual(['Try prices and cart again', 'Try cart again', 'Take cart as done']))
+  })
+
   it('goes on with a run that stopped, and leads to a plan that waits', async () => {
     await commands(run({ prices: { status: 'MERGED' }, cart: { status: 'PENDING' } }))
     await waitFor(() => expect(names()).toEqual(['Go on with this run']))

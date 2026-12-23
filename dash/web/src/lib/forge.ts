@@ -272,9 +272,10 @@ export const Task = obj('Task', {
     }),
   ),
   infra: optional(nullable(TaskInfra)),
-  // What only the run's folder tells of why it stopped: the files in conflict, a last attempt that changed nothing
-  // new, the last words of one that broke.
-  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
+  // What only the run's folder tells of why it stopped: the files in conflict, a last try that changed nothing at all
+  // (empty) or nothing new (same) and what its model said of it, the last words of one that broke.
+  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'same', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
+  unchanged: optional(bool), // accepted, with nothing to change
   steer_waiting: optional(arr(SteerMessage)),
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)

@@ -163,6 +163,27 @@ describe('what comes next, on the run page', () => {
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.alone', run: 'k1', group: 'w1', go_on: true }))
   })
 
+  it('takes tasks that had nothing to change as done, all at once', async () => {
+    const empty = (id: string) => task({ id, status: 'FAIL', merged_at: null, attempts_total: 1, attempt: 1, stopped: { why: 'empty', said: 'It is there already.' } })
+    const run = runDetail({ tasks: [empty('prices'), empty('cart'), empty('coupons')], counts: { FAIL: 3 }, task_count: 3 })
+    const { h, bodies } = await next(run)
+    expect(await screen.findByText('prices, cart and coupons ended without changing anything.')).toBeInTheDocument()
+    await userEvent.click(await key('Take them as done'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Take prices, cart and coupons as done?' })
+    expect(dialog).toHaveTextContent('You say that their work is in the code already. forge merges them with no change of their own, and the run goes on.')
+    expect(bodies).toEqual([{ kind: 'control.accept', run: 'k1', tasks: ['prices', 'cart', 'coupons'], reason: 'The work is in the code already', go_on: true }])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    // Another session drives the run: going on from here is yours to say.
+    const now = Date.now() / 1000
+    h.send('run:k1', { ...run, handoff: { driver: { harness: 'claude', session: null, since: now - 900, last_seen: now - 120, stale: false }, notes: [], notes_total: 0 } })
+    await userEvent.click(await key('Take them as done'))
+    const other = await screen.findByRole('alertdialog')
+    expect(other).toHaveTextContent('forge merges them with no change of their own.')
+    expect(bodies.at(-1)).not.toHaveProperty('go_on')
+    await userEvent.click(within(other).getByRole('checkbox', { name: /Go on with the run from here/ }))
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ kind: 'control.accept', tasks: ['prices', 'cart', 'coupons'], go_on: true, take_over: true }))
+  })
+
   it('shows what failed, and the task that did', async () => {
     const { h } = await next(done({ verification_status: 'FAIL' }))
     const open = vi.spyOn(h.store, 'openRun')

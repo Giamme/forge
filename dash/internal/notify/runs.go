@@ -190,7 +190,7 @@ type taskDetail struct {
 	Cap        *int      `json:"attempt_cap"`
 	Infra      *stop     `json:"infra"`
 	Stopped    *struct {
-		Why   string   `json:"why"`   // conflict, empty or error
+		Why   string   `json:"why"`   // conflict, empty, same or error
 		Files []string `json:"files"` // of a conflict: none when git did not merge it for another reason
 		Said  string   `json:"said"`  // that reason
 	} `json:"stopped"`
@@ -571,7 +571,7 @@ func (c *Center) follow(ctx context.Context, run summary, before runMemo, after 
 			out.notes = append(out.notes, needsNote(run, task, d, at))
 			happened(EventNeedsYou, map[string]any{"task": task.ID, "which": needsWhich[task.Status]})
 		case brokenStatus[task.Status]:
-			out.notes = append(out.notes, Note{Kind: TaskFailed, Title: task.ID + " " + brokenWords[task.Status],
+			out.notes = append(out.notes, Note{Kind: TaskFailed, Title: task.ID + " " + broke[task.Status].one,
 				Meta: join(repoName(run), firstNonEmpty(task.Title, goalOf(run))), Lamp: "red", At: at, Run: run.Key, Task: task.ID})
 			happened(EventTaskFailed, map[string]any{"task": task.ID, "status": task.Status})
 		}

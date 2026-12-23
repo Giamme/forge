@@ -37,7 +37,7 @@ export type CommandRequest =
   | ({ kind: 'control.retry'; run: string; task: string; dwarf?: string; text?: string } & GoOn)
   | ({ kind: 'control.answer'; run: string; task: string; text: string } & GoOn)
   | ({ kind: 'control.decide'; run: string; task: string; reason: string; choice?: string; files?: string[]; dwarf?: string } & GoOn)
-  | ({ kind: 'control.accept'; run: string; task: string; reason: string } & GoOn)
+  | ({ kind: 'control.accept'; run: string; reason: string } & ({ task: string } | { tasks: string[] }) & GoOn)
   | { kind: 'control.steer'; run: string; task: string; text: string; now?: boolean }
   | ({ kind: 'control.done'; run: string; task: string; evidence: string } & GoOn)
   | ({ kind: 'group.retry'; run: string; group: string; tasks?: string[]; retry?: string[] } & GoOn)

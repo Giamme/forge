@@ -57,7 +57,8 @@ describe('what comes next on a run', () => {
 
   it('says each way a task breaks in words of its own', () => {
     const text = (over: Partial<Task>) => nextOf(run([failed('cart', over)]), NOW)?.text
-    expect(text({ stopped: { why: 'empty' }, attempts_total: 3 })).toBe('cart changed nothing new on the last of its 3 tries.')
+    expect(text({ stopped: { why: 'same' }, attempts_total: 3 })).toBe('cart changed nothing new on the last of its 3 tries.')
+    expect(text({ stopped: { why: 'empty' }, attempts_total: 3 })).toBe('cart ended without changing anything, after 3 tries.')
     expect(text({ stopped: { why: 'empty' }, attempts_total: 1, attempt: 1 })).toBe('cart ended without changing anything.')
     expect(text({ trail: [review(1, 'UNKNOWN'), review(2)] })).toBe('cart failed its review.')
     expect(text({ trail: [review(1), review(2), review(3)] })).toBe('cart failed its review 3 times.')
@@ -78,13 +79,37 @@ describe('what comes next on a run', () => {
     })
   })
 
+  it('has what its model said of a try that changed nothing, and takes such a task as done too', () => {
+    const empty = (id: string, said: string | null = null) => failed(id, { stopped: { why: 'empty', said }, attempts_total: 1, attempt: 1, trail: [review(1)] })
+    expect(nextOf(run([empty('cart', 'The cart has a total already'), blocked('orders', ['cart'])]), NOW)).toEqual({
+      lamp: 'red',
+      text: 'cart ended without changing anything.',
+      why: 'Its model said: “The cart has a total already.” orders waits for it.',
+      words: undefined,
+      act: { do: 'go-on', retry: ['cart'] },
+      also: [
+        { do: 'as-done', tasks: ['cart'] },
+        { do: 'task', task: 'cart' },
+      ],
+    })
+    expect(nextOf(run([empty('cart')]), NOW)?.why).toBe('Its work may be in the code already.')
+    // Several, in one sentence, also when one of them had more tries.
+    const both = nextOf(run([empty('a', 'Nothing to do.'), { ...empty('b'), attempts_total: 3 }]), NOW)
+    expect(both).toMatchObject({ text: 'a and b ended without changing anything.', why: 'Their work may be in the code already.', also: [{ do: 'as-done', tasks: ['a', 'b'] }] })
+    // One with work of its own is no part of that.
+    expect(nextOf(run([empty('a'), failed('b', { stopped: { why: 'same', said: 'I kept it.' } })]), NOW)).toMatchObject({
+      text: 'a ended without changing anything, and b changed nothing new on the last of its 2 tries.',
+      also: [],
+    })
+  })
+
   it('says once what several tasks share, and tries them all again', () => {
     const same = nextOf(run([failed('a'), failed('b'), blocked('c', ['a']), blocked('d', ['b'])]), NOW)
     expect(same).toMatchObject({ text: 'a and b failed their review twice.', why: 'c and d wait for them.', act: { do: 'go-on', retry: ['a', 'b'] }, also: [] })
     const both = (over: Partial<Task>) => nextOf(run([failed('a', over), failed('b', over)]), NOW)
     expect(both({ status: 'TIMEOUT' })?.text).toBe('a and b ran out of time.')
     expect(both({ status: 'INVALIDATED' })?.text).toBe('a and b changed after their review and need a new one.')
-    expect(both({ stopped: { why: 'empty' }, attempts_total: 3 })?.text).toBe('a and b changed nothing new on the last of their 3 tries.')
+    expect(both({ stopped: { why: 'same' }, attempts_total: 3 })?.text).toBe('a and b changed nothing new on their last try.')
     expect(both({ status: 'CONFLICT', stopped: { why: 'conflict', files: ['cart.py'] } })).toMatchObject({
       text: 'a and b are ready, but work merged before them changed the same lines.',
       why: 'In cart.py.',
@@ -222,6 +247,15 @@ describe('what comes next on a run', () => {
     // The branch has it already: forge took it in, or somebody merged it.
     expect(done({}, landing({ has: true, branch: 'dev' }))).toMatchObject({ lamp: 'green', text: 'Both tasks are in dev.', also: [{ do: 'see' }] })
     expect(done({}, landing({ has: true }))?.act).toBeUndefined()
+  })
+
+  it('has nothing to take in when the run changed nothing', () => {
+    const none = landing({ change: { files: 0, added: 0, removed: 0 } })
+    const done = (over: Partial<RunDetail> = {}) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, none)
+    expect(done()).toEqual({ lamp: 'green', text: 'Both tasks are in.', why: 'The run changed nothing, so there is nothing to take in.', act: undefined, also: [{ do: 'follow-up' }] })
+    const later = { stages: [{ title: 'Orders from a cart.', goal: '' }], stage: null }
+    expect(done({ later })).toMatchObject({ why: expect.stringContaining('Next: Orders from a cart.'), act: { do: 'next-stage' }, also: [] })
+    expect(done({ verification_status: 'FAIL' })?.act).toEqual({ do: 'fix', of: 'checks' })
   })
 
   it('names the run that goes on from it, wherever that one stands, and leads there', () => {

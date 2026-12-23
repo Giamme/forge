@@ -34,7 +34,8 @@ import (
 //	control.decide  task, reason,               forge control retry PLAN ID --decide CHOICE|--dwarf SPEC --reason=TEXT --approved
 //	                choice|files|dwarf,         (files: paths no task declares, --decide files+=PATH,PATH)
 //	                go_on?
-//	control.accept  task, reason, go_on?        forge control accept PLAN ID --reason=TEXT --approved
+//	control.accept  task, reason, go_on?        forge control accept PLAN ID --reason=TEXT --approved   (tasks in
+//	                                            place of task: one command for each)
 //	control.steer   task, text, now?            forge control steer PLAN ID --file - [--now]  (the text on stdin)
 //	control.done    task, evidence, go_on?      forge control done PLAN ID --evidence=TEXT   (an external step)
 //	group.retry     group, tasks?, retry?,      forge group retry PLAN GID [--tasks ID,ID]   (one review for several
@@ -55,7 +56,8 @@ import (
 // without dry_run) is prepared and run only after its dry run, with the same choices, ended well.
 //
 // go_on (with take_over?) is for a run that stopped: once the command ended well, a second one goes on
-// with the run (goOn). In a live run its scheduler does that by itself.
+// with the run (goOn). In a live run its scheduler does that by itself, and a retry or an accept has --wait: forge says
+// what the run made of it.
 
 const (
 	controlTimeout = 2 * time.Minute  // forge-ui allows 60 s; a pin's model check alone can take that long
@@ -128,6 +130,15 @@ type request struct {
 	Name      string          `json:"name"`
 	None      bool            `json:"none"`
 	Body      json.RawMessage `json:"body"`
+}
+
+// asked ends a command that a run at work takes as a request: forge waits for what the run makes of it, and says so when
+// it refuses. With go_on nothing works on the run, and the command does it by itself.
+func (q *request) asked(args ...string) []string {
+	if !q.GoOn {
+		args = append(args, "--wait")
+	}
+	return append(args, actorUI...)
 }
 
 // built is a command's arguments after the program, the text for its stdin, and its dry-run gate.
@@ -264,13 +275,13 @@ var kinds = map[string]kind{
 			args = append(args, "--dwarf", spec)
 		}
 		if q.Text == "" {
-			return built{args: append(args, actorUI...)}, nil
+			return built{args: q.asked(args...)}, nil
 		}
 		text, err := message(q.Text)
 		if err != nil {
 			return built{}, err
 		}
-		return built{args: append(append(args, "--steer-file", "-"), actorUI...), input: text}, nil
+		return built{args: q.asked(append(args, "--steer-file", "-")...), input: text}, nil
 	}},
 	"control.answer": {fields: []string{"task", "text", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
@@ -281,7 +292,7 @@ var kinds = map[string]kind{
 		if err != nil {
 			return built{}, err
 		}
-		return built{args: append([]string{"control", "retry", run.Dir, task, "--answer-file", "-"}, actorUI...), input: text}, nil
+		return built{args: q.asked("control", "retry", run.Dir, task, "--answer-file", "-"), input: text}, nil
 	}},
 	"control.decide": {fields: []string{"task", "choice", "files", "dwarf", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
@@ -316,18 +327,30 @@ var kinds = map[string]kind{
 		if err != nil {
 			return built{}, err
 		}
-		return built{args: append(append(args, "--reason="+reason, "--approved"), actorUI...)}, nil
+		return built{args: q.asked(append(args, "--reason="+reason, "--approved")...)}, nil
 	}},
-	"control.accept": {fields: []string{"task", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
-		task, err := taskOf(q)
-		if err != nil {
+	"control.accept": {fields: []string{"task", "tasks", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		tasks := q.Tasks
+		if len(tasks) == 0 {
+			task, err := taskOf(q)
+			if err != nil {
+				return built{}, err
+			}
+			tasks = []string{task}
+		} else if q.Task != "" {
+			return built{}, invalid("give task or tasks, not both")
+		} else if err := taskIDs("tasks", tasks); err != nil {
 			return built{}, err
 		}
 		reason, err := reasonOf(q.Reason)
 		if err != nil {
 			return built{}, err
 		}
-		return built{args: append([]string{"control", "accept", run.Dir, task, "--reason=" + reason, "--approved"}, actorUI...)}, nil
+		var steps [][]string
+		for _, task := range tasks {
+			steps = append(steps, q.asked("control", "accept", run.Dir, task, "--reason="+reason, "--approved"))
+		}
+		return built{args: steps[0], then: steps[1:]}, nil
 	}},
 	"control.steer": {fields: []string{"task", "text", "now"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)

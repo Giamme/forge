@@ -167,15 +167,16 @@ func planNote(run summary, now time.Time) Note {
 
 // ---- the end of a run
 
-// brokenWords go on after the name of a task that broke, bothBroke after those of two.
-var (
-	brokenWords = map[string]string{
-		"FAIL": "failed", "ERROR": "stopped with an error", "CONFLICT": "clashes with work merged before it", "TIMEOUT": "ran out of time",
-	}
-	bothBroke = map[string]string{
-		"FAIL": "failed", "ERROR": "stopped with an error", "CONFLICT": "clash with work merged before them", "TIMEOUT": "ran out of time",
-	}
-)
+// fate is what became of a task: words that go on after its name, and after the names of several with the same.
+type fate struct{ one, many string }
+
+// broke is the fate of a task that broke, by its status.
+var broke = map[string]fate{
+	"FAIL":     {"failed", "failed"},
+	"ERROR":    {"stopped with an error", "stopped with an error"},
+	"CONFLICT": {"clashes with work merged before it", "clash with work merged before them"},
+	"TIMEOUT":  {"ran out of time", "ran out of time"},
+}
 
 // endNote says how a run ended. One whose checks fail, or whose final review asks for changes, says that, and goes by the
 // switch of that kind when the user has it on. own is the command that ran it, when the app started that.
@@ -261,29 +262,36 @@ func brokenIn(run summary, read func() *detail) string {
 			broken = append(broken, task)
 		}
 	}
+	d, how := read(), broke["FAIL"]
+	alike := len(broken) > 0 && !slices.ContainsFunc(broken, func(task taskState) bool { return d.howItBroke(task) != d.howItBroke(broken[0]) })
+	if alike {
+		how = d.howItBroke(broken[0])
+	}
 	switch {
 	case len(broken) == 1:
-		return broken[0].ID + " " + firstNonEmpty(read().whyFailed(broken[0]), brokenWords[broken[0].Status])
-	case len(broken) == 2 && broken[0].Status == broken[1].Status:
-		return broken[0].ID + " and " + broken[1].ID + " " + bothBroke[broken[0].Status]
+		return broken[0].ID + " " + how.one
+	case len(broken) == 2 && alike:
+		return broken[0].ID + " and " + broken[1].ID + " " + how.many
 	case len(broken) == run.total():
-		return allOf(len(broken)) + " failed"
+		return allOf(len(broken)) + " " + how.many
 	}
-	return someOf(len(broken), run.total()) + " failed"
+	return someOf(len(broken), run.total()) + " " + how.many
 }
 
-// whyFailed says more of a task that broke than its status does.
-func (d *detail) whyFailed(task taskState) string {
-	own := d.task(task.ID)
+// howItBroke says more of a task that broke than its status does, where the run's detail has it.
+func (d *detail) howItBroke(task taskState) fate {
+	own := d.task(task.ID).Stopped
 	switch {
-	case task.Status == "CONFLICT" && own.Stopped != nil && len(own.Stopped.Files) == 0 && own.Stopped.Said != "":
-		return "is ready, but git could not merge it"
+	case task.Status == "CONFLICT" && own != nil && len(own.Files) == 0 && own.Said != "":
+		return fate{"is ready, but git could not merge it", "are ready, but git could not merge them"}
 	case d == nil || task.Status != "FAIL":
-		return ""
-	case own.Stopped != nil && own.Stopped.Why == "empty":
-		return "ended without changing anything"
+		return broke[task.Status]
+	case own != nil && own.Why == "empty":
+		return fate{"ended without changing anything", "ended without changing anything"}
+	case own != nil && own.Why == "same":
+		return fate{"changed nothing new on its last try", "changed nothing new on their last try"}
 	}
-	return "failed its review"
+	return fate{"failed its review", "failed their reviews"}
 }
 
 // failing is how many tests fail, but for those that failed before the run.

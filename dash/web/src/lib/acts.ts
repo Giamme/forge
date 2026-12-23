@@ -34,6 +34,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return 'Plan the next stage'
     case 'go-on':
       return act.retry.length === 0 ? 'Go on' : act.retry.length === 1 ? 'Try again' : act.retry.length === 2 ? 'Try both again' : 'Try them again'
+    case 'as-done':
+      return act.tasks.length === 1 ? 'Take it as done' : 'Take them as done'
     case 'carry-on':
       return 'Go on'
     case 'settle':
@@ -53,15 +55,20 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
   }
 }
 
+// named are a few tasks in the title of a dialog.
+const named = (ids: readonly string[]) => (ids.length > 3 ? `these ${ids.length} tasks` : listed(ids))
+
 const groupOf = (id: string, run: RunDetail) => run.groups?.find((group) => group.id === id)
 
-// tryText is what another try of these tasks does: it goes on in the task's own copy, and for one that passed its
-// review only the way in is tried again.
+// tryText is what another try of these tasks does: it goes on in the task's own copy, for one that passed its review
+// only the way in is tried again, and one that changed nothing and had no review is told nothing more than before.
 export function tryText(ids: readonly string[], run: RunDetail): string {
-  const how = new Set(run.tasks.filter((task) => ids.includes(task.id)).map((task) => task.status))
-  const [It, its, goes] = ids.length === 1 ? ['It', 'its', 'goes'] : ['They', 'their', 'go']
+  const tasks = run.tasks.filter((task) => ids.includes(task.id))
+  const how = new Set(tasks.map((task) => task.status))
+  const [It, its, goes, is] = ids.length === 1 ? ['It', 'its', 'goes', 'is'] : ['They', 'their', 'go', 'are']
   if (how.size === 1 && how.has('CONFLICT'))
     return `forge puts ${its} work together with what merged since. Where they collide the model settles it, and that is reviewed again.`
+  if (tasks.length && tasks.every((task) => task.stopped?.why === 'empty' && !task.trail.some((entry) => entry.verdict))) return `${It} ${is} asked the same once more.`
   return `${It} ${goes} on from ${its} own work so far${how.has('FAIL') ? `, with what ${its} last review found` : ''}.`
 }
 
@@ -85,12 +92,23 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
     }
     case 'go-on': {
       const [taken, over] = takingOver(run)
-      const names = act.retry.length > 3 ? `these ${act.retry.length} tasks` : listed(act.retry)
       return {
         ...base,
-        title: act.retry.length ? `Try ${names} again?` : 'Go on with this run?',
+        title: act.retry.length ? `Try ${named(act.retry)} again?` : 'Go on with this run?',
         text: act.retry.length ? `${tryText(act.retry, run)} Then the run goes on.${taken}` : `forge starts the tasks that are left. What is merged stays.${taken}`,
         request: { kind: 'run.resume', plan: run.key, ...(act.retry.length ? { retry: act.retry } : {}), ...over },
+      }
+    }
+    case 'as-done': {
+      const [first, ...more] = act.tasks
+      const [it, its] = more.length ? ['them', 'their'] : ['it', 'its']
+      const { text, go, choice } = goingOn(run, `forge merges ${it} with no change of ${its} own`)
+      return {
+        ...base,
+        title: `Take ${named(act.tasks)} as done?`,
+        text: `You say that ${its} work is in the code already. ${text}`,
+        request: { kind: 'control.accept', run: run.key, ...(more.length ? { tasks: act.tasks } : { task: first }), reason: 'The work is in the code already', ...go },
+        choice,
       }
     }
     case 'carry-on':

@@ -31,6 +31,7 @@ const ACTS: Partial<Record<Act['do'], Look>> = {
   'follow-up': { icon: 'plus', words: 'continue extend new run' },
   'next-stage': { icon: 'plus', words: 'continue new run' },
   'go-on': { icon: 'refresh', words: 'retry resume continue start again' },
+  'as-done': { icon: 'check', words: 'accept nothing to change already there' },
   'carry-on': { icon: 'play', words: 'resume unpause continue' },
   settle: { icon: 'refresh', words: 'group decision review' },
   alone: { icon: 'eye', words: 'group review each by itself split' },
@@ -96,10 +97,15 @@ export function useRunCommands(picked: { run: string | null; task: string | null
   }
 
   const task = run.tasks.find((one) => one.id === picked.task)
-  const alone = (act: Act) => act.do === 'go-on' && act.retry.length === 1 && act.retry[0] === task?.id
-  if (task && waysOn(task).length > 0 && !acts.some(alone)) {
+  const alone = (tasks: readonly string[]) => tasks.length === 1 && tasks[0] === task?.id
+  const ways = task ? waysOn(task) : []
+  if (task && ways.length > 0 && !acts.some((act) => act.do === 'go-on' && alone(act.retry))) {
     const again = retryAsk(run, task)
     add('retry', asCommand(again), ACTS['go-on']!, () => ask(again))
+  }
+  if (task && ways.includes('as-done') && !acts.some((act) => act.do === 'as-done' && alone(act.tasks))) {
+    const act: Act = { do: 'as-done', tasks: [task.id] }
+    add('task-as-done', nameOf(act, run, landing), ACTS['as-done']!, () => press(act, run))
   }
 
   const { live, drained, stopping } = run.scheduler ?? {}

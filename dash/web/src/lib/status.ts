@@ -55,8 +55,8 @@ export function look(status: string | null | undefined): Look {
 }
 
 // taskLook: accepting a merge does not change a task's status, only what the page says once merged.
-export function taskLook(task: { status: string; accepted: boolean }): Look {
-  return look(task.status === 'MERGED' && task.accepted ? 'ACCEPTED' : task.status)
+export function taskLook(task: { status: string; accepted: boolean; unchanged?: boolean }): Look {
+  return look(task.status === 'MERGED' && task.accepted ? (task.unchanged ? 'NOCHANGES' : 'ACCEPTED') : task.status)
 }
 
 const DONE = ['MERGED', 'PASS', 'NOCHANGES']

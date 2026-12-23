@@ -5,10 +5,11 @@ import type { FormEvent } from 'react'
 import { MessageLine } from '@/components/message-line'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { goingOn } from '@/lib/acts'
+import { actLabel, askOfAct, goingOn } from '@/lib/acts'
 import { useAsk, type Ask } from '@/lib/ask'
 import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
+import type { Act } from '@/lib/next'
 import { retryAsk, STEER_MAX } from '@/lib/say'
 import { waysOn } from '@/lib/task-story'
 import { OneModel } from './one-model'
@@ -39,6 +40,8 @@ export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; on
     const { go, ...text } = goingOn(run, 'forge merges it with the findings its review has, and keeps your reason with it')
     send({ title: `Take ${task.id} as it is?`, ...text, action: 'Take it', closeOnDone: true, request: { kind: 'control.accept', run: run.key, task: task.id, reason: why, ...go } })
   }
+  const asDone: Act = { do: 'as-done', tasks: [task.id] }
+  const takeAsDone = askOfAct(asDone, run)
   const said = words.trim()
   const ready = spec !== '' || said !== ''
   const another = (event: FormEvent) => {
@@ -60,6 +63,11 @@ export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; on
         {ways.includes('accept') && (
           <Button size="sm" variant="outline" aria-pressed={form === 'accept'} onClick={() => toggle('accept')}>
             Take it as it is
+          </Button>
+        )}
+        {ways.includes('as-done') && takeAsDone && (
+          <Button size="sm" variant="outline" onClick={() => send(takeAsDone)}>
+            {actLabel(asDone, run)}
           </Button>
         )}
       </div>

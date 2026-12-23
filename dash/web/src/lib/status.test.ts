@@ -43,6 +43,7 @@ describe('status words', () => {
     expect(look('NEW_THING')).toEqual({ lamp: 'off', word: 'new thing' })
     expect(look(null)).toEqual(STATUS.PENDING)
     expect(taskLook({ status: 'MERGED', accepted: true })).toEqual(STATUS.ACCEPTED)
+    expect(taskLook({ status: 'MERGED', accepted: true, unchanged: true })).toEqual(STATUS.NOCHANGES)
     expect(taskLook({ status: 'FAIL', accepted: true })).toEqual(STATUS.FAIL)
   })
 

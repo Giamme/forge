@@ -114,6 +114,7 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
   if (task.status === 'EXTERNAL') return { text: 'Waits for you', detail: 'a step outside forge', tone: 'wait' }
   switch (task.status) {
     case 'FAIL':
+      if (task.stopped?.why === 'empty') return { text: 'Changed nothing', detail: triesOn(task) > 1 ? `after ${triesOn(task)} tries` : undefined, tone: 'done' }
       return { text: 'Failed', detail: whatBroke(task).what.replace(/^failed /, ''), tone: 'done' }
     case 'ERROR':
       return { text: 'Stopped', detail: 'with an error', tone: 'done' }
