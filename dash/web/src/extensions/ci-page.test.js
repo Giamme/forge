@@ -1,10 +1,10 @@
 // The page of the CI extension from its own main.js, on the invented repository: what it shows, what a person does on
 // it, and the commands it asks the app to run.
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { addCause } from '../../../internal/extensions/builtin/ci/hub/kept.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, drawn, emit, forge, item, key, last, press, quiet, stage, type, until, words } from './page-app.js'
+import { $, $$, app, button, drawn, emit, forge, item, key, last, nameless, press, quiet, stage, type, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -473,6 +473,96 @@ describe('with nothing to show it says why, and what helps', () => {
     shop.world.data.mode = ''
     press('Try again', $('#strip'))
     await until(() => expect(words($('#strip'))).toBe(''))
+  })
+
+  it('and says in one line what was never read, and reads it once gh works again', async () => {
+    await open()
+    shop.world.data.mode = 'offline'
+    press('Refresh')
+    await until(() => expect(words($('#strip'))).toContain('GitHub cannot be reached'))
+    await run(9011, { tab: 'log' })
+    await until(() => expect([$$('#pane .unread').map(words), $$('#pane .trouble').length]).toEqual([['Not read yet. It shows once gh can read GitHub again.'], 0]))
+    shop.world.data.mode = ''
+    // It comes back with the news too, and not only at a press.
+    await window.desk.look()
+    await until(() => expect($$('#pane .unread')).toEqual([]))
+    await until(() => expect($$('.jobs button, .job').length).toBeGreaterThan(0))
+  })
+
+  it('and leaves GitHub alone for a while after it asked for a pause, until a person asks or the network is back', async () => {
+    await open()
+    await emit('settings.changed', { settings: { every: 'every minute' } })
+    shop.world.data.mode = 'limit'
+    // at has the page look for news by itself, so many minutes from now, and says whether it asked GitHub.
+    const at = async (minutes, wake = () => emit('visible.changed', { visible: true })) => {
+      const before = shop.ran.length
+      vi.setSystemTime(NOW + minutes * 60_000)
+      await wake()
+      await quiet()
+      return shop.ran.length > before
+    }
+    expect(await at(1.1)).toBe(true)
+    await until(() => expect(words($('#strip'))).toContain('GitHub asks for a pause'))
+    expect([await at(1.3), await at(3), await at(6)]).toEqual([false, false, false])
+    expect(await at(6.2)).toBe(true)
+    expect(await at(6.3)).toBe(false)
+    expect(await at(6.4, async () => press('Try again', $('#strip')))).toBe(true)
+    shop.world.data.mode = ''
+    expect(await at(6.5, async () => dispatchEvent(new Event('online')))).toBe(true)
+    await until(() => expect(words($('#strip'))).toBe(''))
+    expect(await at(6.6, async () => dispatchEvent(new Event('online')))).toBe(false)
+    vi.setSystemTime(NOW)
+    await emit('settings.changed', { settings: { every: 'only when I refresh' } })
+  })
+})
+
+describe('by keys only', () => {
+  const flow = () => ({ kind: 'flow', id: window.desk.flows.find(({ name }) => name === 'Tests').id })
+  beforeAll(() => (document.hasFocus = () => true))
+  afterAll(() => delete document.hasFocus)
+
+  it('every place to stop at has a name', async () => {
+    await open()
+    expect(nameless()).toEqual([])
+    const tests = flow()
+    for (const [one, tab] of [[{ kind: 'branch', name: 'main' }], [{ kind: 'run', id: '9010' }], [{ kind: 'run', id: '9010' }, 'log'], [{ kind: 'run', id: '9010' }, 'file'], [tests], [tests, 'file'], [{ kind: 'caches' }]]) {
+      await show(one)
+      if (tab) window.page.tab(tab)
+      await drawn()
+      await quiet()
+      expect([one, tab, ...nameless()]).toEqual([one, tab])
+    }
+  })
+
+  it('Enter goes from the list to what is read, and Escape back', async () => {
+    await open()
+    for (const section of ['branches', 'runs', 'flows']) {
+      window.page.show(section)
+      await drawn()
+      await quiet()
+      $('#rows').focus()
+      await key($('#rows'), 'ArrowDown')
+      await quiet()
+      await key($('#rows'), 'Enter')
+      expect([section, document.activeElement.id]).toEqual([section, 'reading'])
+      await key($('#reading'), 'Escape')
+      await until(() => expect(document.activeElement.id).toBe('rows'))
+    }
+  })
+
+  it('the runs on the chart are one stop, and the arrows go along them', async () => {
+    await open()
+    await show(flow())
+    const bars = $$('.bars[role="toolbar"] button')
+    const stops = () => bars.filter(({ tabIndex }) => tabIndex === 0)
+    expect(bars.length).toBeGreaterThan(5)
+    expect(stops()).toEqual([bars.at(-1)])
+    bars.at(-1).focus()
+    await key(bars.at(-1), 'ArrowLeft')
+    await key(bars.at(-2), 'ArrowLeft')
+    expect([document.activeElement, ...stops()]).toEqual([bars.at(-3), bars.at(-3)])
+    await key(bars.at(-3), 'Home')
+    expect(document.activeElement).toBe(bars[0])
   })
 })
 

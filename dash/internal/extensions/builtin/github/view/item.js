@@ -2,7 +2,7 @@
 import { html, live, nothing } from '../~kit/html.js'
 import { asks } from '../hub/next.js'
 import { due, plural } from '../hub/words.js'
-import { checksLamp, counted, delta, headRow, icon, key, label, mark, people, pill, tool, trouble, wait, when } from './bits.js'
+import { checksLamp, counted, delta, headRow, icon, key, label, mark, people, pill, tool, trouble, unread, wait, when } from './bits.js'
 import { changesPane } from './changes.js'
 import { checksPane, commitsPane } from './checks.js'
 import { factsPane } from './facts.js'
@@ -19,7 +19,7 @@ export function readingPane(page) {
   const item = desk.item(shown)
   const state = desk.stateOf(shown)
   if (!item) {
-    return html`${headRow(page, shown.kind === 'milestone' ? 'A milestone' : `#${shown.number}`)}<div class="alone">${state.trouble ? trouble(state.trouble, { title: shown.kind === 'milestone' ? 'The milestone could not be read' : `#${shown.number} could not be read`, again: () => desk.load(shown, { again: true }) }) : wait([56, 34, 90, 82, 60])}</div>`
+    return html`${headRow(page, shown.kind === 'milestone' ? 'A milestone' : `#${shown.number}`)}<div class="alone">${state.trouble ? unread(page, state.trouble, { title: shown.kind === 'milestone' ? 'The milestone could not be read' : `#${shown.number} could not be read`, again: () => desk.load(shown, { again: true }) }) : wait([56, 34, 90, 82, 60])}</div>`
   }
   if (shown.kind === 'milestone') return milestonePane(page, item, state)
   const tabs = shown.kind === 'pr' ? tabsOf(page, item) : null
@@ -27,8 +27,8 @@ export function readingPane(page) {
   return html`${head(page, item)}
     ${tabs ? tablist(page, tabs, tab) : nothing}
     ${state.trouble && !desk.trouble ? trouble(state.trouble, { title: state.whole ? 'It could not be read again' : `#${shown.number} could not be read`, again: () => desk.load(shown, { again: true }) }) : nothing}
-    ${tab === 'changes' ? changesPane(page, item) : html`<div class="reading" id="reading" tabindex="0">
-      <div class="column">${!state.whole ? (state.trouble ? nothing : wait([92, 84, 70, 40], 'Reading it')) : tab === 'talk' ? talkPane(page, item) : tab === 'checks' ? checksPane(page, item) : commitsPane(page, item)}</div>
+    ${tab === 'changes' ? changesPane(page, item) : html`<div class="reading" id="reading" tabindex="0" role=${tabs ? 'tabpanel' : 'region'} aria-labelledby=${tabs ? `tab-${tab}` : nothing} aria-label=${tabs ? nothing : 'What it says'}>
+      <div class="column">${!state.whole ? (!state.trouble ? wait([92, 84, 70, 40], 'Reading it') : desk.trouble ? unread(page, state.trouble) : nothing) : tab === 'talk' ? talkPane(page, item) : tab === 'checks' ? checksPane(page, item) : commitsPane(page, item)}</div>
       ${tab === 'talk' ? factsPane(page, item) : nothing}
     </div>`}`
 }
@@ -112,9 +112,9 @@ function milestonePane(page, stone, state) {
       <h1 dir="auto">${stone.title}</h1>
       <div class="top-line">${pill(stone)}<span class="bar" role="img" aria-label=${`${stone.done} of ${all} done`}><i style=${`width:${all ? (stone.done / all) * 100 : 0}%`}></i></span><span><b>${stone.done}</b> of ${all} done</span>${stone.due && stone.state === 'open' ? html`<span ?data-late=${/late$/.test(due(stone.due))}>${icon('calendar', 13)} ${due(stone.due)}</span>` : nothing}</div>
     </header>
-    <div class="reading" id="reading" tabindex="0"><div class="column">
+    <div class="reading" id="reading" tabindex="0" role="region" aria-label="What is in it"><div class="column">
       ${stone.about?.trim() ? prose(page, stone.about) : nothing}
-      ${state.trouble ? trouble(state.trouble, { again: () => desk.load(desk.shown, { again: true }) }) : !state.whole ? wait([60, 72, 48, 66], 'Reading what is in it') : sorted.length ? html`<div class="things">${sorted.map((one) => html`<button type="button" class="todo" ?data-done=${shut(one)} @click=${() => page.open(one)}>${mark(one)}<span class="words"><b>${one.title}</b><span>#${one.number} · ${one.author} · ${when(one.at)}</span></span><span class="labels">${one.labels.slice(0, 3).map(label)}</span>${one.kind === 'pr' ? checksLamp(shut(one) ? 'off' : one.lamp) : people(one.people, 2)}</button>`)}</div>` : html`<fd-empty heading="Nothing is in it yet" description="Put issues and pull requests in it, from the pane beside each."></fd-empty>`}
+      ${state.trouble ? unread(page, state.trouble, { again: () => desk.load(desk.shown, { again: true }) }) : !state.whole ? wait([60, 72, 48, 66], 'Reading what is in it') : sorted.length ? html`<div class="things">${sorted.map((one) => html`<button type="button" class="todo" ?data-done=${shut(one)} @click=${() => page.open(one)}>${mark(one)}<span class="words"><b>${one.title}</b><span>#${one.number} · ${one.author} · ${when(one.at)}</span></span><span class="labels">${one.labels.slice(0, 3).map(label)}</span>${one.kind === 'pr' ? checksLamp(shut(one) ? 'off' : one.lamp) : people(one.people, 2)}</button>`)}</div>` : html`<fd-empty heading="Nothing is in it yet" description="Put issues and pull requests in it, from the pane beside each."></fd-empty>`}
       ${stone.more > 0 ? html`<p class="fd-caption">And ${stone.more} more. ${key('See them on GitHub', () => page.visit(stone.url), { variant: 'ghost' })}</p>` : nothing}
     </div></div>`
 }

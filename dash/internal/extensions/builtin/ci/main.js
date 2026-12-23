@@ -3,6 +3,7 @@
 import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
+import { restOf } from './hub/gh.js'
 import { calledOf } from './hub/past.js'
 import { nameOf } from './hub/shapes.js'
 import { branchesOf, workOf } from './hub/ties.js'
@@ -13,8 +14,9 @@ import { cachesPane } from './view/caches.js'
 import { flowPane, TABS as FLOW_TABS } from './view/flow.js'
 import { openHelp } from './view/help.js'
 import { homePane } from './view/home.js'
+import { isTyping, Place } from './view/keys.js'
 import { listPane, TITLES } from './view/list.js'
-import { CHAT, Page } from './view/page.js'
+import { CHAT, Page, readingOf } from './view/page.js'
 import { Picker } from './view/picker.js'
 import { runPane, TABS as RUN_TABS } from './view/run.js'
 import { Starter } from './view/start.js'
@@ -33,6 +35,11 @@ page.starter = new Starter(page, $('start'))
 page.help = openHelp
 
 // ---- drawing
+
+const place = new Place()
+// paneOf is where the keyboard goes when nothing is left of what had it: the list, or what is read.
+const paneOf = () => ($('left').contains(place.within) ? $('rows') : readingOf())
+addEventListener('focus', () => place.mend(paneOf()))
 
 let drawing = false
 let afters = []
@@ -82,6 +89,7 @@ function now() {
       document.querySelector('.tabs > [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       if (last) arrive($('pane'))
     }
+    place.mend(paneOf(), at !== last)
     last = at
   }
   tell()
@@ -162,7 +170,6 @@ forge.on('command.run', ({ id }) => COMMANDS[id]?.does())
 
 // ---- keys
 
-const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 const inLog = () => desk.shown?.kind === 'run' && desk.tab === 'log'
 const turn = (by) => desk.shown && ['run', 'flow'].includes(desk.shown.kind) && page.turn(by, desk.shown.kind === 'run' ? RUN_TABS : FLOW_TABS)
 // inTurn goes to the next place where a log went wrong, or to the next reason a run failed for.
@@ -202,6 +209,8 @@ document.addEventListener('keydown', (event) => {
     return desk.back()
   }
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
+  // Enter goes from the list to what is read, and Escape back.
+  if (event.key === 'Escape' && $('pane').contains(event.target) && !page.picker.el.opened) return page.focus('rows')
   const does = KEYS[event.key]
   if (!does) return undefined
   event.preventDefault()
@@ -359,14 +368,15 @@ const lively = () => desk.runs.some(({ state }) => state.live)
 let watched = 0
 const look = () => {
   if (!visible || !(every in EVERY) || !desk.project || !desk.repo) return
-  if (desk.shown?.kind === 'run' && Date.now() - watched > WATCHED) {
+  if (desk.shown?.kind === 'run' && !desk.trouble && Date.now() - watched > WATCHED) {
     watched = Date.now()
     desk.watch()
   }
-  if (desk.busy || Date.now() - desk.at < (lively() ? LIVELY : EVERY[every])) return
+  if (desk.busy || Date.now() - Math.max(desk.at, desk.tried) < Math.max(lively() ? LIVELY : EVERY[every], restOf(desk.trouble))) return
   desk.look()
 }
 setInterval(look, 3000)
+addEventListener('online', () => visible && desk.trouble && desk.refresh())
 // The bars of what runs grow while somebody looks.
 setInterval(() => visible && lively() && draw(), 5000)
 forge.on('visible.changed', (is) => {

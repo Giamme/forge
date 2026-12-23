@@ -202,6 +202,9 @@ describe('runs, jobs and steps', () => {
     expect(all.map((one) => [one.name, one.state?.word ?? null, one.last.length, groupOf(one)])).toEqual([['feat', 'failed', 1, 'first'], ['main', 'failed', 2, 'first'], ['eve:main', 'waiting to be let in', 1, 'waits'], ['v1.0', 'passed', 1, 'gone'], ['quiet', null, 0, 'none']])
     expect(standing([], false)).toMatchObject({ state: null, last: [] })
     expect(commitsOf(runs.filter(({ branch }) => branch === 'feat')).map(({ sha: one, runs: own, state }) => [one[0], own.length, state.word])).toEqual([['b', 1, 'failed'], ['c', 1, 'failed']])
+    // The clock runs a workflow on a commit, but makes none.
+    expect(commitsOf([run({ event: 'schedule', by: 'mira' }), run({ by: 'okan' })])[0].by).toBe('okan')
+    expect(commitsOf([run({ event: 'schedule', by: 'mira' })])[0].by).toBe('')
   })
 
   it('say since when it fails, and whether the same code passed', () => {

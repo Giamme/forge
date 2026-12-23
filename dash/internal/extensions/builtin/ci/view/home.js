@@ -21,7 +21,7 @@ export function homePane(page) {
   const going = mineFirst(desk.runs.filter((run) => run.state.live && !waitsForYes(run)), (run) => isMine(desk, run))
   const broken = mineFirst(desk.branches.filter(({ bad, main, gone }) => bad.length && !main && !gone), ({ head, runs }) => [head?.by, head?.pull?.by].includes(desk.me) || runs.some((run) => isMine(desk, run)))
   return html`${headRow(page, html`<b>${repo.slug}</b><span class="about">GitHub Actions</span>`, tool('external-link', 'Open it on GitHub', () => page.visit(`${repo.url}/actions`), { keys: 'O', size: 14 }))}
-  <div class="home" tabindex="0">
+  <div class="home" tabindex="0" role="region" aria-label="Overview">
     ${read && !desk.unsure ? mainStands(page) : html`<section class="stand">${wait([40, 62])}</section>`}
     <div class="grid">
       <div>
@@ -44,7 +44,7 @@ const section = (title, n, body, more = null) => html`<section><h2>${title}${n ?
 function some(page, id, title, all, row, most = MOST) {
   const whole = page.on(`home ${id}`)
   const fold = all.length > most + 1
-  return section(title, all.length, (fold && !whole ? all.slice(0, most) : all).map(row), fold ? [whole ? 'Show fewer' : `Show all ${all.length.toLocaleString('en')}`, () => page.flag(`home ${id}`, !whole)] : null)
+  return section(title, all.length, (fold && !whole ? all.slice(0, most) : all).map(row), fold ? [whole ? 'Show fewer' : `Show all ${all.length.toLocaleString('en')}`, (event) => page.unfold(event, `home ${id}`, !whole)] : null)
 }
 
 // ---- the main branch
@@ -68,7 +68,7 @@ function mainStands(page) {
       : [`${base} passes`, `${last.length > 1 ? `All ${last.length} workflows` : last[0].name} passed, the last ${ago(main.runs[0].made)}.`]
   return html`<section class="stand">
     <header><button type="button" class="stand-title" @click=${() => page.open({ kind: 'branch', name: base })}>${bare(bad.length ? bad[0].state : live.length ? live[0].state : last.find(passed)?.state)}<span><b role="heading" aria-level="1">${title}</b><span>${text}</span></span></button></header>
-    ${bad.length ? html`<div class="stand-why">${(whole ? bad : bad.slice(0, WRONG)).map((run, i) => wrongRow(page, run, { top: i === 0 }))}${whole ? nothing : html`<button type="button" class="words more" @click=${() => page.flag('home wrong', true)}>Show the other ${bad.length - WRONG}</button>`}</div>` : nothing}
+    ${bad.length ? html`<div class="stand-why">${(whole ? bad : bad.slice(0, WRONG)).map((run, i) => wrongRow(page, run, { top: i === 0 }))}${whole ? nothing : html`<button type="button" class="words more" @click=${(event) => page.unfold(event, 'home wrong')}>Show the other ${bad.length - WRONG}</button>`}</div>` : nothing}
     ${others.length ? html`<div class="cells">${others.slice(0, others.length > WELL + 1 ? WELL : undefined).map((run) => html`<button type="button" class="cell" data-tip=${`${run.state.word === 'passed' && run.to ? `passed in ${about(spanOf(run))}` : run.state.word}, ${ago(run.made)}`} @click=${() => page.open({ kind: 'run', id: run.id })} @contextmenu=${(event) => page.runMenu(event, run)}>${lamp(run.state)}<b>${run.name}</b></button>`)}${others.length > WELL + 1 ? html`<button type="button" class="cell" @click=${() => page.open({ kind: 'branch', name: base })}>and ${others.length - WELL} more</button>` : nothing}</div>` : nothing}
   </section>`
 }

@@ -44,7 +44,7 @@ const FEW = 5 // of the people in a part; the others show at a press
 function few(page, item, name, all, most, draw) {
   const id = `every ${name} ${item.kind} ${item.number}`
   if (all.length <= most + 1 || page.on(id)) return all.map(draw)
-  return html`${all.slice(0, most).map(draw)}<button type="button" class="words more" @click=${() => page.flag(id, true)}>and ${all.length - most} more</button>`
+  return html`${all.slice(0, most).map(draw)}<button type="button" class="words more" @click=${(event) => page.unfold(event, id)}>and ${all.length - most} more</button>`
 }
 
 const part = (title, body, pen = nothing) => html`<section><h3>${title}</h3>${pen}<div>${body}</div></section>`

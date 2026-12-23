@@ -1,9 +1,9 @@
 // The page of the GitHub extension from its own main.js, on the invented repository: what it shows, what a person
 // does on it, and the commands it asks the app to run.
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, drawn, emit, item, key, last, press, quiet, slowly, stage, type, until, words } from './page-app.js'
+import { $, $$, app, button, drawn, emit, item, key, last, nameless, press, quiet, slowly, stage, type, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -550,6 +550,133 @@ describe('with nothing to show it says why, and what helps', () => {
     shop.world.data.mode = ''
     press('Try again', $('#strip'))
     await until(() => expect(words($('#strip'))).toBe(''))
+  })
+
+  it('and says in one line what was never read, and reads it once gh works again', async () => {
+    await open()
+    await pull(31, 'checks')
+    shop.world.data.mode = 'offline'
+    press('Refresh')
+    await until(() => expect(words($('#strip'))).toContain('GitHub cannot be reached'))
+    await pull(29, 'checks')
+    for (const tab of ['changes', 'talk', 'commits', 'checks']) {
+      window.page.tab(tab)
+      await until(() => expect([$$('#pane .unread').map(words), $$('#pane .trouble').length], tab).toEqual([['Not read yet. It shows once gh can read GitHub again.'], 0]))
+    }
+    shop.world.data.mode = ''
+    press('Try again', $('#strip'))
+    await until(() => expect(words($('.checks'))).toContain("Cannot read properties of undefined (reading 'length')"))
+    window.page.tab('changes')
+    await until(() => expect($$('.file').length).toBeGreaterThan(0))
+    // A log that could not be read is asked for again too.
+    shop.world.data.mode = 'offline'
+    window.page.logs.clear()
+    window.page.tab('checks')
+    await until(() => expect(words($('.log'))).toContain('GitHub cannot be reached'))
+    shop.world.data.mode = ''
+    press('Refresh')
+    await until(() => expect(words($('.log'))).toContain('Cannot read properties of undefined'))
+  })
+
+  it('and leaves GitHub alone for a while after it asked for a pause, until a person asks or the network is back', async () => {
+    await open()
+    await emit('settings.changed', { settings: { every: 'every minute' } })
+    shop.world.data.mode = 'limit'
+    // at has the page look for news by itself, so many minutes from now, and says whether it asked GitHub.
+    const at = async (minutes, wake = () => emit('visible.changed', { visible: true })) => {
+      const before = shop.ran.length
+      vi.setSystemTime(NOW + minutes * 60_000)
+      await wake()
+      await quiet()
+      return shop.ran.length > before
+    }
+    expect(await at(1.1)).toBe(true)
+    await until(() => expect(words($('#strip'))).toContain('GitHub asks for a pause'))
+    expect([await at(1.3), await at(3), await at(6)]).toEqual([false, false, false])
+    expect(await at(6.2)).toBe(true)
+    expect(await at(6.3)).toBe(false)
+    expect(await at(6.4, async () => press('Try again', $('#strip')))).toBe(true)
+    shop.world.data.mode = ''
+    expect(await at(6.5, async () => dispatchEvent(new Event('online')))).toBe(true)
+    await until(() => expect(words($('#strip'))).toBe(''))
+    expect(await at(6.6, async () => dispatchEvent(new Event('online')))).toBe(false)
+    vi.setSystemTime(NOW)
+    await emit('settings.changed', { settings: { every: 'only when I refresh' } })
+  })
+})
+
+describe('by keys only', () => {
+  // here is what has the keyboard. In the window of a browser the page goes on having it when nothing in it has.
+  const here = () => document.activeElement.getAttribute('aria-label') ?? words(document.activeElement)
+  beforeAll(() => (document.hasFocus = () => true))
+  afterAll(() => delete document.hasFocus)
+
+  it('every place to stop at has a name', async () => {
+    await open()
+    expect(nameless()).toEqual([])
+    for (const tab of ['talk', 'changes', 'checks', 'commits']) {
+      await pull(31, tab)
+      expect([tab, ...nameless()]).toEqual([tab])
+    }
+    for (const one of [{ kind: 'issue', number: 27 }, { kind: 'milestone', number: 4 }, { form: 'issue' }, { form: 'pull' }, { form: 'milestone' }]) {
+      window.page.open(one)
+      await quiet()
+      expect([one, ...nameless()]).toEqual([one])
+    }
+  })
+
+  it('Enter goes from the list to what is read, and Escape back', async () => {
+    await open()
+    window.page.picker.el.close()
+    window.page.closeReview()
+    $('#rows').focus()
+    await key($('#rows'), 'ArrowDown')
+    await quiet()
+    await key($('#rows'), 'Enter')
+    expect(document.activeElement.id).toBe('reading')
+    expect($(`#${$('#reading').getAttribute('aria-labelledby')}`).getAttribute('aria-selected')).toBe('true')
+    await key($('#reading'), 'Escape')
+    await until(() => expect(document.activeElement.id).toBe('rows'))
+  })
+
+  it('a key that goes away with its press gives the keyboard to what stands in its place', async () => {
+    await open()
+    await pull(31)
+    const talk = $$('.thread').find((el) => button('Answer', el))
+    button('Answer', talk).focus()
+    press('Answer', talk)
+    await until(() => expect(here()).toBe('Your answer'))
+    // Escape leaves the field, as long as nothing would be lost by it.
+    await type(document.activeElement, 'Yes')
+    await key(document.activeElement, 'Escape')
+    expect(here()).toBe('Your answer')
+    await type(document.activeElement, '')
+    await key(document.activeElement, 'Escape')
+    await until(() => expect(here()).toBe('Answer'))
+    // What is open goes, and the keyboard is in the next that opens.
+    window.page.open({ form: 'issue' })
+    await until(() => expect(document.activeElement.id).toBe('title'))
+    await key(document.body, 'ArrowLeft', { altKey: true })
+    await until(() => expect(document.activeElement.id).toBe('reading'))
+  })
+
+  it('a box to tick leaves the keys of one letter alone', async () => {
+    await open()
+    await pull(31, 'changes')
+    const seen = $('.seen input')
+    seen.focus()
+    await key(seen, 't')
+    expect(window.page.picker.el.opened).toBe(true)
+    window.page.picker.el.close()
+    await key($('#find input'), 't')
+    expect(window.page.picker.el.opened).toBe(false)
+  })
+
+  it('Merge leads to what holds it back', async () => {
+    await open()
+    await pull(31)
+    press('Merge', $('.head-row'))
+    await until(() => expect(here()).toBe('Where it stands'))
   })
 })
 

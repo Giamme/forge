@@ -1,7 +1,7 @@
 // checks.js: the checks of a pull request, those that failed first, each with what it wrote and what to do about it.
 import { html, nothing } from '../~kit/html.js'
 import { ago, lasted, on, plural, short } from '../hub/words.js'
-import { icon, key, tool, trouble, wait, when, who } from './bits.js'
+import { icon, key, tool, unread, wait, when, who } from './bits.js'
 
 const RANK = { red: 0, amber: 1, green: 2, off: 3 }
 const SHOWN = 40 // lines of a log
@@ -13,7 +13,7 @@ const MORE = { red: 'that failed', amber: 'on their way', green: 'that passed', 
 
 export function checksPane(page, pull) {
   const { checks, lacks } = pull
-  if (lacks.checks) return trouble(lacks.checks, { title: 'The checks could not be read', again: () => page.desk.load(pull, { again: true }) })
+  if (lacks.checks) return unread(page, lacks.checks, { title: 'The checks could not be read', again: () => page.desk.load(pull, { again: true }) })
   if (!checks) return wait([50, 70, 62], 'Reading the checks')
   if (!checks.length) return html`<fd-empty heading="No checks ran on it" description="Checks come from the repository’s workflows, or from services that watch it."></fd-empty>`
   const all = [...checks].sort((a, b) => RANK[a.lamp] - RANK[b.lamp] || !!b.needed - !!a.needed)
@@ -32,7 +32,7 @@ export function checksPane(page, pull) {
 // some are the first checks of a kind, and a line that shows the others.
 function some(page, id, kin, lamp, draw) {
   if (kin.length <= FEW[lamp] + 2 || page.on(id)) return kin.map(draw)
-  return html`${kin.slice(0, FEW[lamp]).map(draw)}<div class="check-row"><span class="fold"></span><button type="button" class="words more" @click=${() => page.flag(id, true)}>and ${kin.length - FEW[lamp]} more ${MORE[lamp]}</button></div>`
+  return html`${kin.slice(0, FEW[lamp]).map(draw)}<div class="check-row" data-rest><span class="fold"></span><button type="button" class="words more" @click=${(event) => page.unfold(event, id)}>and ${kin.length - FEW[lamp]} more ${MORE[lamp]}</button></div>`
 }
 
 // firstOf are the failed checks whose log shows by itself: one of each matrix first, for its jobs fail of one thing as a
@@ -63,7 +63,7 @@ function row(page, pull, check, seen) {
 function logOf(page, pull, check, said) {
   const log = page.logOf(check)
   if (log.trouble?.kind === 'gone') return html`<div class="log"><p class="fd-caption">GitHub no longer has its log. It keeps them for 90 days as a rule.</p></div>`
-  if (log.trouble) return html`<div class="log">${trouble(log.trouble, { title: 'The log could not be read', again: () => page.logOf(check, true) })}</div>`
+  if (log.trouble) return html`<div class="log">${unread(page, log.trouble, { title: 'The log could not be read', again: () => page.logOf(check, true) })}</div>`
   if (!log.lines) return html`<div class="log">${wait([70, 58, 80], 'Reading the log')}</div>`
   if (!log.lines.length) return html`<div class="log"><p class="fd-caption">It wrote nothing.</p></div>`
   const own = `own ${check.job}`
@@ -71,7 +71,7 @@ function logOf(page, pull, check, said) {
   if (log.gist) said.set(log.gist, said.get(log.gist) ?? check.name)
   return html`<div class="log">
     ${log.step ? html`<p class="fd-caption">It failed in <b>${log.step}</b></p>` : nothing}
-    <pre tabindex="0" aria-label=${`What ${check.name} wrote when it failed`}>${log.told.slice(0, SHOWN).map((line) => html`<span ?data-bad=${/^Error: |\b(error|failed|FAIL|✗|×)\b/i.test(line)} ?data-mark=${POINTS.test(line)}>${line || ' '}</span>`)}</pre>
+    <pre tabindex="0" aria-label=${`What ${check.name} wrote when it failed`}>${log.told.slice(0, SHOWN).map((line) => html`<span ?data-bad=${/^Error: |\b(error|failed|FAIL|✗|×)\b/i.test(line)} ?data-points=${POINTS.test(line)}>${line || ' '}</span>`)}</pre>
     <div class="keys">
       ${key('Ask why it failed', () => page.askWhy(pull, check, log), { icon: 'bot' })}
       ${key('Start a run that mends it', () => page.mend(pull, check, log), { icon: 'rocket', disabled: page.desk.readOnly })}

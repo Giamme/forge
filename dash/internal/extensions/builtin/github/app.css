@@ -1603,6 +1603,9 @@ code[role="cell"] i[data-tone="word"] {
 .log {
   padding: 0 0 6px 38px;
 }
+:is(.column, .log, .alone) > :is(.trouble, .unread) {
+  margin-inline: 0;
+}
 .log > p {
   margin: 0 0 6px;
 }
@@ -1624,7 +1627,7 @@ code[role="cell"] i[data-tone="word"] {
 .log > pre > [data-bad] {
   color: var(--fd-glass-ink);
 }
-.log > pre > [data-mark] {
+.log > pre > [data-points] {
   overflow: hidden;
   white-space: pre;
 }

@@ -54,14 +54,14 @@ function issueForm(page) {
     ${forms.length ? html`<div class="chips"><span class="fd-caption">Begin with</span>${forms.map((one) => html`<button type="button" class="chip" title=${one.about} @click=${() => set({ body: body.trim() ? `${body.trim()}\n\n${one.body}` : one.body, title: title || one.title })}>${one.name}</button>`)}</div>` : nothing}
     ${writer(page, { id: 'body', value: body, label: 'Description', placeholder: 'What did you do, what happened, what did you expect?', typed: (next) => set({ body: next, by: null }), send, note: draft.finding ? html`<span class="fd-caption">${icon('shield-check', 13)} From a finding of forge, which will know it again.</span>` : nothing })}
     <div class="choices">
-      ${choice('Labels', labels.length ? labels.map((name) => label({ name, color: colour(name) })) : null, (event) => pickLabels(page, event.currentTarget, { picked: labels, done: ({ picked }) => set({ labels: picked }) }))}
-      ${choice('Assigned to', people.length ? people.map((login) => who(login, { name: true, small: true })) : null, (event) => pickPeople(page, event.currentTarget, { title: 'Assigned to', picked: people, done: ({ picked }) => set({ people: picked }) }))}
-      ${choice('Milestone', milestone, (event) => pickMilestone(page, event.currentTarget, { picked: milestone, done: (picked) => set({ milestone: picked }) }))}
+      ${choice('labels', 'Labels', labels.length ? labels.map((name) => label({ name, color: colour(name) })) : null, (event) => pickLabels(page, event.currentTarget, { picked: labels, done: ({ picked }) => set({ labels: picked }) }))}
+      ${choice('people', 'Assigned to', people.length ? people.map((login) => who(login, { name: true, small: true })) : null, (event) => pickPeople(page, event.currentTarget, { title: 'Assigned to', picked: people, done: ({ picked }) => set({ people: picked }) }))}
+      ${choice('milestone', 'Milestone', milestone, (event) => pickMilestone(page, event.currentTarget, { picked: milestone, done: (picked) => set({ milestone: picked }) }))}
     </div>`,
   html`${key('Discard', () => page.discard('issue'), { variant: 'ghost', small: false, disabled: !title && !body })}<span class="fd-spacer"></span>${key('Open the issue', send, { variant: 'primary', small: false, disabled: !title.trim(), keys: 'Ctrl Enter' })}`)
 }
 
-const choice = (title, value, press) => html`<div><span class="fd-caption">${title}</span><button type="button" class="pick" @click=${press}>${value ?? html`<span class="fd-caption">None</span>`}${icon('chevrons-up-down', 13)}</button></div>`
+const choice = (id, title, value, press) => html`<div><span class="fd-caption" id=${`of-${id}`}>${title}</span><button type="button" class="pick" id=${`pick-${id}`} aria-labelledby=${`of-${id} pick-${id}`} aria-haspopup="dialog" @click=${press}>${value ?? html`<span class="fd-caption">None</span>`}${icon('chevrons-up-down', 13)}</button></div>`
 
 // ---- a new pull request
 
@@ -104,9 +104,9 @@ function pullForm(page) {
   return frame(page, 'New pull request', html`
     ${written(by)}
     <div class="choices" data-way>
-      ${choice('Put this branch', branch || html`<span class="fd-caption">Pick a branch</span>`, (event) => page.picker.open(event.currentTarget, { title: 'The branch with the work', offer: offer(every, 'Every branch has a pull request already'), picked: [branch], done: (name) => name && take(name) }))}
+      ${choice('head', 'Put this branch', branch || html`<span class="fd-caption">Pick a branch</span>`, (event) => page.picker.open(event.currentTarget, { title: 'The branch with the work', offer: offer(every, 'Every branch has a pull request already'), picked: [branch], done: (name) => name && take(name) }))}
       <span>${icon('arrow-right', 15)}</span>
-      ${choice('Into', base, (event) => page.picker.open(event.currentTarget, { title: 'Where it goes', offer: offer(() => page.known.remote ?? [], 'GitHub has no branches'), picked: [base], done: (name) => name && set({ base: name }) }))}
+      ${choice('base', 'Into', base, (event) => page.picker.open(event.currentTarget, { title: 'Where it goes', offer: offer(() => page.known.remote ?? [], 'GitHub has no branches'), picked: [base], done: (name) => name && set({ base: name }) }))}
     </div>
     ${known.trouble ? html`<p class="notice">${icon('alert', 14)} <span>${known.trouble}</span>${key('Try again', () => page.branches(true))}</p>` : nothing}
     ${has ? html`<p class="notice">${icon('git-pull-request', 14)} <span><b>${branch}</b> has a pull request already.</span>${key(`Open #${has.number}`, () => page.open(has))}</p>` : nothing}

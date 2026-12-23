@@ -64,10 +64,10 @@ export function mergeBox(page, pull) {
   const words = page.words?.number === pull.number ? page.words : null
   const may = desk.repo.writes && !desk.readOnly
   const later = () => page.act('pr-merge-later', { number, how }, `GitHub merges #${number} when it is ready`)
-  return html`<div class="say" id="merge"><span class="spot">${icon('git-merge', 15)}</span><section class="stand" aria-label="Where it stands">
+  return html`<div class="say" id="merge"><span class="spot">${icon('git-merge', 15)}</span><section class="stand" tabindex="-1" aria-label="Where it stands">
     <ul>${lines.map(({ lamp, title, about, does }) => html`<li><fd-lamp state=${lamp} decorative></fd-lamp><div><b>${title}</b>${about ? html`<span>${about}</span>` : nothing}</div>${does ? key(does[0], does[1], { variant: 'ghost' }) : nothing}</li>`)}</ul>
     ${!may ? html`<footer class="fd-caption">${desk.readOnly ? 'The app was started to look only.' : 'Someone who may write to the repository merges it.'}</footer>` : pull.state === 'draft' ? html`<footer><span class="fd-caption">It is a draft: nobody is asked to review it yet.</span><span class="fd-spacer"></span>${key('Ready for review', () => page.act('pr-ready', { number }, 'It is ready for review'), { variant: 'primary' })}</footer>` : pull.auto ? html`<footer><span class="fd-caption">GitHub merges it when the checks have passed and the reviews are there.</span><span class="fd-spacer"></span>${key('Do not', () => page.act('pr-merge-not', { number }, `#${number} waits for you again`))}</footer>` : html`
-      ${words ? html`<div class="reword"><input aria-label="The title of the commit" .value=${live(words.title)} @input=${(event) => page.reword({ ...words, title: event.target.value })} /><textarea aria-label="The text of the commit" rows="4" .value=${live(words.body)} @input=${(event) => page.reword({ ...words, body: event.target.value })}></textarea></div>` : nothing}
+      ${words ? html`<div class="reword"><input id="reword" aria-label="The title of the commit" .value=${live(words.title)} @input=${(event) => page.reword({ ...words, title: event.target.value })} /><textarea aria-label="The text of the commit" rows="4" .value=${live(words.body)} @input=${(event) => page.reword({ ...words, body: event.target.value })}></textarea></div>` : nothing}
       <footer>
         <button type="button" class="fd-key" data-size="small" data-variant="ghost" aria-haspopup="menu" @click=${(event) => methods(page, pull, how, event.currentTarget)}>${HOW[how][0]}${icon('chevron-down', 13)}</button>
         <span class="fd-spacer"></span>
@@ -82,7 +82,7 @@ function methods(page, pull, how, at) {
   page.forge.menu(at, [
     ...page.desk.repo.methods.map((one) => ({ title: `${HOW[one][0]}: ${HOW[one][1].toLowerCase()}`, checked: one === how, run: () => page.choose({ how: one }) })),
     null,
-    { title: words ? 'Let GitHub write the commit' : 'Write the commit yourself', icon: 'pencil', disabled: how === 'rebase', run: () => page.reword(words ? null : { number: pull.number, title: pull.words?.title || `${pull.title} (#${pull.number})`, body: pull.words?.body ?? '' }) },
+    { title: words ? 'Let GitHub write the commit' : 'Write the commit yourself', icon: 'pencil', disabled: how === 'rebase', run: () => page.reword(words ? null : { number: pull.number, title: pull.words?.title || `${pull.title} (#${pull.number})`, body: pull.words?.body ?? '' }, 'reword') },
   ])
 }
 

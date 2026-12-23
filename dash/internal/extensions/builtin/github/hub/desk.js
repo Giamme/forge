@@ -56,7 +56,7 @@ export class Desk {
 
   clear(project) {
     this.turn++ // what is still being read is about another project
-    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, counts: {}, trouble: null, busy: false, at: 0, choices: null, runs: [], lone: [], waits: NO_WAITS })
+    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, counts: {}, trouble: null, busy: false, at: 0, tried: 0, tries: 0, choices: null, runs: [], lone: [], waits: NO_WAITS })
     this.lists = { pr: new List('pr'), issue: new List('issue'), milestone: new List('milestone') }
     this.section = 'pr'
     this.whole = new Map() // id -> what was read of it, with the time
@@ -139,6 +139,7 @@ export class Desk {
   // look reads the repository and its open lists. What an earlier look had stays until the answers are there.
   look() {
     if (nowhere(this.project)) return undefined
+    this.tried = Date.now()
     return this.fill(this, async (on) => {
       const before = this.repo
       const early = before && this.readLists(before, on).catch((error) => error)
@@ -150,9 +151,17 @@ export class Desk {
       if (other) await this.readLists(repo, on)
       else if (failed instanceof Error) throw failed
       await this.followRuns(on)
+      if (this.trouble) this.afresh()
       Object.assign(this, { trouble: null, at: Date.now() })
       this.keep()
     })
+  }
+
+  // afresh has what could not be read asked for again. tries tells whoever keeps such an answer that it is from before.
+  afresh() {
+    this.tries++
+    for (const diff of this.diffs?.values() ?? []) if (diff.trouble) diff.old = true
+    if (this.stateOf().trouble) this.load(this.shown, { again: true })
   }
 
   async readLists(repo, on) {
@@ -484,6 +493,7 @@ export class Desk {
   async refresh() {
     if (nowhere(this.project)) return void (await this.forge.project.get())
     this.gh.forget()
+    this.tries++
     for (const diff of this.diffs?.values() ?? []) diff.old = true
     this.choices = null
     const { shown } = this

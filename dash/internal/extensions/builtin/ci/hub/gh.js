@@ -75,6 +75,9 @@ export function troubleOf({ code, stderr = '', stdout = '' }) {
 // nowhere is why there is nothing to ask gh about: no project is picked, or its folder is gone. Null when there is.
 export const nowhere = (project) => (!project ? new Trouble('unpicked') : project.missing ? new Trouble('folder', project.root) : null)
 
+// restOf is how long (ms) a page leaves GitHub alone by itself once nothing of it could be read. A press asks at once.
+export const restOf = (trouble) => (!trouble ? 0 : trouble.kind === 'limit' ? 5 * 60_000 : 60_000)
+
 // troubleIn turns an error of the bridge into a Trouble.
 export function troubleIn(error) {
   if (error instanceof Trouble) return error

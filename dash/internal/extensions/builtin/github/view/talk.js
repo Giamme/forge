@@ -4,7 +4,7 @@ import { html, nothing, repeat } from '../~kit/html.js'
 import { aboutOf } from '../hub/suggest.js'
 import { quoted, talkOf } from '../hub/talk.js'
 import { firstLine, plural } from '../hub/words.js'
-import { commit, icon, key, label, tool, trouble, wait, when, who } from './bits.js'
+import { commit, icon, key, label, tool, unread, wait, when, who } from './bits.js'
 import { hunkOf } from './changes.js'
 import { mergeBox } from './merge.js'
 import { prose } from './prose.js'
@@ -26,7 +26,7 @@ export function talkPane(page, item) {
     ${all ? earlier(page, item) : html`<button type="button" class="fd-key earlier" data-size="small" @click=${() => page.flag(`all ${item.kind} ${item.number}`, true)}>${icon('chevrons-up-down', 13)}Show the ${entries.length - shown.length} before</button>`}
     ${repeat(shown, (entry, i) => `${entry.what} ${entry.id ?? entry.at} ${entry.say ?? i}`, (entry) => html`${entry === fresh[0] ? html`<div class="fresh" id="fresh" role="separator"><span>New since you looked</span></div>` : nothing}${ENTRIES[entry.what](page, item, entry)}`)}
     ${item.events === null ? wait([40, 56], 'Reading what happened') : nothing}
-    ${item.lacks.threads ? trouble(item.lacks.threads, { title: 'What was said on its lines could not be read', again }) : item.lacks.events ? trouble(item.lacks.events, { title: 'What happened to it could not be read', again }) : nothing}
+    ${item.lacks.threads ? unread(page, item.lacks.threads, { title: 'What was said on its lines could not be read', again }) : item.lacks.events ? unread(page, item.lacks.events, { title: 'What happened to it could not be read', again }) : nothing}
     ${item.kind === 'pr' ? mergeBox(page, item) : nothing}
     ${answer(page, item)}
   </div>`
@@ -91,6 +91,8 @@ function editor(page, item, entry) {
     label: entry.opening ? 'The description' : 'The comment',
     typed: (next) => page.edit({ ...page.editing, text: next }),
     send: save,
+    leave: () => page.edit(null),
+    was: entry.body,
     keys: html`${key('Cancel', () => page.edit(null), { variant: 'ghost' })}${key('Save', save, { variant: 'primary', disabled: value === entry.body || (!entry.opening && !value.trim()), keys: 'Ctrl Enter' })}`,
   })
 }
@@ -147,6 +149,7 @@ export function thread(page, item, one, { inline = false } = {}) {
     const done = await page.act('thread-reply', { host: desk.repo.host, repo: desk.repo.slug, number: String(item.number), comment: String(one.comments[0].number), body }, 'The answer is sent')
     if (done !== null) desk.drafts.drop(id)
   }
+  const leave = () => (desk.drafts.drop(id), page.flag(`reply ${one.id}`, false))
   const settle = () => page.act(one.done ? 'thread-reopen' : 'thread-resolve', { host: desk.repo.host, thread: one.id }, one.done ? 'The conversation is open again' : 'The conversation is resolved')
   return html`<section class="thread" id=${inline ? nothing : `thread-${one.id}`} aria-label=${`A conversation on ${one.path}`} ?data-done=${one.done}>
     <header>
@@ -161,7 +164,7 @@ export function thread(page, item, one, { inline = false } = {}) {
       ${one.more ? html`<p class="fd-caption one">${key(`${plural(one.more, 'answer')} more on GitHub`, () => page.visit(one.comments[0].url), { variant: 'ghost', icon: 'external-link' })}</p>` : nothing}
       ${desk.readOnly ? nothing : html`<footer>
         ${page.on(`reply ${one.id}`) || draft.text
-          ? writer(page, { id: `reply-${one.id}`, value: draft.text ?? '', label: 'Your answer', placeholder: 'Your answer', small: true, on: one.old ? null : on, typed: (next) => (desk.drafts.set(id, { text: next }), page.draw()), send, keys: html`${key('Cancel', () => (desk.drafts.drop(id), page.flag(`reply ${one.id}`, false)), { variant: 'ghost' })}${key('Answer', send, { variant: 'primary', disabled: !draft.text?.trim(), keys: 'Ctrl Enter' })}` })
+          ? writer(page, { id: `reply-${one.id}`, value: draft.text ?? '', label: 'Your answer', placeholder: 'Your answer', small: true, on: one.old ? null : on, typed: (next) => (desk.drafts.set(id, { text: next }), page.draw()), send, leave, keys: html`${key('Cancel', leave, { variant: 'ghost' })}${key('Answer', send, { variant: 'primary', disabled: !draft.text?.trim(), keys: 'Ctrl Enter' })}` })
           : html`${one.can.reply ? key('Answer', () => page.flag(`reply ${one.id}`, true, `reply-${one.id}`), { icon: 'message' }) : nothing}${(one.done ? one.can.reopen : one.can.close) ? key(one.done ? 'Reopen' : 'Resolve', settle, { icon: one.done ? 'undo' : 'check', variant: 'ghost' }) : nothing}`}
       </footer>`}` : html`<p class="fd-caption one">${one.comments[0]?.who}: ${firstLine(one.comments[0]?.body)}</p>`}
   </section>`

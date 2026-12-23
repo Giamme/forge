@@ -11,7 +11,11 @@ import { runOf } from '../hub/ties.js'
 import { inShort, together } from '../hub/why.js'
 import { clip, fewOf, plural } from '../hub/words.js'
 import { bare } from './bits.js'
+import { unfold } from './keys.js'
 import { foldedOf, listOf } from './list.js'
+
+// readingOf is the part of the page that shows what is open.
+export const readingOf = () => document.querySelector('#reading, .log-scroll, .home')
 
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
@@ -50,6 +54,13 @@ export class Page {
   flag(id, on) {
     this.flags.set(id, on)
     this.draw()
+  }
+  focus(id) {
+    this.draw(() => focusOn(document.getElementById(id)))
+  }
+  // unfold is flag for the key that shows the rest of a list.
+  unfold(event, id, on = true) {
+    unfold(event, this.draw, () => this.flag(id, on))
   }
   keep(part) {
     Object.assign(this.kept, part)
@@ -125,7 +136,7 @@ export class Page {
     if (event.isComposing || !['ArrowDown', 'Enter', 'Escape'].includes(event.key)) return
     event.preventDefault()
     if (event.key !== 'Escape') this.step(0)
-    this.draw(() => focusOn(document.getElementById('rows')))
+    this.focus('rows')
   }
   narrow({ words, ...part }) {
     Object.assign(this, part)
@@ -165,7 +176,7 @@ export class Page {
       const { section } = this.desk
       const group = listOf(this).find(({ items }) => items.some(({ one }) => this.isAt(one)))
       if (group?.title) this.fold(`${section} ${group.id}`, event.key === 'ArrowLeft')
-    } else if (event.key === 'Enter') focusOn(document.getElementById('reading'))
+    } else if (event.key === 'Enter') focusOn(readingOf())
     else return
     event.preventDefault()
   }
@@ -257,7 +268,7 @@ export class Page {
     return { shut, shown: !at || !jobs.includes(at) || shown.includes(at) ? shown : [at, ...shown], more: jobs.length - room }
   }
   foldFamily = (run, name, shut) => this.flag(`jobs ${run.id} ${name}`, !shut)
-  wholeFamily = (run, name) => this.flag(`jobs ${run.id} ${name} all`, true)
+  wholeFamily = (event, run, name) => this.unfold(event, `jobs ${run.id} ${name} all`)
 
   // usualJobs is how long each job took in the last run of the workflow that passed.
   usualJobs(run) {

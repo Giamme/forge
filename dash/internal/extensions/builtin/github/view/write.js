@@ -7,8 +7,9 @@ import { icon, label as paper, mark, who } from './bits.js'
 import { prose } from './prose.js'
 
 // writer is one such field. id names it: the page keeps what is typed under it. keys are the keys below it. on answers
-// the lines that a comment is about: it can suggest others for them then.
-export function writer(page, { id, value, label, placeholder = '', keys = nothing, note = nothing, typed, send, small = false, on = null }) {
+// the lines that a comment is about: it can suggest others for them then. leave puts the field away: Escape does it too,
+// as long as nothing would be lost.
+export function writer(page, { id, value, label, placeholder = '', keys = nothing, note = nothing, typed, send, leave, was = '', small = false, on = null }) {
   const looks = page.on(`look ${id}`)
   const marks = on ? [['file-diff', 'Suggest a change', suggest(on)], ...MARKS] : MARKS
   return html`<div class="write" ?data-small=${small}>
@@ -22,7 +23,7 @@ export function writer(page, { id, value, label, placeholder = '', keys = nothin
       : html`<textarea id=${id} aria-label=${label} placeholder=${placeholder} rows=${small ? 3 : 5} .value=${live(value)} @input=${(event) => {
           typed(event.target.value)
           page.names.look(event.target)
-        }} @keydown=${(event) => pressed(event, page, send)} @blur=${() => page.names.close()}></textarea>`}
+        }} @keydown=${(event) => pressed(event, page, send, value.trim() === was.trim() && leave)} @blur=${() => page.names.close()}></textarea>`}
     <div class="write-foot">${note}<div>${keys}</div></div>
   </div>`
 }
@@ -100,11 +101,14 @@ const CTRL = { b: around('**', 'bold'), i: around('_', 'slanted'), e: code }
 
 const ITEM = /^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)([.)]) |> )(.*)$/
 
-function pressed(event, page, send) {
+function pressed(event, page, send, leave) {
   const field = event.target
   if (page.names.pressed(event)) return
   const ctrl = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
-  if (ctrl && event.key === 'Enter') {
+  if (event.key === 'Escape' && leave && !event.isComposing) {
+    event.preventDefault()
+    leave()
+  } else if (ctrl && event.key === 'Enter') {
     event.preventDefault()
     send?.()
   } else if (ctrl && CTRL[event.key]) {

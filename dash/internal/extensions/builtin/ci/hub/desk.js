@@ -38,7 +38,7 @@ export class Desk {
 
   clear(project) {
     this.turn++ // what is still being read is about another project
-    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, trouble: null, busy: false, at: 0, lasting: 0 })
+    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, trouble: null, busy: false, at: 0, tried: 0, lasting: 0 })
     Object.assign(this, { heads: null, local: null, flows: null, own: [], causes: {}, followed: {} })
     Object.assign(this, { section: 'branches', shown: null, trail: [], tab: 'sum' })
     this.pool = new Map() // id -> run, as it was read last
@@ -300,6 +300,7 @@ export class Desk {
     if (nowhere(this.project)) return undefined
     const round = ++this.round
     this.busy = true
+    this.tried = Date.now()
     this.draw()
     const on = async (ask) => {
       const [answer, wrong] = await this.on(ask).then((got) => [got, null], (error) => [null, error])
@@ -309,6 +310,7 @@ export class Desk {
     }
     this.looking = this.readAll(on).then(() => null, (error) => error).then((error) => {
       if (round !== this.round) return this.looking
+      if (!error && this.trouble) this.afresh()
       Object.assign(this, error ? { trouble: troubleIn(error) } : { trouble: null, at: Date.now() }, { busy: false })
       if (!error) this.keep()
       return this.draw()
@@ -424,8 +426,13 @@ export class Desk {
     if (this.heads) this.heads.at = 0
     this.lasting = 0
     for (const key of ['run ', 'past ', 'caches']) this.stale(key)
-    for (const [key, { trouble }] of this.known) if (trouble) this.known.delete(key)
+    this.afresh()
     await this.look()
+  }
+
+  // afresh has what could not be read asked for again.
+  afresh() {
+    for (const [key, { trouble }] of this.known) if (trouble) this.known.delete(key)
   }
 
   // ---- what is open

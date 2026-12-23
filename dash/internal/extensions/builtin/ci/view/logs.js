@@ -3,11 +3,11 @@
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { byNeed, familiesOf, nameOf, spanOf } from '../hub/shapes.js'
 import { inBytes, plural, took } from '../hub/words.js'
-import { icon, key, lamp, tool, trouble, wait } from './bits.js'
+import { icon, key, lamp, tool, unread, wait } from './bits.js'
 import './log.js'
 
 export function logTab(page, run, jobs) {
-  if (!jobs.value) return html`<div class="alone">${jobs.trouble ? trouble(jobs.trouble, { title: 'Its jobs could not be read', again: () => page.desk.tryAgain(jobs) }) : wait()}</div>`
+  if (!jobs.value) return html`<div class="alone">${jobs.trouble ? unread(page, jobs.trouble, { title: 'Its jobs could not be read', again: () => page.desk.tryAgain(jobs) }) : wait()}</div>`
   if (!jobs.value.length) return html`<div class="alone"><p class="quiet">It has no jobs, so there is no log.</p></div>`
   const job = page.jobOf(jobs.value)
   return html`<div class="logs" id="reading">
@@ -38,7 +38,7 @@ function family(page, run, one, job, row) {
   return html`<div role="group" aria-label=${name}>
     <button type="button" class="job" data-family aria-expanded=${!shut} @click=${() => page.foldFamily(run, name, !shut)}>${icon(shut ? 'chevron-right' : 'chevron-down', 13)}${lamp(state)}<span>${name}</span><span class="took">${bad.length ? `${bad.length} of ${jobs.length}` : jobs.length}</span></button>
     ${repeat(shown, ({ id }) => id, (own) => row(own, 'many'))}
-    ${more ? key(`Show the other ${more.toLocaleString('en')}`, () => page.wholeFamily(run, name), { variant: 'ghost' }) : nothing}
+    ${more ? key(`Show the other ${more.toLocaleString('en')}`, (event) => page.wholeFamily(event, run, name), { variant: 'ghost' }) : nothing}
   </div>`
 }
 
@@ -55,7 +55,7 @@ function one(page, run, job) {
 }
 
 function gone(page, run, entry) {
-  if (entry.trouble.kind !== 'gone') return trouble(entry.trouble, { title: 'The log could not be read', again: () => page.desk.tryAgain(entry) })
+  if (entry.trouble.kind !== 'gone') return unread(page, entry.trouble, { title: 'The log could not be read', again: () => page.desk.tryAgain(entry) })
   return html`<fd-empty heading="GitHub no longer has this log" description="It keeps the logs of a run for 90 days as a rule. Running it again makes a new one."></fd-empty>`
 }
 

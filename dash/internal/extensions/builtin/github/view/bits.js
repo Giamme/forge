@@ -51,6 +51,8 @@ export const wait = (lines = [60, 90, 75, 40], words = 'Reading from GitHub') =>
 
 // trouble says in the page what went wrong with one part of it, and offers to try again.
 export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert">${icon('alert', 15)}<p><b>${what.whole ? what.message : title}.</b> ${what.whole ? what.help : what.detail}</p>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
+// unread is the same on the page, whose strip may say already why nothing of GitHub can be read. Then one line is enough.
+export const unread = (page, what, options) => (what.whole && page.desk.trouble?.whole ? html`<p class="unread">Not read yet. It shows once gh can read GitHub again.</p>` : trouble(what, options))
 
 export const counted = (n) => (n ? html`<span class="n">${n.toLocaleString('en')}</span>` : nothing)
 export const files = (n) => plural(n, 'file')

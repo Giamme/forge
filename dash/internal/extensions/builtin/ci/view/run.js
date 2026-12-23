@@ -27,7 +27,7 @@ export function runPane(page) {
   return html`${headRow(page, html`<button type="button" class="words" data-tip="Show the workflow" @click=${() => page.open({ kind: 'flow', id: run.flow })}>${run.name}</button><span>#${run.n}</span>${attempts(page, run, newest)}`, keys(page, run, newest))}
     ${top(page, run)}
     <div class="tabs" role="tablist" aria-label="What of the run to show" @keydown=${(event) => page.alongTabs(event, TABS)}>${TABS.map(([id, title]) => html`<button type="button" role="tab" id=${`tab-${id}`} aria-selected=${desk.tab === id} tabindex=${desk.tab === id ? 0 : -1} @click=${() => page.tab(id)}>${title}</button>`)}</div>
-    ${desk.tab === 'log' ? logTab(page, run, jobs) : desk.tab === 'file' ? html`<div class="alone" id="reading" tabindex="0">${fileView(page, { path: run.path, ref: run.sha, says: html`as it was at ${commit(run.sha)}` })}</div>` : summary(page, run, newest, jobs)}`
+    ${desk.tab === 'log' ? logTab(page, run, jobs) : desk.tab === 'file' ? html`<div class="alone" id="reading" tabindex="0" role="tabpanel" aria-labelledby="tab-file">${fileView(page, { path: run.path, ref: run.sha, says: html`as it was at ${commit(run.sha)}` })}</div>` : summary(page, run, newest, jobs)}`
 }
 
 function attempts(page, run, newest) {
@@ -73,7 +73,7 @@ function summary(page, run, newest, jobs) {
   const all = jobs.value ?? []
   const bad = all.filter(({ state }) => state.bad)
   const refused = bad.length > 0 && bad.every((job) => neverBegan(job) && page.desk.why(job).value?.refused)
-  return html`<div class="reading" id="reading" tabindex="0">
+  return html`<div class="reading" id="reading" tabindex="0" role="tabpanel" aria-labelledby="tab-sum">
     <div class="column">
       ${run.attempt < newest.attempt ? html`<p class="notice">${bare(newest.state)}<span>This is attempt ${run.attempt}. Attempt ${newest.attempt} ${newest.state.live ? 'is' : 'has'} ${newest.state.word}.</span>${key('Show it', () => page.attempt(newest.attempt))}</p>` : nothing}
       ${gates(page, run)}
@@ -179,12 +179,12 @@ function reason(page, run, { jobs, title, why, log, trouble: wrong, entry }, { f
       ? why.none
         ? html`<p class="says">The log has nothing of ${why.step ? `the step ${stepIn(jobs, why)}` : 'a step that failed'}.</p>`
         : html`${several ? html`<ol class="finds">${(all ? finds : finds.slice(0, FINDS)).map((one, i) => html`<li><button type="button" class="find-row" aria-pressed=${i === at} @click=${() => page.showFind(job, i)}><b>${one.title}</b>${one.says ? html`<span>${one.says}</span>` : nothing}</button>${place(go, one)}</li>`)}</ol>
-            ${all ? (why.n > finds.length ? html`<p class="fd-caption">and ${(why.n - finds.length).toLocaleString('en')} more, in the log</p>` : nothing) : key(`Show the other ${(finds.length - FINDS).toLocaleString('en')}`, () => page.flag(`finds ${job.id}`, true), { variant: 'ghost' })}` : nothing}
+            ${all ? (why.n > finds.length ? html`<p class="fd-caption">and ${(why.n - finds.length).toLocaleString('en')} more, in the log</p>` : nothing) : key(`Show the other ${(finds.length - FINDS).toLocaleString('en')}`, (event) => page.unfold(event, `finds ${job.id}`), { variant: 'ghost' })}` : nothing}
           ${several ? glass(log.lines, find.at, find.to, { go }) : glass(log.lines, why.from, why.to, { go })}
           ${why.again || (!several && placesOf(why).length) ? html`<p class="places">${several ? nothing : place(go, finds[0])}<span>${AGAIN[why.again] ?? ''}</span></p>` : nothing}`
       : wrong.kind === 'gone'
         ? html`<p class="says">GitHub no longer has its log. It keeps them for ${GOOD_FOR} days as a rule.</p>`
-        : html`<p class="says" role="alert">Its log could not be read: ${wrong.whole ? wrong.message : wrong.detail} ${key('Try again', () => desk.tryAgain(entry), { icon: 'refresh-cw', variant: 'ghost' })}</p>`}
+        : html`<p class="says" role="alert">${wrong.whole && desk.trouble ? 'Its log was not read yet. It shows once gh can read GitHub again.' : html`Its log could not be read: ${wrong.whole ? wrong.message : wrong.detail} ${key('Try again', () => desk.tryAgain(entry), { icon: 'refresh-cw', variant: 'ghost' })}`}</p>`}
     ${cause ? found(page, job, cause) : nothing}
     <footer>
       ${key('Mend it in a run', () => page.mend(run, jobs), { icon: 'rocket', variant: first ? 'primary' : undefined, disabled: desk.readOnly, keys: first ? 'M' : undefined })}
@@ -266,7 +266,7 @@ function notes(page, run, newest, all) {
   if (value && !value.length) return page.flags.has(id) ? html`<p class="quiet">None of its jobs noted anything.</p>` : nothing
   const shown = value && (page.on(id) || value.length <= FEW + 1 ? value : value.slice(0, FEW))
   return html`<section class="part"><h2>Notes${counted(value?.length)}</h2>${part(page, entry, () => html`<ul class="notes">${shown.map(({ jobs, path, line, title, text, lamp: state }) => html`<li>${lamp({ lamp: state }, NOTED[state])}<div><p>${title ? html`<b>${title}</b> ` : nothing}${text.slice(0, 600)}</p><p class="fd-caption">${fewOf(jobs.map(({ name }) => name))}</p></div>${path ? place((at) => page.toCode(run, at), { path, line }) : nothing}</li>`)}</ul>
-    ${shown.length < value.length ? key(`Show all ${value.length.toLocaleString('en')}`, () => page.flag(id, true), { variant: 'ghost' }) : nothing}`, { title: 'Its notes could not be read' })}</section>`
+    ${shown.length < value.length ? key(`Show all ${value.length.toLocaleString('en')}`, (event) => page.unfold(event, id), { variant: 'ghost' }) : nothing}`, { title: 'Its notes could not be read' })}</section>`
 }
 
 function artifacts(page, run) {
@@ -277,7 +277,7 @@ function artifacts(page, run) {
   const shown = page.on(id) || value.length <= FEW + 1 ? value : value.slice(0, FEW)
   return html`<section class="part"><h2>What it left behind${counted(value.length)}${value.length > 1 ? html`<span class="fd-caption">${inBytes(value.reduce((sum, { size }) => sum + size, 0))}</span>` : nothing}</h2>
     <ul class="files">${shown.map(({ name, size, gone, until, url }) => html`<li ?data-gone=${gone}>${icon('package', 15)}<b title=${name}>${name}</b><span class="size">${inBytes(size)}</span><span class="until">${gone ? 'gone by now' : until ? `until ${on(until)}` : ''}</span>${gone ? html`<span class="no-tool"></span>` : tool('download', `Fetch ${name} in the browser`, () => page.visit(url), { size: 14 })}</li>`)}</ul>
-    ${shown.length < value.length ? key(`Show all ${value.length.toLocaleString('en')}`, () => page.flag(id, true), { variant: 'ghost' }) : nothing}</section>`
+    ${shown.length < value.length ? key(`Show all ${value.length.toLocaleString('en')}`, (event) => page.unfold(event, id), { variant: 'ghost' }) : nothing}</section>`
 }
 
 // ---- beside it

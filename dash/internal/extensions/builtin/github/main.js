@@ -3,6 +3,7 @@
 import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
+import { restOf } from './hub/gh.js'
 import { keptOf } from './hub/kept.js'
 import { Looked } from './hub/looked.js'
 import { Pictures } from './hub/pictures.js'
@@ -13,9 +14,10 @@ import { findingLine, issueFrom } from './hub/ties.js'
 import { firstLine } from './hub/words.js'
 import { openHelp } from './view/help.js'
 import { readingPane } from './view/item.js'
+import { isTyping, Place } from './view/keys.js'
 import { listPane } from './view/list.js'
 import { reviewBox } from './view/merge.js'
-import { CHAT, Page } from './view/page.js'
+import { CHAT, Page, readingOf } from './view/page.js'
 import { Picker } from './view/picker.js'
 import { broken, nothingHere, strip } from './view/state.js'
 import { Names } from './view/write.js'
@@ -35,6 +37,11 @@ page.help = openHelp
 let visible = true
 
 // ---- drawing
+
+const place = new Place()
+// paneOf is where the keyboard goes when nothing is left of what had it: the list, or what is read.
+const paneOf = () => ($('left').contains(place.within) ? $('rows') : readingOf())
+addEventListener('focus', () => place.mend(paneOf()))
 
 let drawing = false
 let afters = []
@@ -83,6 +90,7 @@ function now() {
       document.querySelector('.tabs > [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       if (last) arrive($('pane'))
     }
+    place.mend(paneOf(), at !== last)
     last = at
     looks(item)
   }
@@ -188,7 +196,6 @@ forge.on('command.run', ({ id }) => COMMANDS[id]?.run())
 
 // ---- keys
 
-const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 const TABS = ['talk', 'changes', 'checks', 'commits']
 const turn = (by) => {
   if (desk.shown?.kind !== 'pr') return
@@ -226,6 +233,8 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.key === 'Escape' && page.writing && (!isTyping(event.target) || !page.writing.text?.trim())) return page.write(null)
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
+  // Enter goes from the list to what is read, and Escape back.
+  if (event.key === 'Escape' && $('pane').contains(event.target) && !page.panel) return page.focus('rows')
   const does = KEYS[event.key]
   if (!does) return undefined
   event.preventDefault()
@@ -367,7 +376,7 @@ const anew = () => {
   behind = !visible
   if (visible) desk.refresh()
 }
-const stale = () => every in EVERY && desk.project && !desk.busy && Date.now() - desk.at > EVERY[every]
+const stale = () => every in EVERY && desk.project && !desk.busy && Date.now() - Math.max(desk.at, desk.tried) > Math.max(EVERY[every], restOf(desk.trouble))
 const look = () => {
   if (!visible || !stale()) return
   desk.gh.forget()
@@ -375,6 +384,7 @@ const look = () => {
   if (desk.shown?.kind) desk.load(desk.shown, { again: true })
 }
 setInterval(look, 10_000)
+addEventListener('online', () => visible && desk.trouble && desk.refresh())
 forge.on('visible.changed', (now_) => {
   visible = now_.visible
   if (behind) anew()

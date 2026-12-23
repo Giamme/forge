@@ -41,7 +41,7 @@ function family(page, run, one, how) {
       <span class="took">${ran.length ? took(to - from) : ''}</span>
     </div>
     ${repeat(shown, ({ id }) => id, (job) => row(page, run, job, how, true))}
-    ${more ? html`<div class="gantt-more" role="listitem"><button type="button" class="fd-key" data-variant="ghost" data-size="small" @click=${() => page.wholeFamily(run, name)}>Show the other ${more.toLocaleString('en')}</button></div>` : nothing}`
+    ${more ? html`<div class="gantt-more" role="listitem" data-rest><button type="button" class="fd-key" data-variant="ghost" data-size="small" @click=${(event) => page.wholeFamily(event, run, name)}>Show the other ${more.toLocaleString('en')}</button></div>` : nothing}`
 }
 
 function row(page, run, job, { at, start, now, usual }, inFamily = false) {

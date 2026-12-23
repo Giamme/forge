@@ -3,7 +3,7 @@ import { html, live, nothing, repeat } from '../~kit/html.js'
 import { calledOf, commitsOf, GROUPS, groupOf, saysOf, whereOf } from '../hub/past.js'
 import { queueOf, spanOf } from '../hub/shapes.js'
 import { about, ago, DAY, on, plural, upper } from '../hub/words.js'
-import { counted, icon, key, lamp, tool, trouble, wait, when } from './bits.js'
+import { counted, icon, key, lamp, tool, unread, wait, when } from './bits.js'
 
 export const TITLES = { branches: 'Branches', runs: 'Runs', flows: 'Workflows' }
 const HINTS = { branches: 'Find a branch', runs: 'Find a run', flows: 'Find a workflow' }
@@ -128,7 +128,7 @@ function rows(page) {
   const { section } = desk
   const read = { branches: desk.heads || desk.at || desk.runs.length, runs: desk.at || desk.runs.length, flows: desk.flows }[section]
   if (!read) {
-    if (desk.trouble) return trouble(desk.trouble, { title: 'The list could not be read', again: () => desk.refresh() })
+    if (desk.trouble) return unread(page, desk.trouble, { title: 'The list could not be read', again: () => desk.refresh() })
     return html`<div class="fd-scroll">${[0, 1, 2, 3, 4, 5].map((i) => html`<div class="row" data-wait>${wait([78 - i * 6, 44 + ((i * 13) % 20)], 'Reading the list')}</div>`)}</div>`
   }
   const groups = listOf(page)
@@ -217,7 +217,7 @@ function foot(page) {
   const busy = !!entry?.busy || !!sought(page)?.busy
   const wrong = entry?.trouble ?? sought(page)?.trouble
   const more = () => reachOf(page, { more: true })
-  if (wrong && !busy) return trouble(wrong, { title: 'GitHub’s answer could not be read', again: entry?.trouble ? more : () => desk.tryAgain(sought(page)) })
+  if (wrong && !busy) return unread(page, wrong, { title: 'GitHub’s answer could not be read', again: entry?.trouble ? more : () => desk.tryAgain(sought(page)) })
   if (busy) return html`<p class="foot" role="status"><span class="turning">${icon('refresh-cw', 13)}</span><span class="fd-caption">${section === 'branches' ? 'Looking on GitHub' : 'Asking GitHub'}</span></p>`
   if (from === -Infinity) return nothing
   const n = desk.runs.filter(({ made }) => made >= from).length

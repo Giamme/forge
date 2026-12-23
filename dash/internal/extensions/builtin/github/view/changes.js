@@ -5,7 +5,7 @@ import { besides, marksOf, parseDiff, WRITTEN } from '../hub/diff.js'
 import { pictureType } from '../hub/read.js'
 import { spotOf } from '../hub/suggest.js'
 import { clip, inBytes, plural } from '../hub/words.js'
-import { commit, delta, icon, key, tool, trouble, wait } from './bits.js'
+import { commit, delta, icon, key, tool, unread, wait } from './bits.js'
 import { fewLines, kindOf, langOf, lineOf, signOf } from './code.js'
 import { prose } from './prose.js'
 import { thread } from './talk.js'
@@ -30,13 +30,13 @@ export function changesPane(page, pull) {
   const { desk } = page
   const sha = page.sha
   const diff = desk.changes(pull, sha)
-  if (!diff.files) return diff.trouble ? trouble(diff.trouble, { title: 'The changes could not be read', again: () => desk.changes(pull, sha, { again: true }) }) : wait([30, 80, 72, 64, 90, 40, 70], 'Reading the changes')
+  if (!diff.files) return html`<div class="alone">${diff.trouble ? unread(page, diff.trouble, { title: 'The changes could not be read', again: () => desk.changes(pull, sha, { again: true }) }) : wait([30, 80, 72, 64, 90, 40, 70], 'Reading the changes')}</div>`
   const { files } = diff
   const seen = page.seenOf(pull)
   const done = sha ? 0 : files.filter((file) => seen[file.path] === printOf(file)).length
   const wide = page.kept.beside && !page.slim // two columns need room
   const many = files.reduce((n, { hunks }) => n + hunks.reduce((sum, { lines }) => sum + lines.length, 0), 0) > MANY
-  return html`<div class="changes">
+  return html`<div class="changes" role="tabpanel" aria-labelledby="tab-changes">
     <div class="tools">
       <span class="tree-key">${tool('folder-tree', page.kept.tree === false ? 'Show the files' : 'Hide the files', () => page.keep({ tree: page.kept.tree === false }), { on: page.kept.tree !== false })}</span>
       <button type="button" class="fd-key which" data-size="small" aria-haspopup="menu" @click=${(event) => commits(page, pull, event.currentTarget)}>${sha ? html`${commit(sha)}<span>${clip(pull.commits.find((one) => one.sha === sha)?.title ?? '', 40)}</span>` : 'All commits'}${icon('chevron-down', 13)}</button>
@@ -48,7 +48,7 @@ export function changesPane(page, pull) {
     ${diff.cut ? html`<p class="notice">${icon('alert', 14)}<span>This is more than GitHub gives at once. Some of the changes do not show here.</span>${key('See them on GitHub', () => page.visit(`${pull.url}/files`), { variant: 'ghost' })}</p>` : nothing}
     <div class="board" ?data-tree=${page.kept.tree !== false}>
       ${page.kept.tree === false ? nothing : tree(page, files, seen, sha)}
-      <div class="files" id="reading" tabindex="0" ?data-many=${many} @keydown=${(event) => walk(page, event)}>${repeat(files, (file) => file.path, (file) => fileOf(page, pull, file, { seen: !sha && seen[file.path] === printOf(file), wide, sha, many }))}</div>
+      <div class="files" id="reading" tabindex="0" role="region" aria-label="The changed files" ?data-many=${many} @keydown=${(event) => walk(page, event)}>${repeat(files, (file) => file.path, (file) => fileOf(page, pull, file, { seen: !sha && seen[file.path] === printOf(file), wide, sha, many }))}</div>
     </div>
   </div>`
 }
@@ -270,6 +270,7 @@ function field(page, pull, file, writing) {
     on: onLines(file, writing),
     typed: (next) => page.write({ ...page.writing, text: next }, { typing: true }),
     send: add,
+    leave: () => page.write(null),
     note: html`<span class="fd-caption">${spot(writing)}</span>`,
     keys: html`${key('Cancel', () => page.write(null), { variant: 'ghost' })}${key('Add to your review', add, { variant: 'primary', disabled: !text.trim(), keys: 'Ctrl Enter' })}`,
   })}</section>`

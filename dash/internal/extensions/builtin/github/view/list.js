@@ -2,7 +2,7 @@
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { facets, GROUPS, SORTS, termText, textOf, withTerm, withTerms } from '../hub/filter.js'
 import { due, few, listed, plural } from '../hub/words.js'
-import { checksLamp, icon, key, mark, news, people, titled, tool, trouble, wait, when } from './bits.js'
+import { checksLamp, icon, key, mark, news, people, titled, tool, unread, wait, when } from './bits.js'
 import { NONE, pickTerms } from './facts.js'
 
 const TITLES = { pr: 'Pull requests', issue: 'Issues', milestone: 'Milestones' }
@@ -102,7 +102,7 @@ function rows(page, list) {
   const { page: read, busy } = list
   const part = !!read?.next && !list.isFound // there are more than were read
   if (!read) {
-    if (list.trouble) return trouble(list.trouble, { title: 'The list could not be read', again: () => desk.need() })
+    if (list.trouble) return unread(page, list.trouble, { title: 'The list could not be read', again: () => desk.need() })
     return html`<div class="fd-scroll">${[0, 1, 2, 3, 4, 5].map((i) => html`<div class="row" data-wait>${wait([84 - i * 7, 46 + ((i * 13) % 20)], 'Reading the list')}</div>`)}</div>`
   }
   const current = desk.shown && !desk.shown.form ? desk.shown : null
@@ -169,7 +169,7 @@ function foot(page, list, count) {
   const { desk } = page
   const { page: read, isFound } = list
   const typed = list.kind !== 'milestone' && !!list.text.trim()
-  if (list.trouble) return trouble(list.trouble, { title: typed ? 'GitHub’s search did not answer' : 'No more could be read', again: () => (typed && !isFound ? desk.find() : desk.more()) })
+  if (list.trouble) return unread(page, list.trouble, { title: typed ? 'GitHub’s search did not answer' : 'No more could be read', again: () => (typed && !isFound ? desk.find() : desk.more()) })
   if (!count) return nothing
   if (list.busy && (typed || read.next)) return html`<p class="foot fd-caption" role="status">${typed && !isFound ? 'Looking on GitHub' : 'Reading'}</p>`
   if (typed && !isFound) return html`<div class="foot">${key('Look in the texts too', () => desk.find(), { icon: 'search', variant: 'ghost', keys: 'Enter' })}</div>`

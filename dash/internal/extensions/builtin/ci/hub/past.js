@@ -29,13 +29,13 @@ export function newestOf(runs) {
 }
 
 // commitsOf puts the runs of a branch under their commits: [{sha, title, by, at, runs, state}]. A schedule runs on a
-// commit again and again: of each workflow the newest counts.
+// commit again and again: of each workflow the newest counts, and the clock made none of them.
 export function commitsOf(runs) {
   const bySha = new Map()
   for (const run of runs) bySha.set(run.sha, [...(bySha.get(run.sha) ?? []), run])
   return [...bySha].map(([sha, all]) => {
     const own = newestOf(all)
-    return { sha, title: all.find(({ said }) => said)?.said ?? all[0].title, by: all.at(-1).who, at: all[0].made, runs: own, more: all.length - own.length, state: worst(own.map(({ state }) => state)) }
+    return { sha, title: all.find(({ said }) => said)?.said ?? all[0].title, by: all.findLast(({ event }) => event !== 'schedule')?.who ?? '', at: all[0].made, runs: own, more: all.length - own.length, state: worst(own.map(({ state }) => state)) }
   })
 }
 

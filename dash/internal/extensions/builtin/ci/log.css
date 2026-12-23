@@ -155,7 +155,7 @@ button.job[aria-current] {
 .log-pane > .trouble {
   margin: auto;
 }
-.log-pane:has(> :is(fd-empty, .trouble)) {
+.log-pane:has(> :is(fd-empty, .trouble, .unread)) {
   background: transparent;
 }
 .log-wait {
@@ -334,6 +334,9 @@ button.log-head {
 }
 button.log-head:disabled {
   cursor: default;
+}
+.log-head:focus-visible {
+  outline-offset: -2px;
 }
 button.log-head:not(:disabled):hover {
   background: color-mix(in srgb, var(--fd-glass-off) 40%, transparent);

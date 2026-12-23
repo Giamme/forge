@@ -27,7 +27,7 @@ export function flowPane(page, id) {
       ${tool('ellipsis', 'More', (event) => page.flowMenu(event.currentTarget, flow), { menu: true })}`)}
     <div class="top"><h1>${flow.name}</h1><div class="top-line"><span class="mono">${flow.path}</span>${flow.on ? nothing : flow.gone ? html`<span class="pill">${icon('trash', 13)}Its file is gone</span>` : html`<span class="pill">${icon('circle-pause', 13)}${flow.idle ? 'Turned off by GitHub, as nothing happened for 60 days' : 'Turned off'}</span>${key('Turn it on', () => page.act('enable', { workflow: flow.id }, `${flow.name} is on again`), { icon: 'play', disabled: !may })}`}</div></div>
     <div class="tabs" role="tablist" aria-label="What of the workflow to show" @keydown=${(event) => page.alongTabs(event, TABS)}>${TABS.map(([one, title]) => html`<button type="button" role="tab" id=${`tab-${one}`} aria-selected=${desk.tab === one} tabindex=${desk.tab === one ? 0 : -1} @click=${() => page.tab(one)}>${title}</button>`)}</div>
-    <div class="alone" id="reading" tabindex="0">${desk.tab === 'file' ? fileView(page, { path: flow.path, ref: desk.repo.base, says: html`on ${desk.repo.base}`, mark: page.mark }) : goes(page, flow, file)}</div>`
+    <div class="alone" id="reading" tabindex="0" role="tabpanel" aria-labelledby=${`tab-${desk.tab}`}>${desk.tab === 'file' ? fileView(page, { path: flow.path, ref: desk.repo.base, says: html`on ${desk.repo.base}`, mark: page.mark }) : goes(page, flow, file)}</div>`
 }
 
 // unlisted is a workflow that GitHub does not name any more: its runs are still there.
@@ -37,7 +37,7 @@ function unlisted(page, id) {
   if (!desk.flows || !run) return html`${headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`)}<div class="alone">${desk.flows && !desk.past('flow', id).busy ? html`<fd-empty heading="This workflow is gone" description="GitHub does not list it any more, nor a run of it."></fd-empty>` : wait()}</div>`
   return html`${headRow(page, html`${icon('workflow', 14)}<b>Workflow</b>`)}
     <div class="top"><h1>${run.name}</h1><div class="top-line"><span class="mono">${run.path}</span><span class="pill">${icon('trash', 13)}Its file is gone</span></div></div>
-    <div class="alone" id="reading" tabindex="0">${goes(page, { id }, null)}</div>`
+    <div class="alone" id="reading" tabindex="0" role="region" aria-label="Its runs">${goes(page, { id }, null)}</div>`
 }
 
 const flowUrl = ({ repo }, flow) => (flow.own ? `${repo.url}/actions/workflows/${flow.file}` : flow.url)
@@ -57,7 +57,7 @@ function goes(page, flow, file) {
     ${file?.value?.on.length ? html`<section class="part"><h2>When it runs</h2><ul class="files">${file.value.on.map(({ event, title, cron }) => html`<li>${icon(EVENT_ICONS[event] ?? 'zap', 15)}<span>${title}</span>${cron ? next(cron) : nothing}</li>`)}</ul></section>` : nothing}
     ${file?.value?.jobs.length ? html`<section class="part"><h2>Its jobs${counted(file.value.jobs.length)}</h2>${graph(page, flow, file.value.jobs, runs)}</section>` : nothing}
     <section class="part"><h2>Runs${past.value ? counted(past.value.total) : nothing}</h2>
-      ${runs.length ? html`<div class="run-rows">${repeat(runs.slice(0, page.on(`runs ${flow.id}`) ? undefined : ROWS), ({ id }) => id, (run) => runRow(page, run, ms))}</div>` : past.busy ? wait([70, 54, 62]) : html`<p class="quiet">It has not run yet.</p>`}
+      ${runs.length ? html`<div class="run-rows" data-rows>${repeat(runs.slice(0, page.on(`runs ${flow.id}`) ? undefined : ROWS), ({ id }) => id, (run) => runRow(page, run, ms))}</div>` : past.busy ? wait([70, 54, 62]) : html`<p class="quiet">It has not run yet.</p>`}
       ${more(page, flow, runs, past)}</section>`
 }
 
@@ -69,8 +69,8 @@ function next(cron) {
 
 function more(page, flow, runs, past) {
   const id = `runs ${flow.id}`
-  if (runs.length > ROWS && !page.on(id)) return html`<div class="foot">${key(`Show the ${runs.length.toLocaleString('en')} that were read`, () => page.flag(id, true), { variant: 'ghost' })}</div>`
-  return further(past, runs.length, () => page.desk.past('flow', flow.id, { more: true }))
+  if (runs.length > ROWS && !page.on(id)) return html`<div class="foot" data-rest>${key(`Show the ${runs.length.toLocaleString('en')} that were read`, (event) => page.unfold(event, id), { variant: 'ghost' })}</div>`
+  return further(page, past, runs.length, () => page.desk.past('flow', flow.id, { more: true }))
 }
 
 function runRow(page, run, ms) {

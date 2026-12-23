@@ -11,8 +11,12 @@ import { firstLine, listed, short } from '../hub/words.js'
 import { delta, stateOf } from './bits.js'
 import { fileId, named, printOf } from './changes.js'
 import { change } from './facts.js'
+import { unfold } from './keys.js'
 import { mergeNow, ready } from './merge.js'
 import { Near } from './near.js'
+
+// readingOf is the part of the page that shows what is open.
+export const readingOf = () => document.querySelector('#reading, .home')
 
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
@@ -47,6 +51,14 @@ export class Page {
   }
   focus(id) {
     this.draw(() => focusOn(document.getElementById(id)))
+  }
+  // unfold is flag for the key that shows the rest of a list.
+  unfold(event, id, on = true) {
+    unfold(event, this.draw, () => this.flag(id, on))
+  }
+  // panel says whether one of the small panels is open.
+  get panel() {
+    return this.picker.el.opened || this.reviewPanel.opened
   }
   keep(part) {
     Object.assign(this.kept, part)
@@ -166,7 +178,7 @@ export class Page {
       if (!group?.title) return
       const id = `${this.desk.section} ${group.id}`
       if (!!this.kept.folded[id] !== (event.key === 'ArrowLeft')) this.fold(id)
-    } else if (event.key === 'Enter') focusOn(document.getElementById('reading'))
+    } else if (event.key === 'Enter') focusOn(readingOf())
     else return
     event.preventDefault()
   }
@@ -233,16 +245,21 @@ export class Page {
   toMerge(pull) {
     if (ready(this, pull)) return mergeNow(this, pull)
     this.desk.tab = 'talk'
-    this.draw(() => document.getElementById('merge')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+    this.draw(() => {
+      const box = document.querySelector('#merge > .stand')
+      box?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      box?.focus({ preventScroll: true })
+    })
     return undefined
   }
   choose(part) {
     Object.assign(this, part)
     this.draw()
   }
-  reword(words) {
+  reword(words, focus) {
     this.words = words
-    this.draw()
+    if (focus && words) this.focus(focus)
+    else this.draw()
   }
 
   // quote puts a text into the answer that is being written.
@@ -454,11 +471,11 @@ export class Page {
 
   // logOf is what a check wrote that failed: {step, lines, told, gist, trouble}, with no lines while it is read.
   logOf(check, again = false) {
-    const known = this.logs.get(check.job)
-    if (known && !again) return known
-    const log = { lines: null, trouble: null }
-    this.logs.set(check.job, log)
     const { desk } = this
+    const known = this.logs.get(check.job)
+    if (known && !again && !(known.trouble && known.tries < desk.tries)) return known
+    const log = { lines: null, trouble: null, tries: desk.tries }
+    this.logs.set(check.job, log)
     desk.on(() => readFailed(desk.gh, desk.repo, check.job, { soon: true })).then((read) => Object.assign(log, read), (error) => (log.trouble = troubleIn(error))).finally(() => this.draw())
     return log
   }

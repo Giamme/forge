@@ -13,7 +13,7 @@ export function cachesPane(page) {
   const { host, slug, url, writes } = desk.repo
   const may = !desk.readOnly && writes
   return html`${headRow(page, html`${icon('database', 14)}<b>Caches</b>`, tool('external-link', 'Open them on GitHub', () => page.visit(`${url}/actions/caches`), { size: 14 }))}
-    <div class="alone" id="reading" tabindex="0">${part(page, desk.caches(), ({ total, size, caches }) => {
+    <div class="alone" id="reading" tabindex="0" role="region" aria-label="The caches">${part(page, desk.caches(), ({ total, size, caches }) => {
       const used = size / ALLOWED
       return html`<h2>${total ? `${plural(total, 'cache')}, ${inBytes(size)}` : 'No caches'}</h2>
         <p class="sum">${total ? `GitHub keeps 10 GB for a repository as a rule. Past that it drops the ones that were not used for longest, and any that nobody used for a week.${used > 1 ? ' There is more than that now, so some will go soon.' : used > TIGHT ? ' There is little room left.' : ''}` : 'No workflow keeps anything between its runs.'}</p>

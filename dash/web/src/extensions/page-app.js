@@ -82,6 +82,10 @@ export const quiet = () => until(() => {
 })
 export const last = () => app.shop.asked.at(-1)
 
+// nameless are the places Tab stops at that say nothing of what they are, to who hears the page and does not see it.
+const named = (el) => el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => words(document.getElementById(id))).join('') || words(el.labels?.[0]) || el.title || (/^(A|BUTTON)$/.test(el.tagName) && words(el))
+export const nameless = () => $$('a[href], button, input, select, textarea, [tabindex]').filter((el) => !el.closest('[hidden]') && el.id !== 'main' && !named(el)).map((el) => el.outerHTML.slice(0, 160))
+
 // slowly has the next answer to an action come late: only once the function it gives is called.
 export function slowly(action) {
   const { act } = app.shop.bridge

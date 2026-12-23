@@ -168,6 +168,13 @@ button.sha:hover {
   color: var(--fd-ink-strong);
   font-weight: 500;
 }
+.unread {
+  margin: 12px 16px;
+  color: var(--fd-muted);
+}
+:is(.alone, .part) > :is(.trouble, .unread) {
+  margin-inline: 0;
+}
 .notice {
   margin: 0;
 }

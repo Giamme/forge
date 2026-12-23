@@ -19,9 +19,9 @@ export function homePane(page) {
   const stones = (lists.milestone.open?.items ?? []).slice(0, MOST)
   const fresh = [...pulls, ...issues].sort((a, b) => b.at.localeCompare(a.at)).slice(0, MOST + 1)
   return html`${headRow(page, html`<b>${repo.slug}</b>${repo.about ? html`<span class="about">${repo.about}</span>` : nothing}`, tool('external-link', 'Open it on GitHub', () => page.visit(repo.url), { size: 14 }))}
-  <div class="home" tabindex="0"><div class="grid">
+  <div class="home" tabindex="0" role="region" aria-label="Overview"><div class="grid">
     <div>
-      ${part('What waits for you', yours.length && `${yours.length}${desk.waits.more ? '+' : ''}`, !read ? wait([70, 50, 62]) : yours.length ? rows(page, yours) : html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>`, yours.length > MOST + 1 ? [page.on('home all') ? 'Show fewer' : `Show all ${yours.length}`, () => page.flag('home all', !page.on('home all'))] : null)}
+      ${part('What waits for you', yours.length && `${yours.length}${desk.waits.more ? '+' : ''}`, !read ? wait([70, 50, 62]) : yours.length ? rows(page, yours) : html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>`, yours.length > MOST + 1 ? [page.on('home all') ? 'Show fewer' : `Show all ${yours.length}`, (event) => page.unfold(event, 'home all', !page.on('home all'))] : null)}
       ${others.length ? part('Ready to merge', `${others.length}${lists.pr.open?.next ? '+' : ''}`, rows(page, others.map((item) => ({ item, why: listed(whyOf(item, me)) })))) : nothing}
       ${lone.length ? part('Runs without a pull request', lone.length, lone.slice(0, MOST).map((run) => finished(page, run))) : nothing}
     </div>
