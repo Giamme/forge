@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, until } from './asks.mjs'
+import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
 import { keep } from './fakegh/keep.mjs'
 import { pressOn, tabThrough } from './hands.mjs'
 
@@ -221,6 +221,16 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await app(theme ? 'PUT' : 'DELETE', '/app/prefs/theme', theme)
   if (wrong.length) fail(`CI: axe ${wrong.join('; ')}`)
   else step(`CI: axe finds nothing serious in ${Object.keys(at).join(', ')}, dark and light`)
+
+  // ---- High contrast takes every fill away: what is picked or shown is told all the same, and so is how it went.
+  await page.emulateMedia({ forcedColors: 'active' })
+  await frame.evaluate(() => (window.page.show('runs'), window.page.open({ kind: 'run', id: '9009' })))
+  const untold = await toldInContrast(frame, { 'the row that is picked': '.row[aria-selected="true"]', 'the part that is shown': '.tabs > button[aria-selected="true"]' }, { 'a step of a job': '.ran > i' })
+  await frame.evaluate(() => window.page.open({ kind: 'flow', id: '101' }))
+  untold.push(...(await toldInContrast(frame, {}, { 'a run of a workflow': '.plot [data-went] > i' })))
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length) fail(`CI in high contrast: ${untold.join('; ')}`)
+  else step('in high contrast the picked row, the shown part, the steps of the jobs and the runs of a workflow are told')
 
   // ---- What gh cannot do is said over what was read before, with a key that helps.
   const mode = join(ghDir, 'gh-mode')

@@ -35,6 +35,27 @@ export async function serious(frame, axe) {
   }, TAGS)
 }
 
+// toldInContrast looks at a frame in high contrast, where the system takes every fill away, and says what nobody could
+// see there: rings are the places that need a line around them, kept those that need a colour of their own.
+export async function toldInContrast(frame, rings, kept) {
+  const wrong = []
+  for (const [places, fits] of [
+    [rings, ({ outlineStyle, outlineWidth }) => outlineStyle === 'solid' && parseFloat(outlineWidth) >= 2],
+    [kept, ({ forcedColorAdjust, backgroundColor, backgroundImage }) => forcedColorAdjust === 'none' && (backgroundImage !== 'none' || !/, 0\)$/.test(backgroundColor))],
+  ]) {
+    for (const [name, selector] of Object.entries(places)) {
+      const look = await until(() => frame.evaluate((one) => {
+        const at = matchMedia('(forced-colors: active)').matches && document.querySelector(one)
+        if (!at) return null
+        const { outlineStyle, outlineWidth, forcedColorAdjust, backgroundColor, backgroundImage } = getComputedStyle(at)
+        return { outlineStyle, outlineWidth, forcedColorAdjust, backgroundColor, backgroundImage }
+      }, selector))
+      if (!look || !fits(look)) wrong.push(`${name}: ${look ? JSON.stringify(look) : 'not there'}`)
+    }
+  }
+  return wrong
+}
+
 // caller calls a tool of an extension as an AI in any harness does: {code, text}.
 export const caller = ({ bin, env, projectDir, extension }) => (tool, fields) => new Promise((done) => {
   const child = spawn(bin, ['ext', 'call', `${extension}__${tool}`, '--project', projectDir, '--by', 'Claude Code', '--fields', '-'], { env, stdio: ['pipe', 'pipe', 'pipe'] })

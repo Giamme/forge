@@ -250,7 +250,8 @@ button.repo > fd-icon {
   pointer-events: none;
 }
 :is(.home, .reading, .board > .files):focus-visible {
-  box-shadow: inset 0 0 0 2px var(--fd-route);
+  outline: 2px solid var(--fd-route);
+  outline-offset: -2px;
 }
 .row-title {
   display: flex;
@@ -1990,4 +1991,31 @@ button.pick > fd-icon:last-child {
   background: var(--fd-key);
   color: var(--fd-ink);
   font: 11.5px / 1.4 var(--fd-font-mono);
+}
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  .row[aria-selected="true"],
+  .tabs > button[aria-selected="true"],
+  .names > div[aria-selected="true"],
+  .options > div[data-at],
+  .no[data-picked],
+  [data-mark] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .row-labels > span > i {
+    forced-color-adjust: none;
+  }
+  .fresh::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  /* The words of a line that changed. */
+  code[role="cell"] mark {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }

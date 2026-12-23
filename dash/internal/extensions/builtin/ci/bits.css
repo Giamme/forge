@@ -390,3 +390,16 @@ button.place:hover {
 .bg-bright-white {
   background: var(--fd-term-bright-white);
 }
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  .bar,
+  .bar > i {
+    forced-color-adjust: none;
+  }
+  .wait > i {
+    background: GrayText;
+    forced-color-adjust: none;
+  }
+}
