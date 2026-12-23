@@ -385,15 +385,21 @@ the next stage are new runs that start from the work of this one, and each of th
 ### A run's page
 
 **Tasks** has a line for each task: its state in words (what its agent does now and for how long, why it
-waits, or how it ended), its models, tries and findings, and a split task's subtasks as a tree. The counts
-above keep the tasks of one state, and a plan that has groups shows each under its heading. **Task**, beside
-it, has the picked one: what happened, the ways on (**Try again**, **Another way** with a word to it or
-another model, **Take it as it is**), what its last review found, each try with its session and its review
-to read, what it was asked to do, and how forge runs it (the model of its next try, its retries, which
-findings send it back, its agents and skills). **Inspector** has the numbers: each try with its models,
-times, tokens and verdict, the checks its criteria name, the run's goal, totals and critical path, and the
-exact prompt of each step, to copy. **Change log** lists the run's changes as sentences, each with who made
-it: you, a terminal, or forge.
+waits, or how it ended), its models, tries and findings. The counts above keep the tasks of one state, and a
+plan that has groups shows each under its heading. **Task**, beside it, has the picked one: what happened,
+the ways on (**Try again**, **Another way** with a word to it or another model, **Take it as it is**), what
+its last review found, each try with its session and its review to read, what it was asked to do, and how
+forge runs it (the model of its next try, its retries, which findings send it back, its agents and skills).
+**Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
+name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
+lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
+
+A large task can be [split into parts](decomposed-runs.md#splitting-a-task-into-subtasks), by its planner or by
+you. Each part is a task like the others here: its line stands under its task's until all of them are in, it has
+a page of its own that leads back to its task, and it asks, breaks and is tried again in the same places and
+with the same keys. The task says how many of its parts are done and which one holds it up. Once all are in,
+forge puts them together and has the whole of it reviewed. In sentences and in `forge` commands a part goes by
+its path: `cart/cart-code`.
 
 **Map** draws the run as forge-ui does, on its 3D plate (**3D**), or flat (**2D**). **Plan** shows the
 tasks in their waves; the flat one has a line from each task to what waits for it. **Execution** shows
@@ -783,7 +789,7 @@ in, except the parts the last column names.
 | Diffs with each finding under its line | Changes | ✓ |
 | Files heatmap | Changes: the files with their counts and the tasks that changed them; Files in a workspace: drift and conflicts | ✓ but the files-by-tasks grid: forge-ui only |
 | Conversations of a dwarf or a reviewer | Conversation | ✓ |
-| Subtasks of a split task, as a tree | Tasks | ✓ |
+| Subtasks of a split task, as a tree | Tasks, each part with a page of its own | ✓ |
 | Brief questions and their answers | Needs you | ✓ |
 | Decisions: retry, switch dwarf, split, accept | Needs you: more tries, the files it lacks, lower the bar, another model, take it as it is | ✓ (split stays a `forge` command, as in forge-ui) |
 | Controls of a run and of one task | Controls, and Task: How forge runs it | ✓ |
