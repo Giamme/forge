@@ -441,6 +441,9 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   /* ---------- colours from style.css: status colours (--st on .st-<status>) and the stage tokens ---------- */
   const probe = document.createElement('span');
   probe.className = 'stage-probe'; probe.setAttribute('aria-hidden', 'true'); host.append(probe);
+  // read at once, so never on its way from the colour before: a page that shortens every transition for less motion
+  // (the dashboard's "Less motion") gives one to what had none
+  probe.style.setProperty('transition', 'none', 'important');
   const COLORS = new Map();
   // a custom property's colour, resolved by the browser (tokens are light-dark() pairs, so the raw value is not a colour)
   function cssColor(className, prop) {
