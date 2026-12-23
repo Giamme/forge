@@ -76,8 +76,9 @@ describe('the landing zone', () => {
     expect(land({ position: 'left', group: '1', active: 'tasks', data: { groupId: '2', panelId: 'inspector' } })).toBe('"Inspector, left of Tasks"')
     expect(land({ position: 'left', group: '1', active: 'tasks', data: { groupId: '2', panelId: null } })).toBe('"Inspector, left of Tasks"')
     expect(land({ position: 'bottom', active: 'inspector', data: { groupId: '1', panelId: null } })).toBe('"2 panels, below Inspector"')
-    startSessionDrag({ id: 't1', title: 'claude' } as Parameters<typeof startSessionDrag>[0])
-    expect(land({ position: 'right', active: 'tasks' })).toBe('"claude, right of Tasks"')
+    // The third of some shells has its number here too, as in the sidebar.
+    startSessionDrag({ id: 't1', title: 'zsh', nth: 3, dir: '/home/dana/code/site' } as Parameters<typeof startSessionDrag>[0])
+    expect(land({ position: 'right', active: 'tasks' })).toBe('"zsh 3, right of Tasks"')
   })
 
   it('has no words for what it does not know, nor on a row of tabs', () => {

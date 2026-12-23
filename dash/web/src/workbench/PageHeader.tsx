@@ -53,6 +53,7 @@ import { NameDialog, WorkspaceItems, WorkspaceShows, type Naming } from './Works
 import { ProjectStrip } from './ProjectStrip'
 import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
+import { carry } from './drag-picture'
 import { available, historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
 import { extensionOf, extensionPanelId, isExtensionPanel, registry, useComplete, type ExtensionApp } from './registry'
@@ -472,7 +473,8 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
     startTabDrag(panelId)
     event.dataTransfer.setData(TAB_DRAG_TYPE, panelId)
     event.dataTransfer.effectAllowed = 'move'
-    setTimeout(() => setCarried(true)) // after the browser took its picture of the tab
+    carry(event, title)
+    setTimeout(() => setCarried(true)) // a browser may end a drag whose element changes as it starts
   }
   return (
     <a

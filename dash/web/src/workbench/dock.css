@@ -111,6 +111,7 @@
 
 .dockview-theme-forge .dv-tab {
   padding: 0 2px;
+  min-width: 0; /* a short name has a small tab: dockview's smallest leaves half of the tile empty */
 }
 
 /* A row of tabs with more of them than it has room for scrolls without a bar, and fades out where it goes on
@@ -139,10 +140,22 @@
 }
 
 /* What follows the pointer as a tab is dragged is a small tile, to read over whatever lies under it: dockview copies the
-   tab with its colours, and dark letters without a ground went over a dark terminal. */
+   tab with its colours, and dark letters without a ground went over a dark terminal. It stands in the page's body, so it
+   takes the interface size by itself, as the app's own does (drag-picture.ts). */
+.dv-tab-ghost-drag,
+[data-slot='drag-picture'] {
+  zoom: var(--fd-zoom, 0.9);
+}
 .dv-tab-ghost-drag {
+  /* dockview gives its copy of the tab the tab's own width, and a hair less than its words need cuts them. */
+  width: max-content !important;
+  max-width: 20rem !important;
   background: var(--fd-module) !important;
   border-radius: var(--fd-radius-key) !important;
+}
+/* Its words are the tile's own, also those of a tab that was not in front, which are quiet in its row. */
+.dv-tab-ghost-drag .label-plate {
+  color: var(--fd-ink) !important;
 }
 .dv-tab-ghost-drag::after {
   outline: 1px solid var(--fd-rule-2) !important;
@@ -191,6 +204,7 @@
 [data-keyboard] .dockview-theme-forge .dv-resize-container:has(:focus-visible),
 [data-keyboard='on'] .dockview-theme-forge .dv-resize-container:has(.dv-groupview.dv-active-group) {
   border-color: var(--fd-route);
+  box-shadow: 0 0 0 1px var(--fd-rule-2), var(--fd-shadow-float); /* over a dark terminal its dark edge is not seen */
 }
 
 .dockview-theme-forge .dv-resize-container .dv-groupview {
@@ -199,8 +213,9 @@
 
 /* Where a dragged panel would land. Its layer is placed and sized in the window's pixels (drop-zones.ts), so it takes the
    interface size back, and the words on it are drawn in that size again. What is there still shows through, and the
-   zone says in words what comes of it (landing.ts). From one place to the next it goes as everything goes that crosses
-   the page. */
+   zone says in words what comes of it (landing.ts). They stand where the panel's head will stand, and at the lower end
+   of a zone at the top, so that the pointer with its tile never lies on them. From one place to the next the zone goes as
+   everything goes that crosses the page. */
 .dv-drop-target-container {
   zoom: calc(1 / var(--fd-zoom, 0.9));
 }
@@ -217,7 +232,7 @@
   width: fit-content;
   max-width: calc(100% - 2 * var(--fd-gutter));
   height: fit-content;
-  margin: auto;
+  margin: 12px auto auto;
   padding: 6px 12px;
   box-sizing: border-box;
   overflow: hidden;
@@ -230,6 +245,9 @@
   font: 600 13px / 1.4 var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.dockview-theme-forge :is(.dv-drop-target-content, .dv-drop-target-edge).dv-drop-target-top::after {
+  margin: auto auto 12px;
 }
 
 /* A page without panels, such as all workspaces or a view with no terminal yet, is a sheet too. In an empty group the

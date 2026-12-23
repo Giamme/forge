@@ -400,7 +400,7 @@ export class WorkbenchStore {
         if (this.key && Object.keys(this.closing).length) this.keepPlaces(this.closing)
         this.queueStep()
       }),
-      api.onWillShowOverlay((zone) => showLanding(api, zone, (panel) => this.tabTitle(panel))),
+      api.onWillShowOverlay((zone) => showLanding(api, zone, (panel) => this.nameOf(panel))),
       // A page tab dragged out of the page header: dockview offers its drop zones, and the store moves the
       // panel where it lands.
       api.onUnhandledDragOver((event) => {
@@ -947,11 +947,17 @@ export class WorkbenchStore {
     return group && group.api.location.type === 'grid' ? [...group.panels] : []
   }
 
-  // tabTitle is what a panel's tab says: among the page's tabs the page's own word for it, else the panel's title.
-  private tabTitle(id: string): string {
-    const panel = this.api?.getPanel(id)
-    const tab = panel?.group.id === this.tabsGroup ? this.resolved?.tabs.find((t) => t.panel === id) : undefined
-    return tab?.title ?? panel?.title ?? registry.get(id)?.title ?? id
+  // tabWord is the page's own word for one of its tabs. A panel dragged out of them keeps it on this page: what was
+  // Problems does not become Extension problems as it is dropped below. In a window of its own it has its whole title.
+  tabWord(id: string): string | undefined {
+    if (this.api?.getPanel(id)?.api.location.type === 'popout') return undefined
+    return this.resolved?.tabs.find((t) => t.panel === id)?.title
+  }
+
+  // nameOf is what a panel is called on this page: by its head, by the words that say where it lands, in a menu and in
+  // the notice of a change. title is what it was called, of one that is gone.
+  nameOf(id: string, title?: string): string {
+    return this.tabWord(id) ?? nameOfPanel({ id, title: this.api?.getPanel(id)?.title ?? title ?? registry.get(id)?.title })
   }
 
   // addedTabs are the panels among the page's tabs that are none of its own: the user added them. New
@@ -1392,7 +1398,7 @@ export class WorkbenchStore {
     const p = this.pending
     this.pending = null
     if (!p || !this.api || p.key !== this.key || this.loading) return
-    const titleOf = (id: string) => nameOfPanel(this.api?.getPanel(id) ?? { id, title: p.arrangement.panels[id]?.title ?? registry.get(id)?.title })
+    const titleOf = (id: string) => this.nameOf(id, p.arrangement.panels[id]?.title)
     const places = this.places()
     const change = describeChange(p.places, places, titleOf, [...p.moved], rearranged(p.arrangement.grid, this.api.toJSON().grid))
     if (!change) {
