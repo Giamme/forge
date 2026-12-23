@@ -2,8 +2,9 @@
 // takes the gaps between them and the room around them for its own, so that they stay where they stand, but for a few
 // pixels where a length is as good as one of the board's. A drawn frame (view/frame.js) says how that is now.
 import { hold, isFree, loose, sizing } from './box.js'
+import { isLocked } from './edit.js'
 import { ownOf } from './lean.js'
-import { elements, isText, walk } from './markup.js'
+import { elements, isText, takes, walk } from './markup.js'
 import { isWindow } from './sizes.js'
 import { said, unsaid } from './style.js'
 import { px, strung } from './wrap.js'
@@ -18,6 +19,7 @@ const FOOT = 96 // px over the end of a page where something still stands at its
 const SNUG = 24 // px that stay around what is in the middle, where a window is hardly wider than that
 const TOKEN = 1.5 // px from which a length is the one of a token
 const GROUND = 0.95 // of a box: what is as large as this lies under the rest
+const SPARE = 48 // px more below what is on a card than above it: the card is high for its own sake
 
 // What a box says of how it lays things out, and the first value of each.
 const PLAIN = { display: 'flex', 'flex-direction': 'row', 'grid-template-columns': 'none', gap: 'normal', 'align-items': 'normal', 'justify-content': 'normal', padding: '0' }
@@ -57,6 +59,33 @@ function parted(view, key, window, room = roomOf(view, key, window)) {
 }
 export const looseIn = (view, key, window, all) => parted(view, key, window, all).things
 
+// isBare says that a box could hold things and that nothing stands in its flow: what is put into it stands where it is put.
+export const isBare = (view, node) =>
+  takes(view.page.text, node) && !isLocked(node) && node.children.every((child) => (child.type === 'text' ? !/\S/.test(view.page.text.slice(child.start, child.end)) : child.type !== 'element' || isFree(view, child.key)))
+
+// lying are the things that lie on a bare box beside them, as words do that were put on a card: [the box's key, theirs] for
+// each such box, the innermost first. What is as large as the room is the ground of all, and none of these. among has only some
+// of the things looked at, whatever their size.
+export function lying(view, key, window, among = null) {
+  const { page } = view
+  const room = roomOf(view, key, window)
+  const isGround = ({ box }) => !among && box.width >= room.width * GROUND && box.height >= room.height * GROUND
+  const level = (one) => parseInt(view.style(one.key).zIndex) || 0
+  const things = elements(page.node(key))
+    .filter((node) => isFree(view, node.key) && (!among || among.includes(node.key)))
+    .map((node) => ({ node, key: node.key, box: view.box(node.key) }))
+    .filter(({ box }) => box?.width && box.height)
+    .toSorted((a, b) => level(a) - level(b)) // as they are drawn, one over the other
+  const size = ({ box }) => box.width * box.height
+  const on = new Map()
+  things.forEach((one, i) => {
+    const under = things.slice(0, i).filter((other) => holds(other.box, one.box) && !holds(one.box, other.box) && !isGround(other) && isBare(view, other.node) && !ownOf(view, other.key).turn)
+    const [home] = under.toSorted((a, b) => size(a) - size(b))
+    if (home) on.set(home, [...(on.get(home) ?? []), one.key])
+  })
+  return [...on].toSorted(([a], [b]) => size(a) - size(b)).map(([home, keys]) => [home.key, keys])
+}
+
 // bandsOf parts things along an axis wherever nothing stands across: lists of what stays together, one after another.
 function bandsOf(things, axis) {
   const bands = []
@@ -95,11 +124,23 @@ export function wayOf(things) {
 }
 
 // partsOf are the things that a box is to have in boxes of their own before it lays out what it holds one way: those that
-// stand side by side on its way down, or over each other on its way across. Lists of things.
+// stand side by side on its way down, or over each other on its way across, or together at one end of that. Lists of things.
 export function partsOf(view, key, way, { window, all } = {}) {
   if (way === 'grid') return []
   const bands = bandsOf(parted(view, key, window, all).things, way === 'row' ? 'x' : 'y')
-  return bands.length > 1 ? (way === 'row' ? bands : cells(bands)).filter((band) => band.length > 1) : []
+  return bands.length > 1 ? (way === 'row' ? endsOf(bands) : cells(bands)).filter((band) => band.length > 1) : []
+}
+
+// endsOf puts together what stands at one end of a row, as the links of a page do that has its name at the other: they stay
+// together where there is less room. The bands as they are where nothing stands so far away.
+function endsOf(bands) {
+  const ends = []
+  for (const band of bands) {
+    const { x } = around(band)
+    if (ends.length && x - end(around(ends.at(-1)), 'x') <= WIDE) ends.at(-1).push(...band)
+    else ends.push([...band])
+  }
+  return ends.length > 1 ? ends : bands
 }
 
 // bulk are the things of a page that stand in its middle all together, but not each by itself: the fields of a form, or what a
@@ -124,11 +165,12 @@ export function laying(view, key, way, { window, spaces = [], all, wide = false 
   const held = hold(view, key)
   const page = !all && key === view.page.body.key
   const hug = !!all && !ground && !wide
+  const snug = wide && !all // a box that somebody drew, on a page that is laid out: it is as high as what is in it, with the room there is around that
   const fixed = !hug && !wide && !page && sizing(held, axis).mode === 'fixed'
   // Which of its sides stay as long as they are, whatever is in it: a page fills its window.
-  const firm = Object.fromEntries(['x', 'y'].map((side) => [side, !hug && !wide && (page ? side === 'x' || isWindow(window) : sizing(held, side).mode !== 'hug')]))
+  const firm = Object.fromEntries(['x', 'y'].map((side) => [side, snug ? side === 'x' : !hug && !wide && (page ? side === 'x' || isWindow(window) : sizing(held, side).mode !== 'hug')]))
   const list = things.map((thing) => ({ ...thing, hugs: hugsWords(view, thing.key) }))
-  const { style, things: laid, tall, spans = true } = way === 'grid' ? inCells(list, room, words) : inLine(list, room, words, { axis, fixed, hug, firm, page })
+  const { style, things: laid, tall, spans = true, spare = null } = way === 'grid' ? inCells(list, room, words, { snug }) : inLine(list, room, words, { axis, fixed, hug, firm, page, snug })
   const centred = way === 'column' && style['align-items'] === 'center'
   const kids = laid.map(({ key: kid, values, fills }) => {
     // What is free lies over what is not: those that stay so are not to cover the rest.
@@ -138,9 +180,10 @@ export function laying(view, key, way, { window, spaces = [], all, wide = false 
     return [kid, { ...settled(now, axis, fills && { aligned: !!style['align-items'] }), ...(way === 'column' && !hug && !fills && yields(view, now)), ...(page && centred && bounded(view, now)), ...bound, ...over, ...values }]
   })
   const says = Object.keys(PLAIN).map((name) => [name, style[name] || unsaid(held, name, PLAIN[name])])
-  if (hug || (wide && !spans)) says.push(['width', null], ['height', null])
+  if (hug || (wide && !spans && !snug)) says.push(['width', null], ['height', null])
   else if (wide) says.push(['max-width', '100%'], ['height', null])
   if (page && tall && !(parseFloat(view.style(key).minHeight) >= window.height - 1)) says.push(['min-height', '100vh'])
+  if (spare !== null) says.push(['min-height', px(Math.round(view.style(key).boxSizing === 'border-box' ? ownOf(view, key).height : room.height - spare * 2))])
   return { style: Object.fromEntries(says), kids: new Map(kids), fills: new Set(laid.filter(({ fills }) => fills).map((one) => one.key)) }
 }
 
@@ -210,7 +253,7 @@ function levelOf(boxes, axis) {
   return least > EVEN ? '' : least === middle ? 'center' : least === start ? 'flex-start' : 'flex-end'
 }
 
-function inLine(list, room, words, { axis, fixed = false, hug = false, firm = {}, page = false }) {
+function inLine(list, room, words, { axis, fixed = false, hug = false, firm = {}, page = false, snug = false }) {
   const to = ACROSS[axis]
   const [long, wide] = [SIDES[axis], SIDES[to]]
   const things = list.toSorted((a, b) => a.box[axis] - b.box[axis] || a.box[to] - b.box[to])
@@ -261,7 +304,9 @@ function inLine(list, room, words, { axis, fixed = false, hug = false, firm = {}
     if (more > EVEN) values[`margin-${long.near}`] = pushed.includes(i - 1) ? 'auto' : words(more)
     return { key, values, fills: reaches(box, 0) || (!hugs && reaches(box, side)) }
   })
-  const till = first > 0 ? both(first, last) : Math.min(side, last)
+  const [head, foot] = axis === 'y' ? [Math.max(0, first), last] : [start, after]
+  const isHigh = snug && foot - head > SPARE
+  const till = snug && axis === 'y' ? (isHigh ? head : last) : first > 0 ? both(first, last) : Math.min(side, last)
   const [from, rest] = middle ? [SNUG, SNUG] : turned ? [Math.max(0, last), last] : high && (spread || pushed.length) ? [first, last] : [first, page && first > FAR ? Math.min(SNUG, till) : till]
   return {
     things: kept,
@@ -274,8 +319,9 @@ function inLine(list, room, words, { axis, fixed = false, hug = false, firm = {}
       gap: !spread && gap >= 0.5 && words(gap),
       'align-items': !kept.every(({ fills }) => fills) && align,
       'justify-content': spread ? 'space-between' : turned ? 'flex-end' : (middle || (one && fixed && near(first, last))) && 'center',
-      padding: padded(words, { [long.near]: from, [long.far]: rest, [wide.near]: mixed ? 0 : start, [wide.far]: mixed ? 0 : side }),
+      padding: padded(words, { [long.near]: from, [long.far]: rest, [wide.near]: mixed ? 0 : start, [wide.far]: mixed ? 0 : snug && to === 'y' ? (isHigh ? head : after) : side }),
     },
+    spare: isHigh ? head : null,
   }
 }
 
@@ -289,7 +335,7 @@ function rowsOf(boxes, axis) {
   return lines
 }
 
-function inCells(list, room, words) {
+function inCells(list, room, words, { snug = false } = {}) {
   const boxes = list.map(({ box }) => box)
   const [columns, rows] = ['x', 'y'].map((axis) => rowsOf(boxes, axis))
   const between = (lines, axis) => {
@@ -300,6 +346,9 @@ function inCells(list, room, words) {
   const across = stands ? between(columns, 'x') : 16
   const down = stands ? (between(rows, 'y') ?? across) : 16
   const [side, top] = ['x', 'y'].map((axis) => both(...outside(boxes, room, axis)))
+  const [above, foot] = snug ? outside(boxes, room, 'y') : [top, top]
+  const isHigh = snug && foot - above > SPARE
+  const below = isHigh ? above : foot
   const n = stands ? columns.length : 2
   const share = (room.width - side * 2 - across * (n - 1)) / n
   const even = !stands || boxes.every((box) => near(box.width, share, 4))
@@ -307,6 +356,7 @@ function inCells(list, room, words) {
   const [r, c] = [words(down), words(across)]
   return {
     things: order.map(({ key }) => ({ key, fills: stands && even })),
-    style: { display: 'grid', 'grid-template-columns': even ? `repeat(${n}, 1fr)` : `repeat(${n}, max-content)`, gap: r === c ? r : `${r} ${c}`, padding: padded(words, { top, right: side, bottom: top, left: side }) },
+    style: { display: 'grid', 'grid-template-columns': even ? `repeat(${n}, 1fr)` : `repeat(${n}, max-content)`, gap: r === c ? r : `${r} ${c}`, padding: padded(words, { top: above, right: side, bottom: below, left: side }) },
+    spare: isHigh ? above : null,
   }
 }

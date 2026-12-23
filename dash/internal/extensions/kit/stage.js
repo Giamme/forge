@@ -40,14 +40,16 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     }
     const from = { ...at }
     const start = performance.now()
+    const zooms = Math.abs(to.zoom / from.zoom - 1) > 1e-6 // two zooms that are a hair apart say nothing of how far it has come
     const step = (now) => {
       const t = clamp((now - start) / 220, 0, 1)
       const ease = 1 - (1 - t) ** 3
       // The zoom moves evenly to the eye when it is multiplied, not added to.
       at.zoom = from.zoom * (to.zoom / from.zoom) ** ease
-      const part = to.zoom === from.zoom ? ease : (at.zoom - from.zoom) / (to.zoom - from.zoom)
+      const part = zooms ? (at.zoom - from.zoom) / (to.zoom - from.zoom) : ease
       at.x = from.x + (to.x - from.x) * part
       at.y = from.y + (to.y - from.y) * part
+      if (t === 1) Object.assign(at, to)
       draw()
       if (t < 1) moving = requestAnimationFrame(step)
     }

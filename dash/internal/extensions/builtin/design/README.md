@@ -68,9 +68,12 @@ there; so nothing else that changes a style needs to know of widths. `studio.thr
 as words, structure and new things. `ai/widths.js` tells an AI where what it did holds.
 
 What stands free is laid out by Shift A (`view/boxes.js`): `doc/laying.js` reads from the places of things how they go,
-`partsOf` finds the rows and columns within them, and `laying` says a box's gap, its room and what stands in the middle or at
-the end, so that nothing moves. `doc/fitting.js` is the way back on a narrow frame: the check asks it what a row squeezes, and
-`stack` puts that one under another. What a frame's own size follows is in `doc/framing.js`: a page that showed all of itself
+`lying` finds what lies on a box and so belongs in it, `partsOf` the rows and columns within them, and `laying` says a box's
+gap, its room and what stands in the middle or at the end, so that nothing moves. What lies over each other stays free, in a
+box that holds it (`loose` in `doc/box.js`). `doc/fitting.js` is the way back on a narrow frame: `roomFor` says what has no
+room and how it can give way (on in the next line, in fewer columns, one under another, as wide as there is room), and
+`makeRoom` writes that for this width alone. The check offers one of them; a frame made for a phone has all of them done, one
+after another, on a page drawn aside (`giveWay` in `view/framing.js`, for an AI in `ai/desk.js`). What a frame's own size follows is in `doc/framing.js`: a page that showed all of itself
 goes on doing so, and the frame of a component is as large as the component, whose size its edges set (`view/framing.js`).
 
 What holds a free thing where it is, its left, its right, both or the middle, is read from `left`, `right`, its size and its

@@ -50,8 +50,8 @@ the app is open, the canvas follows within a second.
    dark. Its `fonts` makes typefaces of font files: those in the board's `assets/`, or the project's own, by their paths.
 3. Draw with `design__add_frame` and `design__write`. Change what is there with `design__change`, not by
    writing it anew: the person's own changes would go with it. `design__copy` makes a state of a screen or, with
-   `same_page`, the same screen at another size: a style you change on a phone's frame then holds there alone, unless you
-   say `sizes: "every"`. `design__make_component` makes a component (`alike` for a whole list of them). An icon is
+   `same_page`, the same screen at another size: on a phone's frame what has no room gives way at once, and a style you
+   change there holds there alone, unless you say `sizes: "every"`. `design__make_component` makes a component (`alike` for a whole list of them). An icon is
    `<svg data-icon="truck"></svg>`, by its name in Lucide; `design__icons` finds names. The project's own logo and
    photos go by their paths, as `<img src="public/logo.svg">`: `design__read` lists them, and they are copied into
    `assets/` for you. `design__replace_words` says a word another way on every frame. What dresses a component goes to

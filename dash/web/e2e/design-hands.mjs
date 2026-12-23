@@ -53,6 +53,9 @@ const LOOSE = html('Loose', '      body { margin: 0; line-height: 24px; }', [
   free('button', 'buy', [40, 240, 160, 44], '', 'Buy'),
   free('div', 'photo', [680, 96, 560, 300], 'background: #c9bfa8'),
   ...[[40, 444], [448, 444], [856, 444], [40, 588], [448, 588]].map((spot, i) => free('div', `tile${i + 1}`, [...spot, 384, 120], 'background: #e7e2d6')),
+  // What lies on the second tile.
+  free('p', 'tag', [464, 460], 'font-weight: 600', 'Spring'),
+  free('p', 'tins', [464, 488], '', 'Three tins'),
 ].join('\n'))
 const LEAF = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1f7a5c" d="M4 20C4 9 11 4 20 4c0 9-5 16-16 16z"/></svg>\n'
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><path fill="#1f7a5c" d="M0 0h40v40H0z"/><path fill="#1d2b26" d="M50 8h64v24H50z"/></svg>\n'
@@ -655,7 +658,55 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const lined = JSON.stringify((await spots('loose')).at(-1).slice(0, 2))
   if (!six || lined !== '[856,588]') fail(`a copy pulled away with Alt stands at ${lined}: ${six && changed(six, placed)}`)
   else step('a copy pulled away with Alt lines up with the others')
+
+  // ---- A box that is drawn around things holds them, and what is dragged onto a box goes into it, as into a frame of Figma.
+  const onPage = async (x, y) => {
+    const [left, top] = await frame.evaluate(([right2, down]) => {
+      const { canvas } = window.studio
+      const from = canvas.viewOf('loose').view.getBoundingClientRect()
+      return [from.x + right2 * canvas.stage.at.zoom, from.y + down * canvas.stage.at.zoom]
+    }, [x, y])
+    const { x: aside, y: above } = await page.locator('main iframe').first().boundingBox()
+    return [left + aside, top + above]
+  }
+  const pullTo = async (from, to) => {
+    await page.mouse.move(...(await onPage(...from)))
+    await page.mouse.down()
+    await page.mouse.move(...(await onPage((from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 4 })
+    await page.mouse.move(...(await onPage(...to)), { steps: 4 })
+    const says = await until(() => frame.evaluate(() => window.studio.gesture && [window.studio.gesture.words ?? '', !!window.studio.gesture.into].join()))
+    await page.mouse.up()
+    return says
+  }
+  const holderOf = (selector) => frame.evaluate((what) => {
+    const { root } = window.studio.canvas.viewOf('loose')
+    const { parentElement: around } = root.querySelector(what)
+    return around.id || [...around.children].map(({ id }) => id).join()
+  }, selector)
   await go('loose')
+  const loose15 = await spots('loose')
+  await frame.locator('#canvas').focus()
+  await page.keyboard.press('KeyR')
+  const saysBox = await pullTo([24, 104], [536, 232])
+  const boxed2 = await written('frames/loose.html', six)
+  const heldBy = await holderOf('#words')
+  const stood2 = same(loose15, await spots('loose'))
+  await page.keyboard.press('ControlOrMeta+KeyZ')
+  await until(() => read('frames/loose.html') === six)
+  await pick('loose', '#buy')
+  const saysInto = await pullTo([120, 262], [640, 648])
+  const dropped = await written('frames/loose.html', six)
+  const wentIn = await holderOf('#buy')
+  await picture('design-into')
+  await page.keyboard.press('ControlOrMeta+KeyZ')
+  const bothBack = await until(() => read('frames/loose.html') === six)
+  if (!boxed2 || saysBox !== '512 × 128 around 2 things,false' || heldBy !== 'name,words' || !stood2) fail(`a box around two things: says ${saysBox}, holds ${heldBy}, they stay ${stood2}: ${boxed2 && changed(boxed2, six)}`)
+  else if (!dropped || saysInto !== ',true' || wentIn !== 'tile5' || !bothBack) fail(`a button dragged onto a tile: says ${saysInto}, stands in ${wentIn}, taken back ${!!bothBack}: ${dropped && changed(dropped, six)}`)
+  else step('a box drawn around two things holds them where they stand, and a button dragged onto a tile goes into it')
+
+  await go('loose')
+  await frame.evaluate(() => window.studio.pick([{ frame: 'loose', key: null }]))
+  await drawn(frame)
   const before15 = await spots('loose')
   await picture('design-loose')
   await page.keyboard.press('Shift+KeyA')
@@ -663,11 +714,11 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const after15 = await spots('loose')
   await picture('design-laid')
   const lays = (laid?.match(/display: (flex|grid)/g) ?? []).join()
-  if (!laid || laid.includes('absolute') || !same(before15, after15) || !/grid-template-columns: repeat\(3, 1fr\)/.test(laid)) fail(`a page laid out: ${lays}, moved: ${JSON.stringify(after15.map((box, i) => box.map((n, j) => Math.round(n - before15[i]?.[j]))))}: ${laid && changed(laid, six)}`)
-  else step('Shift A on a page where 13 things were only placed makes rows, columns and a grid of them, and nothing moves')
+  if (!laid || laid.includes('absolute') || !same(before15, after15) || !/grid-template-columns: repeat\(3, 1fr\)/.test(laid) || (await holderOf('#tag')) !== 'tile2') fail(`a page laid out: ${lays}, moved: ${JSON.stringify(after15.map((box, i) => box.map((n, j) => Math.round(n - before15[i]?.[j]))))}: ${laid && changed(laid, six)}`)
+  else step('Shift A on a page where 16 things were only placed makes rows, columns and a grid of them, a tile takes in the words on it, and nothing moves')
 
-  // ---- The same page on a phone. Its new frame shows all of it, and comes into view; what a row squeezes there goes one under
-  // another with a press, and the wide page stays as it is.
+  // ---- The same page on a phone. Its new frame shows all of it, and comes into view; what has no room side by side there goes one
+  // under another at once, and the wide page stays as it is.
   await pressOn(page, right.getByRole('button', { name: 'Phone', exact: true }))
   const phone = await until(() => JSON.parse(read('board.json')).frames.find(({ id }) => id === 'loose-phone'))
   await until(stands)
@@ -681,15 +732,26 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   })
   if (!phone || !whole2 || !inView) fail(`a frame for a phone: ${JSON.stringify(phone)}, shows all of its page ${whole2}, is in view ${inView}`)
   else step('the same page for a phone is a press away: its frame shows all of it, and comes into view')
-  await go('loose-phone')
-  await frame.evaluate(() => window.studio.pick([]))
-  await pressOn(page, right.getByRole('button', { name: 'Put them one under another' }).first())
-  const stacked = await written('frames/loose.html', laid)
-  const right390 = Math.max(...(await spots('loose-phone')).map(([x, , width]) => x + width))
-  const [photo, buys] = await Promise.all(['#photo', '#buy'].map((what) => frame.evaluate((one) => window.studio.canvas.viewOf('loose-phone').root.querySelector(one).getBoundingClientRect().y, what)))
+  const edgeOf = async (id) => Math.max(...(await spots(id)).map(([x, , width]) => x + width))
+  const fitted = await written('frames/loose.html', laid)
+  const [photo, buys, tile1, tile2] = await Promise.all(['#photo', '#buy', '#tile1', '#tile2'].map((what) => frame.evaluate((one) => window.studio.canvas.viewOf('loose-phone').root.querySelector(one).getBoundingClientRect().y, what)))
   await picture('design-phone')
-  if (!stacked || !stacked.includes('@media (max-width: 768px)') || right390 > 390 || photo < buys || !same(await spots('loose'), after15)) fail(`what a phone has no room for: goes to ${right390} px, the picture at ${photo} and the button at ${buys}: ${stacked && changed(stacked, laid)}`)
-  else step('the check finds what has no room on the phone, and a press puts it one under another there, not on the wide page')
+  if (!fitted || !fitted.includes('@media (max-width: 768px)') || (await edgeOf('loose-phone')) > 390 || photo < buys || tile2 <= tile1 || !same(await spots('loose'), after15)) fail(`what a phone has no room for: goes to ${await edgeOf('loose-phone')} px, the picture at ${photo} and the button at ${buys}, two tiles at ${tile1} and ${tile2}: ${fitted && changed(fitted, laid)}`)
+  else step('what has no room side by side on the phone stands one under another there at once, and not on the wide page')
+
+  // ---- What is made too wide there is found, and a press has it take the room there is.
+  await go('loose-phone')
+  await pick('loose-phone', '#photo')
+  const wide500 = right.getByLabel('Width', { exact: true })
+  await wide500.fill('500')
+  await wide500.press('Enter')
+  await until(async () => (await edgeOf('loose-phone')) > 500)
+  await frame.evaluate(() => window.studio.pick([]))
+  const toMend = read('frames/loose.html')
+  await pressOn(page, right.getByRole('button', { name: 'Let it take the room there is' }))
+  const stacked = await written('frames/loose.html', toMend)
+  if (!stacked || (await edgeOf('loose-phone')) > 390 || !same(await spots('loose'), after15)) fail(`a picture too wide for the phone, mended: goes to ${await edgeOf('loose-phone')} px: ${stacked && changed(stacked, toMend)}`)
+  else step('the check finds what is too wide for the phone, and a press has it take the room there is')
 
   // ---- A change on the phone's frame holds there alone, is told of, and is taken back with a press. After Enter in a field the
   // next letter is a tool again. An AI's change holds there alone, too, and it hears so.
@@ -713,6 +775,20 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const byAI = await until(async () => (await types()) === '48px,30px')
   if (phoned.status !== 0 || !byAI || !phoned.stdout.includes('holds up to 768 px')) fail(`an AI's change on the phone's frame: ${await types()}: ${phoned.status} ${phoned.stdout} ${phoned.stderr}`)
   else step("an AI's change on the phone's frame holds there alone, too, and its answer says so")
+  const cardsOf = (id) => frame.evaluate((one) => {
+    const { root, view } = window.studio.canvas.viewOf(one) ?? {}
+    const [zoom, from] = [window.studio.canvas.stage.at.zoom, view?.getBoundingClientRect()]
+    return view ? [...root.querySelectorAll('[data-component="tea-card"]')].map((el) => el.getBoundingClientRect()).map(({ x, y, right: end }) => [x - from.x, y - from.y, end - from.right].map((n) => Math.round(n / zoom))) : []
+  }, id)
+  const besides = await cardsOf('shop')
+  const forPhone = run(['ext', 'call', 'design__copy', '--by', 'Claude Code', '--fields', '-'], JSON.stringify({ board: 'tea-shop', frame: 'shop', size: 'phone', same_page: true, title: 'Shop, phone' }))
+  const below = await until(async () => {
+    const all = await cardsOf('shop-phone')
+    return all.length > 1 && all.every(([x, y, past], n) => x >= 0 && past <= 0 && (!n || y > all[n - 1][1]))
+  })
+  const stay2 = JSON.stringify(await cardsOf('shop')) === JSON.stringify(besides)
+  if (forPhone.status !== 0 || !forPhone.stdout.includes('gave way, at its width alone') || !below || !stay2) fail(`an AI's copy for a phone: its cards stand at ${JSON.stringify(await cardsOf('shop-phone'))}, those of the wide page stay ${stay2}: ${forPhone.status} ${forPhone.stdout} ${forPhone.stderr}`)
+  else step('an AI that copies a page for a phone gets one that fits there, and is told what gave way')
 
   // ---- Another page of the app and back: the same things are picked, in the same place.
   const place = () => frame.evaluate(() => JSON.stringify([window.studio.words(), Object.values(window.studio.canvas.stage.at).map((one) => Math.round(one * 10) / 10)]))

@@ -7,7 +7,7 @@ import { componentsOf, nameIn } from '../doc/components.js'
 import { componentOf, shownOn } from '../doc/home.js'
 import { labelled, labelOf, linksOf, nameOf, within } from '../doc/edit.js'
 import { gather, linesIn } from '../doc/faces.js'
-import { isSqueezed, rowOf, stack, widthOf } from '../doc/fitting.js'
+import { isSqueezed, makeRoom, outermost, roomFor, waySaid, widthOf } from '../doc/fitting.js'
 import { calledProp, calledValue } from '../doc/guise.js'
 import { attr, find, inside, isText, parse, texts, value, walk } from '../doc/markup.js'
 import { sheetOf } from '../doc/sizes.js'
@@ -158,8 +158,8 @@ const CHECKS = {
       // What is wholly beside the page waits there to come in; what a box cuts off can be scrolled to.
       if (far <= 1 || box.x >= frame.width || box.x + box.width <= 0 || isCut(view, node)) continue
       done.push(node)
-      const row = right > left && rowOf(view, node.key)
-      found.push({ key: node.key, title: 'Sticks out', text: `It goes ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(row && { same: `row ${row}`, mend: oneUnder(view) }) })
+      const [way] = right > left ? roomFor(view, [node.key]) : []
+      found.push({ key: node.key, title: 'Sticks out', text: `It goes ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(view, way) }) })
     }
     return found
   },
@@ -169,7 +169,9 @@ const CHECKS = {
     return nodes.flatMap((node) => {
       if (node.svg || !isSqueezed(view, node.key) || !isShown(view, node.key)) return []
       const { width } = view.box(node.key)
-      return [{ key: node.key, title: 'Squeezed', text: `It says that it is ${Math.round(widthOf(view, node.key))} px wide, and its row has ${Math.round(width)} left for it. One under another there is room.`, grave: width < 48, same: `row ${node.parent.key}`, mend: oneUnder(view) }]
+      const [way] = roomFor(view, [node.key])
+      const where = { wrap: 'On more lines', columns: `In ${way.n} columns` }[way.how] ?? 'One under another'
+      return [{ key: node.key, title: 'Squeezed', text: `It says that it is ${Math.round(widthOf(view, node.key))} px wide, and its row has ${Math.round(width)} left for it. ${where} there is room.`, grave: width < 48, same: `row ${way.key}`, mend: giving(view, way) }]
     })
   },
 
@@ -282,10 +284,7 @@ const CHECKS = {
   },
 }
 
-const oneUnder = (view) => ({
-  title: 'Put them one under another',
-  work: (draft, keys) => new Set(keys.map((key) => rowOf(view, key)).filter(Boolean)).forEach((row) => stack(draft, view, row)),
-})
+const giving = (view, way) => ({ title: waySaid(way), work: (draft, keys) => outermost(view, roomFor(view, keys)).forEach((one) => makeRoom(draft, view, one)) })
 
 function isCut(view, node) {
   for (let up = node.parent; up?.type === 'element' && up.tag !== 'html' && up.tag !== 'body'; up = up.parent) {

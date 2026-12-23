@@ -29,12 +29,14 @@ How a thing looks under the pointer or with the focus is a `state` in `change`, 
 
 ## Other sizes
 
-- The same page on a phone: `copy` with `size: "phone"` and `same_page: true`. A style you `change` on that frame holds up
-  to its width alone, and the answer says so; `sizes: "every"` has it hold on all of them. The first frame of a page
-  is the one for every size, and words, structure and new things are on all of its frames. One page then answers to
-  both, as the product will.
-- `check` names what has no room there. A row that squeezes what is in it, or goes past the page, becomes
-  `flex-direction: column` on that frame, and what says a width of its own in it `width: auto`.
+- The same page on a phone: `copy` with `size: "phone"` and `same_page: true`. What has no room there gives way at once, at
+  that width alone: rows go one under another or on in the next line, a grid has fewer columns, what says a width takes the
+  room there is. The answer says what did. `look` at it, and `change` there what should be otherwise.
+- A style you `change` on that frame holds up to its width alone, and the answer says so; `sizes: "every"` has it hold on
+  all of them. The first frame of a page is the one for every size, and words, structure and new things are on all of its
+  frames. One page then answers to both, as the product will.
+- `check` names what you made too wide for it later. A row becomes `flex-direction: column` on that frame, and what says a
+  width of its own in it `width: auto`.
 - A phone version that is another design has a page of its own: `copy` with `size: "phone"`, then change it.
 - On a phone: one column, things to press 44 px high, the main button within reach of the thumb, no hover.
 

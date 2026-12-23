@@ -35,7 +35,7 @@ import { findIcons, icons } from '../~kit/lucide.js'
 import { change, idleRules, leftOut, linkTokens, mindRules, partsOf, place, strayRules, unknownTokens, valuesOf } from './change.js'
 import { boardShot, frameShot, lightBlob, sheetShot } from './look.js'
 import { become, guiseSay, ruleFor, variantsSay, wanted, wantedComponent, wantedGuise } from './variants.js'
-import { pageSay, reaching, widthsSay } from './widths.js'
+import { pageSay, reaching, waysSay, widthsSay } from './widths.js'
 import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
@@ -409,6 +409,7 @@ export function toolsOf(desk, { picture }) {
         const box = { width: width ?? like.width, height: height ?? like.height }
         const id = copyFrame(draft, one.id, { same, title: title ?? `${one.title || one.id}${size ? `, ${like.title.toLowerCase()}` : ' copy'}`, ...box, x: 0, y: 0 })
         if (!same) unlockIn(draft, draft.data.frames.find((f) => f.id === id).file, null)
+        const ways = same && box.width < one.width && !sheetOf(box) && !isHome(one) ? await sheet.giveWay(draft, id, one) : []
         if (height === undefined && !sheetOf(box)) box.height = Math.max(box.height, await sheet.heightIn(draft, id))
         draft.set(id, { ...spotFor(sheet.board.draft(), box, one), height: box.height })
         await sheet.commit(draft, `Copy ${one.title || one.id}`, [{ frame: { id } }])
@@ -416,7 +417,7 @@ export function toolsOf(desk, { picture }) {
         // At another size other things stick out, are cut off or too small.
         const view = await sheet.draw(made)
         const found = made.width === one.width ? [] : checkFrame(sheet.board, made, view)
-        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}, ${same ? pageSay(sheet.board, made) || `the same page as ${one.id}` : made.file}.${same ? ' Words, and what you put in, show in both.' : ''}`, found.length ? `The check says of it at this size:\n${problemsSay(found, new Map([[id, view]]), { most: 12 })}` : ''].filter(Boolean).join('\n')
+        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}, ${same ? pageSay(sheet.board, made) || `the same page as ${one.id}` : made.file}.${same ? ' Words, and what you put in, show in both.' : ''}`, waysSay(ways), found.length ? `The check says of it at this size:\n${problemsSay(found, new Map([[id, view]]), { most: 12 })}` : ''].filter(Boolean).join('\n')
       })
     },
 

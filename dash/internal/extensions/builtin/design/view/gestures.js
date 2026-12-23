@@ -7,10 +7,13 @@ import { SIDE } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, addressOf, copyFrame, copyOf, insertHtml, isLocked, removeAll } from '../doc/edit.js'
 import { leaned, turned } from '../doc/lean.js'
+import { isInCopy } from '../doc/home.js'
+import { isBare } from '../doc/laying.js'
 import { linkTo } from '../doc/linking.js'
 import { moveIn } from '../doc/looks.js'
 import { elements, inside, isText, takes } from '../doc/markup.js'
 import { setStyle } from '../doc/style.js'
+import { drawnAround } from './boxes.js'
 import { sizer } from './framing.js'
 import { rulesOf } from './rulers.js'
 import { spotIn } from './spot.js'
@@ -245,7 +248,7 @@ function moveFree(canvas, event, items, click) {
   let last = null
   return canvas.drag(event, {
     click,
-    move: ({ x, y, to, shift: straight, alt, free }) => {
+    move: ({ x, y, to, shift: straight, alt, free, event: now }) => {
       const by = line({ x, y }, straight)
       const got = aligned(canvas, { ...start, x: start.x + by.x, y: start.y + by.y }, alt ? all : boxes, free)
       const far = { x: Math.round(by.x + got.x), y: Math.round(by.y + got.y) }
@@ -263,15 +266,46 @@ function moveFree(canvas, event, items, click) {
       held.forEach((h, i) => shift(last, { ...h, key: mine[i] }, far, alt ? 'element' : studio.entry(h.rules)))
       last.made = alt ? mine : null
       studio.show(last)
-      studio.gesture = { lines: got.lines, gaps: got.gaps }
+      const home = free ? null : homeAt(canvas, now, items, alt ? [...keys, ...mine] : keys)
+      last.home = home && { ...home, far, copies: alt }
+      studio.gesture = { lines: got.lines, gaps: got.gaps, into: home?.box }
     },
     drop: () => {
       if (last.done) return carry(canvas, items, last.done, names, last.done.copies)
+      if (last.home) return enter(canvas, items, held, last.home, names)
       if (last.made) studio.twin = { file, keys, made: last.made }
       studio.commit(last, `${last.made ? 'Copy' : 'Move'} ${names}`, { picks: last.made?.map((key) => ({ frame: frame.id, key })) })
       return view
     },
   })
+}
+
+// homeAt is the box that free things go into when they are let go at the pointer, as into a frame of Figma, {key, node, box}: the
+// innermost one there, when nothing stands in its flow and it is another than they stand in. A copy of a component is none.
+function homeAt(canvas, event, items, moved) {
+  const { frame, view, keys } = canvas.at(event)
+  if (frame?.id !== items[0].frame.id || !view.page) return null
+  const { page } = view
+  const mine = moved.map((key) => page.node(key)).filter(Boolean)
+  const node = keys.map((key) => page.node(key)).find((one) => one && one.tag !== 'html' && takes(page.text, one) && !mine.some((other) => inside(one, other))) ?? page.body
+  const [own, all] = [view.box(node.key), union(items.map((item) => view.box(item.key)))]
+  // What is larger than the box lies over it.
+  if (node !== page.body && !(own && all && all.width <= own.width + 1 && all.height <= own.height + 1)) return null
+  if (!isBare(view, node) || items.every((item) => item.node.parent.key === node.key) || [node, ...items.map((item) => item.node.parent)].some(isInCopy)) return null
+  const box = own ?? { x: 0, y: 0, width: frame.width, height: frame.height }
+  return { key: node.key, node, box: { ...box, x: box.x + frame.x, y: box.y + frame.y } }
+}
+
+// enter puts free things, or copies of them, into a box of their page, and they stand where they were let go.
+function enter({ studio }, items, held, { key, node, far, copies }, names) {
+  const [{ frame, file, page }] = items
+  const keys = items.map((item) => item.key)
+  const draft = studio.board.draft()
+  const made = copies ? copyOf(draft, file, keys) : keys
+  moveIn(draft, items[0], keys, key, Infinity, { made })
+  const to = node === page.body || node.tag === 'body' ? `out of ${studio.called({ page, node: items[0].node.parent })}` : `into ${studio.called({ page, node })}`
+  const now = held.map((one, i) => ({ ...one, key: made[i] }))
+  return stand(studio, draft, frame, made, held.map(({ box }) => box && { x: box.x + far.x, y: box.y + far.y }), `${copies ? 'Copy' : 'Move'} ${names} ${to}`, now)
 }
 
 // moveAlong drags what stands in the flow of its page: a line says between which two it goes. Ctrl or Cmd
@@ -432,6 +466,7 @@ export function draw(canvas, event, tool) {
   const { studio } = canvas
   const hit = canvas.at(event)
   const near = tool === 'frame' ? studio.board.frames : hit.frame ? [hit.frame, ...rulesOf(studio, hit.frame)] : []
+  const loose = tool === 'box' ? looseAt(canvas, hit) : []
   let box = null
   const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) }
   if (tool !== 'frame' && !hit.frame) {
@@ -448,12 +483,33 @@ export function draw(canvas, event, tool) {
       const got = snapped(canvas, { ...at, width: 0, height: 0 }, `${by.y < 0 ? 'n' : 's'}${by.x < 0 ? 'w' : 'e'}`, by, { ...by, shift: false }, near)
       box = got.box
       if (by.shift) box = { ...box, width: Math.max(box.width, box.height), height: Math.max(box.width, box.height) }
-      studio.gesture = { box, lines: got.lines, words: `${box.width} × ${box.height}`, carries: true }
+      const n = loose.filter((one) => within(box, one.box)).length
+      studio.gesture = { box, lines: got.lines, words: `${box.width} × ${box.height}${n ? ` around ${count(n, 'one thing', 'things')}` : ''}`, carries: true }
     },
-    drop: () => end(box),
+    drop: () => {
+      const keys = loose.filter((one) => within(box, one.box)).map(({ key }) => key)
+      if (!keys.length) return end(box)
+      studio.tool = 'move'
+      return around(canvas, hit, keys, box)
+    },
     click: () => studio.attempt(() => end(tool === 'frame' ? { ...at, ...FRAME } : { ...at, width: null, height: null })),
   })
 }
+
+const within = (outer, inner) => holds(outer, inner) && holds(outer, { x: inner.x + inner.width, y: inner.y + inner.height })
+
+// looseAt are the free things that stand in the box in which a new one is drawn, {key, box}, box on the board: the new one takes
+// in those that it is pulled around.
+function looseAt(canvas, hit) {
+  const spot = hit.view?.page && placeAt(canvas, { clientX: 0, clientY: 0, ...eventAt(canvas, hit.p) })
+  if (!spot || spot.flow.kind !== 'block') return []
+  const { view, page, frame } = spot
+  return elements(page.node(spot.parent))
+    .filter((node) => isFree(view, node.key) && !isLocked(node) && view.box(node.key))
+    .map(({ key }) => ({ key, box: { ...view.box(key), x: view.box(key).x + frame.x, y: view.box(key).y + frame.y } }))
+}
+const around = (canvas, { frame, view }, keys, box) =>
+  comes(canvas, frame, () => drawnAround(canvas.studio, { frame, view }, keys, { ...box, x: box.x - frame.x, y: box.y - frame.y }, { background: LIFT }, `Draw a box around ${count(keys.length, canvas.studio.called({ page: view.page, node: view.page.node(keys[0]) }), 'things')}`))
 
 // newFrame puts an empty frame on the board.
 export function newFrame(studio, { x, y, width, height, title }) {
@@ -528,7 +584,7 @@ export function bring(canvas, event, thing, click) {
       last = now
       const found = canvas.covers(now) ? placeAt(canvas, now) : null
       spot = found && (thing.fits?.(found.file) ?? true) ? found : null
-      end = { to, loose: !!spot && (free || (isBare(spot) && !filled(spot, thing))) }
+      end = { to, loose: !!spot && (free || (isOpen(spot) && !filled(spot, thing))) }
       const beside = canvas.covers(now) && !found
       end.alone = beside && !!thing.alone
       const words = found && !spot ? 'It cannot stand in itself' : end.alone ? 'A frame of its own' : beside ? 'Let it go on a frame' : thing.title
@@ -542,16 +598,16 @@ export function bring(canvas, event, thing, click) {
   })
 }
 
-// isBare says that nothing lays out what a box holds: a thing stands there where it is put.
-const isBare = (spot) => spot.flow.kind === 'block' && !spot.kids
+// isOpen says that nothing lays out what a box holds: a thing stands there where it is put.
+const isOpen = (spot) => spot.flow.kind === 'block' && !spot.kids
 
 // filled says that a thing takes the whole of the box it is let go in: a picture, in an empty one.
-const filled = (spot, thing) => !!thing.fill && isBare(spot) && spot.parent !== spot.page.body.key
+const filled = (spot, thing) => !!thing.fill && isOpen(spot) && spot.parent !== spot.page.body.key
 
 // letGo puts a thing where one was let go: at a spot in the flow, filling an empty box, or loose, at the very
 // place.
 export function letGo(canvas, spot, { to, loose }, thing, title) {
-  if (loose === undefined) loose = isBare(spot) && !filled(spot, thing)
+  if (loose === undefined) loose = isOpen(spot) && !filled(spot, thing)
   if (!loose && filled(spot, thing)) return addAt(canvas.studio, spot, { ...thing, html: thing.fill }, title)
   if (loose) return put(canvas, { frame: spot.frame, p: to }, thing, { x: Math.round(to.x), y: Math.round(to.y) }, title)
   return addAt(canvas.studio, spot, thing, title)

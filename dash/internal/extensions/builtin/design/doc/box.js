@@ -348,7 +348,12 @@ export function guestsOf(view, key) {
   return found
 }
 
-// loose is what a free element says to stand in the flow; drop puts it back there.
+// loose is what a free element says to stand in the flow; drop puts it back there. What stands free in it goes on counting its
+// place from it.
 const FIRST = { position: 'static', left: 'auto', top: 'auto', right: 'auto', bottom: 'auto', inset: 'auto' }
-export const loose = (held) => ({ ...Object.fromEntries(Object.entries(FIRST).map(([name, value]) => [name, unsaid(held, name, value)])), ...(held.free && still(held, ['x', 'y'])) })
+export const loose = (held) => ({
+  ...Object.fromEntries(Object.entries(FIRST).map(([name, value]) => [name, unsaid(held, name, value)])),
+  ...(held.free && guestsOf(held.view, held.key).length > 0 && { position: 'relative' }),
+  ...(held.free && still(held, ['x', 'y'])),
+})
 export const drop = (draft, held) => write(draft, held, loose(held))

@@ -737,7 +737,7 @@
           },
           "same_page": {
             "type": "boolean",
-            "description": "The new frame shows the same page at its own size, as a phone does: words show in both, and a style that change gives on the new one holds at its width alone"
+            "description": "The new frame shows the same page at its own size, as a phone does: words show in both, and a style that change gives on the new one holds at its width alone. On a narrower one, what has no room gives way at once, and the answer says what did"
           }
         },
         "required": [

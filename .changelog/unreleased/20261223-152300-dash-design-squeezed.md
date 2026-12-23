@@ -4,5 +4,7 @@ breaking: false
 audience: user
 commits: 
 ---
-Design's check says what a row has no room for, as on the frame of a phone: a picture that says 560 px and gets 8. One
-press puts what is in the row one under another at that width, and the wide page stays as it is.
+A press on "Phone" or "Tablet" in Design gives a page that fits there. What has no room side by side goes one under
+another or on in the next line, a grid has fewer columns, and what says a width takes the room there is: at that width
+alone, and the wide page stays as it is. An AI that copies a page for a phone gets the same, and hears what gave way.
+What you make too wide there later, the check names, and one press puts it right.

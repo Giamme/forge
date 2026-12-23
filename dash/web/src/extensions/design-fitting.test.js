@@ -1,7 +1,9 @@
 // What stands side by side on a wide page and has no room for that on a phone: the check says so, and one press puts it one
-// under another there, while the wide page stays as it is.
+// under another there, while the wide page stays as it is. A phone's frame that is made anew has all of that done.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { narrowed, roomFor } from '../../../internal/extensions/builtin/design/doc/fitting.js'
 import { checkFrame } from '../../../internal/extensions/builtin/design/view/check.js'
+import { giveWay } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { studioOf } from './drawn-frame.js'
 
 const HERO = '<section id="hero"><div id="text"><h1 id="title">Tea</h1></div><div id="photo"></div></section>'
@@ -25,13 +27,17 @@ async function phone(said, { body = HERO, css = CSS, on = 'home-phone' } = {}) {
   return { ...it, find, mend }
 }
 
+let lengths // what a thing says of its width and its height, by its id: [px, px]
 beforeEach(() => {
   // A browser gives the width that a rule says here, however much of it there is; jsdom draws no colours either.
-  const wide = { text: 480, photo: 560 }
+  lengths = { text: [480], photo: [560] }
   HTMLElement.prototype.computedStyleMap = function () {
+    const [width, height] = (lengths[this.id] ?? []).map((n) => n && { value: n, unit: 'px' })
     return new Map([
-      ['width', wide[this.id] ? { value: wide[this.id], unit: 'px' } : { value: 'auto' }],
-      ['margin-left', { value: this.className === 'far' ? 'auto' : 0 }],
+      ['width', width ?? { value: 'auto' }],
+      ['height', height ?? { value: 'auto' }],
+      ['margin-left', { value: /far|amid/.test(this.className) ? 'auto' : 0 }],
+      ['margin-right', { value: this.className === 'amid' ? 'auto' : 0 }],
     ])
   }
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, getImageData: () => ({ data: [0, 0, 0, 0] }) })
@@ -111,4 +117,116 @@ it('a grid that goes past a phone gets one column', async () => {
   const [one] = it.find()
   expect(one).toMatchObject({ title: 'Sticks out', mend: { title: 'Put them one under another' } })
   expect(await it.mend(one)).toContain('@media (max-width: 768px) {\n  #cards {\n    grid-template-columns: 1fr;\n  }\n}\n')
+})
+
+describe('what else has too little room on a phone', () => {
+  const line = (y, ...boxes) => Object.fromEntries(boxes.map(([id, x, width, height = 24]) => [id, [x, y, width, height]]))
+  const LINKS = '<header id="top"><b id="name">Harbour Tea</b><a id="a" href="#">Boxes</a><a id="b" href="#">Growers</a><a id="c" href="#">Bag</a></header>'
+  const top = { styles: { top: { display: 'flex', columnGap: '24px' } }, boxes: { top: [24, 0, 342, 40], ...line(8, ['name', 24, 140], ['a', 188, 90], ['b', 302, 90], ['c', 416, 90]) } }
+
+  it('links and buttons go on in the next line', async () => {
+    const it = await phone(top, { body: LINKS, css: '      #top { display: flex; gap: 24px; }\n' })
+    const [one, ...others] = it.find()
+    expect(others.filter(({ kind }) => kind === 'size')).toEqual([])
+    expect(one).toMatchObject({ title: 'Sticks out', mend: { title: 'Let them go on in the next line' } })
+    expect(await it.mend(one)).toBe('#top { display: flex; gap: 24px; }\n@media (max-width: 768px) {\n  #top {\n    flex-wrap: wrap;\n  }\n}\n')
+  })
+
+  it('and the name that they were pushed away from keeps a line of its own', async () => {
+    const it = await phone(top, { body: LINKS.replace('id="a"', 'id="a" class="far"'), css: '      #top { display: flex; gap: 24px; }\n      .far { margin-left: auto; }\n' })
+    expect(await it.mend(it.find()[0])).toContain('  #top {\n    flex-wrap: wrap;\n  }\n  .harbour-tea {\n    width: 100%;\n  }\n  .far {\n    margin-left: 0;\n  }\n')
+  })
+
+  it('cards that are all as wide stand in as many columns as there is room for, in full lines', async () => {
+    const CARDS = `<section id="cards">${[...'abcd'].map((id) => `<div id="${id}"><p>Tea</p></div>`).join('')}</section>`
+    lengths = Object.fromEntries([...'abcd'].map((id) => [id, [240]]))
+    const boxes = { cards: [24, 0, 342, 200], ...line(0, ...[...'abcd'].map((id, i) => [id, 24 + i * 256, 240, 200])) }
+    const css = `      #cards { display: flex; gap: 16px; }\n${[...'abcd'].map((id) => `      #${id} { width: 240px; }\n`).join('')}`
+    const narrow = await phone({ styles: { cards: { display: 'flex', columnGap: '16px' } }, boxes }, { body: CARDS, css })
+    expect(narrow.find()[0].mend.title).toBe('Put them one under another')
+    // 700 px have room for three of 180 px: four go two by two.
+    const tablet = { ...boxes, cards: [24, 0, 700, 200] }
+    const it = await studioOf({ home: [CARDS, css] }, { 'home-phone': { styles: { cards: { display: 'flex', columnGap: '16px' } }, boxes: tablet } }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: FRAMES.map((frame) => (frame.id === 'home' ? frame : { ...frame, width: 748 })) }) })
+    const view = it.studio.canvas.viewOf('home-phone')
+    const [one] = checkFrame(it.board, it.board.frame('home-phone'), view)
+    expect(one.mend.title).toBe('Put them in 2 columns')
+    await it.board.change('x', 'You', (draft) => one.mend.work(draft, one.keys))
+    expect(await it.text()).toMatch(/#cards \{\n +display: grid;\n +grid-template-columns: repeat\(2, 1fr\);\n +\}/)
+  })
+
+  it('what says that it is wider than the room there is takes that room, a picture in its shape', async () => {
+    lengths = { wide: [1200], cup: [600, 400], amid: [1040] }
+    const alone = async (body, css, boxes, styles = {}) => {
+      const it = await phone({ styles, boxes }, { body, css })
+      const [one, ...others] = it.find().filter(({ kind }) => kind === 'size')
+      expect([one.mend.title, others]).toEqual(['Let it take the room there is', []])
+      return (await it.mend(one)).split('768px) {\n')[1]
+    }
+    expect(await alone('<section id="wide"><p>Tea</p></section>', '      #wide { width: 1200px; }\n', { body: [0, 0, 390, 800], wide: [0, 0, 1200, 100], p: [0, 0, 1200, 24] })).toBe('  #wide {\n    width: auto;\n  }\n}\n')
+    expect(await alone('<img id="cup" src="cup.png" alt="A cup" />', '      #cup { width: 600px; height: 400px; }\n', { body: [0, 0, 390, 800], cup: [0, 0, 600, 400] })).toBe('  #cup {\n    max-width: 100%;\n    height: auto;\n    aspect-ratio: 600 / 400;\n  }\n}\n')
+    expect(await alone('<main id="amid" class="amid"><p>Tea</p></main>', '      #amid { width: 1040px; margin: 0 auto; }\n', { body: [0, 0, 390, 800], amid: [0, 0, 1040, 100], p: [0, 0, 1040, 24] })).toBe('  #amid {\n    width: calc(100% - 48px);\n  }\n}\n')
+  })
+
+  it('a row is not to blame where the rest of it is small, or where it leaves room enough', async () => {
+    const SHELL = '<div id="app"><nav id="side"><p id="s">Orders</p></nav><main id="main"><div id="two"><div id="chart"></div><div id="list"><p id="l">Tea</p></div></div></main></div>'
+    lengths = { side: [240], chart: [620] }
+    const flex = { display: 'flex', columnGap: '16px' }
+    const drawn = async (width, side, two) => {
+      const it = await studioOf({ home: [SHELL, ''] }, { 'home-phone': { styles: { app: { ...flex, columnGap: '0px' }, two: flex }, boxes: { app: [0, 0, width, 800], side: [0, 0, side, 800], s: [0, 0, side, 24], main: [side, 0, 900, 800], two: [side, 0, two, 280], chart: [side, 0, 620, 280], list: [side + 636, 0, 264, 280], l: [side + 636, 0, 264, 24] } } }, BOARD)
+      const view = Object.assign(it.studio.canvas.viewOf('home-phone'), { width })
+      const name = (key) => view.el(key).id
+      return roomFor(view, [it.key('main')]).map(({ key, how }) => `${name(key)} ${how}`)
+    }
+    expect(await drawn(834, 240, 900)).toEqual(['two stack']) // a bar at the side stays on a tablet
+    expect(await drawn(390, 56, 900)).toEqual(['two stack']) // and one of icons on a phone
+    expect(await drawn(390, 240, 900)).toEqual(['app stack'])
+  })
+})
+
+describe('a phone next to the wide page', () => {
+  // both are the page as the two frames show it, and what lacks room on the phone by that: "#hero stack".
+  const both = async (body, wide, narrow, css = '') => {
+    const it = await studioOf({ home: [body, css] }, { home: wide, 'home-phone': narrow }, BOARD)
+    const [large, small] = ['home', 'home-phone'].map((id) => it.studio.canvas.viewOf(id))
+    return { ...it, large, small, says: () => narrowed(small, large).map(({ key, how, n }) => `#${small.el(key).id} ${[how, n].filter(Boolean).join(' ')}`) }
+  }
+  const FLEX = { display: 'flex', columnGap: '16px' }
+
+  it('lacks room where words go on over more lines in half the width, though nothing sticks out', async () => {
+    const body = '<section id="hero"><div id="words"><p id="p">Small lots from nine growers</p></div><div id="art"></div></section>'
+    const wide = { styles: { hero: FLEX }, boxes: { hero: [80, 0, 1120, 300], words: [80, 0, 552, 300], p: [80, 0, 552, 48], art: [648, 0, 552, 300] } }
+    const narrow = { styles: { hero: FLEX }, boxes: { hero: [24, 0, 342, 300], words: [24, 0, 163, 300], p: [24, 0, 163, 144], art: [203, 0, 163, 300] } }
+    expect((await both(body, wide, narrow)).says()).toEqual(['#hero stack'])
+    // In as many lines as before there is no harm in it: the days of a month stay seven to a week.
+    const days = '<div id="week">' + [1, 2, 3, 4, 5, 6, 7].map((n) => `<p id="d${n}">${n}</p>`).join('') + '</div>'
+    const week = (left, width, each) => ({ styles: { week: { display: 'grid', gridTemplateColumns: Array(7).fill(`${each}px`).join(' ') } }, boxes: { week: [left, 0, width, 40], ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`d${n}`, [left + (n - 1) * each, 0, each, 24]])) } })
+    expect((await both(days, week(80, 1120, 160), week(24, 342, 48))).says()).toEqual([])
+  })
+
+  it('has small things, as numbers with a word below, two by two', async () => {
+    const body = `<div id="tiles">${[1, 2, 3, 4].map((n) => `<div id="t${n}"><p id="p${n}">Boxes to pack</p></div>`).join('')}</div>`
+    const tiles = (width, each, high) => ({ styles: { tiles: { display: 'grid', columnGap: '16px', gridTemplateColumns: Array(4).fill(`${each}px`).join(' ') } }, boxes: { tiles: [24, 0, width, 96], ...Object.fromEntries([1, 2, 3, 4].flatMap((n) => [[`t${n}`, [24 + (n - 1) * (each + 16), 0, each, 96]], [`p${n}`, [24 + (n - 1) * (each + 16), 0, each, high]]])) } })
+    expect((await both(body, tiles(960, 228, 24), tiles(342, 73, 48))).says()).toEqual(['#tiles columns 2'])
+  })
+
+  it('has the edges of a wide page made narrow before anything else, and a box that is too low grow', async () => {
+    const body = '<section id="s"><p id="p">Nine tins in one wooden box</p></section>'
+    const drawn = (padding, box) => ({ styles: { s: { paddingLeft: padding, paddingRight: padding } }, boxes: { s: box, p: box } })
+    const it = await both(body, drawn('120px', [0, 0, 1280, 100]), drawn('120px', [0, 0, 390, 100]), '      #s { padding: 0 120px; }\n')
+    expect(it.says()).toEqual(['#s edges'])
+    await it.board.change('x', 'You', (draft) => giveWay(draft, it.board, it.board.frame('home-phone'), it.small, it.large))
+    expect(await it.text()).toMatch(/@media \(max-width: 768px\) \{\n +#s \{\n +padding-left: 24px;\n +padding-right: 24px;\n +\}/)
+    lengths = { s: [null, 100] }
+    const low = await both(body, drawn('16px', [0, 0, 1280, 100]), drawn('16px', [0, 0, 390, 100]))
+    Object.defineProperty(low.small.el(low.key('s')), 'scrollHeight', { value: 148 })
+    expect(low.says()).toEqual(['#s grow'])
+  })
+
+  it('leaves the copies of components as they are', async () => {
+    const body = '<section id="s" data-component="band"><p id="p">Nine tins</p></section>'
+    const drawn = (width) => ({ styles: { s: { paddingLeft: '120px', paddingRight: '120px' } }, boxes: { s: [0, 0, width, 100], p: [120, 0, width - 240, 24] } })
+    const it = await both(body, drawn(1280), drawn(390))
+    expect(it.says()).toEqual(['#s edges'])
+    expect(giveWay(it.board.draft(), it.board, it.board.frame('home-phone'), it.small, it.large)).toEqual([])
+  })
 })

@@ -35,18 +35,22 @@ export class Pane {
   // that changed.
   check() {
     const { studio, checked } = this
-    const { board, scheme } = studio
+    const { board } = studio
     if (this.of !== board) {
       this.of = board
       checked.clear()
+      this.callOff?.()
+      this.callOff = null
     }
-    const says = (frame) => [frame.file, frame.width, frame.height, scheme, board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
+    const says = (frame) => [frame.file, frame.width, frame.height, studio.scheme, board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
     for (const id of checked.keys()) if (!board.frame(id)) checked.delete(id)
-    const next = board.frames.find((frame) => checked.get(frame.id)?.said !== says(frame))
-    this.callOff?.()
-    if (next && !studio.gesture && !board.over) {
+    const first = () => board.frames.find((frame) => checked.get(frame.id)?.said !== says(frame))
+    // It is asked for once, not anew with each drawing of the pane: while something moves it would never come.
+    if (!this.callOff && !studio.gesture && !board.over && first()) {
       this.callOff = idle(() => {
-        if (studio.board !== board || studio.gesture) return
+        this.callOff = null
+        const next = studio.board === board && !studio.gesture && !board.over && first()
+        if (!next) return
         const view = studio.canvas.viewOf(next.id)
         if (view) checked.set(next.id, { said: says(next), found: [...checkFrame(board, next, view), ...(hasDark(board) ? checkOther(board, next, this.other(next)) : [])] })
         this.spare?.stop()

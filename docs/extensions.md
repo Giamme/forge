@@ -863,17 +863,22 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   replaced on every frame at once.
 - **Laying out**: put things where you like, and press Shift A on the frame, a box or several of them. What stands side by
   side becomes a row and even rows a grid, nested as they stand, and nothing moves: the gaps and the room around them stay,
-  as tokens where one fits. What is in the middle of a page, or at its foot, is so at any size.
+  as tokens where one fits. A card takes in the picture and the words that lie on it. What is in the middle of a page, or at
+  its foot, is so at any size.
+- **Boxes**: a box (R) that you draw around things takes them in where they stand. What stands free and is dragged onto a box
+  goes into it, with Alt a copy of it does, and with Ctrl it stays on the page.
 - **What stands free** holds on to the left and the top of its box. **Right**, **Left & right** or **Centre** in the pane, and
   the like for the way down, has it hold on to that where the box is wider or higher: dashed lines show it, and moving or
   sizing the thing keeps it.
 - **Turning**: pull just outside a corner of what you picked, one thing or several. It goes by whole degrees, with Shift by
   fifteen and with Ctrl by tenths. What is turned keeps its own width and height, and its handles lean with it: a side
   goes the way the thing lies, and the one across stays where it is.
-- **Other sizes**: a press adds the same page as a phone, a tablet or a desktop shows it. The first frame of a page is for
-  every size, and a change on another one holds up to its width alone, "Up to 768 px", unless you choose **Every size** in
-  the pane. **Only here** lists what is said for that width, and a press takes it back. Words, and what is new, are
-  on all of them. What a row has no room for, the check puts one under another on that frame.
+- **Other sizes**: a press adds the same page as a phone, a tablet or a desktop shows it. What has no room there gives way at
+  once, at that width alone: a row goes one under another, or on in the next line, a grid has fewer columns, and what says a
+  width takes the room there is. The first frame of a page is for every size, and a change on another one holds up to its
+  width alone, "Up to 768 px", unless you choose **Every size** in the pane. **Only here** lists what is said for that width,
+  and a press takes it back. Words, and what is new, are on all of them. What you make too wide there later, the check names,
+  and a press puts it right.
 - **Some words of a text**: choose them while you write, and a bar over them makes them bold, italic, underlined or struck
   out, gives them a colour, and has them lead to a frame or an address. Ctrl K asks where to, Tab goes to the bar, and
   Ctrl Z takes a step back while you go on writing.

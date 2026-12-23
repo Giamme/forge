@@ -3,14 +3,16 @@
 import { at, Board, boardsOf, FOLDER } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
 import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
-import { addressOf, inOrder, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
+import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
 import { fitted, follows, freed, grows, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
 import { libraryOf, meant, pathIn } from '../doc/library.js'
-import { find } from '../doc/markup.js'
+import { elements, find } from '../doc/markup.js'
+import { reachOf } from '../doc/reach.js'
 import { apart } from '../doc/text.js'
 import { sweep } from '../doc/within.js'
 import { takeIn } from '../view/files.js'
 import { FrameView } from '../view/frame.js'
+import { giveWay, TURNS } from '../view/framing.js'
 import { loaded } from './look.js'
 import { COMPONENT, wantedComponent } from './variants.js'
 
@@ -238,6 +240,23 @@ class Sheet {
     } finally {
       this.board.show(null)
     }
+  }
+
+  // giveWay has what has too little room on a narrower frame that a draft adds, for the page of another one, give way there
+  // (view/framing.js), but for what the user locked. It answers what did, and how: [{how, n, ref}].
+  async giveWay(draft, id, was) {
+    const done = []
+    for (let turn = 0; turn < TURNS; turn++) {
+      const wide = await this.seenIn(draft, was.id, (view) => view)
+      const ways = await this.seenIn(draft, id, (view, frame) => {
+        const here = Object.create(view, { reach: { value: reachOf(draft, frame) } })
+        const keeps = (node) => locksOf(node).length > 0 || elements(node).some(isLocked)
+        return giveWay(draft, this.board, frame, here, wide, keeps).map(({ node, how, n }) => ({ how, n, ref: refOf(view.page, node) }))
+      })
+      if (!ways.length) break
+      done.push(...ways)
+    }
+    return done
   }
 
   // heightIn is how high the page of a frame is then; a component's frame, how high the component is.

@@ -76,11 +76,12 @@ function lacking(rules, el, needs) {
   return Object.entries(needs).filter(([name, to]) => has[name] !== to).map(([name, value]) => ({ name, value }))
 }
 
-// moveIn moves elements within a page, file, as moveTo does. In view, where it is drawn, they look as they did.
-export function moveIn(draft, { file, view }, keys, parentKey, index) {
+// moveIn moves elements within a page, file, as moveTo does, or copies of them, made. In view, where it is drawn, they look as
+// they did; hands is for keepLook.
+export function moveIn(draft, { file, view }, keys, parentKey, index, { made = keys, hands } = {}) {
   const look = view?.page ? lookOf(view, keys) : null
-  moveTo(draft, file, keys, parentKey, index)
-  if (look) keepLook(draft, file, look)
+  moveTo(draft, file, made, parentKey, index)
+  if (look) keepLook(draft, file, look, { keys: made, hands })
 }
 
 // strongerOn says of words of an element that some rule of its page would win over a class that says them.

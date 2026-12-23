@@ -4,8 +4,9 @@ import { union } from '../~kit/snap.js'
 import { drop, hold, isFree, lift, roomOf, settle } from '../doc/box.js'
 import { beside, group, moveTo, ungroup } from '../doc/edit.js'
 import { fitIn } from '../doc/fitting.js'
-import { bulk, laying, lined, looseIn, partsOf, wayOf } from '../doc/laying.js'
-import { bare, keepLook, lookOf, takenAlong } from '../doc/looks.js'
+import { isInCopy } from '../doc/home.js'
+import { bulk, isBare, laying, lined, looseIn, lying, partsOf, wayOf } from '../doc/laying.js'
+import { bare, keepLook, lookOf, moveIn, takenAlong } from '../doc/looks.js'
 import { elements, isText } from '../doc/markup.js'
 import { setStyle } from '../doc/style.js'
 import { around, handed, heldIn, px, strung, tagIn } from '../doc/wrap.js'
@@ -47,8 +48,16 @@ function box(studio, { row = false } = {}) {
   }
   const spaces = stepsOf(studio, 'space')
   if (!flowing.length) {
+    // A box that all the others lie on holds them from now on, and needs none around it.
+    const { parent } = page.node(keys[0])
+    const on = row && keys.every((key) => page.node(key).parent === parent) ? lying(view, parent.key, frame, keys) : []
+    const [ground, ...rest] = keys.filter((key) => !on.some(([, kids]) => kids.includes(key)))
+    if (on.length && !rest.length) {
+      tidied(studio, draft, itemOf(studio, items[0], parent.key), { spaces, among: keys })
+      return done(ground)
+    }
     const { made, all } = enclose(studio, draft, items[0], held)
-    const item = itemOf(studio, items[0], made)
+    const item = row ? tidied(studio, draft, itemOf(studio, items[0], made), { spaces }) : itemOf(studio, items[0], made)
     const way = row && wayOf(looseIn(item.view, made, frame, all))
     // Things that lie over each other all the way are no line: they stay as they stand.
     if (way) arrange(studio, draft, item, way, { spaces, all })
@@ -73,14 +82,14 @@ function box(studio, { row = false } = {}) {
   return done(made)
 }
 
-// wrapped puts elements into a new box, which looks like nothing, and has them look as they did in it (keepLook). It answers the
-// box's key.
-function wrapped(draft, view, keys, open, close, how) {
+// wrapped puts elements into a new box, which looks like nothing unless it is said how it does (looks), and has them look as they
+// did in it (keepLook). It answers the box's key.
+function wrapped(draft, view, keys, open, close, { looks = false, ...how } = {}) {
   const { file } = view
   const look = lookOf(view, keys)
   const made = group(draft, file, keys, open, close)
   keepLook(draft, file, look, { ...how, box: made, hands: takenAlong(view, keys, draft.page(file).node(made).parent.key) })
-  bare(draft, file, made)
+  if (!looks) bare(draft, file, made)
   return made
 }
 
@@ -91,16 +100,49 @@ function itemOf(studio, { frame, file }, key) {
 }
 
 // enclose puts free things into a new box as large as they are together, all, where they stand free as they did: made is its key.
-// It goes around what is seen of one that is turned.
-function enclose(studio, draft, { frame }, held) {
-  const all = union(held.map(({ view, key }) => view.box(key)))
-  const style = Object.entries({ position: 'absolute', left: '0', top: '0', width: px(Math.ceil(all.width)), height: px(Math.ceil(all.height)) }).map((entry) => entry.join(': ')).join('; ')
-  const made = wrapped(draft, held[0].view, held.map(({ key }) => key), `<div style="${style}">`, '</div>')
+// It goes around what is seen of one that is turned. looks is what the box says besides.
+function enclose(studio, draft, { frame }, held, { all = union(held.map(({ view, key }) => view.box(key))), looks = null } = {}) {
+  const style = Object.entries({ position: 'absolute', left: '0', top: '0', width: px(Math.ceil(all.width)), height: px(Math.ceil(all.height)), ...looks }).map((entry) => entry.join(': ')).join('; ')
+  const made = wrapped(draft, held[0].view, held.map(({ key }) => key), `<div style="${style}">`, '</div>', { looks: !!looks })
   studio.show(draft)
   settle(draft, studio.canvas.viewOf(frame.id), made, all)
   stay(studio, draft, frame, held)
   studio.show(draft)
   return { made, all }
+}
+
+// drawnAround is a new box that was pulled around free things of a page: it holds them from then on, as a frame of Figma does.
+export function drawnAround(studio, { frame, view }, keys, all, looks, title) {
+  const draft = studio.board.draft()
+  const { made } = enclose(studio, draft, { frame }, keys.map((key) => ({ ...studio.hold({ view, key }), corner: roomOf(view, key) })), { all, looks })
+  return studio.commit(draft, title, { picks: picks(frame, [made]) })
+}
+
+// tidied has the boxes in a box, or on a page, lay out what stands free in them before that does so itself, the innermost first.
+// What only lies on one, as words do on a card that was drawn under them, goes into it. Copies of a component stay as they are.
+// It answers the item as it is then. among has it do so with those things alone.
+function tidied(studio, draft, item, { spaces, among }) {
+  const { frame, key } = item
+  let now = item
+  const again = () => {
+    studio.show(draft)
+    now = itemOf(studio, item, key)
+  }
+  for (const [home, keys] of lying(item.view, key, frame, among)) {
+    const { view } = now
+    const held = keys.map((kid) => ({ ...hold(view, kid), corner: roomOf(view, kid) }))
+    moveIn(draft, now, keys, home, Infinity, { hands: takenAlong(view, keys, home) })
+    stay(studio, draft, frame, held)
+    again()
+  }
+  for (const { key: kid } of elements(now.node).filter((node) => isBare(now.view, node) && !isInCopy(node) && (!among || among.includes(node.key)))) {
+    if (!looseIn(now.view, kid, frame).length) continue
+    const box = tidied(studio, draft, itemOf(studio, item, kid), { spaces })
+    const way = wayOf(looseIn(box.view, kid, frame))
+    if (way) arrange(studio, draft, box, way, { spaces, wide: true })
+    again()
+  }
+  return now
 }
 
 // arrange has a box, or a page, lay out one way what stands free in it. What stands side by side on its way down, or over each
@@ -142,7 +184,11 @@ function lay(draft, { view, file, node }, kids) {
 export function laidOut(studio, way, title, values) {
   const spaces = stepsOf(studio, 'space')
   const draft = studio.board.draft()
-  for (const item of studio.ready) arrange(studio, draft, studio.state || way !== 'column' ? item : gathered(studio, draft, item, spaces), way, { spaces, values })
+  for (const item of studio.ready) {
+    const whole = !studio.state && !studio.reachOf(item.frame.id) && way !== 'block' && looseIn(item.view, item.key, item.frame).length > 0
+    const there = whole ? tidied(studio, draft, item, { spaces }) : item
+    arrange(studio, draft, studio.state || way !== 'column' ? there : gathered(studio, draft, there, spaces), way, { spaces, values })
+  }
   return studio.commit(draft, title)
 }
 

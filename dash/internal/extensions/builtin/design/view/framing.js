@@ -2,9 +2,12 @@
 // those of the component. A frame that shows all of a page goes on to, as the page gets longer.
 import { contentHeight, hold, setSizing, sizing } from '../doc/box.js'
 import { setHeight } from '../doc/edit.js'
+import { makeRoom, narrowed, outermost, roomFor } from '../doc/fitting.js'
 import { fitted, follows, freed, grows, isHome, longer, sidesOf } from '../doc/framing.js'
-import { rootOf } from '../doc/home.js'
+import { isInCopy, rootOf } from '../doc/home.js'
+import { reachOf } from '../doc/reach.js'
 import { sheetOf } from '../doc/sizes.js'
+import { checkFrame } from './check.js'
 import { spareView } from './spare.js'
 
 const found = new WeakMap() // board -> {turns, sides}: how its frames hold their components, until something changes
@@ -61,15 +64,39 @@ export function keepWhole({ board, canvas }, draft) {
   board.show(over)
 }
 
-// wholeAt is how high a frame of another size is to be to show all of the page of a frame.
-let spare = null // where a page is drawn that no frame shows
-export function wholeAt({ board, scheme }, frame, size) {
-  if (isHome(frame) || sheetOf(size)) return size.height
-  spare ??= spareView()
-  spare.draw(board, frame.file, { ...size, scheme })
-  const height = flow(spare)
-  spare.stop()
-  return Math.max(size.height, height)
+// giveWay has what a page has too little room for on a frame give way there, in a draft: view is the page as this one shows it, and
+// wide as a wider one does. It answers what it did, [{key, how}]: that may leave less room for the next, or more, so look again
+// until it does nothing. What is in a component stays, as how that looks is for all its copies, and so does what keeps(node) says.
+export const TURNS = 8 // how often a page is looked over at most
+export function giveWay(draft, board, frame, view, wide, keeps = () => false) {
+  const found = checkFrame(board, frame, view, ['size', 'tight']).flatMap(({ keys }) => keys)
+  const all = new Map([...roomFor(view, found, wide), ...narrowed(view, wide)].map((one) => [one.key, { ...one, node: view.page.node(one.key) }]))
+  const list = outermost(view, [...all.values()].filter(({ node }) => !isInCopy(node) && !keeps(node)))
+  for (const one of list) makeRoom(draft, view, one, wide)
+  return list
+}
+
+// showAll gives a frame that a draft puts on the board for a page at another size, by its id, the height that shows all of it.
+// Where it is narrower than was, what has too little room there gives way first.
+const spares = [] // where a page is drawn that no frame shows
+export function showAll({ board, scheme }, draft, id, was) {
+  const frame = draft.data.frames.find((one) => one.id === id)
+  if (isHome(frame) || sheetOf(frame)) return
+  const { over } = board
+  const [view, wide] = [0, 1].map((i) => (spares[i] ??= spareView()))
+  view.reaches = () => reachOf(draft, frame)
+  const draw = () => {
+    board.show(draft)
+    view.draw(board, frame.file, { width: frame.width, height: frame.height, scheme })
+    if (frame.width < was.width) wide.draw(board, was.file, { width: was.width, height: was.height, scheme })
+  }
+  draw()
+  for (let turn = 0; turn < TURNS && frame.width < was.width && giveWay(draft, board, frame, view, wide).length; turn++) draw()
+  const height = flow(view)
+  view.reaches = null
+  for (const one of spares) one.stop()
+  board.show(over)
+  if (height > frame.height) setHeight(draft, id, height)
 }
 
 // partOf is the component that a frame shows the page of, as what a change of it starts from; null for a frame of a page.

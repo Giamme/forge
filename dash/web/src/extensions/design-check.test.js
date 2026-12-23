@@ -1,7 +1,8 @@
 // The design check: what it says of a page as it is drawn, and of a board.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkBoard, checkFrame, checkOther, contrast } from '../../../internal/extensions/builtin/design/view/check.js'
-import { boardOf, drawnFrame } from './drawn-frame.js'
+import { Pane } from '../../../internal/extensions/builtin/design/view/pane.js'
+import { boardOf, drawnFrame, studioOf } from './drawn-frame.js'
 
 const check = async (body, { css = '', files = {}, ...said } = {}) => {
   const { board } = await boardOf({ home: [body, css], cart: ['<p>Bag</p>'] }, files)
@@ -220,4 +221,34 @@ describe('words in a row', () => {
     expect(await told('<p id="go"><b>Total</b> <i>12</i></p>', 0)).toEqual(['Words run together'])
     expect(await told('<p id="go"><span>Total <b>12</b></span></p>', 0)).toEqual([])
   })
+})
+
+// A page that is busy with every frame never has a quiet moment, and each drawing of the pane used to ask for one anew.
+it('comes on a page that is never quiet, one frame at a time, however often the pane is drawn', async () => {
+  const asked = []
+  vi.stubGlobal('requestIdleCallback', (work, more) => asked.push([work, more]))
+  vi.stubGlobal('cancelIdleCallback', (n) => (asked[n - 1] = null))
+  const { studio, board } = await studioOf({ home: ['<p id="bag">Bag</p>'], cart: ['<p>Cart</p>'] })
+  const pane = new Pane(studio)
+  studio.draw = vi.fn(() => studio.board && pane.check())
+  for (let i = 0; i < 5; i++) expect(pane.check().left).toBe(2)
+  expect(asked).toEqual([[expect.any(Function), { timeout: expect.any(Number) }]])
+  asked[0][0]()
+  expect(pane.check().left).toBe(1)
+  asked[1][0]()
+  expect([pane.check().left, asked.length]).toEqual([0, 2])
+  // A page that changed is looked at again, but not while something is pulled over the board.
+  await studio.act('Write', (draft) => draft.write('frames/cart.html', draft.text('frames/cart.html').replace('Cart', 'Your bag')))
+  expect(asked.length).toBe(3)
+  const cart = pane.checked.get('cart')
+  board.show(board.draft())
+  asked[2][0]()
+  pane.check()
+  expect([asked.length, pane.checked.get('cart') === cart]).toEqual([3, true])
+  board.show(null)
+  pane.check()
+  asked[3][0]()
+  expect(pane.checked.get('cart')).not.toBe(cart)
+  studio.close()
+  vi.unstubAllGlobals()
 })

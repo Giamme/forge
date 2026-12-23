@@ -54,6 +54,24 @@ describe('show', () => {
   })
 })
 
+describe('a glide', () => {
+  it('ends where it goes to, and never past it, between two zooms that are a hair apart too', () => {
+    const frames = []
+    vi.stubGlobal('requestAnimationFrame', (run) => frames.push(run))
+    vi.stubGlobal('performance', { now: () => 0 })
+    const zoom = 0.4018595041322315
+    for (const to of [zoom, 0.4018595041322314, zoom * (1 + 1e-9), 0.8]) {
+      s.set({ x: -133, y: 0, zoom })
+      s.set({ x: 148, y: 10, zoom: to }, { smooth: true })
+      const went = [40, 110, 200, 220].map((now) => (frames.pop()(now), s.at.x))
+      expect(went).toEqual(went.toSorted((a, b) => a - b))
+      expect(went[0]).toBeGreaterThan(-133)
+      expect(s.at).toEqual({ x: 148, y: 10, zoom: to })
+    }
+    expect(frames).toEqual([])
+  })
+})
+
 describe('a place that is kept', () => {
   // again is the page opened anew, in a window of another size; what is kept went through a file.
   const again = (kept, ...size) => {

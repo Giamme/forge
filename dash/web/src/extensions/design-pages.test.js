@@ -12,12 +12,12 @@ const type = { fontSize: '16px', lineHeight: '24px', textAlign: 'start' }
 // saysOf are the values that an element says itself, by the names that a browser gives them.
 const saysOf = (node) => Object.fromEntries([...(value(node, 'style') ?? '').matchAll(/([\w-]+):\s*([^;]+)/g)].map(([, name, to]) => [name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase()), to]))
 
-// page has the things of a page laid out by Shift A: {id: [tag, x, y, width, height, what else it says]}, in a window of
-// wide by high. It gives back the body. Nothing is laid out here, so every thing stays where it is said to be, and a box that is
+// page has the things of a page laid out by Shift A: {id: [tag, x, y, width, height, what else it says, what else its tag says]}, in
+// a window of wide by high, or those of them that are picked. It gives back the body. Nothing is laid out here, so every thing stays where it is said to be, and a box that is
 // made is around what is in it.
-async function page(things, { wide = 1280, high = 800 } = {}) {
+async function page(things, { wide = 1280, high = 800, pick = null } = {}) {
   const ids = Object.keys(things)
-  const say = (id, [tag, x, y, , , more = '']) => `<${tag} id="${id}" style="${tag === 'p' ? 'margin: 0; ' : ''}position: absolute; left: ${x}px; top: ${y}px${more && `; ${more}`}"${tag === 'input' ? ' />' : `>${tag === 'div' ? '' : id}</${tag}>`}`
+  const say = (id, [tag, x, y, , , more = '', name = '']) => `<${tag} id="${id}"${name && ` ${name}`} style="${tag === 'p' ? 'margin: 0; ' : ''}position: absolute; left: ${x}px; top: ${y}px${more && `; ${more}`}"${tag === 'input' ? ' />' : `>${tag === 'div' ? '' : id}</${tag}>`}`
   const board = { forge_design_board: 1, name: 'Shop', tokens: 'tokens.css', frames: [{ id: 'home', title: 'Home', file: 'frames/home.html', x: 0, y: 0, width: wide, height: high }] }
   const it = await studioOf({ home: [ids.map((id) => say(id, things[id])).join('')] }, {}, { 'shop/board.json': JSON.stringify(board), 'shop/tokens.css': ':root {}\n' })
   const { viewOf } = it.studio.canvas
@@ -38,7 +38,7 @@ async function page(things, { wide = 1280, high = 800 } = {}) {
   }
   const said = []
   it.studio.bridge.ui.toast = async ({ title }) => said.push(title)
-  it.studio.pick([{ frame: 'home', key: null }])
+  it.studio.pick(pick ? pick.map((id) => ({ frame: 'home', key: it.key(id) })) : [{ frame: 'home', key: null }])
   press(it.studio, SHIFT_A)
   const text = await it.text()
   return { it, said, body: text.match(/<body[\s\S]*<\/body>/)[0].replace(/\s*\n\s*/g, '') }
@@ -96,7 +96,8 @@ describe('a page laid out as it stands', () => {
     })
     expect(body).toBe(
       '<body style="display: flex; flex-direction: column; gap: 48px; padding: 24px 40px">' +
-        '<div style="display: flex; gap: 32px;"><p id="name" style="margin: 0;">name</p><p id="trains" style="margin: 0 0 0 auto;">trains</p><p id="trips" style="margin: 0;">trips</p></div>' +
+        '<div style="display: flex; justify-content: space-between;"><p id="name" style="margin: 0;">name</p>' +
+        '<div style="display: flex; gap: 32px"><p id="trains" style="margin: 0;">trains</p><p id="trips" style="margin: 0;">trips</p></div></div>' +
         '<div style="display: flex; align-items: flex-start; justify-content: space-between;">' +
         '<div style="width: 480px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; max-width: 100%; margin-top: 24px"><p id="title" style="margin: 0; align-self: stretch;">title</p><p id="words" style="margin: 0; align-self: stretch;">words</p>' +
         '<div style="display: flex; gap: 20px; align-items: center; margin-top: 8px"><button id="book" style="width: 160px; height: 44px">book</button><p id="see" style="margin: 0;">see</p></div></div>' +
@@ -134,4 +135,48 @@ describe('the way things go', () => {
     ['over each other', at([0, 0], [50, 20]), null],
     ['with the lines of a large type reaching over the next', at([0, 0, 300, 64], [0, 60, 300, 24]), 'column'],
   ])('%s', (_, things, way) => expect(wayOf(things)).toBe(way))
+})
+
+describe('what lies on a card', () => {
+  const card = (x, name) => ['div', x, 40, 300, 240, 'width: 300px; height: 240px; background: #fff', name]
+  const things = {
+    one: card(40),
+    two: card(364),
+    art: ['div', 52, 52, 276, 120, 'width: 276px; height: 120px'],
+    icon: ['div', 166, 88, 48, 48, 'width: 48px; height: 48px'],
+    name: ['p', 56, 188, 120, 24],
+    cost: ['p', 56, 216, 60, 24],
+    other: ['p', 380, 60, 100, 24],
+  }
+  const ONE = 'width: 300px; background: #fff; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 12px 12px 40px; max-width: 100%'
+  const ART = '<div id="art" style="display: flex; flex-direction: column; align-items: center; padding: 36px 24px; align-self: stretch"><div id="icon" style="width: 48px; height: 48px"></div></div>'
+  const WORDS = '<p id="name" style="margin: 12px 0 0 4px;">name</p><p id="cost" style="margin: 0 0 0 4px;">cost</p>'
+
+  it('goes into it with the page, the innermost first, and every card lays out its own', async () => {
+    const { it: made, body } = await page(things)
+    expect(body).toBe(
+      '<body style="display: flex; gap: 24px; align-items: flex-start; padding: 40px">' +
+        `<div id="one" style="${ONE}">${ART}${WORDS}</div>` +
+        // One that is high for its own sake stays so.
+        '<div id="two" style="width: 300px; background: #fff; display: flex; flex-direction: column; align-items: flex-start; padding: 20px 16px; max-width: 100%; min-height: 240px"><p id="other" style="margin: 0;">other</p></div></body>',
+    )
+    expect(made.board.steps.list.map(({ title }) => title)).toEqual(['Lay out Home'])
+  })
+  it('goes into it where all of it is picked, and no other box comes around that', async () => {
+    const { it: made, body } = await page(things, { pick: ['cost', 'one', 'art', 'name'] })
+    expect(body).toContain(`<div id="one" style="position: absolute; left: 40px; top: 40px; ${ONE}"><div id="art"`)
+    expect(body).toContain(`${WORDS}</div>`)
+    expect(body.match(/<div/g)).toHaveLength(4)
+    expect(made.studio.words()).toMatchObject([{ element: '#one' }])
+  })
+  it('stays where it is where it lies over each other, and counts its place from the card', async () => {
+    const { body } = await page({ one: card(40), two: card(364), art: things.art, icon: ['div', 200, 150, 48, 48, 'width: 48px; height: 48px'], name: ['p', 220, 140, 80, 48] })
+    expect(body).toContain('<div id="one" style="position: relative; width: 300px; height: 240px; background: #fff"><div id="art" style="position: absolute; ')
+    expect(body).toContain('<p id="name" style="margin: 0; position: absolute; left: 220px; top: 140px">name</p></div><div id="two"')
+  })
+  it('stays beside a copy of a component, a picture and the ground of the page', async () => {
+    const { body } = await page({ ground: ['div', 0, 0, 1280, 800, 'width: 1280px; height: 800px'], one: card(40, 'data-component="card"'), photo: ['img', 364, 40, 300, 240, 'width: 300px; height: 240px'], name: ['p', 56, 60, 120, 24], other: things.other })
+    expect(body).toContain('width: 1280px; height: 800px"></div>')
+    expect(body).toMatch(/<div id="one" data-component="card" style="[^"]*"><\/div>/)
+  })
 })

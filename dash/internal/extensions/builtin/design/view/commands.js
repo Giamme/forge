@@ -14,7 +14,7 @@ import { copy, hasCopied, hasThings, isForeign, paste, pasteOver } from './clipb
 import { toggle } from './columns.js'
 import { canMake, edit, hasAlike, make, pickAlike } from './copies.js'
 import { flip } from './flip.js'
-import { sizer, wholeAt } from './framing.js'
+import { showAll, sizer } from './framing.js'
 import { editable, tops } from './studio.js'
 import { swaps } from './swap.js'
 import { aligned, face, hasWords, resized } from './type.js'
@@ -189,8 +189,15 @@ export function lock(studio, items = studio.items) {
 // atSize shows the page of a frame at another size too, all of it, in a frame beside it.
 export function atSize(studio, frame, { title, width, height }) {
   const name = frame.title || frame.id
-  const whole = wholeAt(studio, frame, { width, height })
-  return studio.act(`${name} as ${title.toLowerCase()}`, (draft) => copyFrame(draft, frame.id, { same: true, width, height: whole, title: `${name}, ${title.toLowerCase()}`.slice(0, 80) }), { pick: (id) => [{ frame: id }] })
+  return studio.act(
+    `${name} as ${title.toLowerCase()}`,
+    (draft) => {
+      const id = copyFrame(draft, frame.id, { same: true, width, height, title: `${name}, ${title.toLowerCase()}`.slice(0, 80) })
+      showAll(studio, draft, id, frame)
+      return id
+    },
+    { pick: (id) => [{ frame: id }] },
+  )
 }
 
 // named frames: "Slide", and "Slide 2" once there is one.
