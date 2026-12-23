@@ -121,7 +121,7 @@ export class Add {
         </div>
         <div class="lines">
           ${Object.entries(LIGHTS).map(([light, { label }]) => key(label, signOf({ light }), () => addLight(studio, light)))}
-          ${key('Camera, as you look now', 'camera', () => addCamera(studio))}
+          ${key('Camera', 'camera', () => addCamera(studio))}
           ${key('Empty group', 'folder', () => addGroup(studio))}
           ${this.on.file ? key('File or drawing', 'folder-input', () => this.on.file()) : nothing}
         </div>`,

@@ -36,11 +36,11 @@ export class Stage {
     try {
       this.painter = new Painter(this.canvas)
     } catch (error) {
-      this.problem = error.message // there is no WebGL: the page says so
-      return
+      // There is no WebGL: the page says so, and all but the picture works on.
+      this.problem = error.message
     }
     this.pictures = new Pictures((path) => studio.library.bytes(path), () => this.update())
-    this.world = new World(studio.builder, { patch: this.painter.patch, picture: (map) => this.pictures.texture(map) })
+    this.world = new World(studio.builder, { patch: this.painter?.patch, picture: (map) => this.pictures.texture(map) })
     this.over = new Over(this, studio)
     this.hands = new Hands(this, studio)
     this.dress()
@@ -60,6 +60,7 @@ export class Stage {
 
   // dress takes the colours of the theme.
   dress() {
+    if (!this.painter) return
     const style = getComputedStyle(this.el)
     const token = (name, or) => {
       const parts = rgba(style.getPropertyValue(name).trim() || or)
@@ -128,7 +129,7 @@ export class Stage {
 
   wake() {
     this.dirty = true
-    if (this.painter) this.frame ||= requestAnimationFrame((now) => this.tick(now))
+    this.frame ||= requestAnimationFrame((now) => this.tick(now))
   }
 
   get shows() {
@@ -150,6 +151,8 @@ export class Stage {
       this.draw()
       this.done = 0
       this.calm = now
+    } else if (!painter) {
+      return
     } else if (now - this.calm > (painter.soft ? 350 : 90)) {
       // All is still: the light and the edges get finer from picture to picture.
       const most = painter.soft ? 12 : SAMPLES
@@ -179,7 +182,7 @@ export class Stage {
 
   draw() {
     const { painter, world, eye } = this
-    painter.size(this.width, this.height, this.ratio)
+    painter?.size(this.width, this.height, this.ratio)
     this.bring()
     if (this.fresh && world.count().objects) {
       // A model that is opened for the first time fills the view, once all of it is there.
@@ -187,7 +190,8 @@ export class Stage {
       this.eye.state = this.fitted(null, { ...START })
     }
     this.look()
-    painter.show(world, eye, this.options(), this.moved)
+    if (painter) painter.show(world, eye, this.options(), this.moved)
+    else this.camera()
     this.moved = false
     this.over.draw()
   }

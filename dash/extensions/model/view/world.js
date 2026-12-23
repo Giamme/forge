@@ -17,6 +17,8 @@ export const MODES = {
 }
 
 const CLAY = { color: '#b9bcc0', roughness: 0.7 }
+// What lets light through throws no shadow, nor does what glows: a lamp may stand in its own bulb.
+const isBright = (look) => look.transmission > 0.5 || look.opacity < 0.5 || (!!look.emissive && look.emissive !== '#000000' && look.emissiveIntensity !== 0)
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
 export class World {
@@ -131,7 +133,7 @@ export class World {
     const coloured = Boolean(made.mesh.colours) && this.mode === 'material'
     const materials = looks.map((look) => this.material(look, made.open, coloured))
     const mesh = new Mesh(this.form(made), materials.length === 1 ? materials[0] : materials)
-    mesh.castShadow = !looks.every((look) => look.transmission > 0.5 || look.opacity < 0.5)
+    mesh.castShadow = !looks.every(isBright)
     mesh.receiveShadow = true
     mesh.userData = { name: object.name }
     if (this.mode === 'lines') mesh.add(this.lines(made))

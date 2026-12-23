@@ -103,9 +103,9 @@
 #view[data-drag="pan"] {
   cursor: all-scroll;
 }
-#view > .problem {
+#wrong:has(> *) {
   position: absolute;
-  inset: 0;
+  inset: 44px 0 0;
   z-index: 2;
   display: grid;
   background: var(--fd-stage-bg);
@@ -287,7 +287,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--tone);
-  color: var(--fd-stage-bg);
+  color: #0e1210;
   font: 600 10px / 1 var(--fd-font-sans);
   cursor: pointer;
   place-items: center;
@@ -1074,7 +1074,7 @@ i.ball.mixed {
 .keys-row > .span[data-still] {
   opacity: 0.3;
 }
-.key {
+.keys-row > .key {
   position: absolute;
   top: 0;
   z-index: 1;
@@ -1088,7 +1088,7 @@ i.ball.mixed {
   cursor: ew-resize;
   touch-action: none;
 }
-.key::before {
+.keys-row > .key::before {
   display: block;
   width: 8px;
   height: 8px;
@@ -1099,16 +1099,16 @@ i.ball.mixed {
   content: "";
   transform: rotate(45deg);
 }
-.key[data-ease="linear"]::before {
+.keys-row > .key[data-ease="linear"]::before {
   border-radius: 0;
 }
-.key[data-ease="hold"]::before {
+.keys-row > .key[data-ease="hold"]::before {
   transform: none;
 }
-.key:hover::before {
+.keys-row > .key:hover::before {
   background: var(--fd-ink-strong);
 }
-.key[aria-pressed="true"]::before {
+.keys-row > .key[aria-pressed="true"]::before {
   background: var(--fd-route);
   box-shadow:
     0 0 0 2px var(--fd-module),

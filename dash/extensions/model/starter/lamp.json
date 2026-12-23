@@ -1,48 +1,99 @@
 {
   "forge_model": 1,
   "title": "Desk lamp",
-  "world": {},
+  "about": "A desk lamp on two arms. Its head nods in the movement nod.",
+  "world": { "strength": 0.55, "ground": "floor" },
   "materials": {
-    "brass": { "color": "#c9a24b", "metalness": 1, "roughness": 0.28 },
-    "steel": { "color": "#b9bec4", "metalness": 1, "roughness": 0.32 },
-    "warm light": { "color": "#ffe2b0", "emissive": "#ffcf85", "emissiveIntensity": 4 },
-    "glass": { "color": "#ffffff", "roughness": 0.02, "transmission": 1, "thickness": 0.01 },
-    "car paint": { "color": "#a51e24", "metalness": 0.35, "roughness": 0.38, "clearcoat": 1 }
+    "enamel": { "color": "#d4512a", "roughness": 0.36, "clearcoat": 0.7 },
+    "steel": { "color": "#c4c9cf", "metalness": 1, "roughness": 0.28 },
+    "brass": { "color": "#d9a650", "metalness": 1, "roughness": 0.3 },
+    "rubber": { "color": "#1d1f22", "roughness": 0.85 },
+    "paper": { "color": "#f2ede2", "roughness": 0.95 },
+    "cover": { "color": "#24484a", "roughness": 0.6 },
+    "bulb": { "color": "#fff1d6", "emissive": "#ffc98a", "emissiveIntensity": 5 }
   },
   "objects": [
     {
-      "name": "Base", "shape": "cylinder", "radius": 0.09, "height": 0.02, "bevel": 0.006, "origin": "bottom",
-      "material": "car paint"
-    },
-    {
-      "name": "Lower arm", "position": [0, 0.02, 0], "rotation": [-20, 0, 0],
+      "name": "Lamp", "rotation": [0, -28, 0],
       "children": [
         {
-          "name": "Lower rod", "shape": "capsule", "radius": 0.006, "height": 0.2, "origin": "bottom",
-          "material": "steel"
+          "name": "Foot", "shape": "cylinder", "radius": 0.088, "height": 0.02, "bevel": 0.007, "origin": "bottom",
+          "material": "enamel"
         },
         {
-          "name": "Upper arm", "position": [0, 0.2, 0], "rotation": [55, 0, 0],
+          "name": "Felt", "shape": "cylinder", "radius": 0.08, "height": 0.003, "position": [0, -0.002, 0],
+          "origin": "bottom",
+          "material": "rubber"
+        },
+        {
+          "name": "Switch", "shape": "cylinder", "radius": 0.009, "height": 0.008, "bevel": 0.002,
+          "position": [0.052, 0.02, 0.03],
+          "origin": "bottom", "material": "brass"
+        },
+        {
+          "name": "Post", "shape": "cylinder", "radius": 0.013, "height": 0.022, "bevel": 0.003,
+          "position": [0, 0.02, 0],
+          "origin": "bottom", "material": "steel"
+        },
+        {
+          "name": "Lower arm", "position": [0, 0.044, 0], "rotation": [0, 0, 24],
           "children": [
             {
-              "name": "Upper rod", "shape": "capsule", "radius": 0.006, "height": 0.18, "origin": "bottom",
+              "name": "Knee", "shape": "cylinder", "radius": 0.012, "height": 0.036, "bevel": 0.003,
+              "rotation": [90, 0, 0],
+              "material": "brass"
+            },
+            {
+              "name": "Lower rods", "shape": "capsule", "radius": 0.0042, "height": 0.21, "position": [0, 0, -0.011],
+              "origin": "bottom",
+              "repeat": { "count": 2, "offset": [0, 0, 0.022] }, "material": "steel"
+            },
+            {
+              "name": "Spring", "shape": "torus", "radius": 0.0062, "tube": 0.0014, "position": [0, 0.035, 0],
+              "repeat": { "count": 16, "offset": [0, 0.0042, 0] },
               "material": "steel"
             },
             {
-              "name": "Head", "position": [0, 0.18, 0], "rotation": [40, 0, 0],
+              "name": "Upper arm", "position": [0, 0.205, 0], "rotation": [0, 0, -88],
               "children": [
                 {
-                  "name": "Shade", "shape": "lathe", "profile": [[0.02, 0], [0.03, 0.02], [0.07, 0.09]], "smooth": true,
-                  "wall": 0.002,
-                  "position": [0, 0.02, 0], "rotation": [180, 0, 0], "material": "car paint"
+                  "name": "Elbow", "shape": "cylinder", "radius": 0.012, "height": 0.036, "bevel": 0.003,
+                  "rotation": [90, 0, 0],
+                  "material": "brass"
                 },
                 {
-                  "name": "Bulb", "shape": "sphere", "radius": 0.02, "position": [0, -0.03, 0],
-                  "material": "warm light"
+                  "name": "Upper rods", "shape": "capsule", "radius": 0.0042, "height": 0.2, "position": [0, 0, -0.011],
+                  "origin": "bottom",
+                  "repeat": { "count": 2, "offset": [0, 0, 0.022] }, "material": "steel"
                 },
                 {
-                  "name": "Light", "light": "spot", "color": "#ffd9a0", "intensity": 1.5, "angle": 80,
-                  "position": [0, -0.03, 0]
+                  "name": "Head", "position": [0, 0.196, 0], "rotation": [0, 0, 92],
+                  "children": [
+                    {
+                      "name": "Neck", "shape": "cylinder", "radius": 0.011, "height": 0.036, "bevel": 0.003,
+                      "rotation": [90, 0, 0],
+                      "material": "brass"
+                    },
+                    {
+                      "name": "Shade", "shape": "lathe",
+                      "profile": [[0.02, 0], [0.027, 0.014], [0.033, 0.036], [0.054, 0.074], [0.076, 0.118]],
+                      "smooth": true, "wall": 0.0025, "position": [0, -0.004, 0], "rotation": [180, 0, 0],
+                      "material": "enamel"
+                    },
+                    {
+                      "name": "Bulb", "shape": "sphere", "radius": 0.021, "position": [0, -0.078, 0],
+                      "material": "bulb"
+                    },
+                    {
+                      "name": "Light", "light": "spot", "color": "#ffd7a3", "intensity": 0.7, "angle": 108, "soft": 0.7,
+                      "position": [0, -0.082, 0]
+                    },
+                    {
+                      "name": "Glow", "light": "point", "color": "#ffd7a3", "intensity": 0.02, "distance": 0.14,
+                      "shadow": false,
+                      "position": [0, -0.1, 0]
+                    }
+                  ]
                 }
               ]
             }
@@ -51,58 +102,49 @@
       ]
     },
     {
-      "name": "Cup", "join": "subtract", "position": [0.2, 0, 0],
+      "name": "Notebook", "position": [0.17, 0, 0.1], "rotation": [0, 18, 0],
       "children": [
         {
-          "name": "Outside", "shape": "cylinder", "radius": 0.04, "height": 0.09, "bevel": 0.004, "origin": "bottom",
-          "material": "brass"
+          "name": "Cover", "shape": "box", "size": [0.115, 0.012, 0.16], "bevel": 0.002, "origin": "bottom",
+          "material": "cover"
         },
         {
-          "name": "Inside", "shape": "cylinder", "radius": 0.035, "height": 0.09, "position": [0, 0.006, 0],
-          "origin": "bottom"
+          "name": "Pages", "shape": "box", "size": [0.111, 0.0085, 0.156], "position": [0.0035, 0.0018, 0],
+          "origin": "bottom",
+          "material": "paper"
+        },
+        {
+          "name": "Pencil", "shape": "cylinder", "radius": 0.0036, "height": 0.13, "sides": 6,
+          "position": [0.012, 0.0155, 0.01],
+          "rotation": [90, 0, 26], "material": "brass"
         }
       ]
-    },
-    {
-      "name": "Blob", "join": "union", "blend": 0.03, "position": [-0.2, 0.05, 0],
-      "children": [
-        { "name": "B1", "shape": "sphere", "radius": 0.05, "material": "brass" },
-        { "name": "B2", "shape": "sphere", "radius": 0.03, "position": [0.05, 0.04, 0], "material": "car paint" }
-      ]
-    },
-    {
-      "name": "Peg", "shape": "cylinder", "radius": 0.005, "height": 0.03, "position": [0.1, 0.015, 0.1], "mirror": "x",
-      "repeat": { "count": 6, "around": "y" }
-    },
-    { "name": "Sheet", "shape": "plane", "size": [0.1, 0.1], "position": [0, 0.001, 0.2] },
-    { "name": "Pane", "shape": "box", "size": [0.1, 0.1, 0.004], "position": [0.3, 0.05, 0.2], "material": "glass" },
-    { "name": "View", "camera": true, "fov": 30, "position": [0.5, 0.4, 0.8], "look": "Head" }
+    }
   ],
   "clips": {
     "nod": {
-      "length": 2,
+      "length": 2.4,
       "tracks": {
         "Head": {
           "rotation": [
-            [0, [40, 0, 0]],
-            [0.5, [65, 0, 0]],
-            [1, [35, 0, 0]],
-            [1.5, [60, 0, 0], "bounce"],
-            [2, [40, 0, 0]]
+            [0, [0, 0, 92]],
+            [0.35, [0, 0, 66]],
+            [0.7, [0, 0, 100]],
+            [1.05, [0, 0, 70]],
+            [1.5, [0, 0, 92]],
+            [2.4, [0, 0, 92]]
           ]
         },
-        "Peg": {
-          "rotation": [[0, [0, 0, 0], "linear"], [2, [0, 720, 0]]],
-          "position": [[0, [0.1, 0.015, 0.1], "hold"], [1, [0.12, 0.015, 0.1]]]
+        "Upper arm": {
+          "rotation": [
+            [0, [0, 0, -88]],
+            [0.4, [0, 0, -93]],
+            [1.1, [0, 0, -92]],
+            [1.6, [0, 0, -88]],
+            [2.4, [0, 0, -88]]
+          ]
         }
       }
-    },
-    "swing": {
-      "length": 1,
-      "tracks": {
-        "Base": { "scale": [[0, [1, 1, 1]], [1, [1.1, 1, 1.1]]] }
-      },
-      "play": "swing"
     }
   }
 }

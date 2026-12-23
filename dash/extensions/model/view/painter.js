@@ -379,9 +379,10 @@ export class Painter {
       const reach = light.distance || size * 12
       const { camera } = light.shadow
       if (light.isDirectionalLight) Object.assign(camera, { left: -size * 1.5, right: size * 1.5, top: size * 1.5, bottom: -size * 1.5, near: -size * 20, far: size * 40 })
-      else Object.assign(camera, { near: Math.max(size * 0.004, 0.0004), far: Math.max(reach, size * 3) })
+      // What a spot sees is measured finer the further off its depth begins; a lamp to all sides measures evenly.
+      else Object.assign(camera, { near: Math.max(size * (light.isSpotLight ? 0.02 : 0.004), 0.0004), far: Math.max(reach, size * 3) })
       camera.updateProjectionMatrix()
-      light.shadow.bias = -0.0002
+      light.shadow.bias = light.isSpotLight ? -0.00006 : -0.0002
       light.shadow.normalBias = size * 0.002
       light.shadow.radius = 3
       light.shadow.mapSize.setScalar(light.isPointLight ? 512 : 1024)

@@ -3,7 +3,7 @@
 // geo/, its movement anim/; what shows and changes them here is view/; the AI's tools are in background.js.
 import { chord, isTyping } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
-import { html, live, render } from './~kit/html.js'
+import { html, live, nothing, render } from './~kit/html.js'
 import { readScene } from './doc/scene.js'
 import { rename as renameModel } from './doc/acts.js'
 import { wordsOf } from './doc/library.js'
@@ -151,33 +151,37 @@ function draw(part) {
   const app = $('app')
   app.dataset.place = place
   app.dataset.pane = studio.pane
-  app.toggleAttribute('data-broken', !!studio.doc?.problem)
   if (part === 'view' && place === 'edit') {
     // While a hand moves something, its numbers go along.
     if (studio.gesture) inspector.draw()
     return undefined
   }
   if (place === 'edit') {
-    if (studio.doc.problem) broken()
-    else {
-      stage.wake()
-      bar.draw()
-      tabs()
-      if (studio.pane === 'materials') materials.draw()
-      else outliner.draw()
-      timeline.draw()
-    }
+    tabs()
+    bar.draw()
+    timeline.draw()
     inspector.draw()
+    if (studio.pane === 'materials') materials.draw()
+    else outliner.draw()
+    if (!studio.doc.problem) stage.wake()
   }
+  render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()
   render(theirs.line(), $('told'))
   return tell()
 }
 
-// broken is what shows of a model whose file does not read, or where there is no WebGL to draw it with.
-function broken() {
-  render(html``, $('bar'))
-  render(html``, $('time'))
+// wrong is what shows in the view's place of a model whose file does not read, or where there is no WebGL to draw it with.
+function wrong() {
+  const { problem } = studio.doc
+  if (problem) {
+    return html`<fd-empty heading="This model does not read" description=${`${studio.doc.path}: ${problem}`}>
+      ${studio.canBack.undo && !studio.locked ? html`<button type="button" class="fd-key" data-variant="primary" @click=${() => studio.attempt(() => studio.back())}>Undo the last change</button>` : nothing}
+      <button type="button" class="fd-key" @click=${() => studio.attempt(() => forge.chat.send({ chat: CHAT, text: `${studio.doc.path} does not read any more: ${problem}. Please mend it.` }))}>Ask your AI to mend it</button>
+    </fd-empty>`
+  }
+  if (stage.problem) return html`<fd-empty heading="No 3D picture here" description="This browser has no WebGL. Turn its hardware acceleration on, or open forge in another one. The lists beside this and your AI work all the same."></fd-empty>`
+  return nothing
 }
 
 // ---- what the app shows of it: its tab, the keys in the page's header, what the chat is about

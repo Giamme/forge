@@ -1,6 +1,6 @@
 // about-look.js: what a material is like, in the pane of what is picked: of the objects that are, or the one that was
 // picked among the materials.
-import { html, live, nothing } from '../~kit/html.js'
+import { html, nothing } from '../~kit/html.js'
 import { made, paint, relook, removeLook, renameLook, usersOf } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
 import { folderOf } from '../doc/library.js'
@@ -15,6 +15,7 @@ export class AboutLook {
   constructor(studio, balls) {
     this.studio = studio
     this.balls = balls
+    this.shown = new Map() // which groups of fields a person has opened or closed
   }
 
   ball = (look, size = 22) => {
@@ -39,7 +40,9 @@ export class AboutLook {
     const [{ name, from }] = all
     const mixed = all.some((one) => one.name !== name)
     const look = name && scene.materials[name]
-    const shown = mixed ? null : (look ?? PLAIN)
+    // A group without one has nothing to change: its parts have theirs.
+    const holds = objects.every((one) => one.children)
+    const shown = mixed || (holds && !look) ? null : (look ?? PLAIN)
     // What is changed where there is no material of its own makes one.
     const set = (fields, now) => {
       if (look && !from) return studio.edit(`Material ${name}`, (one) => relook(one, name, fields), { live: now })
@@ -54,7 +57,7 @@ export class AboutLook {
     })
     return html`<section class="fd-section"><h3>Material</h3>
       <button type="button" class="pick-look" aria-haspopup="menu" ?disabled=${readOnly} @click=${(event) => studio.bridge.menu(event.currentTarget, this.menu(names, name))}>
-        ${mixed ? html`<i class="ball mixed"></i>` : this.ball(shown)}<span>${mixed ? 'Several' : (name ?? 'None')}${from ? html`<small>from ${from}</small>` : nothing}</span><fd-icon name="chevron-down" size="13"></fd-icon>
+        ${mixed || !shown ? html`<i class="ball mixed"></i>` : this.ball(shown)}<span>${mixed ? 'Several' : (name ?? (holds ? 'As its parts have' : 'None'))}${from ? html`<small>from ${from}</small>` : nothing}</span><fd-icon name="chevron-down" size="13"></fd-icon>
       </button>
       ${shown ? this.fields(shown, set, `${names}`) : nothing}
       ${others && !readOnly ? html`<p class="fd-caption with-key">On ${others} more <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${alone}>Give ${names.length === 1 ? 'this' : 'these'} an own one</button></p>` : nothing}
@@ -80,9 +83,16 @@ export class AboutLook {
     const has = filled(MATERIAL, look)
     const line = (key) => row(labelOf(key), control(MATERIAL[key], { name: key, value: has[key], disabled: readOnly, of, set: (value, now) => set({ [key]: value }, now) }), MATERIAL[key].about)
     // What it says of a group is shown at once; the rest waits until it is wanted.
-    const open = (keys) => keys.some((key) => look[key] !== undefined && key !== 'emissiveIntensity')
+    const open = (title, keys) => this.shown.get(title) ?? keys.some((key) => look[key] !== undefined && key !== 'emissiveIntensity')
+    const turn = (title, keys) => (event) => {
+      event.preventDefault()
+      this.shown.set(title, !open(title, keys))
+      this.studio.draw()
+    }
+    if (this.of !== of) for (const [title, is] of this.shown) if (!is) this.shown.delete(title)
+    this.of = of
     return html`${FIRST.map(line)}
-      ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${live(open(keys) || this.opened === title)} @toggle=${(event) => event.target.open && (this.opened = title)}><summary>${title}</summary>${keys.map(line)}</details>`)}
+      ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${open(title, keys)}><summary @click=${turn(title, keys)}>${title}</summary>${keys.map(line)}</details>`)}
       ${this.picture(has.map, set)}`
   }
 

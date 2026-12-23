@@ -23,6 +23,7 @@ export class Outliner {
   draw() {
     const { studio } = this
     const { scene } = studio
+    if (studio.doc.problem) return render(nothing, this.el)
     if (this.doc !== studio.doc) this.fresh()
     const rows = this.find ? this.found() : studio.rows.map(({ object, depth }) => this.row(object, depth))
     const said = studio.picked.join('|')

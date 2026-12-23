@@ -239,7 +239,7 @@ export class AboutObject {
       <p class="fd-caption">${cap(JOINS[object.join].about)}.</p>
       ${object.join === 'hull' ? nothing : line('blend')}
       ${has.blend ? line('detail') : nothing}
-      ${readOnly ? nothing : html`<button type="button" class="fd-key wide-key" data-size="small" @click=${() => studio.attempt(() => command('apart').run(studio))}>Leave its parts as they are</button>`}
+      ${readOnly ? nothing : html`<button type="button" class="fd-key wide-key" data-size="small" @click=${() => studio.attempt(() => command('apart').run(studio))}>Take it apart</button>`}
     </section>`
   }
 
