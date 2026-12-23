@@ -2,13 +2,14 @@
 // palette or a control: each command once, with the words, the key and when it is there.
 import { chord } from '../~kit/controls.js'
 import { union } from '../~kit/snap.js'
-import { contentHeight, drop, flowOf, holderOf, isFree, lift, setSizing, settle, shift } from '../doc/box.js'
+import { contentHeight, flowOf, holderOf, isFree, setSizing, shift } from '../doc/box.js'
 import { pack, unpack } from '../doc/carry.js'
-import { addFrame, beside, copyFrame, copyOf, group, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked, ungroup } from '../doc/edit.js'
+import { addFrame, copyFrame, copyOf, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked } from '../doc/edit.js'
 import { elements, outer, takes, value } from '../doc/markup.js'
 import { onElement, rulesOf, said } from '../doc/style.js'
+import { boxed, free, shown, unboxed } from './boxes.js'
 import { edit, make } from './copies.js'
-import { addAt, FRAME, letGo, placeAt, put, stand, write } from './gestures.js'
+import { addAt, FRAME, letGo, placeAt, put, write } from './gestures.js'
 import { editable, tops } from './studio.js'
 
 export const PRESETS = [
@@ -53,54 +54,6 @@ export function duplicate(studio) {
   )
 }
 
-// boxed puts what is picked into a new box; row has the box lay it out, as it stands now.
-export function boxed(studio, { row = false } = {}) {
-  const items = tops(studio.items)
-  const [{ frame, file, view, page, key }] = items
-  const boxes = items.map((item) => view.box(item.key))
-  const all = union(boxes)
-  const keys = items.map((item) => item.key)
-  const flow = flowOf(view, holderOf(view, key))
-  const free = items.some((item) => isFree(view, item.key))
-  const across = boxes.length > 1 ? boxes.every((b, i) => i === 0 || b.x >= boxes[i - 1].x + boxes[i - 1].width - 1) : flow.along === 'x'
-  const gaps = boxes.slice(1).map((b, i) => (across ? b.x - boxes[i].x - boxes[i].width : b.y - boxes[i].y - boxes[i].height))
-  const gap = gaps.length ? Math.max(0, Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length)) : 0
-  const lay = `display: flex; ${across ? '' : 'flex-direction: column; '}gap: ${gap}px${across ? '; align-items: center' : ''}`
-  const words = []
-  if (free) words.push('position: absolute', 'left: 0', 'top: 0')
-  if (row) words.push(lay)
-  else if (free) words.push(`width: ${Math.round(all.width)}px`, `height: ${Math.round(all.height)}px`)
-  else if (!free && flow.kind === 'flex' && beside(page, keys) && keys.length > 1) words.push(lay)
-  const title = `${row ? 'Lay out' : 'Group'} ${named(studio, items)}`
-  if (!free) return studio.act(title, (draft) => group(draft, file, keys, words.length ? `<div style="${words.join('; ')}">` : '<div>'), { pick: (made) => picks(frame, [made]) })
-  const draft = studio.board.draft()
-  const made = group(draft, file, keys, `<div style="${words.join('; ')}">`)
-  if (row) for (const item of items) drop(draft, studio.hold(item))
-  studio.board.show(draft)
-  const drawn = studio.canvas.viewOf(frame.id)
-  settle(draft, drawn, made, all)
-  if (!row) {
-    studio.board.show(draft)
-    const again = studio.canvas.viewOf(frame.id)
-    items.forEach((item, i) => isFree(view, item.key) && settle(draft, again, item.key, boxes[i]))
-  }
-  return studio.commit(draft, title, { picks: picks(frame, [made]) })
-}
-
-export function unboxed(studio) {
-  const items = tops(studio.items)
-  const [{ frame, file, view }] = items
-  const inner = items.flatMap((item) => elements(item.node).filter((kid) => isFree(view, kid.key)).map((kid) => ({ key: kid.key, box: view.box(kid.key) })))
-  const draft = studio.board.draft()
-  const made = items.flatMap((item) => ungroup(draft, file, item.key))
-  if (inner.length) {
-    studio.board.show(draft)
-    const drawn = studio.canvas.viewOf(frame.id)
-    for (const { key, box } of inner) settle(draft, drawn, key, box)
-  }
-  return studio.commit(draft, `Ungroup ${named(studio, items)}`, { picks: picks(frame, made) })
-}
-
 // order moves what is picked among its neighbours: 1 to come later, which is in front, -1 to come before.
 export function order(studio, by, { far = false } = {}) {
   const items = tops(studio.items)
@@ -136,7 +89,7 @@ export function align(studio, axis, where) {
     const all = union(frames)
     return studio.act('Align frames', (draft) => frames.forEach((f) => draft.set(f.id, { [from]: f[from] + to(f, all) })))
   }
-  const items = tops(studio.items)
+  const items = shown(studio, tops(studio.items))
   const [{ view, node, page }] = items
   const free = items.filter((item) => isFree(view, item.key))
   const all = free.length > 1 ? union(free.map((item) => view.box(item.key))) : view.box((node.parent === page.root ? page.body : node.parent).key)
@@ -162,7 +115,7 @@ function inFlow({ flow, style }, axis, where) {
 // tidy sets things or frames the same way apart, along the axis they are strung on.
 export function tidy(studio, axis = null) {
   const { frames } = studio
-  const items = frames.length ? [] : tops(studio.items).filter((item) => isFree(item.view, item.key))
+  const items = frames.length ? [] : tops(studio.items).filter(({ view, key }) => isFree(view, key) && view.box(key))
   const things = frames.length ? frames.map((f) => ({ box: f, frame: f })) : items.map((item) => ({ box: item.view.box(item.key), item }))
   if (things.length < 3) return undefined
   const all = union(things.map((t) => t.box))
@@ -178,17 +131,6 @@ export function tidy(studio, axis = null) {
       at += box[size] + gap
     }
   })
-}
-
-// free takes what is picked out of the flow where it stands, or puts it back in.
-export function free(studio) {
-  const items = tops(studio.items)
-  const [{ frame, view }] = items
-  if (items.every((item) => isFree(view, item.key))) return studio.act(`Put ${named(studio, items)} back in the flow`, (draft) => items.forEach((item) => drop(draft, studio.hold(item))))
-  const boxes = items.map((item) => view.box(item.key))
-  const draft = studio.board.draft()
-  for (const item of items) lift(draft, studio.hold(item))
-  return stand(studio.canvas, draft, frame, items.map((item) => item.key), boxes, `Lift ${named(studio, items)} out of the flow`)
 }
 
 export const isHidden = ({ view, key }) => view.style(key)?.display === 'none'
@@ -401,6 +343,8 @@ const on = {
   one: (s) => !!s.one,
   frames: (s) => s.frames.length > 0,
   movable: (s) => s.items.length > 0 && s.items.every((item) => item.node.parent),
+  // One frame has nothing to line up with.
+  aligned: (s) => s.items.length > 0 || s.frames.length > 1,
 }
 const writes = (when) => (s) => !s.readOnly && when(s)
 
@@ -429,12 +373,12 @@ export const COMMANDS = [
   { id: 'original', title: 'Edit the component', icon: 'component', when: writes((s) => !!s.one && !!value(s.one.node, 'data-component')), run: (s) => edit(s, value(s.one.node, 'data-component')) },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'Ctrl Shift H', when: writes(on.items), run: (s) => hide(s) },
   { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Ctrl Shift L', when: writes(on.items), run: (s) => lock(s) },
-  { id: 'left', title: 'Align left', icon: 'align-start-vertical', keys: 'Alt A', when: writes(on.any), run: (s) => align(s, 'x', 'start') },
-  { id: 'center', title: 'Align centre', icon: 'align-center-vertical', keys: 'Alt H', when: writes(on.any), run: (s) => align(s, 'x', 'center') },
-  { id: 'right', title: 'Align right', icon: 'align-end-vertical', keys: 'Alt D', when: writes(on.any), run: (s) => align(s, 'x', 'end') },
-  { id: 'top', title: 'Align top', icon: 'align-start-horizontal', keys: 'Alt W', when: writes(on.any), run: (s) => align(s, 'y', 'start') },
-  { id: 'middle', title: 'Align middle', icon: 'align-center-horizontal', keys: 'Alt V', when: writes(on.any), run: (s) => align(s, 'y', 'center') },
-  { id: 'low', title: 'Align bottom', icon: 'align-end-horizontal', keys: 'Alt S', when: writes(on.any), run: (s) => align(s, 'y', 'end') },
+  { id: 'left', title: 'Align left', icon: 'align-start-vertical', keys: 'Alt A', when: writes(on.aligned), run: (s) => align(s, 'x', 'start') },
+  { id: 'center', title: 'Align centre', icon: 'align-center-vertical', keys: 'Alt H', when: writes(on.aligned), run: (s) => align(s, 'x', 'center') },
+  { id: 'right', title: 'Align right', icon: 'align-end-vertical', keys: 'Alt D', when: writes(on.aligned), run: (s) => align(s, 'x', 'end') },
+  { id: 'top', title: 'Align top', icon: 'align-start-horizontal', keys: 'Alt W', when: writes(on.aligned), run: (s) => align(s, 'y', 'start') },
+  { id: 'middle', title: 'Align middle', icon: 'align-center-horizontal', keys: 'Alt V', when: writes(on.aligned), run: (s) => align(s, 'y', 'center') },
+  { id: 'low', title: 'Align bottom', icon: 'align-end-horizontal', keys: 'Alt S', when: writes(on.aligned), run: (s) => align(s, 'y', 'end') },
   { id: 'tidy', title: 'Space evenly', icon: 'align-horizontal-space-between', keys: 'Alt Shift T', when: writes((s) => s.picked.length > 2), run: (s) => tidy(s) },
   { id: 'wear', title: 'Copy its style', icon: 'pipette', keys: 'Ctrl Alt C', when: on.one, run: takeStyle },
   { id: 'dress', title: 'Paste the style', icon: 'paintbrush', keys: 'Ctrl Alt V', when: writes((s) => !!worn && s.items.length > 0), run: (s) => s.act('Paste a style', (draft) => s.dress(draft, worn)) },

@@ -257,11 +257,13 @@ export class Studio {
     this.draw()
   }
 
-  // attempt runs what a person asked for, and says what went wrong.
+  // attempt runs what a person asked for, and says what went wrong: the board then shows what it holds, and
+  // nothing of a change that was half made.
   async attempt(work) {
     try {
       return await work()
     } catch (error) {
+      this.board?.show(null)
       this.fail(error)
       return undefined
     }

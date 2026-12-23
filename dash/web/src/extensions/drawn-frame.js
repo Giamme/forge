@@ -29,7 +29,8 @@ export async function boardOf(pages, files = {}) {
 }
 
 // drawnFrame is a frame drawn in jsdom, which lays nothing out: styles {id: {...}} and boxes {id: [x, y, width,
-// height]} say what a browser would of an element, by its id or its tag. The others lie one below the other.
+// height]} say what a browser would of an element, by its id or its tag. The others lie one below the other, and
+// what is hidden has no box.
 export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
   const { file, width, height } = board.frame(name)
   const view = new FrameView(document.body.appendChild(document.createElement('div')))
@@ -42,6 +43,7 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
   view.shows = (key, name) => view.style(key)?.[name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())] ?? ''
   const order = [...view.page.keys.keys()]
   view.box = (key) => {
+    if (view.style(key)?.display === 'none') return null
     const [x, y, wide, high] = of(boxes, key) ?? [0, order.indexOf(key) * 30, 100, 24]
     return { x, y, width: wide, height: high }
   }
