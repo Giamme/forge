@@ -874,11 +874,11 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   fifteen and with Ctrl by tenths. What is turned keeps its own width and height, and its handles lean with it: a side
   goes the way the thing lies, and the one across stays where it is.
 - **Other sizes**: a press adds the same page as a phone, a tablet or a desktop shows it. What has no room there gives way at
-  once, at that width alone: a row goes one under another, or on in the next line, a grid has fewer columns, and what says a
-  width takes the room there is. The first frame of a page is for every size, and a change on another one holds up to its
-  width alone, "Up to 768 px", unless you choose **Every size** in the pane. **Only here** lists what is said for that width,
-  and a press takes it back. Words, and what is new, are on all of them. What you make too wide there later, the check names,
-  and a press puts it right.
+  once, at that width alone: a row goes one under another, links stand closer or go on in the next line, a grid has fewer
+  columns, what says a width takes the room there is, wide edges get narrow, and on a phone large type gets smaller. The
+  first frame of a page is for every size, and a change on another one holds up to its width alone, "Up to 768 px", unless
+  you choose **Every size** in the pane. **Only here** lists what is said for that width, and a press takes it back. Words,
+  and what is new, are on all of them. What you make too wide there later, the check names, and a press puts it right.
 - **Some words of a text**: choose them while you write, and a bar over them makes them bold, italic, underlined or struck
   out, gives them a colour, and has them lead to a frame or an address. Ctrl K asks where to, Tab goes to the bar, and
   Ctrl Z takes a step back while you go on writing.
@@ -906,7 +906,8 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Components**: the copies of a component follow it, in how it looks, also under the pointer, and in what it holds.
   They keep the words, icons, pictures and links that are their own, and what you styled on one copy alone. Ctrl Alt A
   picks everything built like what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of
-  one component. The frame of a component is as large as the component: it grows with it, and its edges size it.
+  one component. A component's own frame is a look at it: as large as the component, with which it grows, and whose size its
+  edges set. To name it there names the component, and Delete puts the frame away; the component stays under Assets.
 - **Another in its place**: the name in the pane, "A copy of button" or "Icon truck", opens the others. What you point at
   shows on the board, and a press takes it. A copy that becomes one of another component keeps its place, its words, its
   pictures, its links, and the variant it was where the other has such a one. A double press on an icon, or Enter, asks for
@@ -1480,7 +1481,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | On any element | What it does |
 |---|---|
 | `data-keys` | beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⌘ ⇧ G |
-| `data-tip` | on any element: its tooltip |
+| `data-tip` | on any element: its tooltip, left out where the element says the same in full |
 | `data-tip-side` | top, bottom, left or right |
 
 ### The kit's classes and modules

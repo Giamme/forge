@@ -53,6 +53,9 @@ describe('an AI reads', () => {
     await project.put('shop/board.json', JSON.stringify({ ...board, frames: [...board.frames, { id: 'own', title: 'Component: button', file: 'components/button.html', x: 0, y: 1000, width: 93, height: 48 }] }))
     await picked({ frame: 'own', element: '.button', variant: { attributes: { 'data-kind': 'quiet' }, words: ['wide'] } })
     expect(await use('selection')).toContain('in own, seen as its variant kind quiet, wide, .button[data-kind="quiet"].wide: .button a "Go"')
+    // The frame is a look at the component: without it the copies follow as before.
+    expect(await use('remove', { frame: 'own' })).toBe('The frame own is gone. undo brings it back. It only showed the component button, which stays: remove with frame "component:button" takes that away.')
+    expect([JSON.parse(text('board.json')).frames.some(({ id }) => id === 'own'), !!text('components/button.html')]).toEqual([false, true])
   })
 })
 

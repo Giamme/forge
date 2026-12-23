@@ -9,8 +9,8 @@ import { bulk, isBare, laying, lined, looseIn, lying, partsOf, wayOf } from '../
 import { bare, keepLook, lookOf, moveIn, takenAlong } from '../doc/looks.js'
 import { elements, isText } from '../doc/markup.js'
 import { setStyle } from '../doc/style.js'
+import { stepsOf } from '../doc/tokens.js'
 import { around, handed, heldIn, px, strung, tagIn } from '../doc/wrap.js'
-import { stepsOf } from './insides.js'
 import { keepSizes, stand, stay } from './stand.js'
 import { tops } from './studio.js'
 

@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { fitted, follows, ownSize, sidesOf } from '../../../internal/extensions/builtin/design/doc/framing.js'
+import { aloneIn, fitted, follows, ownSize, sidesOf } from '../../../internal/extensions/builtin/design/doc/framing.js'
 import { rootOf } from '../../../internal/extensions/builtin/design/doc/home.js'
 import { elements, value } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { Canvas } from '../../../internal/extensions/builtin/design/view/canvas.js'
-import { fitHeight, grow } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { fitHeight, grow, remove } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { callFrame, edit } from '../../../internal/extensions/builtin/design/view/copies.js'
 import { FrameView } from '../../../internal/extensions/builtin/design/view/frame.js'
 import { sizer } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { Inspector } from '../../../internal/extensions/builtin/design/view/inspector.js'
 import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { deskOf, drawsInJsdom } from './design-desk.js'
 import { fakeBridge } from './fake-bridge.js'
 
@@ -215,6 +217,58 @@ describe('on the board', () => {
     fitHeight(studio)
     expect(size()).toEqual([384, 40])
     expect(ownSize(board.frame('card'), studio.canvas.viewOf('card'))).toEqual({ width: 384, height: 40 })
+  })
+
+  // The copy on the page is wider than the component by itself, as a button often is that somebody made as wide as another.
+  it('is as large as the component by itself from the start, and as wide as a copy where it takes any width', async () => {
+    const shown = async (css) => {
+      await open(css)
+      studio.pick([{ frame: 'card', key: null }])
+      remove(studio)
+      expect(board.frames.map(({ id }) => id)).toEqual(['home'])
+      edit(studio, 'card')
+      const { title, width, height } = board.frame('component-card')
+      return [title, width, height]
+    }
+    expect(await shown('.card { width: 120px; padding: 10px }')).toEqual(['Component: card', 120, 60])
+    studio.close()
+    expect(await shown('.card { padding: 10px }')).toEqual(['Component: card', 400, 40])
+  })
+
+  it('is as wide as the pages of the board where it is a part of one and has no copy, and else as a phone', () => {
+    const frames = [{ id: 'card', file: 'components/card.html', width: 90 }, { id: 'home', file: 'frames/home.html', width: 1440, height: 900 }]
+    expect(['header', 'footer', 'button', 'div'].map((tag) => aloneIn({ frames }, { tag }))).toEqual([1440, 1440, 390, 390])
+    expect(aloneIn({ frames: [] }, { tag: 'nav' })).toBe(1280)
+  })
+
+  it('goes by the name of its component on the canvas, and another one there renames the component', async () => {
+    await open('.card { width: 384px }')
+    const label = () => {
+      const el = document.createElement('div')
+      studio.canvas.stage = { at: { zoom: 1 }, view: (x, y) => ({ x, y }) }
+      studio.canvas.el = document.createElement('div')
+      render(studio.canvas.label(board.frames[1]), el)
+      return [el.querySelector('button > span').textContent, el.querySelector('fd-icon')?.getAttribute('name')]
+    }
+    expect(label()).toEqual(['Card', 'component']) // the name that somebody gave this frame
+    callFrame(studio, board.frame('card'), 'Component: card')
+    expect(label()).toEqual(['card', 'component'])
+    expect(callFrame(studio, board.frame('card'), ' card ')).toBe(undefined)
+    callFrame(studio, board.frame('card'), 'Tea card')
+    expect(label()).toEqual(['tea-card', 'component'])
+    expect(board.frame('card')).toMatchObject({ title: 'Component: tea-card', file: 'components/tea-card.html' })
+    expect(board.text('frames/home.html')).toContain('data-component="tea-card"')
+    callFrame(studio, board.frame('home'), 'Start')
+    expect(board.frame('home').title).toBe('Start')
+    // Put away, the component is still there for its copies; a page goes with its frame.
+    studio.pick([{ frame: 'card', key: null }])
+    remove(studio)
+    expect(board.text('components/tea-card.html')).toContain('class="card"')
+    studio.pick([{ frame: 'home', key: null }])
+    remove(studio)
+    expect(board.text('frames/home.html')).toBe(null)
+    await board.busy
+    expect(board.steps.list.map(({ title }) => title)).toEqual(['Rename Card', 'Rename card to tea-card', 'Rename Home', 'Put the frame of tea-card away', 'Delete Start'])
   })
 
   it('stands for its component: a look said of it is the component’s', async () => {

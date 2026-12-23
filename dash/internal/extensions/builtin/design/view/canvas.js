@@ -5,7 +5,9 @@ import { html, keyed, nothing, render, repeat, svg } from '../~kit/html.js'
 import { sizing, turning } from '../~kit/cursor.js'
 import { distances, inside as holds, middle, touch, union } from '../~kit/snap.js'
 import { stage } from '../~kit/stage.js'
+import { calledFrame } from '../doc/components.js'
 import { isLocked, linksOf, nameOf } from '../doc/edit.js'
+import { isHome } from '../doc/framing.js'
 import { calledGuise } from '../doc/guise.js'
 import { ownOf, turned } from '../doc/lean.js'
 import { elements, inside, isText } from '../doc/markup.js'
@@ -13,6 +15,7 @@ import { notesOf } from '../doc/notes.js'
 import { Chosen } from './chosen.js'
 import { columns } from './columns.js'
 import { hug } from './commands.js'
+import { callFrame } from './copies.js'
 import { FrameView, leadsTo } from './frame.js'
 import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrames } from './gestures.js'
 import { insides, isOver } from './insides.js'
@@ -51,7 +54,7 @@ export function roomOver(frames, { id }) {
 // named is the place of a frame with the name over it, and with what stands beside that: about as long as the
 // words are, however far out the board is seen from.
 export function named(frame, zoom, beside = '') {
-  const long = ((frame.title || frame.id).length + beside.length) * 7 + 40
+  const long = (calledFrame(frame).length + beside.length) * 7 + 40
   return { x: frame.x, y: frame.y - NAME / zoom, width: Math.max(frame.width, long / zoom), height: frame.height + NAME / zoom }
 }
 
@@ -487,14 +490,13 @@ export class Canvas {
     const item = { frame: frame.id, key: null }
     const on = studio.isPicked(item)
     const mark = studio.marks.find((one) => sameItem(one, item))
-    const title = frame.title || frame.id
+    const title = calledFrame(frame)
     const guise = studio.guiseOf(frame.file)
     if (this.renaming === frame.id) {
       const end = (keep) => (event) => {
         if (this.renaming !== frame.id) return
         this.renaming = null
-        const next = event.target.value.trim()
-        if (keep && next && next !== title) studio.attempt(() => studio.act(`Rename ${title}`, (draft) => draft.set(frame.id, { title: next })))
+        if (keep) studio.attempt(() => callFrame(studio, frame, event.target.value))
         studio.draw()
         this.el.focus({ preventScroll: true })
       }
@@ -521,7 +523,7 @@ export class Canvas {
         @pointerenter=${() => this.over(item)}
         @pointerleave=${() => this.over(null)}
       >
-        ${studio.board.start?.id === frame.id ? html`<fd-icon name="play" size="11"></fd-icon>` : nothing}
+        ${studio.board.start?.id === frame.id ? html`<fd-icon name="play" size="11"></fd-icon>` : isHome(frame) ? html`<fd-icon name="component" size="12"></fd-icon>` : nothing}
         <span>${title}</span>
         ${guise ? html`<small>${calledGuise(guise)}</small>` : nothing}
         ${sized ? html`<small>${frame.width} × ${frame.height}</small>` : nothing}

@@ -30,8 +30,9 @@ How a thing looks under the pointer or with the focus is a `state` in `change`, 
 ## Other sizes
 
 - The same page on a phone: `copy` with `size: "phone"` and `same_page: true`. What has no room there gives way at once, at
-  that width alone: rows go one under another or on in the next line, a grid has fewer columns, what says a width takes the
-  room there is. The answer says what did. `look` at it, and `change` there what should be otherwise.
+  that width alone: rows go one under another, closer together or on in the next line, a grid has fewer columns, what says a
+  width takes the room there is, edges and a large headline get smaller. The answer says what did. `look` at it, and
+  `change` there what should be otherwise.
 - A style you `change` on that frame holds up to its width alone, and the answer says so; `sizes: "every"` has it hold on
   all of them. The first frame of a page is the one for every size, and words, structure and new things are on all of its
   frames. One page then answers to both, as the product will.

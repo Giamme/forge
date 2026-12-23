@@ -222,6 +222,99 @@ describe('a phone next to the wide page', () => {
     expect(low.says()).toEqual(['#s grow'])
   })
 
+  // lines says over how many lines the words of some things go: [on the wide page, on the phone], by their ids.
+  const lines = ({ large, small }, all) => {
+    const found = new Map(Object.entries(all).flatMap(([id, two]) => [large, small].map((view, i) => [view.el([...view.page.keys.keys()].find((key) => view.el(key)?.id === id)), two[i]])))
+    Range.prototype.getClientRects = function () {
+      const n = found.get(this.startContainer) ?? 1
+      // The words of a line, and a smaller piece in it.
+      return Array.from({ length: n }, (_, i) => [{ top: i * 60, bottom: i * 60 + 66, height: 66, width: 200 }, { top: i * 60 + 4, bottom: i * 60 + 24, height: 20, width: 20 }]).flat()
+    }
+  }
+  afterEach(() => {
+    delete Range.prototype.getClientRects
+  })
+
+  it('has edges of more than 32 px made narrow on a phone, and leaves them on a tablet', async () => {
+    const body = '<section id="s"><p id="p">Nine tins</p></section>'
+    const drawn = (padding, width) => ({ styles: { s: { paddingLeft: padding, paddingRight: padding } }, boxes: { s: [0, 0, width, 100], p: [0, 0, width, 100] } })
+    expect((await both(body, drawn('40px', 1280), drawn('40px', 390))).says()).toEqual(['#s edges'])
+    expect((await both(body, drawn('32px', 1280), drawn('32px', 390))).says()).toEqual([])
+    FRAMES[1].width = 768
+    const tablet = await studioOf({ home: [body, ''] }, { home: drawn('40px', 1280), 'home-phone': drawn('40px', 768) }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: FRAMES }) })
+    FRAMES[1].width = 390
+    expect(narrowed(tablet.studio.canvas.viewOf('home-phone'), tablet.studio.canvas.viewOf('home'))).toEqual([])
+  })
+
+  it('keeps an edge at the end of a row on a ground, where only the room to spare on the wide page did so', async () => {
+    const styles = { hero: { display: 'flex', backgroundColor: 'rgb(200, 0, 0)' } }
+    const wide = { styles, boxes: { hero: [40, 0, 1200, 400], text: [104, 40, 480, 300], photo: [640, 40, 500, 300] } }
+    lengths = {}
+    const at = (end) => ({ styles, boxes: { hero: [40, 0, 754, 400], text: [104, 40, 380, 300], photo: [500, 40, end - 500, 300] } })
+    expect((await both(HERO, wide, at(794))).says()).toEqual(['#hero inset 40'])
+    expect((await both(HERO, wide, at(780))).says()).toEqual([])
+    const it = await both(HERO, wide, at(794), CSS)
+    await it.board.change('x', 'You', (draft) => giveWay(draft, it.board, it.board.frame('home-phone'), it.small, it.large))
+    expect(await it.text()).toMatch(/#hero \{\n +padding-right: 40px;\n +\}/)
+    // Without a ground nothing shows where it ends, and what went as far as there on the wide page does so here.
+    expect((await both(HERO, { boxes: wide.boxes, styles: { hero: ROW } }, { boxes: at(794).boxes, styles: { hero: ROW } })).says()).toEqual([])
+    expect((await both(HERO, { styles, boxes: { ...wide.boxes, photo: [640, 40, 600, 300] } }, at(794))).says()).toEqual([])
+  })
+
+  it('keeps the words of a button in one line, whatever width it says', async () => {
+    const body = '<nav id="nav"><a id="a">Growers</a><button id="bag">Bag (2)</button></nav>'
+    const drawn = (width, bag) => ({ styles: { nav: FLEX, bag: { backgroundColor: 'rgb(0, 0, 0)' } }, boxes: { nav: [24, 0, width, 44], a: [24, 10, 120, 24], bag: [160, 0, bag, 44] } })
+    lengths = { bag: [112, 44] }
+    const it = await both(body, drawn(1232, 112), drawn(342, 82))
+    lines(it, { bag: [1, 1] })
+    expect(it.says()).toEqual([])
+    lines(it, { bag: [1, 2] })
+    expect(it.says()).toEqual(['#nav wrap'])
+  })
+
+  it('has links stand closer where that keeps them in one line, and goes on in the next where it does not', async () => {
+    const body = '<header id="top"><nav id="nav"><a id="a">Boxes</a><a id="b">Growers</a><a id="bag">Bag (2)</a></nav></header>'
+    // The nav is wider than the room beside the edges of the header, and does not go past the page.
+    const drawn = (width, each) => ({ styles: { top: { paddingLeft: '24px', paddingRight: '24px' }, nav: { display: 'flex', columnGap: '32px' } }, boxes: { top: [0, 0, width, 60], nav: [24, 10, 360, 44], a: [24, 10, each, 24], b: [146, 10, each, 24], bag: [268, 10, 116, 44] } })
+    const it = await both(body, drawn(1280, 90), drawn(390, 90), '      #nav { display: flex; gap: 32px; }\n')
+    expect(it.says()).toEqual(['#nav closer 23'])
+    await it.board.change('x', 'You', (draft) => giveWay(draft, it.board, it.board.frame('home-phone'), it.small, it.large))
+    expect(await it.text()).toMatch(/@media \(max-width: 768px\) \{\n +#nav \{\n +gap: 23px;\n +\}/)
+    // Less than 12 px would be too close.
+    expect((await both(body, drawn(1280, 104), drawn(390, 104))).says()).toEqual(['#nav wrap'])
+  })
+
+  it('sets large type smaller once a headline goes on over three lines, all of it, in its order', async () => {
+    const body = '<h1 id="big">A box of tea for someone far away</h1><h2 id="next">Our boxes</h2><p id="lead">Three small tins</p><h2 id="own">For the phone</h2><h1 id="copy" data-component="title">Tea</h1>'
+    const css = '      #big { font-size: 60px; line-height: 66px; }\n      #next { font-size: 40px; }\n'
+    const ids = ['big', 'next', 'lead', 'own', 'copy']
+    const drawn = (own) => ({ styles: Object.fromEntries([60, 40, 32, own, 60].map((n, i) => [ids[i], { fontSize: `${n}px` }])), boxes: Object.fromEntries(ids.map((id, i) => [id, [24, i * 100, 342, 60]])) })
+    const it = await both(body, drawn(48), drawn(36), css)
+    lines(it, { big: [1, 2] })
+    expect(it.says()).toEqual([]) // two lines are fine
+    lines(it, { big: [3, 3] })
+    expect(it.says()).toEqual([])
+    lines(it, { big: [2, 4], copy: [1, 5] })
+    expect(it.says()).toEqual(['#big type', '#next type'])
+    const given = HTMLElement.prototype.computedStyleMap
+    HTMLElement.prototype.computedStyleMap = function () {
+      return given.call(this).set('line-height', this.id === 'big' ? { value: 66, unit: 'px' } : { value: 1.2, unit: 'number' })
+    }
+    await it.board.change('x', 'You', (draft) => giveWay(draft, it.board, it.board.frame('home-phone'), it.small, it.large))
+    expect(await it.text()).toMatch(/@media \(max-width: 768px\) \{\n +#big \{\n +font-size: 42px;\n +line-height: 46px;\n +\}\n+ +#next \{\n +font-size: 34px;\n +\}/)
+  })
+
+  it('takes a size of the board’s own where one is about as large', async () => {
+    const it = await studioOf({ home: ['<h1 id="big">A box of tea</h1>', '      #big { font-size: var(--text-3xl); }\n'] }, Object.fromEntries(['home', 'home-phone'].map((id) => [id, { styles: { big: { fontSize: '64px' } }, boxes: { big: [24, 0, 342, 60] } }])), {
+      ...BOARD,
+      'shop/tokens.css': ':root {\n  --text-xl: 32px;\n  --text-2xl: 2.5rem;\n  --text-3xl: 64px;\n}\n',
+    })
+    const [large, small] = ['home', 'home-phone'].map((id) => it.studio.canvas.viewOf(id))
+    lines({ large, small }, { big: [1, 3] })
+    await it.board.change('x', 'You', (draft) => giveWay(draft, it.board, it.board.frame('home-phone'), small, large))
+    expect(await it.text()).toMatch(/@media \(max-width: 768px\) \{\n +#big \{\n +font-size: var\(--text-2xl\);\n +\}/)
+  })
+
   it('leaves the copies of components as they are', async () => {
     const body = '<section id="s" data-component="band"><p id="p">Nine tins</p></section>'
     const drawn = (width) => ({ styles: { s: { paddingLeft: '120px', paddingRight: '120px' } }, boxes: { s: [0, 0, width, 100], p: [120, 0, width - 240, 24] } })

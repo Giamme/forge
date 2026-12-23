@@ -1,24 +1,26 @@
 // tiles.js: things to choose from as they look, in a grid: components and icons, among the assets (assets.js) and to put in
 // the place of what is picked (swap.js). Tab goes to a grid, and the arrows from one tile to the next.
 import { html } from '../~kit/html.js'
+import { aloneIn, WIDER } from '../doc/framing.js'
 import { sizesOf } from './copies.js'
 import './preview.js'
 
 const widths = new Map() // a component's name -> its text, and how wide its picture is drawn
 
-// widthOf is how wide a component is drawn for its picture: as wide as where it stands on the board, and where it
-// stands at several sizes, the one that a tile (5 to 3) shows largest.
-function widthOf(studio, { name, page }) {
+// sized is how wide a component is drawn for its picture: as wide as where it stands on the board, and where it stands at
+// several sizes, the one that a tile (5 to 3) shows largest.
+function sized(studio, { name, page, node }) {
   if (widths.get(name)?.text !== page.text) {
     const room = ({ width, height }) => Math.max(width / 5, height / 3)
     const sizes = sizesOf(studio, name)
-    widths.set(name, { text: page.text, width: sizes.length ? sizes.reduce((a, b) => (room(b) < room(a) ? b : a)).width : 390 })
+    widths.set(name, { text: page.text, ...(sizes.length ? { width: sizes.reduce((a, b) => (room(b) < room(a) ? b : a)).width } : { width: Math.min(WIDER[0], aloneIn(studio.board, node)), wider: WIDER }) })
   }
-  return widths.get(name).width
+  const { width, wider } = widths.get(name)
+  return { width, wider }
 }
 
 // looks is a component as it looks.
-export const looks = (studio, one) => html`<design-view .what=${{ board: studio.board, file: one.file, width: widthOf(studio, one), height: 600, scheme: studio.scheme, key: one.node.key }}></design-view>`
+export const looks = (studio, one) => html`<design-view .what=${{ board: studio.board, file: one.file, ...sized(studio, one), height: 600, scheme: studio.scheme, key: one.node.key }}></design-view>`
 
 export const drawn = (drawing) => html`<svg viewBox="0 0 24 24" .innerHTML=${drawing}></svg>`
 

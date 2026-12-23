@@ -5,6 +5,7 @@ import { union } from '../~kit/snap.js'
 import { contentHeight, flowOf, holderOf, isFree, resize, setSizing, shift } from '../doc/box.js'
 import { addFrame, copyFrame, copyFrames, copyOf, isLocked, isRoot, locksOf, moveTo, removeAll, setAttribute, setLocked, spotFor } from '../doc/edit.js'
 import { isHome, ownSize } from '../doc/framing.js'
+import { nameIn } from '../doc/home.js'
 import { leaned } from '../doc/lean.js'
 import { linkTo } from '../doc/linking.js'
 import { elements, value } from '../doc/markup.js'
@@ -26,7 +27,9 @@ const picks = (frame, keys) => keys.map((key) => ({ frame: frame.id, key }))
 
 export function remove(studio) {
   const { items, frames } = studio
-  if (frames.length) return studio.act(`Delete ${frames.length === 1 ? frames[0].title || frames[0].id : `${frames.length} frames`}`, (draft) => frames.forEach((frame) => draft.dropFrame(frame.id)), { pick: () => [] })
+  const [one, more] = frames
+  // The frame of a component is a look at it: that is put away, and the component stays with the assets.
+  if (one) return studio.act(more ? `Delete ${frames.length} frames` : isHome(one) ? `Put the frame of ${nameIn(one.file)} away` : `Delete ${one.title || one.id}`, (draft) => frames.forEach((frame) => draft.dropFrame(frame.id)), { pick: () => [] })
   const files = Map.groupBy(items, (item) => item.file)
   // What stood beside it is picked next, so that the keys go on.
   const [first] = tops(items)

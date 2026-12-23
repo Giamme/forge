@@ -3,13 +3,15 @@
 import { caps } from '../~kit/controls.js'
 import { alike, areAlike, plainest } from '../doc/alike.js'
 import { SIDE, slug, unique } from '../doc/board.js'
-import { copiesOf, detach, renameComponent, reset, titleOf } from '../doc/components.js'
+import { calledFrame, copiesOf, detach, goesBy, renameComponent, reset, titleOf } from '../doc/components.js'
 import { isRoot, kindOf, rename as renameLayer, spotFor } from '../doc/edit.js'
+import { aloneIn, WIDER } from '../doc/framing.js'
 import { guiseIn, isWorn, sameGuise } from '../doc/guise.js'
 import { componentOf, nameIn } from '../doc/home.js'
 import { makeComponent } from '../doc/making.js'
 import { value } from '../doc/markup.js'
 import { guisesOf, variantsOf } from '../doc/variants.js'
+import { showOwn } from './framing.js'
 
 // canMake says that what is picked can become a component: one thing, or several of a page that are built alike.
 export function canMake({ items, picked }) {
@@ -49,13 +51,15 @@ export function edit(studio, name, copy = null) {
   const there = board.frames.find((frame) => frame.file === file)
   if (there) studio.pick([{ frame: there.id, key: node.key }], { show: true })
   else {
-    // Its own frame is as large as it is on the board.
-    const size = sizesOf(studio, name)[0] ?? { width: 480, height: 320 }
+    // Its own frame is as large as it is by itself, and one that takes any width as wide as it is on the board.
+    const [seen] = sizesOf(studio, name)
+    const size = seen ?? { width: aloneIn(board, node), height: 320 }
     studio.act(
       `Show the component ${name}`,
       (draft) => {
         const id = unique(`component-${name}`.slice(0, 60), (taken) => draft.data.frames.some((frame) => frame.id === taken))
         draft.addFrame({ id, title: titleOf(name), file, ...spotFor(draft, size), ...size })
+        showOwn(studio, draft, id, seen ? [] : WIDER)
         return id
       },
       { pick: (id) => [{ frame: id, key: node.key }] },
@@ -86,6 +90,16 @@ export function call(studio, { frame, file, key, page, node }, name) {
   if (!to || to === was) return studio.draw()
   const work = (draft) => componentOf(draft, renameComponent(draft, was, title)).node.key
   return studio.act(`Rename ${was} to ${to}`, work, { pick: (now) => [{ frame: frame.id, key: now }] })
+}
+
+// callFrame gives a frame the name that a person types. The frame of a component that goes by this has the component renamed.
+export function callFrame(studio, frame, name) {
+  const title = name.trim()
+  const own = goesBy(frame)
+  if (!title || title === calledFrame(frame)) return undefined
+  if (!own) return studio.act(`Rename ${calledFrame(frame)}`, (draft) => draft.set(frame.id, { title }))
+  const to = slug(title, 40)
+  return to && to !== own ? studio.act(`Rename ${own} to ${to}`, (draft) => renameComponent(draft, own, title)) : undefined
 }
 
 export async function rename(studio, name) {

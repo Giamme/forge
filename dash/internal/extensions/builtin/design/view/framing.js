@@ -3,7 +3,7 @@
 import { contentHeight, hold, setSizing, sizing } from '../doc/box.js'
 import { setHeight } from '../doc/edit.js'
 import { makeRoom, narrowed, outermost, roomFor } from '../doc/fitting.js'
-import { fitted, follows, freed, grows, isHome, longer, sidesOf } from '../doc/framing.js'
+import { fitted, follows, freed, grows, isFull, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
 import { isInCopy, rootOf } from '../doc/home.js'
 import { reachOf } from '../doc/reach.js'
 import { sheetOf } from '../doc/sizes.js'
@@ -97,6 +97,24 @@ export function showAll({ board, scheme }, draft, id, was) {
   for (const one of spares) one.stop()
   board.show(over)
   if (height > frame.height) setHeight(draft, id, height)
+}
+
+// showOwn gives a frame that a draft puts on the board for a component, by its id, the size that this has by itself. wider are
+// widths to try where it has no room at that of the frame.
+export function showOwn({ board, scheme }, draft, id, wider = []) {
+  const frame = draft.data.frames.find((one) => one.id === id)
+  const { over } = board
+  const view = (spares[0] ??= spareView())
+  let size = null
+  board.show(draft)
+  for (const width of [frame.width, ...wider.filter((one) => one > frame.width)]) {
+    view.draw(board, frame.file, { width, height: frame.height, scheme })
+    size = ownSize({ ...frame, width }, view)
+    if (!isFull(view.page && view.el(rootOf(view.page)?.key))) break
+  }
+  view.stop()
+  board.show(over)
+  if (size) draft.set(id, size)
 }
 
 // partOf is the component that a frame shows the page of, as what a change of it starts from; null for a frame of a page.

@@ -41,6 +41,13 @@ export function ownSize(frame, view) {
   return it && { width: it.wide ?? frame.width, height: it.wide === null ? it.tall : it.high }
 }
 
+// aloneIn is how wide a component is drawn that has no copy on the board: a part of a page, such as its header, as wide as the
+// board's pages, and anything else as a phone is. Where it has no room then (isFull), WIDER are the widths to try.
+const BAND = /^(header|footer|nav|main|section)$/
+export const aloneIn = ({ frames }, { tag }) => (BAND.test(tag) ? (frames.find((frame) => !isHome(frame) && !sheetOf(frame))?.width ?? 1280) : 390)
+export const WIDER = [768, 1280]
+export const isFull = (el) => !!el && el.scrollWidth > el.clientWidth
+
 // sidesOf says how a component's frame holds it, along its {width, height}: 'as' where it is as long as the component, 'in'
 // where there is room left, and null where the component goes past it.
 export function sidesOf(frame, view) {

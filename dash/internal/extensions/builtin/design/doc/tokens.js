@@ -81,6 +81,13 @@ export function tokensOf(board) {
   return { path, list, dark: switchOf(sheet.items) }
 }
 
+// stepsOf are the board's tokens of a kind that are plain lengths, in pixels: {name, n}.
+export const stepsOf = ({ tokens }, kind) =>
+  tokens.list.flatMap((token) => {
+    const [, n, unit] = (token.kind === kind && /^([\d.]+)(px|rem)?$/.exec(token.shows)) || []
+    return n === undefined ? [] : [{ name: token.name, n: Number(n) * (unit === 'rem' ? 16 : 1) }]
+  })
+
 // resolve gives what a value with var(--token) in it comes to, for a scheme.
 export function resolve(tokens, value, scheme = 'light', depth = 0) {
   return String(value).replace(/var\((--[\w-]+)(?:\s*,\s*([^()]*))?\)/g, (whole, name, other) => {

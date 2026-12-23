@@ -89,7 +89,7 @@ describe('what can stand in the place of what is picked', () => {
       render(ofIcons(on.studio, on.studio.items), el)
       return el.textContent.replace(/\s+/g, ' ').trim()
     }
-    expect([line('icon'), line('own'), line('icon', 'own')]).toEqual(['Icontruck', 'A drawing of its ownTake an icon', '2 drawingsMixed'])
+    expect([line('icon'), line('own'), line('icon', 'own')]).toEqual(['Icontruck', 'Its own drawingTake an icon', '2 drawingsMixed'])
   })
   it('are the icons for the same things first', () => {
     expect(kinOf(new Map(Object.entries(LIBRARY)), 'truck')).toEqual(['truck', 'truck-electric', 'package'])

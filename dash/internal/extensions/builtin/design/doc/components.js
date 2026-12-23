@@ -18,8 +18,14 @@ export { componentOf, componentsOf, copiesOf, fileOf, isSpot, nameIn, PLACE }
 // What a copy may say for itself, wherever it stands in it.
 const OWN = ['src', 'srcset', 'alt', 'href', 'value', 'placeholder', 'checked', 'disabled', 'selected', 'title', 'aria-label', 'data-locked']
 
-// titleOf is what the frame is called that shows a component to be changed.
+// titleOf is what the frame is called that shows a component to be changed. calledFrame is the name of a frame where a picture
+// says what it is: that one goes by the component's own there, as long as nobody gave it another (goesBy).
 export const titleOf = (name) => `Component: ${name}`.slice(0, 80)
+export function goesBy({ file, title }) {
+  const name = nameIn(file)
+  return name && (!title || title === titleOf(name)) ? name : null
+}
+export const calledFrame = (frame) => goesBy(frame) ?? (frame.title || frame.id)
 
 const nodesOf = (page) => [...walk(page.body)].filter((node) => node.type === 'element')
 

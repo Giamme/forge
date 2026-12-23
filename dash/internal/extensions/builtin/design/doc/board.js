@@ -175,8 +175,9 @@ export class Draft {
     if (i < 0) return
     this.edit('board.json', json.remove(this.text('board.json'), ['frames', i]))
     if (start === id) this.edit('board.json', json.remove(this.text('board.json'), ['start']))
-    // Another size of the same page keeps the file.
-    if (!frames.some((f, j) => j !== i && f.file === frames[i].file)) this.write(frames[i].file, null)
+    // Another size of the same page keeps the file, and a component is there without a frame.
+    const { file } = frames[i]
+    if (!file.startsWith('components/') && !frames.some((f, j) => j !== i && f.file === file)) this.write(file, null)
   }
 }
 

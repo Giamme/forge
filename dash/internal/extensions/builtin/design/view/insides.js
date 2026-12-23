@@ -6,6 +6,7 @@ import { flowOf } from '../doc/box.js'
 import { isLocked } from '../doc/edit.js'
 import { leanOf } from '../doc/lean.js'
 import { said } from '../doc/style.js'
+import { stepsOf } from '../doc/tokens.js'
 import { aliasOf, Fields, inUnit } from './fields.js'
 
 const ROOM = { x: 72, y: 56 } // px of the screen that a thing is long along an axis for bars at both its ends
@@ -181,13 +182,6 @@ export function insides(canvas) {
 const round = (n) => Math.round(n * 10) / 10
 
 // ---- pulling
-
-// stepsOf are the board's tokens of a kind that are plain lengths, in pixels: {name, n}.
-export const stepsOf = ({ tokens }, kind) =>
-  tokens.list.flatMap((token) => {
-    const [, n, unit] = (token.kind === kind && /^([\d.]+)(px|rem)?$/.exec(token.shows)) || []
-    return n === undefined ? [] : [{ name: token.name, n: Number(n) * (unit === 'rem' ? 16 : 1) }]
-  })
 
 // valueAt is what a pull to so many pixels comes to: {n, token}: a token where one is within reach, the one it is
 // already before another; else whole pixels. As far as it goes, a corner takes the token that is rounder than any.

@@ -346,6 +346,26 @@ describe('a key press', () => {
     expect(caps('Ctrl Backspace', true)).toEqual(['⌘', '⌫'])
     expect(caps('')).toEqual([])
   })
+  it('a tip says nothing that can be read there already, in full', () => {
+    vi.useFakeTimers()
+    const tipOf = (inner, more = {}) => {
+      const card = Object.assign(document.createElement('button'), { innerHTML: inner })
+      Object.assign(card.dataset, { tip: 'site-header', ...more })
+      document.body.replaceChildren(card, ...document.querySelectorAll('.fd-tip'))
+      for (const el of card.querySelectorAll('*')) Object.defineProperties(el, { clientWidth: { value: 100 }, scrollWidth: { value: el.className === 'cut' ? 140 : 100 } })
+      card.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+      vi.runAllTimers()
+      const said = document.querySelector('.fd-tip')?.textContent ?? ''
+      window.dispatchEvent(new Event('pointerdown'))
+      document.querySelector('.fd-tip')?.replaceChildren()
+      return said
+    }
+    expect(tipOf('<i></i>')).toBe('site-header')
+    expect(tipOf('<i></i><span>site-header</span><small>3</small>')).toBe('')
+    expect(tipOf('<span class="cut">site-header</span>')).toBe('site-header')
+    expect(tipOf('<span>site-header</span>', { keys: 'F2' })).toBe('site-headerF2')
+    vi.useRealTimers()
+  })
   it('is text in a field, and in what is written over', () => {
     const area = Object.assign(document.createElement('textarea'), {})
     expect([isTyping(area), isTyping(document.createElement('button')), isTyping(document)]).toEqual([true, false, false])

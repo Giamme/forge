@@ -3,13 +3,14 @@
 // thing as a drag there does.
 import { html, live, nothing, render } from '../~kit/html.js'
 import { flowOf } from '../doc/box.js'
+import { calledFrame } from '../doc/components.js'
 import { isRoot, kindOf, locksOf, nameOf } from '../doc/edit.js'
 import { moveIn } from '../doc/looks.js'
 import { classes, elements, inside, isText, takes, texts, value, walk } from '../doc/markup.js'
 import { replaceWords, wordsOn } from '../doc/replace.js'
 import { sheetOf } from '../doc/sizes.js'
 import { hide, isHidden, lock } from './commands.js'
-import { call } from './copies.js'
+import { call, callFrame } from './copies.js'
 import { carry } from './gestures.js'
 
 const ICONS = { a: 'link', button: 'square-mouse-pointer', img: 'image', picture: 'image', video: 'video', svg: 'pen-tool', input: 'text-cursor-input', textarea: 'text-cursor-input', select: 'chevrons-up-down', ul: 'list', ol: 'list-ordered', table: 'table', hr: 'minus', iframe: 'app-window' }
@@ -151,7 +152,7 @@ export class Layers {
       const page = studio.board.page(frame.file)
       const open = this.opened.has(frame.id)
       const kids = page ? elements(page.body) : []
-      const row = { id: frame.id, depth: 0, title: frame.title || frame.id, icon: frameIcon(frame), note: page ? '' : 'no file', open: kids.length ? open : undefined, takes: true }
+      const row = { id: frame.id, depth: 0, title: calledFrame(frame), icon: frameIcon(frame), note: page ? '' : 'no file', open: kids.length ? open : undefined, takes: true }
       if (!open || !kids.length) return [row]
       const view = studio.canvas.viewOf(frame.id)
       const list = [row]
@@ -200,7 +201,7 @@ export class Layers {
       if (!hits.length && !says(frame.title || frame.id)) return []
       const view = studio.canvas.viewOf(frame.id)
       return [
-        { id: frame.id, depth: 0, title: frame.title || frame.id, icon: frameIcon(frame), locked: true },
+        { id: frame.id, depth: 0, title: calledFrame(frame), icon: frameIcon(frame), locked: true },
         ...hits.map((node) => ({ ...this.row(frame, view, page, node), id: idOf({ frame: frame.id, key: node.key }), depth: 1, note: hintOf(page, node) })),
       ]
     })
@@ -254,8 +255,8 @@ export class Layers {
   rename({ id, title }) {
     const { frame, key } = itemOf(id)
     const { studio } = this
-    if (!key) return studio.attempt(() => studio.act(`Rename to ${title}`, (draft) => draft.set(frame, { title })))
     const one = studio.board.frame(frame)
+    if (!key) return studio.attempt(() => callFrame(studio, one, title))
     const page = studio.board.page(one.file)
     return studio.attempt(() => call(studio, { frame: one, file: one.file, key, page, node: page.node(key) }, title))
   }

@@ -71,10 +71,13 @@ What stands free is laid out by Shift A (`view/boxes.js`): `doc/laying.js` reads
 `lying` finds what lies on a box and so belongs in it, `partsOf` the rows and columns within them, and `laying` says a box's
 gap, its room and what stands in the middle or at the end, so that nothing moves. What lies over each other stays free, in a
 box that holds it (`loose` in `doc/box.js`). `doc/fitting.js` is the way back on a narrow frame: `roomFor` says what has no
-room and how it can give way (on in the next line, in fewer columns, one under another, as wide as there is room), and
+room and how it can give way (closer together, on in the next line, in fewer columns, one under another, as wide as there is
+room), `narrowed` what else the wide page shows to be too much for it (edges, large type, a box that is too low), and
 `makeRoom` writes that for this width alone. The check offers one of them; a frame made for a phone has all of them done, one
-after another, on a page drawn aside (`giveWay` in `view/framing.js`, for an AI in `ai/desk.js`). What a frame's own size follows is in `doc/framing.js`: a page that showed all of itself
-goes on doing so, and the frame of a component is as large as the component, whose size its edges set (`view/framing.js`).
+after another, on a page drawn aside (`giveWay` in `view/framing.js`, for an AI in `ai/desk.js`). What a frame's own size
+follows is in `doc/framing.js`: a page that showed all of itself goes on doing so, and the frame of a component is as large as
+the component, whose size its edges set (`view/framing.js`). It starts so, too: as wide as its first copy, or as `aloneIn`
+says where it takes any width. That frame is only a look at the component: Delete puts it away, its name is the component's.
 
 What holds a free thing where it is, its left, its right, both or the middle, is read from `left`, `right`, its size and its
 margins (`pinOf` in `doc/box.js`), as a person or an AI wrote them; `setPin` says another one so that the thing does not move,

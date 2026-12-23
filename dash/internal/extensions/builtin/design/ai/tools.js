@@ -440,11 +440,12 @@ export function toolsOf(desk, { picture }) {
         const one = sheet.frame(frame, { placed: !selectors?.length })
         if (!selectors?.length) {
           // Another frame that shows the same page keeps it.
-          const page = sheet.board.frames.some((other) => other !== one && other.file === one.file) ? null : sheet.board.page(one.file)
+          const shown = nameIn(one.file)
+          const page = shown || sheet.board.frames.some((other) => other !== one && other.file === one.file) ? null : sheet.board.page(one.file)
           if (page) sheet.mind(page, [page.body.key], { whole: true })
           draft.dropFrame(one.id)
           await sheet.commit(draft, `Delete ${one.title || one.id}`)
-          return `The frame ${one.id} is gone. undo brings it back.`
+          return `The frame ${one.id} is gone. undo brings it back.${shown ? ` It only showed the component ${shown}, which stays: remove with frame "component:${shown}" takes that away.` : ''}`
         }
         const view = await sheet.draw(one)
         const keys = [...new Set(selectors.flatMap((selector) => sheet.keys(view, one, selector)))]

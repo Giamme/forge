@@ -74,9 +74,17 @@ let tipOf = null
 let tipTimer = 0
 let tipGone = 0
 
+// saysIt tells that an element, such as a card with its name under a picture, has the words of its tip to read already, in full.
+function saysIt(target, text) {
+  if (target.dataset.keys) return false
+  const words = [target, ...target.querySelectorAll('*')].find((el) => !el.childElementCount && el.textContent.trim() === text)
+  const box = words?.clientWidth ? words : words?.parentElement
+  return !!box && box.scrollWidth <= box.clientWidth
+}
+
 function showTip(target) {
   const text = target.dataset.tip
-  if (!text || !target.isConnected) return
+  if (!text || !target.isConnected || saysIt(target, text)) return
   if (!tip) {
     tip = make('div', 'fd-tip', { role: 'tooltip', popover: 'manual' })
     document.body.append(tip)

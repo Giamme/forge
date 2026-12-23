@@ -22,7 +22,7 @@ export const ofComponent = (studio) => (items, inspector) => {
   const it = own && componentOf(studio.board, own)
   if (!it || items.some((item) => item.file !== file)) return nothing
   const isWhole = items.length === 1 && (!node || node.key === it.node.key)
-  return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span>${reach(studio, own)}</span>${isWhole ? nothing : seenAs(studio, own)}</div>
+  return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span class="says">${reach(studio, own)}</span>${isWhole ? nothing : seenAs(studio, own)}</div>
     ${isWhole ? gallery(studio, own, frame, inspector) : nothing}`
 }
 

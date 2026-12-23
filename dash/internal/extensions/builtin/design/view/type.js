@@ -1,7 +1,7 @@
 // type.js: the keys of a text that is picked, as designers have them in their hands from Figma: bold, in italics,
 // underlined, struck out, a size up or down, and where its lines stand. They are for what has words of its own.
 import { said, unsaid } from '../doc/style.js'
-import { stepsOf } from './insides.js'
+import { stepsOf } from '../doc/tokens.js'
 import { editable } from './studio.js'
 
 export const hasWords = (studio) => studio.items.some(editable)

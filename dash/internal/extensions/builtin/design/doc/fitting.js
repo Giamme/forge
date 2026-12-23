@@ -1,20 +1,28 @@
 // fitting.js: a page that has less room than it was drawn with, as on a phone. What stands side by side and has no room for that
 // goes one under another there, on in the next line where it is small, or in fewer columns; what is wider than the room there is
-// takes that room, wide edges get narrow, and a box that says how high it is grows with what is in it.
+// takes that room, wide edges get narrow, large type gets smaller, and a box that says how high it is grows with what is in it.
 import { flowOf, hold, isFree } from './box.js'
+import { isInCopy } from './home.js'
 import { elements, inside, isText, walk } from './markup.js'
 import { setStyle, unsaid } from './style.js'
+import { stepsOf, tokensOf } from './tokens.js'
 
 const MOST = 32 // px between things that stood side by side: more was the room between two columns
 const LEAST = 24 // px between them where nothing but the room that a wide page has to spare kept them apart
 const SMALL = 0.55 // of the room: what is no wider, as links and buttons are, goes on in the next line
+const CLOSE = 12 // px between links and buttons are enough, where that keeps them in one line
 const MINOR = 0.2 // of the room: where all the others take no more, as an icon beside words does, the row is not what lacks it
 const ENOUGH = 320 // px in which anything finds room: a row that leaves so many to one of its things is not what lacks it
 const COLUMN = 240 // px that are enough for a column, as three quarters of what it has on the wide page are, and
 const TILE = 160 // px for one of small things, as over half of that is
 const LOW = 120 // px: things no higher are small, as a number with a word below it is
-const EDGE = 0.25 // of the window: edges that take more of it are those of a wide page
-const INSET = 24 // px that stay beside what stands on a ground of its own
+const PHONE = 600 // px: a narrower window is that of a phone
+const EDGE = 0.25 // of the window: edges that take more of it are those of a wide page, and on a phone
+const SIDES = 64 // px for both are enough
+const LARGE = 32 // px: larger type may be too large for a phone. It gets closer to
+const TEXT = 28 // px there, so that a headline stays larger than what stands below it
+const INSET = 24 // px that stay beside what stands on a ground of its own, and at the end of a row on one at most
+const FAR = 40
 const PICTURE = /^(img|svg|video|canvas|iframe|embed|object)$/
 const HOLDS = /^(img|svg|video|canvas|iframe|input|select|textarea)$/
 
@@ -134,9 +142,14 @@ function turned(view, key, wide) {
   if (flowOf(view, key).kind === 'grid') return n > 1 ? { how: 'columns', n } : { how: 'stack' }
   const isSmall = ({ key: kid }) => num(view.style(kid).flexGrow) === 0 && (widthOf(view, kid) ?? wide?.box(kid)?.width ?? view.box(kid).width) <= room * SMALL
   // Links that happen to be all as wide are no cards.
-  if (kids.every(isSmall) && (n < 2 || kids.some(({ key: kid }) => widthOf(view, kid) === null))) return { how: 'wrap' }
+  if (kids.every(isSmall) && (n < 2 || kids.some(({ key: kid }) => widthOf(view, kid) === null))) {
+    const gap = Math.floor((room - sum(kids.map(({ key: kid }) => sizeIn(view, kid, wide)))) / (kids.length - 1))
+    return gap >= CLOSE && gap < num(view.style(key).columnGap) ? { how: 'closer', n: gap } : { how: 'wrap' }
+  }
   return n > 1 ? { how: 'columns', n } : { how: 'stack' }
 }
+// sizeIn is how much of a row a thing takes that has all of its room, with its margins.
+const sizeIn = (view, key, wide) => (widthOf(view, key) ?? (wide?.box(key) ?? view.box(key)).width) + edgesIn(view, key, ['marginLeft', 'marginRight'])
 
 // columnsIn is how many columns there is room for of things that are all as wide on the wide page: 1 where they are not. The last
 // line is to be as full as can be: four things go two by two, and not three and one.
@@ -155,20 +168,23 @@ function columnsIn(view, key, wide, room) {
   return best
 }
 
-// narrowed is what a page lacks room for where nothing sticks out and nothing says so, by the same page on a wider frame, as
-// roomFor says it: words in a row that go on over more lines in half the width, edges as wide as they are there, and boxes that
-// are too low for what is in them now.
+// narrowed is what a page lacks room for where nothing sticks out of it and nothing says so, by the same page on a wider frame, as
+// roomFor says it: things that go past their box, words in a row that go on over more lines in half the width, edges as wide as
+// they are there, type as large, and boxes that are too low for what is in them now.
 export function narrowed(view, wide) {
   const { page } = view
-  const found = []
-  for (const node of walk(page.body)) {
-    if (node.type !== 'element' || node.svg || !view.box(node.key) || !wide.box(node.key) || isFree(view, node.key)) continue
-    const { key } = node
+  const all = [...walk(page.body)].filter((node) => node.type === 'element' && view.box(node.key) && wide.box(node.key))
+  const isPast = (from, key) => parentOf(from, key) && from.box(key).width > roomIn(from, parentOf(from, key)) + 1
+  const past = all.filter(({ key }) => !isFree(view, key) && isPast(view, key) && !isPast(wide, key))
+  const found = [...roomFor(view, past.map(({ key }) => key), wide), ...tooLarge(view, wide, all)]
+  for (const { key, svg } of all) {
+    if (svg || isFree(view, key)) continue
     if (edgesOf(view, key)) found.push({ key, how: 'edges' }) // there may be room for the rest then
     else if (isRow(view, key) && inFlow(view, key).some((kid) => isNarrowed(view, wide, kid, roomIn(view, key)))) {
       const row = blamed(view, key, wide)
       found.push({ key: row, ...turned(view, row, wide) })
     } else if (saysOf(view, key, 'height').unit === 'px' && spills(view, key) && !spills(wide, key)) found.push({ key, how: 'grow' })
+    else if (isRow(view, key) && hasGround(view, key)) found.push(...atEnd(view, wide, key))
   }
   return found
 }
@@ -177,8 +193,12 @@ function isNarrowed(view, wide, kid, room) {
   const [now, was] = [view.box(kid.key), wide.box(kid.key)]
   if (!was || now.width >= was.width - 1) return false
   const breaks = (node) => isText(view.page.text, node) && !!view.box(node.key) && view.box(node.key).height > (wide.box(node.key)?.height ?? Infinity) * 1.3
-  // What is as wide as its words, as the name of a page is, has a line of its own here too.
-  if (breaks(kid) && was.width <= room * SMALL && num(view.style(kid.key).flexGrow) === 0 && flowOf(view, parentOf(view, kid.key)).kind === 'flex' && widthOf(view, kid.key) === null) return true
+  if (flowOf(view, parentOf(view, kid.key)).kind === 'flex' && was.width <= room * SMALL && num(view.style(kid.key).flexGrow) === 0) {
+    // What is as wide as its words, as the name of a page is, has a line of its own here too.
+    if (breaks(kid) && widthOf(view, kid.key) === null) return true
+    // So has a button, which may be as high with its words in two.
+    if (hasGround(view, kid.key) && isText(view.page.text, kid) && linesOf(view, kid.key).length > linesOf(wide, kid.key).length) return true
+  }
   return now.width < Math.min(was.width / 2, COLUMN) && [...walk(kid)].some((node) => node.type === 'element' && !(node.svg && node.tag !== 'svg') && (HOLDS.test(node.tag) || breaks(node) || isPlace(view, node)))
 }
 // isPlace says that an element is nothing but a ground, where a picture is to be.
@@ -186,6 +206,45 @@ const isPlace = (view, node) => !!view.box(node.key) && view.box(node.key).heigh
 const hasGround = (view, key) => {
   const style = view.style(key)
   return num(style.borderLeftWidth) > 0 || !/^(transparent|rgba\(0, 0, 0, 0\)|)$/.test(style.backgroundColor ?? '') || !/^(none|)$/.test(style.backgroundImage ?? '')
+}
+
+// linesOf are the lines that the words of an element go on over, each as {top, bottom, left, right}. What stands in one line may be
+// of several sizes.
+function linesOf(view, key) {
+  const range = document.createRange()
+  range.selectNodeContents(view.el(key))
+  const lines = []
+  for (const { top, bottom, left, right } of [...range.getClientRects()].filter(({ width }) => width > 0).sort((a, b) => b.height - a.height)) {
+    const middle = (top + bottom) / 2
+    const line = lines.find((one) => middle > one.top && middle < one.bottom)
+    if (line) Object.assign(line, { left: Math.min(line.left, left), right: Math.max(line.right, right) })
+    else lines.push({ top, bottom, left, right })
+  }
+  return lines
+}
+
+// tooLarge are the texts of a page whose type a phone has no room for, as narrowed has it: once one of them goes on over three
+// lines, and more than on the wide page, all that are LARGE. What the page says itself for this width stays. n is the size with
+// which a text breaks as it does there.
+function tooLarge(view, wide, all) {
+  if (view.width >= PHONE) return []
+  const sizeOf = (from, key) => num(from.style(key).fontSize)
+  const texts = all.filter((node) => isText(view.page.text, node) && !isInCopy(node) && sizeOf(view, node.key) > LARGE && sizeOf(view, node.key) === sizeOf(wide, node.key))
+  const lines = new Map(texts.map(({ key }) => [key, linesOf(wide, key)]))
+  if (!texts.some(({ key }) => linesOf(view, key).length > Math.max(2, lines.get(key).length))) return []
+  return texts.map(({ key }) => ({ key, how: 'type', n: (sizeOf(view, key) * roomIn(view, key)) / Math.max(...lines.get(key).map(({ left, right }) => right - left)) }))
+}
+
+// atEnd has a row on a ground of its own keep an edge at its far end, where nothing but the room that the wide page has to spare
+// kept what is in it away from there.
+function atEnd(view, wide, key) {
+  const besides = (from) => {
+    const box = from.box(key)
+    const kids = inFlow(view, key).flatMap((kid) => from.box(kid.key) ?? [])
+    return [Math.min(...kids.map(({ x }) => x)) - box.x, box.x + box.width - Math.max(...kids.map(({ x, width }) => x + width))]
+  }
+  const n = Math.round(Math.min(...besides(wide), FAR))
+  return n >= LEAST / 2 && besides(view)[1] < 2 ? [{ key, how: 'inset', n }] : []
 }
 
 const spills = (view, key) => {
@@ -197,11 +256,11 @@ const spills = (view, key) => {
 // the margins of anything. null where they are none of a wide page.
 function edgesOf(view, key) {
   const style = view.style(key)
-  const least = view.width < 600 ? 24 : 40
+  const [least, most] = view.width < PHONE ? [24, SIDES] : [40, view.width * EDGE]
   const says = {}
   for (const name of view.box(key).width > view.width * 0.6 ? ['padding', 'margin'] : ['margin']) {
     const sides = ['Left', 'Right'].map((side) => ({ name: `${name}-${side.toLowerCase()}`, n: num(style[`${name}${side}`]) }))
-    if (sides[0].n + sides[1].n <= view.width * EDGE) continue
+    if (sides[0].n + sides[1].n <= most) continue
     for (const side of sides) if (side.n > least && saysOf(view, key, side.name).value !== 'auto') says[side.name] = `${least}px`
   }
   return Object.keys(says).length ? says : null
@@ -210,19 +269,35 @@ function edgesOf(view, key) {
 // ---- giving it
 
 // WAYS say what makeRoom does.
-export const waySaid = ({ how, n }) => ({ wrap: 'Let them go on in the next line', columns: `Put them in ${n} columns`, fill: 'Let it take the room there is' })[how] ?? 'Put them one under another'
+export const waySaid = ({ how, n }) => ({ wrap: 'Let them go on in the next line', closer: 'Let them stand closer', columns: `Put them in ${n} columns`, fill: 'Let it take the room there is' })[how] ?? 'Put them one under another'
 
 // makeRoom has a row, a grid, or a box give way, as roomFor and narrowed say.
 export function makeRoom(draft, view, { key, how, n }, wide = null) {
   if (how === 'wrap') goOn(draft, view, key)
+  else if (how === 'closer') setStyle(draft, view, key, { gap: `${n}px`, ...(widthOf(view, key) !== null && { width: unsaid(hold(view, key), 'width', 'auto') }) }, null, hold(view, key).rules)
   else if (how === 'fill') fill(draft, view, key)
   else if (how === 'edges') setStyle(draft, view, key, edgesOf(view, key))
+  else if (how === 'inset') setStyle(draft, view, key, { 'padding-right': `${n}px` })
+  else if (how === 'type') setStyle(draft, view, key, smaller(draft.board, view, key, n))
   else if (how === 'grow') {
     // What stands beside it, and is as high, goes along.
     const row = parentOf(view, key)
     const all = row && isAcross(view, row) ? inFlow(view, row).map((kid) => kid.key) : [key]
     for (const one of all) if (saysOf(view, one, 'height').unit === 'px') setStyle(draft, view, one, { height: unsaid(hold(view, one), 'height', 'auto') })
   } else stack(draft, view, key, n, wide)
+}
+
+// smaller is the type of a text for a phone, {name: value}: closer to that of what one reads, or most, with which it breaks as on
+// the wide page, where that is about as large; a size of the board's own where there is one. Lines that say in px how high they
+// are get lower with it.
+function smaller(board, view, key, most) {
+  const size = num(view.style(key).fontSize)
+  const near = TEXT + (size - TEXT) * 0.45
+  const breaks = most > near * 0.85 && most < near * 1.15
+  const to = breaks ? Math.floor(most) : Math.round(near / 2) * 2
+  const step = stepsOf({ tokens: tokensOf(board) }, 'size').filter(({ n }) => n < size && n >= to * 0.9 && n <= (breaks ? to : to * 1.1)).sort((a, b) => Math.abs(a.n - to) - Math.abs(b.n - to))[0]
+  const line = saysOf(view, key, 'line-height')
+  return { 'font-size': step ? `var(${step.name})` : `${to}px`, ...(line.unit === 'px' && { 'line-height': `${Math.round((line.value * (step?.n ?? to)) / size)}px` }) }
 }
 
 // fill has an element take the room there is and no more. A picture keeps its shape, and what stood in the middle of a page

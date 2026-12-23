@@ -794,6 +794,9 @@ input.title:focus {
 .crumbs > button:first-child {
   margin-left: -4px;
 }
+.crumbs > button:only-child {
+  max-width: 100%;
+}
 .crumbs > button:hover {
   background: var(--fd-key);
   color: var(--fd-ink-strong);
@@ -1326,6 +1329,7 @@ textarea:is(.source, .note):focus {
 .gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-auto-flow: dense;
   gap: 6px;
 }
 .gallery.small {
@@ -1334,6 +1338,10 @@ textarea:is(.source, .note):focus {
 /* Few components have the room of the row. */
 .gallery.wide {
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+/* The header of a page is a strip: it has a row of its own, and what comes after it may go up beside what is before. */
+.gallery > .fd-card:has(> design-view[data-strip]) {
+  grid-column: 1 / -1;
 }
 .gallery > .fd-card {
   position: relative;
@@ -1350,6 +1358,9 @@ design-view {
 }
 .gallery design-view {
   height: 72px;
+}
+.gallery design-view[data-strip] {
+  height: 48px;
 }
 .gallery.small > .fd-card > img {
   display: block;
@@ -1489,8 +1500,10 @@ design-view {
 .made > span {
   flex: none;
 }
-.made > .fd-spacer {
+.made > .fd-spacer,
+.made > .says {
   flex: 1;
+  min-width: 0;
 }
 .made b {
   color: var(--fd-ink-strong);

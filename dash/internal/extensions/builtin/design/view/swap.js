@@ -28,7 +28,7 @@ export const swapKey = (studio, name, title) => html`<button type="button" class
 // ofIcons is what the pane says of drawings that are picked.
 export function ofIcons(studio, items) {
   const [first, ...others] = items.map(({ node }) => value(node, 'data-icon'))
-  const said = others.length ? `${items.length} drawings` : first ? 'Icon' : 'A drawing of its own'
+  const said = others.length ? `${items.length} drawings` : first ? 'Icon' : 'Its own drawing'
   return html`<div class="made"><fd-icon name="shapes" size="14"></fd-icon><span>${said}</span>${swapKey(studio, !first ? 'Take an icon' : others.every((name) => name === first) ? first : 'Mixed', 'Another icon')}<span class="fd-spacer"></span></div>`
 }
 
