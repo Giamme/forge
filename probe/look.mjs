@@ -55,6 +55,7 @@ try {
         if (frame) break
         await page.waitForTimeout(100)
       }
+      if (step.dark) await page.emulateMedia({ colorScheme: 'dark' })
       const began = Date.now()
       const got = frame ? await frame.evaluate((words) => new (Object.getPrototypeOf(async () => {}).constructor)(words)(), step.js).catch((e) => `WRONG: ${e.message}`) : 'NO SUCH PAGE'
       console.log(`  ${step.name}: ${got}  (${((Date.now() - began) / 1000).toFixed(1)} s)`)

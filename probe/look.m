@@ -3,6 +3,13 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
+// Wide is a window that may be larger than the screen.
+@interface Wide : NSWindow
+@end
+@implementation Wide
+- (NSRect)constrainFrameRect:(NSRect)rect toScreen:(NSScreen *)screen { return rect; }
+@end
+
 static NSWindow *window;
 static WKWebView *view;
 static NSString *folder;
@@ -87,7 +94,7 @@ int main(int argc, const char **argv) {
                        "addEventListener('unhandledrejection', (e) => tell('REJECTED ' + (e.reason && e.reason.message || e.reason)));"
                        "const was = console.error; console.error = (...all) => { tell('console.error ' + all.map(String).join(' ')); was.apply(console, all) } }";
     [control addUserScript:[[WKUserScript alloc] initWithSource:early injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO]];
-    window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1440, 900) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    window = [[Wide alloc] initWithContentRect:NSMakeRect(0, 0, 1440, 900) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     view = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1440, 900) configuration:how];
     [window setContentView:view];
     [window makeKeyAndOrderFront:nil];
@@ -95,10 +102,11 @@ int main(int argc, const char **argv) {
     [view loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithUTF8String:argv[1]]]]];
     rest(1);
     for (NSDictionary *step in steps) {
+      if ([step objectForKey:@"dark"]) [window setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]];
       NSString *in = [step objectForKey:@"in"];
       WKFrameInfo *frame = in ? frameOf(in) : nil;
       NSDate *began = [NSDate date];
-      NSString *got = in && !frame ? @"NO SUCH PAGE" : answer([step objectForKey:@"js"], frame, 60);
+      NSString *got = in && !frame ? @"NO SUCH PAGE" : answer([step objectForKey:@"js"], frame, 90);
       printf("  %s: %s  (%.1f s)\n", [[step objectForKey:@"name"] UTF8String], [got UTF8String], -[began timeIntervalSinceNow]);
       fflush(stdout);
       if ([step objectForKey:@"rest"]) rest([[step objectForKey:@"rest"] doubleValue]);
