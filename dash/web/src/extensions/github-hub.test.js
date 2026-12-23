@@ -329,6 +329,13 @@ describe('what a person types to find something', () => {
     const text = 'author:ada -label:"good first issue" #12 passkey "two words" http://x'
     expect(parseQuery(text)).toEqual({ words: ['passkey', 'two words', 'http://x'], terms: [{ key: 'author', value: 'ada', not: false }, { key: 'label', value: 'good first issue', not: true }], number: 12 })
     expect(textOf(parseQuery(text))).toBe(text)
+    const address = (words) => (({ number, repo, tab, words: rest }) => [number, repo, tab, rest.length])(parseQuery(words))
+    expect(address('https://github.com/acme/shop/pull/12')).toEqual([12, 'acme/shop', 'talk', 0])
+    expect(address('https://ghe.acme.com/acme/shop/pull/12/files#r1')).toEqual([12, 'acme/shop', 'changes', 0])
+    expect(address('https://github.com/acme/shop/issues/12#issuecomment-1')).toEqual([12, 'acme/shop', 'talk', 0])
+    expect(address('acme/shop#12')).toEqual([12, 'acme/shop', 'talk', 0])
+    expect(address('https://github.com/acme/shop/pulls')).toEqual([null, undefined, undefined, 1])
+    expect([items[0].number + 1, items[0].number].map((n) => fits({ ...items[0], title: 'About 77' }, parseQuery(`acme/shop#${n}`), 'ada'))).toEqual([false, true])
   })
 
   it('finds in the list as GitHub would', () => {

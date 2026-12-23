@@ -3,7 +3,7 @@
 // is not here: those tools are actions of the manifest, and the app asks the person about each.
 import { linesOn } from '../hub/diff.js'
 import { Drafts, empty } from '../hub/draft.js'
-import { toSearch, parseQuery, fits } from '../hub/filter.js'
+import { awayOf, fits, parseQuery, toSearch } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
 import { NO_WAITS, STAGES, stageOf, waitsForMe, withWaits } from '../hub/next.js'
 import { branchesFor } from '../hub/ties.js'
@@ -93,6 +93,7 @@ export function toolsOf(readers, screen) {
       }
       const query = parseQuery(find)
       const repo = await reader.repo()
+      if (awayOf(query, repo.slug)) throw new Error(`That is about ${query.repo}: these tools know only ${repo.slug}`)
       const me = await reader.me()
       const read = await reader.list(kind, { state })
       const apps = new Set(read.items.filter(({ app }) => app).map(({ author }) => author.toLowerCase()))

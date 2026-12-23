@@ -1,6 +1,6 @@
 // list.js: the pane at the left: pull requests, issues or milestones, with what finds, narrows and orders them.
 import { html, live, nothing, repeat } from '../~kit/html.js'
-import { facets, GROUPS, SORTS, termText, textOf, withTerm, withTerms } from '../hub/filter.js'
+import { facets, GROUPS, only, SORTS, termText, textOf, withTerm, withTerms } from '../hub/filter.js'
 import { due, few, listed, plural } from '../hub/words.js'
 import { checksLamp, icon, key, mark, news, people, titled, tool, unread, wait, when } from './bits.js'
 import { NONE, pickTerms } from './facts.js'
@@ -158,12 +158,13 @@ function milestoneRow(item) {
 function none(page, list) {
   const { desk } = page
   const what = TITLES[list.kind].toLowerCase()
-  const { number, words, terms } = list.query
+  const { query } = list
   if (list.kind === 'milestone') return html`<fd-empty heading=${list.text ? 'No milestone has these words' : `No ${list.state} milestones`} description=${list.text || list.state === 'closed' ? '' : 'A milestone gathers what is to be done by a day.'}></fd-empty>`
   if (!list.text.trim()) return html`<fd-empty heading=${`No ${list.state === 'open' ? 'open' : 'closed'} ${what}`} description=${list.state === 'open' ? (list.kind === 'pr' ? 'Nothing waits to be merged.' : 'Nothing is left to do.') : ''}></fd-empty>`
   if (list.busy) return html`<div class="row" data-wait>${wait([70, 44], 'Looking on GitHub')}</div>`
+  if (desk.away()) return html`<div class="none"><fd-empty heading="That is another repository" description=${`The address is about ${desk.away()}.`}></fd-empty>${key('Show all again', () => page.type(''))}</div>`
   return html`<div class="none"><fd-empty heading="Nothing here fits" description=${list.isFound ? 'GitHub’s search found nothing either.' : 'This looked through the titles, people and labels that were read.'}></fd-empty>
-    <div class="keys">${number !== null && !words.length && !terms.length ? key(`Open #${number}`, () => page.openNumber(number), { icon: 'arrow-right' }) : nothing}${list.isFound ? nothing : key('Look in the texts too', () => desk.find(), { icon: 'search' })}</div></div>`
+    <div class="keys">${only(query) === null ? nothing : key(`Open #${query.number}`, () => page.found(), { icon: 'arrow-right' })}${list.isFound ? nothing : key('Look in the texts too', () => desk.find(), { icon: 'search' })}</div></div>`
 }
 
 function foot(page, list, count) {

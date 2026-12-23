@@ -2,7 +2,7 @@
 // open, and what the person typed and did not send. The view draws from it and calls it; it reads and changes
 // GitHub through gh.js, and says when to draw again.
 import { Drafts, empty } from './draft.js'
-import { arrange, begun, fits, parseQuery, toSearch } from './filter.js'
+import { arrange, awayOf, begun, fits, parseQuery, toSearch } from './filter.js'
 import { Gh, nowhere, Trouble, troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
 import { NO_WAITS, stageOf, STAGES, withWaits } from './next.js'
@@ -290,6 +290,9 @@ export class Desk {
     })
   }
 
+  // away is the repository that a pasted address is about, when that is not the one that shows.
+  away = (kind = this.section) => awayOf(this.lists[kind].query, this.repo?.slug)
+
   // rows is the list that shows: {groups, count}. What GitHub's search found is not looked through again: it may have
   // found the words in a text. What fits among those that were read stays beside it: the search knows whole words only.
   rows(kind = this.section) {
@@ -300,7 +303,7 @@ export class Desk {
       return { groups: named.length ? [{ id: 'all', title: '', items: named }] : [], count: named.length }
     }
     // A name in the middle of being typed is nobody's yet: those it is the beginning of show then.
-    const fitting = (query) => (query ? items.filter((item) => fits(item, query, this.me)) : [])
+    const fitting = (query) => (query && !this.away(kind) ? items.filter((item) => fits(item, query, this.me)) : [])
     const exact = fitting(list.query)
     const fit = exact.length ? exact : fitting(begun(list.query))
     const had = new Set(fit.map(({ number }) => number))

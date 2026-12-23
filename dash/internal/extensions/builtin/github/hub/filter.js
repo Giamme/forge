@@ -6,19 +6,32 @@ const KEYS = new Set(['is', 'state', 'author', 'label', 'assignee', 'milestone',
 // What some of them can be. The others are names of the repository's.
 export const VALUES = { is: ['open', 'closed', 'draft', 'merged'], state: ['open', 'closed'], review: ['approved', 'required', 'changes_requested', 'none'], status: ['success', 'pending', 'failure'], checks: ['success', 'pending', 'failure'], no: ['label', 'milestone', 'assignee'] }
 
-// parseQuery answers {words, terms: [{key, value, not, open}], number}. The term at the end is open: its value may go on.
+// ADDRESS is one of them as people pass it on: its address on GitHub, or lantern/shop#31.
+const ADDRESS = /^(?:https?:\/\/[^/\s]+\/)?([\w.-]+\/[\w.-]+)(?:#|\/(?:pull|issues)\/)(\d{1,8})(?!\w)(?:\/(files|changes|commits|checks)\b)?\S*$/
+const TABS = { files: 'changes', changes: 'changes', commits: 'commits', checks: 'checks' }
+
+// parseQuery answers {words, terms: [{key, value, not, open}], number}, and for an address {repo, tab} beside its number.
+// The term at the end is open: its value may go on.
 // One without a value yet narrows nothing.
 export function parseQuery(text) {
   const query = { words: [], terms: [], number: null }
   const last = termAt(text ?? '')
   for (const [all, not, key, quoted, value, phrase, word] of (text ?? '').slice(0, last?.at).matchAll(TOKEN)) {
-    if (key && KEYS.has(key.toLowerCase())) query.terms.push({ key: key.toLowerCase(), value: quoted ?? value, not: not === '-' })
+    const [, repo, number, tab] = ADDRESS.exec(all) ?? []
+    if (repo && query.number === null) Object.assign(query, { number: Number(number), repo, tab: TABS[tab] ?? 'talk' })
+    else if (key && KEYS.has(key.toLowerCase())) query.terms.push({ key: key.toLowerCase(), value: quoted ?? value, not: not === '-' })
     else if (/^#?\d{1,8}$/.test(word ?? '') && query.number === null) query.number = Number(word.replace('#', ''))
     else query.words.push((phrase ?? word ?? all).toLowerCase())
   }
   if (last?.value.trim()) query.terms.push({ key: last.key, value: last.value, not: last.not, open: true })
   return query
 }
+
+// awayOf is the repository that an address in a query is about, when that is not the one of this name.
+export const awayOf = ({ repo }, slug) => (repo && repo.toLowerCase() !== slug?.toLowerCase() ? repo : null)
+
+// only is the number of a query that asks for nothing else, or null.
+export const only = ({ number, words, terms }) => (words.length || terms.length ? null : number)
 
 // termAt is the term that a text ends in the middle of: {key, value, not, at, from}, where at is where it begins and
 // from where its value does.
@@ -58,7 +71,7 @@ const LAMPS = { success: 'green', pending: 'amber', failure: 'red' }
 
 // fits says whether an item of a list is meant by a query. me is who is signed in.
 export function fits(item, query, me) {
-  if (query.number !== null && item.number !== query.number && !item.title.includes(String(query.number))) return false
+  if (query.number !== null && item.number !== query.number && (query.repo || !item.title.includes(String(query.number)))) return false
   const text = [item.title, item.author, `#${item.number}`, item.head ?? '', ...item.labels.map(({ name }) => name)].join('\n').toLowerCase()
   if (!query.words.every((word) => text.includes(word))) return false
   // Labels must all be there; of another key any will do.

@@ -255,6 +255,28 @@ describe('finding', () => {
     await until(() => expect(words($('.top h1'))).toBe('Buried under all others'))
   })
 
+  it('takes an address, on the tab it names, and says where it is about another repository', async () => {
+    await open(crowded)
+    await type(field(), 'https://github.com/Lantern/shop/pull/31/files#diff-0a1b')
+    expect($$('#rows .row').map((el) => el.id)).toEqual(['row-pr-31'])
+    await key(field(), 'Enter')
+    await until(() => expect(words($('.top h1'))).toBe('Keep the cart when a payment fails'))
+    expect(window.desk.tab).toBe('changes')
+    await type(field(), 'lantern/shop#27')
+    expect(words($('.none'))).toContain('Open #27')
+    press('Open #27')
+    await until(() => expect(window.desk.shown).toMatchObject({ kind: 'issue', number: 27 }))
+    window.desk.section = 'pr'
+    await type(field(), 'https://github.com/lantern/lamps/pull/31')
+    expect(['heading', 'description'].map((name) => $('.none fd-empty').getAttribute(name))).toEqual(['That is another repository', 'The address is about lantern/lamps.'])
+    const before = shop.ran.length
+    await key(field(), 'Enter')
+    await quiet()
+    expect(shop.ran).toHaveLength(before)
+    press('Show all again')
+    await until(() => expect($$('#rows .row').length).toBeGreaterThan(5))
+  })
+
   it('narrows by the beginning of a name while it is typed, and offers whole ones', async () => {
     await open(crowded)
     await type(field(), 'author:')

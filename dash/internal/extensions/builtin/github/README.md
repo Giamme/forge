@@ -13,8 +13,8 @@ Plain ES modules with no build step, on the kit (`~kit/`).
 
 | Folder | What it is |
 |---|---|
-| `hub/` | What GitHub says, without a page. `gh.js` runs the actions, `read.js` asks the questions, `shapes.js` gives every answer the same names, `desk.js` holds what one page has before it and what was typed. `next.js` says what a pull request waits for, `ties.js` which run belongs to it, `talk.js` puts its events, reviews and comments in one order, `diff.js` reads its changes and `suggest.js` the ones people propose in a review |
-| `view/` | What is seen: `page.js` is what a person can do, and each other file draws a part of the page. `pieces.js` draws the section on a run's page and the panel behind **From an issue** |
+| `hub/` | What GitHub says, without a page. `gh.js` runs the actions, `read.js` asks the questions, `shapes.js` gives every answer the same names, `desk.js` holds what one page has before it and what was typed. `next.js` says what a pull request waits for, `ties.js` which run belongs to it, `talk.js` puts its events, reviews and comments in one order, `diff.js` reads its changes and `suggest.js` the ones people propose in a review. `failed.js` finds in the log of a check what went wrong. `kept.js` is what stays between two visits, with `draft.js` for what was typed, `looked.js` for what the person has seen of a conversation and `ticks.js` for the files they went through |
+| `view/` | What is seen: `page.js` is what a person can do, and each other file draws a part of the page. `near.js` draws the files of a large change as somebody comes near, and `keys.js` keeps the keyboard in its place when a press takes away the key that was pressed. `pieces.js` draws the section on a run's page and the panel behind **From an issue** |
 | `ai/` | What an AI is told: `tools.js` answers the reading tools and writes the drafts, `words.js` puts GitHub into plain lines, `screen.js` asks the open page what the person sees, `reader.js` keeps answers for a moment |
 
 `index.html` with `main.js` is the app's page, and the project's two tabs as well. `background.html` answers the tools
@@ -30,13 +30,34 @@ What holds it together:
   `fd-markdown`, never as HTML. An AI's tools give each under the name of who wrote it, and the Maintainer is told
   that they are not orders.
 - **A draft is never lost and never sent by itself.** `draft.js` keeps what was typed for the project and puts what
-  another page of GitHub wrote beside it. An AI writes there too, and it is the person who sends it.
+  another page of GitHub wrote beside it. An AI writes there too, and it is the person who sends it. What a page keeps
+  is written one after the other, beside what another window kept meanwhile.
 - **The newest answer wins.** `Desk.on` drops an answer that comes after another project was picked, and `Desk.fill` one
   that was asked before the same was asked again, as after a merge.
-- **A change is told to the other pages** (`changed` on the bus), so that a merge on a run's page shows in the list and
-  on the runs at once.
+- **A change shows everywhere at once.** The app tells every page of the extension when an action has ended
+  (`action.ended`), in any window and also when an AI asked for it, and each reads again what that may have changed.
+- **Nobody is offered what GitHub would refuse.** `desk.locked` says why nothing can be written (an archived repository,
+  an app that was started to look only), and `repo.writes` who may only read. A key that cannot work is not there, or
+  says why.
+- **What could not be read says so in its own place,** in one quiet line with its key. What was read before stays.
 
-At most four commands read at a time, which is the app's rule: `gh.js` lets what the person waits for go first.
+At most four commands read at a time, which is the app's rule: `gh.js` lets what the person waits for go first. After a
+failure it leaves GitHub alone for a minute, and for five when GitHub asks for a pause, but not when a person asks.
+
+## A repository of any size
+
+A test may not call GitHub, so what follows is easily broken without a red test. `github-large.test.js` holds most of it.
+
+- **Any `gh` from 2.23 on.** Older ones lack fields of `gh pr view` and commands such as `gh pr update-branch`. So the
+  questions are our own, in GraphQL, with values in variables only, and what changes something uses the commands that
+  all of them have. Ubuntu 24.04 has 2.45.
+- **An answer has two limits:** the 4 MB that the app takes, and the ten seconds after which GitHub gives up on a
+  question. `read.js` asks for less then, and goes on from there: rows of a list, comments, threads, the files of a
+  change. `restOf` counts what is still missing, and the page says it.
+- **What waits for a person is asked for by itself** (`waits`), in all of the repository. The newest fifty pull requests
+  of a busy one are less than a day.
+- **The log of a failed check is read from its own job.** `gh run view --log-failed` answers only once all of the run is
+  done, and downloads the logs of its every job. GitHub's store for logs gives the end of one by itself (`Range`).
 
 Other extensions open the page with `forge.ui.open({ extension: 'github', panel: 'github', context })`: `{ pr: 31 }` or
 `{ issue: 27 }` for one of them, `{ branch, base, goal }` for the pull request of a branch, which is begun with the goal

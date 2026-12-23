@@ -15,6 +15,7 @@ const FIND = [
   ['milestone:"1.4"', 'What is in this milestone'],
   ['no:assignee', 'What nobody has'],
   ['-label:docs', 'Without this label'],
+  ['#31', 'The one of this number; its address works too'],
 ]
 
 export function openHelp() {

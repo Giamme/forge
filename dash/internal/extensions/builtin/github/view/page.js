@@ -3,6 +3,7 @@
 import { html } from '../~kit/html.js'
 import { reviewOf } from '../hub/draft.js'
 import { readFailed } from '../hub/failed.js'
+import { only } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
 import { keep, keptOf } from '../hub/kept.js'
 import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
@@ -119,14 +120,15 @@ export class Page {
     list.text = text
     this.draw()
     clearTimeout(this.finder)
-    if (list[list.state]?.next && text.trim().length > 1 && !/[a-z]:"?$/i.test(text)) this.finder = setTimeout(() => list === desk.lists[desk.section] && !this.names.isOpen && desk.find(), PAUSE)
+    if (list[list.state]?.next && !list.query.repo && text.trim().length > 1 && !/[a-z]:"?$/i.test(text)) this.finder = setTimeout(() => list === desk.lists[desk.section] && !this.names.isOpen && desk.find(), PAUSE)
   }
   // found is Enter in the field over the list: a number opens what has it, of other words GitHub's search is asked.
   found() {
     const { desk } = this
-    const { number, words, terms } = desk.lists[desk.section].query
+    const { query } = desk.lists[desk.section]
     clearTimeout(this.finder)
-    if (desk.section !== 'milestone' && number !== null && !words.length && !terms.length) this.openNumber(number)
+    if (desk.away()) return
+    if (desk.section !== 'milestone' && only(query) !== null) this.openNumber(query.number, null, { tab: query.tab })
     else desk.find()
   }
   order(part) {
@@ -198,12 +200,13 @@ export class Page {
   }
 
   // openNumber opens an issue or a pull request by its number; where nothing says which it is, gh does.
-  async openNumber(number, kind = null) {
+  async openNumber(number, kind = null, { tab } = {}) {
     const { desk } = this
     const known = kind ?? ['pr', 'issue'].find((one) => desk.item({ kind: one, number })?.kind === one)
-    if (known) return this.open({ kind: known, number })
+    const open = (is) => this.open({ kind: is, number }, { tab: is === 'pr' ? tab : undefined })
+    if (known) return open(known)
     try {
-      return this.open({ kind: await readKind(desk.gh, desk.repo, number, { soon: true }), number })
+      return open(await readKind(desk.gh, desk.repo, number, { soon: true }))
     } catch (error) {
       return desk.fail(error, `#${number} did not open`)
     }
