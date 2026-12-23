@@ -103,14 +103,14 @@ export async function createStage(host, cb = {}) {
   }
   const PLAIN = new Set(['PENDING', 'NONE', 'UNKNOWN', 'OUTDATED']);   // unlit: no glow and no tint
   function baseTargets(el) {
-    const T = el.tgt, s = el.status, light = E.theme === 'light';
-    T.lit = PLAIN.has(s) ? 0 : .32;
-    T.tint = PLAIN.has(s) ? 0 : light ? .34 : .1;          // a pale panel shows a lit section by its colour: no glow to carry it
+    const T = el.tgt, s = el.status, light = E.theme === 'light', hollow = E.isHollow(s);
+    T.lit = PLAIN.has(s) ? 0 : hollow ? .9 : .32;          // a hollow state is all in its edge
+    T.tint = PLAIN.has(s) || hollow ? 0 : light ? .34 : .1;   // a pale panel shows a lit section by its colour: no glow to carry it
     T.vis = 1; T.op = 1; T.opB = 1;
     // Not started yet. OUTDATED is a finished review that is no longer current, so it stays solid.
     if (s === 'PENDING' || s === 'NONE') { T.opB = .55; T.op = .8; }
     // parts are small: their status has to read from the colour of the whole piece
-    if (el.kind === 'part' && !PLAIN.has(s)) { T.tint = light ? .5 : .32; T.lit = .55; }
+    if (el.kind === 'part' && !PLAIN.has(s) && !hollow) { T.tint = light ? .5 : .32; T.lit = .55; }
   }
   // a label plane on the roof or the front, redrawn only when what it shows changes
   function label(el, w, h, P, draw, where, at) {
@@ -130,9 +130,9 @@ export async function createStage(host, cb = {}) {
   }
   function display(el, text, { w, x, y, z }) {
     return el.disp = label(el, w, 16, 4, (cx, s, C) => {
-      cx.fillStyle = C.glassOff; cx.strokeStyle = el.cur.sel > .5 ? C.acc : C.detail; cx.lineWidth = Math.max(1, .5 * s);
+      cx.fillStyle = C.glassOff; cx.strokeStyle = el.cur.sel > .5 ? C.pick : C.detail; cx.lineWidth = Math.max(1, .5 * s);
       E.rr(cx, s, .5, .5, w - 1, 15, 3); cx.fill(); cx.stroke();
-      cx.fillStyle = E.statusHex(el.status); cx.beginPath(); cx.arc(7 * s, 8 * s, 2.6 * s, 0, 7); cx.fill();
+      E.lamp(cx, s, 7, 8, 2.6, el.status);
       const f = E.fit(text(el), w - 18, 12, 8.5, 1, 4.5);
       if (f) { E.font(cx, f.f, s); cx.fillStyle = C.ink; cx.textBaseline = 'middle'; cx.fillText(f.L[0], 13 * s, 8.3 * s, (w - 18) * s); cx.textBaseline = 'alphabetic'; }
     }, 'root', { front: true, x, y, z });
@@ -198,7 +198,7 @@ export async function createStage(host, cb = {}) {
       label(el, w - 24, 48, 4, (cx, s, C, e) => {
         const r = e.data.run, sel = e.cur.sel > .5;
         const nm = E.fitWords(String(r.goal || 'Untitled run').split('\n')[0], w - 30, 32, 17, 2, 6, 500);
-        if (nm) E.lines(cx, s, nm, 2, 2, sel ? C.accHi : C.inkHi, w - 30, 500);
+        if (nm) E.lines(cx, s, nm, 2, 2, sel ? C.pickHi : C.inkHi, w - 30, 500);
         E.font(cx, 7, s); cx.fillStyle = C.ink;
         cx.fillText(E.ellipsis(`${RM.basename(r.repo)} · ${r.run_id || ''}${r.kind === 'solo' ? ' · solo' : ''}`, Math.floor((w - 30) / (7 * E.CW))), 2 * s, 44 * s);
       }, 'cover', { x: x + 12, y: y + 8, z: h });
@@ -261,7 +261,7 @@ export async function createStage(host, cb = {}) {
     body(el);
     el.roof = label(el, w - 24, d - 26, 4, (cx, s, C, e) => {
       const tk = e.data.task, sel = e.cur.sel > .5;
-      E.font(cx, 21, s, 600); cx.fillStyle = sel ? C.accHi : C.inkHi; cx.fillText(E.ellipsis(tk.id, Math.floor((w - 30) / (21 * E.CW))), 2 * s, 19 * s);
+      E.font(cx, 21, s, 600); cx.fillStyle = sel ? C.pickHi : C.inkHi; cx.fillText(E.ellipsis(tk.id, Math.floor((w - 30) / (21 * E.CW))), 2 * s, 19 * s);
       const tl = E.fitWords(tk.title || '', w - 30, 24, 10, 2, 5);
       if (tl) E.lines(cx, s, tl, 2, 25, C.ink, w - 30, 400);
       E.font(cx, 9, s, 500); cx.fillStyle = C.ink;
@@ -308,7 +308,7 @@ export async function createStage(host, cb = {}) {
     el.roof = label(el, w - 24, d - 28, 4, (cx, s, C, e) => {
       const fi = finishInfo(e.id), sel = e.cur.sel > .5;
       if (fi.status === 'NONE') { cx.setLineDash([2.4 * s, 1.8 * s]); cx.strokeStyle = C.line; cx.lineWidth = Math.max(1, .3 * s); E.rr(cx, s, .5, .5, w - 25, d - 29, 5); cx.stroke(); cx.setLineDash([]); }
-      E.heading(fi.title || '', 600, 0).draw(cx, s, 15, 4, 17, sel ? C.accHi : C.inkHi);
+      E.heading(fi.title || '', 600, 0).draw(cx, s, 15, 4, 17, sel ? C.pickHi : C.inkHi);
       const sub = E.fit(fi.sub || '', w - 34, 22, 9.5, 2, 5); if (sub) E.lines(cx, s, sub, 4, 23, C.ink, w - 34, 400);
       if (fi.findings) { let bx = 4; for (const sev of ['P0', 'P1', 'P2', 'P3']) if (fi.findings[sev]) bx += chip(cx, s, C, bx, 46, `${sev}×${fi.findings[sev]}`, E.sevHex(sev)) + 3;
         if (fi.findings.plausible) chip(cx, s, C, bx, 46, `~${fi.findings.plausible}`, E.statusHex('pending'), { fill: false }); }
@@ -520,7 +520,7 @@ export async function createStage(host, cb = {}) {
       const item = e.data.item, sel = e.cur.sel > .5;
       const title = item.vlane ? 'verify · ' + item.vlane : item.kind === 'verification' ? 'verification' : item.kind === 'review' ? 'final review' : item.task + (item.attempt ? ' · A' + item.attempt : '');
       const f = Math.min(11, Math.max(4, (lw - 4) / Math.max(4, title.length * E.CW)));
-      E.font(cx, f, s, 600); cx.fillStyle = sel ? C.accHi : item.ghost ? C.ink : C.inkHi; cx.fillText(E.ellipsis(title, Math.floor((lw - 2) / (f * E.CW))), 1 * s, (f + 1) * s);
+      E.font(cx, f, s, 600); cx.fillStyle = sel ? C.pickHi : item.ghost ? C.ink : C.inkHi; cx.fillText(E.ellipsis(title, Math.floor((lw - 2) / (f * E.CW))), 1 * s, (f + 1) * s);
       // segments: when the dwarf and the review ran inside this attempt
       const t0 = item.start, span = Math.max(1, item.end - item.start), by = it.d - 34;
       for (const sg of item.segs) {
@@ -664,10 +664,10 @@ export async function createStage(host, cb = {}) {
     let t = TAGS.get(el.id); if (t) return t;
     const id = el.id, text = tagText(el), w = tagWidth(el);
     t = E.sprite(w, 22, 3, (x, s, C) => {
-      const cur = EL.get(id) || el, col = E.statusHex(cur.status);
+      const cur = EL.get(id) || el;
       E.rr(x, s, 1, 1, w - 2, 20, 6); x.globalAlpha = .92; x.fillStyle = C.bg; x.fill(); x.globalAlpha = 1;
-      x.strokeStyle = sameSel(cur) ? C.acc : C.line; x.lineWidth = Math.max(1, s); x.stroke();
-      x.fillStyle = col; x.beginPath(); x.arc(10 * s, 11 * s, 3.2 * s, 0, 7); x.fill();
+      x.strokeStyle = sameSel(cur) ? C.pick : C.line; x.lineWidth = Math.max(1, s); x.stroke();
+      E.lamp(x, s, 10, 11, 3.2, cur.status);
       if (inWords(el)) E.line(x, s, 11, text, 18, 15, C.inkHi, w - 24, 600);
       else { E.font(x, 11, s, 600); x.fillStyle = C.inkHi; x.fillText(text, 18 * s, 15 * s); }
     }, { screen: true, px: TAG_PX });
@@ -978,7 +978,7 @@ export async function createStage(host, cb = {}) {
       const pulseK = el.pulse && st.replay === null ? pulse : el.pulse ? .6 : 0;
       if (el.pulse) pulsing = true;
       const col = el.metricCol || el.col;
-      TMP.copy(col).lerp(E.accent, c.sel);
+      TMP.copy(col).lerp(E.picked, c.sel);
       if (c.route > .01) TMP.lerp(E.INKHI, .55 * c.route * (1 - c.sel));   // a set route: its blocks' hairlines take the route lamp
       E.paint(el.M, c.vis, Math.min(1, Math.max(c.lit + c.sel * .9, c.route * .85)), c.hov, c.op * ol * gf, c.opB * ob * gf, TMP, 0);
       if (c.tint > .001) el.M.body.color.lerp(TMP2.copy(col), c.tint * c.vis);
@@ -996,7 +996,7 @@ export async function createStage(host, cb = {}) {
             const qa = EL.get(f.a), qb = EL.get(f.b), o = segT(Math.min(qa ? qa.q || 0 : 0, qb ? qb.q || 0 : 0), .7, 1) * gf;
             f.line.visible = f.cone.visible = o > .01;
             const hot = st.sel && (sel(f.a) || sel(f.b)) ? 1 : 0;
-            E.lineCol(f.mat, E.outlineMat.uniforms.color.value, f.col ? 1 : hot, 1, f.col || E.accent); f.mat.linewidth = E.lineMat.linewidth * (f.col ? 1.6 : 1.15 + .5 * hot); E.setOp(f.mat, o);
+            E.lineCol(f.mat, E.outlineMat.uniforms.color.value, f.col ? 1 : hot, 1, f.col || E.picked); f.mat.linewidth = E.lineMat.linewidth * (f.col ? 1.6 : 1.15 + .5 * hot); E.setOp(f.mat, o);
             f.am.color.copy(f.mat.color); f.am.opacity = o; if (f.lab) f.lab.mat.opacity = o;
           }
         }
@@ -1009,8 +1009,8 @@ export async function createStage(host, cb = {}) {
       const vis = Math.min(a ? a.cur.vis : 1, b ? b.cur.vis : 1);
       const want = Math.max(f.hot, f.crit, f.route || 0);
       f.cur += (want - f.cur) * kk; if (Math.abs(want - f.cur) > .002) moving = true;
-      // a set route is drawn in the route lamp's white; the critical path and hover keep the accent
-      E.lineCol(f.mat, E.outlineMat.uniforms.color.value, f.crit ? 1 : f.cur * .9, vis, f.route && !f.crit ? E.INKHI : E.accent);
+      // a set route is drawn in the route lamp's white, the critical path in the accent, and what is picked or pointed at as such
+      E.lineCol(f.mat, E.outlineMat.uniforms.color.value, f.crit ? 1 : f.cur * .9, vis, f.crit ? E.accent : f.route ? E.INKHI : E.picked);
       if (!f.crit && !f.cur) f.mat.color.lerp(E.INKHI, .12);
       f.mat.linewidth = E.lineMat.linewidth * (1 + .9 * Math.max(f.cur, f.crit));
       E.setOp(f.mat, (.55 + .45 * Math.max(f.cur, f.crit)) * gf);
