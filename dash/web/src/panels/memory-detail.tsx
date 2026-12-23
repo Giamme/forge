@@ -64,7 +64,7 @@ export function MemoryPeek({ project }: { project: ProjectRow }) {
       </section>
       {value.sources.length > 0 && (
         <section aria-label="Where it is kept" className="border-t border-rule px-3 py-2.5">
-          <h3 className="m-0 pb-1.5 label-small text-muted-foreground">Kept in</h3>
+          <h2 className="m-0 pb-1.5 label-small text-muted-foreground">Kept in</h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {value.sources.map((source) => (
               <li key={source.path} className="flex min-w-0 items-start gap-2">

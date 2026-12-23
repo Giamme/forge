@@ -1,52 +1,71 @@
-// What the Settings pages are made of: a column narrow enough to read, groups of settings on plates, and a setting
-// a row: its name and what it does on the left, its control on the right. A setting that was changed has a key back
-// to how the app comes, and its key in the settings file shows when the row is pointed at or has the focus.
-import { useId, type ReactNode, type Ref } from 'react'
+// What the Settings pages are made of: a column narrow enough to read, groups of settings under a heading, and a setting
+// a row, parted from the next by a hairline: its name and what it does on the left, its control on the right. A setting
+// that was changed has a key back to how the app comes, and its key in the settings file shows when the row is pointed
+// at or has the focus.
+import { useId, useRef, type ReactNode, type Ref } from 'react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import type { PrefState } from '@/lib/prefs'
+import { settingId } from '@/lib/settings'
 import { cn } from '@/lib/utils'
+import { LIT, useSettingShown } from './setting-shown'
 
-// SettingsColumn is a Settings page: it scrolls, and its settings stay in the middle of a wide panel.
-export function SettingsColumn({ slot, children, ...props }: { slot: string; children: ReactNode; ref?: Ref<HTMLDivElement>; role?: 'region'; 'aria-label'?: string; 'data-scroll-key'?: string }) {
+// SettingsColumn is a Settings page: it scrolls, its settings stay in the middle of a wide panel, and it brings the one
+// an address names into view. onShown is called once it has, onMissing when that one does not show, for a page that
+// left it out.
+export function SettingsColumn({
+  slot,
+  children,
+  onMissing,
+  onShown,
+  ...props
+}: {
+  slot: string
+  children: ReactNode
+  onMissing?(): void
+  onShown?(row: HTMLElement): void
+  ref?: Ref<HTMLDivElement>
+  role?: 'region'
+  'aria-label'?: string
+  'data-scroll-key'?: string
+}) {
+  const column = useRef<HTMLDivElement>(null)
+  useSettingShown(column, { onMissing, onShown })
   return (
     <div data-slot={slot} className="@container/settings h-full min-h-0 overflow-auto outline-offset-[-2px]" {...props}>
-      <div className="mx-auto flex w-full max-w-[860px] flex-col gap-6 px-4 pt-4 pb-8 @min-[700px]/settings:px-6">{children}</div>
+      <div ref={column} className="mx-auto flex w-full max-w-[820px] flex-col gap-9 px-4 pt-5 pb-14 @min-[700px]/settings:px-8">{children}</div>
     </div>
   )
 }
 
-// SettingsGroup is a heading with a word on what it holds, and its settings on a plate. bare leaves out the plate, for
-// settings that are plates of their own.
+// SettingsGroup is a heading with a word on what it holds, and its settings under it.
 export function SettingsGroup({
   id,
   title,
   about,
   action,
-  bare = false,
   children,
 }: {
   id: string
   title: string
   about?: ReactNode
   action?: ReactNode
-  bare?: boolean
   children: ReactNode
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-4 flex-col gap-2.5">
+    <section id={id} aria-labelledby={`${id}-title`} data-setting-name={settingId(title)} className={cn('flex scroll-mt-5 flex-col gap-1', LIT)}>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-1.5">
         <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-0.5">
-          <h2 id={`${id}-title`} tabIndex={-1} className="m-0 text-item font-semibold text-ink-strong outline-none">
+          <h2 id={`${id}-title`} tabIndex={-1} className="m-0 text-panel text-ink-strong outline-none">
             {title}
           </h2>
-          {about && <p className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">{about}</p>}
+          {about && <div className="text-body text-muted-foreground">{about}</div>}
         </div>
         {action && <div className="flex flex-none flex-wrap items-center gap-1.5">{action}</div>}
       </div>
-      {bare ? children : <div className="flex flex-col rounded-panel border border-rule bg-module">{children}</div>}
+      <div className="flex flex-col">{children}</div>
     </section>
   )
 }
@@ -84,8 +103,10 @@ export function SettingRow({
   return (
     <div
       data-setting={setting}
+      data-setting-name={settingId(label)}
       className={cn(
-        'group/row grid gap-x-6 gap-y-2 border-b border-rule px-4 py-3 last:border-b-0',
+        LIT,
+        'group/row grid gap-x-6 gap-y-2 border-b border-rule py-3 last:border-b-0',
         !wide && '@min-[560px]/settings:min-h-[54px] @min-[560px]/settings:grid-cols-[minmax(0,1fr)_auto] @min-[560px]/settings:items-center',
       )}
     >
@@ -95,9 +116,9 @@ export function SettingRow({
             {label}
           </Label>
           {setting && (
-            <code className="mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">{setting}</code>
+            <code className="mono-code text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">{setting}</code>
           )}
-          {code && <code className="mono-meta text-muted-foreground">{code}</code>}
+          {code && <code className="mono-code text-muted-foreground">{code}</code>}
           {from && <span className="text-[12px] text-ink-2">{from}</span>}
         </span>
         {about && <span className="max-w-[560px] text-[12.5px] leading-[18px] text-muted-foreground">{about}</span>}
@@ -142,7 +163,12 @@ export function SwitchRow({
   )
 }
 
-// SettingsNote is a line on a plate that is no setting: why a control is off, where to go for the rest.
-export function SettingsNote({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('m-0 border-b border-rule px-4 py-2.5 text-[12.5px] leading-[18px] text-ink-2 last:border-b-0', className)}>{children}</p>
+// SettingsNote is a line under the settings of a group that is none: why a control is off, where to go for the rest.
+// One that shows instead of settings names them, so that who looks for one of them is led here.
+export function SettingsNote({ children, className, instead }: { children: ReactNode; className?: string; instead?: readonly string[] }) {
+  return (
+    <p data-setting-name={instead?.map(settingId).join(' ')} className={cn('m-0 pt-2.5 text-body text-muted-foreground', instead && LIT, className)}>
+      {children}
+    </p>
+  )
 }

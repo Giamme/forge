@@ -703,6 +703,7 @@ func (f forgeReader) setup(ctx context.Context) (any, error) {
 	var profiles struct {
 		Default  json.RawMessage              `json:"default"`
 		Profiles []map[string]json.RawMessage `json:"profiles"`
+		Errors   []string                     `json:"errors,omitempty"` // what forge left out, and why
 	}
 	if err := json.Unmarshal(list, &profiles); err != nil {
 		return nil, fmt.Errorf("forge config profile list: %w", err)

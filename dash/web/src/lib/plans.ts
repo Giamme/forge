@@ -3,14 +3,16 @@
 // outlives the page: closing the app while the planner works loses nothing, and the plan is still there
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
 // (run.plan, run.start, run.discard in lib/commands.ts).
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
 import { repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { usePrefsStore, type PrefsStore } from './prefs'
-import { arr, bool, int, literal, nullable, num, obj, optional, str, unknown, type Infer } from './shape'
+import { standingOf } from './profile-words'
+import { useSetup, type Routing, type Setup } from './setup'
+import { arr, bool, int, literal, nullable, num, obj, optional, problemsOf, str, unknown, type Infer } from './shape'
 import { eventLines, type Line } from './transcript'
 
 export const PlannedTask = obj('planned task', {
@@ -421,38 +423,75 @@ export function planRequest(draft: Draft) {
   }
 }
 
-// ---- forge's model profiles, for the settings (GET /app/setup, read once for every panel)
-
-const ProfileRow = obj('profile', { name: str, default: bool, body: optional(unknown) })
-const SetupAnswer = obj('setup', {
-  profiles: obj('profiles', { default: nullable(obj('default profile', { name: nullable(str) })), profiles: arr(ProfileRow) }),
-  setup: optional(obj('setup answers', { answers: optional(obj('answers', { routing: optional(unknown) })) })),
-})
-
-export interface Routing {
-  dwarf?: Record<string, string[]>
-  qa?: Record<string, string[]>
-  planner?: string
-}
+// ---- forge's model profiles, for the settings (GET /app/setup)
 
 export interface ProfileChoice {
   name: string
   default: boolean
+  odd: boolean // written by hand in a way that forge refuses
   routing?: Routing
+}
+
+export interface Profiles {
+  value?: ProfileChoice[]
+  error?: string
+  routed: boolean
+  stops?: string
+}
+
+function profilesOf({ profiles, setup }: Setup): Profiles {
+  const routing = setup?.answers?.routing
+  const standing = standingOf(profiles.default?.name, profiles.profiles)
+  return {
+    value: profiles.profiles.map((row) => ({ name: row.name, default: row.default, odd: !!row.problems?.length, routing: row.body?.routing })),
+    routed: typeof routing === 'object' && routing !== null && Object.keys(routing).length > 0,
+    stops: standing.stops ? standing.text : undefined,
+  }
+}
+
+// forge takes half a second to say its profiles, seconds on a busy computer, and nearly always says what it said the last
+// time: that stands there until it has. Kept by this browser, not with the settings: nobody chose it.
+const LAST_KEY = 'fd.profiles'
+const LastProfiles = obj('profiles', {
+  value: arr(obj('profile', { name: str, default: bool, odd: bool, routing: optional(unknown) })),
+  routed: bool,
+  stops: optional(str),
+})
+
+let last: { from: string | null; profiles?: Profiles } = { from: null }
+
+function lastProfiles(): Profiles | undefined {
+  try {
+    const from = localStorage.getItem(LAST_KEY)
+    if (from !== last.from) {
+      const kept: unknown = JSON.parse(from ?? 'null')
+      last = { from, profiles: problemsOf(LastProfiles, kept).length ? undefined : (kept as Profiles) }
+    }
+    return last.profiles
+  } catch {
+    return undefined // no storage here, or what is there is not what this wrote
+  }
+}
+
+function keepProfiles(profiles: Profiles) {
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify(profiles))
+  } catch {
+    // Full, or not allowed: the next page waits for forge.
+  }
 }
 
 // useProfiles are forge's model profiles, and whether forge's own settings route models with no profile
 // (`forge config` routing): without either, the planner's tasks get no dwarf, and forge stops before
 // the table.
-export function useProfiles(): { value?: ProfileChoice[]; error?: string; routed: boolean } {
-  const [live] = useRead('/app/setup', SetupAnswer)
-  const rows = live.value?.profiles.profiles
-  const routing = live.value?.setup?.answers?.routing
-  return {
-    value: rows?.map((row) => ({ name: row.name, default: row.default, routing: (row.body as { routing?: Routing } | undefined)?.routing })),
-    error: live.error,
-    routed: typeof routing === 'object' && routing !== null && Object.keys(routing).length > 0,
-  }
+// stops is why a run that names no profile stops at once, when the default is one that forge cannot take.
+export function useProfiles(): Profiles {
+  const { value: setup, error } = useSetup()
+  const profiles = useMemo(() => setup && profilesOf(setup), [setup])
+  useEffect(() => {
+    if (profiles) keepProfiles(profiles)
+  }, [profiles])
+  return profiles ?? (error ? { error, routed: false } : (lastProfiles() ?? { routed: false }))
 }
 
 // useRepos are the repositories runs worked in, the most recent first, and the draft's own.

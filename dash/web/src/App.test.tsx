@@ -256,7 +256,7 @@ describe('App', () => {
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
   })
 
-  it('ends the setup on the harness See it named, in Library', async () => {
+  it('ends the setup on what one picked to do first, not on the last page', async () => {
     window.history.replaceState(null, '', '/')
     stubFetch({ '/app/prefs': { 'nav.last': { address: '#/runs/all' } } })
     render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
@@ -264,11 +264,11 @@ describe('App', () => {
     const ws = FakeWebSocket.last()
     act(() => ws.open())
     act(() => ws.deliver({ type: 'event', topic: 'harnesses', data: report() }))
-    fireEvent.click(screen.getByRole('button', { name: 'See antigravity' }))
+    fireEvent.click(within(screen.getByRole('list', { name: 'Setup steps' })).getByRole('button', { name: 'Start' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^See the extensions/ }))
     expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
-    await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
-    expect(window.location.hash).toBe('#/library/harnesses/installed')
-    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/Harnesses/)
+    await waitFor(() => expect(areaOn('Extensions')).toHaveAttribute('aria-current', 'page'))
+    expect(window.location.hash).toBe('#/extensions/manage')
   })
 
   it('applies the interface size and the motion the settings name', async () => {

@@ -129,6 +129,8 @@ def read(file: Path) -> dict:
         text = Path(file).read_text(encoding='utf-8')
     except OSError as exc:
         raise AgentError(f'{file}: cannot be read ({exc.strerror or exc})')
+    except UnicodeDecodeError:
+        raise AgentError(f'{file}: it is not UTF-8 text')
     agent = parse(text, str(file))
     agent['path'] = str(file)
     return agent

@@ -78,7 +78,7 @@ function prepared(id: string, body: { kind: string }): CommandState {
   return { id, kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string, memories: unknown = MEMORIES) {
+async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string, memories: unknown = MEMORIES, findings: unknown = FINDINGS) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
     values,
@@ -86,7 +86,7 @@ async function render(ui: React.ReactNode, values: Record<string, unknown> = {},
     routes: {
       '/api/projects': PROJECTS,
       [`/api/projects/${ID}`]: { id: ID, name: 'payments-api', root: '/work/payments-api', exists: true, live: 1, checkouts: [{ path: '/work/payments-api', exists: true, runs: 4, root: true }], runs: [] },
-      [`/api/projects/${ID}/findings`]: FINDINGS,
+      [`/api/projects/${ID}/findings`]: findings,
       [`/api/projects/${ID}/memories`]: memories,
       'POST /app/commands': (body: Record<string, unknown>) => {
         bodies.push(body)
@@ -179,6 +179,30 @@ describe('Findings', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Severity' }), { target: { value: 'P0' } })
     expect(rows()).toHaveLength(1)
     expect(within(rows()[0]).getByText('Fixed')).toBeInTheDocument()
+  })
+
+  it('counts what it lists: a shadow review’s findings only when they are asked for', async () => {
+    const shadow = finding('eeeeeeeeeeee', 'shadow', 'P2', 'The second reviewer saw this', { kind: 'shadow' })
+    await render(<FindingsPanel />, {}, undefined, MEMORIES, { ...FINDINGS, rows: [...FINDINGS.rows, shadow] })
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    const states = () => within(screen.getByRole('group', { name: 'State' })).getAllByRole('button').map((key) => key.textContent)
+    fireEvent.click(screen.getByRole('button', { name: /^All/ }))
+    expect(states()).toEqual(['All4', 'Open2', 'To file1', 'Fixed1', 'Dismissed1'])
+    expect(screen.getByText('4 of 4 shown')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Shadow reviews 1' }))
+    expect(states()).toEqual(['All5', 'Open2', 'To file1', 'Fixed1', 'Dismissed1', 'Shadow1'])
+    expect(screen.getByText('5 of 5 shown')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Shadow/ }))
+    expect(rows()).toHaveLength(1)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Shadow reviews 1' })) // no state holds only them now
+    expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(rows()).toHaveLength(4)
+  })
+
+  it('asks for no shadow reviews where there are none', async () => {
+    await render(<FindingsPanel />)
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    expect(screen.queryByRole('checkbox', { name: /Shadow reviews/ })).toBeNull()
   })
 
   it('dismisses the picked findings with a reason, through forge findings dismiss', async () => {

@@ -101,6 +101,8 @@ def load(file: Path | None = None) -> dict | None:
         return None
     if not isinstance(data, dict) or not isinstance(data.get('skills'), list):
         return None
+    if not all(isinstance(s, dict) and {'id', 'name', 'paths', 'harnesses'} <= s.keys() for s in data['skills']):
+        return None  # not as save() writes one: a fresh scan replaces it
     return data
 
 
@@ -527,7 +529,7 @@ def _codex_enabled(config_file: Path) -> dict:
     """{'plugin@marketplace': bool} from codex's config.toml [plugins."…"] tables."""
     try:
         text = config_file.read_text(encoding='utf-8')
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return {}
     try:
         import tomllib  # Python 3.11+

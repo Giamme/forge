@@ -127,6 +127,21 @@ describe('Harnesses', () => {
     expect(screen.getByText('Checking for new versions')).toBeInTheDocument()
   })
 
+  it('looks at the machine again when one comes back to it after a while: a harness may have been installed in a terminal', async () => {
+    const m = await render()
+    m.event('harnesses', report())
+    m.comeBack()
+    fireEvent(window, new Event('focus'))
+    expect(posted(m, '/app/harnesses/scan')).toHaveLength(0) // it did just now
+    m.event('harnesses', report({ at: Date.now() - 61_000 }))
+    expect(posted(m, '/app/harnesses/scan')).toHaveLength(0) // nobody came back yet
+    fireEvent(window, new Event('focus'))
+    expect(posted(m, '/app/harnesses/scan')).toHaveLength(1)
+    m.event('harnesses', report({ at: Date.now() - 61_000, scanning: true }))
+    fireEvent(window, new Event('focus'))
+    expect(posted(m, '/app/harnesses/scan')).toHaveLength(1) // it looks now
+  })
+
   it('points to the Marketplace when no harness is installed', async () => {
     const m = await render()
     const open = vi.spyOn(m.store, 'openPanel')
@@ -136,13 +151,13 @@ describe('Harnesses', () => {
     expect(open).toHaveBeenCalledWith('marketplace')
   })
 
-  it('offers no change in read-only mode', async () => {
+  it('keeps its keys in read-only mode, where the dialog shows the command to copy', async () => {
     const m = await render()
+    m.event('status', { read_only: true, data_server: { state: 'up' } })
     m.event('harnesses', report({ read_only: true }))
-    expect(within(row('codex')).getByRole('button', { name: 'Update codex' })).toBeInTheDocument() // shows This harness, where the lines are
-    expect(within(row('openclaude')).queryByRole('button', { name: 'Link forge openclaude' })).toBeNull()
-    fireEvent.click(within(row('codex')).getByRole('button', { name: 'Update codex' }))
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(m.saved.get('harness.picked')).toBe('codex')
+    expect(within(row('claude')).getByRole('button', { name: 'Open claude' })).toBeDisabled() // no terminal opens
+    expect(within(row('codex')).getByRole('button', { name: 'Update codex' })).toBeEnabled()
+    fireEvent.click(within(row('openclaude')).getByRole('button', { name: 'Link forge openclaude' }))
+    expect(within(await screen.findByRole('alertdialog')).getByText('Read-only: copy the command')).toBeInTheDocument()
   })
 })

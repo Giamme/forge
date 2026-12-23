@@ -4,18 +4,21 @@
 // skills, refuse or run with both), the instructions put at the top of each attempt, and where it is kept. Save replaces the agent with exactly these fields
 // (`forge agents create NAME --force`, as forge-ui saves one); Delete removes it. Each asks first.
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { agentKey, agentShown, useAgents, useAgentsProject, useAgentsVersion, useAgentsView, usePickedAgent, type Agent, type AgentsView, type Draft } from '@/lib/agents'
+import { agentKey, agentShown, deletion, follow, useAgents, useAgentsProject, useAgentsVersion, useAgentsView, usePickedAgent, type Agent, type AgentsView, type Changed, type Draft, type DraftField } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
 import type { AgentFields } from '@/lib/commands'
 import { useKept } from '@/lib/kept'
+import { useOptionKeys } from '@/lib/option-keys'
 import { useProjects } from '@/lib/projects'
 import { harnessesHere } from '@/lib/skill-groups'
 import { useCatalogue, useSkillsVersion, useSkillsView, type Catalogue } from '@/lib/skills'
 import { cn } from '@/lib/utils'
+import { listed } from '@/lib/words'
 import { Choices, Say } from './library-parts'
 
 export default function AgentEditorPanel() {
@@ -34,7 +37,7 @@ export default function AgentEditorPanel() {
   const shown = agentShown(picked, listing.value.agents)
   if (!shown) return <Say>{`No agent ${picked.replace(/^(user|repo):/, '')} here now: it may have been removed.`}</Say>
   const agent = shown === 'new' ? null : shown
-  if (agent?.error) return <Say alert>{`forge could not read ${agent.name}: ${agent.error}`}</Say>
+  if (agent?.error) return <Say alert>{`forge cannot read the file of ${agent.name}, so there is nothing to edit here. The Agent pane says what is wrong with it.`}</Say>
   const repoName = (projects.value?.projects ?? []).find((p) => p.id === project)?.name ?? null
   const key = agent ? agentKey(agent) : '+'
   return (
@@ -80,11 +83,14 @@ function Field({ label, hint, htmlFor, error, className, children }: { label: st
   )
 }
 
-// What the user changed of an agent. Saved, it shows until forge has read the agent again.
-interface Changed {
-  draft: Draft
-  of: Agent | null
-  saved?: true
+// How the fields that two programs changed are called in the sentence that says so.
+const FIELD_WORDS: Record<DraftField, string> = {
+  description: 'description',
+  roles: 'roles',
+  skills: 'skills',
+  mode: 'way to load skills',
+  fallback: 'way on a harness that cannot hide its skills',
+  instructions: 'instructions',
 }
 
 function Editor({
@@ -113,12 +119,23 @@ function Editor({
   const [adding, setAdding] = useKept(`agent:${item}:skill`, '')
   const kept = useMemo(() => view.draftOf(agent), [view, agent])
   const own = changed?.saved && changed.of !== agent ? null : changed
-  const draft = own?.draft ?? kept
-  const set = (change: Partial<Draft>) => setChanged({ draft: { ...draft, ...change }, of: agent })
+  const { draft, over } = useMemo(() => (own ? follow(own, agent, view) : { draft: kept, over: [] }), [own, agent, view, kept])
+  const unsaved = own !== null && !own.saved && JSON.stringify(draft) !== JSON.stringify(kept)
+  const set = (change: Partial<Draft>) => setChanged({ draft: { ...draft, ...change }, of: agent, over })
   const check = view.validate(draft, project || null)
   // The catalogue's skills to add: the ones the words match, or the first few while the field has the focus.
   const [choosing, setChoosing] = useState(false)
   const offered = useMemo(() => (adding.trim() || choosing ? view.pickable(catalogue, { text: adding }, draft.skills).slice(0, 8) : []), [view, catalogue, adding, choosing, draft.skills])
+  // Enter in the field adds the skill that is ready: the first that matches what is typed, or the one the arrow keys are
+  // on. It never saves the agent.
+  const keys = useOptionKeys({
+    count: offered.length,
+    first: adding.trim() !== '',
+    onPick: (at) => {
+      set({ skills: [...draft.skills, view.skillRef(offered[at], catalogue)] })
+      setAdding('')
+    },
+  })
   const bothRoles = draft.roles.length === 0 || draft.roles.length === 2
   const hasRole = (role: 'dwarf' | 'qa') => bothRoles || draft.roles.includes(role)
   const toggleRole = (role: 'dwarf' | 'qa', on: boolean) => {
@@ -159,12 +176,7 @@ function Editor({
 
   const remove = () =>
     ask({
-      title: `Delete the agent ${draft.name}?`,
-      text: 'A run that already took it keeps its own copy; new tasks can no longer pick it.',
-      action: 'Delete',
-      destructive: true,
-      request: { kind: 'agents.remove', ...(project ? { project } : {}), name: draft.name, level: draft.level },
-      closeOnDone: true,
+      ...deletion(draft.name, draft.level, project),
       onDone: () => {
         setChanged(null)
         onRemoved()
@@ -253,35 +265,33 @@ function Editor({
                   size="sm"
                   placeholder={draft.skills.length ? 'Add another skill' : 'Add a skill of the catalogue'}
                   value={adding}
-                  autoComplete="off"
-                  onChange={(e) => setAdding(e.target.value)}
+                  onChange={(e) => {
+                    setAdding(e.target.value)
+                    keys.again()
+                  }}
                   onFocus={() => setChoosing(true)}
                   onBlur={() => setChoosing(false)}
                   className="w-full pl-7"
+                  {...keys.field}
+                  onKeyDown={(e) => {
+                    keys.field.onKeyDown(e)
+                    if (e.key === 'Enter') e.preventDefault()
+                  }}
                 />
               </div>
               {offered.length > 0 && (
-                // A press here must not take the focus from the field, or the list is gone before the press ends.
-                <ul aria-label="Skills to add" onMouseDown={(e) => e.preventDefault()} className="m-0 flex list-none flex-col border-t border-rule p-0">
-                  {offered.map((entry) => {
-                    const ref = view.skillRef(entry, catalogue)
-                    return (
-                      <li key={entry.id ?? entry.name}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            set({ skills: [...draft.skills, ref] })
-                            setAdding('')
-                          }}
-                          className="flex min-h-8 w-full cursor-pointer items-baseline gap-3 border-b border-rule/60 px-3 py-1.5 text-left last:border-b-0 hover:bg-key-hover"
-                        >
-                          <span className="flex-none font-mono text-[12px] text-ink-strong">{ref}</span>{' '}
-                          <span className="truncate text-[12px] text-muted-foreground">{entry.description ?? ''}</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
+                <div {...keys.list} aria-label="Skills to add" className="flex flex-col border-t border-rule">
+                  {offered.map((entry, n) => (
+                    <div
+                      key={entry.id ?? entry.name}
+                      {...keys.option(n)}
+                      className="flex min-h-8 cursor-pointer items-baseline gap-3 border-b border-rule/60 px-3 py-1.5 last:border-b-0 hover:bg-key-hover aria-selected:bg-key-hover"
+                    >
+                      <span className="flex-none font-mono text-[12px] text-ink-strong">{view.skillRef(entry, catalogue)}</span>{' '}
+                      <span className="truncate text-[12px] text-muted-foreground">{entry.description ?? ''}</span>
+                    </div>
+                  ))}
+                </div>
               )}
               {adding.trim() !== '' && offered.length === 0 && <p className="m-0 border-t border-rule px-3 py-2 text-[12px] text-muted-foreground">No skill of the catalogue matches.</p>}
             </div>
@@ -323,16 +333,32 @@ function Editor({
           </Field>
         </div>
       </div>
+      {over.length > 0 && (
+        <Banner
+          role="status"
+          tone="warn"
+          className="mx-3 mb-2.5 flex-none"
+          lamp={<Lamp state="hollow-amber" decorative />}
+          title="The file of this agent changed too."
+          action={
+            <Button type="button" size="sm" variant="outline" onClick={() => setChanged({ draft: { ...draft, ...Object.fromEntries(over.map((field) => [field, kept[field]])) }, of: agent })}>
+              Take the file’s
+            </Button>
+          }
+        >
+          {`Save puts your ${listed(over.map((field) => FIELD_WORDS[field]))} in place of the file’s.`}
+        </Banner>
+      )}
       <div className="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-rule px-3 py-2.5">
-        <Button type="submit" size="sm" disabled={!check.ok || (draft.editing && (!own || own.saved))}>
+        <Button type="submit" size="sm" disabled={!check.ok || (draft.editing && !unsaved)}>
           Save
         </Button>
-        {own && !own.saved && (
+        {unsaved && (
           <Button type="button" size="sm" variant="ghost" onClick={() => setChanged(null)}>
             Discard changes
           </Button>
         )}
-        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title="The dialog shows the whole command before it runs">
+        <span className="min-w-0 flex-1 truncate mono-code text-muted-foreground" title="The dialog shows the whole command before it runs">
           {line}
         </span>
         {draft.editing && (

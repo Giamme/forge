@@ -1,7 +1,7 @@
 // New run (E12, E13): the goal and its settings (Start a run, Plan settings), the plan as forge plans it
 // and waits for approval (Approval), and what the planner does (Planner). Every action goes through the
 // confirm dialog, which shows the forge command first.
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
@@ -111,6 +111,17 @@ async function confirm(h: Awaited<ReturnType<typeof panel>>['h'], action: string
 
 describe('Start a run', () => {
   const GOAL = 'What should this run do?'
+
+  it('asks for a profile beside the goal when forge cannot use the default one', async () => {
+    const odd = { name: 'odd', default: true, problems: ['routing.dwarf.low: not a list of forge model specs'], body: { routing: { dwarf: { low: 'sol' } } } }
+    await panel(<StartRunPanel />, { routes: { '/app/setup': { profiles: { default: { name: 'odd' }, profiles: [odd, { ...SETUP.profiles.profiles[0], default: false }] } } } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Pick a profile' }))
+    const list = await screen.findByRole('dialog', { name: 'Plan with the profile' })
+    expect(within(list).getByText(/forge cannot use the default profile, odd/)).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /^odd \(cannot be used\)/ })).toBeDisabled()
+    await userEvent.click(within(list).getByRole('button', { name: /^balanced/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Profile\s*balanced$/ })).toBeInTheDocument())
+  })
 
   it('plans a goal in a repository runs worked in straight away, and opens New run on the plan forge made', async () => {
     const { h, bodies } = await panel(<StartRunPanel />)
@@ -280,6 +291,44 @@ describe('Plan settings', () => {
     expect(within(profiles).getAllByRole('option')[0]).toHaveTextContent('Pick a profile')
     await userEvent.selectOptions(profiles, 'balanced')
     expect(screen.queryByText(/No profile is the default/)).toBeNull()
+  })
+
+  it('offers no profile that forge cannot use, and says when the default is one', async () => {
+    // One slip in a file written by hand: a word where forge wants a list.
+    const odd = { name: 'odd', default: true, problems: ['routing.dwarf.low: not a list of forge model specs'], body: { routing: { planner: 'opus:high', dwarf: { low: 'sol' } } } }
+    const rest = SETUP.profiles.profiles.map((p) => ({ ...p, default: false }))
+    await panel(<PlanSettingsPanel />, { routes: { '/app/setup': { profiles: { default: { name: 'odd' }, profiles: [...rest, odd] } } } })
+    expect(await screen.findByText('forge cannot use the default profile, odd. Until it is mended, a run that names none stops.')).toBeInTheDocument()
+    const profiles = screen.getByRole('combobox', { name: 'Profile' })
+    expect(within(profiles).getByRole('option', { name: 'odd (cannot be used)' })).toBeDisabled()
+    await userEvent.selectOptions(profiles, 'balanced')
+    expect(screen.queryByText(/forge cannot use the default profile/)).toBeNull()
+  })
+
+  it('says when the default profile is not here, also where forge routes models by itself', async () => {
+    const rest = SETUP.profiles.profiles.map((p) => ({ ...p, default: false }))
+    await panel(<PlanSettingsPanel />, { routes: { '/app/setup': { profiles: { default: { name: 'gone' }, profiles: rest }, setup: { answers: { routing: { planner: 'opus' } } } } } })
+    expect(await screen.findByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
+  })
+
+  it('stands from its first frame: with the profiles as they were the last time, and room for them the first time', async () => {
+    let say = (_: unknown) => {}
+    const slow = { 'GET /app/setup': () => new Promise((resolve) => (say = resolve)) }
+    await panel(<PlanSettingsPanel />, { routes: slow })
+    const who = screen.getByRole('region', { name: 'Who does what' })
+    expect(who).toHaveAttribute('aria-busy', 'true')
+    for (const level of ['Low', 'Medium', 'High']) expect(within(who).getByText(level)).toBeInTheDocument()
+    await act(async () => say(new Response(JSON.stringify(SETUP))))
+    await waitFor(() => expect(who).not.toHaveAttribute('aria-busy'))
+    cleanup()
+
+    await panel(<PlanSettingsPanel />, { routes: slow })
+    expect(screen.getByRole('option', { name: 'Default (balanced)' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Who does what' })).toHaveTextContent(/sol/)
+    // What forge says now stands in its place.
+    await act(async () => say(new Response(JSON.stringify({ profiles: { default: { name: 'cheap' }, profiles: [{ name: 'cheap', default: true, body: { routing: { planner: 'sol' } } }] } }))))
+    expect(await screen.findByRole('option', { name: 'Default (cheap)' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'balanced' })).toBeNull()
   })
 
   it('shows who does what in the chosen profile', async () => {

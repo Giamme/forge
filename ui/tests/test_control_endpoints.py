@@ -990,7 +990,7 @@ class ProfileCliTests(EndpointCase):
         self.assertEqual(status, 200, listed)
         rows = {row['name']: row for row in listed['profiles']}
         self.assertEqual(rows['shared'], {'name': 'shared', 'level': 'user', 'shadowed': ['repo'],
-                                           'default': True, 'body': user})
+                                           'default': True, 'problems': [], 'body': user})
         builtin = json.loads((ROOT / 'scripts/forge_decide/builtin_profiles.json').read_text())['profiles']
         for name in ('balanced', 'lite'):
             self.assertEqual(rows[name]['level'], 'builtin', name)

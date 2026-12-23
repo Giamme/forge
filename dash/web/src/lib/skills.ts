@@ -5,8 +5,8 @@
 import { useCallback } from 'react'
 import type { Ask } from './ask'
 import { useForgeUI } from './forge-ui'
+import { useFresh } from './fresh'
 import { useKept } from './kept'
-import { useRead } from './live'
 import { usePref } from './prefs'
 import { arr, bool, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
 
@@ -115,11 +115,11 @@ export function useSkillsView(): { view: SkillsView | null; failure: string | nu
 }
 
 export function useCatalogue(version: unknown) {
-  return useRead('/api/skills', Catalogue, version)
+  return useFresh('/api/skills', Catalogue, version)
 }
 
 export function useMarket(version: unknown) {
-  return useRead('/api/skills/market', Market, version)
+  return useFresh('/api/skills/market', Market, version)
 }
 
 function isName(value: unknown): value is string {

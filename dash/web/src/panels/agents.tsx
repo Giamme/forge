@@ -9,7 +9,7 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { agentKey, agentShown, harnessLines, useAgents, useAgentsProject, useAgentsVersion, useAgentsView, usePickedAgent, worksAs, type Agent, type AgentsView } from '@/lib/agents'
+import { agentKey, agentShown, harnessLines, useAgents, useAgentsProject, useAgentsVersion, useAgentsView, usePickedAgent, whyUnread, worksAs, type Agent, type AgentsView } from '@/lib/agents'
 import { useProjects } from '@/lib/projects'
 import { harnessesHere } from '@/lib/skill-groups'
 import { useCatalogue, useSkillsVersion, useSkillsView, type Catalogue } from '@/lib/skills'
@@ -136,10 +136,10 @@ function Group({
   return (
     <section aria-label={title}>
       <div className={cn('grid grid-cols-1 items-center gap-x-3 border-b border-rule bg-module-2 px-3 py-1.5', GRID)}>
-        <h3 className="m-0 flex items-baseline gap-2 text-[12px] font-semibold text-ink-strong">
+        <h2 className="m-0 flex items-baseline gap-2 text-[12px] font-semibold text-ink-strong">
           {title}
           <span className="mono-meta text-muted-foreground">{agents.length}</span>
-        </h3>
+        </h2>
         {agents.length > 0 && (
           <span aria-hidden="true" className="hidden label-small text-muted-foreground @min-[720px]:contents">
             <span>Skills</span>
@@ -158,13 +158,14 @@ function Group({
           const check = view.checkOf(agent)
           const on = key === current && !muted
           const skills = agent.skills ?? []
+          const unread = whyUnread(agent)
           return (
             <li key={`${key}:${agent.path ?? ''}`}>
               <button
                 type="button"
                 aria-current={on || undefined}
                 onClick={() => !muted && onPick(key)}
-                onDoubleClick={() => !muted && onEdit(key)}
+                onDoubleClick={() => !muted && !unread && onEdit(key)}
                 disabled={muted}
                 className={cn(
                   'grid w-full cursor-pointer grid-cols-1 items-center gap-x-3 gap-y-1 border-b border-rule/60 px-3 py-2 text-left disabled:cursor-default',
@@ -176,18 +177,18 @@ function Group({
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="flex items-center gap-2">
                     <span className="truncate font-semibold text-ink-strong">{agent.name}</span>{' '}
-                    <span className="flex-none text-[12px] text-muted-foreground">{agent.error ? 'cannot be read' : worksAs(agent.roles)}</span>{' '}
+                    {!unread && <span className="flex-none text-[12px] text-muted-foreground">{worksAs(agent.roles)}</span>}{' '}
                     {check.tone !== 'none' && check.tone !== 'ok' && (
                       <span title={check.lines.join('\n')} className="inline-flex flex-none items-center gap-1.5">
                         <Lamp state={check.tone === 'bad' ? 'red' : 'hollow-amber'} decorative />
-                        <span className={cn('text-[12px]', check.tone === 'bad' ? 'text-alert-ink' : 'text-warn-ink')}>{check.text}</span>
+                        <span className={cn('text-[12px]', check.tone === 'bad' ? 'text-alert-ink' : 'text-warn-ink')}>{unread ? 'cannot be read' : check.text}</span>
                       </span>
                     )}
                   </span>{' '}
-                  {agent.description && <span className="truncate text-[12px] text-muted-foreground">{agent.description}</span>}
+                  {(unread ?? agent.description) && <span className="truncate text-[12px] text-muted-foreground">{unread ?? agent.description}</span>}
                 </span>{' '}
                 <span className="truncate font-mono text-[12px] text-ink-2" title={skills.join(', ')}>
-                  {skills.join(', ') || 'no skills'}
+                  {skills.join(', ') || (unread ? '' : 'no skills')}
                 </span>{' '}
                 <span className="flex flex-wrap gap-x-3 gap-y-0.5 @min-[720px]:contents">
                   {!agent.error &&

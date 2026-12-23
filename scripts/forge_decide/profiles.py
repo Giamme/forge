@@ -7,6 +7,7 @@ one name the first of these wins: the user file, the repo file, the built-in pro
 
     available(repo=None)  -> {name: {"level", "body", "shadowed"}}
     errors(repo=None)     -> why a profile or a file was skipped
+    problems(body, providers) -> as validate, without asking whether forge can run each model
     default_name(repo=None) -> (name, level) | (None, None)
     select(repo=None, name=None, none=False) -> {"name", "level", "body", "shadowed"} | None
     validate(body, providers) -> [reason, ...]   (empty: valid)
@@ -154,8 +155,8 @@ def select(repo=None, name=None, none=False) -> dict | None:
 _SPEC_CACHE: dict = {}
 
 
-def check_spec(spec) -> str | None:
-    """None when `spec` (alias[:effort[:harness]]) names a pairing forge can run, else why not."""
+def _check_written(spec) -> str | None:
+    """None when `spec` is written as one, whatever it names, else why not."""
     if not isinstance(spec, str) or not spec:
         return f'{spec!r} is not a spec (a non-empty string)'
     if any(c == ',' or c.isspace() or unicodedata.category(c).startswith('C') for c in spec):
@@ -163,9 +164,17 @@ def check_spec(spec) -> str | None:
     parts = spec.split(':')
     if len(parts) > 3 or not all(parts) or spec.startswith('-'):
         return f'{spec!r} is not alias[:effort[:harness]]'
+    return None
+
+
+def check_spec(spec) -> str | None:
+    """None when `spec` (alias[:effort[:harness]]) names a pairing forge can run, else why not."""
+    reason = _check_written(spec)
+    if reason:
+        return reason
     key = (spec, os.environ.get('FORGE_REGISTRY', ''))
     if key not in _SPEC_CACHE:
-        _SPEC_CACHE[key] = _check_pairing(spec, parts)
+        _SPEC_CACHE[key] = _check_pairing(spec, spec.split(':'))
     return _SPEC_CACHE[key]
 
 
@@ -192,21 +201,21 @@ def _count(value, low=0, high=None) -> bool:
     return value >= low and (high is None or value <= high)
 
 
-def _spec(value, key: str, out: list) -> None:
-    reason = check_spec(value)
+def _spec(value, key: str, out: list, check) -> None:
+    reason = check(value)
     if reason:
         out.append(f'{key}: {reason}')
 
 
-def _spec_list(value, key: str, out: list) -> None:
+def _spec_list(value, key: str, out: list, check) -> None:
     if not isinstance(value, list) or not value:
         out.append(f'{key}: not a non-empty list of specs')
         return
     for item in value:
-        _spec(item, key, out)
+        _spec(item, key, out, check)
 
 
-def _validate_routing(routing, out: list) -> None:
+def _validate_routing(routing, out: list, check) -> None:
     if not isinstance(routing, dict):
         out.append('routing: not an object')
         return
@@ -224,9 +233,9 @@ def _validate_routing(routing, out: list) -> None:
                 if tier not in TIERS:
                     out.append(f'{path}.{tier}: unknown tier (known: {", ".join(TIERS)})')
                 else:
-                    _spec_list(specs, f'{path}.{tier}', out)
+                    _spec_list(specs, f'{path}.{tier}', out, check)
         elif key in ROUTING_SPECS:
-            _spec(value, path, out)
+            _spec(value, path, out, check)
         elif key == 'escalate_after':
             if not _count(value) or not isinstance(value, int):
                 out.append(f'{path}: not an integer >= 0')
@@ -234,7 +243,7 @@ def _validate_routing(routing, out: list) -> None:
             out.append(f'{path}: not true or false')
 
 
-def _validate_policy(policy, out: list) -> None:
+def _validate_policy(policy, out: list, check) -> None:
     if not isinstance(policy, dict):
         out.append('policy: not an object')
         return
@@ -255,7 +264,7 @@ def _validate_policy(policy, out: list) -> None:
             if not _count(value, 0, 1):
                 out.append(f'{path}: not a number in [0, 1]')
         elif key == 'shadow_qa':
-            _spec_list(value, path, out)
+            _spec_list(value, path, out, check)
         elif key == 'fast':
             if not isinstance(value, list) or any(role not in FAST_ROLES for role in value):
                 out.append(f'{path}: not a list of roles from {", ".join(FAST_ROLES)}')
@@ -316,13 +325,23 @@ def _threshold_ok(value) -> bool:
 def validate(body, providers) -> list:
     """One reason per problem, each naming its key; [] when `body` is a valid profile.
     `providers` is the user file's providers object, which the gates' providers come from."""
+    return _reasons(body, providers, check_spec)
+
+
+def problems(body, providers) -> list:
+    """What validate() finds without asking whether forge can run each model it names: that takes a
+    process per model, too slow for a list of profiles."""
+    return _reasons(body, providers, _check_written)
+
+
+def _reasons(body, providers, check) -> list:
     if not isinstance(body, dict):
         return ['profile: not an object']
     out: list = []
     if 'routing' in body:
-        _validate_routing(body['routing'], out)
+        _validate_routing(body['routing'], out, check)
     if 'policy' in body:
-        _validate_policy(body['policy'], out)
+        _validate_policy(body['policy'], out, check)
     if 'gates' in body:
         _validate_gates(body['gates'], providers, out)
     if 'budget' in body:

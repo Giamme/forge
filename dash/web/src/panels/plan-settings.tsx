@@ -84,7 +84,13 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
   // No profile picked, none is the default, and forge routes no models of its own: say so before forge
   // stops at a plan whose tasks have no dwarf.
   const unrouted = profiles.value !== undefined && !profile && !profiles.routed
-  const note = profiles.error ? "forge's profiles could not be read: the plan uses the profile you pick." : unrouted ? 'No profile is the default: pick one, or forge stops before the plan’s table.' : undefined
+  const note = profiles.error
+    ? "forge's profiles could not be read: the plan uses the profile you pick."
+    : !draft.profile && profiles.stops
+      ? profiles.stops
+      : unrouted
+        ? 'No profile is the default: pick one, or forge stops before the plan’s table.'
+        : undefined
   return (
     <div className="min-h-0 flex-1 overflow-auto" data-scroll-key="plan-settings">
       {before}
@@ -95,8 +101,8 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
             <NativeSelect id={`${id}-profile`} wide value={draft.profile} onChange={(event) => change({ profile: event.target.value })}>
               <NativeSelectOption value="">{defaultLabel(profiles.value, profiles.routed)}</NativeSelectOption>
               {(profiles.value ?? []).map((p) => (
-                <NativeSelectOption key={p.name} value={p.name}>
-                  {p.name}
+                <NativeSelectOption key={p.name} value={p.name} disabled={p.odd}>
+                  {p.odd ? `${p.name} (cannot be used)` : p.name}
                 </NativeSelectOption>
               ))}
             </NativeSelect>

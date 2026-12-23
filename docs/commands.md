@@ -635,7 +635,7 @@ a digit.
 
 | Subcommand | Does |
 |---|---|
-| `list` | one line per winning profile: name, level (`user`, `repo` or `builtin`), `default` when it is the effective default, and `shadows` the levels it hides. `--json` is `{default: {name, level}, profiles: [{name, level, shadowed, default}]}`; `name` and `level` are null when no default is set |
+| `list` | one line per winning profile: name, level (`user`, `repo` or `builtin`), `default` when it is the effective default, `shadows` the levels it hides, and `cannot be used` with why, for one written by hand that a run would refuse. A file or a profile that was skipped, and a default that is not found, are said on stderr. `--json` is `{default: {name, level}, profiles: [{name, level, shadowed, default, problems}], errors}`; `name` and `level` are null when no default is set. `problems` does not ask whether forge can run each model: `create`, `edit` and `use` do |
 | `show NAME` | the winning body, its level, what it shadows, and whether it is the default. `--json` adds `body` |
 | `create NAME` | exactly one of `--from OTHER` (a copy of a profile `show` can see), `--from-run PLAN` (routing and policy taken from that plan's files, with a frozen `profile.json` filling policy keys no file has), or `--file F` (`-` reads stdin). The body must be at most 1 MiB. Refuses a name that already exists at this level |
 | `edit NAME --file F` | replace the body stored at this level. `-` reads stdin |
