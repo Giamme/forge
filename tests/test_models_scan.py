@@ -242,6 +242,13 @@ class AskingTheHarnesses(unittest.TestCase):
         self.assertIn('github-copilot/claude-opus-6:medium:opencode', latest)
         self.assertNotIn('opus:medium:opencode', latest)
 
+    def test_answers_kept_in_another_shape_are_asked_for_again(self):
+        kept = scan.cache_path(self.env)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        for harnesses in ({'codex': 'x'}, {'codex': {'ok': True, 'models': 7}}, {'codex': {'ok': True, 'models': [7, None]}}):
+            kept.write_text(json.dumps({'version': scan.CACHE_VERSION, 'harnesses': harnesses}), encoding='utf-8')
+            self.assertIsNone(scan.load_cache(self.env), harnesses)
+
 
 class FamiliesAndVersions(unittest.TestCase):
     def test_family_and_version_come_from_the_id(self):

@@ -241,6 +241,24 @@ describe('the models step', () => {
     await waitFor(() => expect(posted(m)[1]).toEqual({ kind: 'profile.use', name: 'opus' }))
   })
 
+  it('says that the default is not here and which profile forge cannot use, and offers neither', async () => {
+    const odd = { name: 'odd', level: 'user', default: false, problems: ['routing.dwarf: not an object'], body: { routing: { dwarf: 'opus' } } }
+    const file = '/home/u/.config/forge/decide.json'
+    const m = await render({
+      '/app/setup': { ...SETUP, profiles: { default: { name: 'gone', level: 'user' }, profiles: [...SETUP.profiles.profiles, odd], errors: [`${file}: gates is not an object`] } },
+    })
+    at('Models')
+    const list = within(await screen.findByRole('list', { name: 'Model profiles' }))
+    expect(list.getByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
+    expect(list.getByText('routing.dwarf: not an object')).toBeInTheDocument()
+    expect(list.queryByRole('button', { name: 'Use odd' })).toBeNull()
+    expect(list.getByRole('button', { name: 'Mend odd' })).toBeInTheDocument()
+    expect(list.getByRole('button', { name: 'Use lite' })).toBeInTheDocument()
+    expect(within(screen.getByRole('note', { name: 'What forge could not read' })).getByText('gates is not an object')).toBeInTheDocument()
+    fireEvent.click(list.getByRole('button', { name: 'Go without a default' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.use', none: true }]))
+  })
+
   it('leads back to the harnesses when nothing runs here', async () => {
     const nothing: ModelScan = { ...RUNS_HERE, harnesses: { claude: { binary: 'claude', path: null } }, opencode: [], models: RUNS_HERE.models.map((model) => ({ ...model, usable: false, spec: null, runs_on: model.runs_on.map((on) => ({ ...on, here: false })) })) }
     await render({ '/app/setup': { ...NO_DEFAULT, models: nothing }, '/app/models': nothing }, NONE)

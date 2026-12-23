@@ -194,6 +194,8 @@ class CatalogueTests(Home):
         self.assertEqual(sorted(fmt['harnesses']), ['codex'])
         (h / '.codex' / 'config.toml').write_text('[plugins."cx@mkt"]\nenabled = false\n')
         self.assertEqual(self.entry(self.scan(), 'cx:fmt')['harnesses'], {})
+        (h / '.codex' / 'config.toml').write_bytes('# caf\u00e9\n[plugins."cx@mkt"]\nenabled = true\n'.encode('latin-1'))
+        self.assertEqual(self.entry(self.scan(), 'cx:fmt')['harnesses'], {}, 'codex cannot read it either')
 
     def test_codex_bundled_skills_are_not_listed(self):
         system = self.home / '.codex' / 'skills' / '.system'
@@ -280,6 +282,15 @@ class CatalogueTests(Home):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('no catalogue yet', done.stdout)
         self.assertTrue((self.config / 'forge' / 'skills.json').is_file())
+
+    def test_a_saved_catalogue_in_another_shape_counts_as_none(self):
+        kept = self.root / 'skills.json'
+        for skills in ({}, ['x'], [7, None], [{}], [{'id': 'pdf#1', 'name': 'pdf'}]):
+            kept.write_text(json.dumps({'version': 1, 'skills': skills}), encoding='utf-8')
+            self.assertIsNone(forge_skills.load(kept), skills)
+        self.populate()
+        forge_skills.save(self.scan(), kept)
+        self.assertTrue(forge_skills.load(kept)['skills'])
 
     def test_doctor_without_a_catalogue_scans_but_saves_nothing(self):
         skill(self.home / '.gemini' / 'skills' / 'gem-loose', 'gem-loose')

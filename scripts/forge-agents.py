@@ -65,6 +65,8 @@ def instructions_from(args) -> str | None:
             return Path(args.instructions_file).read_text(encoding='utf-8')
         except OSError as exc:
             raise forge_agents.AgentError(f'cannot read {args.instructions_file}: {exc.strerror or exc}')
+        except UnicodeDecodeError:
+            raise forge_agents.AgentError(f'cannot read {args.instructions_file}: it is not UTF-8 text')
     return args.instructions
 
 

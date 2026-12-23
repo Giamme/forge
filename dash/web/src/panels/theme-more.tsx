@@ -1,11 +1,12 @@
 // The other ways a theme comes in: an assistant writes one from a description, and the files in the themes folder.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
+import { useLookAgain } from '@/lib/fresh'
 import { useKept } from '@/lib/kept'
 import type { ThemeDef } from '@/theme/palettes'
 import { themePrompt, themeText } from '@/theme/schema'
@@ -115,17 +116,10 @@ interface FolderFile {
 // copies one there), each to add, update, or with what is wrong with it.
 export function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (data: unknown, source: string) => void }) {
   const [listing, setListing] = useState<{ dir: string; files: FolderFile[] } | null>(null)
-  const [version, setVersion] = useState(0)
-  useEffect(() => {
-    let live = true
-    api
-      .get<{ dir: string; files: FolderFile[] }>('/app/themes/files')
-      .then((answer) => live && setListing(answer))
-      .catch(() => live && setListing(null))
-    return () => {
-      live = false
-    }
-  }, [version])
+  const read = () => {
+    api.get<{ dir: string; files: FolderFile[] }>('/app/themes/files').then(setListing, () => setListing(null))
+  }
+  useLookAgain(read)
   if (!listing || listing.files.length === 0) return null
   return (
     <section aria-label="The themes folder" className="flex flex-col gap-1">
@@ -135,7 +129,7 @@ export function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (da
           {listing.dir}
         </span>
         <Tip label="Read the folder again">
-          <Button variant="ghost" size="icon-sm" aria-label="Read the themes folder again" onClick={() => setVersion((n) => n + 1)}>
+          <Button variant="ghost" size="icon-sm" aria-label="Read the themes folder again" onClick={read}>
             <Icon name="refresh" size={12} />
           </Button>
         </Tip>

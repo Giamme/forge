@@ -7,7 +7,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAsk } from '@/lib/ask'
-import { scanHarnesses, skillNeedsLink, useCatalogue, type Action, type CatalogueEntry, type Found, type Report } from '@/lib/harnesses'
+import { scanHarnesses, skillNeedsLink, useCatalogue, useScanAgain, type Action, type CatalogueEntry, type Found, type Report } from '@/lib/harnesses'
 import type { ModelScan } from '@/lib/profile-draft'
 import { harnessFor } from '@/lib/profile-words'
 import type { Profile } from '@/lib/setup'
@@ -22,6 +22,7 @@ const LATE = 8000 // ms after which a report that did not come is said to be lat
 export function HarnessStep({ report, profiles, scan, onAdded }: { report: Report | undefined; profiles: Profile[]; scan: ModelScan | null | undefined; onAdded: (id: string) => void }) {
   const ask = useAsk()
   const catalogue = useCatalogue()
+  useScanAgain(report, 5000) // one installed by hand meanwhile is there when they come back
   const looking = !report || (report.scanning && !report.harnesses.length)
   if (looking) return <Looking />
   const here = report.harnesses.filter((found) => found.state !== 'missing')

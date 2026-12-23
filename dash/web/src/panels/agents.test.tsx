@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
+import { lookAgain } from '@/lib/fresh'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import AgentPanel from './agent-check'
@@ -89,6 +90,50 @@ describe('Agents', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make the first one' }))
     expect(h.saved.get('agents.picked')).toBe('+')
     expect(open).toHaveBeenCalledWith('agent-editor')
+  })
+})
+
+describe('An agent whose file forge cannot read', () => {
+  const path = '/home/u/.config/forge/agents/notes.md'
+  const UNREAD = { name: 'notes', level: 'user', path, error: `${path}: no frontmatter (--- name, skills, mode ---) at the top` }
+  const routes = { '/api/agents': { ...AGENTS, agents: [...AGENTS.agents, UNREAD] } }
+
+  it('stands in the list with why, once, and opens in no editor', async () => {
+    const { h } = await render(<AgentsPanel />, {}, routes)
+    const row = await screen.findByRole('button', { name: /^notes/ })
+    expect(row).toHaveAccessibleName('notes cannot be read No frontmatter (--- name, skills, mode ---) at the top')
+    const open = vi.spyOn(h.store, 'openPanel')
+    fireEvent.doubleClick(row)
+    expect(open).not.toHaveBeenCalled()
+    fireEvent.click(row)
+    expect(h.saved.get('agents.picked')).toBe('user:notes')
+  })
+
+  it('shows where its file is and what forge can read, reads it again, and is deleted here', async () => {
+    const { h, bodies } = await render(<AgentPanel />, { 'agents.picked': 'user:notes' }, routes)
+    expect(await screen.findByText('forge cannot read its file')).toBeInTheDocument()
+    expect(screen.getByText('No frontmatter (--- name, skills, mode ---) at the top')).toBeInTheDocument()
+    expect(screen.getByText(path)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'What forge can read' })).getByText(/^--- name: notes/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    const reads = () => h.fetch.mock.calls.filter(([p]) => p === '/api/agents').length
+    const before = reads()
+    fireEvent.click(screen.getByRole('button', { name: 'Read again' }))
+    await waitFor(() => expect(reads()).toBe(before + 1))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Delete the agent notes?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'agents.remove', name: 'notes', level: 'user' }])
+  })
+
+  it('has no key to delete it under a name that forge does not take', async () => {
+    await render(<AgentPanel />, { 'agents.picked': 'user:My notes' }, { '/api/agents': { ...AGENTS, agents: [{ ...UNREAD, name: 'My notes' }] } })
+    expect(await screen.findByText('forge cannot read its file')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  })
+
+  it('says in the editor where to look', async () => {
+    await render(<AgentEditorPanel />, { 'agents.picked': 'user:notes' }, routes)
+    expect(await screen.findByRole('alert')).toHaveTextContent('forge cannot read the file of notes')
   })
 })
 
@@ -213,6 +258,37 @@ describe('An agent half edited', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
     expect(await description()).toHaveValue('Back-end tasks')
     expect(screen.getByRole('button', { name: 'Remove ghost' })).toBeInTheDocument()
+  })
+
+  it('follows the file, which an editor changed meanwhile, in what you did not touch', async () => {
+    let kept = AGENTS
+    const { bodies } = await render(<AgentEditorPanel />, { 'agents.picked': 'user:backend' }, { 'GET /api/agents': () => kept })
+    fireEvent.change(await screen.findByLabelText('Description'), { target: { value: 'Back-end and jobs' } })
+    const outside = async (change: Partial<(typeof AGENTS)['agents'][0]>) => {
+      kept = { ...AGENTS, agents: [{ ...kept.agents[0], ...change }] }
+      act(() => lookAgain())
+      await screen.findByDisplayValue(change.instructions ?? '')
+    }
+    await outside({ instructions: 'Write two failing tests first.' })
+    expect(screen.getByLabelText('Description')).toHaveValue('Back-end and jobs')
+    expect(screen.queryByRole('status')).toBeNull() // nothing of yours is in the way of the file's
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByRole('alertdialog')
+    expect(bodies[0]).toMatchObject({ description: 'Back-end and jobs', instructions: 'Write two failing tests first.' })
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+
+    await outside({ description: 'Servers', instructions: 'Write three.' })
+    expect(screen.getByLabelText('Description')).toHaveValue('Back-end and jobs')
+    expect(screen.getByRole('status')).toHaveTextContent('The file of this agent changed too. Save puts your description in place of the file’s.')
+    fireEvent.click(screen.getByRole('button', { name: 'Run with both' })) // it says so until you chose
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Refuse the task' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Take the file’s' }))
+    expect(screen.getByLabelText('Description')).toHaveValue('Servers')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull() // it is as the file has it
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('shows a saved change until forge read the agent again, then what forge keeps', async () => {

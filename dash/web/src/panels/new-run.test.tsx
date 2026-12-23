@@ -112,6 +112,17 @@ async function confirm(h: Awaited<ReturnType<typeof panel>>['h'], action: string
 describe('Start a run', () => {
   const GOAL = 'What should this run do?'
 
+  it('asks for a profile beside the goal when forge cannot use the default one', async () => {
+    const odd = { name: 'odd', default: true, problems: ['routing.dwarf.low: not a list of forge model specs'], body: { routing: { dwarf: { low: 'sol' } } } }
+    await panel(<StartRunPanel />, { routes: { '/app/setup': { profiles: { default: { name: 'odd' }, profiles: [odd, { ...SETUP.profiles.profiles[0], default: false }] } } } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Pick a profile' }))
+    const list = await screen.findByRole('dialog', { name: 'Plan with the profile' })
+    expect(within(list).getByText(/forge cannot use the default profile, odd/)).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /^odd \(cannot be used\)/ })).toBeDisabled()
+    await userEvent.click(within(list).getByRole('button', { name: /^balanced/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Profile\s*balanced$/ })).toBeInTheDocument())
+  })
+
   it('plans a goal in a repository runs worked in straight away, and opens New run on the plan forge made', async () => {
     const { h, bodies } = await panel(<StartRunPanel />)
     h.send('runs', { runs: [runSummary({ repo_root: '/src/shop', repo: '/src/shop' }), runSummary({ key: 'k2', repo_root: '/src/blog', repo: '/src/blog', updated: 10 })] })
@@ -280,6 +291,24 @@ describe('Plan settings', () => {
     expect(within(profiles).getAllByRole('option')[0]).toHaveTextContent('Pick a profile')
     await userEvent.selectOptions(profiles, 'balanced')
     expect(screen.queryByText(/No profile is the default/)).toBeNull()
+  })
+
+  it('offers no profile that forge cannot use, and says when the default is one', async () => {
+    // One slip in a file written by hand: a word where forge wants a list.
+    const odd = { name: 'odd', default: true, problems: ['routing.dwarf.low: not a list of forge model specs'], body: { routing: { planner: 'opus:high', dwarf: { low: 'sol' } } } }
+    const rest = SETUP.profiles.profiles.map((p) => ({ ...p, default: false }))
+    await panel(<PlanSettingsPanel />, { routes: { '/app/setup': { profiles: { default: { name: 'odd' }, profiles: [...rest, odd] } } } })
+    expect(await screen.findByText('forge cannot use the default profile, odd. Until it is mended, a run that names none stops.')).toBeInTheDocument()
+    const profiles = screen.getByRole('combobox', { name: 'Profile' })
+    expect(within(profiles).getByRole('option', { name: 'odd (cannot be used)' })).toBeDisabled()
+    await userEvent.selectOptions(profiles, 'balanced')
+    expect(screen.queryByText(/forge cannot use the default profile/)).toBeNull()
+  })
+
+  it('says when the default profile is not here, also where forge routes models by itself', async () => {
+    const rest = SETUP.profiles.profiles.map((p) => ({ ...p, default: false }))
+    await panel(<PlanSettingsPanel />, { routes: { '/app/setup': { profiles: { default: { name: 'gone' }, profiles: rest }, setup: { answers: { routing: { planner: 'opus' } } } } } })
+    expect(await screen.findByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
   })
 
   it('shows who does what in the chosen profile', async () => {

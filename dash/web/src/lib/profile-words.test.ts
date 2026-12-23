@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { SCAN } from '@/test/models'
 import type { Profile, Routing } from './setup'
-import { harnessFor, lackOf, profileWords } from './profile-words'
+import { harnessFor, lackOf, profileWords, standingOf } from './profile-words'
 
 const profile = (routing: Routing): Profile => ({ name: 'p', level: 'builtin', default: false, body: { routing } })
 const BALANCED = profile({
@@ -50,5 +50,18 @@ describe('what a profile lacks here', () => {
     expect(harnessFor([profile({ dwarf: { low: ['opus:high'] }, planner: 'opus' })], SCAN)).toBe('claude')
     expect(harnessFor([profile({ dwarf: { low: ['opus:high'] }, planner: 'sol' })], SCAN)).toBeUndefined()
     expect(harnessFor([BALANCED], null)).toBeUndefined()
+  })
+})
+
+describe('what a run goes by', () => {
+  const all = [{ name: 'mine' }, { name: 'odd', problems: ['routing: not an object'] }, { name: 'lite', problems: [] }]
+  it('is the default, or what the run names', () => {
+    expect(standingOf('mine', all)).toEqual({ text: 'Every run uses mine unless it names another.', stops: false })
+    expect(standingOf('lite', all).stops).toBe(false)
+    for (const none of [null, undefined, '']) expect(standingOf(none, all)).toEqual({ text: 'No default profile: each run names its models.', stops: false })
+  })
+  it('is nothing when the default is not here or forge cannot use it: the run stops', () => {
+    expect(standingOf('gone', all)).toEqual({ text: 'The default profile, gone, is not here. Until another is, a run that names none stops.', stops: true })
+    expect(standingOf('odd', all)).toEqual({ text: 'forge cannot use the default profile, odd. Until it is mended, a run that names none stops.', stops: true })
   })
 })

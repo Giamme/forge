@@ -3,11 +3,13 @@
 // and checked by forge-ui's own agentsview.js helpers. A save replaces the agent with exactly the
 // editor's fields (`forge agents create NAME --force`, as forge-ui saves one).
 import { useCallback } from 'react'
+import type { Ask } from './ask'
 import { useForgeUI } from './forge-ui'
+import { useFresh } from './fresh'
 import { useKept } from './kept'
-import { useRead } from './live'
 import { usePref } from './prefs'
 import { arr, nullable, obj, optional, str, unknown, type Infer } from './shape'
+import { upper } from './words'
 
 export const Agent = obj('agent', {
   name: str,
@@ -70,7 +72,7 @@ export function useAgentsView(): { view: AgentsView | null; failure: string | nu
 }
 
 export function useAgents(project: string, version: unknown) {
-  return useRead(project ? `/api/agents?project=${encodeURIComponent(project)}` : '/api/agents', AgentList, version)
+  return useFresh(project ? `/api/agents?project=${encodeURIComponent(project)}` : '/api/agents', AgentList, version)
 }
 
 function isString(value: unknown): value is string {
@@ -93,6 +95,34 @@ export function useAgentsVersion(): [number, () => void] {
   const [version, setVersion] = useKept('agents:version', 0)
   const changed = useCallback(() => setVersion((n) => n + 1), [setVersion])
   return [version, changed]
+}
+
+// What the user changed of an agent. Saved, it shows until forge has read the agent again.
+export interface Changed {
+  draft: Draft
+  of: Agent | null // as it was then
+  over?: DraftField[]
+  saved?: true
+}
+
+const DRAFT_FIELDS = ['description', 'roles', 'skills', 'mode', 'fallback', 'instructions'] as const
+export type DraftField = (typeof DRAFT_FIELDS)[number]
+
+const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
+
+// follow puts what the user changed on top of what the agent's file holds now: another program may have changed that
+// since. A field they did not touch is the file's; over are those that both changed, where a save puts theirs in place of
+// the file's.
+export function follow(changed: Changed, agent: Agent | null, view: Pick<AgentsView, 'draftOf'>): { draft: Draft; over: DraftField[] } {
+  const { draft, of, over = [] } = changed
+  if (!agent || !of) return { draft, over: [] }
+  const began = view.draftOf(of)
+  const now = view.draftOf(agent)
+  const mine = DRAFT_FIELDS.filter((field) => !same(draft[field], began[field]) || over.includes(field))
+  return {
+    draft: { ...now, ...Object.fromEntries(mine.map((field) => [field, draft[field]])) },
+    over: mine.filter((field) => !same(draft[field], now[field]) && (over.includes(field) || !same(now[field], began[field]))),
+  }
 }
 
 export function agentKey(agent: Pick<Agent, 'name' | 'level'>): string {
@@ -138,6 +168,25 @@ export function harnessLines(draft: Pick<Draft, 'mode' | 'fallback' | 'skills'>,
 export function agentShown(picked: string, agents: Agent[]): Agent | 'new' | null {
   if (picked === '+' || (!picked && !agents.length)) return 'new'
   return (picked ? agents.find((a) => agentKey(a) === picked) : agents[0]) ?? null
+}
+
+// whyUnread is what forge says of an agent's file that it cannot read, without the file's path in front.
+export function whyUnread(agent: Pick<Agent, 'error' | 'path'>): string | null {
+  if (!agent.error) return null
+  const at = `${agent.path}: `
+  return upper(agent.path && agent.error.startsWith(at) ? agent.error.slice(at.length) : agent.error)
+}
+
+// deletion is the question that deletes an agent, for the editor and for the pane of one that cannot be read.
+export function deletion(name: string, level: Draft['level'], project: string): Ask {
+  return {
+    title: `Delete the agent ${name}?`,
+    text: 'A run that already took it keeps its own copy; new tasks can no longer pick it.',
+    action: 'Delete',
+    destructive: true,
+    request: { kind: 'agents.remove', ...(project ? { project } : {}), name, level },
+    closeOnDone: true,
+  }
 }
 
 // The roles in the words the runs' pages use.

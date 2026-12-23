@@ -4,11 +4,12 @@
 // skills, refuse or run with both), the instructions put at the top of each attempt, and where it is kept. Save replaces the agent with exactly these fields
 // (`forge agents create NAME --force`, as forge-ui saves one); Delete removes it. Each asks first.
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { agentKey, agentShown, useAgents, useAgentsProject, useAgentsVersion, useAgentsView, usePickedAgent, type Agent, type AgentsView, type Draft } from '@/lib/agents'
+import { agentKey, agentShown, deletion, follow, useAgents, useAgentsProject, useAgentsVersion, useAgentsView, usePickedAgent, type Agent, type AgentsView, type Changed, type Draft, type DraftField } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
 import type { AgentFields } from '@/lib/commands'
 import { useKept } from '@/lib/kept'
@@ -17,6 +18,7 @@ import { useProjects } from '@/lib/projects'
 import { harnessesHere } from '@/lib/skill-groups'
 import { useCatalogue, useSkillsVersion, useSkillsView, type Catalogue } from '@/lib/skills'
 import { cn } from '@/lib/utils'
+import { listed } from '@/lib/words'
 import { Choices, Say } from './library-parts'
 
 export default function AgentEditorPanel() {
@@ -35,7 +37,7 @@ export default function AgentEditorPanel() {
   const shown = agentShown(picked, listing.value.agents)
   if (!shown) return <Say>{`No agent ${picked.replace(/^(user|repo):/, '')} here now: it may have been removed.`}</Say>
   const agent = shown === 'new' ? null : shown
-  if (agent?.error) return <Say alert>{`forge could not read ${agent.name}: ${agent.error}`}</Say>
+  if (agent?.error) return <Say alert>{`forge cannot read the file of ${agent.name}, so there is nothing to edit here. The Agent pane says what is wrong with it.`}</Say>
   const repoName = (projects.value?.projects ?? []).find((p) => p.id === project)?.name ?? null
   const key = agent ? agentKey(agent) : '+'
   return (
@@ -81,11 +83,14 @@ function Field({ label, hint, htmlFor, error, className, children }: { label: st
   )
 }
 
-// What the user changed of an agent. Saved, it shows until forge has read the agent again.
-interface Changed {
-  draft: Draft
-  of: Agent | null
-  saved?: true
+// How the fields that two programs changed are called in the sentence that says so.
+const FIELD_WORDS: Record<DraftField, string> = {
+  description: 'description',
+  roles: 'roles',
+  skills: 'skills',
+  mode: 'way to load skills',
+  fallback: 'way on a harness that cannot hide its skills',
+  instructions: 'instructions',
 }
 
 function Editor({
@@ -114,8 +119,9 @@ function Editor({
   const [adding, setAdding] = useKept(`agent:${item}:skill`, '')
   const kept = useMemo(() => view.draftOf(agent), [view, agent])
   const own = changed?.saved && changed.of !== agent ? null : changed
-  const draft = own?.draft ?? kept
-  const set = (change: Partial<Draft>) => setChanged({ draft: { ...draft, ...change }, of: agent })
+  const { draft, over } = useMemo(() => (own ? follow(own, agent, view) : { draft: kept, over: [] }), [own, agent, view, kept])
+  const unsaved = own !== null && !own.saved && JSON.stringify(draft) !== JSON.stringify(kept)
+  const set = (change: Partial<Draft>) => setChanged({ draft: { ...draft, ...change }, of: agent, over })
   const check = view.validate(draft, project || null)
   // The catalogue's skills to add: the ones the words match, or the first few while the field has the focus.
   const [choosing, setChoosing] = useState(false)
@@ -170,12 +176,7 @@ function Editor({
 
   const remove = () =>
     ask({
-      title: `Delete the agent ${draft.name}?`,
-      text: 'A run that already took it keeps its own copy; new tasks can no longer pick it.',
-      action: 'Delete',
-      destructive: true,
-      request: { kind: 'agents.remove', ...(project ? { project } : {}), name: draft.name, level: draft.level },
-      closeOnDone: true,
+      ...deletion(draft.name, draft.level, project),
       onDone: () => {
         setChanged(null)
         onRemoved()
@@ -332,11 +333,27 @@ function Editor({
           </Field>
         </div>
       </div>
+      {over.length > 0 && (
+        <Banner
+          role="status"
+          tone="warn"
+          className="mx-3 mb-2.5 flex-none"
+          lamp={<Lamp state="hollow-amber" decorative />}
+          title="The file of this agent changed too."
+          action={
+            <Button type="button" size="sm" variant="outline" onClick={() => setChanged({ draft: { ...draft, ...Object.fromEntries(over.map((field) => [field, kept[field]])) }, of: agent })}>
+              Take the file’s
+            </Button>
+          }
+        >
+          {`Save puts your ${listed(over.map((field) => FIELD_WORDS[field]))} in place of the file’s.`}
+        </Banner>
+      )}
       <div className="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-rule px-3 py-2.5">
-        <Button type="submit" size="sm" disabled={!check.ok || (draft.editing && (!own || own.saved))}>
+        <Button type="submit" size="sm" disabled={!check.ok || (draft.editing && !unsaved)}>
           Save
         </Button>
-        {own && !own.saved && (
+        {unsaved && (
           <Button type="button" size="sm" variant="ghost" onClick={() => setChanged(null)}>
             Discard changes
           </Button>

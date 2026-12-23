@@ -81,7 +81,8 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
   }
   const base = profiles.find((p) => p.name === draft.from) ?? null
   const body = bodyOf(draft, base)
-  const same = of.edit && JSON.stringify(body) === JSON.stringify(bodyOf(first, base))
+  const mends = of.edit && !!of.from?.problems?.length // forge cannot use it: what it could not take is left out of the sheet
+  const same = of.edit && !mends && JSON.stringify(body) === JSON.stringify(bodyOf(first, base))
   const taken = of.edit ? [] : profiles.map((p) => p.name)
   const problem = problemOf(draft, taken) ?? (same ? 'Nothing is changed yet.' : null)
   const save = () => {
@@ -103,7 +104,9 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
     <>
       <div className="flex flex-col gap-1 px-4 pt-3.5 pb-1">
         <DialogTitle>{of.edit ? `Edit ${of.name}` : 'New profile'}</DialogTitle>
-        <DialogDescription>Which model does what, by how hard a task is. Two models in one place share its tasks.</DialogDescription>
+        <DialogDescription>
+          Which model does what, by how hard a task is. Two models in one place share its tasks.{mends && ' What forge could not take of this one is left out here: fill it in where it matters, then save.'}
+        </DialogDescription>
       </div>
       <div className="flex min-h-0 flex-col gap-5 overflow-auto px-4 py-3.5">
         {!of.edit && (

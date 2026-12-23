@@ -54,6 +54,16 @@ describe('Home', () => {
     expect(within(needs).getByText(/forge's skill is not in openclaude yet/)).toBeInTheDocument()
   })
 
+  it('says that the default profile is one that forge cannot use, and leads to where it is mended', async () => {
+    const odd = { name: 'odd', default: true, problems: ['routing.qa: not an object of difficulties'], body: { routing: { qa: 'opus' } } }
+    const h = await renderPanel(<HomePanel />, { routes: { '/app/setup': { profiles: { default: { name: 'odd' }, profiles: [odd] } } } })
+    h.send('runs', { runs: [] })
+    h.event('harnesses', report())
+    const needs = await screen.findByRole('region', { name: 'What a run stands on' })
+    expect(needs).toHaveTextContent('forge cannot use the default profile, odd.')
+    expect(within(needs).getByRole('link', { name: 'Mend it: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
+  })
+
   it('does not say that there is no default profile where forge did not say', async () => {
     const h = await renderPanel(<HomePanel />, { routes: { 'GET /app/setup': new Response('{"error":"unavailable","detail":"no answer within 2m0s"}', { status: 503 }) } })
     h.send('runs', { runs: [] })

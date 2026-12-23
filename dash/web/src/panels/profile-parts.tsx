@@ -1,6 +1,6 @@
 // forge's model profiles in a list, with the one in use: which model does what in each, a mark on those that do not run
 // on this machine, and what can be done to it (use-profiles.ts).
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Badge } from '@/components/ui/badge'
@@ -55,39 +55,71 @@ export function ProfilesTable({
         {profiles.map((profile) => {
           const routing = profile.body?.routing
           const isCurrent = profile.name === current
+          const problems = profile.problems ?? []
           return (
-            <TableRow key={profile.name} aria-selected={isCurrent || undefined} data-profile={profile.name}>
-              <TableHead scope="row" className="py-2.5 pl-3.5 align-top">
-                <span className="flex flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-[15px] leading-6 font-semibold text-ink-strong">{profile.name}</span>
-                    {isCurrent && <Badge variant="label">default</Badge>}
+            <Fragment key={profile.name}>
+              <TableRow aria-selected={isCurrent || undefined} data-profile={profile.name} className={problems.length ? '[&>td]:border-b-0 [&>th]:border-b-0' : undefined}>
+                <TableHead scope="row" className="py-2.5 pl-3.5 align-top">
+                  <span className="flex flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="text-[15px] leading-6 font-semibold text-ink-strong">{profile.name}</span>
+                      {isCurrent && <Badge variant="label">default</Badge>}
+                    </span>
+                    <span className="text-[12px] font-normal text-muted-foreground">{LEVELS[profile.level ?? ''] ?? profile.level}</span>
                   </span>
-                  <span className="text-[12px] font-normal text-muted-foreground">{LEVELS[profile.level ?? ''] ?? profile.level}</span>
-                </span>
-              </TableHead>
-              <TableCell className="py-2.5 align-top">
-                <Tiers routing={routing?.dwarf} scan={scan} about={about} />
-              </TableCell>
-              <TableCell className="py-2.5 align-top">
-                <Tiers routing={routing?.qa} scan={scan} about={about && { ...about, record: () => null }} />
-              </TableCell>
-              <TableCell className="py-2.5 align-top">{routing?.planner ? <Spec spec={routing.planner} scan={scan} about={about} /> : <span className="text-muted-foreground">—</span>}</TableCell>
-              <TableCell className="py-2.5 align-top">
-                <span className="flex items-center justify-end gap-1">
-                  {!isCurrent && (
-                    <Button size="sm" variant="outline" aria-label={`Use ${profile.name}`} onClick={() => actions.use(profile)}>
-                      Use
-                    </Button>
-                  )}
-                  <ProfileMenu profile={profile} isCurrent={isCurrent} actions={actions} />
-                </span>
-              </TableCell>
-            </TableRow>
+                </TableHead>
+                <TableCell className="py-2.5 align-top">
+                  <Tiers routing={routing?.dwarf} scan={scan} about={about} />
+                </TableCell>
+                <TableCell className="py-2.5 align-top">
+                  <Tiers routing={routing?.qa} scan={scan} about={about && { ...about, record: () => null }} />
+                </TableCell>
+                <TableCell className="py-2.5 align-top">{routing?.planner ? <Spec spec={routing.planner} scan={scan} about={about} /> : <span className="text-muted-foreground">—</span>}</TableCell>
+                <TableCell className="py-2.5 align-top">
+                  <span className="flex items-center justify-end gap-1">
+                    {problems.length > 0 ? (
+                      profile.level === 'user' && (
+                        <Button size="sm" variant="outline" aria-label={`Mend ${profile.name}`} onClick={() => actions.edit(profile)}>
+                          Mend
+                        </Button>
+                      )
+                    ) : (
+                      !isCurrent && (
+                        <Button size="sm" variant="outline" aria-label={`Use ${profile.name}`} onClick={() => actions.use(profile)}>
+                          Use
+                        </Button>
+                      )
+                    )}
+                    <ProfileMenu profile={profile} isCurrent={isCurrent} actions={actions} />
+                  </span>
+                </TableCell>
+              </TableRow>
+              {problems.length > 0 && (
+                <TableRow className={isCurrent ? '[&>td]:bg-module-2' : undefined}>
+                  <TableCell colSpan={5} className="pt-0 pb-3 pl-3.5 whitespace-normal">
+                    <Problems of={problems} />
+                  </TableCell>
+                </TableRow>
+              )}
+            </Fragment>
           )
         })}
       </TableBody>
     </Table>
+  )
+}
+
+// Problems is why forge refuses a run with a profile, in its own words: they name the places in the file.
+export function Problems({ of: problems }: { of: string[] }) {
+  return (
+    <span className="flex flex-col gap-0.5 text-[12.5px] leading-[18px]">
+      <span className="text-warn-ink">forge cannot use this one, and a run that takes it stops:</span>
+      {problems.map((problem) => (
+        <code key={problem} className="mono-code wrap-anywhere text-ink-2">
+          {problem}
+        </code>
+      ))}
+    </span>
   )
 }
 

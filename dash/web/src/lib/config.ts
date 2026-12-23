@@ -2,9 +2,10 @@
 // or for a project's repository (GET /app/config[?project=ID], which runs it), with its value and where
 // it comes from, and what an edit of it runs: `forge config set KEY VALUE [--repo DIR]`, or `unset`.
 // Values that come from the environment the app started with are shown and never edited here.
+import { useFresh } from './fresh'
 import { usePref } from './prefs'
-import { useRead } from './live'
 import { arr, bool, nullable, obj, optional, rec, str, unknown, type Infer } from './shape'
+import { upper } from './words'
 
 const Gate = obj('gate', {
   mode: str,
@@ -20,12 +21,15 @@ const RepoFile = obj('repo file', { exists: bool, content: nullable(str), note: 
 
 export const ConfigShow = obj('forge config', {
   registry: optional(obj('registry', { path: str, overridden: optional(bool), rows: arr(unknown) })),
-  decide: optional(obj('decide', { gates: rec(Gate), providers: optional(rec(unknown)), user_path: optional(nullable(str)), repo_path: optional(nullable(str)) })),
+  decide: optional(
+    obj('decide', { gates: rec(Gate), providers: optional(rec(unknown)), user_path: optional(nullable(str)), repo_path: optional(nullable(str)), errors: optional(arr(str)) }),
+  ),
   features: optional(rec(nullable(str))),
   profiles: optional(
     obj('profiles', {
       default: optional(nullable(obj('default profile', { name: nullable(str), level: nullable(str) }))),
-      profiles: arr(obj('profile', { name: str, level: str, shadowed: optional(arr(str)), default: optional(bool) })),
+      profiles: arr(obj('profile', { name: str, level: str, shadowed: optional(arr(str)), default: optional(bool), problems: optional(arr(str)) })),
+      errors: optional(arr(str)),
     }),
   ),
   repo: optional(obj('repo', { path: str, files: rec(RepoFile) })),
@@ -34,9 +38,30 @@ export const ConfigShow = obj('forge config', {
 })
 export type ConfigShow = Infer<typeof ConfigShow>
 
+// Unread is what forge could not take: a whole file, which then counts as empty, or a part of one.
+export interface Unread {
+  file: string | null
+  why: string
+  whole: boolean
+}
+
+// unreadOf reads what forge says it left out: "/home/me/.config/forge/decide.json: not valid JSON (…)".
+export function unreadOf(errors: string[]): Unread[] {
+  return [...new Set(errors)].map((error) => {
+    const [, file, said] = /^(.+?\.json): (.+)$/s.exec(error) ?? []
+    if (!file) return { file: null, why: upper(error), whole: false }
+    const slip = /^not valid JSON \((.*): line (\d+) column (\d+) \(char \d+\)\)$/s.exec(said)
+    if (slip) return { file, why: `Not valid JSON at line ${slip[2]}, column ${slip[3]}: ${slip[1]}.`, whole: true }
+    if (said.startsWith("'utf-8' codec")) return { file, why: 'It is not UTF-8 text.', whole: true }
+    // The rest names a key of the file first: "gates.drift.mode 'maybe' is not one of off, shadow, on".
+    if (!/^(not valid JSON|not a JSON object|\[Errno)/.test(said)) return { file, why: said, whole: false }
+    return { file, why: `${upper(said.replace(/^\[Errno \d+\] ([^:]+): .*$/s, '$1'))}.`, whole: true }
+  })
+}
+
 // useConfig is `forge config show --json`, for a project's repository or (no project) yours only.
 export function useConfig(project: string, version: unknown) {
-  return useRead(project ? `/app/config?project=${encodeURIComponent(project)}` : '/app/config', ConfigShow, version)
+  return useFresh(project ? `/app/config?project=${encodeURIComponent(project)}` : '/app/config', ConfigShow, version)
 }
 
 export function useConfigProject() {

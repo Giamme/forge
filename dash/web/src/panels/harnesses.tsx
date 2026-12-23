@@ -19,6 +19,7 @@ import {
   skillNeedsLink,
   useHarnesses,
   useHarnessUsage,
+  useScanAgain,
   useSkipped,
   type Found,
   type Report,
@@ -43,6 +44,7 @@ type Next = { label: string; act: () => void; primary?: boolean } | null
 
 export default function HarnessesPanel(_props: PanelProps) {
   const report = useHarnesses()
+  useScanAgain(report, 60_000)
   const box = useRef<HTMLDivElement>(null)
   const [narrow, measure] = useNarrow(520)
   const usage = useHarnessUsage(box)
