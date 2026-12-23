@@ -1597,7 +1597,7 @@ RunSummary (and RunDetail):
   `{"limits": {"depth", "children", "nodes", "frozen"}, "split", "subtasks", "statuses"}`. `limits`
   are the tree's (the root plan's, each default where it set none: 2, 6, 24), `frozen` once the
   plan has run. `split` counts this plan's tasks that have subtasks, `subtasks` the tasks of every
-  sub-plan below it, and `statuses` is `[{"id": "d/a", "status"}]` for those, in tree order.
+  sub-plan below it, and `statuses` is `[{"id": "d/a", "status", "title"}]` for those, in tree order.
 
 RunDetail:
 
@@ -1611,11 +1611,12 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
 "decomposition": {
   "decision": "split", "reason": "two halves that can be reviewed apart", "by": "user", "at": 1760621000.0,
   "sub": {"key": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page", "path": "…/tasks/page/sub"},
-  "merged": false, "waiting": ["docs"], "start": "keep", "kept": null,
+  "merged": false, "waiting": ["docs FAIL"], "start": "keep", "kept": null,
   "nodes": [{"id": "page/markup", "parent": null, "run": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page",
              "task": "markup", "level": 1, "title": "Write the markup", "status": "MERGED", "difficulty": "low",
              "model": "sol:high", "qa": "opus", "decision": "atomic", "reason": null, "by": "default",
-             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}]
+             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}],
+  "tasks": [{"id": "markup", "status": "MERGED", "…": "…"}], "scheduler": {"live": false, "…": "…"}
 }
 ```
 
@@ -1623,8 +1624,13 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
   task runs as one). `by`: `planner`, `user`, `auto` (`run --auto-split`) or `default` (nobody
   decided). `reason` and `at` may be `null`.
 - `sub`: the sub-plan as a run, or `null` for a task that is not split. `merged`: its subtasks'
-  work is on the task's branch. `waiting`: the subtasks the task waits for. `start`: `keep` or
-  `fresh`; `kept`: the commit `fresh` set aside, else `null`.
+  work is on the task's branch. `waiting`: the subtasks the task waits for, each with the status it
+  had when the task began to wait. `start`: `keep` or `fresh`; `kept`: the commit `fresh` set aside,
+  else `null`.
+- `tasks` and `scheduler`: only on a split task. Its subtasks, each a whole Task as in RunDetail
+  `tasks` (`needs_input`, `stopped`, `trail`, `executions`…, and its own `decomposition` where it is
+  split again), and the `scheduler` of the sub-plan's run. They are what the sub-plan's own
+  RunDetail says, so one answer tells everything about a run and what its subtasks ask.
 - `nodes`: every subtask below the task, through every level, in tree order (at most 600; past it
   the detail's `truncated` names `decomposition`). `id` is the path from the task
   (`page/markup/one`), `parent` the node above (`null` for a direct subtask), `run` the key of the
