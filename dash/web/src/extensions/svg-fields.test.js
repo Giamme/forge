@@ -33,6 +33,8 @@ const theirs = async (change) => {
 }
 
 beforeEach(async () => {
+  // jsdom draws no picture.
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:look', revokeObjectURL: () => {} }))
   lab = fakeBridge({ [PATH]: BELL })
   el = document.body.appendChild(document.createElement('div'))
   let inspector = null
@@ -43,7 +45,10 @@ beforeEach(async () => {
   inspector = new Inspector(studio, el, { rename: vi.fn(), more() {} })
   studio.now()
 })
-afterEach(() => document.body.replaceChildren())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
 
 it('says nothing of a drawing with nothing on it but how large it is, and widens that to the right', async () => {
   const EMPTY = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n</svg>\n'
