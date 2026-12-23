@@ -155,7 +155,7 @@ describe('what else has too little room on a phone', () => {
     const few = '<header id="top"><b id="name">Harbour Tea</b><a id="a" href="#">Boxes</a><a id="b" href="#">Growers</a><button id="order">Order</button></header>'
     const four = { styles: { top: { display: 'flex', columnGap: '24px', rowGap: '24px' } }, boxes: { top: [24, 0, 342, 40], ...line(8, ['name', 24, 100], ['a', 148, 90], ['b', 262, 90], ['order', 376, 120]) } }
     expect(await said(four, few)).toMatch(/\.boxes, \.growers \{|\.boxes \{\n {4}order: 1;\n {2}\}\n {2}\.growers \{\n {4}order: 1;/)
-    expect(await said(four, few.replace(/button/g, 'a'))).not.toContain('order: 1')
+    for (const other of [few.replace(/button/g, 'a'), few.replace('<b ', '<a ').replace('</b>', '</a>'), few.replace(/header/g, 'nav')]) expect(await said(four, other)).not.toContain('order: 1')
     expect(await said(four, few.replace(/<(b|a) id/g, '<button id').replace(/<\/(b|a)>/g, '</button>'))).not.toContain('order: 1')
     // A wide button has no room beside the name, and words are no links.
     expect(await said(drawn(300, 240))).not.toContain('order: 1')

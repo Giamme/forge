@@ -156,14 +156,16 @@ const sizeIn = (view, key, wide) => (widthOf(view, key) ?? (wide?.box(key) ?? vi
 
 // between is what stands between the name of a page and what is at its other end, a button or so: its links. Where these two
 // have room beside each other they stay in one line on a phone, and the links go below, unless that takes a line more than one
-// after the other does. Nothing for any other row.
+// after the other does. Nothing for any other row: links in a nav, and things that are all alike, have no name before them.
 function between(view, key, wide) {
   const kids = inFlow(view, key)
+  const inNav = (node) => node?.type === 'element' && (node.tag === 'nav' || inNav(node.parent))
+  if (kids.length < 3 || inNav(view.page.node(key))) return []
   const [first, last, links] = [kids[0], kids.at(-1), kids.slice(1, -1)]
   const isPress = ({ key: kid, tag }) => tag === 'button' || hasGround(view, kid)
   const isNav = ({ key: kid, tag }) => tag === 'nav' || isRow(view, kid)
-  const isHead = links.length && !isPress(first) && ((links.length === 1 && isNav(links[0])) || (isPress(last) && !links.some(isPress)))
-  if (!isHead) return []
+  const isHead = (links.length === 1 && isNav(links[0])) || (isPress(last) && links.every((one) => one.tag !== first.tag && !isPress(one)))
+  if (!isHead || isPress(first)) return []
   const [room, gap] = [windowIn(view, key), num(view.style(key).columnGap)]
   const widths = kids.map((kid) => sizeIn(view, kid.key, wide))
   const isSmall = (i) => widths.at(i) <= room * SMALL && num(view.style(kids.at(i).key).flexGrow) === 0
