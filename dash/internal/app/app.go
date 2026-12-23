@@ -137,7 +137,7 @@ func Run(ctx context.Context, cfg Config) error {
 			center.DataServer(data.State, data.Error)
 		}
 		if data.State == dataserver.Up {
-			poller.Wake() // read at once what waited while it was down
+			poller.Back() // read at once what waited while it was down
 		}
 	}
 
