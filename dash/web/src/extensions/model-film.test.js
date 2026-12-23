@@ -191,6 +191,16 @@ describe('the file', () => {
     plays.forEach((screen, i) => expect(off(screen, pictures[i]), `picture ${i}`).toBeLessThan(3))
   })
 
+  it('has no dot of a far colour by itself, where that helps nothing', async () => {
+    const [rust, night] = [[100, 60, 20, 255], [20, 24, 22, 255]]
+    const halves = (right) => paint(width, height, (x, y) => (x < 12 ? rust : right(x, y)))
+    const film = new Film({ width, height }, [halves(() => night)]) // two colours, and the far one is the first
+    // One is as the night is, and those after it are a little warmer.
+    film.add(halves((x, y) => (x === 12 && !y ? night : [21, 25, 23, 255])), 4)
+    const [{ screen }] = gifOf(await film.end()).pictures
+    expect(screen).toEqual(new Uint8Array(halves(() => night)))
+  })
+
   it('reads as well where its codes run out and begin anew', async () => {
     let seed = 7
     const next = () => (seed = (seed * 48271) % 2147483647)

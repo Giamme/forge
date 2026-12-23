@@ -7,7 +7,7 @@ import { clamp } from '../geo/vec.js'
 const NEAR = 2 // of 255: a colour that is no further from what stands there is left standing
 const ROUNDS = 4 // how often the colours are moved to the middle of what they stand for
 const WEIGHT = [2, 4, 3, 2.25] // how much an eye sees of a difference in red, green, blue, and in how solid it is
-const NOISE = 0.12 // how much two colours that are far apart are kept from being mixed
+const NOISE = 0.2 // how much two colours that are far apart are kept from being mixed
 
 // A pattern of thresholds, from 0 to 1, in which each is far from those that are about the same.
 const SIDE = 8
@@ -154,23 +154,25 @@ class Dots {
     return part > DOTS[(y % SIDE) * SIDE + (x % SIDE)] ? pair & 255 : pair >> 8
   }
 
-  // pairFor finds the two whose mixture comes nearest: the nearest one, and another that is not too far from that.
+  // pairFor finds the two whose mixture comes nearest: the nearest one, and another that is not too far from that. It is
+  // the nearest one alone where no other helps.
   pairFor(r, g, b, a) {
     const { colours, count, ways } = this
+    const wanted = [r, g, b, a]
     const first = nearest(colours, r, g, b, a)
-    const from = first * 4
-    let [second, least] = [first, Infinity]
+    let [second, most] = [first, 0]
     for (let j = 0; j < count; j++) {
       const at = (first * count + j) * 5
-      const part = Math.min(1, Math.max(0, r * ways[at] + g * ways[at + 1] + b * ways[at + 2] + a * ways[at + 3] + ways[at + 4]))
-      let [off, apart] = [0, 0]
+      const part = Math.min(1, r * ways[at] + g * ways[at + 1] + b * ways[at + 2] + a * ways[at + 3] + ways[at + 4])
+      if (part <= 0) continue
+      let [won, apart] = [0, 0] // how much nearer it comes than the first one alone, and how far the two are apart
       for (let k = 0; k < 4; k++) {
-        const wide = colours[j * 4 + k] - colours[from + k]
-        off += (colours[from + k] + wide * part - (k === 0 ? r : k === 1 ? g : k === 2 ? b : a)) ** 2 * WEIGHT[k]
+        const [off, wide] = [colours[first * 4 + k] - wanted[k], colours[j * 4 + k] - colours[first * 4 + k]]
+        won += (off * off - (off + wide * part) ** 2) * WEIGHT[k]
         apart += wide * wide * WEIGHT[k]
       }
-      const worse = off + apart * Math.sqrt(part * (1 - part)) * NOISE // a dot by itself is seen sooner than many
-      if (worse < least) [second, least] = [j, worse]
+      won -= apart * Math.sqrt(part * (1 - part)) * NOISE
+      if (won > most) [second, most] = [j, won]
     }
     return (first << 8) | second
   }
