@@ -136,8 +136,13 @@ describe('a repository', () => {
   })
   it('knows it in other languages, and when the folder is another user’s', async () => {
     const says = (stderr) => new Git({ act: async () => ({ stdout: '', stderr: `${stderr}\n`, code: 128 }) }).status()
-    await expect(says('errore fatale: non è un repository Git (né lo è alcuna delle directory genitrici): .git')).rejects.toMatchObject({ kind: 'none' })
-    await expect(says('fatal: 不是 git 仓库（或者任何父目录）：.git')).rejects.toMatchObject({ kind: 'none' })
+    const none = [
+      'errore fatale: non è un repository Git (né lo è alcuna delle directory genitrici): .git',
+      'errore fatale: .git non è un repository Git (né lo è alcuna delle directory genitrici)',
+      'fatal: 不是 git 仓库（或者任何父目录）：.git',
+      'Schwerwiegend: Kein Git-Repository (oder irgendein Elternverzeichnis bis zum Einhängepunkt /home)\nStoppe bei Dateisystemgrenze (GIT_DISCOVERY_ACROSS_FILESYSTEM nicht gesetzt).',
+    ]
+    for (const one of none) await expect(says(one)).rejects.toMatchObject({ kind: 'none' })
     const foreign = "fatal: detected dubious ownership in repository at '/srv/shop'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory /srv/shop"
     await expect(says(foreign)).rejects.toMatchObject({ kind: 'foreign', message: expect.stringMatching(/another user.*: git config --global --add safe\.directory \/srv\/shop$/) })
   })

@@ -26,12 +26,12 @@ export class GitError extends Error {
 }
 
 // refusal is what git said on its way out. It speaks the language of the computer: where there is no repository, all of
-// them end with the folder it looked for.
+// them name the folder it looked for, or the setting with which it would look on another disk too.
 function refusal(said, code) {
   const [allow] = /git config .*safe\.directory .+/.exec(said) ?? []
   if (allow) return new GitError(`This folder belongs to another user of this computer, so git leaves it alone. If you trust what is in it, run this in a terminal: ${allow}`, 'foreign')
   const last = said.split('\n').pop().replace(/^(fatal|error): /, '')
-  return new GitError(last || `git ended with ${code}`, /not a git repository|[:：]\s*\.git$/i.test(said) ? 'none' : 'git')
+  return new GitError(last || `git ended with ${code}`, /not a git repository|GIT_DISCOVERY_ACROSS_FILESYSTEM|[:：]\s*\.git(\s|$)/i.test(said) ? 'none' : 'git')
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
