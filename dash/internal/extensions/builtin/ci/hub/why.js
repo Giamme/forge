@@ -7,6 +7,8 @@ import { clip, plural } from './words.js'
 
 const MOST = 40 // finds that are kept
 const ROOM = 16 // lines of one that show
+const WIDE = 2000 // letters of a line that are read: more than that no tool says in one, but a file of one line has them
+const TITLE = 300 // letters of what a find says
 
 const NETWORK = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|EPIPE|socket hang up|could not resolve host|temporary failure in name resolution|connection (?:timed out|reset|refused)|TLS handshake timeout|i\/o timeout|network is unreachable|fetch failed|(?:HTTP|status(?: code)?|error)[: ]*(?:429|50[234])|50[234] (?:Bad Gateway|Service Unavailable|Gateway Time-?out)|429 Too Many Requests|too many requests/i
 const EXIT = /^Process completed with exit code (\d+)\.?$/
@@ -167,13 +169,13 @@ export function whyOf(lines, { from, to }) {
   // Not what the step was given: a file or a setting named there is no fault.
   const script = lines.slice(from, to).findIndex(({ kind }) => kind === 'end')
   const start = lines[from]?.kind === 'group' && script > 0 ? from + script + 1 : from
-  const rows = lines.slice(start, to)
-  const move = (one) => ({ path: null, line: null, ...one, at: one.at + start, to: one.to + start })
+  const rows = lines.slice(start, to).map((line) => (line.text.length > WIDE ? { kind: line.kind, text: line.text.slice(0, WIDE) } : line))
+  const move = ({ path = null, line = null, title, says = '', at, to: end }) => ({ title: clip(title, TITLE), says: clip(says, 2 * TITLE), ...(path?.length > TITLE ? { path: null, line: null } : { path, line }), at: at + start, to: end + start })
   for (const [kind, reader, title, again] of KNOWN) {
     const finds = reader(rows)
     if (!finds.length) continue
     const net = again === null && finds.some(({ title: what, says }) => NETWORK.test(`${what} ${says}`))
-    return { kind, title: title(finds.length, finds), again: net ? 'may' : again, n: finds.length, finds: finds.slice(0, MOST).map(move), from: finds[0].at + start, to: finds[0].to + start }
+    return { kind, title: clip(title(finds.length, finds), TITLE), again: net ? 'may' : again, n: finds.length, finds: finds.slice(0, MOST).map(move), from: finds[0].at + start, to: finds[0].to + start }
   }
   return marked(rows, move) ?? lastWords(rows, start)
 }

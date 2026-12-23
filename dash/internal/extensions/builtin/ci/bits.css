@@ -168,6 +168,10 @@ button.sha:hover {
 .notice {
   margin: 0;
 }
+.notice b {
+  color: var(--fd-ink);
+  font-weight: 500;
+}
 .quiet {
   display: flex;
   align-items: center;

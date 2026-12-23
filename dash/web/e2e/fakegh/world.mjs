@@ -1,7 +1,7 @@
 // world.mjs: a GitHub of its own, for the stand-in gh: one invented repository (shop.mjs) that answers gh's
 // commands as gh 2.89 writes them, and that changes when a command changes it. It reaches no network and uses
 // nothing of Node, so the extension's own tests and its demo page run it too.
-import { ACTION_COMMANDS, ACTION_ROUTES, jobsOf, stateOf } from './actions.mjs'
+import { ACTION_COMMANDS, ACTION_ROUTES, jobsOf, notesOf, stateOf, suiteOf } from './actions.mjs'
 import { Failed } from './failed.mjs'
 import { answer } from './graphql.mjs'
 import { jq } from './jq.mjs'
@@ -457,6 +457,7 @@ const inStates = (items, states) => items.filter((one) => [states].flat().includ
 
 function rootOf(w) {
   const { data } = w
+  const branchNode = (branch) => ({ name: branch.name, target: { __typename: 'Commit', oid: branch.sha, committedDate: branch.at, messageHeadline: branch.title, author: { name: branch.by, user: personOf(w, branch.by) } }, associatedPullRequests: (own) => nodesOf(data.pulls.filter(({ head }) => head === branch.name).map((pull) => ({ number: pull.number, title: pull.title, state: DECISIONS(pull.state) })).filter(({ state }) => !own.states || [own.states].flat().includes(state)), own) })
   const repository = {
     __typename: 'Repository',
     defaultBranchRef: { name: data.repo.base },
@@ -475,13 +476,22 @@ function rootOf(w) {
     assignableUsers: (args) => nodesOf(data.people.filter(({ bot, login, name }) => !bot && named(`${login} ${name ?? ''}`, args.query)), args, ({ login }) => personOf(w, login)),
     issueTemplates: data.templates.issues,
     pullRequestTemplates: data.templates.pulls,
-    refs: (args) => nodesOf(branchesOf(w).filter(({ name }) => named(name, args.query)), args, (branch) => ({ name: branch.name, target: { __typename: 'Commit', oid: branch.sha, committedDate: branch.at, messageHeadline: branch.title, author: { name: branch.by, user: personOf(w, branch.by) } }, associatedPullRequests: (own) => nodesOf(data.pulls.filter(({ head }) => head === branch.name).map((pull) => ({ number: pull.number, title: pull.title, state: DECISIONS(pull.state) })).filter(({ state }) => !own.states || [own.states].flat().includes(state)), own) })),
+    refs: (args) => nodesOf(branchesOf(w).filter(({ name }) => named(name, args.query)), args, branchNode),
+    ref: ({ qualifiedName }) => {
+      const branch = branchesOf(w).find(({ name }) => `refs/heads/${name}` === qualifiedName)
+      return branch ? branchNode(branch) : null
+    },
   }
   return {
     viewer: personOf(w, data.me),
     repository: ({ owner, name }) => {
       if (`${owner}/${name}` !== w.slug) throw new Failed(`gh: Could not resolve to a Repository with the name '${owner}/${name}'.`, 1, '{"data":{"repository":null}}')
       return repository
+    },
+    // The checks of a run of a workflow, by the name GitHub gives them all together.
+    node: ({ id }) => {
+      const run = data.runs.find((one) => suiteOf(one) === id)
+      return run ? { __typename: 'CheckSuite', checkRuns: (args) => nodesOf(w.jobsOf(run), args, (job) => ({ name: job.name, detailsUrl: `${w.runUrl(run)}/job/${job.id}`, annotations: (own) => nodesOf(notesOf(job), own, (note) => ({ path: note.path, title: note.title, message: note.message, annotationLevel: note.annotation_level.toUpperCase(), location: { start: { line: note.start_line } } })) })) } : null
     },
     search: ({ query, first, after }) => {
       const found = search(w, query)
@@ -564,7 +574,7 @@ const repoView = ({ data, slug, url }) => ({
 // split reads gh's arguments: the words, and its flags with what follows them.
 function split(args) {
   const [words, flags] = [[], {}]
-  const alone = /^--(auto|squash|merge|rebase|undo|approve|request-changes|disable-auto|remove-milestone|failed|log|log-failed|all|debug|draft|force)$/
+  const alone = /^--(auto|squash|merge|rebase|undo|approve|request-changes|disable-auto|remove-milestone|failed|log|log-failed|all|debug|draft|force|include)$/
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (!arg.startsWith('-')) words.push(arg)

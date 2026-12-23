@@ -2,18 +2,25 @@
 // open. The view draws from it and asks it for more while it draws; it reads and changes GitHub through gh.js, and says
 // when to draw again.
 import { Gh, nowhere, troubleIn } from './gh.js'
+import { Heads, isName } from './heads.js'
 import { causesOf, keep, keptOf } from './kept.js'
-import { branchesOf, branchOf, newestFirst, passed } from './past.js'
-import { readArtifacts, readAttempt, readBetween, readCaches, readFirst, readFlaky, readFlow, readFlows, readHeads, readJobs, readLocal, readLog, readNotes, readRepo, readRun, readRuns, readStep, readUnbegun, readWaits } from './read.js'
-import { neverBegan } from './shapes.js'
+import { branchesOf, branchOf, newestFirst, passed, sinceOf } from './past.js'
+import { findHeads, readArtifacts, readAttempt, readBefore, readBetween, readCaches, readFirst, readFlaky, readFlow, readFlows, readHeads, readJobs, readLocal, readLog, readNamed, readOn, readRepo, readRun, readRunNotes, readRuns, readStep, readUnbegun, readWaits } from './read.js'
+import { KINDS, neverBegan } from './shapes.js'
 import { runsHere } from './ties.js'
 import { reasonOf } from './why.js'
 
 const RARE = 5 * 60_000 // ms that the repository, its branches and its workflows are taken as they were read
+const OFTEN = 60_000 // ms that what waits or runs since long is
 const MARGIN = 60_000 // ms that this computer's clock and GitHub's may differ
 const ROOM = 200 // things that stay read
+const [LOGS, SHOWN] = [60_000_000, 30_000] // letters of all logs that stay read, but for those that were drawn that many ms ago
 const REMEMBERED = 60 // runs and branches that show at once the next time
+const NAMED = 48 // branches that are looked up by their names in one go
+const LEFT = 10 // runs that went on and that no list names any more, read one by one
+const PAGE = 100 // runs that one answer brings
 const SOON = { soon: true }
+const LASTING = ['waiting', 'action_required', 'in_progress', 'queued'] // runs that may go on for longer than the newest go back
 const AGAIN = 8 // runs that passed only when tried again, whose first try is looked at
 const LATE = new Error('a newer look began')
 // soft lets a part be missing that the rest can do without, but not what stands in the way of everything.
@@ -31,10 +38,11 @@ export class Desk {
 
   clear(project) {
     this.turn++ // what is still being read is about another project
-    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, trouble: null, busy: false, at: 0, total: 0, page: 1 })
-    Object.assign(this, { heads: null, headsAt: 0, local: null, flows: null, own: [], causes: {}, followed: {} })
+    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, trouble: null, busy: false, at: 0, lasting: 0 })
+    Object.assign(this, { heads: null, local: null, flows: null, own: [], causes: {}, followed: {} })
     Object.assign(this, { section: 'branches', shown: null, trail: [], tab: 'sum' })
     this.pool = new Map() // id -> run, as it was read last
+    this.far = new Map() // what runs were asked for -> how far back they are known: goes
     this.known = new Map() // key -> what was read of one thing: {value, busy, trouble}
     this.made = {} // lists made of the pool, until it changes
   }
@@ -72,16 +80,39 @@ export class Desk {
     this.made = {}
   }
 
+  // goes notes how far back runs are known without a gap: all of them, those of a branch, of a workflow or of a kind. A
+  // first page that does not reach what was known before begins anew.
+  goes(what, runs, { total, page = 1 }) {
+    const had = this.far.get(what)
+    const end = page * PAGE >= total || !runs.length ? -Infinity : Math.min(...runs.map(({ made }) => made))
+    const meets = page > 1 || (!!had && end <= had.newest)
+    const newest = page > 1 ? (had?.newest ?? 0) : Math.max(0, ...runs.map(({ made }) => made))
+    const now = { total, newest, from: meets ? Math.min(had?.from ?? Infinity, end) : end, page: page > 1 ? page : meets ? had.page : 1 }
+    this.far.set(what, now)
+    return now
+  }
+  // since is the time from which on runs are known, by any of the questions that would name them.
+  since = (...what) => Math.min(...what.map((one) => this.far.get(one)?.from ?? Infinity))
+
   get runs() {
     return (this.made.runs ??= newestFirst(this.pool.values()))
   }
+  // How a branch or a workflow stands is said by runs that are known without a gap. One that was opened by its number
+  // may have many after it that were not read.
   get branches() {
-    return (this.made.branches ??= branchesOf(this.runs, this.heads, { main: this.repo?.base, here: this.local?.here }))
+    return (this.made.branches ??= branchesOf(this.runs.filter(({ made, branch }) => made >= this.since('all', `branch ${branch}`)), this.heads, { main: this.repo?.base, here: this.local?.here }))
   }
-  branch = (name) => this.branches.find((one) => one.name === name) ?? null
+  branch = (name) => (this.made.byName ??= new Map(this.branches.map((one) => [one.name, one]))).get(name) ?? null
   flow = (id) => this.flows?.find((one) => one.id === id) ?? null
   run = (id) => this.pool.get(String(id)) ?? null
-  ofFlow = (id) => this.runs.filter(({ flow }) => flow === id)
+  ofFlow = (id) => (this.made.byFlow ??= Map.groupBy(this.runs.filter(({ made, flow }) => made >= this.since('all', `flow ${flow}`)), ({ flow }) => flow)).get(id) ?? []
+  get deeper() {
+    return this.since('all') > -Infinity
+  }
+  // unsure says that the main branch's own runs are still being read: among the newest of all there may be few of them.
+  get unsure() {
+    return this.busy && this.deeper && !this.far.has(`branch ${this.repo.base}`)
+  }
   put(part) {
     Object.assign(this, part)
     this.made = {}
@@ -96,8 +127,9 @@ export class Desk {
     if (!entry) {
       entry = { value: null, busy: false, trouble: null, old: true, round: 0 }
       this.known.set(key, entry)
-      if (this.known.size > ROOM) this.known.delete([...this.known].find(([, { busy }]) => !busy)?.[0])
+      if (this.known.size > ROOM) this.known.delete([...this.known].filter(([, { busy }]) => !busy).sort(([, a], [, b]) => a.used - b.used)[0]?.[0])
     }
+    entry.used = Date.now()
     if (!this.repo || (!again && !entry.old)) return entry
     const round = ++entry.round
     Object.assign(entry, { old: false, busy: true })
@@ -129,9 +161,26 @@ export class Desk {
   jobs = (run, how) => this.ask(`run ${run.id} jobs ${run.attempt}`, () => readJobs(this.gh, this.repo, run, SOON), how)
   waits = (run) => this.ask(`run ${run.id} waits`, () => readWaits(this.gh, this.repo, run.id, SOON))
   artifacts = (run) => this.ask(`run ${run.id} artifacts`, () => readArtifacts(this.gh, this.repo, run.id))
-  notes = (job) => this.ask(`notes ${job.id}`, () => readNotes(this.gh, this.repo, job.id))
+  // notes are what the jobs of an attempt noted. jobs are all of them.
+  notes = (run, jobs) => this.ask(`run ${run.id} notes ${run.attempt}`, () => readRunNotes(this.gh, this.repo, run, jobs, { newest: run.attempt === this.run(run.id)?.attempt }))
   unbegun = (job) => this.ask(`unbegun ${job.id}`, () => readUnbegun(this.gh, this.repo, job, SOON))
-  log = (job) => this.ask(`log ${job.id}`, () => readLog(this.gh, this.repo, job, SOON))
+  log = (job) => this.ask(`log ${job.id}`, async () => this.room(await readLog(this.gh, this.repo, job, SOON)))
+  // onward reads more of a log that was too long to be read whole.
+  onward = (job) => {
+    const { value } = this.log(job)
+    return this.ask(`log ${job.id}`, async () => this.room(await readOn(this.gh, this.repo, job, value, SOON)), { again: true })
+  }
+  // room lets go of logs that were not drawn of late, once they take much of the memory.
+  room(log) {
+    const old = [...this.known].filter(([key, { value, used }]) => key.startsWith('log ') && value && used < Date.now() - SHOWN).sort(([, a], [, b]) => a.used - b.used)
+    let all = log.size + [...this.known].reduce((sum, [key, { value }]) => sum + (key.startsWith('log ') ? (value?.size ?? 0) : 0), 0)
+    for (const [key, { value }] of old) {
+      if (all <= LOGS) break
+      this.known.delete(key)
+      all -= value.size
+    }
+    return log
+  }
   step = (job, step) => this.ask(`step ${job.id} ${step.number}`, () => readStep(this.gh, this.repo, job, step, SOON))
   file = (path, ref) => this.ask(`file ${path} ${ref}`, () => readFlow(this.gh, this.repo, path, ref))
   between = (base, head) => this.ask(`between ${base} ${head}`, () => readBetween(this.gh, this.repo, base, head))
@@ -143,23 +192,66 @@ export class Desk {
     return this.ask(`flaky ${id} ${again[0]?.id ?? ''}`, () => readFlaky(this.gh, this.repo, again))
   }
 
-  // past reads the runs of a workflow or a branch, further back than the newest of all go: {total, page}.
+  // story is how a run stands among those of its workflow, as sinceOf says it. Where what is known does not reach back to
+  // the last that passed, what came before it on its branch is read (entry, or null), however long ago that was.
+  story(run) {
+    const runs = this.ofFlow(run.flow)
+    const near = sinceOf(run, runs, this.repo.base)
+    if (this.since('all', `flow ${run.flow}`) === -Infinity) near.whole = true
+    if (near.whole || !run.branch) return { ...near, entry: null }
+    const entry = this.ask(`run ${run.id} before`, async () => {
+      const read = await readBefore(this.gh, this.repo, run, SOON)
+      this.learn(read.runs)
+      return read
+    })
+    return { ...sinceOf(run, runs, this.repo.base, entry.value), entry }
+  }
+
+  // past reads runs further back than the newest of all go: those of a branch, of a workflow, or (what is 'all') of any.
+  // Its value is as goes answers it.
   past(what, id, { more = false } = {}) {
-    const key = `past ${what} ${id}`
-    const before = this.known.get(key)?.value
-    const page = more ? (before?.page ?? 0) + 1 : 1
-    return this.ask(key, async () => {
-      const { runs, total } = await readRuns(this.gh, this.repo, { [what]: id, page, ...SOON })
+    const key = id ? `${what} ${id}` : what
+    return this.ask(`past ${key}`, async () => {
+      const page = more ? (this.far.get(key)?.page ?? 0) + 1 : 1
+      const { runs, total } = await readRuns(this.gh, this.repo, { ...(id && { [what]: id }), page, ...SOON })
       this.learn(runs)
-      return { total, page: Math.max(page, before?.page ?? 0), n: runs.length }
+      return this.goes(key, runs, { total, page })
     }, { again: more })
+  }
+
+  // narrowed are the runs of a kind (one of KINDS, or null for any), of the person alone or of all, as GitHub picks them
+  // out: {entry, from, total}, from as since says it. Where all runs were read there is nothing to ask.
+  narrowed(kind, mine, { more = false } = {}) {
+    if (!this.deeper || (mine && !this.me)) return { entry: null, from: this.since('all'), total: this.far.get('all')?.total ?? 0 }
+    const parts = (KINDS[kind] ?? [null]).map((status) => ({ key: `kind ${status} ${mine}`, only: { ...(mine && { actor: this.me }), ...(status && { status }) } }))
+    const entry = this.ask(`past kind ${kind} ${mine}`, async () => {
+      await Promise.all(parts.filter(({ key }) => !more || this.since(key) > -Infinity).map(async ({ key, only }) => {
+        const page = more ? (this.far.get(key)?.page ?? 0) + 1 : 1
+        const { runs, total } = await readRuns(this.gh, this.repo, { kind: only, page, ...SOON })
+        this.learn(runs)
+        this.goes(key, runs, { total, page })
+      }))
+      return true
+    }, { again: more })
+    return { entry, from: Math.min(this.since('all'), Math.max(...parts.map(({ key }) => this.since(key)))), total: parts.reduce((sum, { key }) => sum + (this.far.get(key)?.total ?? 0), 0) }
+  }
+
+  // seek looks on GitHub for branches with some words in their names, where the list lacks some: null where it does not.
+  seek(words) {
+    const wanted = words.trim()
+    if (!wanted || !this.heads || this.heads.whole) return null
+    return this.ask(`seek ${wanted}`, async () => {
+      this.put({ heads: this.heads.learn(await findHeads(this.gh, this.repo, wanted, SOON)) })
+      return true
+    })
   }
 
   // why is why a job failed: {value: {title, …, step, command}, log, busy, trouble}.
   why(job, entry = neverBegan(job) ? this.unbegun(job) : this.log(job)) {
-    if (neverBegan(job)) return { value: entry.value, log: null, busy: entry.busy, trouble: entry.trouble, entry }
-    if (entry.value) entry.why ??= reasonOf(job, entry.value)
-    return { value: entry.value && entry.why, log: entry.value, busy: entry.busy, trouble: entry.trouble, entry }
+    const { value, busy, trouble } = entry
+    if (neverBegan(job)) return { value, log: null, busy, trouble, entry }
+    if (value && entry.reason?.log !== value) entry.reason = { log: value, why: reasonOf(job, value) }
+    return { value: value && entry.reason.why, log: value, busy, trouble: value ? null : trouble, entry }
   }
 
   // ---- the repository and its runs
@@ -181,8 +273,10 @@ export class Desk {
     if (!this.remember) return
     const last = await this.on(() => keptOf(this.forge.store, 'last'))
     if (!last?.repo) return
-    this.learn(last.runs ?? [])
-    this.put({ repo: last.repo, me: last.me, heads: last.heads ?? null, flows: last.flows ?? null, at: last.at })
+    const { repo, me, runs = [], heads, flows = null, at, total = 0 } = last
+    this.learn(runs)
+    if (runs.length) this.far.set('all', { total, newest: runs[0].made, from: runs.length < total ? runs.at(-1).made : -Infinity, page: 1 })
+    this.put({ repo, me, heads: heads ? new Heads({ list: heads }) : null, flows, at })
   }
 
   // heard takes in what another page of the extension has kept: what was found out about jobs, the runs somebody follows.
@@ -193,8 +287,11 @@ export class Desk {
 
   keep() {
     if (!this.remember) return
-    const { repo, me, flows, at } = this
-    keep(this.forge.store, 'last', { repo, me, flows, at, runs: this.runs.slice(0, REMEMBERED), heads: this.heads?.slice(0, REMEMBERED) ?? null })
+    const { repo, me, flows, at, heads } = this
+    const from = this.since('all')
+    const runs = this.runs.filter(({ made }) => made >= from).slice(0, REMEMBERED)
+    const names = new Set([repo.base, this.local?.here, ...runs.map(({ branch }) => branch), ...(heads?.by.keys() ?? [])])
+    keep(this.forge.store, 'last', { repo, me, flows, at, runs, total: this.far.get('all')?.total ?? runs.length, heads: heads && [...names].map(heads.get).filter(Boolean).slice(0, REMEMBERED) })
   }
 
   // look reads what is new: the runs each time, the rest now and then. What an earlier look had stays until then. When
@@ -225,8 +322,7 @@ export class Desk {
     const repo = await on(() => readRepo(this.gh, { age: RARE }))
     const other = !before || before.slug !== repo.slug || before.host !== repo.host
     if (before && other) {
-      this.pool.clear()
-      this.known.clear()
+      for (const all of [this.pool, this.known, this.far]) all.clear()
       this.put({ heads: null, flows: null })
     }
     this.put({ repo })
@@ -240,35 +336,63 @@ export class Desk {
       then(await on(ask))
       this.draw()
     }
-    const heads = () => {
-      const headsAt = Date.now()
-      return part(() => readHeads(this.gh, repo, SOON).catch(soft), (read) => read && this.put({ me: read.me, heads: read.heads, headsAt }))
-    }
+    const main = () => part(() => readRuns(this.gh, repo, { branch: repo.base, ...SOON }).catch(soft), (read) => read && this.goes(`branch ${repo.base}`, this.learn(read.runs), read))
+    const many = () => (this.far.get('all')?.total ?? 0) > PAGE
+    const known = many()
+    let newest = []
     await Promise.all([
       part(() => readRuns(this.gh, repo, SOON), ({ runs, total }) => {
+        newest = runs
         this.learn(runs)
         this.weed(runs, total)
-        this.total = total
+        this.goes('all', runs, { total })
+      }).then(() => !known && many() && main()),
+      known && main(),
+      Date.now() - (this.heads?.at ?? 0) < RARE || part(() => readHeads(this.gh, repo, { names: this.heads ? this.names(repo).slice(0, NAMED) : [], ...SOON }).catch(soft), (read) => {
+        if (!read) return
+        this.stale('seek ')
+        this.put(read)
       }),
-      Date.now() - this.headsAt < RARE || heads(),
       part(() => readFlows(this.gh, repo, { age: RARE }).catch(soft), (flows) => flows && this.put({ flows })),
       part(() => readLocal(this.gh, { age: 30_000 }).catch(() => null), (local) => this.put({ local })), // a help, not a need
     ])
-    // A run on a branch that is newer than the list of them: without it, the branch would count as gone.
-    const names = new Set(this.heads?.map(({ name }) => name))
-    if (this.runs.some(({ fork, made, branch }) => !fork && made > this.headsAt - MARGIN && !names.has(branch))) await heads()
+    await Promise.all([this.lookUp(repo, on), this.far.get('all').total > newest.length && Date.now() - this.lasting > OFTEN && this.readLasting(repo, on, newest)])
   }
 
-  // more reads the runs before the oldest that were read.
-  more = () =>
-    this.ask('older', async () => {
-      const { runs, total } = await readRuns(this.gh, this.repo, { page: this.page + 1, ...SOON })
-      this.learn(runs)
-      Object.assign(this, { page: this.page + 1, total })
-      return { n: runs.length }
-    }, { again: true })
-  get deeper() {
-    return this.total > this.page * 100
+  // names are the branches that should be known: the one that is open, the main one, those that runs name, and the
+  // person's own.
+  names(repo) {
+    const { local, shown } = this
+    const own = (local?.branches ?? []).filter(({ upstream }) => upstream).map(({ name }) => name)
+    return [shown?.kind === 'branch' ? shown.name : null, repo.base, local?.here, ...this.runs.filter(({ fork }) => !fork).map(({ branch }) => branch), ...own].filter(isName)
+  }
+
+  // lookUp asks for the branches that the list lacks: one may lie past the first hundred, or be newer than the list.
+  // Without it such a branch would count as gone.
+  async lookUp(repo, on) {
+    const { heads } = this
+    if (!heads) return
+    const young = new Set(this.runs.filter(({ made }) => made > heads.at - MARGIN).map(({ branch }) => branch))
+    const names = heads.unasked(this.names(repo), (name) => young.has(name)).slice(0, NAMED)
+    if (!names.length) return
+    const found = await on(() => readNamed(this.gh, repo, names, SOON).catch(soft))
+    this.put({ heads: heads.learn(found ?? [], names, !!found) })
+    this.draw()
+  }
+
+  // readLasting reads what waits or runs for longer than the newest runs go back. What went on when it was read last
+  // and is in no answer any more has ended since, or is gone.
+  async readLasting(repo, on, newest) {
+    const read = await on(() => Promise.all(LASTING.map((status) => readRuns(this.gh, repo, { kind: { status } }).catch(soft))))
+    if (read.includes(null)) return
+    this.lasting = Date.now()
+    const there = new Map([...read.flatMap(({ runs }) => runs), ...newest].map((run) => [run.id, run]))
+    this.learn([...there.values()])
+    const left = this.runs.filter(({ id, state, held }) => (state.live || held) && !there.has(id)).slice(0, LEFT)
+    const now = await on(() => Promise.all(left.map(({ id }) => readRun(this.gh, repo, id).catch((error) => (troubleIn(error).kind === 'gone' ? { id, gone: true } : soft(error))))))
+    for (const { id } of now.filter((run) => run?.gone)) this.pool.delete(id)
+    this.learn(now.filter((run) => run && !run.gone))
+    this.draw()
   }
 
   // lose forgets a run that was deleted.
@@ -297,7 +421,8 @@ export class Desk {
   async refresh() {
     if (nowhere(this.project)) return void (await this.forge.project.get())
     this.gh.forget()
-    this.headsAt = 0
+    if (this.heads) this.heads.at = 0
+    this.lasting = 0
     for (const key of ['run ', 'past ', 'caches']) this.stale(key)
     for (const [key, { trouble }] of this.known) if (trouble) this.known.delete(key)
     await this.look()

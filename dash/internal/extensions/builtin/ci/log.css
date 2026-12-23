@@ -20,8 +20,30 @@
 .jobs > [role="group"] {
   padding-bottom: 6px;
 }
-.jobs > [role="group"] > .job {
+.jobs > [role="group"] > .job:not([data-family]) {
   padding-left: 16px;
+}
+.jobs > [role="group"] > .job[data-family] {
+  gap: 7px;
+  font-weight: 500;
+}
+.jobs > [role="group"]:has(> [data-family]) > .job:not([data-family]) {
+  padding-left: 27px;
+}
+.jobs > [role="group"] > .fd-key {
+  margin: 2px 0 0 19px;
+}
+.job[data-family] > fd-icon {
+  flex: none;
+  margin: 0 -2px;
+  color: var(--fd-muted);
+}
+.jobs > fd-search {
+  display: flex;
+  margin-bottom: 6px;
+}
+.jobs > .fd-caption {
+  margin: 6px 9px;
 }
 button.job {
   display: flex;
@@ -42,7 +64,7 @@ button.job[aria-current] {
   background: var(--fd-key);
   color: var(--fd-ink-strong);
 }
-.job > span:nth-child(2) {
+.job > span:not(.took) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -81,6 +103,14 @@ button.job[aria-current] {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.log-part {
+  flex: none;
+  margin-right: 4px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .job-pick {
   display: none;
   min-width: 0;
@@ -100,7 +130,9 @@ button.job[aria-current] {
   }
 }
 .log-pane > .notice {
-  margin: 8px;
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
 }
 .log-pane > fd-empty,
 .log-pane > .trouble {
@@ -201,6 +233,46 @@ ci-log:not([wrap]) .log-line > code {
 }
 .log-line[data-hit] mark {
   outline: 1px solid var(--fd-glass-amber);
+}
+/* A line that is longer than a screen shows its beginning, and how much more there is. */
+.log-rest {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fd-glass-off) 60%, transparent);
+  color: var(--fd-glass-dim);
+  font: 11px / 16px var(--fd-font-sans);
+  cursor: pointer;
+}
+.log-rest:hover {
+  color: var(--fd-glass-ink);
+}
+.log-rest[data-lit] {
+  background: color-mix(in srgb, var(--fd-glass-amber) 42%, transparent);
+  color: var(--fd-glass-ink);
+}
+/* Where a part of the log is missing. */
+.log-hole {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 52px;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--fd-glass-off) 34%, transparent) 6px 7px);
+  color: var(--fd-glass-ink);
+  font: 13px / 1.4 var(--fd-font-sans);
+}
+.log-hole > .fd-key {
+  border-color: var(--fd-glass-off);
+  background: var(--fd-glass);
+  color: var(--fd-glass-ink);
+}
+.log-hole > .fd-key:hover {
+  background: color-mix(in srgb, var(--fd-glass-off) 60%, var(--fd-glass));
 }
 .log-group {
   display: inline-flex;
@@ -320,18 +392,13 @@ button.log-head:not(:disabled):hover {
 
 /* ---- the file of a workflow */
 .file {
-  overflow: hidden;
-  border: 1px solid var(--fd-rule);
-  border-radius: var(--fd-radius-panel);
+  min-width: 0;
 }
 .file > header {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--fd-rule);
-  background: var(--fd-module-2);
+  min-height: 32px;
   color: var(--fd-muted);
 }
 .file > header > b {
@@ -342,10 +409,23 @@ button.log-head:not(:disabled):hover {
   white-space: nowrap;
 }
 .file > .wait {
-  padding: 16px;
+  padding: 16px 0;
 }
-.file > .notice {
-  margin: 8px;
+.faults {
+  margin: 10px 0 14px;
+}
+.faults > p {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+.faults > p > b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.faults > .fault-rows {
+  margin: 4px 0 0;
 }
 .code {
   padding: 8px 0;
@@ -369,6 +449,9 @@ button.log-head:not(:disabled):hover {
 }
 .code-line[data-mark] {
   background: var(--fd-key);
+}
+.code-line[data-wrong] {
+  background: var(--fd-del);
 }
 .code-line i {
   font-style: normal;

@@ -1,7 +1,7 @@
 // about.js: what the person has before them, in words: it goes with their next message to the Mechanic, and answers an
 // AI that asks what "this" is.
 import { evidence } from '../hub/goals.js'
-import { branchOf, saysOf } from '../hub/past.js'
+import { calledOf, saysOf, whereOf } from '../hub/past.js'
 import { brokeAt, nameOf } from '../hub/shapes.js'
 import { short } from '../hub/words.js'
 
@@ -12,7 +12,7 @@ export function saysNow(page) {
   const where = [{ id: 'repo', title: repo.slug, icon: 'folder-git-2', text: `The CI page shows the repository ${repo.slug}, whose main branch is ${repo.base}.${local?.here ? ` The project is on the branch ${local.here}.` : ''}${me ? ` The person is signed in as ${me}.` : ''}` }]
   if (shown?.kind === 'branch') {
     const branch = desk.branch(shown.name)
-    return [...where, { id: 'item', title: shown.name, icon: 'git-branch', text: `Before the person: the branch ${shown.name}${branch ? `, where ${saysOf(branch)}` : ''}.` }]
+    return [...where, { id: 'item', title: calledOf(shown.name), icon: 'git-branch', text: `Before the person: the branch ${shown.name}${branch ? `, where ${saysOf(branch)}` : ''}.` }]
   }
   if (shown?.kind === 'flow') {
     const flow = desk.flow(shown.id)
@@ -21,7 +21,7 @@ export function saysNow(page) {
   if (shown?.kind !== 'run') return where
   const { run } = desk.shownRun()
   if (!run) return where
-  const item = { id: 'item', title: nameOf(run), icon: 'workflow', text: `Before the person: the run ${run.id} of the workflow ${run.name} (#${run.n}, attempt ${run.attempt}), "${run.title}", on ${branchOf(run)} at ${short(run.sha)}. It ${run.state.live ? 'is' : 'has'} ${run.state.word}.` }
+  const item = { id: 'item', title: nameOf(run), icon: 'workflow', text: `Before the person: the run ${run.id} of the workflow ${run.name} (#${run.n}, attempt ${run.attempt}), "${run.title}", on ${whereOf(run)} at ${short(run.sha)}. It ${run.state.live ? 'is' : 'has'} ${run.state.word}.` }
   if (desk.tab !== 'log') return [...where, item]
   const jobs = desk.jobs(run).value
   if (!jobs?.length) return [...where, item]

@@ -8,12 +8,25 @@ import { icon, lamp } from './bits.js'
 
 const LINE = 20 // px, as log.css has it
 const HEAD = 34
+const HOLE = 52
+const LONG = 2000 // letters of a line that are drawn
 const BEYOND = 500 // px drawn above and below what shows
 const PROBE = 200 // letters measured to know how wide one is
 const HELD = 1500 // lines that stay drawn while words are selected across them
 const [BESIDE, TIME] = [74, 56] // px of a line that its number, its end and its time take
 
 const TABS = (text) => (text.includes('\t') ? text.replace(/\t/g, '    ') : text)
+const beginOf = ({ text }) => (text.length > LONG ? text.slice(0, LONG) : text)
+// before counts how many of some numbers, the smallest first, are below one.
+function before(numbers, one) {
+  let [low, high] = [0, numbers.length]
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (numbers[middle] < one) low = middle + 1
+    else high = middle
+  }
+  return low
+}
 const WIDE = /[^\u0020-\u007e]/
 
 // look gives a painted piece its classes. The backgrounds are light, so plain and white words on one are dark; black
@@ -26,25 +39,27 @@ function look(one) {
   return [!on && fg && `fg-${fg === 'black' && !bg ? 'bright-black' : fg}`, bg && `bg-${bg}`, one.bold && 'bold', one.dim && 'dim', one.slant && 'slant', one.under && 'under', on && 'on'].filter(Boolean).join(' ')
 }
 
-// painted draws a line: its colours, the places it names as keys, and what is looked for. lit are [from, to] in the
-// text without colours.
+// painted draws the beginning of a line: its colours, the places it names as keys, and what is looked for. lit are
+// [from, to] in the text without colours, in their order.
 export function painted(line, { lit = [], places = [], go } = {}) {
-  const cuts = new Set([...lit.flat(), ...places.flatMap(({ from, to }) => [from, to])])
+  const cuts = [...lit.flat(), ...places.flatMap(({ from, to }) => [from, to])].sort((a, b) => a - b)
   const pieces = []
   let at = 0
-  for (const [text, style] of paint(line.raw)) {
-    let rest = text
-    while (rest) {
-      const next = [...cuts].filter((cut) => cut > at && cut < at + rest.length).sort((a, b) => a - b)[0]
-      const own = next === undefined ? rest : rest.slice(0, next - at)
+  let cut = 0
+  for (const [text, style] of paint(line.raw, LONG)) {
+    for (let from = 0; from < text.length;) {
+      while (cuts[cut] <= at) cut++
+      const own = text.slice(from, from + (cuts[cut] ?? Infinity) - at)
       pieces.push({ text: own, at, style })
+      from += own.length
       at += own.length
-      rest = rest.slice(own.length)
     }
   }
+  let next = 0
   const draw = ({ text, at: from, style }) => {
     const words = html`<span class=${look(style) || nothing}>${TABS(text)}</span>`
-    return lit.some(([a, b]) => from >= a && from < b) ? html`<mark>${words}</mark>` : words
+    while (lit[next]?.[1] <= from) next++
+    return from >= lit[next]?.[0] ? html`<mark>${words}</mark>` : words
   }
   const out = []
   for (let i = 0; i < pieces.length; i++) {
@@ -63,16 +78,26 @@ export function painted(line, { lit = [], places = [], go } = {}) {
 
 const POINTS = /^\s*(?:\d*\s*[|│]\s*)?[\s~^]*\^[\s~^]*$/ // a line that only points at the one above
 
+// restOf says how much of a long line is not drawn.
+const restOf = (line) => (line.text.length > LONG ? `… ${(line.text.length - LONG).toLocaleString('en')} more letters` : '')
+
 // glass is a few lines of a log as they stand, with their numbers. Where one points at another they do not break, or
 // it would point at something else.
-export const glass = (lines, from, to, { go, label = 'What it wrote' } = {}) => html`<div class="glass" role="group" ?data-points=${lines.slice(from, to).some(({ text }) => POINTS.test(text))} aria-label=${label} tabindex="0">${lines.slice(from, to).map((line, i) => (line.kind === 'end' ? nothing : html`<div class="log-line" data-kind=${line.kind}><span class="log-no">${from + i + 1}</span><code>${painted(line, { places: go ? placesOf(line.text) : [], go })}</code></div>`))}</div>`
+export const glass = (lines, from, to, { go, label = 'What it wrote' } = {}) => html`<div class="glass" role="group" ?data-points=${lines.slice(from, to).some((line) => POINTS.test(beginOf(line)))} aria-label=${label} tabindex="0">${lines.slice(from, to).map((line, i) => (line.kind === 'end' ? nothing : html`<div class="log-line" data-kind=${line.kind}><span class="log-no">${from + i + 1}</span><code>${painted(line, { places: go ? placesOf(beginOf(line)) : [], go })}${restOf(line)}</code></div>`))}</div>`
+
+// wrongsOf are the places where it went wrong, [{from, to}]: what why.js found, and the other lines GitHub marks.
+function wrongsOf(lines, finds) {
+  const found = (finds ?? []).map(({ at, to }) => ({ from: at, to: to - 1 }))
+  const marked = lines.flatMap(({ kind }, i) => (kind === 'error' && !found.some(({ from, to }) => i >= from && i <= to) ? [{ from: i, to: i }] : []))
+  return [...found, ...marked].sort((a, b) => a.from - b.from)
+}
 
 class Log extends HTMLElement {
   // given is what there is to draw, as show takes it. A page that is drawn again gives the same once more.
   set given(next) {
     const before = this.had
     this.had = next
-    const same = before && Object.keys(next).every((key) => next[key] === before[key] || /^(?:toCode|want|memory)$/.test(key))
+    const same = before && Object.keys(next).every((key) => next[key] === before[key] || /^(?:toCode|want|onward|copy|memory)$/.test(key))
     if (this.sheet && !same) this.show(next)
   }
 
@@ -101,23 +126,41 @@ class Log extends HTMLElement {
 
   // leave notes where the person was in a log, for when they come back to it.
   leave() {
-    if (this.key) this.memory?.set(this.key, { open: this.open, folded: this.folded, picked: this.picked, top: this.pane.scrollTop })
+    if (this.key) this.memory?.set(this.key, { open: this.open, folded: this.folded, picked: this.picked, top: this.pane.scrollTop, n: this.lines.length })
+  }
+
+  // moved finds the lines that are open or picked, and the one at the top, again among others: more of the log was read.
+  moved(lines) {
+    const now = (i) => lines.indexOf(this.lines[i])
+    const top = this.place()
+    this.top = top && { ...top, ...(top.i !== undefined && { i: now(top.i) }) }
+    this.folded = new Map([...this.folded].map(([i, open]) => [now(i), open]).filter(([i]) => i >= 0))
+    this.taller.clear()
+    if (!this.picked) return
+    const { from, to, began } = this.picked
+    const [first, last] = [now(from), now(to)]
+    this.picked = first < 0 || last < 0 ? null : { from: first, to: last, ...(began !== undefined && { began: now(began) }) }
+    this.dispatchEvent(new CustomEvent('picked', { detail: this.picked }))
   }
 
   // show takes what there is to draw: {key, lines, parts, groups, finds, job, wrap, times}, the words to find, and where
-  // to go (go: {step} or {line, to}, once). finds are why the job failed, as why.js answers them. Another key is another log: it begins where the person left it, or else with the
-  // step that failed open, or the last one that wrote something.
+  // to go (go: {step} or {line, to}, once). finds are why the job failed, as why.js answers them. Another key is another
+  // log: it begins where the person left it, or else with the step that failed open, or the last one that wrote
+  // something.
   show(given) {
     const { words = '', go, ...own } = given
     const other = given.key !== this.key
     const more = given.lines !== this.lines
     const asks = words !== this.words
     if (other) this.leave()
+    else if (more) this.moved(given.lines)
     const places = Object.assign(this, own).memory?.get(given.key)
+    if (more || other || given.finds !== this.found) Object.assign(this, { wrongs: wrongsOf(this.lines, this.finds), found: this.finds })
     this.toggleAttribute('wrap', !!this.wrap)
     this.pane.setAttribute('aria-label', `The log of ${this.job.name}`)
     if (other) {
-      Object.assign(this, { open: new Set(), folded: new Map(), picked: null, ...places, taller: new Map(), rows: null })
+      const { n, ...place } = places ?? {}
+      Object.assign(this, { open: new Set(), folded: new Map(), picked: null, ...place, ...(n !== this.lines.length && { folded: new Map(), picked: null }), taller: new Map(), rows: null })
       if (!places) this.begin()
     }
     if (other || more || asks) this.seek(words)
@@ -147,13 +190,6 @@ class Log extends HTMLElement {
     else this.toHead(this.first)
   }
 
-  // wrongs are the places where it went wrong, {from, to}: what why.js found, and the other lines GitHub marks.
-  get wrongs() {
-    const finds = (this.finds ?? []).map(({ at, to }) => ({ from: at, to: to - 1 }))
-    const marked = this.lines.flatMap(({ kind }, i) => (kind === 'error' && !finds.some(({ from, to }) => i >= from && i <= to) ? [{ from: i, to: i }] : []))
-    return [...finds, ...marked].sort((a, b) => a.from - b.from)
-  }
-
   // ---- what stands where
 
   get columns() {
@@ -166,12 +202,19 @@ class Log extends HTMLElement {
     return this.folded.get(group) ?? false
   }
 
+  // place is the first row that shows: {id, i, above}, above the px of it that are out of sight.
+  place() {
+    if (!this.rows?.length) return null
+    const k = this.firstRow()
+    return { id: this.rows[k].id, i: this.rows[k].i, above: this.pane.scrollTop - this.offsets[k] }
+  }
+
   // lay makes the rows: the head of each step, and the lines of those that are open. What the person looks at stays
   // where it is.
   lay() {
     if (!this.sheet || !this.parts) return
-    const first = this.rows?.[this.firstRow()]
-    const rest = first ? this.pane.scrollTop - this.offsets[this.firstRow()] : 0
+    const first = this.top ?? this.place()
+    this.top = null
     const { columns } = this
     const rows = []
     for (const part of this.parts) {
@@ -182,18 +225,25 @@ class Log extends HTMLElement {
         const line = this.lines[i]
         if (line.kind === 'end') continue
         const end = this.groups.get(i)
-        const long = columns === Infinity ? 1 : Math.max(1, Math.ceil(TABS(line.text).length / columns))
-        rows.push({ id: `l${i}`, i, part, end: end ?? null, high: (this.taller.get(i) ?? long) * LINE })
+        const long = columns === Infinity ? 1 : Math.max(1, Math.ceil((TABS(beginOf(line)).length + restOf(line).length) / columns))
+        rows.push({ id: `l${i}`, i, part, end: end ?? null, high: line.kind === 'hole' ? HOLE : (this.taller.get(i) ?? long) * LINE })
         if (end !== undefined && !this.isOpen(i)) i = end - 1
       }
     }
     const offsets = new Float64Array(rows.length + 1)
-    rows.forEach(({ high }, k) => (offsets[k + 1] = offsets[k] + high))
-    Object.assign(this, { rows, offsets })
+    const firsts = new Float64Array(rows.length) // the line each row begins with; the head of a step comes before its own
+    let last = -1
+    rows.forEach(({ high, i, end, part }, k) => {
+      offsets[k + 1] = offsets[k] + high
+      if (i === undefined) last = Math.max(last, (part.from ?? 0) - 1)
+      firsts[k] = i ?? last + 0.5
+      if (i !== undefined) last = end !== null && !this.isOpen(i) ? end - 1 : i
+    })
+    Object.assign(this, { rows, offsets, firsts })
     this.sheet.style.height = `${offsets[rows.length] + 24}px`
     if (first) {
-      const again = rows.findIndex(({ id }) => id === first.id)
-      if (again >= 0 && offsets[again] + rest !== this.pane.scrollTop) this.pane.scrollTop = offsets[again] + rest
+      const again = first.i === undefined ? rows.findIndex(({ id }) => id === first.id) : this.rowOf(first.i)
+      if (again >= 0 && offsets[again] + first.above !== this.pane.scrollTop) this.pane.scrollTop = offsets[again] + first.above
     }
     this.paint()
     this.mark()
@@ -209,6 +259,12 @@ class Log extends HTMLElement {
     return low
   }
   firstRow = () => this.rowAt(this.pane.scrollTop)
+  // rowOf is the row that shows a line, or the group that holds it while it is folded: -1 where neither is open.
+  rowOf(i) {
+    const k = before(this.firsts, i + 0.25) - 1
+    const { i: own, end } = this.rows[k] ?? {}
+    return own === i || (end !== null && own < i && i < end) ? k : -1
+  }
 
   fit() {
     const { columns } = this
@@ -245,7 +301,8 @@ class Log extends HTMLElement {
   measure(from, to) {
     let other = false
     for (const row of this.rows.slice(from, to)) {
-      if (row.i === undefined || !WIDE.test(this.lines[row.i].text)) continue
+      const line = this.lines[row.i]
+      if (!line || line.kind === 'hole' || !(line.text.length > LONG || WIDE.test(line.text))) continue
       const code = this.sheet.querySelector(`[data-row="${row.id}"] > code`)
       const high = code ? Math.max(1, Math.round(code.getBoundingClientRect().height / LINE)) : 1
       if (code && high * LINE !== row.high) {
@@ -261,17 +318,32 @@ class Log extends HTMLElement {
     if (row.i === undefined) return html`<div class="log-step" data-row=${row.id} style=${place}>${this.head(row.part)}</div>`
     const { i, end } = row
     const line = this.lines[i]
+    if (line.kind === 'hole') return this.hole(row, line, place)
     const { picked } = this
-    const lit = this.hits.length && this.pattern ? [...line.text.matchAll(this.pattern)].filter(([found]) => found).map((found) => [found.index, found.index + found[0].length]) : []
+    const words = beginOf(line)
+    const lit = this.hits.length && this.pattern ? [...words.matchAll(this.pattern)].filter(([found]) => found).map((found) => [found.index, found.index + found[0].length]) : []
     const chosen = !!picked && i >= picked.from && i <= picked.to
     const time = line.at && this.job.from ? into(line.at - this.job.from) : ''
     return html`<div class="log-line" data-row=${row.id} data-kind=${line.kind} ?data-picked=${chosen} ?data-hit=${this.hits[this.hit] === i} style=${place}>
       <button type="button" class="log-no" tabindex="-1" data-i=${i} aria-label=${`Line ${i + 1}`}>${i + 1}</button>
       ${this.times ? html`<span class="log-time">${time}</span>` : nothing}
       ${end === null
-        ? html`<code>${painted(line, { lit, places: this.toCode ? placesOf(line.text) : [], go: this.toCode })}</code>`
+        ? html`<code>${painted(line, { lit, places: this.toCode ? placesOf(words) : [], go: this.toCode })}${restOf(line) ? this.rest(line) : nothing}</code>`
         : html`<code><button type="button" class="log-group" aria-expanded=${this.isOpen(i)} @click=${() => this.foldGroup(i)}>${icon(this.isOpen(i) ? 'chevron-down' : 'chevron-right', 11)}${painted(line, { lit })}</button></code>`}
     </div>`
+  }
+
+  // rest stands for what of a long line is not drawn, lit where that has what is looked for.
+  rest(line) {
+    if (this.pattern) this.pattern.lastIndex = LONG
+    const lit = !!this.pattern?.test(line.text)
+    return html`<button type="button" class="log-rest" tabindex="-1" ?data-lit=${lit} data-tip="Copy the whole line" @click=${() => this.copy(line.text)}>${restOf(line)}</button>`
+  }
+
+  // hole stands where a part of the log was not read, with the key that reads on.
+  hole(row, line, place) {
+    const can = this.missing?.from !== undefined
+    return html`<div class="log-hole" data-row=${row.id} style=${place}><span>${this.reading ? 'Reading on' : (this.wrong ?? line.text)}</span>${can ? html`<button type="button" class="fd-key" data-size="small" ?disabled=${this.reading} @click=${() => this.onward()}>${this.wrong ? 'Try again' : 'Read on'}</button>` : nothing}</div>`
   }
 
   head(part, { now = false } = {}) {
@@ -281,11 +353,11 @@ class Log extends HTMLElement {
     const bad = from === null ? 0 : this.hitsIn(from, to)
     return html`<button type="button" class="log-head" aria-expanded=${can ? open : nothing} ?disabled=${!can} data-lamp=${step.state.lamp} @click=${() => (now ? this.toHead(part) : this.foldStep(part))}>
       <span class="fold">${can ? icon(open ? 'chevron-down' : 'chevron-right', 14) : nothing}</span>${lamp(step.state)}<b>${step.name}</b>
-      ${this.asked?.has(step.number) ? html`<span>reading what it wrote</span>` : this.refused?.has(step.number) ? html`<span>GitHub gives its log once the job has ended</span>` : step.skipped ? html`<span>left out</span>` : nothing}
-      ${bad ? html`<span class="log-hits">${bad}</span>` : nothing}<span class="fd-spacer"></span><time>${step.from && !step.skipped ? lasted(spanOf(step)) : ''}</time>
+      ${this.asked?.has(step.number) ? html`<span>reading what it wrote</span>` : this.refused?.has(step.number) ? html`<span>GitHub gives its log once the job has ended</span>` : step.skipped ? html`<span>left out</span>` : part.hidden ? html`<span>among what was not read</span>` : nothing}
+      ${bad ? html`<span class="log-hits">${bad.toLocaleString('en')}</span>` : nothing}<span class="fd-spacer"></span><time>${step.from && !step.skipped ? lasted(spanOf(step)) : ''}</time>
     </button>`
   }
-  hitsIn = (from, to) => (this.pattern ? this.hits.filter((i) => i >= from && i < to).length : 0)
+  hitsIn = (from, to) => (this.pattern ? before(this.hits, to) - before(this.hits, from) : 0)
 
   // mark draws the strip at the right edge: where the log went wrong, and where the words were found.
   mark() {
@@ -293,11 +365,11 @@ class Log extends HTMLElement {
     const all = this.full
     const spots = new Map()
     const put = (i, kind) => {
-      const row = this.rows.findIndex(({ i: own, end }) => own === i || (end !== null && own < i && i < end && !this.isOpen(own)))
+      const row = this.rowOf(i)
       if (row >= 0) spots.set(Math.round((this.offsets[row] / all) * 400), kind)
     }
-    if (this.lines.length < 20_000) for (const { from } of this.wrongs) put(from, 'error')
-    for (const i of this.hits.slice(0, 400)) put(i, 'hit')
+    for (const i of this.hits) put(i, 'hit')
+    for (const { from } of this.wrongs) put(from, 'error')
     render([...spots].map(([spot, kind]) => html`<i data-kind=${kind} style=${`top:${spot / 4}%`}></i>`), this.map)
   }
   jump(event) {
@@ -353,7 +425,7 @@ class Log extends HTMLElement {
     const i = Math.max(0, Math.min(this.lines.length, line) - 1)
     if (!this.reveal(i)) return
     if (pick) this.choose({ from: i, to: Math.min(this.lines.length, to) - 1 })
-    const row = this.rows.findIndex((one) => one.i === i)
+    const row = this.rowOf(i)
     if (row >= 0) this.pane.scrollTop = this.offsets[row] - this.pane.clientHeight / 3
     this.paint()
   }

@@ -2,13 +2,14 @@
 // next tool call.
 import { evidence, placesOf } from '../hub/goals.js'
 import { branchOf, passed, rateOf, usual } from '../hub/past.js'
-import { brokeAt, EVENTS, nameOf, spanOf } from '../hub/shapes.js'
+import { brokeAt, EVENTS, familiesOf, nameOf, spanOf } from '../hub/shapes.js'
 import { AGAIN, stepIn } from '../hub/why.js'
-import { about, ago, clip, exactly, inBytes, lasted, listed, on, plural, short } from '../hub/words.js'
+import { about, ago, clip, exactly, fewOf, inBytes, lasted, listed, on, plural, short } from '../hub/words.js'
 
 export const MOST = 60_000 // characters of one answer
 const LONG = 600 // of one line of a log
 const STEPS = 12 // jobs of a run whose steps are all named
+const JOBS = 60 // jobs of a run that are named one by one
 
 const said = (parts) => parts.filter(Boolean).join(' ')
 export const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
@@ -19,10 +20,11 @@ export const called = (run) => `${nameOf(run)} (run ${run.id})`
 const is = (state) => `${state.live ? 'is' : 'has'} ${state.word}`
 const took = (run) => (run.to ? `took ${lasted(spanOf(run))}` : run.from && run.state.lamp === 'amber' ? `for ${about(spanOf(run))} now` : '')
 
+const onBranch = (run) => (run.branch ? ` on ${branchOf(run)}` : '') // a few have none
 const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`)
 
 export const rowOf = (run, why = '') =>
-  `- ${called(run)}: ${run.state.word}, on ${branchOf(run)} at ${short(run.sha)}, "${clip(run.title, 120)}", by ${run.who}, ${ago(run.made)}${took(run) ? `, ${took(run)}` : ''}${run.attempt > 1 ? `, attempt ${run.attempt}` : ''}.${why ? ` ${ended(why)}` : ''}`
+  `- ${called(run)}: ${run.state.word},${onBranch(run)} at ${short(run.sha)}, "${clip(run.title, 120)}", by ${run.who}, ${ago(run.made)}${took(run) ? `, ${took(run)}` : ''}${run.attempt > 1 ? `, attempt ${run.attempt}` : ''}.${why ? ` ${ended(why)}` : ''}`
 
 function jobText(job, whole) {
   const broke = brokeAt(job)
@@ -31,16 +33,24 @@ function jobText(job, whole) {
   return [head, ...job.steps.map((step) => `    ${step.number} ${step.name}: ${step.state.word}${step.from && step.to && !step.skipped ? `, ${lasted(step.to - step.from)}` : ''}`)].join('\n')
 }
 
+// jobsText are the jobs of a run. Of very many only those that matter are named, and the rest is counted.
+function jobsText(jobs) {
+  if (!jobs.length) return 'None. A run without jobs has a mistake in its workflow file as a rule: why reads the file.'
+  if (jobs.length <= JOBS) return jobs.map((job) => jobText(job, jobs.length <= STEPS || job.state.bad || job.state.live)).join('\n')
+  const loud = jobs.filter(({ state }) => state.bad || state.live)
+  const counts = familiesOf(jobs).map(({ name, jobs: own }) => `- ${name}: ${plural(own.length, 'job')}, ${[...Map.groupBy(own, ({ state }) => state.word)].map(([word, some]) => `${some.length} ${word}`).join(', ')}`)
+  return [`${jobs.length} of them, by kind:\n${counts.join('\n')}`, loud.length && `Those that failed or still go on:\n${loud.slice(0, JOBS).map((job) => jobText(job, loud.length <= STEPS)).join('\n')}${loud.length > JOBS ? `\n- and ${loud.length - JOBS} more` : ''}`].filter(Boolean).join('\n\n')
+}
+
 // runText is a run, whole: its jobs with their steps, what it waits for, what it noted and what it left behind.
 export function runText(run, { newest, jobs, waits, notes, artifacts, own, pull }) {
-  const whole = (job) => jobs.length <= STEPS || job.state.bad || job.state.live
   return cut([
     `# ${nameOf(run)}: ${run.title}`,
-    said([`Run ${run.id} ${is(run.state)}${run.attempt > 1 || newest.attempt > 1 ? `, attempt ${run.attempt} of ${newest.attempt}` : ''}.`, `Branch ${branchOf(run)}, commit ${run.sha}.`, `It began with ${EVENTS[run.event] ?? run.event}${run.event === 'schedule' ? '' : ` by ${run.by}`}${run.again ? `, tried again by ${run.again}` : ''}, ${ago(run.made)}${took(run) ? `, and ${took(run).replace('for', 'runs for')}` : ''}.`, `Its file is ${run.path}.`, pull && `It belongs to the pull request #${pull.number}, "${pull.title}".`, own && `The branch holds the work of forge's run ${own.run_id}.`, run.url]),
+    said([`Run ${run.id} ${is(run.state)}${run.attempt > 1 || newest.attempt > 1 ? `, attempt ${run.attempt} of ${newest.attempt}` : ''}.`, `${run.branch ? `Branch ${branchOf(run)}, commit` : 'Commit'} ${run.sha}.`, `It began with ${EVENTS[run.event] ?? run.event}${run.event === 'schedule' ? '' : ` by ${run.by}`}${run.again ? `, tried again by ${run.again}` : ''}, ${ago(run.made)}${took(run) ? `, and ${took(run).replace('for', 'runs for')}` : ''}.`, `Its file is ${run.path}.`, pull && `It belongs to the pull request #${pull.number}, "${pull.title}".`, own && `The branch holds the work of forge's run ${own.run_id}.`, run.url]),
     run.held && `${run.by} is new to this repository: somebody has to let it begin. The person can, in the CI page.`,
     waits.length && `## What it waits for\n\n${waits.map(waitText).join('\n')}`,
-    `## Its jobs\n\n${jobs.length ? jobs.map((job) => jobText(job, whole(job))).join('\n') : 'None. A run without jobs has a mistake in its workflow file as a rule: GitHub names it on the page of the run.'}`,
-    notes.length && `## What it noted\n\n${notes.map(({ job, path, line, title, text, lamp }) => `- ${path ? `${path}:${line}: ` : ''}${{ red: 'error', amber: 'warning' }[lamp] ?? 'note'} in ${job.name}: ${[title, clip(text, 600)].filter(Boolean).join(': ')}`).join('\n')}`,
+    `## Its jobs\n\n${jobsText(jobs)}`,
+    notes.length && `## What it noted\n\n${notes.map(({ jobs: own, path, line, title, text, lamp }) => `- ${path ? `${path}:${line}: ` : ''}${{ red: 'error', amber: 'warning' }[lamp] ?? 'note'} in ${fewOf(own.map(({ name }) => name))}: ${[title, clip(text, 600)].filter(Boolean).join(': ')}`).join('\n')}`,
     artifacts.length && `## What it left behind\n\n${artifacts.map(({ name, size, gone, until }) => `- ${name}, ${inBytes(size)}${gone ? ', gone by now' : until ? `, until ${on(until)}` : ''}`).join('\n')}`,
     jobs.some(({ state }) => state.bad) && 'The tool why says why it failed.',
   ].filter(Boolean).join('\n\n'), 'Read the log of one job with log.')
@@ -101,26 +111,38 @@ function reasonText({ jobs, title, why, log, trouble }, causes) {
 
 const MANY = 20 // commits that are named
 
-function sinceText(run, { same, green, first, n, later, base, between }, main) {
+function sinceText(run, { same, green, first, n, whole, later, base, between }, main) {
   return [
     '## Since when',
     [
       later && `- It passes again since ${called(later)}, ${ago(later.made)}: "${later.title}".`,
       same && `- The same commit passed in ${called(same)}, ${ago(same.made)}. So it comes and goes, or something outside the code changed.`,
       green && `- It last passed on ${branchOf(run)} in ${called(green)}, ${ago(green.made)}, at ${short(green.sha)}.`,
-      n > 1 && `- It failed ${n} times in a row${first ? `, the first time in ${called(first)}, ${ago(first.made)}` : ''}.`,
-      !green && !same && `- It never passed on ${branchOf(run)}, as far back as was read.`,
+      n > 1 && `- It failed ${n} times in a row${whole ? ', the first time' : ' or more, as far back as was read:'} in ${called(first)}, ${ago(first.made)}.`,
+      !green && !same && whole && run.branch && `- ${n > 1 ? 'It never passed' : 'Nothing of it ran before'} on ${branchOf(run)}.`,
       base && `- On ${main} it ${passed(base) ? 'passes' : 'fails too'}, in ${called(base)}, ${ago(base.made)}.`,
     ].filter(Boolean).join('\n'),
     between?.commits.length && `${plural(between.n, 'commit')} came since it last passed:\n\n${between.commits.slice(0, MANY).map(({ sha, title, by }) => `- ${short(sha)} ${title} (${by})`).join('\n')}${between.n > MANY ? `\n- and ${between.n - MANY} more` : ''}${between.files.length ? `\n\nWhat changed: ${between.files.slice(0, 40).join(', ')}${between.files.length > 40 ? ` and ${between.files.length - 40} more files` : ''}.` : ''}`,
   ].filter(Boolean).join('\n\n').trim()
 }
 
+const faultsText = (faults) => faults.map(({ line, says }) => `- ${line ? `line ${line}: ` : ''}${says}`).join('\n')
+
+// unstartedText is a run that GitHub could not begin, with the mistakes its file has.
+export const unstartedText = (run, file) =>
+  [
+    `# Why ${called(run)} could not start`,
+    `GitHub found a mistake in ${run.path}, at ${short(run.sha)}${onBranch(run)}. It has no jobs and no log.`,
+    file?.faults.length ? `What is wrong in the file, as far as it shows:\n\n${faultsText(file.faults)}` : 'Nothing in the file looks wrong from here: GitHub names the mistake on the page of the run.',
+    file && `The file:\n\n\`\`\`yaml\n${file.text.trimEnd()}\n\`\`\``,
+    run.url,
+  ].filter(Boolean).join('\n\n')
+
 // whyText is why a run failed: each cause once with the jobs it took down, then since when.
 export function whyText(run, { groups, rest, causes, since, main }) {
   return cut([
     `# Why ${called(run)} failed`,
-    `"${run.title}", on ${branchOf(run)} at ${short(run.sha)}, by ${run.who}, ${ago(run.made)}${run.attempt > 1 ? `, attempt ${run.attempt}` : ''}. ${run.url}`,
+    `"${run.title}",${onBranch(run)} at ${short(run.sha)}, by ${run.who}, ${ago(run.made)}${run.attempt > 1 ? `, attempt ${run.attempt}` : ''}. ${run.url}`,
     ...groups.map((group) => reasonText(group, causes)),
     rest.length && `${plural(rest.length, 'more job')} failed, whose logs were not read: ${rest.map(({ name, id }) => `${name} (job ${id})`).join(', ')}.`,
     groups.length > 0 && groups.every(({ why }) => why?.refused) ? 'Nothing in the code is wrong as far as this says. It goes on once somebody runs it again and lets it in.' : sinceText(run, since, main),
@@ -156,21 +178,22 @@ export function flowText(flow, { file, trouble, ref, runs, flaky }) {
     file?.jobs.length && `## Its jobs\n\n${jobs(file.jobs)}`,
     flaky.length && `## Jobs that failed and then passed with the same code\n\n${flaky.map(({ name, runs: own }) => `- ${name}, ${plural(own.length, 'time')} of late: ${own.slice(0, 5).map(called).join(', ')}`).join('\n')}`,
     runs.length && `## Its last runs\n\n${runs.slice(0, 10).map((run) => rowOf(run)).join('\n')}`,
-    file ? `## Its file on ${ref}\n\n${file.problem ? `It could not be read as YAML: ${file.problem}.\n\n` : ''}\`\`\`yaml\n${file.text.trimEnd()}\n\`\`\`` : trouble && `Its file could not be read on ${ref}: ${trouble.detail || trouble.message}.`,
+    file?.faults.length && `## What is wrong in its file\n\n${faultsText(file.faults)}`,
+    file ? `## Its file on ${ref}\n\n\`\`\`yaml\n${file.text.trimEnd()}\n\`\`\`` : trouble && `Its file could not be read on ${ref}: ${trouble.detail || trouble.message}.`,
   ].filter(Boolean).join('\n\n'), 'Read the file in the project.')
 }
 
 // ---- all of it
 
-export function overviewText({ repo, me, local, branches, waiting, going, broken, main, reasons, flows, runs }) {
+export function overviewText({ repo, me, local, branches, waiting, more, going, broken, main, reasons, flows, runs, total }) {
   const failed = (run) => rowOf(run, reasons.get(run))
   return cut([
     `# The workflows of ${repo.slug}`,
     said([`${repo.url}/actions.`, me && `The person is signed in as ${me} and ${repo.writes ? 'may run, cancel and start them' : 'may only look'}.`, `The main branch is ${repo.base}.`, local?.here && `The project is on the branch ${local.here}.`]),
     `## The main branch, ${repo.base}\n\n${!main?.last.length ? 'Nothing ran on it yet.' : main.last.map((run) => (run.state.bad ? failed(run) : rowOf(run))).join('\n')}`,
-    waiting.length && `## Waits for somebody\n\n${waiting.map(({ run, says }) => `${rowOf(run)}${says ? `\n${says.replace(/^/gm, '  ')}` : ''}`).join('\n')}`,
-    going.length && `## Runs now\n\n${going.slice(0, 20).map((run) => rowOf(run)).join('\n')}`,
+    waiting.length && `## Waits for somebody\n\n${waiting.map(({ runs: own, older, says }) => `${own.map((run) => rowOf(run)).join('\n')}${says ? `\n${says.replace(/^/gm, '  ')}` : ''}${older ? `\n  - ${older} older of the same ${older === 1 ? 'waits' : 'wait'} too.` : ''}`).join('\n')}${more ? `\n- and ${more} more` : ''}`,
+    going.length && `## Runs now\n\n${going.slice(0, 20).map((run) => rowOf(run)).join('\n')}${going.length > 20 ? `\n- and ${going.length - 20} more` : ''}`,
     `## Other branches that are broken\n\n${broken.length ? `${broken.slice(0, 20).map(({ bad }) => failed(bad[0])).join('\n')}${broken.length > 20 ? `\n- and ${broken.length - 20} more` : ''}` : `None of ${plural(branches.length - 1, 'branch', 'branches')}.`}`,
-    flows.length && `## Workflows\n\n${flows.map((flow) => `- ${flow.name} (workflow ${flow.id})${flow.on ? '' : ', turned off'}: ${goesText(runs.filter((run) => run.flow === flow.id))}`).join('\n')}`,
+    flows.length && `## Workflows\n\n${total > runs.length ? `How they went is from the newest ${runs.length} runs of ${total}.\n\n` : ''}${flows.map((flow) => `- ${flow.name} (workflow ${flow.id})${flow.on ? '' : ', turned off'}: ${goesText(runs.filter((run) => run.flow === flow.id))}`).join('\n')}`,
   ].filter(Boolean).join('\n\n'), 'Use runs.')
 }

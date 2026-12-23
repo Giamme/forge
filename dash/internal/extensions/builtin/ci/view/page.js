@@ -2,14 +2,14 @@
 // picked and pressed, and what each key does.
 import { html } from '../~kit/html.js'
 import { jobIn, linesOfJob } from '../hub/flows.js'
-import { aboutLines, goalOf, questionOf } from '../hub/goals.js'
+import { aboutLines, goalOf, goalOfFile, questionOf, questionOfFile } from '../hub/goals.js'
 import { dropCause } from '../hub/kept.js'
 import { groupsOf } from '../hub/log.js'
-import { branchOf, passed, sinceOf } from '../hub/past.js'
-import { nameOf, neverBegan, worst } from '../hub/shapes.js'
+import { branchOf, calledOf, passed, waitingOf, whereOf } from '../hub/past.js'
+import { byNeed, nameOf, neverBegan, queueOf, worst } from '../hub/shapes.js'
 import { runOf } from '../hub/ties.js'
 import { inShort, together } from '../hub/why.js'
-import { listed, plural } from '../hub/words.js'
+import { clip, fewOf, plural } from '../hub/words.js'
 import { bare } from './bits.js'
 import { foldedOf, listOf } from './list.js'
 
@@ -17,6 +17,10 @@ import { foldedOf, listOf } from './list.js'
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
 
 const DEEP = 6 // failed jobs of a run whose logs are read at once
+const FEW = 12 // jobs of a run that stand one below the other as they are
+const ROOM = 24 // jobs of one kind that show at once
+const PAUSE = 300 // ms after a letter before GitHub is asked for branches with these words
+const COPIED = 900_000 // letters that the app takes of a page in one go
 const PLAIN = /^[\w][\w./+@-]*$/ // a branch that can stand in a line of any shell as it is
 export const CHAT = 'mechanic'
 
@@ -25,6 +29,7 @@ export class Page {
   constructor({ forge, desk, picker, kept, draw, keep }) {
     Object.assign(this, { forge, desk, picker, kept: { folded: {}, wrap: true, times: false, ...kept }, draw, save: keep, flags: new Map(), places: new Map(), lives: new Map() })
     this.words = { branches: '', runs: '', flows: '' }
+    this.sought = '' // the words that GitHub was asked for
     this.began = null // on the page of one of forge's runs: the branch it began on, where that is what shows
     Object.assign(this, { only: null, mine: false, github: false })
     this.clear()
@@ -37,7 +42,7 @@ export class Page {
     this.lives.clear()
     this.found = new Map() // failed job -> which of its finds shows
     this.wanted = new Set() // steps of jobs that still run, whose log was asked for
-    this.log = { job: null, name: null, words: '', found: null, picked: null, go: null }
+    this.log = { job: null, name: null, words: '', found: null, picked: null, go: null, jobs: '' }
     this.mark = null
   }
 
@@ -75,6 +80,9 @@ export class Page {
   }
   ownRun = (branch) => runOf(branch, this.desk.own)
 
+  // rawOf is where GitHub gives the whole log of a job as plain text, for a browser that is signed in there.
+  rawOf = (run, job) => `${this.desk.repo.url}/commit/${run.sha}/checks/${job.id}/logs`
+
   // toCode opens a place in the code as it was when a run ran.
   toCode(run, { path, line }) {
     this.visit(`${this.desk.repo.url}/blob/${run.sha}/${path.split('/').map(encodeURIComponent).join('/')}${line ? `#L${line}` : ''}`)
@@ -86,7 +94,8 @@ export class Page {
 
   // switchTo types the line that brings the project to a branch; the person sends it. The semicolon is for Windows,
   // whose own PowerShell does not know &&.
-  canSwitch = (branch) => PLAIN.test(branch) && !this.desk.readOnly
+  // Tags, branches that are gone and those of forks and of the merge queue are nothing a project can be on.
+  canSwitch = (branch) => PLAIN.test(branch) && !queueOf(branch) && !this.desk.readOnly && !this.desk.heads?.lacks(branch)
   switchTo(branch) {
     if (this.canSwitch(branch)) this.forge.terminal.open({ line: `git fetch origin; git switch ${branch}`, title: `Switch to ${branch}` }).catch((error) => this.desk.fail(error))
   }
@@ -100,19 +109,28 @@ export class Page {
   }
   type(text) {
     this.words[this.desk.section] = text
+    clearTimeout(this.pause)
+    if (!text.trim()) this.sought = ''
+    else {
+      this.pause = setTimeout(() => {
+        this.sought = text.trim()
+        this.draw()
+      }, PAUSE)
+    }
     this.draw()
   }
-  // finding is a key in the field over the list: Down goes into what was found, Escape leaves the field once it is empty.
+  // finding is a key in the field over the list: Down and Enter go into what was found, Escape leaves the field once it
+  // is empty.
   finding(event) {
-    if (!['ArrowDown', 'Enter', 'Escape'].includes(event.key)) return
+    if (event.isComposing || !['ArrowDown', 'Enter', 'Escape'].includes(event.key)) return
     event.preventDefault()
     if (event.key !== 'Escape') this.step(0)
     this.draw(() => focusOn(document.getElementById('rows')))
   }
   narrow({ words, ...part }) {
     Object.assign(this, part)
-    if (words !== undefined) this.words[this.desk.section] = words
-    this.draw()
+    if (words !== undefined) this.type(words)
+    else this.draw()
   }
   fold(id, shut) {
     this.keep({ folded: { ...this.kept.folded, [id]: shut } })
@@ -135,7 +153,7 @@ export class Page {
     if (!rows.length) return
     const at = rows.findIndex(({ one }) => this.isAt(one))
     const to = by === Infinity ? rows.length - 1 : by === -Infinity ? 0 : at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + by))
-    this.open(rows[to].one, { back: false })
+    this.take(rows[to], { back: false })
     this.draw(() => document.getElementById(`row-${rows[to].id}`)?.scrollIntoView({ block: 'nearest' }))
   }
 
@@ -153,6 +171,13 @@ export class Page {
   }
 
   // ---- what is open
+
+  // take opens what a row of the list is about. One made of a link that was typed says itself where to go (goTo of
+  // main.js).
+  take({ one, to }, how) {
+    if (to) this.goTo(to)
+    else this.open(one, how)
+  }
 
   open(one, { back = true, tab = 'sum', list = back } = {}) {
     if (one && !this.desk.isShown(one)) this.mark = null
@@ -203,19 +228,36 @@ export class Page {
   }
 
   // reasons puts the failed jobs of a run together that failed of the same: {groups: [{jobs, title, why, log, busy,
-  // trouble, entry}], rest}. rest are the jobs whose logs are read only when the person asks for it.
+  // trouble, entry}], reading, rest}. reading are the jobs whose logs are on their way, with those after them, so that
+  // what is there stays where it is. rest are those whose logs are read only when the person asks for it.
   reasons(run, bad) {
-    const read = this.on(`whys ${run.id}`) ? bad : bad.slice(0, DEEP)
-    const groups = together(read.map((job) => {
+    const read = (this.on(`whys ${run.id}`) ? bad : bad.slice(0, DEEP)).map((job) => {
       const { value: why, ...more } = this.desk.why(job)
       return { job, why, ...more }
-    }))
-    return { groups, rest: bad.slice(read.length) }
+    })
+    const late = read.findIndex(({ why, trouble }) => !why && !trouble)
+    const done = late < 0 ? read : read.slice(0, late)
+    return { groups: together(done), reading: read.slice(done.length).map(({ job }) => job), rest: bad.slice(read.length) }
   }
   showFind(job, i) {
     this.found.set(job.id, i)
     this.draw()
   }
+
+  // folds says that a run has so many jobs that those of one kind fold into a line.
+  folds = (jobs) => jobs.length > FEW
+  // family says what shows of the jobs of one kind: {shut, shown, more}. Those that failed stand open by themselves, and
+  // so does the one that is picked (at).
+  family(run, { name, jobs, bad }, at = null) {
+    const id = `jobs ${run.id} ${name}`
+    const shut = this.flags.has(id) ? !this.on(id) : !bad.length && !jobs.includes(at)
+    if (shut) return { shut, shown: [], more: 0 }
+    const room = this.on(`${id} all`) || jobs.length <= FEW ? jobs.length : bad.length ? Math.min(bad.length, ROOM) : ROOM
+    const shown = byNeed(jobs).slice(0, room)
+    return { shut, shown: !at || !jobs.includes(at) || shown.includes(at) ? shown : [at, ...shown], more: jobs.length - room }
+  }
+  foldFamily = (run, name, shut) => this.flag(`jobs ${run.id} ${name}`, !shut)
+  wholeFamily = (run, name) => this.flag(`jobs ${run.id} ${name} all`, true)
 
   // usualJobs is how long each job took in the last run of the workflow that passed.
   usualJobs(run) {
@@ -236,10 +278,48 @@ export class Page {
   mend(run, jobs) {
     const { desk } = this
     const { value: why, log } = desk.why(jobs[0])
-    const { green } = sinceOf(run, desk.ofFlow(run.flow))
+    const { green } = desk.story(run)
     const since = green && !run.fork ? desk.between(green.sha, run.sha).value : null
     const cause = jobs.map(({ id }) => desk.causes[id]).find(Boolean)
-    this.forge.ui.startRun({ goal: goalOf(run, jobs, why, log?.lines, { cause, since, url: jobs[0].url }) }).catch((error) => desk.fail(error))
+    this.startRun(goalOf(run, jobs, why, log?.lines, { cause, since, url: jobs[0].url }))
+  }
+  startRun(goal) {
+    this.forge.ui.startRun({ goal }).catch((error) => this.desk.fail(error))
+  }
+
+  // faultsOf are the mistakes in the file of a run that GitHub could not begin, as far as the file shows them.
+  faultsOf = (run) => this.desk.file(run.path, run.sha).value?.faults ?? []
+  askFile = (run) => this.ask(questionOfFile(run, this.faultsOf(run)))
+  mendFile = (run) => this.startRun(goalOfFile(run, this.faultsOf(run)))
+  toFault(line) {
+    this.tab('file')
+    if (line) this.toFileLine(line)
+  }
+  toFileLine(line) {
+    this.whenThere('.code-line[data-mark]', (el) => el.parentElement.children[line - 1]?.scrollIntoView({ block: 'center' }))
+  }
+
+  // failedOf are the jobs that a question or a new run would be about: the one whose log shows, if that failed, or those
+  // that failed of the first reason.
+  failedOf(run) {
+    const bad = (this.desk.jobs(run).value ?? []).filter(({ state }) => state.bad)
+    if (!bad.length) return []
+    const own = this.desk.tab === 'log' && this.jobOf(this.desk.jobs(run).value)
+    return own?.state.bad ? [own] : (this.reasons(run, bad).groups[0]?.jobs ?? bad.slice(0, 1))
+  }
+  // askNow and mendNow are the keys for what is open.
+  askNow() {
+    const run = this.desk.shown?.kind === 'run' && this.desk.shownRun().run
+    const jobs = run ? this.failedOf(run) : []
+    if (jobs.length) this.askWhy(run, jobs[0], jobs)
+    else if (run && run.state.word === 'could not start') this.askFile(run)
+    else this.ask('')
+  }
+  mendNow() {
+    const run = this.desk.shown?.kind === 'run' && !this.desk.readOnly && this.desk.shownRun().run
+    const jobs = run ? this.failedOf(run).filter((job) => !neverBegan(job)) : []
+    if (jobs.length) this.mend(run, jobs)
+    else if (run && run.state.word === 'could not start') this.mendFile(run)
   }
   async dropCause(job) {
     await dropCause(this.forge.store, job.id)
@@ -248,16 +328,26 @@ export class Page {
 
   // ---- what waits for somebody
 
-  letIn(run) {
+  // heldWith are the runs that wait to be let in together with one: those that the same commit began.
+  heldWith = (run) => waitingOf(this.desk.runs).find(({ runs }) => runs.some(({ id }) => id === run.id))?.runs ?? [run]
+  // toChange shows what a run would try: its pull request where that is known, or its commit.
+  toChange(run) {
+    const number = run.pulls[0] ?? this.desk.branch(branchOf(run))?.head?.pull?.number
+    if (number) this.inGitHub(number)
+    else this.visit(`${this.desk.repo.url}/commit/${run.sha}`)
+  }
+
+  // letIn lets runs begin that a newcomer's change waits with. The app asks for each of them, and no is no for the rest.
+  async letIn(runs) {
     const { host, slug } = this.desk.repo
-    return this.act('let-in', { host, repo: slug, run: run.id }, `${nameOf(run)} may begin`)
+    for (const run of runs) if ((await this.act('let-in', { host, repo: slug, run: run.id }, `${nameOf(run)} may begin`)) === null) return
   }
 
   // answer says yes or no for the environments a run waits for.
   async answer(run, gates, yes) {
     const { desk, forge } = this
     const { host, slug } = desk.repo
-    const names = listed(gates.map(({ name }) => name))
+    const names = fewOf(gates.map(({ name }) => name))
     let comment = 'Approved'
     if (!yes) {
       const { value } = await forge.ui.prompt({ title: `Refuse it for ${names}`, label: 'Why, for the others', value: '', confirm: 'Refuse' }).catch(() => ({ value: null }))
@@ -302,17 +392,21 @@ export class Page {
     const { state } = job
     if (state.word === 'left out') return { waits: ['This job was left out', 'Its condition was not met, or a job it waits for did not pass.'] }
     if (!job.from) return { waits: state.live ? ['It has not begun yet', `It is ${state.word}.`] : ['It never began', 'It ended before a machine took it.'] }
-    const show = { key: job.id, job, wrap: kept.wrap !== false, times: !!kept.times, words: log.words, go: log.go, finds: undefined, memory: this.places, toCode: (place) => this.toCode(desk.run(desk.shown.id), place) }
+    const show = { key: job.id, job, wrap: kept.wrap !== false, times: !!kept.times, words: log.words, go: log.go, finds: undefined, memory: this.places, missing: null, reading: false, wrong: null, toCode: (place) => this.toCode(desk.run(desk.shown.id), place), copy: (text) => this.copy(text) }
     if (state.live) return { given: { ...show, ...this.liveLog(job) } }
-    let entry = desk.log(job)
+    let [own, entry] = [job, desk.log(job)]
     // The log of a job that was not run again is with the attempt it ran in.
     if (job.kept && entry.trouble?.kind === 'gone') {
       const first = desk.first(desk.run(desk.shown.id), job)
       if (!first.value) return { entry: first }
-      entry = desk.log(first.value)
+      own = first.value
+      entry = desk.log(own)
     }
-    if (!entry.value) return { entry }
-    return { entry, given: { ...show, ...entry.value, ...(state.bad && { finds: desk.why(job, entry).value.finds }) } }
+    const { value, trouble, busy } = entry
+    if (!value) return { entry }
+    const { lines, parts, groups, hole } = value
+    const wrong = trouble && (trouble.whole ? trouble.message : trouble.detail)
+    return { entry, given: { ...show, lines, parts, groups, missing: hole, reading: busy, wrong, onward: () => desk.onward(own), finds: state.bad ? desk.why(job, entry).value.finds : undefined } }
   }
 
   // liveLog is the log of a job that still runs, as far as its steps have ended: GitHub gives the whole log only when it
@@ -335,6 +429,10 @@ export class Page {
     this.lives.set(job.id, { sign, value })
     return value
   }
+  findJob(words) {
+    this.log.jobs = words
+    this.draw()
+  }
   want(job, step) {
     this.wanted.add(`${job.id} ${step.number}`)
     this.draw()
@@ -343,7 +441,7 @@ export class Page {
   pickJob(anchor, run) {
     const jobs = this.desk.jobs(run).value ?? []
     const { id } = this.jobOf(jobs)
-    this.picker.open(anchor, { title: 'The job', options: jobs.map((job) => ({ id: job.id, words: job.name, shows: html`${bare(job.state)}<b>${job.name}</b>` })), picked: id, align: 'start', done: (one) => this.toLog(run, jobs.find((job) => job.id === one)) })
+    this.picker.open(anchor, { title: 'The job', options: byNeed(jobs).map((job) => ({ id: job.id, words: job.name, shows: html`${bare(job.state)}<b>${job.name}</b>` })), picked: id, align: 'start', done: (one) => this.toLog(run, jobs.find((job) => job.id === one)) })
   }
 
   seek(words) {
@@ -384,9 +482,10 @@ export class Page {
   askAbout(run, job) {
     this.ask(aboutLines(run, job, this.log.picked, this.view.textOf(this.log.picked)))
   }
+  textOf = (lines) => lines.filter(({ kind }) => kind !== 'end').map(({ text }) => text).join('\n')
   saveLog(run, job, lines) {
     const name = `${run.name}-${run.n}-${job.name}`.replace(/[^\w.-]+/g, '-').toLowerCase()
-    this.forge.ui.save({ name: `${name}.log`, text: lines.filter(({ kind }) => kind !== 'end').map(({ text }) => text).join('\n') }).catch((error) => this.desk.fail(error, 'It was not saved'))
+    this.forge.ui.save({ name: `${clip(name, 120)}.log`, data: new Blob([this.textOf(lines)], { type: 'text/plain' }) }).catch((error) => this.desk.fail(error, 'It was not saved'))
   }
 
   // ---- a workflow
@@ -431,7 +530,7 @@ export class Page {
   }
 
   again = (run) => {
-    const may = !this.desk.readOnly && this.desk.repo.writes
+    const may = !this.desk.readOnly && this.desk.repo.writes && !run.held
     const act = (action, title, name, say) => ({ title, icon: name, disabled: !may, run: () => this.act(action, { run: run.id }, say) })
     return [
       run.state.bad || run.state.word === 'cancelled' ? act('rerun-failed', 'The jobs that failed', 'rotate-ccw', `${nameOf(run)} tries the failed jobs again`) : false,
@@ -446,29 +545,33 @@ export class Page {
   runMenu(at, run) {
     at.preventDefault?.()
     const { desk } = this
+    const { host, slug } = desk.repo
     const may = !desk.readOnly && desk.repo.writes
     const { live, bad } = run.state
     const failed = bad && this.desk.jobs(run).value?.filter(({ state }) => state.bad)
     const mendable = failed && failed.filter((job) => !neverBegan(job))
+    const unstarted = run.state.word === 'could not start'
     this.forge.menu(at, [
       desk.isShown({ kind: 'run', id: run.id }) ? false : { title: 'Open it', icon: 'arrow-right', run: () => this.open({ kind: 'run', id: run.id }) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(run.url) },
       { title: 'Copy the link', icon: 'link', run: () => this.copy(run.url) },
       null,
-      { title: `Show the branch ${branchOf(run).slice(0, 40)}`, icon: 'git-branch', run: () => this.open({ kind: 'branch', name: branchOf(run) }) },
-      { title: `Show the workflow ${run.name.slice(0, 40)}`, icon: 'workflow', run: () => this.open({ kind: 'flow', id: run.flow }) },
+      run.branch ? { title: `Show ${queueOf(run.branch) ? '' : 'the branch '}${clip(whereOf(run), 40)}`, icon: 'git-branch', run: () => this.open({ kind: 'branch', name: branchOf(run) }) } : false,
+      { title: `Show the workflow ${clip(run.name, 40)}`, icon: 'workflow', run: () => this.open({ kind: 'flow', id: run.flow }) },
       null,
-      { title: 'Ask the Mechanic about it', icon: 'bot', run: () => (failed?.length ? this.askWhy(run, failed[0], failed) : this.ask(`Look at ${nameOf(run)} on ${branchOf(run)} (run ${run.id}): how did it go, and is there something to do?`)) },
-      mendable?.length ? { title: 'Mend it in a run', icon: 'rocket', disabled: desk.readOnly, run: () => this.mend(run, mendable) } : false,
+      { title: 'Ask the Mechanic about it', icon: 'bot', run: () => (failed?.length ? this.askWhy(run, failed[0], failed) : unstarted ? this.askFile(run) : this.ask(`Look at ${nameOf(run)} on ${whereOf(run)} (run ${run.id}): how did it go, and is there something to do?`)) },
+      mendable?.length || unstarted ? { title: 'Mend it in a run', icon: 'rocket', disabled: desk.readOnly, run: () => (unstarted ? this.mendFile(run) : this.mend(run, mendable)) } : false,
       null,
-      live ? { title: desk.followed[run.id] ? 'Do not tell me when it ends' : 'Tell me when it ends', icon: desk.followed[run.id] ? 'bell-off' : 'bell', run: () => this.follow(run) } : { title: 'Run again', icon: 'rotate-ccw', disabled: !may, items: this.again(run) },
+      run.held ? { title: 'Let it in', icon: 'check', disabled: !may, run: () => this.letIn([run]) } : false,
+      live ? { title: desk.followed[run.id] ? 'Do not tell me when it ends' : 'Tell me when it ends', icon: desk.followed[run.id] ? 'bell-off' : 'bell', run: () => this.follow(run) } : run.held ? false : { title: 'Run again', icon: 'rotate-ccw', disabled: !may, items: this.again(run) },
       live ? { title: 'Cancel', icon: 'circle-x', disabled: !may, run: () => this.act('cancel', { run: run.id }, `${nameOf(run)} is being cancelled`) } : false,
-      live ? { title: 'Cancel without waiting for its steps', icon: 'circle-x', disabled: !may, danger: true, run: () => this.act('cancel-force', { run: run.id }, `${nameOf(run)} is cancelled`) } : false,
+      live ? { title: 'Cancel without waiting for its steps', icon: 'circle-x', disabled: !may, danger: true, run: () => this.act('cancel-force', { host, repo: slug, run: run.id }, `${nameOf(run)} is cancelled`) } : false,
       live ? false : { title: 'Delete it with its logs', icon: 'trash', disabled: !may, danger: true, run: () => this.remove(run) },
     ])
   }
   async remove(run) {
-    if ((await this.act('delete', { run: run.id }, `${nameOf(run)} is deleted`)) === null) return
+    const { host, slug } = this.desk.repo
+    if ((await this.act('delete', { host, repo: slug, run: run.id }, `${nameOf(run)} is deleted`)) === null) return
     this.desk.lose(run)
   }
 
@@ -479,10 +582,11 @@ export class Page {
       desk.isShown({ kind: 'branch', name }) ? false : { title: 'Open it', icon: 'arrow-right', run: () => this.open({ kind: 'branch', name }) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(`${desk.repo.url}/actions?query=${encodeURIComponent(`branch:${name}`)}`) },
       { title: 'Copy its name', icon: 'copy', run: () => this.copy(name) },
+      desk.heads?.get(name) ? { title: 'Show its code on GitHub', icon: 'file-code', run: () => this.visit(`${desk.repo.url}/tree/${name.split('/').map(encodeURIComponent).join('/')}`) } : false,
       pull ? { title: `Show pull request #${pull.number}`, icon: 'git-pull-request', run: () => this.inGitHub(pull.number) } : false,
       null,
-      { title: 'Ask the Mechanic about it', icon: 'bot', run: () => this.ask(`How do the checks of the branch ${name} stand, and what is there to do?`) },
-      { title: 'Switch to it in a terminal', icon: 'terminal', disabled: !this.canSwitch(name) || name.includes(':') || desk.local?.here === name, run: () => this.switchTo(name) },
+      { title: 'Ask the Mechanic about it', icon: 'bot', run: () => this.ask(`How do the checks of ${queueOf(name) ? '' : 'the branch '}${calledOf(name)} stand, and what is there to do?`) },
+      this.canSwitch(name) && desk.local?.here !== name ? { title: 'Switch to it in a terminal', icon: 'terminal', run: () => this.switchTo(name) } : false,
     ])
   }
 
@@ -502,14 +606,16 @@ export class Page {
   }
 
   logMenu(at, run, job, given) {
-    const text = () => given.lines.filter(({ kind }) => kind !== 'end').map((line) => line.text).join('\n')
+    const long = !!given && given.lines.reduce((sum, { raw }) => sum + raw.length + 1, 0) > COPIED
+    const whole = !given?.missing
     this.forge.menu(at, [
       { title: 'Where it went wrong next', icon: 'circle-x', keys: 'N', disabled: !given, run: () => this.view?.toWrong(1) },
       { title: 'The first line', icon: 'arrow-up', disabled: !given, run: () => this.view?.toEnd(-1) },
       { title: 'The last line', icon: 'arrow-down', disabled: !given, run: () => this.view?.toEnd(1) },
       null,
-      { title: 'Copy all of it', icon: 'copy', disabled: !given || given.lines.length > 20_000, run: () => this.copy(text()) },
-      { title: 'Save it as a file', icon: 'download', disabled: !given, run: () => this.saveLog(run, job, given.lines) },
+      whole && !long ? { title: 'Copy all of it', icon: 'copy', disabled: !given, run: () => this.copy(this.textOf(given.lines)) } : false,
+      { title: whole ? 'Save it as a file' : 'Save what was read as a file', icon: 'download', disabled: !given, run: () => this.saveLog(run, job, given.lines) },
+      job.state.live || !job.from ? false : { title: 'Open all of it in the browser', icon: 'file-text', run: () => this.visit(this.rawOf(run, job)) },
       { title: 'Open the job on GitHub', icon: 'external-link', run: () => this.visit(job.url) },
       null,
       ...(job.state.bad ? [{ title: 'Ask why it failed', icon: 'bot', run: () => this.askWhy(run, job) }] : []),

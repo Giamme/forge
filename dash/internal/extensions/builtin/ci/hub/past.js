@@ -1,14 +1,22 @@
 // past.js: what the runs before say: which branches are broken, since when something fails, whether it comes and goes
 // on the same code, how long it takes as a rule. Runs come as shapes.js makes them, the newest first.
-import { worst } from './shapes.js'
-import { listed } from './words.js'
+import { queueOf, worst } from './shapes.js'
+import { listed, plural, short } from './words.js'
 
 export const passed = ({ state }) => state.word === 'passed'
 export const failed = ({ state }) => state.bad
+export const waitsForYes = ({ state }) => state.word === 'waiting for approval' || state.word === 'waiting to be let in'
 const counts = (run) => passed(run) || failed(run) // cancelled and left out say nothing about the code
 
 // branchOf names the branch of a run. One of a fork may have the name of one of ours.
 export const branchOf = (run) => (run.fork ? `${run.by}:${run.branch}` : run.branch)
+// calledOf is a branch as the page says it: those of the merge queue have long names that nobody gave them.
+export const calledOf = (branch) => {
+  const queue = queueOf(branch)
+  return queue ? `#${queue.pull} in the merge queue` : branch
+}
+// whereOf is where a run ran: a few have no branch.
+export const whereOf = (run) => (run.branch ? calledOf(branchOf(run)) : `commit ${short(run.sha)}`)
 export const newestFirst = (runs) => [...runs].sort((a, b) => b.made - a.made || Number(b.id) - Number(a.id))
 
 // newestOf are the newest runs of each workflow, by name.
@@ -36,17 +44,27 @@ export function standing(runs, main = false) {
   return { last: own, state: own.length ? worst(own.map(({ state }) => state)) : null, bad: own.filter(failed), live: own.filter(({ state }) => state.live) }
 }
 
-// branchesOf lists the branches: those GitHub has (heads) and those that only runs name, such as tags, forks and
-// branches that are gone: [{name, head, runs, state, at, main, here, fork, gone}], the last changed first.
+// branchesOf lists the branches: those GitHub has (heads, a Heads of heads.js, or null while they are not read) and those
+// that only runs name, such as tags, forks and branches that are gone: [{name, head, runs, state, at, main, here, fork,
+// gone}], the last changed first.
 export function branchesOf(runs, heads, { main = null, here = null } = {}) {
-  const own = new Map()
-  for (const run of runs) own.set(branchOf(run), [...(own.get(branchOf(run)) ?? []), run])
-  const known = new Map((heads ?? []).map((head) => [head.name, head]))
-  return [...new Set([...known.keys(), ...own.keys()])].map((name) => {
-    const [mine, head] = [own.get(name) ?? [], known.get(name) ?? null]
+  const own = Map.groupBy(runs.filter(({ branch }) => branch), branchOf)
+  return [...new Set([...(heads?.list ?? []).map(({ name }) => name), ...own.keys()])].map((name) => {
+    const [mine, head] = [own.get(name) ?? [], heads?.get(name) ?? null]
     const { state, last, bad, live } = standing(mine, name === main)
-    return { name, head, runs: mine, last, bad, live, state, at: Math.max(head?.at ?? 0, mine[0]?.made ?? 0), main: name === main, here: name === here, fork: !!mine[0]?.fork, gone: !!heads && !head && !mine[0]?.fork }
+    return { name, head, runs: mine, last, bad, live, state, at: Math.max(head?.at ?? 0, mine[0]?.made ?? 0), main: name === main, here: name === here, fork: !!mine[0]?.fork, gone: !!heads?.lacks(name) && !mine[0]?.fork }
   }).sort((a, b) => b.at - a.at)
+}
+
+// waitingOf are the runs that wait for somebody to say yes, the newest first: [{runs, older}]. What a newcomer's commit
+// began takes one look, so those stand together. Of a workflow on a branch the newest counts, and older says how many
+// before it wait too.
+export function waitingOf(runs) {
+  const groups = Map.groupBy(runs.filter(waitsForYes), (run) => (run.held ? `held ${branchOf(run)}` : `${run.flow} ${branchOf(run)}`))
+  return [...groups.values()].map((all) => {
+    const own = all[0].held ? all.filter(({ held, sha }) => held && sha === all[0].sha) : all.slice(0, 1)
+    return { runs: own, older: all.length - own.length }
+  })
 }
 
 // GROUPS are the parts of the list of branches, those that need somebody first.
@@ -72,7 +90,10 @@ export function groupOf({ main, here, gone, state }) {
 // saysOf says how the checks of a branch stand, in a few words.
 export function saysOf({ last, bad, live: going, state }) {
   if (!last.length) return 'no checks ran'
-  const names = (runs) => listed([...new Set(runs.map(({ name }) => name))])
+  const names = (runs) => {
+    const all = [...new Set(runs.map(({ name }) => name))]
+    return all.length > 3 ? plural(all.length, 'workflow') : listed(all)
+  }
   const running = going.filter(({ state: own }) => own.lamp === 'amber')
   const parts = [
     bad.length && `${names(bad)} failed`,
@@ -83,24 +104,28 @@ export function saysOf({ last, bad, live: going, state }) {
   return last.every(passed) ? (last.length > 1 ? `all ${last.length} passed` : `${last[0].name} passed`) : `${last.find((run) => run.state === state)?.name ?? last[0].name} ${state.word}`
 }
 
-// sinceOf says how a run stands among the others of its workflow, all of them known:
+// sinceOf says how a run stands among the others of its workflow, those that are known and what came before it on its
+// branch (before: {runs, total}, where that was read):
 //   same    one that passed on the same commit: it comes and goes, or something outside the code changed
 //   green   the last that passed on this branch before it, and first, the first that failed after that
 //   n       how many failed in a row, up to this one
+//   whole   that n and first are so: false where the row may have begun before what is known
 //   later   the newest after it on this branch, where that one passed
 //   base    the newest that ended on the main branch
-export function sinceOf(run, runs, main = null) {
-  const own = runs.filter((one) => one.flow === run.flow && one.id !== run.id && counts(one))
+export function sinceOf(run, runs, main = null, before = null) {
+  const all = before ? newestFirst(new Map([...before.runs, ...runs].map((one) => [one.id, one])).values()) : runs
+  const own = all.filter((one) => one.flow === run.flow && one.id !== run.id && counts(one))
   const here = own.filter((one) => branchOf(one) === branchOf(run))
-  const before = here.filter(({ made }) => made < run.made)
-  const at = before.findIndex(passed)
-  const row = before.slice(0, at < 0 ? undefined : at)
+  const past = here.filter(({ made }) => made < run.made)
+  const at = past.findIndex(passed)
+  const row = past.slice(0, at < 0 ? undefined : at)
   const newer = here.find(({ made }) => made > run.made)
   return {
     same: own.find((one) => one.sha === run.sha && passed(one)) ?? null,
-    green: before[at] ?? null,
+    green: past[at] ?? null,
     first: row.at(-1) ?? null,
     n: row.length + 1,
+    whole: at >= 0 || (!!before && before.total <= before.runs.length),
     later: newer && passed(newer) ? newer : null,
     base: branchOf(run) === main ? null : (own.find((one) => branchOf(one) === main) ?? null),
   }

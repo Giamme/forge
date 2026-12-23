@@ -55,7 +55,7 @@ const SAYS = [
   ['sso', /SAML/],
   ['old', /unknown (command|flag|shorthand flag|JSON field)/i],
   ['hidden', /could not resolve to a repository/i],
-  ['gone', /could not resolve to|HTTP 404|BlobNotFound|not found/i],
+  ['gone', /could not resolve to|HTTP 4(?:04|10)|BlobNotFound|not found/i],
   ['denied', /HTTP 403|not accessible|must have|permission|does not have/i],
 ]
 const LINK = /Authorize in your web browser: (https:\/\/\S+)/
@@ -174,9 +174,11 @@ export class Gh {
   }
 }
 
-function textOf(result) {
-  if (result.code !== 0) throw troubleOf(result)
-  return result.truncated ? { text: result.stdout, cut: true } : { text: result.stdout, cut: false }
+// textOf is an answer in words, and whether its end is missing: past what the app takes of one answer it stops the
+// program, which ends that with a failure of its own.
+function textOf({ code, stdout, stderr, truncated = false }) {
+  if (code !== 0 && !truncated) throw troubleOf({ code, stdout, stderr })
+  return { text: stdout, cut: truncated }
 }
 
 function dataOf(result) {

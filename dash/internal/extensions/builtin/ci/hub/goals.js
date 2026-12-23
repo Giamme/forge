@@ -1,9 +1,9 @@
 // goals.js: a failure in words, for those it is handed to: a question to the Mechanic, the goal of a run of forge that
 // mends it, a thing that goes along with a message.
-import { branchOf } from './past.js'
+import { whereOf } from './past.js'
 import { nameOf } from './shapes.js'
 import { stepIn } from './why.js'
-import { clip, listed, plural, short } from './words.js'
+import { clip, fewOf, plural, short } from './words.js'
 
 // evidence are the lines that say why: those of each find, as many as there is room for. A line never comes twice.
 export function evidence(lines, why, most = 60) {
@@ -24,7 +24,9 @@ export function evidence(lines, why, most = 60) {
 
 // block is text as it was written, which may hold what looks like the end of a block.
 const block = (text) => `\`\`\`\n${text.replaceAll('```', "'''")}\n\`\`\``
-const jobsIn = (jobs) => `${jobs.length > 1 ? 'The jobs' : 'The job'} ${listed(jobs.map(({ name }) => `"${name}"`))}`
+const NAMED = 8 // jobs that are named, where very many failed of the same
+const named = (jobs) => fewOf(jobs.map(({ name }) => `"${name}"`), NAMED)
+const jobsIn = (jobs) => `${jobs.length > 1 ? 'The jobs' : 'The job'} ${named(jobs)}`
 export const placesOf = (why) => [...new Set((why?.finds ?? []).filter(({ path }) => path).map(({ path, line }) => (line ? `${path}:${line}` : path)))]
 
 // questionOf asks why jobs of a run failed. The numbers are for the tools of whoever reads it.
@@ -33,18 +35,18 @@ export function questionOf(run, jobs, why, lines) {
   const says = why?.title ? `: ${why.title}` : ''
   const wrote = why?.says || (why && !why.none && lines ? evidence(lines, why, 40) : '')
   const text = wrote && `\n\n${block(wrote)}`
-  return `${jobsIn(jobs)} of ${nameOf(run)} failed on ${branchOf(run)}${at}${says}. Why, and what would mend it? (run ${run.id}, job ${jobs[0].id})${text}`.slice(0, 7800)
+  return `${jobsIn(jobs)} of ${nameOf(run)} failed on ${whereOf(run)}${at}${says}. Why, and what would mend it? (run ${run.id}, job ${jobs[0].id})${text}`.slice(0, 7800)
 }
 
 // aboutLines asks about lines of a log that somebody picked.
-export const aboutLines = (run, job, { from, to }, text) => `About ${from === to ? `line ${from + 1}` : `lines ${from + 1} to ${to + 1}`} in the log of "${job.name}", ${nameOf(run)} on ${branchOf(run)} (run ${run.id}, job ${job.id}):\n\n${block(text.slice(0, 6000))}\n\n`
+export const aboutLines = (run, job, { from, to }, text) => `About ${from === to ? `line ${from + 1}` : `lines ${from + 1} to ${to + 1}`} in the log of "${job.name}", ${nameOf(run)} on ${whereOf(run)} (run ${run.id}, job ${job.id}):\n\n${block(text.slice(0, 6000))}\n\n`
 
 // carried is a failed run as it goes with a message: each cause once with what the log says of it, as much of that as
 // there is room for. groups are as why.js puts them together, each with its log.
 export function carried(run, groups, room = 7600) {
   const make = (most) =>
     [
-      `The check ${nameOf(run)} failed on ${branchOf(run)}, at the commit ${short(run.sha)} (${run.said || run.title}): ${run.url}`,
+      `The check ${nameOf(run)} failed on ${whereOf(run)}, at the commit ${short(run.sha)} (${run.said || run.title}): ${run.url}`,
       ...groups.map(({ jobs, title, why, log }) => {
         const says = why?.says || (why && !why.none && log && most ? evidence(log.lines, why, most) : '')
         const places = placesOf(why)
@@ -60,8 +62,8 @@ export function goalOf(run, jobs, why, lines, { cause = null, since = null, url 
   const places = placesOf(why)
   const step = stepIn(jobs, why)
   return [
-    `Mend ${jobs.length > 1 ? 'the jobs' : 'the job'} ${listed(jobs.map(({ name }) => `"${name}"`))} of the workflow ${run.name}.`,
-    `${jobs.length > 1 ? 'They' : 'It'} failed on the branch ${branchOf(run)}, at the commit ${short(run.sha)} (${run.said || run.title})${step ? `, in the step "${step}"` : ''}:`,
+    `Mend ${jobs.length > 1 ? 'the jobs' : 'the job'} ${named(jobs)} of the workflow ${run.name}.`,
+    `${jobs.length > 1 ? 'They' : 'It'} failed on ${run.branch ? 'the branch ' : ''}${whereOf(run)}, at the commit ${short(run.sha)} (${run.said || run.title})${step ? `, in the step "${step}"` : ''}:`,
     why && !why.none && lines && block(evidence(lines, why)),
     cause && `What was found out: ${cause.cause}`,
     cause?.goal && cause.goal,
@@ -71,3 +73,14 @@ export function goalOf(run, jobs, why, lines, { cause = null, since = null, url 
     `The run: ${url}`,
   ].filter(Boolean).join('\n\n').slice(0, 10_000)
 }
+
+// ---- a run that GitHub could not begin, for a mistake in its workflow file
+
+const wrongIn = (faults) => faults.map(({ line, says }) => `- ${line ? `line ${line}: ` : ''}${says}`).join('\n')
+export const goalOfFile = (run, faults) =>
+  [
+    `Mend the workflow file ${run.path}: GitHub could not begin ${nameOf(run)} on ${whereOf(run)}, at the commit ${short(run.sha)} (${run.said || run.title}).`,
+    faults.length ? `What is wrong in it, as far as the file shows:\n${wrongIn(faults)}` : 'GitHub names the mistake on the page of the run.',
+    `The run: ${run.url}`,
+  ].join('\n\n')
+export const questionOfFile = (run, faults) => `GitHub could not begin ${nameOf(run)} on ${whereOf(run)} (run ${run.id}): there is a mistake in ${run.path}. What is it, and what would mend it?${faults.length ? `\n\nWhat the file shows:\n${wrongIn(faults)}` : ''}`

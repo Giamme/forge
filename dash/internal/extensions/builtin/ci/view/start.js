@@ -1,6 +1,7 @@
 // start.js: starting a workflow by hand: on which branch, and with what it asks for. The app shows the command and asks
 // before anything begins.
 import { html, live, nothing, render } from '../~kit/html.js'
+import { queueOf } from '../hub/shapes.js'
 import { icon, trouble, wait } from './bits.js'
 import { Picker } from './picker.js'
 
@@ -56,8 +57,19 @@ export class Starter {
 
   branch(anchor) {
     const { desk } = this.page
-    const names = [...new Set([desk.repo.base, desk.local?.here, ...(desk.heads ?? []).map(({ name }) => name)].filter((name) => name && (desk.heads ?? []).some((head) => head.name === name)))]
-    this.branches.open(anchor, { title: 'The branch it runs on', options: names.map((name) => ({ id: name, words: name, shows: html`<b class="mono">${name}</b><span>${name === desk.repo.base ? 'the main branch' : name === desk.local?.here ? 'your project is on it' : ''}</span>` })), picked: this.ref, align: 'start', done: (name) => {
+    const { base } = desk.repo
+    const here = desk.local?.here
+    // The main branch first, then the one the project is on; those of the merge queue are GitHub's own.
+    const named = () => {
+      const all = (desk.heads?.list ?? []).map(({ name }) => name).filter((name) => !queueOf(name))
+      const first = [base, here].filter((name) => all.includes(name))
+      return [...new Set([...first, ...all])].map((name) => ({ id: name, words: name, shows: html`<b class="mono">${name}</b><span>${name === base ? 'the main branch' : name === here ? 'your project is on it' : ''}</span>` }))
+    }
+    const find = desk.heads?.whole ? null : async (words) => {
+      await desk.seek(words)?.work
+      return named()
+    }
+    this.branches.open(anchor, { title: 'The branch it runs on', options: named(), picked: this.ref, align: 'start', find, done: (name) => {
       this.ref = name
       this.draw()
     } })

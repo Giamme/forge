@@ -39,6 +39,19 @@ export function nothingHere(page) {
   </div>`
 }
 
+// broken stands in place of a part of the page that could not be drawn. The app's list of problems has the error.
+export function broken(page, error) {
+  const { desk } = page
+  const run = desk.shown?.kind === 'run' ? desk.run(desk.shown.id) : null
+  return html`<div class="void" role="status">
+    <span class="void-icon">${icon('alert', 26)}</span>
+    <h1>This could not be shown</h1>
+    <p>Something in it is not as this page expects. Nothing is lost: GitHub shows it.</p>
+    <code>${error.message}</code>
+    <div class="keys">${key('Open it on GitHub', () => page.visit(run?.url ?? `${desk.repo.url}/actions`), { icon: 'external-link', small: false, variant: 'primary' })}${desk.shown ? key('Back to the overview', () => page.open(null), { small: false }) : nothing}</div>
+  </div>`
+}
+
 // strip says over the page that what shows is from earlier, and why nothing newer comes.
 export function strip(page) {
   const { trouble, at, repo } = page.desk

@@ -220,6 +220,15 @@ button.repo > fd-icon {
   display: block;
   padding: 10px 8px;
 }
+.row,
+.todo,
+.fact,
+.job,
+.cell,
+.find-row,
+.tabs > button {
+  transition: background-color var(--fd-motion-fast);
+}
 .row > :is(fd-lamp, .mark):first-child {
   grid-row: 1 / span 2;
   margin-top: 5px;
@@ -330,7 +339,11 @@ button.repo > fd-icon {
 }
 .foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  gap: 2px 8px;
+  margin: 0;
   padding: 10px 0 0;
 }
 .none {
@@ -397,7 +410,7 @@ button.repo > fd-icon {
 .top h1 {
   margin: 0;
   color: var(--fd-ink-strong);
-  font: 600 19px / 1.35 var(--fd-font-sans);
+  font: 600 20px / 1.3 var(--fd-font-sans);
   overflow-wrap: anywhere;
 }
 .top-line {
@@ -425,6 +438,9 @@ button.branch {
   font: 12px / 1.5 var(--fd-font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+button.branch[data-plain] {
+  font-family: var(--fd-font-sans);
 }
 button.branch:hover {
   background: var(--fd-key-hover);
@@ -476,20 +492,40 @@ button.branch:hover {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
-  gap: 26px;
+  align-content: start;
+  gap: 28px;
   min-width: 0;
   max-width: 900px;
 }
 .part > h2,
 .alone > h2,
-.grid h2 {
-  margin: 0 0 8px;
+.grid h2,
+.gate > h2,
+.why > h3 {
+  margin: 0 0 6px;
   color: var(--fd-ink-strong);
-  font: 600 13px / 1.5 var(--fd-font-sans);
+  font: 600 15px / 1.4 var(--fd-font-sans);
+}
+.part > h2 > .n,
+.grid h2 > .n {
+  font-size: 13px;
+}
+.part > h2 > .fd-caption {
+  margin-left: 8px;
+  font-weight: 400;
+}
+.part > h2 > fd-lamp {
+  margin-right: 8px;
+}
+.part > .fd-key {
+  margin-top: 6px;
 }
 .alone > .part + .part,
 .alone > h2 {
   margin-top: 28px;
+}
+.alone > h2:first-child {
+  margin-top: 0;
 }
 .alone > .part {
   max-width: 1080px;
@@ -500,12 +536,11 @@ button.branch:hover {
   flex: none;
   width: 216px;
 }
-.facts > section {
-  padding: 0 0 12px;
-}
 .facts > section + section {
-  padding-top: 8px;
-  border-top: 1px solid var(--fd-rule);
+  margin-top: 16px;
+}
+.facts > section > div {
+  min-width: 0;
 }
 .facts h3 {
   margin: 0;
@@ -555,6 +590,10 @@ button.fact:hover {
   .top h1 {
     font-size: 17px;
   }
+  .fact-text {
+    width: 100%;
+    padding-top: 4px;
+  }
   .tabs {
     padding: 0 10px 8px;
   }
@@ -568,78 +607,150 @@ button.fact:hover {
     padding: 14px 14px 32px;
   }
   .column {
+    flex: none;
     max-width: none;
   }
   .facts {
     position: static;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 0 18px;
     width: auto;
-    padding-top: 6px;
+    padding-top: 14px;
     border-top: 1px solid var(--fd-rule);
   }
+  .facts > section {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: start;
+  }
   .facts > section + section {
-    padding-top: 0;
-    border-top: 0;
+    margin-top: 0;
+  }
+  .facts h3 {
+    color: var(--fd-muted);
+    font-weight: 400;
+  }
+  .facts > section > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 14px;
+    min-height: 28px;
+  }
+  .fact {
+    width: auto;
+    max-width: 100%;
+    min-height: 28px;
+  }
+  button.fact {
+    width: auto;
+    max-width: calc(100% + 12px);
+  }
+  .fact > span {
+    flex: 0 1 auto;
   }
 }
 
-/* ---- why it failed */
+/* ---- what holds it, and why it failed */
 .whys {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 30px;
 }
-.card {
+.why,
+.gate {
   min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--fd-rule-2);
-  border-radius: var(--fd-radius-panel);
-  background: var(--fd-module);
 }
-.card > header {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr);
-  gap: 10px;
-}
-.card > header > fd-lamp {
-  margin-top: 6px;
-}
-.card h3 {
+.why > h3,
+.gate > h2 {
+  display: flex;
+  gap: 9px;
   margin: 0;
-  color: var(--fd-ink-strong);
-  font: 600 14px / 1.45 var(--fd-font-sans);
   overflow-wrap: anywhere;
 }
-.card header p {
-  margin: 2px 0 0;
+:is(.why > h3, .gate > h2) > fd-lamp {
+  flex: none;
+  margin-top: 6px;
+}
+.why > p,
+.gate > p {
+  max-width: 100ch;
+  margin: 3px 0 0;
   color: var(--fd-ink-2);
 }
-.card header p > b {
+.why > p > b {
+  color: var(--fd-ink);
   font-weight: 500;
 }
-.card > :is(.glass, .finds, .wait, .cause, .trouble) {
-  margin: 12px 0 0;
-}
-.card > .says,
-.card > .places,
-.card > .fd-caption {
+.why > :is(.glass, .finds, .cause, .fault-rows) {
   margin: 10px 0 0;
 }
-.card > blockquote.says {
+.why > .wait {
+  margin-top: 8px;
+}
+.why > .finds + .fd-key {
+  margin-top: 4px;
+}
+.why > .fd-caption {
+  margin: 4px 0 0;
+}
+.why > blockquote.says {
+  margin: 8px 0 0;
   padding: 10px 12px;
   border-radius: var(--fd-radius-key);
   background: var(--fd-module-2);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.card > footer {
+.why > .places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+}
+:is(.why, .gate) > footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 12px;
+}
+.gate-rows {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.gate-rows > li {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 14px;
+  min-height: 36px;
+}
+.gate-rows > li + li {
+  border-top: 1px solid var(--fd-rule);
+}
+.gate-rows b {
+  color: var(--fd-ink);
+  font-weight: 500;
+}
+.gate-rows .fd-key + .fd-key {
+  margin-left: -8px;
+}
+.fault-rows {
+  padding: 0;
+  list-style: none;
+}
+.fault-rows > li {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+  color: var(--fd-ink);
+  overflow-wrap: anywhere;
+}
+.fault-rows > li > .place-key {
+  min-width: 58px;
+  align-self: flex-start;
+  text-align: center;
 }
 .elsewhere {
   display: inline-flex;
@@ -665,9 +776,7 @@ button.place-key:hover {
   background: var(--fd-key-hover);
 }
 .finds {
-  max-height: 212px;
   padding: 0;
-  overflow: auto;
   list-style: none;
 }
 .finds > li {
@@ -712,10 +821,7 @@ button.find-row[aria-pressed="true"] {
 .cause {
   display: flex;
   gap: 10px;
-  padding: 10px 8px 10px 12px;
-  border: 1px solid var(--fd-rule);
-  border-radius: var(--fd-radius-key);
-  background: var(--fd-module-2);
+  color: var(--fd-ink);
 }
 .cause > fd-icon {
   margin-top: 1px;
@@ -757,18 +863,20 @@ button.find-row[aria-pressed="true"] {
   overflow-wrap: anywhere;
 }
 .between {
-  margin-top: 8px;
-  border: 1px solid var(--fd-rule);
-  border-radius: var(--fd-radius-panel);
+  margin-top: 2px;
 }
 .between > summary {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 36px;
-  padding: 0 12px;
+  gap: 8px;
+  min-height: 30px;
+  margin-left: -1px;
   color: var(--fd-muted);
   cursor: pointer;
+  list-style: none;
+}
+.between > summary::-webkit-details-marker {
+  display: none;
 }
 .between > summary > b {
   color: var(--fd-ink);
@@ -776,8 +884,7 @@ button.find-row[aria-pressed="true"] {
 }
 .between > ul {
   margin: 0;
-  padding: 4px 12px 8px;
-  border-top: 1px solid var(--fd-rule);
+  padding: 0 0 0 22px;
   list-style: none;
 }
 .between li {
@@ -800,6 +907,9 @@ button.find-row[aria-pressed="true"] {
   display: flex;
   gap: 10px;
   padding: 8px 0;
+}
+.notes > li + li,
+.files > li + li {
   border-top: 1px solid var(--fd-rule);
 }
 .notes > li > fd-lamp {
@@ -821,12 +931,35 @@ button.find-row[aria-pressed="true"] {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 34px;
-  border-top: 1px solid var(--fd-rule);
+  min-height: 36px;
   color: var(--fd-muted);
 }
 .files > li > fd-icon {
   flex: none;
+}
+.files > li > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files > li > span:is(.size, .until) {
+  flex: none;
+  min-width: 68px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.files > li > span.until {
+  min-width: 88px;
+}
+.files > li > .no-tool {
+  width: 28px;
+}
+.files > li[data-gone] > b {
+  color: var(--fd-muted);
 }
 .files > li > b,
 .files > li > span:not(.fd-spacer, .row-by) {
@@ -872,7 +1005,10 @@ button.find-row[aria-pressed="true"] {
   max-width: 420px;
 }
 .used .bar > i {
-  background: var(--fd-chart-1);
+  background: var(--fd-ink-2);
+}
+.used[data-tight] .bar > i {
+  background: var(--fd-lamp-amber);
 }
 
 /* ---- the jobs on a line of time */
@@ -880,16 +1016,20 @@ button.find-row[aria-pressed="true"] {
 .fd-tip {
   white-space: pre-line;
 }
+/* The names take what they need, up to a share of the width. */
 .gantt {
   display: grid;
-  gap: 2px;
+  grid-template-columns: fit-content(38%) minmax(0, 1fr) minmax(58px, auto);
+  gap: 2px 12px;
+}
+.gantt > * {
+  grid-column: 1 / -1;
 }
 .gantt-row,
 .axis {
   display: grid;
-  grid-template-columns: minmax(96px, 210px) minmax(0, 1fr) 74px;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 12px;
 }
 .axis {
   height: 18px;
@@ -938,6 +1078,33 @@ button.gantt-name:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Jobs of one kind under one row, where a run has very many. */
+.gantt-row[data-family] > .gantt-name {
+  gap: 7px;
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.gantt-row[data-family] > .gantt-name > fd-icon {
+  flex: none;
+  margin: 0 -2px 0 -2px;
+  color: var(--fd-muted);
+}
+.gantt-row[data-family] > .gantt-name > .n {
+  flex: none;
+  margin: 0;
+  font-size: 12px;
+}
+.gantt-row[data-family] .ran {
+  top: 5px;
+  height: 6px;
+}
+.gantt-row[data-family] .ran > i {
+  cursor: default;
+}
+.gantt-row[data-in] > .gantt-name,
+.gantt-more {
+  padding-left: 24px;
 }
 .gantt-row > .took {
   text-align: right;
@@ -998,17 +1165,9 @@ button.gantt-name:hover {
   min-width: 4px;
   background: var(--fd-lamp-red);
 }
-.gantt-legend {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0 0;
-}
 @container pane (max-width: 560px) {
-  .gantt-row,
-  .axis {
-    grid-template-columns: minmax(84px, 128px) minmax(0, 1fr) 60px;
-    gap: 8px;
+  .gantt {
+    column-gap: 8px;
   }
 }
 
@@ -1232,80 +1391,80 @@ button.block:hover {
 }
 .stand {
   max-width: 1240px;
-  margin: 0 0 28px;
-  border: 1px solid var(--fd-rule-2);
-  border-radius: var(--fd-radius-panel);
-  background: var(--fd-module-2);
-}
-.stand > header {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  padding: 6px;
+  margin: 0 0 30px;
 }
 .stand > header:not(:has(button)) {
-  padding: 16px 18px;
+  display: flex;
+  gap: 12px;
 }
 button.stand-title {
   display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 12px;
+  align-items: baseline;
+  gap: 12px;
+  max-width: calc(100% + 16px);
+  margin: -5px -8px;
+  padding: 5px 8px;
   border-radius: var(--fd-radius-key);
 }
 button.stand-title:hover {
-  background: var(--fd-key);
+  background: var(--fd-module-2);
 }
 .stand-title > fd-lamp,
 .stand > header > fd-lamp {
   flex: none;
-  transform: scale(1.5);
+  transform: translateY(-2px) scale(1.4);
+}
+.stand > header > fd-lamp {
+  margin-top: 12px;
 }
 .stand-title b,
 .stand h1 {
   display: block;
   margin: 0;
   color: var(--fd-ink-strong);
-  font: 600 18px / 1.35 var(--fd-font-sans);
+  font: 600 20px / 1.3 var(--fd-font-sans);
 }
 .stand-title span > span,
 .stand p {
-  margin: 1px 0 0;
+  display: block;
+  margin: 2px 0 0;
   color: var(--fd-ink-2);
 }
 .stand-why {
-  padding: 0 18px 8px;
+  max-width: 1000px;
+  margin-top: 10px;
+}
+.stand-why > .words.more {
+  margin-top: 8px;
 }
 .cells {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border-top: 1px solid var(--fd-rule);
-  border-radius: 0 0 var(--fd-radius-panel) var(--fd-radius-panel);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 12px -8px 0;
 }
 button.cell {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 1px 10px;
-  padding: 10px 18px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--fd-radius-key);
+  color: var(--fd-muted);
 }
 button.cell:hover {
-  background: var(--fd-key);
+  background: var(--fd-module-2);
 }
 .cell > b {
   overflow: hidden;
-  color: var(--fd-ink);
-  font-weight: 500;
+  color: var(--fd-ink-2);
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cell > span {
-  grid-column: 2;
-  color: var(--fd-muted);
-  font-size: 12px;
+.cell:hover > b {
+  color: var(--fd-ink-strong);
 }
 /* A row takes the whole of its press, a little beyond the words; the line over it is as wide as the words. */
 .todo,
@@ -1317,6 +1476,9 @@ button.todo {
   margin: 0 -8px;
   padding: 6px 8px;
   border-radius: var(--fd-radius-key);
+}
+/* A line stands between two rows, none over the first. */
+.todo + .todo {
   background: linear-gradient(var(--fd-rule), var(--fd-rule)) 8px 0 / calc(100% - 16px) 1px no-repeat;
 }
 button.todo {
@@ -1363,20 +1525,16 @@ button.words.more {
 }
 .commit {
   max-width: 1080px;
-  border: 1px solid transparent;
-  border-radius: var(--fd-radius-panel);
 }
-.commit[data-open] {
-  margin-bottom: 8px;
-  border-color: var(--fd-rule);
-  background: var(--fd-module);
+.commit + .commit {
+  border-top: 1px solid var(--fd-rule);
 }
 .commit > header {
   display: flex;
   align-items: center;
   gap: 9px;
-  min-height: 40px;
-  padding: 0 12px 0 6px;
+  min-height: 38px;
+  margin-left: -6px;
 }
 .commit > header > b {
   overflow: hidden;
@@ -1421,8 +1579,10 @@ button.dot:hover {
   display: flex;
   align-items: center;
   gap: 11px;
-  min-height: 46px;
-  margin: 0 12px;
+  min-height: 44px;
+  padding-left: 3px;
+}
+.line-run + .line-run {
   border-top: 1px solid var(--fd-rule);
 }
 .line-run > .words {
@@ -1456,7 +1616,7 @@ button.dot:hover {
 }
 .commit > .fd-caption {
   margin: 0;
-  padding: 6px 12px 10px;
+  padding: 4px 0 10px 24px;
 }
 .alone > .notice {
   max-width: 1080px;

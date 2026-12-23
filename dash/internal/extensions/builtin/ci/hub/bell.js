@@ -2,7 +2,7 @@
 // that the person wants to hear of. What ended before it looked first is no news. Each note leads to its run.
 import { troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
-import { branchOf, passed } from './past.js'
+import { branchOf, passed, whereOf } from './past.js'
 import { nameOf } from './shapes.js'
 import { clip, listed, plural } from './words.js'
 
@@ -24,7 +24,7 @@ export class Bell {
   async look(reader, tell, now = Date.now()) {
     if (!(await reader.calm(PAUSE))) return PAUSE
     const { store } = reader.call
-    const [{ runs }, me, followed, seen] = await Promise.all([reader.runs({ age: 0 }), tell === FOLLOWED ? null : reader.me(), keptOf(store, 'followed'), keptOf(store, 'seen')])
+    const [{ runs, total }, me, followed, seen] = await Promise.all([reader.runs({ age: 0 }), tell === FOLLOWED ? null : reader.me(), keptOf(store, 'followed'), keptOf(store, 'seen')])
     this.compare(reader.project.id, runs)
 
     const watched = await this.watched(reader, runs, followed ?? {})
@@ -36,7 +36,7 @@ export class Bell {
       ...(tell === ALL ? passes(runs, mine.filter((run) => passed(run) && isNews(run) && !watched.done.includes(run))) : []),
     ]
     for (const one of (await Promise.all(news)).slice(0, MOST)) await this.notify(one)
-    const asks = me ? runs.filter(({ state }) => state.word === 'waiting for approval') : []
+    const asks = me ? await this.asks(reader, runs, total) : []
     for (const run of asks.filter(({ id }) => !seen?.asked.includes(id))) await this.askFor(reader, run)
 
     if (watched.done.length || watched.gone.length) {
@@ -70,6 +70,12 @@ export class Bell {
     return { done, going, gone }
   }
 
+  // asks are the runs that wait for an approval. One may wait for longer than the newest runs go back.
+  async asks(reader, runs, total) {
+    const late = total > runs.length ? (await reader.runs({ kind: { status: 'waiting' }, age: 0 })).runs : []
+    return [...new Map([...late, ...runs].map((run) => [run.id, run])).values()].filter(({ state }) => state.word === 'waiting for approval')
+  }
+
   // askFor tells of a run that waits for the person: others may say yes to it, but not they, and then it is no news.
   async askFor(reader, run) {
     const gates = (await reader.waits(run).catch(() => [])).filter(({ may }) => may)
@@ -80,7 +86,7 @@ export class Bell {
 // endOf is how a run ended, with why where it failed.
 async function endOf(reader, run) {
   const why = run.state.bad ? await reader.reason(run).catch(() => null) : null
-  return { key: `run ${run.id} ${run.attempt}`, title: `${run.name} ${run.state.word} on ${branchOf(run)}`, meta: clip(why ?? `#${run.n} · ${run.title}`, 180), ...leads({ run: run.id }) }
+  return { key: `run ${run.id} ${run.attempt}`, title: `${run.name} ${run.state.word} on ${whereOf(run)}`, meta: clip(why ?? `#${run.n} · ${run.title}`, 180), ...leads({ run: run.id }) }
 }
 
 // passes tells of a commit once, when all that ran on it has passed.
@@ -91,6 +97,6 @@ function passes(runs, news) {
     if (own.some(({ state }) => state.live || state.bad)) return []
     const names = [...new Set(own.filter(passed).map(({ name }) => name))]
     const key = `passed ${id} ${own.reduce((all, { attempt }) => all + attempt, 0)}`.slice(0, 250)
-    return [{ key, title: `${names.length > 2 ? plural(names.length, 'workflow') : listed(names)} passed on ${branchOf(run)}`, meta: clip(run.title, 180), ...leads(own.length > 1 ? { branch: branchOf(run) } : { run: run.id }) }]
+    return [{ key, title: `${names.length > 2 ? plural(names.length, 'workflow') : listed(names)} passed on ${whereOf(run)}`, meta: clip(run.title, 180), ...leads(own.length > 1 ? { branch: branchOf(run) } : { run: run.id }) }]
   })
 }
