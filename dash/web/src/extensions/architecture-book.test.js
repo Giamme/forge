@@ -125,6 +125,22 @@ describe('steps', () => {
     expect(await Promise.all(looks)).toEqual([false, false])
     expect([book.data.parts.web.title, text().parts.web.title, book.steps.at, book.waiting]).toEqual(['A', 'A', 1, 0])
   })
+  it('are as many as the store has room for, the last ones', async () => {
+    const full = (room) => ({ ...bridge.store, set: async (said) => {
+      if (JSON.stringify(said.value).length > room) throw Object.assign(new Error('5 MB at most'), { kind: 'too_large' })
+      return bridge.store.set(said)
+    } })
+    const book = await Book.open(bridge)
+    for (const name of 'ABCDEFGH') await book.change({ title: name, edits: title(name) })
+    const tight = await Book.open({ ...bridge, store: full(700) })
+    await tight.change({ title: 'I', edits: title('I') })
+    expect(tight.steps.list.map((step) => step.title)).toEqual(['F', 'G', 'H', 'I'])
+    expect([(await tight.undo()).title, tight.data.parts.web.title, tight.steps.at]).toEqual(['I', 'H', 3])
+    // Where nothing goes in at all the word stands, and it says what is wrong.
+    const none = await Book.open({ ...bridge, store: full(5) })
+    await expect(none.change({ title: 'J', edits: title('J') })).rejects.toThrow('5 MB at most')
+    expect(text().parts.web.title).toBe('J')
+  })
   it('are not written over a file that is broken', async () => {
     const book = await Book.open(bridge)
     await book.change({ title: 'One', edits: title('A') })

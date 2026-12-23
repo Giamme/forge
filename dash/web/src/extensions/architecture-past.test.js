@@ -165,8 +165,7 @@ describe('a life that is read', () => {
     const { desk, past } = await pastOf()
     await past.read()
     await desk.keepsPast.save()
-    const kept = await project.bridge.store.keys({ scope: 'project', prefix: 'past' })
-    expect(kept.keys.length).toBeGreaterThan(1)
+    expect(project.paths().filter((path) => path.endsWith('/past-0.bin'))).toHaveLength(1)
     const asked = forge.asked.length
     const other = new Desk(forge)
     await other.open()
@@ -211,18 +210,18 @@ describe('a life that is read', () => {
 
 describe('what is kept of it', () => {
   it('stands under what the project keeps of today, and is written when all is read', async () => {
-    const { store } = project.bridge
-    const today = new Keep(store)
+    const { bridge } = fakeBridge()
+    const today = new Keep(bridge)
     today.set('one', { lines: 1 })
-    const own = new Keep(store, { name: 'past', under: today })
+    const own = new Keep(bridge, { name: 'past', under: today })
     own.held = true
     own.set('two', { lines: 2 })
     expect([own.get('one'), own.get('two'), own.get('three')]).toEqual([{ lines: 1 }, { lines: 2 }, undefined])
     await own.save()
-    expect((await store.keys({ scope: 'project', prefix: 'past' })).keys).toEqual([])
+    expect((await bridge.files.list({ folder: '~own', deep: true })).entries).toEqual([])
     own.held = false
     await own.save()
-    const later = new Keep(store, { name: 'past' })
+    const later = new Keep(bridge, { name: 'past' })
     await later.load()
     expect([...later.all.keys()]).toEqual(['two'])
   })

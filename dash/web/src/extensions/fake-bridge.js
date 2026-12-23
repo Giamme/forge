@@ -49,7 +49,8 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
         log.push(`read ${path}`)
         const file = disk.get(root(folder) + path)
         if (!file) throw gone(path)
-        return { path, ...file }
+        // Bytes come as the app hands them over, in base64.
+        return { path, ...file, ...(file.data instanceof Uint8Array && { data: Buffer.from(file.data).toString('base64') }) }
       },
       write: async ({ folder, path, text, data }) => {
         log.push(`write ${path}`)

@@ -38,7 +38,7 @@
     }
   ],
   "background": "background.html",
-  "capabilities": ["workers"],
+  "capabilities": ["workers", "own-files"],
   "pieces": [
     { "id": "run-mark", "slot": "run.header", "kind": "mark", "title": "Architecture", "icon": "waypoints", "open": "run" },
     { "id": "run-part", "slot": "run.sections", "kind": "section", "title": "Architecture", "icon": "waypoints", "page": "pieces.html", "state": true },

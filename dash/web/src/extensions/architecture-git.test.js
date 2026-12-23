@@ -48,7 +48,7 @@ describe('a repository', () => {
     const compose = 'services:\n  api:\n    build: ./api\n    depends_on: [db]\n  db:\n    image: postgres:17\n'
     const windows = compose.replaceAll('\n', '\r\n')
     const commit = repo.commit({ ...FIRST, 'compose.yaml': windows })
-    const waitsFor = async (now) => (await scan({ git, keep: new Keep(fakeBridge().bridge.store), commit, now })).manifests.get('compose.yaml').services.api.after
+    const waitsFor = async (now) => (await scan({ git, keep: new Keep(fakeBridge().bridge), commit, now })).manifests.get('compose.yaml').services.api.after
     expect(await git.blob((await git.tree(commit)).find(({ path }) => path === 'compose.yaml').blob)).toBe(compose)
     expect(await waitsFor()).toEqual(['db'])
     repo.write({ 'compose.yaml': `${windows}  # more\r\n` })
@@ -173,7 +173,7 @@ describe('what is not committed', () => {
     expect(texts.get('src/fresh.js')).toBe('x: 12:y\n\nlast\n')
     expect(texts.get('src/now there.js').split('\n')).toHaveLength(21)
 
-    const keep = new Keep(fakeBridge().bridge.store)
+    const keep = new Keep(fakeBridge().bridge)
     const state = await scan({ git, keep, commit, now: status })
     expect(linksIn(state)).toEqual(['src/main.js -> src/cart.js', 'src/main.js -> src/fresh.js'])
     expect([...state.files.keys()].sort()).toEqual(['src/cart.js', 'src/fresh.js', 'src/main.js', 'src/now there.js'])
@@ -208,9 +208,9 @@ describe('the history', () => {
 
 describe('what was read before', () => {
   it('is kept by its content, and not asked for again', async () => {
-    const { store } = fakeBridge().bridge
+    const { bridge: app } = fakeBridge()
     const one = repo.commit(FIRST)
-    const keep = new Keep(store)
+    const keep = new Keep(app)
     const seen = []
     const state = await scan({ git, keep, commit: one, work: (done, all) => seen.push([done, all]) })
     expect(seen[0]).toEqual([0, 3])
@@ -219,21 +219,68 @@ describe('what was read before', () => {
     await keep.saving
 
     bridge.asked.length = 0
-    const again = await scan({ git, keep: new Keep(store), commit: one })
+    const again = await scan({ git, keep: new Keep(app), commit: one })
     expect(linksIn(again)).toEqual(linksIn(state))
     expect(bridge.asked).not.toContain('blobs')
 
     const two = repo.commit({ 'src/cart.js': "import './price.js'\n", 'src/price.js': '' })
-    const next = new Keep(store)
+    const next = new Keep(app)
     expect(linksIn(await scan({ git, keep: next, commit: two }))).toEqual(['src/cart.js -> src/price.js', 'src/main.js -> src/cart.js'])
     expect(linksIn(await scan({ git, keep: next, commit: one }))).toEqual(['src/main.js -> src/cart.js'])
   })
-  it('survives a store that cannot be read, and one that is full', async () => {
+  it('is read again where it cannot be read, is of an older version, or has no room', async () => {
     const commit = repo.commit(FIRST)
-    const store = { get: async () => ({ value: { form: 1, pieces: 1 } }), set: async () => Promise.reject(new Error('full')), keys: async () => ({ keys: [] }), remove: async () => {} }
-    const keep = new Keep(store)
-    expect((await scan({ git, keep, commit })).files.size).toBe(2)
-    await expect(keep.saving).resolves.toBeUndefined()
+    const { bridge: app, paths, put } = fakeBridge()
+    await new Keep(app).place()
+    const read = async () => {
+      const keep = new Keep(app)
+      const { files } = await scan({ git, keep, commit })
+      await keep.saving
+      return files.size
+    }
+    expect(await read()).toBe(2)
+    const [there] = paths()
+    expect(there).toMatch(/^read\/\w+\/facts-0\.bin$/)
+    for (const said of [new Uint8Array([1, 2, 3]), await pack({ form: 1, all: { x: 1 } })]) {
+      put(there, said)
+      bridge.asked.length = 0
+      expect(await read()).toBe(2)
+      expect(bridge.asked).toContain('blobs')
+    }
+    app.files.put = async () => Promise.reject(new Error('full'))
+    app.files.list = async () => Promise.reject(new Error('there is none yet'))
+    expect(await read()).toBe(2)
+  })
+  it('of many projects goes when there is no room, the one written the longest ago first', async () => {
+    const { bridge: app, paths } = fakeBridge()
+    const keepOf = async (root, all, room) => {
+      const keep = new Keep({ ...app, project: { get: async () => ({ root }) } }, { room })
+      for (const [name, facts] of Object.entries(all)) keep.set(name, facts)
+      await keep.save()
+      return keep
+    }
+    const noise = Array.from({ length: 300 }, (_, i) => Math.sin(i))
+    for (const root of ['/a', '/b', '/c']) await keepOf(root, { one: noise }, 1e6)
+    const three = paths()
+    expect(three).toHaveLength(3)
+    const { size } = (await app.files.list({ folder: '~own', path: 'read', deep: true })).entries.find(({ dir }) => !dir)
+    await keepOf('/b', { two: noise }, size * 2.5)
+    const [a, b, c] = ['/a', '/b', '/c'].map((root) => `read/${hash(root)}/facts-0.bin`)
+    expect(paths()).toEqual([b, c].sort())
+    expect(three).toContain(a)
+  })
+  it('leaves nothing of a larger one before, and nothing in the store, where it stood once', async () => {
+    const { bridge: app, paths, put } = fakeBridge()
+    await app.store.set({ key: 'facts', scope: 'project', value: { form: 8, pieces: 1 } })
+    await app.store.set({ key: 'facts.0', scope: 'project', value: 'x' })
+    await app.store.set({ key: 'steps', scope: 'project', value: { list: [], at: 0 } })
+    const keep = new Keep(app)
+    put(`${await keep.place()}/facts-1.bin`, new Uint8Array([1]))
+    put(`${await keep.place()}/past-1.bin`, new Uint8Array([1]))
+    keep.set('one', { lines: 1 })
+    await keep.save()
+    expect(paths().map((path) => path.split('/').at(-1))).toEqual(['facts-0.bin', 'past-1.bin'])
+    expect((await app.store.keys({ scope: 'project' })).keys).toEqual(['steps'])
   })
   it('is packed and unpacked whole, under short names', async () => {
     const value = { a: 'ä'.repeat(50_000), b: [1, null] }
@@ -248,6 +295,6 @@ describe('what was read before', () => {
     const commit = repo.commit(FIRST)
     const stop = new AbortController()
     stop.abort(new Error('enough'))
-    await expect(scan({ git, keep: new Keep(fakeBridge().bridge.store), commit, signal: stop.signal })).rejects.toThrow('enough')
+    await expect(scan({ git, keep: new Keep(fakeBridge().bridge), commit, signal: stop.signal })).rejects.toThrow('enough')
   })
 })

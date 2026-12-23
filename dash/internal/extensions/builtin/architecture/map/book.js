@@ -20,6 +20,8 @@ const isMap = (value) => value !== null && typeof value === 'object' && !Array.i
 const text = (value, most = 2000) => (typeof value === 'string' ? value.trim().slice(0, most) : '')
 const clean = (map) => Object.fromEntries(Object.entries(map).filter(([, value]) => value !== undefined && value !== '' && !(Array.isArray(value) && !value.length) && !(isMap(value) && !Object.keys(value).length)))
 const listed = (value, make) => (Array.isArray(value) ? value.map((one) => (isMap(one) ? make(one) : null)).filter(Boolean) : [])
+// without are steps without the oldest of them, so many.
+const without = ({ list, at }, count) => ({ list: list.slice(count), at: Math.max(0, at - count) })
 const mapped = (value, make) => (isMap(value) ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, make(one)]).filter(([, one]) => one !== null)) : {})
 
 // tidy reads what the file holds and keeps what makes sense: somebody may have written it by hand.
@@ -182,14 +184,19 @@ export class Book {
       return true
     })
   }
+  // keep has the steps outlive the page. The oldest go where they are too many: a step may set much text, the store takes
+  // under 1 MB a call, and its 5 MB are for all projects.
   async keep(steps) {
-    this.steps = steps
-    // A step that sets much text may be large; the store takes under 1 MB a call.
-    while (JSON.stringify(steps).length > 600_000 && steps.list.length > 1) {
-      steps.list.shift()
-      steps.at--
+    while (JSON.stringify(steps).length > 600_000 && steps.list.length > 1) steps = without(steps, 1)
+    for (;;) {
+      this.steps = steps
+      try {
+        return await this.bridge.store.set({ key: 'steps', scope: 'project', value: steps })
+      } catch (error) {
+        if (error.kind !== 'too_large' || !steps.list.length) throw error
+        steps = without(steps, Math.ceil(steps.list.length / 2))
+      }
     }
-    await this.bridge.store.set({ key: 'steps', scope: 'project', value: steps })
   }
 
   get canUndo() {

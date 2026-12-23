@@ -22,7 +22,7 @@ const HEADLINES = 240 // kept in the store
 const HEADLINE = 2 // the form of them: what an older version kept is told anew
 const STEPS = 200 // of a run's branch, in which one of its tasks is looked for
 const COMMITS = 500 // of which it is counted what changes together
-const LONG_AGO = 1_800_000 // letters kept of what files said at earlier commits (map/past.js)
+const LONG_AGO = 1_350_000 // bytes kept of what files said at earlier commits (map/past.js)
 
 // The branch others start from, by the name most projects give it.
 const TRUNKS = ['dev', 'develop', 'main', 'master', 'trunk']
@@ -35,7 +35,7 @@ export class Desk {
     this.aside = aside
     this.most = states
     this.git = new Git(bridge)
-    this.keep = new Keep(bridge.store)
+    this.keep = new Keep(bridge)
     this.book = new Book(bridge)
     this.states = new Map()
     this.pairs = new Map()
@@ -49,7 +49,7 @@ export class Desk {
   lend(bridge) {
     this.bridge = bridge
     this.git.forge = bridge
-    this.keep.store = bridge.store
+    this.keep.bridge = bridge
     this.book.bridge = bridge
   }
 
@@ -165,8 +165,8 @@ export class Desk {
   async past(commit) {
     const aka = JSON.stringify(this.book.data.aliases)
     if (this.life?.commit !== commit || this.life.aka !== aka) {
-      this.keepsPast ??= new Keep(this.keep.store, { name: 'past', most: LONG_AGO, under: this.keep })
-      this.keepsPast.store = this.keep.store
+      this.keepsPast ??= new Keep(this.bridge, { name: 'past', most: LONG_AGO, under: this.keep })
+      this.keepsPast.bridge = this.bridge
       const past = new Past({ ...this.reading, keep: this.keepsPast, commit })
       const life = (this.life = { commit, aka })
       life.past = Promise.all([this.refs(), this.state(commit)]).then(async ([refs, { files, unread }]) => {

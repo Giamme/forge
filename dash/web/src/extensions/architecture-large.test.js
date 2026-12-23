@@ -190,14 +190,14 @@ describe('the map of it', () => {
 
 describe('what is kept of it', () => {
   it('is as much as there is room for, and the same each time', async () => {
-    const { store } = fakeBridge().bridge
+    const { bridge } = fakeBridge()
     const words = (i) => ({ lines: i, says: [`${Math.sin(i)}${Math.cos(i)}`.repeat(3)] })
     const kept = async () => {
-      const later = new Keep(store, { most: 4_000 })
+      const later = new Keep(bridge, { most: 3_000 })
       await later.load()
       return [...later.all.keys()]
     }
-    const keep = new Keep(store, { most: 4_000 })
+    const keep = new Keep(bridge, { most: 3_000 })
     for (let i = 0; i < 400; i++) keep.set(`one${i}`, words(i))
     await keep.save()
     const first = await kept()
