@@ -2,8 +2,8 @@
 // did, a label in the left column (as a terminal session would read) and the text beside it. Also which
 // step the panel shows (lib/say.ts: what one can say to its task).
 import { relPath } from './conversation'
-import { cutOff, triesOn, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
-import { findTask, partsOf, workedOn } from './parts'
+import { cutOff, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
+import { findTask, partsOf, triesOn, workedOn } from './parts'
 import { taskThatStopped } from './status'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
@@ -140,7 +140,7 @@ export function atWork(task: Pick<Task, 'status' | 'executions'>): boolean {
 export const atWorkIn = (tasks: readonly Task[]): Task[] => workedOn(tasks).filter(atWork)
 
 // startsAgain is a task that was tried and waits for its next try, as in the seconds after Try again.
-export const startsAgain = (task: Pick<Task, 'status' | 'attempts_total' | 'attempt'>) => task.status === 'PENDING' && triesOn(task) > 0
+export const startsAgain = (task: Task) => task.status === 'PENDING' && triesOn(task) > 0
 
 const endOf = (step: Pick<Execution, 'ended' | 'started'>) => step.ended ?? step.started ?? 0
 

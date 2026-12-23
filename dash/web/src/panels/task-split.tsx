@@ -77,8 +77,8 @@ export function SplitNote({ run, task }: { run: RunDetail; task: Task }) {
   if (split.state === 'whole') {
     const said = splitSaid(split)
     return (
-      <div data-slot="split-note" className="flex min-w-0 flex-col gap-0.5">
-        <p className="m-0 text-item text-ink-strong">{said?.title}.</p>
+      <div data-slot="split-note" className="mt-1 flex min-w-0 flex-col gap-0.5">
+        <p className="m-0 text-body text-ink">{said?.title}.</p>
         {said?.why && (
           <Clamp lines={4} className="max-w-[84ch] text-body">
             <Markdown text={said.why} className="gap-1.5 text-body text-ink-2" />
@@ -89,7 +89,7 @@ export function SplitNote({ run, task }: { run: RunDetail; task: Task }) {
   }
   const failure = whyNoParts(split, now)
   return (
-    <div data-slot="split-note">
+    <div data-slot="split-note" className="mt-1">
       <WhyNot failure={failure} name={`split-log:${run.key}:${task.id}`} log="What it said">
         {failure.said && (
           <Clamp lines={5} className="mt-1 w-full max-w-[84ch]">

@@ -748,11 +748,6 @@ export function cutOff(step: Pick<Execution, 'state' | 'exit_code' | 'timed_out'
   return step.state === 'orphaned' || (!step.timed_out && !step.infra_class && (step.exit_code === 130 || step.exit_code === 143))
 }
 
-// triesOn is how many tries a task has had, the one at work too.
-export function triesOn(task: Pick<Task, 'attempts_total' | 'attempt'>): number {
-  return Math.max(task.attempts_total, task.attempt ?? 0)
-}
-
 // finalVerdict is what the published final review said of a run: the list's answer has its verdict, a run's own the review.
 export function finalVerdict(run: { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): string | null {
   const review = run.final_review

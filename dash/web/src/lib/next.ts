@@ -7,8 +7,8 @@
 // then the checks, the final review and the way into the user's branch.
 import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
-import { finalVerdict, triesOn, working, type RunDetail, type RunLanding, type Task } from './forge'
-import { findTask, partsLeft, withParts } from './parts'
+import { finalVerdict, working, type RunDetail, type RunLanding, type Task } from './forge'
+import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { foundIn, foundWords, said } from './results'
 import { splitSaid } from './splits'
 import { allDone, asksForChanges, countTasks, isDone } from './status'

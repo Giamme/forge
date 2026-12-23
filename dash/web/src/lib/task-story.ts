@@ -1,9 +1,9 @@
 // What a task's page tells first: which task to show while none is picked, what happened to it in a sentence, each of
 // its tries, and the ways on that forge takes for one that stopped.
 import type { LampState } from '@/components/forge/states'
-import { cutOff, triesOn, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
+import { cutOff, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
 import { whatBroke, whatHolds } from './next'
-import { findTask, ownName, partsLeft, partsOf, workedOn } from './parts'
+import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './parts'
 import { splittingText } from './splits'
 import { isBroken, isDone, taskThatStopped } from './status'
 import { hintText, liftsAt, providerOf, stopText } from './stops'

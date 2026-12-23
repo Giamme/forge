@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { beingSplit, execution, partTask, splitTask, task } from '@/test/runs'
 import type { Task, TaskWaiting } from './forge'
+import { triesOn } from './parts'
 import { countGroups, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
 
 const NOW = 1_765_901_000
@@ -198,6 +199,15 @@ describe('a task that was split', () => {
     expect(partsNow(splitTask(both, { status: 'MERGED' }))).toBeNull()
     expect(partsNow(splitTask(both, { status: 'FAIL' }))).toBeNull()
     expect(partsNow(task({ status: 'RUNNING' }))).toBeNull()
+  })
+
+  it('is told by its parts at once where it was tried as one before, and counts those tries alone', () => {
+    const tried = splitTask([code('PENDING'), tests('PENDING')], { status: 'PENDING', attempt: 3, attempts_total: 3, waiting: { kind: 'next' } })
+    expect(nowText(tried, NOW)).toEqual({ text: '0 of 2 parts done', detail: undefined, tone: 'wait' })
+    // The next try is the work on all of them together: it has not begun while one is left.
+    expect(triesOn({ ...tried, status: 'RUNNING', attempt: 4 })).toBe(3)
+    expect(triesOn(splitTask([code('MERGED'), tests('MERGED')], { status: 'RUNNING', attempt: 4, attempts_total: 3 }))).toBe(4)
+    expect(triesOn(task({ status: 'RUNNING', attempt: 2, attempts_total: 1 }))).toBe(2)
   })
 
   it('is in the group of what its parts have it stand for', () => {

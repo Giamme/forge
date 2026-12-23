@@ -3,9 +3,9 @@
 // stopped. forge-ui says the same in its own words (checksview.js), closer to the scheduler's.
 import type { LampState } from '@/components/forge/states'
 import { decisionOf, questionOf } from './asks'
-import { triesOn, type Task, type TaskNow } from './forge'
+import type { Task, TaskNow } from './forge'
 import { whatBroke, whatHolds } from './next'
-import { ownName, partsLeft, partsOf, withParts } from './parts'
+import { ownName, partsLeft, partsOf, triesOn, withParts } from './parts'
 import { splittingNow } from './splits'
 import { INFRA_CAUSES, inTheWay, isBroken, isDone, taskLook, taskThatStopped } from './status'
 import { duration, span } from './time'
@@ -83,8 +83,9 @@ export function partsNow(task: Task): Parts | null {
   const stuck = inTheWay(withParts(left).filter((part) => !partsLeft(part).length))
   const busy = left.filter((part) => part.status === 'RUNNING')
   const cut = left.filter((part) => part.splitting)
-  // Before the first of them begins, it waits as any task does, and once all are in, it is worked on as any is.
-  const on = left.length ? stuck.length || busy.length || cut.length || left.length < many || task.status === 'RUNNING' : many && task.status !== 'RUNNING'
+  // Before the first of them begins, it waits as any task does, unless it was tried as one before, and once all are in, it
+  // is worked on as any is.
+  const on = left.length ? stuck.length || busy.length || cut.length || left.length < many || task.status === 'RUNNING' || triesOn(task) : many && task.status !== 'RUNNING'
   return on ? { many, done: many - left.length, stuck, busy, cut } : null
 }
 
