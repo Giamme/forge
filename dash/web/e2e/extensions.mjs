@@ -26,6 +26,7 @@ import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands } from './hands.mjs'
+import { local } from './local.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
 const windows = process.platform === 'win32'
@@ -601,6 +602,8 @@ try {
     } else step('an AI\'s call of a changing tool shows its exact line in the app, and runs once the person confirms')
     for (const e of added) await app('POST', '/app/extensions/disable', { key: e.key })
   }
+  // ---- Programs of this computer (local.mjs): the skill's example talks to a stand-in for Ollama, and only as its card says.
+  await local({ page, app, step, fail, shots, origin, example: join(examples, 'ask-ollama'), install: installWhole, manageExtension, axeIn, axe })
   // ---- Project files (#378): a frame lists a folder it declares in the picked project, shows a picture
   // of it through ~project, redraws within a second when another program writes a file there, reads a
   // picked file and writes one of its own.
