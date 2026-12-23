@@ -546,7 +546,12 @@ async function aFile({ page, step, fail, picture, at, read, frame, studio, wall,
   writeFileSync(at(old), bytes)
   await studio(() => window.model.studio.go('wall'))
   const models = readdirSync(at('models')).join()
-  await wall.locator(`[data-path="${old}"]`).click()
+  // The card is new: its picture comes while a hand is still down on it, and the press counts all the same.
+  const its = wall.locator(`[data-path="${old}"]`)
+  await its.hover()
+  await page.mouse.down()
+  await its.locator('img').waitFor({ timeout: 20_000 })
+  await page.mouse.up()
   const parts = frame.locator('#objects').getByRole('treeitem')
   await parts.filter({ hasText: 'Hook' }).waitFor({ timeout: 20_000 })
   await frame.getByRole('button', { name: 'Play', exact: true }).click()
