@@ -177,7 +177,7 @@ describe('Models', () => {
     expect(m.saved.get('models.filter')).toMatchObject({ difficulty: 'low', days: 30 })
     expect(within(row('Implementers', 'sonnet')).getByText('No outcome yet')).toBeInTheDocument() // only a retry on a low task
     expect(screen.getByText('3 of 10 tasks · 4 tries · 1 run')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('all projects')
+    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('All projects')
     expect(within(screen.getByRole('combobox', { name: 'Project' })).getByRole('option', { name: 'payments-api' })).toHaveValue(REPO)
   })
 

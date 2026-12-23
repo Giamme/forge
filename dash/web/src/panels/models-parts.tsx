@@ -128,7 +128,7 @@ export function Filters({
       <label className="flex items-center gap-1.5">
         <span className="label-small text-muted-foreground">Project</span>
         <NativeSelect size="sm" value={value.project} onChange={(e) => onChange({ ...value, project: e.target.value })}>
-          <NativeSelectOption value="">all projects</NativeSelectOption>
+          <NativeSelectOption value="">All projects</NativeSelectOption>
           {projects.map((p) => (
             <NativeSelectOption key={p.repo} value={p.repo}>
               {p.name}

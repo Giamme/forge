@@ -1495,7 +1495,10 @@ async function appStarter(page, axeIn, shots) {
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox', { name: 'Search or run a command' }).fill('new note')
   await page.getByRole('option', { name: /^New note/ }).click()
-  await page.getByLabel('Its name').fill('From anywhere')
+  await page.getByLabel('Its name').fill('From')
+  // The palette still fades: once it is gone, what is typed goes on into the question.
+  await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached' })
+  await page.keyboard.type(' anywhere')
   await page.keyboard.press('Enter')
   if (!(await holds('From anywhere', /^# From anywhere/))) fail('the app starter: “New note” of Ctrl K made none')
   else step('Ctrl K begins a new note from another page of the app')

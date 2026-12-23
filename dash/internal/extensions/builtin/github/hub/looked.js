@@ -1,6 +1,6 @@
 // looked.js: which pull requests and issues the person had before them, and how far each had come then. What happened
 // to one since is news. The times are GitHub's own, so that no two clocks are compared.
-import { keep, keptOf } from './kept.js'
+import { keptOf, update } from './kept.js'
 
 const MOST = 400 // that a project keeps, the last ones
 
@@ -48,16 +48,21 @@ export class Looked {
     this.open = null
   }
 
-  // heard takes in what another window of the page kept. It answers false when another project shows by now.
+  // heard takes in what another window of the page kept.
   async heard() {
     const { all } = this
-    const there = (await keptOf(this.store, 'looked')) ?? {}
-    if (all !== this.all) return false
-    for (const [id, at] of Object.entries(there)) if (!(all[id] >= at)) all[id] = at
-    return true
+    take(all, (await keptOf(this.store, 'looked')) ?? {})
   }
 
+  // save writes it beside what is there, unless another project shows by then.
   async save() {
-    if (await this.heard()) await keep(this.store, 'looked', latest(this.all))
+    const { all } = this
+    await update(this.store, 'looked', (there) => (all === this.all ? latest(take(all, there)) : undefined)).catch(() => {})
   }
+}
+
+// take has all know of each the later time that either has.
+function take(all, there) {
+  for (const [id, at] of Object.entries(there)) if (!(all[id] >= at)) all[id] = at
+  return all
 }

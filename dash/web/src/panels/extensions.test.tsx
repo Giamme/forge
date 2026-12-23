@@ -30,8 +30,8 @@ describe('the list of extensions', () => {
     const row = (name: string) => within(screen.getByRole('navigation', { name: 'Extensions' })).getByRole('link', { name }).closest('li')!
     expect(row('CI')).toHaveTextContent('The workflows of the picked project.')
     expect(row('CI')).toHaveTextContent('1 tab on project pages')
-    expect(row('CI')).toHaveTextContent('on')
-    expect(row('Draft')).toHaveTextContent('has problems')
+    expect(within(row('CI')).getByText('On')).toBeInTheDocument()
+    expect(row('Draft')).toHaveTextContent('Has problems')
 
     // A row goes to the extension's page; so does the key that says what to do there.
     fireEvent.click(within(row('Draft')).getByRole('button', { name: 'See what is wrong: Draft' }))

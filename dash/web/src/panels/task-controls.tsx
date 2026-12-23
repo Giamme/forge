@@ -52,7 +52,7 @@ import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-s
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital, tryName } from '@/lib/transcript'
-import { ended } from '@/lib/words'
+import { begun, ended } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { PieceSections } from '@/workbench/PieceSections'
@@ -344,7 +344,7 @@ function Asked({ task }: { task: Task }) {
             <span className="mono-code wrap-anywhere text-ink-2">{task.deps.join(', ')}</span>
           </KeyValue>
         )}
-        {task.difficulty && <KeyValue name="Difficulty">{task.difficulty}</KeyValue>}
+        {task.difficulty && <KeyValue name="Difficulty">{begun(task.difficulty)}</KeyValue>}
         {task.branch && (
           <KeyValue name="Branch">
             <span className="mono-code wrap-anywhere text-ink-2">{task.branch}</span>

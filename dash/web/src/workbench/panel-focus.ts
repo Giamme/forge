@@ -2,16 +2,19 @@
 // tab, unless the panel says otherwise. A terminal tile sends them into its terminal, an extension's panel into
 // its page.
 // It answers false while it cannot: a panel whose tab was behind is drawn a frame after it comes to the front.
+import { inPopup } from '@/lib/keys-home'
+
 type TakeKeys = () => boolean | void
 const handlers = new Map<string, TakeKeys>()
 let wanted: { panel: string; free: () => boolean } | null = null
 
 // keysFree, called as a wait begins (a terminal starts, a panel is drawn), says at its end whether what came may take
-// the keys: not from a field that the person went to write in since.
+// the keys: not from a field that the person went to write in since, nor from a dialog or a menu that has opened.
 export function keysFree(at = document.activeElement): () => boolean {
   return () => {
     const now = document.activeElement
-    return now === at || !(now instanceof HTMLElement && (now.isContentEditable || now.matches('input, textarea, select, iframe')))
+    if (now === at || !(now instanceof HTMLElement)) return true
+    return !now.isContentEditable && !now.matches('input, textarea, select, iframe') && !inPopup(now)
   }
 }
 

@@ -112,7 +112,7 @@ function HarnessSettings() {
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           Look for updates
-          <DropdownMenuShortcut>{checks === 'daily' ? 'daily' : 'off'}</DropdownMenuShortcut>
+          <DropdownMenuShortcut>{checks === 'daily' ? 'Daily' : 'Off'}</DropdownMenuShortcut>
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="w-52">
           <DropdownMenuRadioGroup value={checks} onValueChange={(value) => isChecks(value) && setChecks(value)}>
@@ -128,7 +128,7 @@ function HarnessSettings() {
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           Install updates
-          <DropdownMenuShortcut>{updates === 'ask' ? 'ask' : 'when idle'}</DropdownMenuShortcut>
+          <DropdownMenuShortcut>{updates === 'ask' ? 'Ask' : 'When idle'}</DropdownMenuShortcut>
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="w-60">
           <DropdownMenuRadioGroup value={updates} onValueChange={(value) => isUpdates(value) && setUpdates(value)}>

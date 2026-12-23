@@ -64,7 +64,7 @@ function Model({ model: m, off, change }: { model: ModelState; off?: string; cha
       <div className="flex flex-wrap items-center gap-2">
         <Lamp state={phase.lamp} decorative />
         <span className="font-semibold text-ink-strong">{m.title}</span>
-        <Badge variant="label">{m.size > 0 ? sizeText(m.size) : 'in its folder'}</Badge>
+        <Badge variant="label">{m.size > 0 ? sizeText(m.size) : 'In its folder'}</Badge>
         <span className="mono-meta text-muted-foreground">{phase.word}</span>
         <span className="ml-auto flex items-center gap-2">
           {(m.state === 'missing' || m.state === 'failed' || m.state === 'paused') && (

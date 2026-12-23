@@ -1,7 +1,7 @@
 // The data grid (D4): columns that sort, hide, move and resize and are kept in the settings, one
 // selected row and the keyboard to move it, subrows, the filter row, the empty states, and long lists
 // drawn only where they show.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { GridColumnsMenu } from './columns-menu'
 import { DataGrid, type GridGroups } from './data-grid'
-import { noRoom, useDataGrid, type GridColumn } from './grid'
+import { narrowed, noRoom, useDataGrid, type GridColumn } from './grid'
 
 interface Item {
   id: string
@@ -259,7 +259,7 @@ describe('DataGrid', () => {
       await userEvent.click(key)
       const kind = await screen.findByRole('menuitemcheckbox', { name: /Kind/ })
       expect(kind).toHaveAttribute('aria-checked', 'false')
-      expect(kind).toHaveTextContent('no room now')
+      expect(kind).toHaveTextContent('No room now')
       // Asked for, it stays, and the one that matters less than it goes.
       await userEvent.click(kind)
       expect(heads()).toEqual(['Name', 'Kind'])
@@ -300,6 +300,38 @@ describe('DataGrid', () => {
     expect(noRoom(some, 390)).toEqual(['low', 'high', 'd']) // the two do not fit, b and c do
     expect(noRoom(some, 330)).toEqual(['low', 'high', 'c']) // then c does not, and d does
     expect(noRoom(some, 400)).toEqual(['b', 'c', 'd']) // what matters most comes first, though more would fit without it
+  })
+
+  it('narrows what can be narrower where what stays is too wide, and never what says nothing of it', () => {
+    const some = [
+      { id: 'name', width: 180 },
+      { id: 'state', width: 240, least: 120 },
+      { id: 'about', width: 160, least: 100 },
+      { id: 'time', width: 76 },
+    ]
+    expect(narrowed(some, 0)).toEqual({}) // its width is not known yet
+    expect(narrowed(some, 656)).toEqual({})
+    expect(narrowed(some, 566)).toEqual({ state: 180, about: 130 }) // half of what each can spare
+    expect(narrowed(some, 300)).toEqual({ state: 120, about: 100 }) // then the grid scrolls sideways
+  })
+
+  it('shows its last column whole in a narrow panel, but for a width that was set', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(420)
+    const own: GridColumn<Item>[] = [
+      { id: 'name', header: 'Name', accessorFn: (row) => row.name, minSize: 180, meta: { grow: true } },
+      { id: 'kind', header: 'Kind', accessorFn: (row) => row.kind, size: 236, minSize: 120 },
+      { id: 'size', header: 'Size', accessorFn: (row) => row.size, size: 76 },
+    ]
+    const cols = () => [...grid().querySelectorAll('col')].map((col) => col.style.width)
+    try {
+      await renderPanel(<Grid own={own} />)
+      expect(cols()).toEqual(['', '152px', '76px'])
+      cleanup()
+      await renderPanel(<Grid own={own} />, { values: { 'grid.things': { sizes: { kind: 236 } } } })
+      expect(cols()).toEqual(['', '236px', '76px'])
+    } finally {
+      width.mockRestore()
+    }
   })
 
   it('puts the rows in groups that fold, and the keyboard passes a folded one by', async () => {

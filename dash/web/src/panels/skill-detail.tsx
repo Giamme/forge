@@ -10,7 +10,7 @@ import { useAsk } from '@/lib/ask'
 import { groupSkills, harnessesHere, needsLook, skillKey } from '@/lib/skill-groups'
 import { rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, useSkillsView, type Catalogue, type Market, type Skill, type SkillsView } from '@/lib/skills'
 import { cn } from '@/lib/utils'
-import { listed } from '@/lib/words'
+import { listed, upper } from '@/lib/words'
 import { AddressLink } from './home-parts'
 import { Copy } from './library-parts'
 import { RemoveSummary, UpdateSummary } from './skills-parts'
@@ -63,9 +63,9 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
               return (
                 <li key={h} className="grid grid-cols-[auto_88px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-[18px]">
                   <Lamp className="mt-[5px]" state={cell.state === 'none' ? 'off' : cell.state === 'skip' || cell.clash ? 'hollow-amber' : 'green'} decorative />
-                  <span className={cn(cell.state === 'none' ? 'text-muted-foreground' : 'text-ink')}>{h}</span>
+                  <span className={cn('mono-code', cell.state === 'none' ? 'text-muted-foreground' : 'text-ink')}>{h}</span>
                   <span className={cn('min-w-0 break-words', cell.state === 'skip' ? 'text-warn-ink' : 'text-muted-foreground')}>
-                    {cell.state === 'yes' ? (cell.clash ? 'loads it, but another skill has its name' : 'loads it') : cell.state === 'skip' ? skips(cell.title, h) : 'not in a folder it reads'}
+                    {cell.state === 'yes' ? (cell.clash ? 'Loads it, but another skill has its name' : 'Loads it') : cell.state === 'skip' ? upper(skips(cell.title, h)) : 'Not in a folder it reads'}
                   </span>
                 </li>
               )

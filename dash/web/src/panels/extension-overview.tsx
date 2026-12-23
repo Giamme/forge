@@ -23,6 +23,7 @@ import { useExtensionProblems } from '@/lib/extension-problems'
 import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { extensionsOff } from '@/lib/extensions-off'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
+import { begun } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { useApps, usePanels } from '@/workbench/registry'
@@ -119,7 +120,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="m-0 text-panel text-ink-strong">{e.name}</h2>
           {e.version && <Badge>{e.version}</Badge>}
-          <Badge variant="label">{trustOf(e)}</Badge>
+          <Badge variant="label">{begun(trustOf(e))}</Badge>
         </div>
         {e.about && <p className="m-0 max-w-[76ch] text-body text-pretty text-ink-2">{e.about}</p>}
         <p className="m-0 flex items-center gap-2 text-body text-ink">

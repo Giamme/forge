@@ -546,7 +546,12 @@ async function aFile({ page, step, fail, picture, at, read, frame, studio, wall,
   writeFileSync(at(old), bytes)
   await studio(() => window.model.studio.go('wall'))
   const models = readdirSync(at('models')).join()
-  await wall.locator(`[data-path="${old}"]`).click()
+  // The card is new: its picture comes while a hand is still down on it, and the press counts all the same.
+  const its = wall.locator(`[data-path="${old}"]`)
+  await its.hover()
+  await page.mouse.down()
+  await its.locator('img').waitFor({ timeout: 20_000 })
+  await page.mouse.up()
   const parts = frame.locator('#objects').getByRole('treeitem')
   await parts.filter({ hasText: 'Hook' }).waitFor({ timeout: 20_000 })
   await frame.getByRole('button', { name: 'Play', exact: true }).click()
@@ -716,7 +721,7 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
 
 // inTheApp looks at Model in the app's own pages: a run shows the models it changed, as they were and as they are, and one
 // of them leads to the studio, which says what is another; a project shows its models; one goes with a message.
-async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project, axe }) {
+async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, project, keys, axe }) {
   const sectionOf = async (piece) => {
     const section = page.locator(`[data-slot=piece-section][data-piece="model/${piece}"]`)
     await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
@@ -772,6 +777,21 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
   if (!attached) fail('a model picked over the message is not on it')
   else step('a model of the project, picked over a message, goes with it')
   await goes.getByRole('button', { name: /^Leave out Crane/ }).first().click()
+
+  // From another page Ctrl K begins a new one, and Model's page has the keyboard at once.
+  await goTo('#/runs/all/table')
+  await page.locator('[data-slot=every-run] [data-row]').first().waitFor()
+  await keys('Control+KeyK')
+  await page.getByRole('combobox', { name: 'Search or run a command' }).fill('new 3d model')
+  await page.getByRole('option', { name: /^New 3D model/ }).click()
+  const fresh = await opened()
+  const made = await until(() => fresh.evaluate(() => /^models\/untitled/.test(window.model.studio.doc?.folder) && window.model.studio.doc.folder))
+  await keys('Shift+KeyA')
+  await fresh.locator('fd-popover.add').getByRole('button', { name: 'Box', exact: true }).waitFor()
+  await keys('Enter')
+  const inIt = made && (await until(() => JSON.parse(read(`${made}/scene.json`)).objects?.length === 1))
+  if (!inIt) fail(`“New 3D model” of Ctrl K: ${made}`)
+  else step('Ctrl K begins a new model from another page of the app, and the next key adds something to it')
 }
 
 const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }

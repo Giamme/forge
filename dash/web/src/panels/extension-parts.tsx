@@ -9,6 +9,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/
 import { extensionIcon } from '@/lib/extension-icons'
 import type { Extension } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
+import { begun } from '@/lib/words'
 import { STATES } from './extension-words'
 import { AddressLink } from './home-parts'
 import type { ExtensionHere } from './use-extension'
@@ -26,7 +27,7 @@ export function StateWord({ extension }: { extension: Extension }) {
   return (
     <span className="inline-flex flex-none items-center gap-2 text-[13px] whitespace-nowrap text-ink">
       <Lamp state={state.lamp} decorative />
-      {state.word}
+      {begun(state.word)}
     </span>
   )
 }

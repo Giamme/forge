@@ -99,7 +99,7 @@ function Commands({ title, lines, programs, open }: { title: string; lines: read
           <li key={line.key} data-kind={line.kind} className="grid gap-x-4 border-t border-rule py-1 first:border-t-0 @min-[560px]:grid-cols-[minmax(0,210px)_minmax(0,1fr)]">
             <span className="flex flex-wrap items-baseline gap-x-2 text-body text-ink">
               {line.title ?? line.text}
-              {line.tone === 'destructive' && <Badge variant="warn">deletes</Badge>}
+              {line.tone === 'destructive' && <Badge variant="warn">Deletes</Badge>}
             </span>
             {line.code && (
               <code className="mono-code leading-[19px] wrap-anywhere whitespace-pre-wrap text-ink-2" title={line.code}>
@@ -168,10 +168,10 @@ export function ChangedLines({ lines }: { lines: readonly CardLine[] }) {
       {lines.map((line) => (
         <li key={`${line.key}:${line.change ?? ''}`} data-kind={line.kind} className={cn('flex flex-col gap-0.5', line.change === 'gone' && 'opacity-70')}>
           <span className="flex flex-wrap items-center gap-2 text-body text-ink">
-            {line.change === 'new' && <Badge variant="warn">new</Badge>}
-            {line.change === 'gone' && <Badge variant="label">no longer</Badge>}
+            {line.change === 'new' && <Badge variant="warn">New</Badge>}
+            {line.change === 'gone' && <Badge variant="label">No longer</Badge>}
             <span className={cn(line.change === 'gone' && 'line-through')}>{line.text}</span>
-            {line.tone === 'destructive' && <Badge variant="warn">deletes</Badge>}
+            {line.tone === 'destructive' && <Badge variant="warn">Deletes</Badge>}
           </span>
           {line.code && <code className="mono-code wrap-anywhere whitespace-pre-wrap text-ink-2">{line.code}</code>}
         </li>
