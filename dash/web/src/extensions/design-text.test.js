@@ -56,6 +56,16 @@ describe('diff and patch', () => {
     expect(diff(A, A)).toEqual([])
     expect(patch('', diff('', 'x'))).toBe('x')
   })
+  it('goes there and back where places near one another changed', () => {
+    const [was, is] = ['#   Welcome\n\nAmy:   One.\n\n\n\n[pause 400ms]\n\nTwo.\n', '# Welcome\n\nAmy: One.\n\nJack: Two.\n']
+    expect(patch(was, diff(was, is))).toBe(is)
+    expect(patch(is, diff(was, is), true)).toBe(was)
+    // Every other row of a list whose rows look alike, with somebody's row above it since.
+    const rows = (n) => Array.from({ length: 12 }, (_, i) => (i % 2 ? `<i>${i * n}</i>\n` : '<b/>\n')).join('')
+    const d = diff(rows(1), rows(7))
+    expect(patch(rows(7), d, true)).toBe(rows(1))
+    expect(patch(`<!-- mine -->\n${rows(1)}`, d)).toBe(`<!-- mine -->\n${rows(7)}`)
+  })
   it('works where the text changed elsewhere since', () => {
     const d = diff(A, B)
     const later = `<ul>\n${B.replace('one', 'the first of them')}</ul>\n`

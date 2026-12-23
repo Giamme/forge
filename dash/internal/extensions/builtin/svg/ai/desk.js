@@ -1,9 +1,9 @@
 // desk.js: a project's drawings as an AI works on them. The background page keeps a project's library at hand for a while,
 // takes one call after the other, and says in the studio, if that is open, what was done.
+import { Steps } from '../~kit/steps.js'
 import { Draft } from '../doc/drawing.js'
 import { fileName, Library, nameOf } from '../doc/library.js'
 import { selectorOf } from '../doc/names.js'
-import { Steps } from '../doc/steps.js'
 import { find } from '../doc/style.js'
 import { Takes } from '../doc/takes.js'
 import { lineOf as placeOf } from '../doc/xml.js'
