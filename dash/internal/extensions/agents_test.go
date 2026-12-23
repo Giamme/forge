@@ -88,7 +88,7 @@ func TestTheBriefNamesTheAppItsToolsAndTheProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	brief := chat.Brief("/src/shop")
-	for _, want := range []string{"You are Designer, the AI of Studio", "/src/shop", "studio__add_frame, studio__read_page", "<context>"} {
+	for _, want := range []string{"You are Designer, the AI of Studio", "/src/shop", "studio__add_frame, studio__read_page", "commands that only read", "<context>"} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("the brief does not say %q:\n%s", want, brief)
 		}

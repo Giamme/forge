@@ -102,6 +102,7 @@
   overflow: hidden;
   outline: 0;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 #view > canvas {
@@ -245,6 +246,7 @@
   color: var(--fd-muted);
   font-style: normal;
   text-align: right;
+  -webkit-user-select: none;
   user-select: none;
 }
 .broken li > code {

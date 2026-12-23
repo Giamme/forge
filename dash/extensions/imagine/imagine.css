@@ -323,6 +323,7 @@ h3 {
   flex-direction: column;
   gap: 24px;
   outline: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .days {
@@ -540,6 +541,7 @@ h3 {
   outline: none;
   cursor: grab;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .world {
@@ -713,6 +715,7 @@ h3 {
   color: var(--fd-ink-strong);
   font: 13px / 1.55 var(--fd-font-sans);
   overflow-wrap: anywhere;
+  -webkit-user-select: text;
   user-select: text;
 }
 .pair {

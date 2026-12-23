@@ -312,7 +312,7 @@ RIPWIRE_QUERY=""
 OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
 LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""; STREAM=0
-AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=()
+AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=(); AGENT_READS=0
 IMAGES=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -650,6 +650,12 @@ if [ -n "$AGENT_SPEC" ]; then
     --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" || exit 3
   while IFS= read -r -d '' _agent_item; do AGENT_ARGS+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/argv"
   while IFS= read -r -d '' _agent_item; do AGENT_ENV+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/env"
+  # An agent held to reading (forge_skillset.py, `"commands": "read"`): claude, openclaude and grok take
+  # other flags for it below, and every other harness has what it needs in the lines above.
+  if [ -f "$RUN_DIR/$ROLE.skillset/reads" ]; then
+    { read_only_role && [ "$YOLO" != 1 ]; } || die "an agent that only reads cannot implement or run with --yolo" 3
+    AGENT_READS=1
+  fi
 fi
 cp "$PROMPT_FILE" "$RUN_DIR/$ROLE.delivered"
 case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac
@@ -764,6 +770,12 @@ build_cmd() {
       esac
       if [ "$YOLO" = 1 ]; then
         CMD+=(--dangerously-skip-permissions)
+      elif [ "$AGENT_READS" = 1 ]; then
+        # In the default mode, with nobody to ask, the CLI refuses what it would ask for: any command but its
+        # own list of those that read, and a file outside the repository and the run dir. Probed with claude
+        # 2.1.357 and a stand-in API: `touch`, `rm`, `node -e` and a `cat` of a file elsewhere are refused;
+        # `git log`, `grep`, Read and the tools servers' tools answer.
+        CMD+=(--permission-mode default --disallowed-tools "Edit,Write,NotebookEdit")
       else
         # `acceptEdits`, not `auto`. Re-measured against this machine's CLIs:
         # acceptEdits allows both Edit and Bash, whereas `auto` allows Bash but
@@ -837,6 +849,9 @@ build_cmd() {
       else CMD+=(--background-wait-timeout "$LIMIT"); fi
       if [ "$YOLO" = 1 ]; then
         CMD+=(--always-approve)
+      elif [ "$AGENT_READS" = 1 ]; then
+        # Its own list of commands that read, and what the agent's rules allow (forge_skillset.py).
+        CMD+=(--permission-mode dontAsk --deny Edit --deny Write ${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
       else
         CMD+=(--permission-mode acceptEdits --allow Bash)
         # A deny rule beats the mode and every allow, so a reviewer keeps its shell for

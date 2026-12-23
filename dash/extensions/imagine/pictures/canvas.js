@@ -30,8 +30,27 @@ export async function canvasOf({ data, width, height, blob }) {
 export async function fileOf(own, kind = 'png', quality = 0.82) {
   const { type, title } = KINDS[kind]
   const file = await (kind === 'jpg' ? onWhite(own) : own).convertToBlob({ type, quality })
-  if (file.type !== type) throw Object.assign(new Error(`This browser cannot write ${title}.`), { kind: 'cannot' })
+  if (file.type !== type) throw Object.assign(new Error(`This browser cannot write ${title}: take JPEG or PNG.`), { kind: 'cannot' })
   return file
+}
+
+// writable are the kinds that this browser writes. WebKit writes no WebP: neither Safari nor forge's own window on a Mac
+// and on Linux.
+export const writable = async () => (await Promise.all(Object.keys(KINDS).map((kind) => fileOf(canvas(1, 1), kind).then(() => kind, () => null)))).filter(Boolean)
+
+// usual is the kind of a file where nobody names one: WebP, or what comes next to it where the browser writes none. That is
+// PNG for a picture that can be seen through (own, a canvas), since JPEG would put white behind it.
+export async function usual(own = null) {
+  if ((await writable()).includes('webp')) return 'webp'
+  return own && sheer(own) ? 'png' : 'jpg'
+}
+
+// sheer says whether a canvas can be seen through anywhere, by a small copy of it.
+function sheer(own) {
+  const { width, height } = within(own, { width: 256, height: 256 })
+  const pen = canvas(width, height).getContext('2d')
+  pen.drawImage(own, 0, 0, width, height)
+  return pen.getImageData(0, 0, width, height).data.some((one, i) => i % 4 === 3 && one < 250)
 }
 
 // onWhite is a canvas with nothing to see through it: JPEG would make it black there.

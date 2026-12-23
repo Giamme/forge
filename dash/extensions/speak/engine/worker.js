@@ -22,7 +22,9 @@ async function open(files) {
     if (!answer.ok) throw new Error(`The voices’ file ${path} cannot be read`)
     return answer.arrayBuffer()
   }
-  Object.assign(ort.env.wasm, { wasmBinary: await read(FILES.engine), numThreads: 1 })
+  // It takes half of the processor's cores, four at most, where the browser gives this page threads that share memory (the
+  // capability threads), and one elsewhere.
+  ort.env.wasm.wasmBinary = await read(FILES.engine)
   return Voice.open(ort, read)
 }
 

@@ -19,6 +19,13 @@ const named = (goal) => brief(String(goal ?? '').trim().split('\n')[0], NAME).re
 // questionOf is the line of a waiting task's text to read first: forge puts "The implementer asked:" before it.
 const questionOf = (text) => String(text ?? '').split('\n').map((line) => line.trim()).find((line) => line && !/^the implementer asked:?$/i.test(line))
 
+// taskAt is a task of a run, or a part of one that was split, by its path: cart/cart-code.
+function taskAt(tasks, path) {
+  const [first, ...rest] = path.split('/')
+  const task = tasks?.find(({ id }) => id === first)
+  return rest.length ? taskAt(task?.decomposition?.tasks, rest.join('/')) : task
+}
+
 const DONE = new Set(['MERGED', 'PASS', 'NOCHANGES'])
 const done = ({ status }) => DONE.has(status)
 
@@ -40,7 +47,7 @@ export const EVENTS = {
   },
   'task.needs_you': ({ task, which }, run) => {
     const name = named(run?.goal)
-    const own = run?.tasks?.find(({ id }) => id === task)
+    const own = taskAt(run?.tasks, String(task))
     const what = { question: 'has a question for you', decision: 'needs a decision of yours' }[which] ?? 'waits for you'
     const asked = brief(questionOf(which === 'question' ? own?.needs_input : own?.decision?.text), QUESTION)
     return { kind: 'needs', text: `${name ? `The run, ${name},` : 'A run'} ${what}.${asked ? ` ${asked}` : ''}` }

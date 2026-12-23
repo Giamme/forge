@@ -1,13 +1,15 @@
 // The composer of a chat with what goes with its next message (lib/chat-desk.ts): what the message is about
 // and the pictures attached, as chips over the text, and the keys that attach a picture or something from an
-// extension. Describe has a field of its own for the goal, with the same chips below it (Carried).
+// extension. Describe has a field of its own for the goal, with the same chips below it (Carried). A press on a chip
+// shows all that the model gets of it.
 import type { ComponentProps, ReactNode } from 'react'
-import { Icon, type IconName } from '@/components/icons'
+import { Icon } from '@/components/icons'
 import { addPictures, attachTo, changeDesk, useDesk, type ContextItem, type Picture } from '@/lib/chat-desk'
 import { iconOf } from '@/lib/extension-icons'
 import { cn } from '@/lib/utils'
 import { AttachFrom } from '@/workbench/AttachFrom'
 import { Composer } from './chat-parts'
+import { ContextKey } from './context-key'
 
 export interface CarryProps {
   place: string // the desk
@@ -31,12 +33,11 @@ export function ChatComposer({ place, project, lead, items = [], frame, onItem, 
   )
 }
 
-// CarriedChip is one thing in words, with the key that takes it off.
-export function CarriedChip({ icon, name, about, onOff, children }: { icon: IconName; name: string; about?: string; onOff: () => void; children?: ReactNode }) {
+// CarriedChip is one thing that goes with the message, with the key that takes it off.
+export function CarriedChip({ name, about, onOff, children }: { name: string; about?: string; onOff: () => void; children: ReactNode }) {
   return (
-    <li title={about} className="inline-flex max-w-[min(340px,100%)] items-center gap-1 rounded-full border border-rule-2 bg-module-2 pl-2 text-[12px] text-ink-2">
-      <Icon name={icon} size={12} className="flex-none text-muted-foreground" />
-      <span className="truncate">{children ?? name}</span>
+    <li title={about} className="inline-flex max-w-[min(340px,100%)] items-center gap-1 rounded-full border border-rule-2 bg-module-2 text-[12px] text-ink-2">
+      {children}
       <button type="button" aria-label={`Leave out ${name}`} onClick={onOff} className="grid size-6 flex-none place-items-center rounded-full text-muted-foreground hover:bg-key-hover hover:text-ink">
         <Icon name="close" size={9} />
       </button>
@@ -52,7 +53,9 @@ export function Carried({ place, lead, items = [], frame, onItem, className }: O
   const detach = (item: ContextItem) => changeDesk(place, { attached: attached.filter((a) => a.id !== item.id) })
   const drop = (picture: Picture) => changeDesk(place, { pictures: pictures.filter((p) => p.id !== picture.id) })
   const chip = (item: ContextItem, off: (item: ContextItem) => void, from?: string) => (
-    <CarriedChip key={item.id} icon={iconOf(item.icon, from) ?? 'target'} name={item.title} about={item.text} onOff={() => off(item)} />
+    <CarriedChip key={item.id} name={item.title} onOff={() => off(item)}>
+      <ContextKey icon={iconOf(item.icon, from) ?? 'target'} title={item.title} text={item.text} image={item.image} className="h-6 rounded-l-full pl-2" />
+    </CarriedChip>
   )
   return (
     <ul aria-label="Goes with the message" className={cn('m-0 flex list-none flex-wrap items-center gap-1 p-0', className)}>

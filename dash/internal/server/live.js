@@ -4,6 +4,8 @@
 // the page is told in return is to show where its links are.
 ;(() => {
   document.currentScript.remove()
+  delete window.RTCPeerConnection // as in watch.js
+  delete window.webkitRTCPeerConnection
   const base = /^.*?\/~project-\w+\//.exec(location.href)[0]
   const tell = (forge, more) => parent.postMessage({ forge, ...more }, '*')
 

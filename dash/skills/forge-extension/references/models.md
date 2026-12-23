@@ -29,11 +29,15 @@ await forge.models.get({ model: 'tracer' })           // from a click: the app a
 forge.on('models.changed', ({ models }) => draw(models)) // how far it is
 const model = await forge.models.open('tracer')       // throws until it is ready
 const weights = await fetch(model.file('model.onnx')) // with ranges, so a large file can be read in parts
-const device = await forge.models.device()            // { gpu, name, half, buffer, binding, reason, memory }
+const device = await forge.models.device()            // { gpu, name, half, buffer, binding, reason, threads, memory }
 ```
 
-- WebGPU works in the page itself, not in a worker of a frame. WebAssembly runs on one thread: there is no
-  shared memory in a frame. Yield to the page between steps (`await new Promise(requestAnimationFrame)`).
+- WebGPU works in the page itself, not in a worker of a frame. WebAssembly belongs in a worker (`forge.worker`), so that
+  the page stays quick. With the capability `threads` beside `workers` it runs on several cores at once in Chrome and
+  Edge, about twice as fast with a small model; `device.threads` says how many there are, 1 in Safari. ONNX Runtime
+  finds that out by itself: leave out `numThreads`, and ship `ort-wasm-simd-threaded.mjs` beside its bundle.
+- A page that nobody sees draws no frames, and its timers come once a second. So a loop never waits for
+  `requestAnimationFrame` alone: a worker goes on, and so does `queue.onSubmittedWorkDone()`.
 - macOS and Windows take the graphics card away from who keeps it busy for seconds at once. Submit work in portions of
   about 50 ms, two ahead, and time them (`queue.onSubmittedWorkDone`): one card needs ten times as long as another.
 - `device.memory` is the computer's, in GB. With 8 or less, a model of more than 2 GB takes turns with what else it

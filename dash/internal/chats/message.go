@@ -50,11 +50,16 @@ type Picture struct {
 
 // Setup is who answers a chat and with what (forge run chat --setup).
 type Setup struct {
-	Brief   string         `json:"brief,omitempty"`
-	Agent   *Agent         `json:"agent,omitempty"`
-	Servers []Server       `json:"servers,omitempty"`
-	About   map[string]any `json:"about,omitempty"` // kept with the chat and shown as it is
+	Brief    string         `json:"brief,omitempty"`
+	Agent    *Agent         `json:"agent,omitempty"`
+	Servers  []Server       `json:"servers,omitempty"`
+	Commands string         `json:"commands,omitempty"` // CommandsRead, or empty for any
+	About    map[string]any `json:"about,omitempty"`    // kept with the chat and shown as it is
 }
+
+// CommandsRead holds the agent to commands that change nothing: for one whose instructions and skills
+// somebody else wrote. What it changes, it changes through its servers' tools.
+const CommandsRead = "read"
 
 // Agent is who answers: its instructions, and skills that load for this chat alone.
 type Agent struct {

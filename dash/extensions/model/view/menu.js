@@ -14,6 +14,9 @@ const icon = (name) => (name?.startsWith('shape-') ? 'box' : (THEIRS[name] ?? na
 
 const run = (studio, work) => () => studio.attempt(() => work())
 
+// pasteHere is the app's own Paste, which gives the text of the clipboard.
+const pasteHere = (studio, paste) => ({ paste: true, disabled: studio.readOnly, run: (text) => studio.attempt(() => paste(text)) })
+
 // entry is a command as a line of a menu.
 export function entry(studio, id, title) {
   const one = command(id)
@@ -56,7 +59,7 @@ export function objectMenu(studio, { ask, rename, paste }) {
   if (!studio.objects.length) return viewMenu(studio, { ask, paste })
   const one = studio.objects.length === 1
   return tidy([
-    entry(studio, 'copy'), entry(studio, 'cut'), { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, paste) }, entry(studio, 'duplicate'), // prettier-ignore
+    entry(studio, 'copy'), entry(studio, 'cut'), pasteHere(studio, paste), entry(studio, 'duplicate'), // prettier-ignore
     null,
     ...there(studio, ['group', 'ungroup']),
     ...under('One body of them', 'squares-unite', there(studio, ['union', 'subtract', 'intersect', 'hull', 'apart'])),
@@ -77,7 +80,7 @@ export function objectMenu(studio, { ask, rename, paste }) {
 
 function viewMenu(studio, { ask, paste }) {
   return [
-    { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, paste) },
+    pasteHere(studio, paste),
     { title: 'Add', icon: 'plus', keys: 'Shift A', disabled: studio.readOnly, run: () => studio.openAdd() },
     entry(studio, 'all'),
     entry(studio, 'box'),

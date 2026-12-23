@@ -122,8 +122,51 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 	}
 	warnings = append(warnings, placeWarnings(m)...)
 	warnings = append(warnings, iconWarnings(m)...)
+	warnings = append(warnings, skillWarnings(fsys, m)...)
 	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].File < warnings[j].File })
 	return warnings
+}
+
+// What a skill may ask of its harness that an extension's agent, which only reads, does not get
+// (scripts/forge_skillset.py).
+var (
+	skillAsks    = regexp.MustCompile(`^(allowed-tools|hooks)\s*:`)
+	skillCommand = regexp.MustCompile("(^|\\s)!`[^`]+`|^\\s*```!")
+)
+
+// skillWarnings are the lines of the agents' skills that do not work in a chat.
+func skillWarnings(fsys fs.FS, m *Manifest) []Problem {
+	var out []Problem
+	read := map[string]bool{}
+	for _, name := range sortedKeys(m.Agents) {
+		for _, folder := range m.Agents[name].Skills {
+			file := path.Join(folder, "SKILL.md")
+			data, err := readLimited(fsys, file, 1<<20)
+			if err != nil || read[file] {
+				continue
+			}
+			read[file] = true
+			lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+			front := len(lines) > 0 && strings.TrimPrefix(lines[0], "\uFEFF") == "---"
+			for i, line := range lines {
+				if front && i > 0 && line == "---" {
+					front = false
+				}
+				if front {
+					if asks := skillAsks.FindStringSubmatch(line); asks != nil {
+						out = append(out, Problem{File: file, Line: i + 1,
+							Problem: fmt.Sprintf("a skill with %s does not load in Claude Code: a chat's agent only reads, and nobody is there to allow it more", asks[1]),
+							Fix:     "remove it: the agent changes things through the tools of its chat"})
+					}
+				} else if skillCommand.MatchString(line) {
+					out = append(out, Problem{File: file, Line: i + 1,
+						Problem: "the command in this line does not run as the skill loads: a chat's agent only reads",
+						Fix:     "say what to look at, and the agent looks when it needs to"})
+				}
+			}
+		}
+	}
+	return out
 }
 
 // roleOfHome is the role the app reads from an old home.

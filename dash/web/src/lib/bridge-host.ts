@@ -13,6 +13,7 @@
 import { unfit as unfitFor } from '../../../internal/extensions/kit/fit.js'
 import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
+import { bare } from './hidden'
 
 export class BridgeError extends Error {
   readonly kind: ErrorKind
@@ -32,12 +33,16 @@ export interface BrokerAnswer {
 // one the page shows. Only the page makes one, with the request; a frame names the request by its id.
 export interface CallScope {
   project: string // the project's root
+  reads?: boolean // an AI's call of a tool that only reads: no file of the project is changed for its answer
 }
 
 // What a page method gets besides its parameters.
 export interface CallContext {
   id: string | number // the frame's own name for the call, for events that belong to it
   scope?: CallScope
+  // here says whether the person is at the extension: what they did last, they did in a page of it. Never for a call that
+  // answers a request of the app's (an AI's). What takes the person elsewhere is only offered to them otherwise.
+  here(): Promise<boolean>
   // emit sends the frame an event.
   emit(event: string, params: unknown): void
   // keep holds an undo (an unsubscribe) under a name until the same name is kept again, or the bridge
@@ -58,6 +63,7 @@ export interface HostOptions {
   // activated: the user clicked or typed in the frame just now (the browser's user activation, and the
   // focus in the frame); 'soon' while that is not known yet.
   activated: () => boolean | 'soon'
+  here?: () => boolean // the person is at this frame, or at another of the extension; never at a page nobody sees
   // scopeOf is where a call goes that names a project by its id: undefined for the picked one, where every other call goes
   // too. It throws where it can go to that project no more.
   scopeOf?: (project: string) => CallScope | undefined
@@ -308,7 +314,7 @@ export class BridgeHost {
     const controller = new AbortController()
     this.calls.set(id, { method, controller })
     const def = methodDef(method)
-    if (def?.click && !(await activatedSoon(this.options.activated))) {
+    if (def?.click && !(await inTime(this.options.activated))) {
       this.calls.delete(id)
       this.refuse(id, method, 'permission', `${method} came with no click or key in the frame just before`)
       return
@@ -349,6 +355,11 @@ export class BridgeHost {
   private async run(id: string | number, method: string, params: Params, signal: AbortSignal, scope?: CallScope): Promise<unknown> {
     const def = methodDef(method)
     const own = this.left?.methods[method] ?? this.options.methods[method]
+    if (scope?.reads && def?.changes && params.folder !== '~own') {
+      const why = `${method} from a tool that only reads: the manifest says "changes": "document" of one that changes files`
+      this.options.report(method, 'permission', why)
+      throw new BridgeError('permission', why)
+    }
     // A workbench method that needs nothing is the page's alone; everything else, and any name the
     // table does not have, the broker decides on (and keeps a refusal).
     if (!(def && def.answers === 'page' && def.permission === '' && !def.later)) {
@@ -366,6 +377,7 @@ export class BridgeHost {
     return await own(params, {
       id,
       scope,
+      here: async () => !scope && (await inTime(() => !!this.options.here?.())),
       emit: (event, data) => this.emit(event, data),
       keep: (name, undo) => {
         const last = this.kept.get(name)
@@ -383,12 +395,12 @@ export class BridgeHost {
 
 // A frame of another process (an extension's, with its opaque origin) tells the page of its click
 // through the browser, and that can reach the page a moment after the frame's own message about it:
-// activatedSoon looks again for a short while before it says no, and for as long as that only shows soon.
+// inTime looks again for a short while before it says no, and for as long as that only shows soon.
 export const ACTIVATION_GRACE = 250
 
-async function activatedSoon(activated: () => boolean | 'soon'): Promise<boolean> {
+async function inTime(look: () => boolean | 'soon'): Promise<boolean> {
   for (let waited = 0; ; waited += 25) {
-    const now = activated()
+    const now = look()
     if (now === true) return true
     if (!now && waited >= ACTIVATION_GRACE) return false
     await new Promise((resolve) => setTimeout(resolve, 25))
@@ -421,6 +433,14 @@ export function cut(params: Params, name: string, most: number, required = true)
   const value = params[name]
   if (typeof value !== 'string' || value.length <= most) return text(params, name, most, required)
   return `${value.slice(0, most - 1).replace(/(\s+|[\uD800-\uDBFF])$/, '')}…`
+}
+
+// shownText reads words that the app shows among its own: without the letters that do not show, some of which turn the
+// words around them. read is how they are read: text, or cut.
+export function shownText(params: Params, name: string, most: number, required = true, read = text): string {
+  const words = bare(read(params, name, most, required))
+  if (required && !words.trim()) throw new BridgeError('invalid', `${name} has no letter that shows`)
+  return words
 }
 
 export function flag(params: Params, name: string, fallback: boolean): boolean {

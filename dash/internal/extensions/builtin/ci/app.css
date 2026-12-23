@@ -191,6 +191,7 @@ button.repo > fd-icon {
   color: var(--fd-ink-2);
   font-size: 12px;
   cursor: default;
+  -webkit-user-select: none;
   user-select: none;
 }
 .group > b {
