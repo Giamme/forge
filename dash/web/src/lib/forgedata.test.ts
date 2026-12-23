@@ -203,8 +203,8 @@ describe('ForgeData reads', () => {
   const Detail = obj('Detail', { id: str })
 
   function answers() {
-    const pending: { path: string; resolve: (value: unknown) => void; reject: (error: unknown) => void }[] = []
-    const get = (path: string) => new Promise<unknown>((resolve, reject) => pending.push({ path, resolve, reject }))
+    const pending: { path: string; signal: AbortSignal; resolve: (value: unknown) => void; reject: (error: unknown) => void }[] = []
+    const get = (path: string, signal: AbortSignal) => new Promise<unknown>((resolve, reject) => pending.push({ path, signal, resolve, reject }))
     return { pending, get }
   }
   const settled = async () => {
@@ -227,10 +227,10 @@ describe('ForgeData reads', () => {
     data.read('/api/runs/k1/tasks/a', Detail, version)
     expect(pending).toHaveLength(1)
 
-    // A newer version: read again, and the older answer, late, is dropped.
+    // A newer version: read again. Nobody waits for the older one any more, whose answer, late, is dropped.
     data.read('/api/runs/k1/tasks/a', Detail, { status: 'MERGED' })
     data.read('/api/runs/k1/tasks/a', Detail, { status: 'MERGED', again: true })
-    expect(pending).toHaveLength(3)
+    expect(pending.map(({ signal }) => signal.aborted)).toEqual([false, true, false])
     pending[2].resolve({ id: 'a' })
     pending[1].resolve({ id: 'old' })
     await Promise.resolve()
@@ -257,14 +257,18 @@ describe('ForgeData reads', () => {
   it('refreshes an answer that was asked for before a time, and keeps it until the new one is there', async () => {
     const { pending, get } = answers()
     const data = store({ get })
+    data.watchRead('/app/config', () => {})
     data.refresh('/app/config', clock) // nobody asked for it yet: there is nothing to refresh
     expect(pending).toHaveLength(0)
     data.read('/app/config', Detail, 1)
     clock += 100
     data.refresh('/app/config', clock) // the answer on its way was asked for before
+    expect(pending).toHaveLength(1)
+    pending[0].resolve({ id: 'a' })
+    await Promise.resolve()
+    expect(data.readState('/app/config').value).toEqual({ id: 'a' })
     expect(pending).toHaveLength(2)
     pending[1].resolve({ id: 'b' })
-    pending[0].resolve({ id: 'a' })
     await Promise.resolve()
     expect(data.readState('/app/config').value).toEqual({ id: 'b' })
     data.refresh('/app/config', clock)
@@ -277,6 +281,50 @@ describe('ForgeData reads', () => {
     expect(data.readState('/app/config').value).toEqual({ id: 'c' })
     data.read('/app/config', Detail, 1) // the version it was read for is still the panel's
     expect(pending).toHaveLength(3)
+  })
+
+  // A browser has six connections to the app. With five of them held by one slow answer, asked for at each visit, the
+  // whole app stood still.
+  it('never has two requests for the same answer, however often one comes back to it while forge takes its time', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const leave = data.watchRead('/app/setup', () => {})
+    data.read('/app/setup', Detail)
+    for (let visit = 0; visit < 5; visit++) {
+      clock += 5000
+      data.refresh('/app/setup', clock - 2000)
+    }
+    expect(pending).toHaveLength(1)
+    expect(pending[0].signal.aborted).toBe(false) // it comes, and shows
+    pending[0].resolve({ id: 'first' })
+    await settled()
+    expect(data.readState('/app/setup').value).toEqual({ id: 'first' })
+    expect(pending).toHaveLength(2) // once for all five
+
+    // Nobody looks when that one is there: the next who does has it read again.
+    clock += 5000
+    data.refresh('/app/setup', clock)
+    leave()
+    pending[1].resolve({ id: 'second' })
+    await settled()
+    expect(pending).toHaveLength(2)
+    data.read('/app/setup', Detail)
+    expect(pending).toHaveLength(3)
+  })
+
+  it('tells who waits for a read that another took the place of when that one ended', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const ended = vi.fn()
+    void data.read('/app/chats', Detail, 1).then(ended)
+    void data.read('/app/chats', Detail, 2)
+    pending[0].reject(new DOMException('The user aborted a request.', 'AbortError'))
+    await settled()
+    expect(ended).not.toHaveBeenCalled()
+    expect(data.readState('/app/chats')).toEqual({ loading: true })
+    pending[1].resolve({ id: 'c' })
+    await vi.waitFor(() => expect(ended).toHaveBeenCalled())
+    expect(data.readState('/app/chats').value).toEqual({ id: 'c' })
   })
 
   it('tells when a read ended, well or not, to everyone who asked for it', async () => {
@@ -407,6 +455,7 @@ describe('ForgeData reads', () => {
       data.read(`/x/${id}`, Detail)
       stop()
     }
+    expect(pending.map(({ signal }) => signal.aborted)).toEqual([true, false, false])
     pending.forEach((p) => p.resolve({ id: p.path }))
     await Promise.resolve()
     expect(data.readState('/x/a').loading).toBe(true) // dropped
