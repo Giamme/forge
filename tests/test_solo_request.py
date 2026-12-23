@@ -163,6 +163,10 @@ class ProfileTests(SoloRequestCase):
         self.assertEqual(self.specs(run), ['opus:low', 'opus:medium'])
         self.assertIn('The repository holds no program yet', (run / 'dwarf.input').read_text())
         self.assertIn('The repository held no program before', (run / 'qa.input').read_text())
+        self.git('clean', '-qfd')
+        run, _said = self.ask('Build this server\n```\nopenapi: 3.0.0\n```\n', '--profile', 'P')
+        self.assertEqual(self.specs(run), ['sonnet:low', 'sol'], 'a described service leaves little open')
+        self.assertNotIn('no program', (run / 'dwarf.input').read_text() + (run / 'qa.input').read_text())
 
     def test_the_size_is_the_requests_own_and_a_hand_written_prompt_counts_as_it_is(self):
         self.tiers()

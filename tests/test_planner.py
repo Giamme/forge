@@ -414,6 +414,17 @@ class OneTaskTests(PlannerCase):
             self.assertEqual('The repository holds no program yet' in prompt, difficulty == 'high')
             self.assertIn('nothing it does not ask for', prompt)     # of several implementers each builds its own part
 
+    def test_a_described_service_is_as_large_as_the_words_around_it(self):
+        repo = self.dir / 'repo'
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        self.goal.write_text('Build this server.\n```\nopenapi: 3.0.0\n' + '# more\n' * 1000 + '```\n')
+        r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], 'medium')
+        (self.plan / 'tasks.tsv').unlink()
+        r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
+        self.assertNotIn('The repository holds no program yet', (self.plan / 'planner.prompt').read_text())
+
     def test_refuses_an_existing_plan(self):
         (self.plan / 'tasks.tsv').write_text('mine\n')
         r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal)

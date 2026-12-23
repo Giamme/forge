@@ -160,7 +160,9 @@ by `split_requirements` of `forge_jev/coverage.py`), the threshold and the rule 
 prompt followed by one acceptance criterion, and the request's first line as the title. Without
 `--difficulty` the task is `medium` when the request has at most 3,000 characters outside its code
 blocks, and `high` when it is larger. With `--repo` naming a repository that holds no program yet
-it is `high` at any size: there a few sentences ask for a whole program.
+it is `high` at any size: there a few sentences ask for a whole program. A request that brings the
+description of a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC) has said what to build, and
+goes by its size there too.
 
 **`node-prompt`** asks about one task of a plan that already exists: split it into subtasks
 inside its own files, or keep it whole and say why. It writes `tasks/<id>/split.prompt` and

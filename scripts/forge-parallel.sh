@@ -2398,9 +2398,10 @@ do_task_body() (
   # Read once per attempt: governs brief-change re-review (#209), the QA prompt, and qa_gate.
   qa_thr="$(qa_threshold_for "$PLAN" "$id")"
   # A task that owns the whole repository is told nothing about files outside it and, where the repository holds no
-  # program yet, that it asks for a whole one.
+  # program yet and the task describes no service, that it asks for a whole program.
   local whole=""
-  [ "$(field "$T" "$id" files)" != . ] || whole="--whole-repo $(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO")"
+  [ "$(field "$T" "$id" files)" != . ] \
+    || whole="--whole-repo $(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --request "$tdir/prompt.md")"
 
   if ! ensure_worktree "$REPO" "$wt" "$br" "$base" "$tdir" "$PLAN" "$id"; then
     echo ERROR > "$tdir/status"

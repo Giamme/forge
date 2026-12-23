@@ -895,14 +895,17 @@ class DwarfRulesTests(unittest.TestCase):
             git('init', '-q')
             for name, holds in ((None, False), ('README.md', False), ('LICENSE', False), ('.gitignore', False), ('.github/workflows/ci.yml', False),
                                 ('docs/mockup.html', False), ('logo.svg', False), ('package.json', False), ('go.mod', False), ('requirements.txt', False),
-                                ('openapi.yaml', False), ('app.py', True), ('index.html', True), ('src/main.rs', True), ('roles/web/tasks/main.yml', True),
+                                ('openapi.yaml', True), ('app.py', True), ('index.html', True), ('src/main.rs', True), ('roles/web/tasks/main.yml', True),
                                 ('Makefile', True), ('run', True), ('x\ny.py', True), ('docs/app.py', False), ('spec.txt', False),
                                 ('data.txt', True), ('history.js', True)):
                 with self.subTest(name=name):
                     if name:
                         path = Path(tmp, name)
                         path.parent.mkdir(parents=True, exist_ok=True)
-                        path.write_text('x\n')
+                        try:
+                            path.write_text('x\n')
+                        except OSError:
+                            self.skipTest('a name that this system refuses')
                         git('add', '-f', name)
                     self.assertEqual(contract.holds_program(tmp), holds)
                     self.assertEqual(run('new-program', '--repo', tmp).stdout, '' if holds else '--new-program\n')
@@ -920,6 +923,22 @@ class DwarfRulesTests(unittest.TestCase):
             self.assertTrue(contract.holds_program(tmp), 'where git does not answer nothing is said')
         self.assertEqual(run('dwarf', '--new-program').stdout, contract.dwarf_text(new_program=True))
         self.assertEqual(run('qa', '--part', 'head', '--new-program').stdout, contract.qa_text('head', new_program=True))
+
+    def test_a_described_service_is_no_open_request(self):
+        # docs/bench-loop.md, "Whole programs": it says all that the program takes and gives.
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['git', '-C', tmp, 'init', '-q'], check=True)
+            request = Path(tmp, 'README.md')
+            for text, whole in (('Build a page that shows my plants.', True), ('Write an OpenAPI 3 description of my plants.', True),
+                                ('Build the server:\n```\n\nopenapi: 3.0.0\ninfo:\n', False), ('Serve {"openapi":"3.1.0"}', True),
+                                ('Serve this:\n{"openapi":"3.1.0", "info": {}}', False), ('  "swagger": "2.0",', False),
+                                ('> asyncapi: 2.6.0', False), ('```graphql\ntype Query {\n  plants: [Plant]\n}\n```', False),
+                                ('extend type Mutation{', False), ('type Query = {', True), ('service Plants {\n  rpc List', False),
+                                ('service: web {', True), ('\n' * 100000, True)):
+                with self.subTest(text=text[:40]):
+                    self.assertEqual(contract.whole_program(tmp, text), whole)
+                    request.write_text(text)
+                    self.assertEqual(run('new-program', '--repo', tmp, '--request', str(request)).stdout, '--new-program\n' if whole else '')
 
     def test_both_roles_ask_what_a_hostile_value_can_do(self):
         # docs/bench-loop.md: on ten SusVibes tasks every setup wrote working code and four or fewer were safe.

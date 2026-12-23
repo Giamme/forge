@@ -303,9 +303,10 @@ if [ "$DRY" != 1 ]; then
 fi
 
 # --- dwarf --------------------------------------------------------------------
-# --new-program where the repository held no program when this run began: the reviewer, and a second start of the same
-# run, find what was built since.
-NEW="$(cat "$RUN/new_program" 2>/dev/null || python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO")"
+# --new-program where the request asked for a whole program when this run began (forge-contract.py): the reviewer, and a
+# second start of the same run, find what was built since.
+NEW="$(cat "$RUN/new_program" 2>/dev/null \
+  || python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --request "$RUN/prompt.md")"
 [ "$DRY" = 1 ] || printf '%s\n' "$NEW" > "$RUN/new_program"
 /bin/bash "$MEMORY" inject "$REPO" dwarf --run-dir "$RUN" > "$RUN/dwarf.memory"
 python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --approach "$APPROACH" --memory "$RUN/dwarf.memory" > "$RUN/context.md" || exit 3

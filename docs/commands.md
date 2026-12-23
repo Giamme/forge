@@ -922,8 +922,8 @@ END
 `--profile` and `--fast` are the same flags as on `plan`, with two solo limits: `--fast`
 accepts only `dwarf`, `qa` or `none` (`planner`, `review` and `all` are refused), and the
 profile's dwarf and qa come from one tier: `medium` for a request of up to 3,000 characters outside
-its code blocks, `high` for a larger one and for any in a repository that holds no program yet, as in
-a one-task plan (a tier the profile leaves out falls back to its `any` pool, then its `medium` one). See
+its code blocks, `high` for a larger one and for one that asks for a whole program (below), as in a
+one-task plan (a tier the profile leaves out falls back to its `any` pool, then its `medium` one). See
 [profiles on a run](#profile-and---no-profile) and [the fast tier](#the-fast-tier).
 
 `--review-fixes` lets the reviewer repair small findings it confirmed in its own copy; forge takes the
@@ -974,9 +974,12 @@ turn them back into uncommitted changes; forge never resets anything itself. Orp
 and promised-later-work notes appear under "implementer guard notes".
 
 In a repository that holds no program yet (nothing but notes, settings and pictures, committed or not)
-the request is for a whole program. There the dwarf is told to work out what the request leaves open for
-the people who will use it, in place of taking the plainest reading, and the reviewer that more than
-the request names is no finding. A task of a plan gets the same when it owns the whole repository.
+the request asks for a whole program. There the dwarf is told to work out what the request leaves open
+for the people who will use it, in place of taking the plainest reading, and the reviewer that more than
+the request names is no finding. A task of a plan gets the same when it owns the whole repository. A
+request that brings the description of a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC) has said
+what to build, so the usual rules hold for it, as they do where a file such as `openapi.yaml` lies at the
+top of the repository. For a front end to such a service, say what it should offer.
 
 `5` is the one worth recognising on sight. Headless dwarves genuinely stop to ask a
 clarifying question that nothing can answer; the run ends having spent the quota and changed
@@ -1192,8 +1195,8 @@ The other routing and policy keys were copied into plan files when the profile w
 
 Solo freezes the same file in the solo run dir. From a profile it takes the dwarf and the
 qa of one tier, chosen by the size of the request as for a one-task plan (`medium` up to
-3,000 characters outside code blocks, `high` above and in a repository that holds no program
-yet; else the `any` tier, else `medium`),
+3,000 characters outside code blocks, `high` above and for [a whole program](#scriptsforge-solosh);
+else the `any` tier, else `medium`),
 plus the QA threshold, the timeout, `policy.review_fixes` and the
 fast roles (`dwarf` and `qa` only) that no flag gave. It prints the profile line before
 it takes the run lock. It writes `profile.json` only under that lock, not on `--dry-run`,
@@ -1298,7 +1301,7 @@ Every other flag before `--` goes to `plan`. Flags after `--` are `run` argument
    ([One task or a plan](bench-loop.md#one-task-or-a-plan)).
 2. **One task.** `forge-planner.py one-task`, with `--one-task-difficulty` when it is given.
    Without it the task is `medium` when the request has at most 3,000 characters outside
-   its code blocks, and `high` when it is larger or the repository holds no program yet.
+   its code blocks, and `high` when it is larger or asks for [a whole program](#scriptsforge-solosh).
    No planner. The row is id `task`, deps `-`, files `.`, dwarf and
    qa `-`, and the title is the request's first line, cut at 80 characters. The prompt is
    the request plus one criterion: every requirement of the request is met, and the tests

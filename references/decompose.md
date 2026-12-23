@@ -484,7 +484,8 @@ So:
   over the rule that a control holds its value itself. `forge-planner.py` tells its planners the same.
 - In a repository that holds no program yet, the implementer of a task that owns all of it (`files`
   `.`) is told to build a whole program and to work out what the task leaves open (`forge-contract.py
-  dwarf --new-program`). With several tasks each implementer builds what its prompt says and no more,
+  dwarf --new-program`), unless its prompt brings the description of a service (OpenAPI, AsyncAPI, a
+  GraphQL schema or gRPC). With several tasks each implementer builds what its prompt says and no more,
   so write there what the people who will use the program need. `forge-planner.py prompt --repo` tells
   its planners the same.
 - When a task has edges a reviewer could probe forever (timeouts, parsing, input formats), add
@@ -593,7 +594,7 @@ job is mechanical, so a small model can drive it. `auto` copies the goal verbati
    ([One task or a plan](../docs/bench-loop.md#one-task-or-a-plan)).
 2. **One task** writes a single row, id `task`, files `.`, difficulty from
    `--one-task-difficulty` (default: `medium` for a request of at most 3,000 characters outside
-   its code blocks, `high` for a larger one and in a repository that holds no program yet), and
+   its code blocks, `high` for a larger one and for one that asks for a whole program), and
    does not dispatch a planner. Its criterion is that every requirement of the request is met and
    the tests for the files changed pass.
 3. **Planning** uses `--planner`, or else `routing.planner` of the profile the plan flags

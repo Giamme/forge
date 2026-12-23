@@ -183,9 +183,9 @@ def contract():
     return module
 
 
-def new_program(repo) -> bool:
-    """Whether the request is for a program where none is yet."""
-    return bool(repo) and not contract().holds_program(repo)
+def new_program(repo, request: str) -> bool:
+    """Whether the request is for a whole program with much of it left open (forge-contract.py whole_program)."""
+    return bool(repo) and contract().whole_program(repo, request)
 
 
 # One implementer of a whole program is told so by its own rules (forge-contract.py). Of several each builds what its
@@ -251,7 +251,7 @@ def build_prompt(request: str, level: str | None, repo=None) -> str:
         'An example that itself holds a fenced block goes inside a longer fence (four backticks): a fence '
         'left open hides the acceptance criteria.',
         design_rule('task'),
-        *([WHOLE_PROGRAM] if new_program(repo) else []),
+        *([WHOLE_PROGRAM] if new_program(repo, request) else []),
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
         'every task that touches it, so both sides build the same thing.',
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
@@ -823,7 +823,7 @@ def cmd_one_task(args) -> int:
     if not title:
         die(f'goal file {args.goal_file} is empty')
     write_atomic(plan / 'tasks' / 'task' / 'prompt.md', one_task_prompt(request))
-    row = '\t'.join(['task', '-', args.difficulty or request_difficulty(request, new_program(args.repo)), '.', '-', '-', title])
+    row = '\t'.join(['task', '-', args.difficulty or request_difficulty(request, new_program(args.repo, request)), '.', '-', '-', title])
     write_atomic(plan / 'tasks.tsv', TSV_HEADER + '\n' + row + '\n')
     return 0
 
@@ -992,7 +992,8 @@ def main(argv=None) -> int:
     p = sub.add_parser('one-task', help='write a one-task plan without a planner')
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
-    p.add_argument('--repo', metavar='DIR', help='the repository: in one that holds no program yet no request is small')
+    p.add_argument('--repo', metavar='DIR',
+                   help='the repository: in one that holds no program yet only a described service is a small request')
     p.add_argument('--difficulty', choices=DIFFICULTIES, help='default: by the size of the request')
     p.set_defaults(fn=cmd_one_task)
     p = sub.add_parser('node-prompt', help='write the prompt that asks a planner about one task of a plan')

@@ -796,8 +796,8 @@ def _first(body, pool, tier):
 def _solo_tier(run: Path, repo) -> str:
     """The tier `auto` gives a one-task plan of the run's request (forge-planner.py): medium for a small change, else
     high. The request is request.md, else the prompt.md somebody wrote. Medium before there is either: forge-solo.sh
-    asks again once it has written the request. It also keeps in new_program whether there was a program when the run
-    began, because a second start finds what the first one built."""
+    asks again once it has written the request. It also keeps in new_program whether the request was for a whole program
+    when the run began, because a second start finds what the first one built."""
     path = next((run / name for name in ('request.md', 'prompt.md') if (run / name).is_file()), None)
     if path is None:
         return 'medium'
@@ -806,7 +806,7 @@ def _solo_tier(run: Path, repo) -> str:
     planner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(planner)
     first = run / 'new_program'
-    return planner.request_difficulty(request, bool(first.read_text().strip()) if first.is_file() else planner.new_program(repo))
+    return planner.request_difficulty(request, bool(first.read_text().strip()) if first.is_file() else planner.new_program(repo, request))
 
 
 def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate_it=True) -> list:

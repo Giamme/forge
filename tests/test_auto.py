@@ -299,6 +299,12 @@ class GateTests(AutoCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('- The repository holds no program yet', (plan / 'tasks/task/dwarf.input').read_text())
         self.assertIn('The repository held no program before', (plan / 'tasks/task/qa.input').read_text())
+        # The description of a service leaves little open.
+        result, plan = self.auto('service', goal=self.goal('Build this server.\n```\nopenapi: 3.0.0\n```\n'), planner=None)
+        self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'medium')])
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        for name in ('dwarf.input', 'qa.input'):
+            self.assertNotIn('no program', (plan / 'tasks/task' / name).read_text())
         # A part of a plan builds that part.
         self.planner_says(reply(task('a'), task('b')))
         result, plan = self.auto('parts', '--plan', 'always')

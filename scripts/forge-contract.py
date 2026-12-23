@@ -778,11 +778,20 @@ _NOTE_NAMES = {'readme', 'license', 'licence', 'copying', 'notice', 'authors', '
 _NOTE_SUFFIXES = {'.md', '.markdown', '.rst', '.adoc', '.pdf', '.docx', '.odt', '.png', '.jpg', '.jpeg', '.gif', '.webp',
                   '.svg', '.ico'}
 _SETTING_SUFFIXES = {'.json', '.yaml', '.yml', '.toml', '.lock', '.lockb', '.ini', '.cfg', '.csv', '.mod', '.sum'}    # at the top
+_SERVICE_NAMES = ('openapi', 'swagger', 'asyncapi')
+
+# The first line of a service's description: OpenAPI or AsyncAPI, a GraphQL schema, gRPC. It says all that the program takes
+# and gives, so little is left open. With the rules for a whole program the small servers of BaxBench cost twice as much and
+# took twice as long for the same score, and half of them got a web page that nobody had asked for (docs/bench-loop.md,
+# "Whole programs").
+_SERVICE = re.compile(r'''^[^\w\n]*(?:(?:%s)["']?[ \t]*:[ \t]*["']?\d|'''
+                      r'''(?:(?:extend[ \t]+)?type[ \t]+(?:Query|Mutation)|service[ \t]+\w+)[ \t]*\{)'''
+                      % '|'.join(_SERVICE_NAMES), re.MULTILINE)
 
 
 def holds_program(repo) -> bool:
     """Whether the repository holds more than notes, pictures, and the settings and manifests of an empty project,
-    committed or not."""
+    committed or not. The description of a service is more."""
     out = subprocess.run(['git', '-C', str(repo), 'ls-files', '-z', '--full-name', '--cached', '--others',
                           '--exclude-standard', ':/'], capture_output=True, check=False)
     if out.returncode:
@@ -792,10 +801,16 @@ def holds_program(repo) -> bool:
         stem, suffix = os.path.splitext(parts[-1])
         if not name or any(part.startswith('.') for part in parts) or parts[0] in ('doc', 'docs') \
                 or suffix in _NOTE_SUFFIXES or suffix in ('', '.txt') and stem in _NOTE_NAMES \
-                or suffix in _SETTING_SUFFIXES and len(parts) == 1:
+                or suffix in _SETTING_SUFFIXES and len(parts) == 1 and stem not in _SERVICE_NAMES:
             continue
         return True
     return False
+
+
+def whole_program(repo, request: str = '') -> bool:
+    """Whether a request is for a whole program with much of it left open: the repository holds none yet, and the
+    request brings no description of a service."""
+    return not _SERVICE.search(request) and not holds_program(repo)
 
 
 # --- parsing ---------------------------------------------------------------------
@@ -1430,8 +1445,10 @@ def _parser() -> argparse.ArgumentParser:
     dwarf.add_argument('--whole-repo', action='store_true', help='the task owns every file, so no rule about files outside it')
     dwarf.add_argument('--new-program', action='store_true',
                        help='the repository holds no program yet (see new-program), so the task asks for a whole one')
-    new = sub.add_parser('new-program', help='print --new-program when the repository holds no program yet, else nothing')
+    new = sub.add_parser('new-program', help='print --new-program when the repository holds no program yet and the '
+                                             'request brings no description of a service, else nothing')
     new.add_argument('--repo', required=True, metavar='DIR')
+    new.add_argument('--request', metavar='FILE', help='the request (default: a request without such a description)')
     retro = sub.add_parser('retro', help='print the retro-note instruction for one role')
     retro.add_argument('--role', required=True, choices=RETRO_ROLES,
                        help='dwarf also hears about .forge/retro-inbox.jsonl')
@@ -1479,7 +1496,7 @@ def main(argv=None) -> int:
         _emit(dwarf_text(args.pre_review, args.verify_after_merge, args.whole_repo, args.new_program))
         return 0
     if args.command == 'new-program':
-        _emit('' if holds_program(args.repo) else '--new-program\n')
+        _emit('--new-program\n' if whole_program(args.repo, _read_text(args.request) or '' if args.request else '') else '')
         return 0
     if args.command == 'retro':
         _emit(retro_text(args.role))
