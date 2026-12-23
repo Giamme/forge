@@ -5,6 +5,7 @@ import { engineNames } from '../engine/about.js'
 import { keptIn } from '../engine/door.js'
 import { fileName, made, titleOf } from '../library/names.js'
 import { told } from '../looks/looks.js'
+import { canvasOf, usual } from '../pictures/canvas.js'
 import { fit, gains } from '../pictures/fit.js'
 import { HEAVY, nameOf } from '../pictures/project.js'
 import { shapeById, sized } from '../pictures/shapes.js'
@@ -41,7 +42,7 @@ export function toolsOf(desk, { forge, room, library }) {
     const { file, width, height } = await fit(await blobOf({ src, name: ref }), { ...howOf(input, place.kind), tool: drawing.model })
     await files.write([{ path: place.path, file, old: place.old }], { by, title: `Keep ${nameOf(place.path)}` })
     await library.set([ref], (one) => keptIn(one, { project: project.id, path: place.path }))
-    return `${place.path}: ${pixels({ width, height })}, ${bytes(file.size)}${file.size > HEAVY ? '. That is heavy for a page: format webp, a lower quality or a smaller width make it lighter' : ''}`
+    return `${place.path}: ${pixels({ width, height })}, ${bytes(file.size)}${file.size > HEAVY ? `. That is heavy for a page: format ${bench.usual}, a lower quality or a smaller width make it lighter` : ''}`
   }
 
   return {
@@ -123,8 +124,9 @@ export function toolsOf(desk, { forge, room, library }) {
             lines.push(`${key}: ${file.moves ? 'it moves, and' : `a ${file.kind}`} stays as it is`)
             continue
           }
-          const kind = format ?? 'webp'
-          const { file: other, width, height } = await fit(await blobOf({ src, name }), howOf(input, kind))
+          const own = await canvasOf({ blob: await blobOf({ src, name }) })
+          const kind = format ?? (await usual(own))
+          const { file: other, width, height } = await fit(own, howOf(input, kind))
           const path = made(key, { kind, width, was: file.width, instead: replace }, (one) => taken.has(one.toLowerCase()))
           const cut = input.shape || input.width || input.height
           const how = `${fileSay({ ...file, path: key })} → ${pixels({ width, height })}, ${bytes(other.size)}`

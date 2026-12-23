@@ -422,7 +422,7 @@
               "png",
               "jpg"
             ],
-            "description": "webp is small and right for pages, png keeps every pixel, jpg is for what reads no webp. Left out: by the ending of the path, else webp"
+            "description": "webp is small and right for pages, png keeps every pixel, jpg is for what reads no webp. Left out: by the ending of the path, else webp (jpg where the app's window writes no webp)"
           },
           "quality": {
             "type": "integer",
@@ -553,7 +553,7 @@
               "png",
               "jpg"
             ],
-            "description": "webp is small and right for pages, png keeps every pixel, jpg is for what reads no webp. Left out: webp"
+            "description": "webp is small and right for pages, png keeps every pixel, jpg is for what reads no webp. Left out: webp (where the app's window writes none: jpg, or png for what can be seen through)"
           },
           "quality": {
             "type": "integer",
