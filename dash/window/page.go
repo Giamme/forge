@@ -8,14 +8,19 @@ import (
 // The page and the window talk through the bridge Wails puts in every page it loads,
 // window._wails.invoke(message): the page sends Wails' own messages (wails:drag, wails:resize:<edge>,
 // wails:drag:doubleclick) and the events below, bare names with nothing attached
-// (AllowSimpleEventEmit), and one word with something in it, the colour of its ground (ground.go); the
-// window answers through window.__forgeWindowState. The page's side is dash/web/src/lib/desktop.ts.
+// (AllowSimpleEventEmit), and two words with something in them, the colour of its ground (ground.go) and what the menu bar of
+// a Mac shows of it (menu.go); the window answers through window.__forgeWindowState and window.__forgeCommand. The page's side
+// is dash/web/src/lib/desktop.ts.
 const (
 	eventReady    = "forge:window:ready" // the page found the window: its header drags it
 	eventMinimise = "forge:window:minimise"
 	eventMaximise = "forge:window:maximise" // maximise, or restore a maximised window
-	eventClose    = "forge:window:close"
-	eventHome     = "forge:window:home" // a page that is not the app's asks for the app back
+	eventClose    = "forge:window:close"    // what a press on the window's own close button does (mayClose)
+	eventFront    = "forge:window:front"    // the page asks the person something: a closed window comes back for it
+	eventTook     = "forge:window:took"     // the page takes care of Quit (askQuit)
+	eventQuit     = "forge:window:quit"     // the app has ended, and its window with it
+	eventStart    = "forge:window:start"    // the app has stopped, and the person wants it back in this window (startAgain)
+	eventHome     = "forge:window:home"     // a page that is not the app's asks for the app back
 	eventPageOK   = "forge:window:smoke:page-ok"
 	eventPageBad  = "forge:window:smoke:page-bad"
 )
@@ -58,14 +63,21 @@ func loadScript(appOrigin, goos string) string {
 // windowState is what the page is told of the window: a maximised window has no edges to resize it by,
 // and its maximise button restores it.
 type windowState struct {
-	Maximised  bool `json:"maximised"`
-	Fullscreen bool `json:"fullscreen"`
+	Maximised  bool   `json:"maximised"`
+	Fullscreen bool   `json:"fullscreen"`
+	CanStart   bool   `json:"canStart,omitempty"`   // the window can start the app again (startAgain)
+	NotStarted string `json:"notStarted,omitempty"` // why it did not, the last time
 }
 
 // stateScript tells the page the window's state.
 func stateScript(state windowState) string {
 	data, _ := json.Marshal(state)
 	return "window.__forgeWindowState && window.__forgeWindowState(" + string(data) + ");"
+}
+
+// commandScript has the page run a command as one of its keys does. command is JSON of the window's own (menu.json).
+func commandScript(command []byte) string {
+	return "window.__forgeCommand && window.__forgeCommand(" + string(command) + ");"
 }
 
 // pageCheckScript asks the page, for the smoke run, whether it found the window: its header is the

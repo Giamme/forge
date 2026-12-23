@@ -3,6 +3,7 @@ package launcher
 import (
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/Giamme/forge/dash/internal/browser"
@@ -45,6 +46,22 @@ func DesktopWanted(tab bool) bool {
 	return browserSetting() != "chrome"
 }
 
+// windowEnv tells the app's window how this launch starts the app, so that it can bring the app back when it has stopped, and a
+// Mac's can open it from the Dock (dash/window/start.go). No token is in it: a link is made anew each time.
+func (o *Options) windowEnv() []string {
+	env := []string{"FORGE_DASH_PROGRAM=" + o.Self, "FORGE_DASH_VERSION=" + o.Version}
+	if o.Forge != "" {
+		env = append(env, "FORGE_DASH_FORGE="+o.Forge)
+	}
+	if o.Port != 0 {
+		env = append(env, "FORGE_DASH_PORT="+strconv.Itoa(o.Port))
+	}
+	if o.ReadOnly {
+		env = append(env, "FORGE_DASH_READONLY=1")
+	}
+	return env
+}
+
 // show opens link: in the app's own window (forge-dash-window, beside this program) when there is one,
 // else in a window of a Chromium-family browser with no tabs and no address bar
 // (browser.FindChromium), else, or with --tab, in a tab of the default browser.
@@ -65,7 +82,7 @@ func (o *Options) show(link string) {
 			if showOpen(o.StateDir, link) {
 				return // the window that is open came forward, with this link
 			}
-			err := machine.Desktop(program, o.StateDir, link)
+			err := machine.Desktop(program, o.StateDir, link, o.windowEnv()...)
 			if err == nil {
 				return
 			}

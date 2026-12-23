@@ -44,7 +44,14 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stderr))
 }
 
+// logFile is where the launcher has the window write what it has to say, in the app's state folder (WindowLog in
+// dash/internal/browser/desktop.go).
+const logFile = "window.log"
+
 func run(args []string, stdin io.Reader, stderr io.Writer) int {
+	if app, ok := ownBundle(); ok && len(args) == 0 {
+		return openFromDock(app)
+	}
 	var o options
 	flags := flag.NewFlagSet("forge-dash-window", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -71,26 +78,32 @@ func run(args []string, stdin io.Reader, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "forge-dash-window: cannot use %s: %v\n", o.stateDir, err)
 		return exitUsage
 	}
+	s := starterOf(os.Getenv)
+	goOnAsApp(o.stateDir, s, stderr) // before the link is read: what goes on reads it
 	link, err := readLink(stdin)
 	if err != nil {
 		fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
 		return exitUsage
 	}
-	return show(o, link, stderr)
+	return show(o, link, s, stderr)
 }
 
-// writeJSON writes value to path whole: a new file renamed over the old, so a reader never sees half
-// of it.
+// writeJSON writes value to path whole.
 func writeJSON(path string, value any) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
+	return writeFile(path, append(data, '\n'))
+}
+
+// writeFile writes data to path whole: a new file renamed over the old, so a reader never sees half of it.
+func writeFile(path string, data []byte) error {
 	file, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
-	_, err = file.Write(append(data, '\n'))
+	_, err = file.Write(data)
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}

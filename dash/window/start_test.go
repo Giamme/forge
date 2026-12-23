@@ -1,0 +1,133 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fakeVariable has the test binary stand in for forge-dash: it says what `forge dash open` says in that case.
+const fakeVariable = "FORGE_DASH_WINDOW_FAKE"
+
+func TestMain(m *testing.M) {
+	switch os.Getenv(fakeVariable) {
+	case "":
+		os.Exit(m.Run())
+	case "opens":
+		if strings.Join(os.Args[1:], " ") == "--version" {
+			fmt.Println("forge-dash 0.24 (commit 0dc45de3)")
+			return
+		}
+		fmt.Println("Welcome to this shell")
+		fmt.Println("forge dash: http://127.0.0.1:8766/?token=abc_DEF-123")
+	case "refuses":
+		fmt.Fprintln(os.Stderr, "forge dash: something before it")
+		fmt.Fprintln(os.Stderr, "forge dash: error: the running app has 2 terminals open")
+		os.Exit(3)
+	case "says nothing":
+		os.Exit(1)
+	case "hangs":
+		time.Sleep(time.Minute)
+	}
+}
+
+func fakeStarter(t *testing.T, does string) starter {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakeVariable, does)
+	return starter{Program: self}
+}
+
+func TestTheAppIsStartedForItsLink(t *testing.T) {
+	link, err := fakeStarter(t, "opens").open(os.Stderr)
+	if err != nil || link.String() != "http://127.0.0.1:8766/?token=abc_DEF-123" {
+		t.Fatalf("got %v, %v", link, err)
+	}
+	if got := versionOf(fakeStarter(t, "opens").Program); got != "0.24" {
+		t.Errorf("its version: %q", got)
+	}
+	if got := versionOf(filepath.Join(t.TempDir(), "gone")); got != "" {
+		t.Errorf("the version of nothing: %q", got)
+	}
+}
+
+func TestAnAppThatDoesNotStartSaysWhy(t *testing.T) {
+	for does, want := range map[string]string{
+		"refuses":      "the running app has 2 terminals open",
+		"says nothing": "the app did not start: exit status 1",
+	} {
+		if _, err := fakeStarter(t, does).open(os.Stderr); err == nil || err.Error() != want {
+			t.Errorf("%s: %v", does, err)
+		}
+	}
+	if _, err := (starter{}).open(os.Stderr); err == nil {
+		t.Error("an app that nobody named was started")
+	}
+	s := fakeStarter(t, "hangs")
+	if _, err := runOpen([]string{s.Program}, os.Environ(), 200*time.Millisecond); err == nil || err.Error() != "the app did not start within 200ms" {
+		t.Errorf("hangs: %v", err)
+	}
+}
+
+// From the Dock the person's shell starts the app: a program there has none of its settings. A window from a terminal has them.
+func TestTheShellStartsTheAppFromTheDock(t *testing.T) {
+	zsh, app := "/bin/zsh", "/Users/ada/My Tools/forge-dash"
+	if os.PathSeparator != '/' {
+		zsh, app = `C:\zsh.exe`, "C:/forge-dash"
+	}
+	got := starter{Program: app, bare: true}.throughShell(zsh)
+	if want := []string{zsh, "-l", "-i", "-c", "'" + app + "' open --no-browser"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q", got)
+	}
+	for name, got := range map[string][]string{
+		"from a terminal": starter{Program: app}.throughShell(zsh),
+		"no shell":        starter{Program: app, bare: true}.throughShell(""),
+		"no program":      starter{bare: true}.throughShell(zsh),
+		"a quote in it":   starter{Program: "/x'; rm -rf y/forge-dash", bare: true}.throughShell(zsh),
+		"a backslash":     starter{Program: `/x\y/forge-dash`, bare: true}.throughShell(zsh),
+		"a shell's name":  starter{Program: app, bare: true}.throughShell("zsh"),
+	} {
+		if got != nil {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestTheStarterIsWhatTheLauncherSays(t *testing.T) {
+	env := map[string]string{"FORGE_DASH_PROGRAM": "/f/forge-dash", "FORGE_DASH_VERSION": "0.24", "FORGE_DASH_PORT": "9123", "PATH": "/usr/bin",
+		"FORGE_DASH_TOKEN": "secret", "ANTHROPIC_API_KEY": "secret"}
+	got := starterOf(func(name string) string { return env[name] })
+	want := starter{Program: "/f/forge-dash", Version: "0.24", Env: map[string]string{"FORGE_DASH_PORT": "9123", "PATH": "/usr/bin"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// The window brings a stopped app back, and the page hears why when that does not work.
+func TestTheWindowStartsTheAppAgain(t *testing.T) {
+	w := tryDesktop("linux")
+	w.startAgain()
+	if got := w.done(); got != "" {
+		t.Errorf("a window that does not know the app's program did %q", got)
+	}
+	w.starter = fakeStarter(t, "opens")
+	w.startAgain()
+	const canStart = `window.__forgeWindowState && window.__forgeWindowState({"maximised":false,"fullscreen":false,"canStart":true});`
+	if got := w.done(); got != canStart+" | forward to 127.0.0.1:8766" {
+		t.Errorf("did %q", got)
+	}
+	for range 2 { // the second time says it again: the page waits for a word
+		w.starter = fakeStarter(t, "refuses")
+		w.startAgain()
+		if got := w.done(); !strings.HasSuffix(got, `"canStart":true,"notStarted":"The running app has 2 terminals open"});`) {
+			t.Errorf("did %q", got)
+		}
+	}
+}

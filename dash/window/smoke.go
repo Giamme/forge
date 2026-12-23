@@ -57,7 +57,7 @@ func (d *desktop) smoke() {
 		}
 		d.win.Focus()
 		time.Sleep(smokeHold)
-		d.app.Quit()
+		d.end()
 	}()
 	time.Sleep(time.Second) // the page settles: its first layout, the window's state
 	d.win.ExecJS(pageCheckScript(d.goos))
