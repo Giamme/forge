@@ -2,7 +2,7 @@
 // the app comes, and the key it has in the settings file, which About names. The Settings nav brings a group into view
 // (showSection). forge's own configuration, the harnesses' defaults and the disk are the page's
 // other tabs.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CopyKey } from '@/components/copy-key'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,7 @@ import { useAppStatus } from '@/lib/live'
 import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifications'
 import { usePref, usePrefState } from '@/lib/prefs'
 import { askQuit } from '@/lib/quit'
-import { onShowSection, READ_ONLY_KEY, SECTIONS, sectionElementId, sectionShown, settingId, wantedSection, type SectionId } from '@/lib/settings'
+import { onShowSection, READ_ONLY_KEY, SECTIONS, sectionElementId, sectionRead, sectionShown, settingId, wantedSection, type SectionId } from '@/lib/settings'
 import { useSystemNotes } from '@/lib/system-notes'
 import { cn } from '@/lib/utils'
 import {
@@ -45,20 +45,10 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 
 export default function AppSettingsPanel() {
   const status = useAppStatus()
-  useEffect(() => {
-    const show = (id: SectionId) => {
-      const element = document.getElementById(sectionElementId(id))
-      if (!element) return
-      element.scrollIntoView?.({ block: 'start' })
-      element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
-      sectionShown(id)
-    }
-    const first = wantedSection()
-    if (first) show(first)
-    return onShowSection(show)
-  }, [])
+  const page = useRef<HTMLDivElement>(null)
+  const onShown = useSections(page)
   return (
-    <SettingsColumn slot="app-settings">
+    <SettingsColumn slot="app-settings" ref={page} onShown={onShown}>
       <Appearance />
       <Group id="themes" about="The colours, faces and shapes of the whole app. Copy one to make it yours.">
         <div className="pt-2.5">
@@ -77,6 +67,66 @@ export default function AppSettingsPanel() {
       <About />
     </SettingsColumn>
   )
+}
+
+const READ_AT = 64 // px under the page's top: a section is the one read once it starts above this
+
+// Place is where one was brought: to a section or to a setting in it, and where the page stood then. That section stays
+// the one read while the page stands there: the last ones are too short to come to the top.
+type Place = { id: SectionId; at: number } | null
+
+function arrived(page: RefObject<HTMLDivElement | null>, place: RefObject<Place>, element: HTMLElement) {
+  const section = SECTIONS.find(({ id }) => sectionElementId(id) === element.closest('section')?.id)
+  if (!section || !page.current) return
+  place.current = { id: section.id, at: page.current.scrollTop }
+  sectionRead(section.id)
+}
+
+// useSections brings the section one asks for into view, and says which one is read as the page scrolls. It gives what
+// the page calls once it has brought one to a setting.
+function useSections(page: RefObject<HTMLDivElement | null>) {
+  const place = useRef<Place>(null)
+  useEffect(() => {
+    const box = page.current
+    if (!box) return
+    const show = (id: SectionId) => {
+      const element = document.getElementById(sectionElementId(id))
+      if (!element) return
+      element.scrollIntoView?.({ block: 'start' })
+      element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
+      sectionShown(id)
+      arrived(page, place, element)
+    }
+    const read = () => {
+      if (place.current && Math.abs(box.scrollTop - place.current.at) < 2) return
+      place.current = null
+      sectionRead(sectionAt(box))
+    }
+    const first = wantedSection()
+    if (first) show(first)
+    else read()
+    const off = onShowSection(show)
+    box.addEventListener('scroll', read, { passive: true })
+    // Behind another tab the page has no size, and comes back at its top without a word.
+    const sizes = new ResizeObserver(read)
+    sizes.observe(box)
+    return () => {
+      sizes.disconnect()
+      box.removeEventListener('scroll', read)
+      off()
+      sectionRead(null)
+    }
+  }, [page])
+  return (row: HTMLElement) => arrived(page, place, row)
+}
+
+// sectionAt is the section at the top of the page, the last one once the page is scrolled to its end.
+function sectionAt(box: HTMLElement): SectionId {
+  if (box.scrollTop <= 0) return SECTIONS[0].id
+  if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return SECTIONS[SECTIONS.length - 1].id
+  const line = box.getBoundingClientRect().top + READ_AT
+  const above = SECTIONS.filter(({ id }) => (document.getElementById(sectionElementId(id))?.getBoundingClientRect().top ?? Infinity) <= line)
+  return above.at(-1)?.id ?? SECTIONS[0].id
 }
 
 function Group({ id, ...props }: { id: SectionId; about?: ReactNode; children: ReactNode }) {

@@ -3,7 +3,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { settingShown, wantedSetting } from '@/lib/settings'
+import { sectionRead, settingShown, wantedSetting } from '@/lib/settings'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { WorkbenchProvider } from './context'
@@ -93,6 +93,29 @@ describe('the Settings sidebar', () => {
     expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Storage')
     act(() => mounted!.store.go('#/settings'))
     expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Storage')
+  })
+
+  it('marks the section one reads as the app’s page scrolls, and the tab in front of the others', () => {
+    const side = sidebar('#/settings/themes')
+    const marked = () => within(side).getByRole('link', { current: 'page' })
+    expect(marked()).toHaveTextContent('Themes')
+    act(() => sectionRead('keyboard'))
+    expect(marked()).toHaveTextContent('Keyboard')
+    act(() => mounted!.store.go('#/settings/forge'))
+    expect(marked()).toHaveTextContent('forge configuration')
+    act(() => sectionRead(null))
+  })
+
+  it('marks the section of a setting one was led to once the filter is empty', async () => {
+    const side = sidebar('#/settings/terminals?setting=shell')
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Terminals')
+    const filter = within(side).getByRole('searchbox', { name: 'Filter settings' })
+    await userEvent.type(filter, 'term')
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent(/^Terminals$/)
+    await userEvent.clear(filter)
+    await userEvent.type(filter, 'shell')
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Shell')
+    settingShown()
   })
 
   it('says so when no setting has the words', async () => {

@@ -167,7 +167,7 @@ function KeyRow({ row, ...change }: { row: ConfigRow } & Change) {
             ))}
           </ToggleGroup>
         ) : (
-          <span className={cn('max-w-[260px] min-w-0 truncate mono-value', row.value ? 'text-ink' : 'text-muted-foreground')} title={row.value ?? undefined}>
+          <span className={cn('max-w-[260px] min-w-0 truncate', row.value ? 'mono-value text-ink' : 'text-[13px] text-muted-foreground')} title={row.value ?? undefined}>
             {row.value?.split('\n')[0] ?? 'Not set'}
           </span>
         )}

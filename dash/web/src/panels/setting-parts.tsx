@@ -13,23 +13,26 @@ import { cn } from '@/lib/utils'
 import { LIT, useSettingShown } from './setting-shown'
 
 // SettingsColumn is a Settings page: it scrolls, its settings stay in the middle of a wide panel, and it brings the one
-// an address names into view. onMissing is called when that one does not show, for a page that left it out.
+// an address names into view. onShown is called once it has, onMissing when that one does not show, for a page that
+// left it out.
 export function SettingsColumn({
   slot,
   children,
   onMissing,
+  onShown,
   ...props
 }: {
   slot: string
   children: ReactNode
   onMissing?(): void
+  onShown?(row: HTMLElement): void
   ref?: Ref<HTMLDivElement>
   role?: 'region'
   'aria-label'?: string
   'data-scroll-key'?: string
 }) {
   const column = useRef<HTMLDivElement>(null)
-  useSettingShown(column, onMissing)
+  useSettingShown(column, { onMissing, onShown })
   return (
     <div data-slot={slot} className="@container/settings h-full min-h-0 overflow-auto outline-offset-[-2px]" {...props}>
       <div ref={column} className="mx-auto flex w-full max-w-[820px] flex-col gap-9 px-4 pt-5 pb-14 @min-[700px]/settings:px-8">{children}</div>

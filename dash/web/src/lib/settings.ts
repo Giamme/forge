@@ -5,6 +5,7 @@
 // The Settings nav asks the app settings panel to show a section the same way showTerminal asks the
 // Terminals panel: the panel takes the request once it is open. A setting on any of the pages is asked for by its name,
 // which its address holds: #/settings/terminals?setting=text-size.
+import { useSyncExternalStore } from 'react'
 import { CONFIG_SETTINGS } from './config'
 import { KIND_LABELS } from './notifications'
 
@@ -112,6 +113,27 @@ export function onShowSection(listener: (id: SectionId) => void): () => void {
   const handle = (event: Event) => listener((event as CustomEvent<SectionId>).detail)
   window.addEventListener(SHOW, handle)
   return () => window.removeEventListener(SHOW, handle)
+}
+
+// The section one reads: the one at the top of the app settings panel as it scrolls, which the sidebar marks. null while
+// that panel does not show.
+let read: SectionId | null = null
+const readers = new Set<() => void>()
+
+export function sectionRead(id: SectionId | null) {
+  if (id === read) return
+  read = id
+  readers.forEach((tell) => tell())
+}
+
+export function useSectionRead(): SectionId | null {
+  return useSyncExternalStore(
+    (tell) => {
+      readers.add(tell)
+      return () => readers.delete(tell)
+    },
+    () => read,
+  )
 }
 
 const SHOW_SETTING = 'forge:show-setting'

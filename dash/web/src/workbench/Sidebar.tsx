@@ -19,7 +19,7 @@ import { PLAN_LOOKS, planHref, planTitle, useUnlistedPlans, type Plan } from '@/
 import { usePref } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
-import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, type SettingName } from '@/lib/settings'
+import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, useSectionRead, type SettingName } from '@/lib/settings'
 import { RUN_STATES, runState, taskLook } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { namesOf, useSaidTitles } from '@/lib/terminal-names'
@@ -794,8 +794,11 @@ function WorkspacesList({ store, filter }: { store: WorkbenchStore; filter: stri
 
 function SettingsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const r = store.resolved
-  // The section the address names, else the tab in front ('app' for the app's own settings).
-  const section = r?.page.id === 'settings' ? (r.params.section ?? store.frontTab()?.id ?? 'app') : undefined
+  const read = useSectionRead()
+  // The section the address names, else the tab in front ('app' for the app's own settings, which begin with Appearance).
+  // One can scroll from one section of the app to the next, so there it is the one that is read.
+  const named = r?.page.id === 'settings' ? (r.params.section ?? store.frontTab()?.id ?? 'app') : undefined
+  const section = named === 'app' || SECTIONS.some((s) => s.id === named) ? (read ?? (named === 'app' ? 'appearance' : named)) : named
   const page = PAGE_BY_ID.settings
   const setting = store.address().query.setting
   // A filter finds the settings themselves, each with where it is, beside the sections whose name has its words.
@@ -805,11 +808,13 @@ function SettingsList({ store, filter }: { store: WorkbenchStore; filter: string
     .map((t) => ({ ...t, shown: matches(filter, t.title), found: settingsNamed(filter, TAB_SETTINGS[t.id] ?? []) }))
     .filter((t) => t.shown || t.found.length)
   if (!app.length && !other.length) return <Say>No setting is named so.</Say>
+  // The setting one was led to is marked while the filter lists it, else its section.
+  const led = [...app, ...other].some((s) => s.id === named && s.found.some(({ name }) => settingId(name) === setting))
   const rows = ({ id, title, shown, found }: { id: string; title: string; shown: boolean; found: SettingName[] }) => (
     <Fragment key={id}>
-      {shown && <SideRow href={`#/settings/${id}`} label={title} current={!setting && (section === id || (section === 'app' && id === 'appearance'))} />}
+      {shown && <SideRow href={`#/settings/${id}`} label={title} current={!led && section === id} />}
       {found.map(({ name }) => (
-        <SideRow key={name} href={settingAddress(id, name)} label={name} about={title} current={section === id && setting === settingId(name)} />
+        <SideRow key={name} href={settingAddress(id, name)} label={name} about={title} current={named === id && setting === settingId(name)} />
       ))}
     </Fragment>
   )

@@ -10,6 +10,7 @@ import { CHECKS_KEY, checkHarnesses, isChecks, isUpdates, UPDATES_KEY, useHarnes
 import { LAUNCH_DIR_KEY, useLaunchModels } from '@/lib/launch'
 import { usePrefState } from '@/lib/prefs'
 import { useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { listed } from '@/lib/words'
 import { checkedText, harnessLamp } from './harness-logic'
 import { TextLink } from './home-parts'
@@ -79,7 +80,7 @@ function HarnessRow({ found, readOnly }: { found: Found; readOnly: boolean }) {
       state={{ changed: picked !== '', reset: () => setModel(found.id, '') }}
       was="its own default"
     >
-      <NativeSelect aria-label={`Model of a new ${found.id} session`} className="max-w-[240px] font-mono" value={picked} onChange={(event) => setModel(found.id, event.target.value)}>
+      <NativeSelect aria-label={`Model of a new ${found.id} session`} className={cn('max-w-[240px]', picked && 'font-mono')} value={picked} onChange={(event) => setModel(found.id, event.target.value)}>
         <NativeSelectOption value="">its own default</NativeSelectOption>
         {rows.map((row) => (
           <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>
@@ -101,6 +102,8 @@ function Updates({ report }: { report: Report }) {
   const [failed, setFailed] = useState('')
   const check = () => checkHarnesses().then(() => setFailed(''), (error: unknown) => setFailed(error instanceof Error ? error.message : String(error)))
   const some = report.harnesses.some((f) => f.state !== 'missing')
+  // The control beside it says already that only Check now looks.
+  const last = report.checking || report.last_check || checks.value === 'daily' ? `${checkedText(report, now)}.` : null
   return (
     <SettingsGroup
       id="harness-updates"
@@ -117,7 +120,7 @@ function Updates({ report }: { report: Report }) {
         label="Look for updates"
         about={
           <>
-            Asks each harness’s channel (npm, Homebrew, GitHub) for its newest version, sending only the package name. {failed ? <span className="text-alert-ink">{failed}</span> : `${checkedText(report, now)}.`}
+            Asks each harness’s channel (npm, Homebrew, GitHub) for its newest version, sending only the package name. {failed ? <span className="text-alert-ink">{failed}</span> : last}
           </>
         }
         setting={CHECKS_KEY}

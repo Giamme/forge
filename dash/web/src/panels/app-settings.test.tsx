@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KIND_LABELS } from '@/lib/notifications'
-import { onShowSection, SECTIONS, showSetting } from '@/lib/settings'
+import { onShowSection, SECTIONS, showSection, showSetting, useSectionRead } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { notOnPage } from '@/test/settings'
@@ -55,10 +55,14 @@ function PaletteShown() {
   return null
 }
 
+// What the sidebar does: knows the section one reads.
+const SectionRead = () => <span title="The section read">{useSectionRead()}</span>
+
 async function renderSettings(values: Record<string, unknown> = {}, status: Record<string, unknown> = {}, routes: Record<string, unknown> = {}) {
   const h = await renderPanel(
     <>
       <PaletteShown />
+      <SectionRead />
       <AppSettingsPanel />
     </>,
     { values, routes: { '/app/terminals/shells': SHELLS, ...routes } },
@@ -214,6 +218,64 @@ describe('the app settings', () => {
     stop()
     expect(scrolled).toHaveBeenCalledWith({ block: 'start' })
     expect(within(section).getByRole('heading', { name: 'Terminals' })).toHaveFocus()
+  })
+})
+
+// Sections of 300 px each, under one another, in a page that shows 800 px of them.
+function laidOut(page: HTMLElement) {
+  const all = SECTIONS.length * 300
+  Object.defineProperties(page, { clientHeight: { value: 800 }, scrollHeight: { value: all } })
+  SECTIONS.forEach(({ id }, n) => {
+    const section = document.getElementById(`settings-${id}`)!
+    section.getBoundingClientRect = () => ({ top: n * 300 - page.scrollTop }) as DOMRect
+    section.scrollIntoView = () => {
+      page.scrollTop = Math.min(n * 300, all - 800)
+    }
+  })
+  return (to: number) => {
+    page.scrollTop = to
+    fireEvent.scroll(page)
+  }
+}
+
+describe('the section one reads', () => {
+  const read = () => screen.getByTitle('The section read').textContent
+
+  it('follows the page as it scrolls, and is the last one at its end', async () => {
+    await renderSettings()
+    const scroll = laidOut(document.querySelector<HTMLElement>('[data-slot=app-settings]')!)
+    expect(read()).toBe('appearance')
+    scroll(230)
+    expect(read()).toBe('appearance')
+    scroll(240)
+    expect(read()).toBe('themes')
+    scroll(SECTIONS.length * 300 - 800)
+    expect(read()).toBe('about')
+  })
+
+  it('is the one asked for, though the page is too short to bring it to its top, until one scrolls on', async () => {
+    await renderSettings()
+    const page = document.querySelector<HTMLElement>('[data-slot=app-settings]')!
+    const scroll = laidOut(page)
+    act(() => showSection('keyboard'))
+    fireEvent.scroll(page)
+    expect(read()).toBe('keyboard')
+    scroll(page.scrollTop - 10)
+    expect(read()).toBe('layouts')
+  })
+
+  it('is the one of the setting one is led to, and the one one goes on to at once', async () => {
+    await renderSettings()
+    const page = document.querySelector<HTMLElement>('[data-slot=app-settings]')!
+    const scroll = laidOut(page)
+    document.querySelector<HTMLElement>('[data-setting-name=lines-kept]')!.scrollIntoView = () => {
+      page.scrollTop = 650
+    }
+    act(() => showSetting('lines-kept'))
+    fireEvent.scroll(page)
+    expect(read()).toBe('terminals')
+    scroll(SECTIONS.length * 300 - 800)
+    expect(read()).toBe('about')
   })
 })
 

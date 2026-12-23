@@ -514,8 +514,9 @@ cannot.
 ## Settings
 
 Settings has four pages, each a column of groups. Every setting says what it does, and one you changed
-has a key beside it that puts it back. The sidebar's filter finds a setting by its name, by another word for it
-(zoom, scrollback) or by forge's key for it (`brief.model`), and leads to that very setting.
+has a key beside it that puts it back. The sidebar marks the section you are reading, and its filter finds a
+setting by its name, by another word for it (zoom, scrollback) or by forge's key for it (`brief.model`), and leads
+to that very setting.
 
 - **The app**: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
   by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions

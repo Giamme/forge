@@ -14,8 +14,9 @@ export const LIT_KEY = 'data-lit:ring-2 data-lit:ring-route'
 const LIT_FOR = 1600 // ms
 const LOOK_EVERY = 80 // ms, while the page still reads what its settings are
 
-export function useSettingShown(page: RefObject<HTMLElement | null>, onMissing?: () => void) {
+export function useSettingShown(page: RefObject<HTMLElement | null>, { onMissing, onShown }: { onMissing?(): void; onShown?(row: HTMLElement): void } = {}) {
   const missing = useEffectEvent(() => onMissing?.())
+  const shown = useEffectEvent((row: HTMLElement) => onShown?.(row))
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const look = () => {
@@ -35,6 +36,7 @@ export function useSettingShown(page: RefObject<HTMLElement | null>, onMissing?:
       row.focus({ preventScroll: true })
       row.dataset.lit = ''
       setTimeout(() => delete row.dataset.lit, LIT_FOR)
+      shown(row)
     }
     look()
     const off = onShowSetting(look)
