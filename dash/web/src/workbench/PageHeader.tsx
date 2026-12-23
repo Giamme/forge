@@ -241,7 +241,7 @@ export function PageHeader() {
                 onClick={() =>
                   void copyText(here).then(
                     () => toast.add({ title: 'Address copied', description: here }),
-                    () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+                    () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'hollow-amber' } }),
                   )
                 }
               >

@@ -33,6 +33,8 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   if (!next) return null
   const asking = next.ask ? run.tasks.find((task) => task.id === next.ask) : undefined
   if (asking) {
+    // What asks for a decision has the task's name in its title, and says there that it waits.
+    const about = [asking.status !== 'NEEDS_DECISION' && next.text, next.why].filter(Boolean).join(' ')
     if (sent === `${run.key}:${askKey(asking)}`) return <Place><NextWords next={{ lamp: 'amber', text: `${asking.id} has your answer.`, also: [] }} now={now} /></Place>
     return (
       <Place>
@@ -41,7 +43,7 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
           run={run}
           task={asking}
           onSent={() => setSent(`${run.key}:${askKey(asking)}`)}
-          small={<p className="m-0 mono-meta text-muted-foreground">{[next.text, next.why].filter(Boolean).join(' ')}</p>}
+          small={about && <p className="m-0 mono-meta text-muted-foreground">{about}</p>}
         />
       </Place>
     )

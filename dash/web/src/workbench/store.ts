@@ -754,7 +754,7 @@ export class WorkbenchStore {
 
   // sayInstead tells why another page shows than the one asked for, and which.
   private sayInstead(words: string) {
-    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved)} instead.` : undefined, data: { lamp: 'amber' } })
+    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved)} instead.` : undefined, data: { lamp: 'hollow-amber' } })
   }
 
   // leave goes from the page of an item that is gone to its area's root, in place, and says so if asked.
@@ -1222,7 +1222,7 @@ export class WorkbenchStore {
     const now = asKept ? this.toKeep() : null
     this.base = { kept: this.keptNow(), here: now ? JSON.stringify(now) : '', shape: now ? shapeOf(now) : '' }
     if (this.fill) this.keepFilled(this.fill)
-    if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'amber' } })
+    if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'hollow-amber' } })
   }
 
   // isBehind: the page is as it came, and an update of the app or of its extension gave it another default
@@ -2082,7 +2082,7 @@ export class WorkbenchStore {
       this.go(pageAddress(page, params, own.tab?.id ?? params.panel, query))
       if (this.resolved?.page.id !== page.id) {
         // No run is picked: All runs shows, to open one from.
-        if (page.needs === 'run' && !params.run) toast.add({ title: 'Open a run first', description: `${def.title} shows the run you open from this list.`, data: { lamp: 'amber' } })
+        if (page.needs === 'run' && !params.run) toast.add({ title: 'Open a run first', description: `${def.title} shows the run you open from this list.`, data: { lamp: 'hollow-amber' } })
         return
       }
       const shown = own.tab?.panel ?? id
@@ -3322,7 +3322,7 @@ export class WorkbenchStore {
       this.hear?.(own)
       own.document.title = `${nameOfPanel(panel)} · Forge` // then as its tab says (tab-name.ts)
     } else {
-      toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'amber' } })
+      toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'hollow-amber' } })
     }
   }
 

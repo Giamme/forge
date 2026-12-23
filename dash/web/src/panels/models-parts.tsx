@@ -2,12 +2,11 @@
 // a model's name as its plate, and the line that says the numbers are what happened, not a ranking.
 import { useState, type ReactNode } from 'react'
 import { ModelPlate } from '@/components/forge/plate'
-import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { DIFFICULTY_WORD, PERIODS, pct, type Difficulty, type Interval, type ModelChoices, type SavedFilter } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { Bar, Choices } from './library-parts'
+import { Bar, Choices, Foot } from './library-parts'
 
 // Track is a share and its 95% Wilson interval on a 0 to 100% line: the band is the interval, the tick the
 // share seen.
@@ -174,9 +173,8 @@ export function Filters({
 export function Observational({ caveats }: { caveats: string[] }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="flex flex-none flex-col gap-1 border-t border-rule px-3 py-1.5">
-      <span className="flex items-center gap-2 text-body text-ink-2">
-        <Lamp state="amber" decorative />
+    <Foot className="flex-col items-start">
+      <span className="flex items-center gap-2">
         Not a fair race: forge picks models on purpose.
         {caveats.length > 0 && (
           <Button variant="link" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="text-muted-foreground">
@@ -186,11 +184,9 @@ export function Observational({ caveats }: { caveats: string[] }) {
       </span>
       {open &&
         caveats.map((caveat) => (
-          <span key={caveat} className="mono-meta text-muted-foreground">
-            {caveat}
-          </span>
+          <span key={caveat}>{caveat}</span>
         ))}
-    </div>
+    </Foot>
   )
 }
 

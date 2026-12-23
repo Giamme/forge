@@ -22,7 +22,7 @@ export const failed = (title: string) => (error: unknown) => {
 export async function importWorkspaceFile(store: WorkbenchStore, file: File) {
   try {
     const { name, skipped } = await store.importWorkspace(await file.text())
-    toast.add({ title: `Imported ${name}`, description: skipped.length ? `Left out what this app has no panel for: ${skipped.join(', ')}.` : undefined, data: { lamp: skipped.length ? 'amber' : 'green' } })
+    toast.add({ title: `Imported ${name}`, description: skipped.length ? `Left out what this app has no panel for: ${skipped.join(', ')}.` : undefined, data: { lamp: skipped.length ? 'hollow-amber' : 'green' } })
   } catch (error) {
     failed(`${file.name} was not imported`)(error)
   }
