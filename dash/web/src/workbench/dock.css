@@ -56,6 +56,21 @@
   container: panel / size;
 }
 
+/* The words of the frame, those of its tabs too, are not text to mark, so a press on the ground that goes on as a drag
+   marks nothing. What a panel says is (mark-within.ts keeps it to one panel). */
+.dockview-theme-forge {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dockview-theme-forge :is(.dv-content-container, .dv-render-overlay, .dv-watermark-container) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+[data-not-marked] {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
 /* A panel scrolls, never the dock around it: a pane a pixel too tall would bring a second scroll bar. */
 .dockview-theme-forge .dv-view {
   overflow: clip;
@@ -169,7 +184,16 @@
 }
 
 /* The gutter between two panels is what one drags to give them more or less room: a thin line with round ends shows
-   there under a pointer that stays, and is lit while it is held. It ends where the corners of the panels begin. */
+   there under a pointer that stays, and is lit while it is held. It ends where the corners of the panels begin. All of
+   the gutter takes the pointer: dockview's edge is half as wide, and a press beside it was for nothing. (A finger has
+   more than the gutter, by dockview's own rule.) */
+@media (pointer: fine) {
+  .dockview-theme-forge .dv-sash:not(.dv-disabled)::before {
+    content: '';
+    position: absolute;
+    inset: calc((4px - var(--fd-gutter)) / 2);
+  }
+}
 .dockview-theme-forge .dv-sash:not(.dv-disabled)::after {
   content: '';
   position: absolute;

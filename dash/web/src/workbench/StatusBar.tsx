@@ -6,6 +6,7 @@
 // models on their way, and the items extensions set (ui.status), each named by its extension on hover.
 import { useEffect, useRef } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Progress } from '@/components/ui/progress'
 import type { AppStatus, DataServerState } from '@/lib/api'
@@ -106,7 +107,7 @@ function UpdatedItem() {
       onClick={() => window.location.reload()}
       className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 mono-meta text-ink hover:underline"
     >
-      <Lamp state="amber" decorative />
+      <Icon name="refresh" size={12} />
       Updated, load again
     </button>
   )
@@ -234,8 +235,8 @@ function Freshness() {
   return <span data-slot="freshness">Read {agoSaid(now - at)}</span>
 }
 
-// Mismatches names the answers from forge that do not have the shape this app expects: a forge newer
-// or older than the app. The panels show what they can; this says why something may be missing.
+// Mismatches says that forge gave answers which this app cannot read in full, as it can while the two are of different
+// versions. The panels show what they can; this says why something may be missing, and names the places for a report.
 function Mismatches() {
   const found = useMismatches()
   if (!found.length) return null
@@ -244,13 +245,15 @@ function Mismatches() {
     <Tooltip>
       <TooltipTrigger
         data-slot="api-mismatch"
-        className="inline-flex items-center gap-1.5 rounded-small text-warn-ink"
+        className="rounded-small text-warn-ink"
       >
-        <Lamp state="hollow-red" decorative />
-        forge API mismatch
+        forge and the app differ
       </TooltipTrigger>
       <TooltipContent side="top" align="start" className="block max-w-md font-mono">
-        <p className="mb-1 font-sans text-ink">forge answered in a shape this app does not expect:</p>
+        <p className="mb-1 font-sans text-ink">
+          This app cannot read all of what forge answers, so something may be missing on a page. Bring both to the same
+          version. What it could not read:
+        </p>
         <ul>
           {lines.slice(0, 6).map((line) => (
             <li key={line}>{line}</li>
