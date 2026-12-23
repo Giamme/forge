@@ -561,6 +561,10 @@ async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, 
   if (!right(hand) || !right(ai) || hand.corner !== 255 || ai.corner || ai.size !== '160 x 120' || !told.text.includes('![Ferry](models/ferry/small.png)')) fail(`a picture that moves, as the browser plays it: ${JSON.stringify({ hand, ai })}; the AI is told ${told.text}`)
   else step(`a ferry's crossing goes into the project as a .gif of ${hand.size} pixels, which the browser plays; an AI has it with nothing behind it, for the README`)
 
+  // The page hears of the AI's picture a moment after the AI has its answer, and goes along to the ferry. On the wall it
+  // would open it again: wait until it has told of it.
+  if (!(await shown(frame.locator('#told'), /Export small\.png/))) fail('the person hears nothing of the picture that an AI made')
+
   // On the wall it crosses while the pointer is on it. It would for the keyboard too, which comes back to its card.
   await studio(() => window.model.studio.go('wall'))
   const its = card('Ferry')
