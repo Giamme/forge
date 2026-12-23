@@ -100,6 +100,21 @@ class EffectTests(ApplyBase):
         self.assertNotIn("commit", third)
         self.assertEqual(first["actor"], "triage")
 
+    def test_a_triage_from_before_the_repository_had_this_name_can_be_approved(self):
+        before = self.make([{"kind": "duplicate", "fp": self.fp3, "of": self.fp2, "why": "the same"},
+                            {"kind": "tag", "fps": [self.fp1, self.fp2], "tags": ["ui"]}])
+        test_triage.git(self.repo, "remote", "set-url", "origin", "git@github.com:acme/r.git")
+        now = {old: self.fp_of(severity) for old, severity in ((self.fp1, "P1"), (self.fp2, "P2"), (self.fp3, "P3"))}
+        shown = self.ok(self.cli("proposals", str(self.repo), "1", "--json"))["proposals"]
+        self.assertEqual((shown[0]["fp"], shown[0]["of"]), (now[self.fp3], now[self.fp2]))
+        self.assertEqual(shown[1]["fps"], [now[self.fp1], now[self.fp2]])
+        self.refused(self.apply("p1", before[0]["hash"]), "the hash does not match")
+        self.ok(self.apply("p1", shown[0]["hash"]))
+        self.ok(self.apply("p2", shown[1]["hash"]))
+        self.assertEqual(self.entry(now[self.fp3])["duplicate_of"], now[self.fp2])
+        self.assertEqual(self.entry(now[self.fp1])["tags"], ["ui"])
+        self.assertEqual({p["state"] for p in self.stored()}, {"applied"})
+
     def test_tags_are_added_and_the_stored_ones_stay(self):
         self.assertEqual(self.cli("tag", str(self.repo), self.fp1, "--", "docs", "--add").returncode, 0)
         self.make([{"kind": "tag", "fps": [self.fp1, self.fp2], "tags": ["ui", "backend"]}])

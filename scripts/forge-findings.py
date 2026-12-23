@@ -604,8 +604,8 @@ def _proposal_line(item):
 @command("proposals")
 def cmd_proposals(args):
     n, dest = _find_triage(args)
-    data = triage.read_json(dest / "proposals.json")
-    if not isinstance(data, dict) or not isinstance(data.get("proposals"), list):
+    data = triage.read_proposals(dest, require_ident(args.repo))
+    if data is None:
         state = triage.read_state(dest) or {}
         raise Refused(f"triage {n} has no proposals ({state.get('state', 'no state')})")
     if args.json:
