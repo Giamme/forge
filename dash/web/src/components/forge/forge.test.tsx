@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Kbd } from '@/components/ui/kbd'
 import { Lamp } from './lamp'
+import { Brand, Mark } from './mark'
 import { ModelPlate, Plate } from './plate'
 import { Clock, Stat, Stats } from './readout'
 import { Severity } from './severity'
@@ -69,6 +70,22 @@ describe('Strip', () => {
   it('can leave out the count', () => {
     const { container } = render(<Strip tasks={['green']} count={false} />)
     expect(container).not.toHaveTextContent('1/1')
+  })
+})
+
+describe('Mark and Brand', () => {
+  it('is lit while runs are at work, and says nothing by itself', () => {
+    const { container, rerender } = render(<Mark lit />)
+    const mark = container.querySelector('[data-slot=mark]')!
+    expect(mark).toHaveAttribute('data-lit')
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    rerender(<Mark />)
+    expect(mark).not.toHaveAttribute('data-lit')
+  })
+
+  it("has the app's name beside it on a page without the bar", () => {
+    render(<Brand />)
+    expect(screen.getByText('Forge')).toBeInTheDocument()
   })
 })
 

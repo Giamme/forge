@@ -138,7 +138,7 @@ function Calls({ calls, title }: { calls: readonly LocalCallRecord[]; title: str
           <li key={`${call.at} ${call.method} ${call.path}`} className="grid grid-cols-[8px_minmax(0,1fr)_auto] items-start gap-x-2.5 border-t border-rule py-1.5 first:border-t-0">
             <Lamp state={lampOf(call)} decorative className="mt-1.5" />
             <span className="flex min-w-0 flex-col">
-              <code className="mono-meta wrap-anywhere text-ink">
+              <code className="mono-code wrap-anywhere text-ink">
                 {call.method} {call.path}
               </code>
               <span className="text-[12px] text-pretty text-muted-foreground">
