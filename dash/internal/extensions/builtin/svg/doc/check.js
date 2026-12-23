@@ -111,12 +111,21 @@ function page(drawing) {
   return found
 }
 
+// What runs code: an element that is there for it, or an attribute: a handler, or an address, which browsers read past the
+// blanks in it. The app lets no extension bring any of it into a project, and goes by the same.
+const isActive = (node) => /^(script|handler|listener|iframe|object|embed)$/i.test(kindOf(node)) || node.attrs.some(({ name, value }) => name === 'attributeName' && /^\s*on/i.test(value))
+const isInActive = ({ parent }) => !!parent && (isActive(parent) || isInActive(parent))
+function isCode({ name, value }) {
+  const address = value.replace(/[\s\p{Cc}]/gu, '')
+  return /^(.*:)?on\w/i.test(name) || /(java|vb)script:|^data:text\/html/i.test(address)
+}
+
 // What only a page or a certain computer can show.
 function elsewhere(drawing) {
   const styles = stylesOf(drawing)
   const found = []
   const nodes = all(drawing)
-  const scripts = nodes.filter((node) => kindOf(node) === 'script' || node.attrs.some(({ name, value }) => /^on/i.test(name) || (/href$/.test(name) && /^\s*javascript:/i.test(value))))
+  const scripts = nodes.filter((node) => isActive(node) || node.attrs.some(isCode))
   if (scripts.length) {
     found.push({
       id: 'script',
@@ -126,10 +135,11 @@ function elsewhere(drawing) {
       fix: {
         title: 'Take them out',
         run: (draft) =>
-          draft.do((change, now) => {
+          draft.do((change) => {
             for (const node of draft.nodes(keys(scripts))) {
-              if (kindOf(node) === 'script' && now.get(node.key)) change.remove(node)
-              else for (const { name, value } of node.attrs) if (/^on/i.test(name) || (/href$/.test(name) && /^\s*javascript:/i.test(value))) change.set(node, name, null)
+              if (isInActive(node)) continue // it goes with that
+              if (isActive(node)) change.remove(node)
+              else for (const one of node.attrs) if (isCode(one)) change.set(node, one.name, null)
             }
           }),
       },

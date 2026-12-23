@@ -75,6 +75,23 @@ func TestTheIndexListsWhatCanBeInstalledAndKeepsACopy(t *testing.T) {
 	}
 }
 
+func TestTheIndexSaysWhenAnInstalledOneCameFromElsewhere(t *testing.T) {
+	r, file := indexLab(t)
+	writeIndex(t, file, map[string]any{"id": "shared", "repo": "acme/tools", "path": ".", "commit": r.commit("ext", fromRepo)})
+	l := newLab(t, nil)
+	l.m.opts.Data = t.TempDir()
+	if _, problems, err := l.m.InstallFrom(context.Background(), filepath.Join(r.dir, "ext"), "", false); err != nil || problems != nil {
+		t.Fatalf("%v %v", err, problems)
+	}
+	x, err := l.m.Index(context.Background(), true)
+	if err != nil || !x.Extensions[0].Elsewhere || x.Extensions[0].Current || x.Extensions[0].Installed != "user:shared" {
+		t.Fatalf("marked %+v %v", x.Extensions[0], err)
+	}
+	if got := x.Extensions[0].Place(); got != "acme/tools" {
+		t.Fatalf("its place is %q", got)
+	}
+}
+
 func TestAnInstallFromTheIndexIsPinnedAndFollowsTheIndex(t *testing.T) {
 	r, file := indexLab(t)
 	first := r.commit("ext", fromRepo)
@@ -115,6 +132,9 @@ func TestAnInstallFromTheIndexIsPinnedAndFollowsTheIndex(t *testing.T) {
 	writeIndex(t, file, entry)
 	if u, _, err := l.m.Update(context.Background(), e.Key, "", true); err != nil || u.Updated || u.To != newer {
 		t.Fatalf("looked: %+v %v", u, err)
+	}
+	if x, _ := l.m.Index(context.Background(), true); x.Extensions[0].Current || x.Extensions[0].Elsewhere || x.Extensions[0].Installed == "" {
+		t.Fatalf("marked, with an update in the index: %+v", x.Extensions[0])
 	}
 	if u, _, err := l.m.Update(context.Background(), e.Key, "", false); err != nil || !u.Updated || u.To != newer {
 		t.Fatalf("updated: %+v %v", u, err)

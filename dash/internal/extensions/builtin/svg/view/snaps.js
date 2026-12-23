@@ -50,13 +50,15 @@ export function placesOf(canvas, moving = []) {
 const LONG = { x: 'width', y: 'height' }
 
 // lined says how far to move a box for it to line up: {x, y, lines, gaps}, the lines and the even gaps to show. parts are
-// the parts of it that move, when not all of it does (snap.js of the kit); free has it line up with nothing.
-export function lined(canvas, box, places, { free = false, parts = null } = {}) {
+// the parts of it that move, when not all of it does (snap.js of the kit); free has it line up with nothing. What lines up
+// with nothing goes by whole units, where the screen shows one as a few pixels: from where it was (from), for the numbers
+// in it to stay as round as they are.
+export function lined(canvas, box, places, { free = false, parts = null, from = null } = {}) {
   const { zoom } = canvas.stage.at
   const reach = REACH / zoom
-  const step = stepOf(zoom)
-  const grid = free || !canvas.studio.snaps ? null : gridOf(zoom)
   const loose = free || !canvas.studio.snaps
+  const grid = loose ? null : gridOf(zoom)
+  const step = loose || grid ? stepOf(zoom) : Math.max(1, stepOf(zoom))
   const got = loose ? { x: 0, y: 0, lines: [] } : snap(box, places, reach, parts ?? undefined)
   const even = loose || parts ? { gaps: [] } : spread({ ...box, x: box.x + got.x, y: box.y + got.y }, places, reach)
   const out = { x: 0, y: 0, lines: got.lines, gaps: [] }
@@ -70,7 +72,8 @@ export function lined(canvas, box, places, { free = false, parts = null } = {}) 
     } else {
       const at = box[axis] + box[LONG[axis]] * (parts?.[axis][0] ?? 0)
       const near = grid && Math.round(at / grid) * grid
-      out[axis] = (grid && Math.abs(near - at) <= reach ? near : Math.round(at / step) * step) - at
+      const was = from?.[axis] ?? 0
+      out[axis] = (grid && Math.abs(near - at) <= reach ? near : was + Math.round((at - was) / step) * step) - at
     }
   }
   return out

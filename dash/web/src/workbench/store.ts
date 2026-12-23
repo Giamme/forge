@@ -13,6 +13,7 @@ import { sizeIn } from '@/panels/terminal-box'
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY, zoomNow } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
 import { guardDroppedFiles } from '@/lib/dropped-files'
+import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import { isListed, manifestScope } from '@/lib/extensions'
@@ -498,7 +499,7 @@ export class WorkbenchStore {
   goApp(extension: string) {
     const app = registry.app(extension)
     if (!app) return
-    const last = this.appShown()?.extension === extension ? undefined : this.navLast().apps?.[extension]
+    const last = this.appShown()?.extension === extension ? undefined : own(this.navLast().apps, extension)
     this.go(last && appAt(last)?.extension === extension ? last : appAddress(app))
   }
 

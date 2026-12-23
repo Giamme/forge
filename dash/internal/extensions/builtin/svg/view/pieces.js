@@ -6,9 +6,10 @@ import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { toBlob } from '../~kit/picture.js'
 import { headOf } from '../ai/words.js'
-import { lostOn } from '../doc/check.js'
 import { Drawing } from '../doc/drawing.js'
+import { betterOn } from '../doc/inks.js'
 import { Library, nameOf } from '../doc/library.js'
+import { viewOf } from '../doc/measure.js'
 import { changesOf, HOW, textsOf } from '../doc/run.js'
 import './look.js'
 import { drawn, sizeFor } from './picture.js'
@@ -16,7 +17,10 @@ import { soon } from './soon.js'
 import { Marks, Wall } from './wall.js'
 import { drawings, upper } from './words.js'
 
-const MOST = 12 // pictures in a section
+const MOST = 16 // pictures in a section
+const ROOM = { height: 306, key: 35 } // px that a section has for them at most, and what the key for all of them takes
+const CARD = { width: 84, pair: 136, height: 93, gap: 6 } // as pieces.css has them
+const WIDE = 1.8 // how much wider than high a drawing is whose two looks stand one above the other
 const PICTURES = 4 // that a message takes, of 8 things at most
 const THINGS = 8
 const LARGE = 512 // dots of the longer side of a picture for a message
@@ -36,16 +40,24 @@ const attempt = async (work) => {
   }
 }
 
-// groundFor is the app's own ground, or the other one for drawings that could hardly be seen on it.
-function groundFor(...ones) {
-  const own = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
-  const lost = ones.some((drawing) => drawing?.root && lostOn(drawing) === own)
-  return lost ? { light: 'dark', dark: 'light' }[own] : own
+// groundFor is the ground that more of a drawing is seen on, or the app's own.
+const better = new WeakMap()
+function groundFor(drawing) {
+  if (drawing && !better.has(drawing)) better.set(drawing, betterOn(drawing))
+  return (drawing && better.get(drawing)) ?? (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+}
+
+// fitting is how many of n pictures show: whole rows of them, and below them the key for all where there are more. A
+// section that is higher would scroll inside a panel that scrolls itself.
+function fitting(n, width = CARD.width) {
+  const columns = Math.max(1, Math.floor((app.clientWidth + CARD.gap) / (width + CARD.gap)))
+  const rows = (height) => Math.max(1, Math.min(Math.floor((height + CARD.gap) / (CARD.height + CARD.gap)), Math.floor(MOST / columns)))
+  return n <= columns * rows(ROOM.height) ? n : columns * rows(ROOM.height - ROOM.key)
 }
 
 // shot is a drawing to press: its looks, one or two, and its name under them.
-const shot = ({ looks, ground, name, note = '', label, press }) => html`<button type="button" class="shot" aria-label=${label} title=${name} @click=${press}>
-  <span class="looks">${looks.map(({ what, gone }) => html`<span class="ground" data-ground=${ground} ?data-gone=${gone}>${what ? html`<svg-look .what=${{ ...what, scheme: ground }}></svg-look>` : nothing}</span>`)}</span>
+const shot = ({ looks, ground, wide = false, name, note = '', label, press }) => html`<button type="button" class="shot" aria-label=${label} title=${name} @click=${press}>
+  <span class="looks" ?data-wide=${wide}>${looks.map(({ what, gone }) => html`<span class="ground" data-ground=${ground} ?data-gone=${gone}>${what ? html`<svg-look .what=${{ ...what, scheme: ground }}></svg-look>` : nothing}</span>`)}</span>
   <span class="name"><b>${name}</b> ${note ? html`<small>${note}</small>` : nothing}</span>
 </button>`
 const all = (n, press) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${press}>All ${n} drawings</button>`
@@ -73,19 +85,30 @@ const ofRun = {
   view() {
     const { list } = this
     if (!list?.length) return nothing
-    return html`<div class="shots" data-pairs>${repeat(list.slice(0, MOST), (one) => one.path, (one) => this.shot(one))}</div>
-      ${list.length > MOST ? all(list.length, () => this.press(list[0])) : nothing}`
+    const most = fitting(list.length, CARD.pair)
+    return html`<div class="shots" data-pairs>${repeat(list.slice(0, most), (one) => one.path, (one) => this.shot(one))}</div>
+      ${list.length > most ? all(list.length, () => this.press(list[0])) : nothing}`
   },
 
   press: ({ path }) => show({ run: context.run, file: path }),
+
+  // drawing is one of the list as it is by now, read once.
+  drawings: new WeakMap(),
+  drawing(one, text) {
+    if (this.drawings.get(one)?.text !== text) this.drawings.set(one, new Drawing(text))
+    return this.drawings.get(one)
+  },
 
   shot(one) {
     const { path, how, before, after } = one
     const text = (said) => (typeof said === 'string' ? { text: said } : null)
     const last = after ?? before
+    const drawing = last ? this.drawing(one, last) : null
+    const { width, height } = drawing?.root ? viewOf(drawing).size : { width: 1, height: 1 }
     return shot({
       looks: how === 'changed' ? [{ what: text(before) }, { what: text(after) }] : [{ what: text(last), gone: how === 'gone' }],
-      ground: groundFor(last && new Drawing(last)),
+      ground: groundFor(drawing),
+      wide: how === 'changed' && width > height * WIDE,
       name: nameOf(path),
       note: how === 'changed' ? '' : HOW[how],
       label: `${nameOf(path)}, ${HOW[how].toLowerCase()}: compare in SVG Studio`,
@@ -110,8 +133,9 @@ const ofProject = {
 
   view() {
     const last = [...library.entries].sort((a, b) => b.modified - a.modified || (a.path < b.path ? -1 : 1))
-    return html`<div class="shots">${repeat(last.slice(0, MOST), (entry) => entry.path, (entry) => shot({ looks: [{ what: { library, entry } }], ground: groundFor(known(entry)), name: entry.name, label: `Open ${entry.name} in SVG Studio`, press: () => show({ file: entry.path }) }))}</div>
-      ${last.length > MOST ? all(last.length, () => show({ folder: '' })) : nothing}`
+    const most = fitting(last.length)
+    return html`<div class="shots">${repeat(last.slice(0, most), (entry) => entry.path, (entry) => shot({ looks: [{ what: { library, entry } }], ground: groundFor(known(entry)), name: entry.name, label: `Open ${entry.name} in SVG Studio`, press: () => show({ file: entry.path }) }))}</div>
+      ${last.length > most ? all(last.length, () => show({ folder: '' })) : nothing}`
   },
 }
 
@@ -183,7 +207,7 @@ async function asItem({ id, name, entry }, pictured) {
   if (!drawing.root || drawing.problem) return { ...about, text: `The drawing ${entry.path}, whose code does not read.` }
   const text = `The drawing ${headOf(entry.path, drawing)}.`
   if (!pictured) return { ...about, text }
-  const scheme = lostOn(drawing) === 'light' ? 'dark' : 'light'
+  const scheme = betterOn(drawing) ?? 'light'
   const picture = await drawn(drawing, { ...sizeFor(drawing, LARGE), scheme, ground: GROUNDS[scheme] })
   return { ...about, text, image: await toBlob(picture, 'image/png') }
 }
@@ -226,4 +250,6 @@ forge.on('files.changed', again)
 forge.on('runs.changed', again)
 forge.on('theme.changed', draw)
 await read()
+let width = app.clientWidth
+new ResizeObserver(() => width !== app.clientWidth && ((width = app.clientWidth), draw())).observe(app)
 if (page !== ofRun) await forge.files.watch({ folder: '.' }).catch(() => {}) // the project's folder is not there

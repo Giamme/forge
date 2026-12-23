@@ -52,6 +52,16 @@ body {
   width: auto;
   height: auto;
 }
+/* A wide one before and after, one above the other: side by side both would be small. */
+.looks[data-wide] {
+  grid-auto-flow: row;
+}
+.looks[data-wide] > .ground {
+  height: 32.5px;
+}
+.looks[data-wide] svg-look {
+  inset: 5px 10px;
+}
 .looks [data-gone] svg-look {
   opacity: 0.4;
 }

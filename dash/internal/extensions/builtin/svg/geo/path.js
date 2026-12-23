@@ -514,8 +514,8 @@ export function runs(commands) {
   return all.filter((one) => one.points.length > 1 || one.closed)
 }
 
-// join writes runs back as commands.
-export function join(all) {
+// join writes runs back as commands; plain, with a command for each side, also where an arc has several.
+export function join(all, { plain = false } = {}) {
   const out = []
   for (const { closed, points } of all) {
     const n = points.length
@@ -523,7 +523,7 @@ export function join(all) {
     out.push(['M', points[0].x, points[0].y])
     const sides = closed && n > 1 ? n : n - 1
     for (let i = 0; i < sides; i++) {
-      const same = asItWas(points, i, sides)
+      const same = plain ? null : asItWas(points, i, sides)
       if (same) {
         out.push(same)
         i += points[(i + 1) % n].was.sides.length - 1

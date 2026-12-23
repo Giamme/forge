@@ -745,7 +745,7 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
   )
 }
 
-const EXT_STATE: Record<Extension['state'], string> = { on: 'on', off: 'off', consent: 'asks', changed: 'asks again', problems: 'problems' }
+const EXT_STATE: Record<Extension['state'], string> = { on: 'on', off: 'off', consent: 'asks', changed: 'asks again', problems: 'problems', replaced: 'stands back' }
 
 function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useInstalledExtensions()
@@ -788,6 +788,7 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
       )}
       <SideGroup id="extensions.more" title="Get more">
         <SideRow href="#/extensions/manage?get=index" label="From the index" icon="search" current={get === 'index'} />
+        <SideRow href="#/extensions/manage?get=from" label="From a repository" icon="branch" current={get === 'from'} />
         <SideRow href="#/extensions/manage?get=new" label="New extension" icon="plus" current={get === 'new'} />
       </SideGroup>
     </>

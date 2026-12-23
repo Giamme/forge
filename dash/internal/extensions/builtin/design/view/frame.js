@@ -406,6 +406,9 @@ export class FrameView {
     return el ? getComputedStyle(el) : null
   }
 
+  // hint is the style of the words that an empty field shows.
+  hint = (key) => getComputedStyle(this.els.get(key), '::placeholder')
+
   // shows is what a style of an element comes to; the ground's as well, which is not painted where it is said.
   shows(key, name) {
     return (this.kept?.key === key && this.kept[name]) || this.style(key).getPropertyValue(name)

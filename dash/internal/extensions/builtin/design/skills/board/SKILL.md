@@ -9,18 +9,19 @@ description: How a Design board is made and changed with its tools. Its frames, 
 |---|---|---|---|
 | Frame | One screen, or one state of it: a page of HTML and CSS | `read`, `look`, `find` | `add_frame`, `write`, `change`, `move`, `copy`, `remove` |
 | Tokens | The colours, type, spacing and corners all frames share, and the board's own fonts | `tokens` | `set_tokens` |
-| Component | A thing that comes back, drawn once | `read` with frame `component:<name>` | `make_component`, `write` with `component` |
+| Component | A thing that comes back, drawn once | `read` with frame `component:<name>` | `make_component`, `write` with `component`, `set_frame`, `remove` |
 | Note | What the user pinned on a spot of a frame | `notes` | `answer_note`, `pin_note` |
 
 `board` can be left out while the user has one open.
 
 ## A new board, in this order
 
-1. `new_board`, then `set_tokens` for the look: ground, raised ground, line, text, quiet text, accent, and the
+1. `new_board`, with `tokens_from` where the project has a board to look like. Else `set_tokens` for the look: ground, raised ground, line, text, quiet text, accent, and the
    text on the accent; one or two typefaces; five or six sizes of type; a spacing scale; one or two corners.
    Give the colours a `dark` value if the product has a dark.
 2. `add_frame` for the screen that matters most, drawn whole. `look`, mend, `look`.
-3. `make_component` of what the next screens need again: the header, a card, a row, the main button.
+3. `make_component` of what the next screens need again: the header, a card, a row, the main button. For the rows of a
+   list or a set of cards, `alike: true` makes all of them copies in one step.
 4. The other screens, with `add_frame` and `write` with `component`. `arrange` them in rows, a flow each.
 5. `check`.
 
@@ -33,14 +34,18 @@ description: How a Design board is made and changed with its tools. Its frames, 
 - Lay out with flex and grid and with `gap`. Use `max-width` and `minmax(0, 1fr)` rather than fixed widths, so
   that the page holds at another size. `position: absolute` is for what lies over something else: a badge, a
   menu, a dialog.
-- Icons come from `icons`, as `<svg>`: they take the colour of the words around them. Give one the size of the
-  words with `width` and `height`. No emoji and no letters in their place.
-- Pictures load only from the board's folder; `read` lists what is there, with the address. Where a photograph
-  belongs and none is there, draw a calm box of the right shape in a token's colour, with an icon in it.
+- An icon is `<svg data-icon="truck" width="20" height="20"></svg>`, by its name in Lucide: its lines are drawn for
+  you, in the colour of the words around it. Use the names you know, and `icons` for the others. `change` with the
+  attribute `data-icon` shows another. No emoji and no letters in their place.
+- Use the project's own logo, icons and photos: `read` lists them. Say one's path in the project where its address
+  goes (`<img src="public/logo.svg" alt="Harbour">`, or `url("public/hero.jpg")` in CSS). It is copied into the
+  board's folder, from which alone a page loads, and the answer says so. Where a photograph belongs and the project
+  has none, draw a calm box of the right shape in a token's colour, with an icon in it.
 - Fonts too load only from the board's folder. `tokens` lists the board's own: those that are set up, and the
-  files that are not yet. `set_tokens` with `fonts: ["assets/Fraunces.woff2"]` sets a file up for every page.
-  Without one, use what the system has. You cannot fetch a font: name the one you would take and let the user
-  drop its file on the canvas.
+  files that are not yet. `set_tokens` with `fonts: ["assets/Fraunces.woff2"]` sets a file up for every page, and
+  one of the project (`fonts: ["src/fonts/Inter-Variable.woff2"]`) is copied to the board first.
+  Without one, use what the system has: `check` tells of a typeface that nobody has, whose words then show in
+  another. You cannot fetch a font: name the one you would take and let the user drop its file on the canvas.
 - Nothing runs: no scripts. What moves or opens is another frame, or a state (`:hover`, `:focus-visible`).
 
 ## Changing a frame
@@ -50,6 +55,7 @@ description: How a Design board is made and changed with its tools. Its frames, 
 - `change` for looks, words, attributes and links. Put what belongs together into one call: it is one step.
   A selector that has a rule (`.card`) changes the rule, and so every card. To change one of them, say which:
   `.card:nth-of-type(2)`.
+- `replace_words` when a word changes everywhere, such as the name of a product: one step for all frames.
 - `write` for new parts. `where` says the place; `replace` puts yours in place of what was there. Do not write
   a whole frame anew to change a part of it: the user's own changes would go with it.
 - What `read` calls `locked` the user has put out of reach: leave it, and what is in it, as it is. The tools
@@ -57,14 +63,16 @@ description: How a Design board is made and changed with its tools. Its frames, 
   `.card:not([data-locked])`. If the work needs it changed, say so and let the user unlock it.
 - A frame's guides are lines that the user or you set things on: `read` says where they stand. Keep to them.
   `set_frame` with `guides` sets them, for margins and columns worth holding to.
-- The answer says what is there now and what the check finds in it. Read it.
+- The answer says what is there now, what the check finds in it, and which of your rules nothing fits. Read it.
 - `undo` takes back your own last steps, not the user's.
 
 ## Components
 
-A copy follows its component and keeps what is its own: its words, pictures and links. So a list of eight
-people is eight copies of one row with other words. Change the look of them all in `component:<name>`; change
-one copy where it stands. A component for what appears once is only a detour.
+A copy follows its component and keeps what is its own: its words, icons, pictures and links, and a class it has
+more than the others, such as `.late`. So a list of eight people is eight copies of one row with other words. Change
+the look of them all in `component:<name>`; change one copy where it stands. A component for what appears once is only
+a detour. `set_frame` on `component:<name>` with a `title` renames it, and `remove` takes it away and leaves its copies
+as they look.
 
 ## Notes
 

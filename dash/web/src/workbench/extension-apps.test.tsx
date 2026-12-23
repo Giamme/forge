@@ -4,7 +4,8 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { syncPanels, type Extension, type Manifest } from '@/lib/extensions'
+import { problemsOf } from '@/lib/extension-contributions'
+import { syncAll, syncPanels, type Extension, type Manifest } from '@/lib/extensions'
 import { atWork } from '@/lib/extension-activity'
 import { clearFace, setFace, type PanelFace } from '@/lib/panel-face'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
@@ -114,6 +115,30 @@ describe('an extension that is an app of its own', () => {
     act(() => syncPanels([extension({ state: 'off' })]))
     expect(m.store.key).toBe('ext:design')
     expect(m.saved.has('page.ext.design')).toBe(false) // a page that was only a placeholder is not kept
+  })
+
+  it('opens where the user was in it, and not in something its name is of every object', () => {
+    mounted = mountWorkbench({}, [], '#/home')
+    const m = mounted
+    const named = extension({ key: 'user:constructor', id: 'constructor' }, { ...MANIFEST, id: 'constructor' })
+    act(() => syncPanels([named]))
+    act(() => m.store.goApp('constructor'))
+    expect(m.store.address().path).toEqual(['extensions', 'constructor', 'canvas'])
+  })
+
+  it('that the app stumbles over is left out, and says so on its page; the others are there', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const odd = extension({ key: 'user:odd', id: 'odd', name: 'Odd' }, { ...MANIFEST, id: 'odd', panels: [null as never] })
+    mounted = mountWorkbench({}, [], '#/home')
+    act(() => syncAll([odd, extension()], true))
+    expect(registry.apps().map((a) => a.extension)).toEqual(['design'])
+    expect(problemsOf('user:odd').takenIn[0]).toContain('The app could not take in its panels')
+    expect(problemsOf(extension().key).takenIn).toEqual([])
+    expect(said).toHaveBeenCalled()
+    // Once its files are other ones, it is taken in like any other.
+    act(() => syncAll([extension({ key: 'user:odd', id: 'odd', name: 'Odd' }, { ...MANIFEST, id: 'odd' })], true))
+    expect(registry.apps().map((a) => a.extension)).toEqual(['odd'])
+    expect(problemsOf('user:odd').takenIn).toEqual([])
   })
 
   it('is laid out anew when the extension changed its panels, unless the user arranged it', async () => {
