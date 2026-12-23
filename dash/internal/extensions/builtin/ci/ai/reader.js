@@ -4,7 +4,7 @@
 import { Gh, Trouble, troubleIn } from '../hub/gh.js'
 import { isName } from '../hub/heads.js'
 import { keptOf } from '../hub/kept.js'
-import { newestFirst, sinceOf } from '../hub/past.js'
+import { merged, sinceOf } from '../hub/past.js'
 import { readArtifacts, readAttempt, readBefore, readBetween, readFirst, readFlaky, readFlow, readFlows, readHeads, readJob, readJobs, readLocal, readLog, readNamed, readRepo, readRun, readRunNotes, readRuns, readStep, readUnbegun, readWaits } from '../hub/read.js'
 import { KINDS, neverBegan } from '../hub/shapes.js'
 import { runsHere } from '../hub/ties.js'
@@ -95,7 +95,15 @@ class Reader {
   // narrowed are the newest of one kind (KINDS of shapes.js, or null for any), of a person or of all: {runs, total}.
   async narrowed(kind, by = null) {
     const read = await Promise.all((KINDS[kind] ?? [null]).map((status) => this.runs({ kind: { ...(by && { actor: by }), ...(status && { status }) } })))
-    return { runs: newestFirst(new Map(read.flatMap(({ runs }) => runs).map((run) => [run.id, run])).values()), total: read.reduce((sum, { total }) => sum + total, 0) }
+    return { runs: merged(...read.map(({ runs }) => runs)), total: read.reduce((sum, { total }) => sum + total, 0) }
+  }
+  // latest are the runs that say how the branches stand: the newest of all, and those of the main branch, of which there
+  // may be few among the others: {runs, total}.
+  async latest({ age = YOUNG } = {}) {
+    const { runs, total } = await this.runs({ age })
+    if (total <= runs.length) return { runs, total }
+    const main = await this.runs({ branch: (await this.repo()).base, age })
+    return { runs: merged(main.runs, runs), total }
   }
   async run(id, { age = YOUNG } = {}) {
     return readRun(this.gh, await this.repo(), String(id), { age })

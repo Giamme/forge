@@ -128,7 +128,7 @@ async function readFailed() {
   const now = {}
   try {
     const reader = await readers.of(forge)
-    const [repo, { runs }, local] = await Promise.all([reader.repo(), reader.runs(), reader.local()])
+    const [repo, { runs }, local] = await Promise.all([reader.repo(), reader.latest(), reader.local()])
     const { heads } = await reader.heads([local?.here, ...runs.filter(({ state, fork }) => state.bad && !fork).map(({ branch }) => branch)])
     const branches = branchesOf(runs, heads, { main: repo.base, here: local?.here })
     now.failed = { here: local?.here ?? null, rows: branches.filter(({ gone }) => !gone).flatMap(({ bad }) => bad).sort((a, b) => b.made - a.made) }

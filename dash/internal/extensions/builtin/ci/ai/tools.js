@@ -4,7 +4,7 @@
 import { troubleIn } from '../hub/gh.js'
 import { addCause } from '../hub/kept.js'
 import { find, finderOf, mainPart } from '../hub/log.js'
-import { branchesOf, newestFirst, passed, standing, waitingOf, waitsForYes } from '../hub/past.js'
+import { branchesOf, merged, passed, standing, waitingOf, waitsForYes } from '../hub/past.js'
 import { brokeAt, nameOf } from '../hub/shapes.js'
 import { runOf as runOfBranch } from '../hub/ties.js'
 import { clip, inBytes, listed, plural, short } from '../hub/words.js'
@@ -82,18 +82,19 @@ export function toolsOf(readers, screen) {
   return {
     overview: on(async (reader) => {
       const repo = await reader.repo()
-      const [{ runs, total }, flows, local] = await Promise.all([reader.runs(), reader.flows(), reader.local()])
+      const [{ runs, total }, flows, local] = await Promise.all([reader.latest(), reader.flows(), reader.local()])
       const { me, heads } = await reader.heads([repo.base, local?.here, ...runs.filter(({ fork }) => !fork).map(({ branch }) => branch)])
       const branches = branchesOf(runs, heads, { main: repo.base, here: local?.here })
       const main = branches.find((one) => one.main)
       const broken = branches.filter((one) => one.bad.length && !one.main && !one.gone)
-      // What waits for a yes may wait for longer than the newest runs go back.
-      const late = total > runs.length ? await Promise.all(['waiting', 'action_required'].map((status) => reader.runs({ kind: { status } }).then((read) => read.runs, () => []))) : []
-      const held = waitingOf(newestFirst(new Map([...late.flat(), ...runs].map((run) => [run.id, run])).values()))
+      // What waits for a yes, or runs, may do so for longer than the newest runs go back.
+      const late = total > runs.length ? await Promise.all(['waiting', 'action_required', 'in_progress'].map((status) => reader.runs({ kind: { status } }).then((read) => read.runs, () => []))) : []
+      const all = merged(...late, runs)
+      const held = waitingOf(all)
       const why = [...(main?.bad ?? []).slice(0, DEEP), ...broken.slice(0, BROKEN).map(({ bad }) => bad[0])]
       const reasons = new Map(await Promise.all(why.map(async (run) => [run, await reader.reason(run)])))
       const waiting = await Promise.all(held.slice(0, HELD).map(async ({ runs: own, older }) => ({ runs: own, older, says: own[0].held ? `- ${own[0].by} is new here: the person can let ${own.length > 1 ? 'them' : 'it'} begin in the CI page, after a look at the change.` : (await reader.waits(own[0]).catch(() => [])).map(waitText).join('\n') })))
-      return overviewText({ repo, me, local, branches, waiting, more: held.length - waiting.length, going: runs.filter((run) => run.state.live && !waitsForYes(run)), broken, main, reasons, flows, runs, total })
+      return overviewText({ repo, me, local, branches, waiting, more: held.length - waiting.length, going: all.filter((run) => run.state.live && !waitsForYes(run)), broken, main, reasons, flows, runs, total })
     }),
 
     runs: on(async (reader, { branch, workflow, state, mine, find: words, most = ROWS }) => {

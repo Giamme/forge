@@ -18,6 +18,8 @@ export const calledOf = (branch) => {
 // whereOf is where a run ran: a few have no branch.
 export const whereOf = (run) => (run.branch ? calledOf(branchOf(run)) : `commit ${short(run.sha)}`)
 export const newestFirst = (runs) => [...runs].sort((a, b) => b.made - a.made || Number(b.id) - Number(a.id))
+// merged makes one list, the newest first, of the runs that several answers brought. Of a run in two the later counts.
+export const merged = (...answers) => newestFirst(new Map(answers.flat().map((run) => [run.id, run])).values())
 
 // newestOf are the newest runs of each workflow, by name.
 export function newestOf(runs) {
@@ -113,7 +115,7 @@ export function saysOf({ last, bad, live: going, state }) {
 //   later   the newest after it on this branch, where that one passed
 //   base    the newest that ended on the main branch
 export function sinceOf(run, runs, main = null, before = null) {
-  const all = before ? newestFirst(new Map([...before.runs, ...runs].map((one) => [one.id, one])).values()) : runs
+  const all = before ? merged(before.runs, runs) : runs
   const own = all.filter((one) => one.flow === run.flow && one.id !== run.id && counts(one))
   const here = own.filter((one) => branchOf(one) === branchOf(run))
   const past = here.filter(({ made }) => made < run.made)

@@ -58,8 +58,8 @@ describe('the overview', () => {
     await open()
     expect(words($('.stand h1, .stand [role=heading]'))).toBe('Prices fails on main')
     await until(() => expect(words($('.stand-why b'))).toBe('1 price differs from the shop that is live'))
-    expect($$('.stand .cell b').map(words)).toEqual(['Prices', 'Release', 'Browser', 'Tests'])
-    expect($$('.home h2').map(words)).toEqual(['Waits for somebody1', 'Runs now1', 'Broken branches1', 'Workflows'])
+    expect($$('.stand .cell b').map(words)).toEqual(['Release', 'Browser', 'Tests'])
+    expect($$('.home h2').map(words)).toEqual(['Waits for somebody1', 'Runs now1', 'Broken branches1', 'Workflows4'])
     await until(() => expect(words($('.home'))).toContain('Tests #296 · A test failed: the arrow keys move over what was found'))
     await until(() => expect([app.title, app.badge]).toEqual([null, '1']))
     expect(app.actions.map(({ id }) => id)).toEqual(['home', 'chat', 'start'])
@@ -79,7 +79,7 @@ describe('the overview', () => {
 
   it('opens what is pressed, and goes back', async () => {
     await open()
-    press($$('.stand .cell')[0])
+    press($('.stand-why .words'))
     await quiet()
     expect(window.desk.shown).toEqual({ kind: 'run', id: '9009' })
     await until(() => expect(app.title).toBe('Prices #421'))
@@ -165,10 +165,10 @@ describe('a run that failed', () => {
   it('says why, once for the jobs that failed of the same, since when, and what came in between', async () => {
     await open()
     await run(9010)
-    await until(() => expect($$('.whys .card')).toHaveLength(1))
-    const card = $('.whys .card')
-    expect(words($('header h3', card))).toBe('A test failed: the arrow keys move over what was found')
-    expect(words($('header p', card))).toBe('unit (ubuntu) and unit (macos) in Run npm test')
+    await until(() => expect($$('.whys .why')).toHaveLength(1))
+    const card = $('.whys .why')
+    expect(words($('h3', card))).toBe('A test failed: the arrow keys move over what was found')
+    expect(words($('p', card))).toBe('unit (ubuntu) and unit (macos) in Run npm test')
     expect(words($('.glass', card))).toContain("TypeError: Cannot read properties of undefined (reading 'length')")
     expect(words($('.places', card))).toBe('box.ts:24')
     press($('.places button', card))
@@ -223,7 +223,10 @@ describe('a run that failed', () => {
     window.page.attempt(1)
     await quiet()
     await until(() => expect(words($('.notice'))).toMatch(/^This is attempt 1\. Attempt 2 is /))
-    expect(words($('.whys .card header'))).toContain('A test failed')
+    expect(words($('.whys h3'))).toContain('A test failed')
+    // What its jobs noted takes a question for each of them, so that waits until somebody wants it.
+    press('Look for notes of its jobs')
+    await until(() => expect(button('Look for notes of its jobs')).toBeUndefined())
   })
 })
 
@@ -270,7 +273,6 @@ describe('a run', () => {
     await open()
     await run(9011)
     expect(words($('.reading'))).toMatch(/^Jobs4 .*lint 35 s unit \(ubuntu\) 53 s unit \(macos\) 1 min 47 s build 45 s/)
-    press('Look for notes of its jobs')
     await until(() => expect(words($('.reading'))).toContain('The macos-latest label will move to macOS 27'))
   })
 
@@ -280,7 +282,7 @@ describe('a run', () => {
     press('More', $('.head-row'))
     expect(app.menu.filter(Boolean).map(({ title }) => title)).toEqual(['Open on GitHub', 'Copy the link', 'Show the branch feat/checkout', 'Show the workflow Tests', 'Ask the Mechanic about it', 'Run again', 'Delete it with its logs'])
     item('Delete it').run()
-    await until(() => expect(last()).toBe('gh run delete 9011'))
+    await until(() => expect(last()).toBe('gh api --hostname github.com --method DELETE repos/lantern/shop/actions/runs/9011'))
     await until(() => expect(window.desk.run('9011')).toBeNull())
     expect(window.desk.shown).toBeNull()
   })

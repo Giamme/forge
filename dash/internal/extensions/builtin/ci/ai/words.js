@@ -194,6 +194,6 @@ export function overviewText({ repo, me, local, branches, waiting, more, going, 
     waiting.length && `## Waits for somebody\n\n${waiting.map(({ runs: own, older, says }) => `${own.map((run) => rowOf(run)).join('\n')}${says ? `\n${says.replace(/^/gm, '  ')}` : ''}${older ? `\n  - ${older} older of the same ${older === 1 ? 'waits' : 'wait'} too.` : ''}`).join('\n')}${more ? `\n- and ${more} more` : ''}`,
     going.length && `## Runs now\n\n${going.slice(0, 20).map((run) => rowOf(run)).join('\n')}${going.length > 20 ? `\n- and ${going.length - 20} more` : ''}`,
     `## Other branches that are broken\n\n${broken.length ? `${broken.slice(0, 20).map(({ bad }) => failed(bad[0])).join('\n')}${broken.length > 20 ? `\n- and ${broken.length - 20} more` : ''}` : `None of ${plural(branches.length - 1, 'branch', 'branches')}.`}`,
-    flows.length && `## Workflows\n\n${total > runs.length ? `How they went is from the newest ${runs.length} runs of ${total}.\n\n` : ''}${flows.map((flow) => `- ${flow.name} (workflow ${flow.id})${flow.on ? '' : ', turned off'}: ${goesText(runs.filter((run) => run.flow === flow.id))}`).join('\n')}`,
+    flows.length && `## Workflows\n\n${total > runs.length ? `How they went is from ${runs.length} of the ${total} runs, the newest.\n\n` : ''}${flows.map((flow) => `- ${flow.name} (workflow ${flow.id})${flow.on ? '' : ', turned off'}: ${goesText(runs.filter((run) => run.flow === flow.id))}`).join('\n')}`,
   ].filter(Boolean).join('\n\n'), 'Use runs.')
 }
