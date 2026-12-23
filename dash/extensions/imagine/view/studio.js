@@ -71,6 +71,7 @@ export class Studio {
     // The app tells a page that ComfyUI has started or ended once that page has asked whether it runs.
     const heard = this.bridge.local('comfyui').status().catch(() => null) // the engine says what is wrong with it
     await Promise.all([this.library.load(), this.bridge.files.watch({ folder: OWN }), heard])
+    if (this.library.left) this.say('Not all of your pictures show here', 'What Imagine noted about them does not read any more. Their files are there still, and so is the note.', 'red')
     this.loaded = true
     this.draw()
     await this.ask()

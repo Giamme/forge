@@ -40,17 +40,23 @@ import (
 // address is opened in a tab, loads scripts, styles and images only from its own folder, connects
 // nowhere else, and may be framed only by the app's own page. A capability the manifest declares
 // (extensions.CapWasm…) opens one limit of that sandbox, and none reaches the app or the network.
-func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
+//
+// host is the extension's own name when the request came under one, "" for the app's address (names.go).
+func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request, host string) {
 	extensionHeaders(w, r, "", nil)
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if host == namesHost && r.URL.Path == namesPath {
+		s.sayNames(w, r)
+		return
+	}
 	id, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/ext/"), "/")
 	key, name, _ := strings.Cut(rest, "/")
 	e, ok := s.opts.Extensions.Frame(id, key)
-	if !ok || !servable(name) {
+	if !ok || !servable(name) || host != "" && host != e.Host {
 		http.NotFound(w, r)
 		return
 	}
@@ -117,7 +123,7 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	kind := strings.ToLower(path.Ext(name))
 	w.Header().Set("Content-Type", extensions.FileTypes[kind])
 	own := scheme == "" && kind == ".html" && !strings.HasPrefix(name, "~") // a page of the extension
-	if (own || scheme != "" && schemed[kind]) && info.Size() <= mostSchemed {
+	if own || scheme != "" && schemed[kind] && info.Size() <= mostSchemed {
 		data, err := io.ReadAll(file)
 		if err != nil {
 			http.NotFound(w, r)
@@ -179,6 +185,10 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 		host = Host
 	}
 	origin := "http://" + host
+	app := origin
+	if !hostAllowed(host) {
+		app = strings.Join(appOrigins(host), " ") // the page has a name of its own, and the app's page is around it
+	}
 	self := "'none'"
 	if base != "" {
 		self = origin + base
@@ -204,7 +214,7 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	h.Set("Content-Security-Policy", "sandbox "+extensions.Sandbox(m)+"; default-src 'none'; script-src "+scripts+
 		"; style-src "+self+" 'unsafe-inline'; img-src "+self+" data: blob:; font-src "+self+" data:; media-src "+self+" data: blob:"+
 		"; connect-src "+self+" data: blob:; frame-src "+frames+"; worker-src "+workers+"; object-src 'none'; base-uri 'none'; form-action 'none'"+
-		"; frame-ancestors "+origin)
+		"; frame-ancestors "+app)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	// The frame's origin is opaque, so its own files are another origin's to it: a module script needs

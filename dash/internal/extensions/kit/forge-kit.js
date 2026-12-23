@@ -15,6 +15,7 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { unfit } from './fit.js'
 import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
@@ -97,7 +98,7 @@ function emit(event, params) {
     try {
       listener(params)
     } catch (error) {
-      console.error(error)
+      failed(error, event)
     }
   }
 }
@@ -109,10 +110,7 @@ function receive(message) {
     return
   }
   if (message.id !== undefined && pending.has(message.id)) {
-    const { resolve, reject, from } = pending.get(message.id)
-    pending.delete(message.id)
-    heard.delete(message.id)
-    running--
+    const { resolve, reject, from } = over(message.id)
     pump()
     if (message.error) reject(refused(message.error, from))
     else resolve(message.result)
@@ -120,6 +118,7 @@ function receive(message) {
   }
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
+    if (message.method === 'press.passed') passPress(message.params)
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
@@ -164,9 +163,14 @@ function inHand(then) {
 // header leaves the focus where it is, and is about what the person sees. What opens something else in the page
 // would have their words be about that.
 function leaveField() {
+  const el = focused()
+  if (el?.matches('input, textarea, [contenteditable]')) el.blur()
+}
+
+function focused() {
   let el = document.activeElement
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
-  if (el?.matches('input, textarea, [contenteditable]')) el.blur()
+  return el
 }
 
 // pump sends queued calls while fewer than the app's limit are on their way: a page that asks for many
@@ -175,8 +179,23 @@ function pump() {
   while (port && running < LIMITS.calls && queue.length) {
     const { id, method, params, within, transfer } = queue.shift()
     running++
-    port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }) }, transfer ?? [])
+    try {
+      port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }) }, transfer ?? [])
+    } catch (error) {
+      // What cannot be sent, such as a function, ends its own call and holds no place of another.
+      const { reject, from } = over(id)
+      reject(refused({ data: { kind: 'invalid' }, message: `the parameters of a ${method} call cannot be sent: ${error.message}` }, from))
+    }
   }
+}
+
+// over takes a sent call off the list, for its answer: the next one has its place.
+function over(id) {
+  const call = pending.get(id)
+  pending.delete(id)
+  heard.delete(id)
+  running--
+  return call
 }
 
 // ---- what the app asks of the page: a live tool's call, the marks of a slot
@@ -208,23 +227,27 @@ function handlerOf(kind, name) {
 async function answerApp({ id, method, params }) {
   const controller = new AbortController()
   asked.set(id, controller)
+  const tool = method === 'tool.call'
   try {
-    let result
+    let given
     // What the handler calls through this goes to the project the app asks for: the one the AI works in,
     // the one the rows are of.
-    const scoped = bridge((name, given, options) => call(name, given, { ...options, within: id }))
-    if (method === 'tool.call') {
+    const scoped = bridge((name, asks, options) => call(name, asks, { ...options, within: id }))
+    if (tool) {
       const run = await handlerOf('tool', params.tool)
       if (!run) throw new ForgeError('unavailable', `the background page answers no tool ${params.tool}${firstProblem && `: ${firstProblem}`}`)
-      result = { content: contentOf(await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })) }
+      given = await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })
     } else if (method === 'piece.state') {
       const run = await handlerOf('piece', params.piece)
       if (!run) throw new ForgeError('unavailable', `the background page answers no piece ${params.piece}`)
-      result = { states: (await run(params.rows ?? [], { ...scoped, signal: controller.signal })) ?? [] }
+      given = await run(params.rows ?? [], { ...scoped, signal: controller.signal })
     } else throw new ForgeError('unavailable', `this kit answers no ${method}`)
+    const why = unfit(given, LIMITS)
+    if (why) throw new ForgeError('invalid', why === 'deep' ? `the answer nests over ${LIMITS.depth} levels deep` : 'the answer holds too much')
+    const result = tool ? { content: contentOf(given) } : { states: given ?? [] }
     if (!controller.signal.aborted) port?.postMessage({ jsonrpc: '2.0', id, result })
   } catch (error) {
-    if (!(error instanceof ForgeError)) console.error(error)
+    failed(error, tool ? `the tool ${params.tool}` : `the piece ${params.piece}`, tool)
     port?.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: String(error?.message ?? error).slice(0, 2000), data: { kind: error?.kind ?? 'invalid' } } })
   } finally {
     asked.delete(id)
@@ -274,6 +297,17 @@ function tellProblem({ message, where }) {
   flushProblems()
 }
 
+// failed is for a mistake of the page in what the app called: a listener, a tool, a piece. The browser tells nobody of it,
+// since the kit has caught it. What a tool throws on purpose is its answer to the AI, and no mistake (said).
+const MISTAKES = [TypeError, ReferenceError, RangeError, SyntaxError]
+function failed(error, what, said = false) {
+  if (error instanceof ForgeError) return
+  console.error(error)
+  if (said && !MISTAKES.some((kind) => error instanceof kind)) return
+  const at = /([\w-]+\.m?js):(\d+):\d+\)?$/m.exec(String(error?.stack ?? ''))
+  tellProblem({ message: `${what}: ${error}`, where: at ? `${at[1]}:${at[2]}` : '' })
+}
+
 function flushProblems() {
   while (port && problems.length) port.postMessage({ jsonrpc: '2.0', method: 'problem', params: problems.shift() })
 }
@@ -286,6 +320,7 @@ else if (typeof window !== 'undefined') {
   })
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason
+    if (reason?.kind === 'cancelled') return // as in watch.js
     tellProblem({ message: `a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}` })
   })
 }
@@ -322,6 +357,10 @@ function fitSection() {
 function call(method, params = {}, { signal, within, transfer, parts } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new ForgeError('cancelled', 'the call was cancelled'))
+    // Bytes go beside the words: the app knows which methods take them.
+    const why = unfit(Object.values(params ?? {}).filter((one) => !ArrayBuffer.isView(one)), LIMITS)
+    if (why === 'deep') return reject(new ForgeError('invalid', `the parameters of a ${method} call nest over ${LIMITS.depth} levels deep`))
+    if (why) return reject(new ForgeError('too_large', `a ${method} call over 1 MB`))
     const id = ++next
     pending.set(id, { resolve, reject, from: new Error() })
     if (parts) heard.set(id, parts)
@@ -691,6 +730,75 @@ function enterFocus(from) {
   const stops = tabbables()
   const target = from === 'end' ? stops[stops.length - 1] : stops[0]
   target?.focus()
+}
+
+// ---- a press that the browser gave to the app
+
+// Chrome gives the app a press that was in this page now and then, or only its way down, and makes no click of the way up
+// that comes here (workbench/stray-press.ts). The app says what it heard, and the press is done at its place: once the app
+// heard all of it, or once both its ways are known.
+const NEAR = 4 // px between them: a pointer that went further dragged something
+let down = null // its way down, which the app heard
+let up = null // its way up, which came here alone
+let ours = false // the way down of the press came here
+
+window.addEventListener('mousedown', (event) => event.isTrusted && (ours = true), true)
+window.addEventListener('mouseup', ({ isTrusted, button, clientX, clientY }) => {
+  if (!isTrusted) return
+  if (!ours && !button) {
+    up = { clientX, clientY, at: performance.now() }
+    meet()
+  }
+  ours = false
+}, true)
+
+function passPress({ type, button, times, x, y, ctrl, alt, shift, meta }) {
+  const how = { button, detail: times, clientX: x * innerWidth, clientY: y * innerHeight, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta }
+  const press = { ...how, type, at: performance.now() }
+  if (type === 'mousedown') {
+    down = press
+    return meet()
+  }
+  const dragged = type === 'click' && down && !near(down, press)
+  down = null
+  if (!dragged) doPress(press)
+}
+
+const near = (one, other) => Math.hypot(one.clientX - other.clientX, one.clientY - other.clientY) <= NEAR
+
+// meet does a press whose ways went apart. On a busy computer the way down is heard after the way up.
+function meet() {
+  if (!down || !up || down.button || !near(down, up) || Math.abs(down.at - up.at) > 1000) return
+  const press = down
+  down = up = null
+  doPress({ ...press, type: 'click' })
+  if (press.detail === 2) doPress({ ...press, type: 'dblclick' })
+}
+
+function doPress({ type, at: _, ...how }) {
+  const { clientX, clientY, button } = how
+  let el = document.elementFromPoint(clientX, clientY)
+  for (let inner = el; inner?.shadowRoot; el = inner) {
+    inner = inner.shadowRoot.elementFromPoint(clientX, clientY)
+    if (!inner || inner === el) break
+  }
+  if (!el || el.closest(':disabled:not(fieldset)')) return
+  const tell = (Kind, name, more) => el.dispatchEvent(new Kind(name, { ...how, bubbles: true, cancelable: true, composed: true, view: document.defaultView, ...more }))
+  if (type !== 'dblclick') {
+    const [held, mouse] = [{ buttons: button || 1 }, { detail: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }]
+    tell(PointerEvent, 'pointerdown', { ...held, ...mouse })
+    if (tell(MouseEvent, 'mousedown', held)) focusAt(el)
+    tell(PointerEvent, 'pointerup', mouse)
+    tell(MouseEvent, 'mouseup')
+  }
+  tell(MouseEvent, type)
+}
+
+// focusAt puts the focus where a press on el does: on the control that it is in, or nowhere.
+function focusAt(el) {
+  while (el && !el.matches(TABBABLE)) el = el.parentElement ?? el.getRootNode().host
+  if (el) el.focus({ preventScroll: true })
+  else focused()?.blur()
 }
 
 window.addEventListener('keydown', (event) => {

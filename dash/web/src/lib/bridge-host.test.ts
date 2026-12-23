@@ -150,6 +150,34 @@ describe('the bridge host', () => {
     expect(t.report).toHaveBeenCalledWith('ui.toast', 'too_large', expect.any(String))
   })
 
+  it('refuses parameters that nest too deep to be kept', async () => {
+    const nested = (levels: number) => Array.from({ length: levels }).reduce((inner) => [inner], 'x')
+    const set = vi.fn()
+    const t = setup({}, { 'state.set': set })
+    t.call(1, 'state.set', { state: nested(200) })
+    expect((await t.answer(1)).error?.data.kind).toBe('invalid')
+    expect(t.report).toHaveBeenCalledWith('state.set', 'invalid', 'the parameters of a state.set call nest over 200 levels deep')
+    expect(set).not.toHaveBeenCalled()
+    t.call(2, 'state.set', { state: nested(199) })
+    expect((await t.answer(2)).error).toBeUndefined()
+  })
+
+  it('refuses what is small to send and has no end as JSON, in a call and in an answer', async () => {
+    let twice: unknown = 'x'
+    for (let i = 0; i < 60; i++) twice = [twice, twice]
+    const set = vi.fn()
+    const t = setup({}, { 'state.set': set })
+    t.call(1, 'state.set', { state: twice })
+    expect((await t.answer(1)).error?.data.kind).toBe('too_large')
+    expect(set).not.toHaveBeenCalled()
+    t.send({ jsonrpc: '2.0', id: 2, method: 'state.set', params: {}, more: twice }) // what nobody asked for is not looked at
+    expect((await t.answer(2)).error).toBeUndefined()
+    const asked = t.host.ask('piece.state', {})
+    await vi.waitFor(() => expect(t.replies.some((r) => r.method === 'piece.state')).toBe(true))
+    t.send({ jsonrpc: '2.0', id: t.replies.find((r) => r.method === 'piece.state')!.id, result: { states: twice } })
+    await expect(asked).rejects.toMatchObject({ kind: 'invalid' })
+  })
+
   it('hands over whatever the app answers and tells, as large as its source allows', async () => {
     // A log with colours: as JSON it would be six times as long at its escapes.
     const stdout = '\u001b[31mnot ok\u001b[0m\n'.repeat(4 << 16)

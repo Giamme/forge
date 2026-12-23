@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 // What follows is for the files that the app keeps for itself, which nobody edits: its notifications, its
@@ -29,9 +31,9 @@ func (f *File) Load(parse func(data []byte) error, now time.Time) (note string) 
 	}
 	aside, failed := f.Aside(now)
 	if failed != nil {
-		return fmt.Sprintf("%s (%s) was not valid (%s) and could not be moved aside: %s", f.Name, f.Path, reason(err), failed)
+		return fmt.Sprintf("%s (%s) was not valid (%s) and could not be moved aside: %s", f.Name, f.Path, paths.Reason(err), failed)
 	}
-	return fmt.Sprintf("%s was not valid (%s); it was moved to %s", f.Name, reason(err), aside)
+	return fmt.Sprintf("%s was not valid (%s); it was moved to %s", f.Name, paths.Reason(err), aside)
 }
 
 // maxLine is the longest line EachLine reads.

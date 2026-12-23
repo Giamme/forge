@@ -74,9 +74,10 @@ const cased = (word) => word !== word.toLowerCase()
 export function sayAs(words) {
   const all = Object.keys(words)
   if (!all.length) return plain
+  const known = new Map(Object.entries(words))
   const low = new Map(all.filter((word) => !cased(word)).map((word) => [word, words[word]]))
   const find = pattern(all)
-  return (text) => plain(text).replace(find, (word) => words[word] ?? low.get(word.toLowerCase()) ?? word)
+  return (text) => plain(text).replace(find, (word) => known.get(word) ?? low.get(word.toLowerCase()) ?? word)
 }
 
 // wordsIn has those of the words that a text uses: the others have nothing to do with how it sounds.

@@ -595,6 +595,22 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 		t.Fatalf("the page's refusal: %+v", r)
 	}
 	<-calls
+	// An answer that is none is told at once: the AI does not wait until the tool's time is over.
+	odd := func(call server.ToolCall) map[string]any {
+		calls <- call
+		return map[string]any{"content": []any{map[string]any{"type": "text", "text": map[string]any{}}}}
+	}
+	p.live.Store(&odd)
+	if r := h.call("drawer__look", nil); !r.IsError || !strings.Contains(r.Content[0].Text, "texts and pictures only") {
+		t.Fatalf("an answer that is none: %+v", r)
+	}
+	<-calls
+	p.live.Store(&answer)
+	// One that is too large to take says so, for the page to tell the AI.
+	huge := map[string]any{"id": "x", "content": []any{map[string]any{"type": "text", "text": strings.Repeat("x", 23<<20)}}}
+	if status := l.post("/app/extensions/tool/result", huge, nil); status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("an answer of 23 MB: %d", status)
+	}
 	// The input is held to the schema before the page hears of it.
 	for _, input := range []map[string]any{{}, {"shape": 3}, {"shape": "circle", "colour": "red"}} {
 		if r := h.call("drawer__draw", input); !r.IsError {

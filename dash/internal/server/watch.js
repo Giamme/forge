@@ -11,5 +11,11 @@
   }
   addEventListener('error', lost, true)
   addEventListener('load', () => removeEventListener('error', lost, true))
+  // The app asks now and then whether the page is still there (web/src/workbench/pulse.ts). That is no message for the page.
+  addEventListener('message', (event) => {
+    if (event.data?.forge !== 'there?') return
+    event.stopImmediatePropagation()
+    tell('there')
+  })
   tell('here')
 })()

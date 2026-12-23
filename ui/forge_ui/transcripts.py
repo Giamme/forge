@@ -183,7 +183,7 @@ class _Lines:
             if line[0] == '{':
                 try:
                     value = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     value = None
             yield (value if isinstance(value, dict) else None), raw.rstrip('\r')
 
@@ -225,7 +225,7 @@ def _whole(text):
         return None
     try:
         value = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return value if isinstance(value, dict) else None
 
@@ -434,7 +434,7 @@ def _payload(content):
         return content, None
     try:
         data = json.loads(content)
-    except ValueError:
+    except (ValueError, RecursionError):
         return content, None
     if not isinstance(data, dict):
         return content, None

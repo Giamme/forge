@@ -257,6 +257,7 @@ export interface Extension {
   manifest?: Manifest
   problems: ExtensionProblem[]
   frame?: string // /ext/<id>/<key>/ while it is on
+  host?: string // the name its pages may have for themselves then (lib/frame-names.ts)
   settings?: Record<string, unknown> // its settings in effect, while it is on
   runtime?: ExtensionProblem[] // the calls the broker refused, newest first
   programs?: Record<string, string> // each program it may run, with its full path on PATH ("" for none)
@@ -390,6 +391,7 @@ export interface ExtensionList {
   dir: string
   project?: string
   extensions: Extension[]
+  names?: string // there when their pages may have names of their own: the word to look for first (lib/frame-names.ts)
 }
 
 // roleOf is what a panel of an extension is: its role, else the one its home is read as.
@@ -416,6 +418,7 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     needsRun: false,
     minHeight: p.min_height,
     src: e.frame + p.page,
+    host: e.host,
     extensionName: e.name,
     extensionKey: e.key,
     capabilities: e.manifest?.capabilities,

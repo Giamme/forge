@@ -468,8 +468,13 @@ func dataName(e Extension) string {
 	if e.Source != SourceProject {
 		return e.ID
 	}
-	sum := sha256.Sum256([]byte(e.Key))
-	return e.ID + "." + hex.EncodeToString(sum[:8])
+	return e.ID + "." + keyMark(e.Key)
+}
+
+// keyMark is an extension's key in 16 characters that a folder and a host may have.
+func keyMark(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:8])
 }
 
 func storeKey(key string) bool {

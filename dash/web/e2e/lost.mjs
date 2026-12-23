@@ -1,7 +1,30 @@
-// Part of the extensions' pass (e2e/extensions.mjs): what gets lost on its way although the app runs. A browser drops
-// what it asks for while the computer's network changes (a laptop wakes, a VPN comes up). A panel's code, its
-// stylesheets and forge's answers, an extension's page, a script of it and one that this imports: each comes a moment
-// later, and a file that is not there is named.
+// Parts of the extensions' pass (e2e/extensions.mjs).
+
+// apart has a page of an extension never end its work. Its extension is stuck with it, in a process of its own, and the
+// pages of the others answer as before (src/lib/frame-names.ts).
+export async function apart(page, frame, { step, fail }) {
+  frame.evaluate(() => { for (;;); }).catch(() => {})
+  const pages = await page.evaluate(async () => {
+    const frames = [...document.querySelectorAll('iframe[data-extension]')]
+    const there = new Set()
+    const hear = ({ data, source }) => data?.forge === 'there' && there.add(source)
+    window.addEventListener('message', hear)
+    for (let i = 0; i < 20; i++) {
+      frames.forEach((one) => one.contentWindow?.postMessage({ forge: 'there?' }, '*'))
+      await new Promise((over) => setTimeout(over, 100))
+    }
+    window.removeEventListener('message', hear)
+    return frames.map((one) => ({ of: one.dataset.extension, host: new URL(one.src).hostname, answers: there.has(one.contentWindow) }))
+  })
+  const stuck = new URL(frame.url()).hostname
+  const others = pages.filter(({ host }) => host !== stuck)
+  if (!stuck.endsWith('.localhost') || !others.length || others.some(({ answers }) => !answers) || pages.some(({ host, answers }) => host === stuck && answers)) fail(`an extension that never ends its work, at ${stuck}: ${JSON.stringify(pages)}`)
+  else step(`an extension that never ends its work holds up no page of the others (${[...new Set(others.map(({ of }) => of))].join(', ')})`)
+}
+
+// lostOnTheWay is what gets lost on its way although the app runs. A browser drops what it asks for while the computer's
+// network changes (a laptop wakes, a VPN comes up). A panel's code, its stylesheets and forge's answers, an extension's
+// page, a script of it and one that this imports: each comes a moment later, and a file that is not there is named.
 export async function lostOnTheWay(page, { address, title, ready, step, fail }) {
   const names = new Set()
   let next = 0

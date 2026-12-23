@@ -8,6 +8,7 @@ import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
 import { intoFrame } from '@/lib/frame-focus'
+import { usePageAddress } from '@/lib/frame-names'
 import { cn } from '@/lib/utils'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
 import { FOCUS_ENTER, PAGE_HERE } from './frame-tab'
@@ -28,8 +29,9 @@ function useLocation(api: DockviewPanelApi): string {
   )
 }
 
-export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi; dock: DockviewApi }) {
+export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDef; page: string; api: DockviewPanelApi; dock: DockviewApi }) {
   const key = def.extensionKey ?? ''
+  const src = usePageAddress(def.host, page)
   const where = useLocation(api)
   const list = useExtensions()
   const extension = list?.extensions?.find((e) => e.key === key)

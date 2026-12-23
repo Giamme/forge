@@ -46,6 +46,7 @@ export interface Piece {
   open?: string // a panel or chat of the extension, by its id there
   state: boolean // the extension's background page says what it shows (piece.state)
   src?: string // the page of a section, or of the panel a provider opens
+  host?: string // the name that page may come from (lib/frame-names.ts)
   capabilities?: readonly string[] // what that page may use
   height?: number // a section's, when its manifest fixes one
 }
@@ -76,6 +77,7 @@ export function piecesOf(e: Extension): Piece[] {
         open: p.open,
         state: p.kind === 'mark' || !!p.state,
         src: page ? e.frame + page : undefined,
+        host: e.host,
         capabilities: page ? m.capabilities : undefined,
         height: p.height,
       },

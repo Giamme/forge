@@ -162,6 +162,14 @@ export class Changes {
   written(change) {
     this.list.splice(0, this.list.indexOf(change) + 1)
   }
+
+  // dropped takes out one that the file does not get, and answers what the text says without it. One that was made on top of
+  // it at the same place is lost with it, and the others are not.
+  dropped(change, mine) {
+    this.list = this.list.filter((one) => one !== change)
+    if (this.last === change) this.last = null
+    return this.onto(change.now, mine, change.from)
+  }
 }
 
 // place finds where a piece of text is, nearest to where it was: by what is around it when it moved. Where one of its

@@ -116,8 +116,8 @@ class Work {
 // renamed has every step that knows a file by its old name know it by the new one, but for the step of the id but.
 const renamed = (list, from, to, but = null) => list.map((step) => (step.id === but ? step : { ...step, files: step.files.map((file) => ({ ...file, path: moved(file.path, from, to), ...(file.from ? { from: moved(file.from, from, to) } : {}) })) }))
 
-// stepsIn is the list that the store has.
-const stepsIn = (value) => (Array.isArray(value?.list) ? value.list : [])
+// stepsIn is the list that the store has, without what is no step.
+const stepsIn = (value) => (Array.isArray(value?.list) ? value.list.filter((step) => Array.isArray(step?.files)) : [])
 
 // Stuck is why a step cannot be taken.
 class Stuck extends Error {}
