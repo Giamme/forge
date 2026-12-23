@@ -151,12 +151,16 @@ interface Says {
   findings: number // px that they take in the row with the most of them, 0 without any
 }
 
+// Measured at every interface size: a badge is 28.8 to 30.1 px wide, a digit beside it 7.8.
+const BADGE = 31
+const DIGIT = 8
+
 // roomOf is what a task's findings take side by side: a badge for each severity, and how many where there is more than one.
 function roomOf(task: Task): number {
   const f = foundIn(task)
   if (!f?.confirmed) return 0
   const found = bySeverity(f)
-  return found.reduce((px, [, n]) => px + 26 + (n > 1 ? 2 + 7.5 * String(n).length : 0), 4 * (found.length - 1))
+  return found.reduce((px, [, n]) => px + BADGE + (n > 1 ? 2 + DIGIT * String(n).length : 0), 4 * (found.length - 1))
 }
 
 const HIDDEN = ['qa', 'wave'] // shown from Columns: what one looks up, not what one follows a run by
