@@ -186,7 +186,7 @@ const bytesOf = async (data) => (data instanceof Blob ? new Uint8Array(await dat
 export function imagineWorld(files = {}, { state = 'ready', gpu = true, program = null, project = { id: 'shop', name: 'Shop', root: '/home/ada/shop' } } = {}) {
   const [shop, own] = [fakeBridge(files, { rooted: true }), fakeBridge()]
   const { bridge } = shop
-  const world = { ...shop, own, state, toasts: [], jobs: [], menus: [], looks: [], chats: [], copied: [], confirms: true, prompts: null, saved: [], project }
+  const world = { gpu, ...shop, own, state, toasts: [], jobs: [], menus: [], looks: [], chats: [], copied: [], confirms: true, prompts: null, saved: [], project }
   // Imagine's own folder is another place than the project.
   const both = {}
   for (const [name, does] of Object.entries(bridge.files)) {
@@ -213,7 +213,7 @@ export function imagineWorld(files = {}, { state = 'ready', gpu = true, program 
   })
   Object.assign(bridge, {
     models: {
-      device: async () => (gpu ? { gpu: true, software: false } : { gpu: false, reason: 'The browser found no graphics card.' }),
+      device: async () => (world.gpu ? { gpu: true, software: false } : { gpu: false, reason: 'The browser found no graphics card.' }),
       list: async () => ({ models: [{ id: MODEL, title: 'Bonsai Image 4B', license: 'Apache-2.0', state: world.state, have: 0, size: 3_867_865_900 }] }),
       get: vi.fn(async () => {}),
       pause: vi.fn(async () => {}),

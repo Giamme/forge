@@ -136,7 +136,22 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 
 Its pages, and the background page that runs while none is open, tell one another things with
 `forge.bus.send({ topic, data })`, in every window of the app. With `here: true` it stays in this window
-and may hold a Blob: so a page hands the background page a picture to work on.
+and may hold a Blob.
+
+The background page runs in one window only, often not the one your page is in, and may start after it.
+`background.js` of [the kit](#the-kit) asks it wherever it is, as soon as it is there:
+
+```js
+// the background page
+const tell = answers(forge, { draw: async ({ words }) => (await picture(words)).path })
+tell({ at: 'a kettle' }) // every page hears it
+
+// any other page
+const background = new Background(forge, { told: ({ at }) => show(at) })
+const path = await background.ask('draw', { words: 'a kettle' })
+```
+
+A picture goes along as one of [its own files](#actions-network-files-and-secrets), with its path in the question.
 
 Its document is best kept as plain files in the project, in a folder the manifest declares: git keeps
 them, any AI reads them, and the page hears `files.changed` when one changes elsewhere. `history.js` of
@@ -408,7 +423,8 @@ img.src = `./~own/made/${id}.png`
 ```
 
 Every `files.*` method takes that folder, by the rules of a project's: no dot files, only the types the app serves,
-and what is removed can be put back. No project has to be picked. The files take 2 GB at most, and are not in the
+and what is removed can be put back, unless you say `gone: true` of a file that was only passing through. No project
+has to be picked. The files take 2 GB at most, and are not in the
 store's 5 MB. They stay when the extension is removed. The extension's page under Manage says how much they take
 and deletes them, and **Settings**, **Storage** lists those of every extension, removed ones too: let your page cope
 with files that are gone.
@@ -530,9 +546,9 @@ and elements that look like the app's own. [The kit's elements](#the-kits-elemen
 them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, `fd-diff`, `fd-markdown`,
 `fd-empty` and the rest. For an app: numbers you drag, sliders, switches, menus to pick from, colours with
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
-tooltips with their keys, and about 380 icons.
+tooltips with their keys, and about 400 icons.
 
-Beside it are twelve modules, for a page that needs them:
+Beside it are thirteen modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -542,6 +558,7 @@ Beside it are twelve modules, for a page that needs them:
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
+| `~kit/background.js` | what a page asks of the background page, in whichever window of the app that runs, and what it tells every page |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since |
 | `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
 | `~kit/snap.js` | where boxes line up while a person moves them, and the lines to show |
@@ -1100,7 +1117,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused |
 | `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
 | `files.move` | folders | the app's server | Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go |
-| `files.remove` | folders | the app's server | Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes |
+| `files.remove` | folders | the app's server | Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good |
 | `files.restore` | folders | the app's server | Puts back what files.remove took: {folder, path, trash} |
 | `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files |
 | `terminal.open` | terminal, after a click | the page | Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id} |
@@ -1226,6 +1243,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places. |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text) \| create \| remove \| move), undo(touches(path)), redo(…). An undo takes back what the step did, not what others wrote since. |
+| `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read; inside(said, project) is a path as an AI says it, as one of the project. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |

@@ -77,6 +77,19 @@ func TestAnExtensionKeepsFilesOfItsOwnWithNoProject(t *testing.T) {
 	if _, err := l.call(e.Key, "files.restore", `{"folder": "~own", "path": "made/one.png", "trash": "`+trash+`"}`); err != nil {
 		t.Fatal(err)
 	}
+	// What only passed through is deleted, and takes no room in the trash; a project's file always goes there.
+	trashed := func() int {
+		entries, _ := os.ReadDir(filepath.Join(l.m.dataDir(e), trashFolder))
+		return len(entries)
+	}
+	before := trashed()
+	a, err = l.call(e.Key, "files.remove", `{"folder": "~own", "path": "made/one.png", "gone": true}`)
+	if got := resultOf[map[string]any](t, a); err != nil || got["trash"] != nil || got["size"] != float64(FileMax+10) || trashed() != before {
+		t.Fatalf("deleted for good: %+v %v, %d in the trash, before %d", got, err, trashed(), before)
+	}
+	if _, err := l.m.OwnFile(e, "made/one.png"); err == nil {
+		t.Fatal("it is still there")
+	}
 	// None of it is in a project, and read-only mode changes nothing.
 	if entries, _ := os.ReadDir(project); len(entries) != 0 {
 		t.Fatalf("the project has %v", entries)
@@ -109,6 +122,13 @@ func TestOnlyWhoAsksKeepsFilesOfItsOwn(t *testing.T) {
 	e = l.on("keeping", keeping, "index.html")
 	if _, err := l.call(e.Key, "files.write", `{"folder": "design", "path": "a.json", "text": "1"}`); err == nil || err.Kind != KindPermission {
 		t.Errorf("a folder it does not list: %v", err)
+	}
+	e = l.on("filing", filing, "index.html")
+	if _, err := l.call(e.Key, "files.write", `{"folder": "design", "path": "a.json", "text": "1"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.call(e.Key, "files.remove", `{"folder": "design", "path": "a.json", "gone": true}`); err == nil || err.Kind != KindInvalid {
+		t.Errorf("a project's file deleted for good: %v", err)
 	}
 }
 

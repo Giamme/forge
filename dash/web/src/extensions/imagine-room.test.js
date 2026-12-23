@@ -1,10 +1,11 @@
 // Where Imagine draws: the line of what is wanted, the library that keeps what came of it, and the door between the page
 // that draws and those that a person has open.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Bell, Door } from '../../../extensions/imagine/engine/door.js'
+import { Door } from '../../../extensions/imagine/engine/door.js'
 import { Room, said, share } from '../../../extensions/imagine/engine/room.js'
 import { Library } from '../../../extensions/imagine/library/library.js'
 import { headOf } from '../../../extensions/imagine/pictures/head.js'
+import { Background } from '../../../internal/extensions/kit/background.js'
 import { drawing, imagineWorld, later, Painter, until } from './imagine-world.js'
 
 const WANTED = { words: 'A red kettle on a table', sent: 'A red kettle on a table. Ink line', look: 'Ink line', width: 256, height: 128, count: 1, seed: 7, engine: null, by: 'You', project: { id: 'shop', name: 'Shop' } }
@@ -193,18 +194,17 @@ describe('the door between the pages', () => {
   it('has what a person does done by the page that draws', async () => {
     const told = []
     const { library } = world.unseen([painter])
-    const bell = new Bell(world.bridge, { hear: (data) => told.push(data) })
-    const id = await bell.ask('draw', { ...WANTED, count: 2 })
+    const asks = new Background(world.bridge, { told: (data) => told.push(data) })
+    const id = await asks.ask('draw', { ...WANTED, count: 2 })
     await until(() => expect(library.drawings[0]?.pictures).toHaveLength(2))
     await until(() => expect(told.at(-1)).toEqual({ tells: 'now', orders: [] }))
     expect(told.find(({ orders }) => orders?.[0]?.stage === 'draws').orders[0]).toMatchObject({ id, words: WANTED.words, count: 2, n: 1, by: 'You' })
     expect(told.some(({ tells, src }) => tells === 'picture' && src)).toBe(true)
-    await bell.ask('star', { refs: [`${id}-1`], on: true })
-    for (const path of ['a/kettle.webp', 'a/kettle.webp', 'b/kettle.webp']) await bell.ask('kept', { ref: `${id}-1`, project: 'shop', path })
+    await asks.ask('star', { refs: [`${id}-1`], on: true })
+    for (const path of ['a/kettle.webp', 'a/kettle.webp', 'b/kettle.webp']) await asks.ask('kept', { ref: `${id}-1`, project: 'shop', path })
     expect(library.find(`${id}-1`).picture).toMatchObject({ star: true, kept: [{ project: 'shop', path: 'a/kettle.webp' }, { project: 'shop', path: 'b/kettle.webp' }] })
-    expect(await bell.ask('remove', { refs: [`${id}-2`] })).toBe(1)
-    expect(await bell.ask('back')).toEqual([`${id}-2`])
-    expect(await bell.ask('no such thing')).toBeNull()
+    expect(await asks.ask('remove', { refs: [`${id}-2`] })).toBe(1)
+    expect(await asks.ask('back')).toEqual([`${id}-2`])
   })
 
   it('says what each engine lacks, and when an order came to nothing', async () => {
@@ -214,20 +214,20 @@ describe('the door between the pages', () => {
       throw new Error('It does not answer.')
     }
     world.unseen([broken, painter])
-    const bell = new Bell(world.bridge, { hear: (data) => told.push(data) })
-    expect(await bell.ask('stands')).toEqual({ engines: { comfyui: 'It does not answer.', bonsai: null }, orders: [] })
+    const asks = new Background(world.bridge, { told: (data) => told.push(data) })
+    expect(await asks.ask('stands')).toEqual({ engines: { comfyui: 'It does not answer.', bonsai: null }, orders: [] })
     painter.wrong = 'The graphics card went away.'
-    const id = await bell.ask('draw', { ...WANTED, engine: 'bonsai' })
+    const id = await asks.ask('draw', { ...WANTED, engine: 'bonsai' })
     await until(() => expect(told).toContainEqual({ tells: 'wrong', id, words: WANTED.words, wrong: 'The graphics card went away.' }))
     world.own.bridge.files.write = async () => {
       throw new Error('There is no room left.')
     }
-    await expect(bell.ask('star', { refs: ['a-1'], on: true })).rejects.toThrow('There is no room left.')
+    await expect(asks.ask('star', { refs: ['a-1'], on: true })).rejects.toThrow('There is no room left.')
   })
 
   it('asks again what was asked before the page that draws was there, which does it once', async () => {
-    const bell = new Bell(world.bridge)
-    const early = bell.ask('draw', WANTED)
+    const asks = new Background(world.bridge)
+    const early = asks.ask('draw', WANTED)
     await later()
     const { room, library } = world.unseen([painter])
     expect(await early).toMatch(/^[a-z0-9]{4}$/)
@@ -236,12 +236,6 @@ describe('the door between the pages', () => {
     await until(() => expect(library.drawings).toHaveLength(1))
     await later()
     expect(painter.asked).toHaveLength(1)
-  })
-
-  it('says so when nobody answers', async () => {
-    const bell = new Bell(world.bridge, { patience: 10 })
-    await expect(bell.ask('stands')).rejects.toMatchObject({ kind: 'silent', message: 'The part of Imagine that draws does not answer. Close it and open it again.' })
-    expect(bell.calls.size).toBe(0)
   })
 })
 

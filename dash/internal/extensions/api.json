@@ -326,7 +326,7 @@
       "name": "files.remove",
       "permission": "folders",
       "answers": "broker",
-      "about": "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes"
+      "about": "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good"
     },
     {
       "name": "files.restore",

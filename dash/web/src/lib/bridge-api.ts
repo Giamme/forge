@@ -210,7 +210,7 @@ export const METHODS: MethodDef[] = [
     about: 'Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files',
   },
   { name: 'files.move', permission: 'folders', answers: 'broker', about: 'Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go' },
-  { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes" },
+  { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good" },
   { name: 'files.restore', permission: 'folders', answers: 'broker', about: 'Puts back what files.remove took: {folder, path, trash}' },
   { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files' },
   {

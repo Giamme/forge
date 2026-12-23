@@ -98,8 +98,9 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
   await frame.getByRole('textbox', { name: 'Name' }).fill('kettle-link')
   await frame.locator('#right').getByRole('combobox', { name: 'Shape' }).selectOption('link')
   await pressOn(page, frame.locator('#right').getByRole('radio', { name: 'JPEG' }))
-  await until(() => ask(() => window.studio.making.sum.there))
-  const weight = await frame.locator('#right .sum').innerText()
+  const sum = frame.locator('#right .sum')
+  await until(async () => /^1200 × 624, .+B$/.test(await sum.innerText())) // the file is made while one chooses
+  const weight = await sum.innerText()
   await picture('imagine-one')
   await pressOn(page, button('Keep it'))
   const link = at('site/images/kettle-link.jpg')

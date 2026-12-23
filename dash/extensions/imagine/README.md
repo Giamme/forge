@@ -88,7 +88,7 @@ answers the tools, whichever window asked.
 What holds it together:
 
 - **One page draws.** The model fills the graphics card's memory once, however many windows are open. The others ask it
-  over the extension's bus (`door.js`), and a question that came too early is asked again.
+  over the extension's bus (`door.js`, on the kit's `background.js`), and a question that came too early is asked again.
 - **What was drawn is there.** Each picture is a file before the next one begins. A failure loses the one that failed.
 - **A step is a step.** Every change to the project goes through the kit's `steps.js`, so a person takes back everybody's
   steps, an AI only its own. Where one of several files cannot be written, none is.

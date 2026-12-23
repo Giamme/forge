@@ -1,6 +1,7 @@
 // studio.js: what the parts of the page share: what Imagine made, the project's pictures, what is being drawn, what the
 // person is about to draw, and where on the page they are. left.js, ask.js, wall.js, one.js and the others show it.
-import { Bell } from '../engine/door.js'
+import { Background } from '../~kit/background.js'
+import { whyNot } from '../engine/about.js'
 import { Library, OWN } from '../library/library.js'
 import { titleOf } from '../library/names.js'
 import { Looks, told } from '../looks/looks.js'
@@ -11,6 +12,7 @@ import { many } from './words.js'
 
 export const YOU = 'You'
 const SEEDS = 1_000_000 // as many as a person can still read out
+const OTHER = 'That is so in the window of the app that was opened first, which draws. Close that one, and this one goes on.'
 
 export const freshSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] % SEEDS
 
@@ -35,7 +37,7 @@ export class Studio {
     this.becoming = new Map() // an order's id -> the picture that it is at, as it is so far: {n, step, src}
     this.stands = null // whether each engine can draw: {bonsai: why it cannot, or null, comfyui: the same}
     this.model = new Model(this)
-    this.bell = new Bell(bridge, { hear: (data) => this.heard(data) })
+    this.background = new Background(bridge, { told: (data) => this.heard(data), opened: () => this.anew() }) // engine/door.js
     this.draft = { words: '', look: null, shape: SHAPES[0].id, width: SHAPES[0].width, height: SHAPES[0].height, count: 1, engine: null, seed: null }
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.place = 'made' // or starred, kept, files
@@ -74,7 +76,8 @@ export class Studio {
 
   // ask has the page that runs unseen say what it can draw with, and what it is at.
   async ask() {
-    const { engines, orders } = await this.bell.ask('stands')
+    const [{ engines, orders }, device] = await Promise.all([this.background.ask('stands'), this.bridge.models.device()])
+    if (/cannot run here/.test(engines.bonsai ?? '') && !whyNot(device)) engines.bonsai += ` ${OTHER}`
     Object.assign(this, { stands: engines, orders })
     this.draw()
   }
@@ -237,12 +240,12 @@ export class Studio {
       by: YOU,
       project: this.project ? { id: this.project.id, name: this.project.name } : null,
     }
-    const id = await this.bell.ask('draw', wanted)
+    const id = await this.background.ask('draw', wanted)
     if (this.place !== 'made' || this.one) this.go('made')
     return id
   }
 
-  stop = (id) => this.attempt(() => this.bell.ask('stop', { id }))
+  stop = (id) => this.attempt(() => this.background.ask('stop', { id }))
 
   // use puts the words of a drawing before the person again, with its look and shape; same keeps its seed too, so that a
   // change of the words changes little else.
@@ -266,14 +269,17 @@ export class Studio {
 
   // ---- what the page that runs unseen tells
 
+  // anew is for when another window of the app draws from now on: what the last one was at has ended.
+  anew() {
+    if (this.orders.length) this.say('The drawing ended early', 'The window that drew it was closed.', 'amber')
+    this.orders = []
+    this.becoming.clear()
+    this.attempt(() => this.ask())
+    this.draw()
+  }
+
   heard({ tells, ...data }) {
-    if (tells === 'open') {
-      // Another window of the app draws from now on: what the last one was at has ended.
-      if (this.orders.length) this.say('The drawing ended early', 'The window that drew it was closed.', 'amber')
-      this.orders = []
-      this.becoming.clear()
-      this.attempt(() => this.ask())
-    } else if (tells === 'now') {
+    if (tells === 'now') {
       this.orders = data.orders
       for (const id of this.becoming.keys()) if (!data.orders.some((one) => one.id === id)) this.becoming.delete(id)
     } else if (tells === 'picture') this.becoming.set(data.id, data)
@@ -287,7 +293,7 @@ export class Studio {
     this.attempt(async () => {
       this.must()
       const on = !items.every(({ picture }) => picture.star)
-      await this.bell.ask('star', { refs: items.map(({ key }) => key), on })
+      await this.background.ask('star', { refs: items.map(({ key }) => key), on })
     })
 
   // remove deletes pictures: those that Imagine made from its library, the others from the project.
@@ -298,7 +304,7 @@ export class Studio {
       const keys = new Set(items.map(({ key }) => key))
       const next = this.one ? this.after(keys) : null
       const made = items.filter((item) => item.drawing)
-      if (made.length) await this.bell.ask('remove', { refs: made.map(({ key }) => key) })
+      if (made.length) await this.background.ask('remove', { refs: made.map(({ key }) => key) })
       else await this.files.remove([...keys], { by: YOU })
       await this.reload(made.length > 0)
       this.picked.clear()
@@ -330,7 +336,7 @@ export class Studio {
       const { [undo ? 'undo' : 'redo']: what } = this.canBack
       if (!what) return
       if (what.own) {
-        const [first] = await this.bell.ask('back')
+        const [first] = await this.background.ask('back')
         await this.reload(true)
         if (first && this.one) this.open(first)
       } else {

@@ -219,7 +219,7 @@ export interface Forge {
     put(params?: Params, options?: CallOptions): Promise<any>
     /** Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go. Needs the permission folders. */
     move(params?: Params, options?: CallOptions): Promise<any>
-    /** Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. Needs the permission folders. */
+    /** Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good. Needs the permission folders. */
     remove(params?: Params, options?: CallOptions): Promise<any>
     /** Puts back what files.remove took: {folder, path, trash}. Needs the permission folders. */
     restore(params?: Params, options?: CallOptions): Promise<any>

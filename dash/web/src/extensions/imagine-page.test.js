@@ -340,8 +340,10 @@ describe('what can draw', () => {
     await stands('failed', 'It did not arrive.', { problem: 'There is no room left on the disk.' })
     expect([words($('.getting p')), button('Try again')]).toEqual([expect.stringContaining('There is no room left on the disk.'), expect.anything()])
     // Where the window has no graphics card, nobody is asked to fetch gigabytes.
+    world.gpu = false
     await stands('missing', 'Imagine’s own model cannot run here. The browser found no graphics card.')
     expect([$('.getting'), words($('.say .fd-caption'))]).toEqual([null, 'Imagine’s own model cannot run here. The browser found no graphics card. ComfyUI draws for Imagine too, while it runs on this computer.'])
+    world.gpu = true
     await stands('ready', null)
     expect(drawKey()).toBeDefined()
   })

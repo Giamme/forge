@@ -76,6 +76,7 @@ type fileParams struct {
 	Deep   bool     `json:"deep"`
 	To     string   `json:"to"`    // files.move: the new path in the same folder
 	Trash  string   `json:"trash"` // files.restore: what files.remove answered
+	Gone   bool     `json:"gone"`  // files.remove: one of its own files is deleted, and goes to no trash
 	Text   *string  `json:"text"`
 	Data   *string  `json:"data"`  // base64, for a file that is not text
 	Kinds  []string `json:"kinds"` // files.list across the project: only files of these
@@ -615,6 +616,9 @@ const (
 var trashName = regexp.MustCompile(`^[0-9]{13}-[0-9a-f]{8}$`)
 
 func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any, *CallError) {
+	if p.Gone && p.Folder != Own {
+		return nil, callError(KindInvalid, "only the extension's own files are deleted for good: what files.remove takes out of a project goes to its trash")
+	}
 	from, cerr := wholeFolder(root, "files.remove", p.Path)
 	if from == "" && cerr == nil {
 		from, _, cerr = writable(root, "files.remove", p.Path)
@@ -626,6 +630,13 @@ func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any
 		return nil, outsideOrMissing(err, p.Path)
 	}
 	size := weigh(from)
+	if p.Gone {
+		if err := os.RemoveAll(from); err != nil {
+			return nil, callError(KindUnavailable, "it could not be deleted: %v", err)
+		}
+		pruneEmpty(root, filepath.Dir(from))
+		return map[string]any{"path": path.Clean(p.Path), "size": size}, nil
+	}
 	name := fmt.Sprintf("%013d-%s", m.opts.Now().UnixMilli(), hex8())
 	into := filepath.Join(m.dataDir(e), trashFolder, name)
 	if err := os.MkdirAll(into, 0o700); err != nil {

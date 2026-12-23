@@ -46,6 +46,15 @@ describe('the page’s state', () => {
     expect(world.looks).toEqual(['comfyui'])
   })
 
+  it('says that it is another window that cannot draw, where this one could', async () => {
+    painter.lacks = 'Imagine’s own model cannot run here. The browser found no graphics card.'
+    await studio.ask()
+    expect(studio.stands.bonsai).toMatch(/found no graphics card\. That is so in the window of the app that was opened first/)
+    world.gpu = false
+    await studio.ask()
+    expect(studio.stands.bonsai).toBe(painter.lacks)
+  })
+
   it('has what was made, and leaves out of the wall what is still being drawn', async () => {
     let go
     painter.hold = (_words, step) => painter.asked.length === 2 && step === 1 && new Promise((done) => (go = done))
