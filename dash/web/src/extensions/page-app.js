@@ -96,9 +96,9 @@ export const forge = {
 }
 
 // stage puts the body of an extension's page into the document, with what jsdom has not: a layout, popovers, dialogs,
-// the old way to type into a field.
-export function stage(id) {
-  document.body.innerHTML = /<body[^>]*>([\s\S]*)<\/body>/.exec(ownFile(id, 'index.html'))[1]
+// the old way to type into a field. page is the whole page as HTML, for an extension that is not built in.
+export function stage(id, page = ownFile(id, 'index.html')) {
+  document.body.innerHTML = /<body[^>]*>([\s\S]*)<\/body>/.exec(page)[1]
   Element.prototype.scrollIntoView = () => {}
   document.execCommand = () => false
   const shows = (el, on) => {
