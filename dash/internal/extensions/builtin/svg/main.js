@@ -111,6 +111,14 @@ const inspector = new Inspector(studio, $('right'), {
   rename: (name) => studio.renameFile(name),
   more: (at) => forge.menu(at, drawingsMenu(studio, [studio.library.entry(studio.doc.path)].filter(Boolean), { rename: () => $('right').querySelector('input.title')?.select(), ask })),
 })
+// A text whose parts are dressed each in their own way is written over in the pane.
+studio.onpart = (at) => {
+  pane('right', true)
+  studio.now()
+  const input = $('right').querySelector(`[data-part="${at}"]`)
+  input?.focus()
+  input?.select()
+}
 const PANES = [{ value: 'layers', title: 'Layers' }, { value: 'code', title: 'Code' }]
 const widths = () => (studio.place === 'make' ? 'make' : studio.place === 'edit' && studio.pane === 'code' ? 'code' : 'left') // which width the left pane has
 

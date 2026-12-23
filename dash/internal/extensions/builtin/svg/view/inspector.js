@@ -7,14 +7,14 @@ import { shownBy } from '../doc/held.js'
 import { fontOf, insideOf, isShape, kindOf, targetOf, viewOf } from '../doc/measure.js'
 import { iconOf, kindName, nameOf } from '../doc/names.js'
 import { dress, stylesOf } from '../doc/style.js'
-import { attr, decode, escaped } from '../doc/xml.js'
+import { attr, decode } from '../doc/xml.js'
 import { parts } from '../geo/matrix.js'
 import { digitsFor, plain } from '../geo/number.js'
 import { isWrapper } from './canvas.js'
 import { command } from './commands.js'
 import { frameOf } from './frame.js'
 import { Paint } from './paint.js'
-import { linesOf, partsOf, setLines } from './text.js'
+import { linesOf, partsOf, setLines, setPart } from './text.js'
 import { Whole } from './whole.js'
 
 const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'].map((value) => ({ value, title: value[0].toUpperCase() + value.slice(1).replace('-', ' ') }))
@@ -286,7 +286,7 @@ export class Inspector {
       ${one && lines
         ? html`<textarea class="source" rows=${Math.min(8, lines.length)} aria-label="Its words" ?readonly=${studio.readOnly} .value=${typing(lines.join('\n'), this.about)} @keydown=${this.commits} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => setLines(draft, one.key, target.value.split('\n'))))}></textarea>`
         : one
-          ? html`<div class="colors">${partsOf(one).map((part) => html`<label class="text"><span>${part === one ? 'Text' : nameOf(part)}</span><input ?readonly=${studio.readOnly} .value=${typing(ownWords(part), part.key)} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => sayIn(draft, part.key, target.value)))} /></label>`)}</div>`
+          ? html`<div class="colors">${partsOf(one).map((part, i) => html`<label class="text"><span>${part.holder === one ? 'Text' : nameOf(part.holder)}</span><input data-part=${i} ?readonly=${studio.readOnly} .value=${typing(part.words, `${this.about} ${i}`)} @keydown=${this.commits} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => setPart(draft, one.key, i, target.value)))} /></label>`)}</div>`
           : nothing}
       <div class="fd-props">
         <label class="text fd-wide"><span>Font</span><input list="fonts" autocomplete="off" ?readonly=${studio.readOnly} placeholder=${family === null ? 'Mixed' : 'The browser’s own'} .value=${typing(family, this.about)} @change=${({ target }) => set('font-family', target.value.trim() || null)} /></label>
@@ -323,16 +323,3 @@ export class Inspector {
 const dresses = (nodes, name, value) => (draft) => draft.do((change, now) => nodes.forEach((node) => dress(change, now.get(node.key), name, value)))
 
 const middle = ({ box, m }) => [m[0] * (box.x + box.width / 2) + m[2] * (box.y + box.height / 2) + m[4], m[1] * (box.x + box.width / 2) + m[3] * (box.y + box.height / 2) + m[5]]
-
-// ownWords are the words that an element says itself, not those of the ones in it.
-const own = (node) => node.kids.filter((kid) => kid.kind === 'text' || kid.kind === 'cdata')
-const ownWords = (node) => own(node).map((kid) => kid.text).join('').replace(/\s+/g, ' ').trim()
-
-// sayIn puts other words where an element says its own.
-const sayIn = (draft, key, words) =>
-  draft.do((change, drawing) => {
-    const [first, ...rest] = own(drawing.get(key)).filter((kid) => kid.text.trim())
-    if (!first) return
-    change.swap(first.from, first.to, escaped(words))
-    for (const kid of rest) change.swap(kid.from, kid.to, '')
-  })

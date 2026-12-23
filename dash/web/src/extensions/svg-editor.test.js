@@ -8,6 +8,7 @@ import { Inspector } from '../../../internal/extensions/builtin/svg/view/inspect
 import { Layers } from '../../../internal/extensions/builtin/svg/view/layers.js'
 import { cutRun, put, rounded, smoothAt, without } from '../../../internal/extensions/builtin/svg/view/points.js'
 import { along, gridOf, keylinesOf, placesOf, spotAt, stepOf } from '../../../internal/extensions/builtin/svg/view/snaps.js'
+import { editWords, linesOf, partsOf, setPart } from '../../../internal/extensions/builtin/svg/view/text.js'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
 import { partsApart } from '../../../internal/extensions/builtin/svg/doc/edit.js'
 import { read, runs, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
@@ -285,6 +286,28 @@ describe('the points of a path', () => {
     expect(draft.drawing.source(draft.get(p))).toBe('<polygon id="p" points="0,0 6,0 4,4"/>')
     put(draft, p, [{ closed: false, points: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 4, y: 4 }] }])
     expect(draft.drawing.source(draft.get(p))).toBe('<path id="p" d="M0 0h6L4 4"/>')
+  })
+})
+
+describe('the words of a text', () => {
+  it('are lines, or parts in their order that keep the room between them', () => {
+    const draft = new Draft(new Drawing(page('<text id="t" y="9"><title>Our sign</title>Harbour <tspan font-weight="700">Tea</tspan> shop</text><text id="l">One<tspan x="0" dy="1.2em">Two</tspan></text>')))
+    const [t, l] = ['t', 'l'].map((id) => draft.drawing.byId(id))
+    expect([linesOf(l), linesOf(t)]).toEqual([['One', 'Two'], null])
+    expect(partsOf(t).map(({ words, holder }) => [words, holder.name])).toEqual([['Harbour', 'text'], ['Tea', 'tspan'], ['shop', 'text']])
+    setPart(draft, t.key, 0, ' Dock & quay ')
+    setPart(draft, t.key, 2, 'house')
+    expect(draft.drawing.source(draft.get(t.key))).toBe('<text id="t" y="9"><title>Our sign</title>Dock &amp; quay <tspan font-weight="700">Tea</tspan> house</text>')
+  })
+
+  it('are written over in the pane when their parts look different, the one under the pointer first', async () => {
+    await open(page('<text id="t" y="9">Harbour <tspan id="b" font-weight="700">Tea</tspan></text>'))
+    studio.onpart = vi.fn()
+    const [t, b] = ['t', 'b'].map((id) => studio.doc.drawing.byId(id).key)
+    editWords(studio.canvas, t, { at: b })
+    editWords(studio.canvas, t)
+    expect(studio.onpart.mock.calls).toEqual([[1], [0]])
+    expect(studio.editing).toBeFalsy()
   })
 })
 

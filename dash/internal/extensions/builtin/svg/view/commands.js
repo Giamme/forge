@@ -11,7 +11,7 @@ import { write } from '../geo/path.js'
 import { simplify } from '../geo/simple.js'
 import { isWrapper } from './canvas.js'
 import { LOOKS } from './studio.js'
-import { editWords, linesOf } from './text.js'
+import { editWords } from './text.js'
 
 // ---- to the elements
 
@@ -229,7 +229,7 @@ export const COMMANDS = [
   { id: 'path', title: 'Make it a path', icon: 'spline', keys: 'Ctrl E', when: writes((s) => s.nodes.some((node) => isShape(node) && kindOf(node) !== 'path')), run: toPath },
   { id: 'simplify', title: 'Simplify its path', icon: 'wand-sparkles', when: writes((s) => s.nodes.some((node) => kindOf(node) === 'path')), run: fewer },
   { id: 'apart', title: 'Take it apart', icon: 'unlink', when: writes((s) => s.nodes.length === 1 && kindOf(s.nodes[0]) === 'path' && partsApart(s.doc.drawing, s.nodes[0]).length > 1), run: separate },
-  { id: 'words', title: 'Edit its words', icon: 'type', when: writes((s) => s.nodes.length === 1 && kindOf(s.nodes[0]) === 'text' && !!linesOf(s.nodes[0])), run: (s) => editWords(s.canvas, s.picked[0]) },
+  { id: 'words', title: 'Edit its words', icon: 'type', when: writes((s) => s.nodes.length === 1 && kindOf(s.nodes[0]) === 'text'), run: (s) => editWords(s.canvas, s.picked[0]) },
   { id: 'flip-x', title: 'Flip left to right', icon: 'flip-horizontal', keys: 'Shift H', when: writes(on.any), run: does('Flip', (d, keys) => flip(d, keys, 'x')) },
   { id: 'flip-y', title: 'Flip top to bottom', icon: 'flip-vertical', keys: 'Shift V', when: writes(on.any), run: does('Flip', (d, keys) => flip(d, keys, 'y')) },
   { id: 'turn-right', title: 'Turn by 90°', icon: 'rotate-cw', keys: 'Shift R', when: writes(on.any), run: does('Turn', (d, keys) => turn(d, keys, 90)) },

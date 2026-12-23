@@ -225,7 +225,7 @@ export class Canvas {
       return chain.length && studio.pick([(chain.find((one) => !isWrapper(one)) ?? chain.at(-1)).key])
     }
     if (studio.readOnly) return undefined
-    if (kindOf(node) === 'text') return editWords(this, node.key)
+    if (kindOf(node) === 'text') return editWords(this, node.key, { at: this.hits(event)[0] })
     if (isShape(node)) return studio.use('points')
     return undefined
   }

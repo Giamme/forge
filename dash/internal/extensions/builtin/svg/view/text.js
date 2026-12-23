@@ -25,8 +25,20 @@ export function linesOf(node) {
   return lines.map((line) => line.replace(/\s+/g, ' ').trim()).filter((line, i, all) => line || all.length === 1)
 }
 
-// partsOf are the parts of a text that hold words, for one that is no plain lines: [{key, words}].
-export const partsOf = (node) => (node.kids.some((kid) => (kid.kind === 'text' || kid.kind === 'cdata') && kid.text.trim()) ? [node] : []).concat(node.kids.filter(isElement).flatMap(partsOf))
+// partsOf are the words that a text is made of, in their order, each with the element that says them, for one that is no
+// plain lines: [{kid, holder, words}].
+export const partsOf = (node) =>
+  node.kids.flatMap((kid) => {
+    if (isElement(kid)) return /^(title|desc|metadata)$/.test(kindOf(kid)) ? [] : partsOf(kid)
+    return (kid.kind === 'text' || kid.kind === 'cdata') && kid.text.trim() ? [{ kid, holder: node, words: kid.text.replace(/\s+/g, ' ').trim() }] : []
+  })
+
+// setPart puts other words in one of its parts. The room around them stays, which keeps them apart from the next one's.
+export const setPart = (draft, key, at, words) =>
+  draft.do((change, drawing) => {
+    const kid = partsOf(drawing.get(key))[at]?.kid
+    if (kid) change.swap(kid.from, kid.to, `${/^\s*/.exec(kid.text)[0]}${escaped(words.trim())}${/\s*$/.exec(kid.text)[0]}`)
+  })
 
 // setLines writes a text's lines: the first in the text itself, every other below it.
 export function setLines(draft, key, lines) {
@@ -51,13 +63,14 @@ export function placeWords(canvas, event) {
 }
 
 // editWords has a text written over where it stands: Enter ends it, Shift Enter makes a new line, Esc leaves it as it was.
-// One that is new is in a draft, and is written once it has words.
-export function editWords(canvas, key, { draft: fresh = null } = {}) {
+// One that is new is in a draft, and is written once it has words. One whose parts are dressed each in their own way is
+// written over part by part, in the pane: at is the element that is under the pointer.
+export function editWords(canvas, key, { draft: fresh = null, at = null } = {}) {
   const { studio } = canvas
   const { drawing } = fresh ?? studio.doc
   const node = drawing.get(key)
   const lines = node && (fresh ? [''] : linesOf(node))
-  if (!lines) return studio.say('Its parts are dressed each in their own way', 'Change their words in the pane at the right, or in the code.', 'hollow-route')
+  if (!lines) return node && studio.onpart?.(Math.max(0, partsOf(node).findIndex((part) => part.holder.key === at)))
   const styles = stylesOf(drawing, studio.ground)
   const font = fontOf(drawing, node)
   const field = document.createElement('div')
