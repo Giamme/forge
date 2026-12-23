@@ -22,15 +22,17 @@ export function layered(atlas) {
     }
     const keeps = (id) => !own(id) && (!mixed.has(id) || parts.get(id).parts.some(keeps))
 
-    const out = Object.assign(Object.create(Atlas.prototype), atlas, { parts: new Map(), kept: new Map(), meets: new Map(), base: atlas })
+    const out = Object.assign(Object.create(Atlas.prototype), atlas, { parts: new Map(), kept: new Map(), meets: new WeakMap(), base: atlas })
     const put = (id, over, more = {}) => {
       const part = { ...parts.get(id), ...more, over, deep: over === null ? 0 : out.parts.get(over).deep + 1 }
       out.parts.set(id, part)
       if (id === '') part.parts = [...part.parts.filter((child) => own(child) || keeps(child)).map((child) => put(child, '')), ...moved.map((child) => put(child, '', { from: parts.get(child).over }))]
+      // What is in a file stays as it is.
+      else if (part.kind === 'file') part.parts = [...part.parts]
       else if (!mixed.has(id)) part.parts = part.parts.map((child) => put(child, id))
       else {
         // Its sums are those of what is left.
-        Object.assign(part, { rest: true, files: 0, lines: 0, languages: {}, changed: 0, more: 0, less: 0, count: { new: 0, gone: 0 } })
+        Object.assign(part, { rest: true, files: 0, unread: 0, lines: 0, languages: {}, changed: 0, more: 0, less: 0, count: { new: 0, gone: 0 } })
         part.parts = part.parts.filter(keeps).map((child) => put(child, id))
         for (const child of part.parts) out.sum(part, out.parts.get(child))
         out.close(part)
@@ -39,7 +41,7 @@ export function layered(atlas) {
     }
     put('', null)
     // A folder is shown as what is left of it, and by all that was taken out of it.
-    out.standing = (id) => [...(out.parts.has(id) ? [id] : []), ...(mixed.has(id) ? moved.filter((one) => atlas.holds(id, one)) : [])]
+    out.standing = (id) => [...Atlas.prototype.standing.call(out, id), ...(mixed.has(id) ? moved.filter((one) => atlas.holds(id, one)) : [])]
     return out
   })
 }

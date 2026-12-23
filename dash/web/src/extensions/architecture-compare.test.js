@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { tell } from '../../../internal/extensions/builtin/architecture/desk.js'
 import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
 import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
-import { changesOf, headline, placeOf, wordsOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
+import { changesOf, headline, placeOf, unmappedWords, wordsOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
 import { partsOf } from '../../../internal/extensions/builtin/architecture/map/sketch.js'
 import { grouped, markdownOf, noteKey, placesOf } from '../../../internal/extensions/builtin/architecture/map/told.js'
 import { readProject } from './read-project.js'
@@ -77,7 +77,8 @@ describe('parts', () => {
   it('leave out tests, unless they are shown', () => {
     const change = { 'web/pages/cart.test.ts': "import '../../store/read'" }
     expect(said(compare(change))).toEqual([])
-    expect(headline(compare(change))).toBe('Nothing changed')
+    expect(headline(compare(change))).toBe('The architecture stays as it is')
+    expect(headline(compare({}))).toBe('Nothing changed')
     expect(said(compare(change, { tests: true }))).toEqual(['web now uses store'])
   })
 })
@@ -158,6 +159,24 @@ describe('the rest', () => {
 describe('as it is read', () => {
   const atlas = compare({ 'store/read.ts': "import '../core/tax'\nexport const read = 1", 'web/pages/cart.ts': "import { price } from '../../core/price'\nimport { read } from '../../store/read'" })
   const changes = changesOf(atlas)
+  it('names what changed and has no place on the map', () => {
+    const files = { ...SHOP, 'README.md': 'A shop', 'web/logo.png': 'one', 'docs/old.md': 'old', 'docs/same.md': 'same', 'core/price.test.ts': "import './price'" }
+    const change = { 'README.md': 'A new shop', 'web/logo.png': 'other', 'docs/old.md': null, 'NEWS.md': 'new', 'core/price.test.ts': 'let a' }
+    const atlas = compare(change, { files })
+    expect(atlas.unmapped.map(({ path, was }) => `${was} ${path}`)).toEqual(['new NEWS.md', 'changed README.md', 'changed core/price.test.ts', 'gone docs/old.md', 'changed web/logo.png'])
+    expect(headline(atlas)).toBe('The architecture stays as it is')
+    expect(unmappedWords(atlas)).toBe('5 files changed that are not on the map, such as NEWS.md.')
+    // A test is on it when it shows the tests, and a file that only moved is one file.
+    const [tests, moved] = [compare(change, { files, tests: true }), compare({ 'docs/old.md': null, 'docs/new.md': 'old' }, { files, moved: { 'docs/old.md': 'docs/new.md' } })]
+    expect([tests.root.changed, unmappedWords(tests)]).toEqual([1, '4 more files changed that are not on the map, such as NEWS.md.'])
+    expect([moved.unmapped, unmappedWords(moved)]).toEqual([[{ path: 'docs/new.md', was: 'changed', from: 'docs/old.md' }], '1 file changed that is not on the map: new.md.'])
+    expect(unmappedWords(compare({ 'README.md': 'x', 'docs/old.md': 'y' }, { files }))).toBe('2 files changed that are not on the map: README.md and old.md.')
+    expect([compare({}, { files }).unmapped, unmappedWords(compare({}, { files }))]).toEqual([[], ''])
+    // As Markdown they have their paths.
+    const text = (change) => { const some = compare(change, { files }); return markdownOf({ compare: { title: 'x', headline: headline(some), changes: changesOf(some), from: 'main', to: 'words', one: 'a'.repeat(40), two: 'b'.repeat(40) }, atlas: some, book: tidy() }) }
+    expect(text({ 'docs/old.md': null })).toContain('From `main` to `words`, 1 file changed that is not on the map: `docs/old.md`.')
+    expect(text({ 'docs/old.md': null, 'core/tax.ts': 'export const tax = 2' })).toContain('From `main` to `words`, 1 file changed. 1 more file changed that is not on the map: `docs/old.md`.')
+  })
   it('stands in groups, those that want a look first', () => {
     expect(grouped(changes).map(({ title, own }) => [title, own.length])).toEqual([['Look at these first', 1], ['Parts and links', 2]])
     expect(tell(atlas)).toEqual({ words: '1 new circle, 2 new links', first: 'store and core now need each other', bad: 1, good: 0, count: 3, files: 2 })

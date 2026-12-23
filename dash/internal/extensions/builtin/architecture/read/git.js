@@ -1,21 +1,59 @@
 // git.js: what the extension asks git, by the actions its manifest declares. All of them read, at any commit and
 // without a checkout, but for fetch, which the app asks the person about first. The app runs four reads of an extension
-// at once, over all its pages, and answers 1 MB at most: so the calls wait in line here, and what would be too much is
-// asked for in parts.
+// at once, over all its pages, and takes 4 MB of what a program says: so the calls wait in line here, and what would be
+// too much is asked for in parts.
+import { spelled } from './hidden.js'
+
 const AT_ONCE = 3
-// The contents one call may ask for: written as JSON for the bridge they grow by a tenth, or by a third at worst.
-const MOST_BYTES = 660_000
+// The contents one call asks for, in bytes: a program takes a while to start, so there are few calls, and not so few
+// that one waits long for the first of them.
+export const MOST_BYTES = 2_400_000
 const MOST_IDS = 900
+// How many paths one call takes: an action has a field for each, p1 and on.
+const FOLDERS = 15
+const FILES = 12
+// How many commits of a branch one call lists, and how many are looked at in all.
+const PAGE = 9999
+const LONGEST = 200_000
+// And how many commits it takes to say what changes together.
+const FEWEST = 30
 
 export class GitError extends Error {
   constructor(message, kind = 'git') {
     super(message)
-    this.kind = kind // git: git itself said no · none: no repository here · otherwise the bridge's kind
+    this.kind = kind // git: git itself said no · none: no repository here · foreign: somebody else's · or the bridge's
   }
+}
+
+// refusal is what git said on its way out. It speaks the language of the computer: where there is no repository, all of
+// them name the folder it looked for, or the setting with which it would look on another disk too.
+function refusal(said, code) {
+  const [allow] = /git config .*safe\.directory .+/.exec(said) ?? []
+  if (allow) return new GitError(`This folder belongs to another user of this computer, so git leaves it alone. If you trust what is in it, run this in a terminal: ${allow}`, 'foreign')
+  const last = said.split('\n').pop().replace(/^(fatal|error): /, '')
+  return new GitError(last || `git ended with ${code}`, /not a git repository|GIT_DISCOVERY_ACROSS_FILESYSTEM|[:：]\s*\.git(\s|$)/i.test(said) ? 'none' : 'git')
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const fields0 = (text) => text.split('\0')
+const halves = (all) => [all.slice(0, all.length >> 1), all.slice(all.length >> 1)]
+// batchesOf parts contents, {blob, size} each, into as many as one call may ask for.
+export function batchesOf(wanted) {
+  const out = []
+  let size = 0
+  for (const one of wanted) {
+    if (!out.length || size + one.size > MOST_BYTES || out.at(-1).length >= MOST_IDS) {
+      out.push([])
+      size = 0
+    }
+    out.at(-1).push(one)
+    size += one.size + 80
+  }
+  return out
+}
+const groups = (all, size) => Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size))
+// several fills the fields of an action with paths; where there are fewer, the first stands for the rest.
+const several = (paths, count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`p${i + 1}`, paths[i] ?? paths[0]]))
 // evenly has the lines of a text all end one way, whatever system it was written on.
 const evenly = (text) => (text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text)
 
@@ -39,8 +77,7 @@ export class Git {
           const { stdout, stderr, code, truncated } = await this.forge.act(name, fields)
           if (truncated) throw new GitError('git answered with more than the app takes', 'too_large')
           if (codes.includes(code)) return stdout
-          const said = String(stderr).trim().split('\n').pop().replace(/^(fatal|error): /, '')
-          throw new GitError(said || `git ended with ${code}`, /not a git repository/i.test(stderr) ? 'none' : 'git')
+          throw refusal(String(stderr).trim(), code)
         } catch (error) {
           if (error.kind !== 'busy' || turn > 60) throw error
           await wait(60 + Math.random() * 120)
@@ -72,7 +109,7 @@ export class Git {
         const [, kind, name] = /^refs\/(heads|remotes|tags)\/(.+)$/.exec(full) ?? []
         const commit = tagged || at
         this.there.add(commit)
-        return { name, kind: { heads: 'branch', remotes: 'remote', tags: 'tag' }[kind], commit, time: Number(time) || 0, about }
+        return { name, kind: { heads: 'branch', remotes: 'remote', tags: 'tag' }[kind], commit, time: Number(time) || 0, about: spelled(about) }
       })
       .filter((ref) => ref.name && !ref.name.endsWith('/HEAD'))
   }
@@ -88,38 +125,41 @@ export class Git {
     return code === 0 ? this.commit('FETCH_HEAD') : null
   }
 
-  // tree lists every file of a commit: {path, blob, size}. One that is too long is asked for folder by folder.
+  // tree lists every file of a commit: {path, blob, size}. One that is too long is asked for in parts: the folders of
+  // its top level, as many as one call takes, and where one of them is still too long, the folders in it.
   async tree(commit) {
-    const files = (out) =>
-      fields0(out)
-        .filter(Boolean)
-        .map((entry) => {
-          const [, , kind, blob, size, path] = /^(\d+) (\w+) ([0-9a-f]+) +(-|\d+)\t([\s\S]+)$/.exec(entry) ?? []
-          return { kind, blob, size: Number(size) || 0, path }
-        })
-    const deep = async (path) => {
+    const found = []
+    const take = (out) => {
+      const folders = []
+      for (const entry of fields0(out)) {
+        const [, kind, blob, size, path] = /^\d+ (\w+) ([0-9a-f]+) +(-|\d+)\t([\s\S]+)$/.exec(entry) ?? []
+        if (kind === 'blob') found.push({ path, blob, size: Number(size) || 0 })
+        else if (kind === 'tree') folders.push(`${path}/`)
+      }
+      return folders
+    }
+    const under = async (paths) => {
       try {
-        return files(await this.ask('tree', { commit, path }))
+        take(await this.ask('tree', { commit, ...several(paths, FOLDERS) }))
+        return
       } catch (error) {
         if (error.kind !== 'too_large') throw error
-        const level = files(await this.ask('level', { commit, path }))
-        const inside = await Promise.all(level.filter((one) => one.kind === 'tree').map((one) => deep(`${one.path}/`)))
-        return [...level, ...inside.flat()]
+      }
+      if (paths.length > 1) return void (await Promise.all(halves(paths).map(under)))
+      try {
+        await Promise.all(groups(take(await this.ask('level', { commit, path: paths[0] })), FOLDERS).map(under))
+      } catch (error) {
+        // A folder with so many files right in it holds data, not a design.
+        if (error.kind !== 'too_large') throw error
       }
     }
-    return (await deep('.')).filter((one) => one.kind === 'blob').map(({ path, blob, size }) => ({ path, blob, size }))
+    await under(['.'])
+    return found
   }
 
   // blobs reads contents: [{blob, size}] in, and work(blob, text) for each as it comes. A mark no file holds is asked
   // for after each: git says it is missing, and there one ends and the next begins.
   async blobs(wanted, work, { signal } = {}) {
-    const batches = []
-    let batch = null
-    for (const one of wanted) {
-      if (!batch || batch.size + one.size > MOST_BYTES || batch.ids.length >= MOST_IDS) batches.push((batch = { ids: [], size: 0 }))
-      batch.ids.push(one.blob)
-      batch.size += one.size + 80
-    }
     const read = async (ids) => {
       if (signal?.aborted) throw signal.reason
       const mark = `end-${Math.random().toString(36).slice(2, 12)}`
@@ -142,7 +182,7 @@ export class Git {
         if (/ blob \d+$/.test(part.slice(0, head < 0 ? undefined : head))) work(id, head < 0 ? '' : evenly(part.slice(head + 1)))
       })
     }
-    await Promise.all(batches.map(({ ids }) => read(ids)))
+    await Promise.all(batchesOf(wanted).map((batch) => read(batch.map(({ blob }) => blob))))
   }
 
   async blob(id) {
@@ -175,6 +215,8 @@ export class Git {
         const words = line.split(' ')
         const path = words.slice(steps).join(' ')
         const from = line[0] === '2' ? entries[++i] : undefined
+        // What changes in a submodule is another repository's.
+        if (words[2][0] === 'S') continue
         const gone = words[1].includes('D') && words[1][1] !== 'M'
         if (from !== undefined) out.files.push({ path: from, state: 'gone' })
         out.files.push({ path, state: gone ? 'gone' : words[1][0] === 'A' || from !== undefined ? 'new' : 'changed', ...(from !== undefined && !gone && { from }) })
@@ -187,13 +229,12 @@ export class Git {
   async now(paths) {
     const out = new Map()
     const read = async (some) => {
-      const asked = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i + 1}`, some[i] ?? some[0]]))
       let said
       try {
-        said = await this.ask('now', asked, { codes: [0, 1] })
+        said = await this.ask('now', several(some, FILES), { codes: [0, 1] })
       } catch (error) {
         if (error.kind !== 'too_large') throw error
-        if (some.length > 1) for (const half of [some.slice(0, some.length >> 1), some.slice(some.length >> 1)]) await read(half)
+        if (some.length > 1) await Promise.all(halves(some).map(read))
         return
       }
       const lines = new Map(some.map((path) => [path, []]))
@@ -205,33 +246,47 @@ export class Git {
       }
       for (const [path, all] of lines) out.set(path, all.length ? evenly(`${all.join('\n')}\n`) : '')
     }
-    const batches = []
-    for (let i = 0; i < paths.length; i += 12) batches.push(paths.slice(i, i + 12))
-    await Promise.all(batches.map(read))
+    await Promise.all(groups(paths, FILES).map(read))
     return out
   }
 
-  // history is a branch's own line of commits, the latest first: what each commit or merge changed on it.
-  // [{commit, parent, time, who, about, files: [{path, state, blob, was}]}]
+  // history is a branch's own line of commits, the latest first, a merge as one of them:
+  // [{commit, parent, time, who, about}]
   async history(commit, skip = 0, count = 100) {
     const out = await this.ask('history', { commit, skip: String(skip), count: String(count) })
     return out
-      .split('\x01')
+      .split('\n')
       .filter(Boolean)
-      .map((entry) => {
-        const [head, ...rows] = entry.split('\n')
-        const [id, parent, time, who, about] = fields0(head)
-        const files = rows
-          .map((row) => /^:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) (\w)\d*\t(.+)$/.exec(row))
-          .filter(Boolean)
-          .map(([, was, blob, state, path]) => ({ path: unquote(path), state: state === 'A' ? 'new' : state === 'D' ? 'gone' : 'changed', blob, was }))
-        return { commit: id, parent: parent.split(' ')[0] || null, time: Number(time) || 0, who, about, files }
+      .map((line) => {
+        const [id, parent, time, who, about] = fields0(line)
+        return { commit: id, parent: parent.split(' ')[0] || null, time: Number(time) || 0, who: spelled(who), about: spelled(about) }
       })
   }
 
-  // together tells what the last commits changed, file by file, merges left out: [{commit, time, who, files: [[path, lines]]}].
+  // commits is the same line from the first to the last, each only with its time: [{commit, time}].
+  async commits(commit) {
+    const all = []
+    for (let more = true; more; ) {
+      const out = await this.ask('line', { commit, skip: String(all.length), count: String(PAGE) })
+      const page = out.split('\n').filter(Boolean)
+      all.push(...page.map((one) => ({ commit: one.slice(0, one.indexOf(' ')), time: Number(one.slice(one.indexOf(' ') + 1)) || 0 })))
+      more = page.length === PAGE && all.length < LONGEST
+    }
+    return all.reverse()
+  }
+
+  // together tells what the last commits changed, file by file, merges left out:
+  //   [{commit, time, who, files: [[path, lines]]}]
+  // Where they changed more than one answer holds they are fewer. The first commit of all, or of a clone that does not
+  // go back to it, brings everything at once: that is no change.
   async together(commit, count = 500) {
-    const out = await this.ask('together', { commit, count: String(count) })
+    let out
+    try {
+      out = await this.ask('together', { commit, count: String(count) })
+    } catch (error) {
+      if (error.kind !== 'too_large' || count < FEWEST) throw error
+      return this.together(commit, count >> 1)
+    }
     return out
       .split('\x01')
       .filter(Boolean)

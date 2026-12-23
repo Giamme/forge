@@ -1,10 +1,11 @@
 // Where an import leads: to a file of the project, a package outside, a system behind it, or nowhere. Each project
 // here is a few files, read as Architecture reads a repository.
 import { describe, expect, it } from 'vitest'
-import { nearLinks } from '../../../internal/extensions/builtin/architecture/read/near.js'
+import { nearBy } from '../../../internal/extensions/builtin/architecture/read/near.js'
 import { packageOf, systemOf, systemOfImage } from '../../../internal/extensions/builtin/architecture/read/outside.js'
 import { join, up } from '../../../internal/extensions/builtin/architecture/read/resolve.js'
-import { fits, steps } from '../../../internal/extensions/builtin/architecture/read/wires.js'
+import { stateOf } from '../../../internal/extensions/builtin/architecture/read/scan.js'
+import { fits, steps, tableKey } from '../../../internal/extensions/builtin/architecture/read/wires.js'
 import { linksIn, readProject } from './read-project.js'
 
 const outsideOf = (state) => [...state.outside.keys()].sort()
@@ -23,6 +24,14 @@ describe('JavaScript and TypeScript', () => {
     expect(linksIn(state)).toEqual(['src/main.ts -> src/a.tsx', 'src/main.ts -> src/b/index.ts', 'src/main.ts -> src/c/index.js', 'src/main.ts -> src/style.css'])
     expect(outsideOf(state)).toEqual(['npm:react-dom'])
     expect(lostIn(state)).toEqual(['src/main.ts:5 ./gone'])
+  })
+  it('enters a folder by dots alone, that of the whole project too, and by its manifest where it has one', () => {
+    const shop = { 'lib/app.js': '', 'test/app.js': "const app = require('..')\n", 'examples/one/run.js': "const app = require('../../')\n", 'try.js': "import app from '.'\n" }
+    expect(linksIn(readProject({ ...shop, 'index.js': "module.exports = require('./lib/app')\n" }))).toEqual(['examples/one/run.js -> index.js', 'index.js -> lib/app.js', 'test/app.js -> index.js', 'try.js -> index.js'])
+    expect(linksIn(readProject({ ...shop, 'package.json': '{ "name": "shop", "main": "./lib/app" }' }))).toEqual(['examples/one/run.js -> lib/app.js', 'test/app.js -> lib/app.js', 'try.js -> lib/app.js'])
+    // Of a folder with both, the manifest says it; one that names nothing leaves it to the index.
+    const parts = { 'a/index.js': '', 'a/src/a.js': '', 'a/package.json': '{ "main": "src/a.js" }', 'b/index.js': '', 'b/src/index.js': '', 'b/package.json': '{ "type": "module" }', 'main.js': "import './a'\nimport './b/'\n" }
+    expect(linksIn(readProject(parts))).toEqual(['main.js -> a/src/a.js', 'main.js -> b/index.js'])
   })
   it('follows the paths of tsconfig, also those of the one it extends', () => {
     const state = readProject({
@@ -47,6 +56,26 @@ describe('JavaScript and TypeScript', () => {
     })
     expect(linksIn(state)).toEqual(['app/main.ts -> packages/bare', 'app/main.ts -> packages/ui/src/index.ts', 'app/main.ts -> packages/ui/src/parts/card.ts'])
     expect(outsideOf(state)).toEqual([])
+  })
+  it('follows the short ways that the settings of a bundler give, each in its own package', () => {
+    const state = readProject({
+      'package.json': `{ "workspaces": ["web", "desk"] }`,
+      'web/package.json': `{ "name": "web" }`,
+      // A helper makes them for the settings that stand further up.
+      'web/build/webpack.base.js': "module.exports = { resolve: { modules: [path.join(__dirname, '../lib'), 'node_modules'], alias: { parts: path.join(__dirname, '../src/parts'), 'vue$': 'vue/dist/vue.js', gone: path.join(__dirname, '../src/gone') } } }",
+      'web/src/main.js': "import 'parts/card'\nimport 'parts'\nimport 'vue'\nimport 'money'\nimport 'gone/x'",
+      'web/src/parts/card.js': '',
+      'web/src/parts/index.js': '',
+      'web/lib/money.js': '',
+      'desk/package.json': `{ "name": "desk", "dependencies": { "parts": "1" } }`,
+      'desk/main.js': "import 'parts/card'",
+    })
+    expect(linksIn(state)).toEqual(['web/src/main.js -> web/lib/money.js', 'web/src/main.js -> web/src/parts/card.js', 'web/src/main.js -> web/src/parts/index.js'])
+    expect(outsideOf(state)).toEqual(expect.arrayContaining(['npm:parts', 'npm:vue']))
+  })
+  it('goes by tsconfig before a bundler', () => {
+    const files = { 'tsconfig.json': `{ "compilerOptions": { "paths": { "@/*": ["./app/*"] } } }`, 'vite.config.ts': "export default { resolve: { alias: { '@': '/src' } } }", 'app/a.ts': '', 'src/a.ts': '', 'src/b.ts': '', 'main.ts': "import '@/a'\nimport '@/b'" }
+    expect(linksIn(readProject(files))).toEqual(['main.ts -> app/a.ts', 'main.ts -> src/b.ts'])
   })
   it('takes the usual short ways, #imports, and what people said an import stands for', () => {
     const files = {
@@ -94,6 +123,23 @@ describe('other languages', () => {
       ['cs:Dapper'],
     ],
     [
+      'C#: the types a file names, with the namespaces of the project and the methods added to a type',
+      {
+        'Core/Core.csproj': '<Project />',
+        'Core/Orders/Order.cs': 'namespace Shop.Core.Orders;\npublic class Order {}',
+        'Core/Orders/Line.cs': 'namespace Shop.Core.Orders;\npublic class Line { Order order; }',
+        'Core/Orders/Unused.cs': 'namespace Shop.Core.Orders;\npublic class Unused {}',
+        'Web/Web.csproj': '<Project><Using Include="Shop.Core.Orders" /></Project>',
+        'Web/Usings.cs': 'global using Shop.Core.Hosting;',
+        'Web/Home.cs': 'namespace Shop.Web;\npublic class Home { Order one; void Go() { app.AddShop(); } }',
+        'Web/Home.razor': '@page "/"\n<Card />',
+        'Web/Card.razor': '<p>Card</p>',
+        'Core/Hosting/Setup.cs': 'namespace Shop.Core.Hosting;\npublic static class Setup { \n public static App AddShop(this App app) => app; }',
+      },
+      ['Core/Orders/Line.cs -> Core/Orders/Order.cs', 'Web/Home.cs -> Core/Hosting/Setup.cs', 'Web/Home.cs -> Core/Orders/Order.cs', 'Web/Home.razor -> Web/Card.razor'],
+      [],
+    ],
+    [
       'PHP: the folders of composer',
       { 'composer.json': '{ "autoload": { "psr-4": { "App\\\\": "src/" } } }', 'src/Models/User.php': '<?php\nnamespace App\\Models;\nclass User {}', 'src/Web/Home.php': '<?php\nnamespace App\\Web;\nuse App\\Models\\User;\nuse Stripe\\Charge;' },
       ['src/Web/Home.php -> src/Models/User.php'],
@@ -108,14 +154,44 @@ describe('other languages', () => {
     ['Elixir', { 'lib/shop/cart.ex': 'defmodule Shop.Cart do\nend', 'lib/web/home.ex': 'defmodule Web.Home do\n  alias Shop.Cart\nend' }, ['lib/web/home.ex -> lib/shop/cart.ex'], []],
     ['C and C++: include folders', { 'include/shop/cart.h': '', 'src/main.cpp': '#include "shop/cart.h"\n#include <vector>\n#include "util.h"', 'src/util.h': '' }, ['src/main.cpp -> include/shop/cart.h', 'src/main.cpp -> src/util.h'], []],
     ['Swift: the targets of a package', { 'Package.swift': 'Package(name: "Shop", targets: [\n.target(name: "Core"),\n.target(name: "App")\n])', 'Sources/Core/Cart.swift': '', 'Sources/App/Main.swift': 'import Core\nimport SwiftUI\nimport Alamofire' }, ['Sources/App/Main.swift -> Sources/Core'], ['swift:Alamofire']],
+    ['Swift: the types of one app, with no import', { 'App/Cart.swift': 'struct Cart {}', 'App/Views/Home.swift': 'import SwiftUI\nstruct Home: View { let cart: Cart }' }, ['App/Views/Home.swift -> App/Cart.swift'], []],
+    ['Rust: a crate that begins with a file of its own name, its tests and its programs', { 'cart/Cargo.toml': '[package]\nname = "cart"\n[lib]\npath = "src/cart.rs"', 'cart/src/cart.rs': 'mod line;\nuse line::Line;', 'cart/src/line.rs': 'use crate::Cart;\n#[cfg(test)]\nmod tests {\n    use super::*;\n}', 'cart/examples/show.rs': 'use cart::Cart;\nuse crate::own;', 'shop/Cargo.toml': '[package]\nname = "shop"', 'shop/src/main.rs': 'use cart::line::Line;' }, ['cart/examples/show.rs -> cart/src/cart.rs', 'cart/src/cart.rs -> cart/src/line.rs', 'cart/src/line.rs -> cart/src/cart.rs', 'shop/src/main.rs -> cart/src/line.rs'], []],
+    [
+      'Rust: a crate from elsewhere is not the one that goes by its name among the tests',
+      { 'Cargo.toml': '[workspace.dependencies]\nfar = { git = "https://example.com/far" }', 'crates/app/Cargo.toml': '[package]\nname = "app"', 'crates/app/src/main.rs': 'use far::Thing;\nuse near::Other;\nuse cart::Cart;', 'crates/near/Cargo.toml': '[package]\nname = "near"', 'crates/near/src/lib.rs': '', 'crates/kit/test_fixtures/far/Cargo.toml': '[package]\nname = "far"', 'crates/kit/test_fixtures/far/src/lib.rs': '', 'crates/kit/test_fixtures/cart/Cargo.toml': '[package]\nname = "cart"', 'crates/kit/test_fixtures/cart/src/lib.rs': '', 'crates/kit/test_fixtures/try.rs': 'use cart::Cart;' },
+      ['crates/app/src/main.rs -> crates/near/src/lib.rs', 'crates/kit/test_fixtures/try.rs -> crates/kit/test_fixtures/cart/src/lib.rs'],
+      ['crate:cart', 'crate:far'],
+    ],
+    [
+      'npm: of several packages with one name the nearest, and one among the tests only for tests',
+      { 'one/web/a.js': "import 'kit'", 'one/kit/package.json': '{ "name": "kit", "main": "index.js" }', 'one/kit/index.js': '', 'two/web/b.js': "import 'kit'", 'two/kit/package.json': '{ "name": "kit", "main": "index.js" }', 'two/kit/index.js': '', 'web/c.js': "import 'made-up'", 'web/c.test.js': "import 'made-up'", 'tests/made-up/package.json': '{ "name": "made-up", "main": "index.js" }', 'tests/made-up/index.js': '' },
+      ['one/web/a.js -> one/kit/index.js', 'two/web/b.js -> two/kit/index.js', 'web/c.test.js -> tests/made-up/index.js'],
+      ['npm:made-up'],
+    ],
+    ['stylesheets behind a short way', { 'web/tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }', 'web/src/styles/_mixins.scss': '', 'web/src/parts/card.scss': "@use '@/styles/mixins';" }, ['web/src/parts/card.scss -> web/src/styles/_mixins.scss'], []],
     ['Dart', { 'pubspec.yaml': 'name: shop', 'lib/cart.dart': '', 'lib/main.dart': "import 'package:shop/cart.dart';\nimport 'dart:io';\nimport 'package:http/http.dart';" }, ['lib/main.dart -> lib/cart.dart'], ['dart:http']],
     ['Haskell, Perl, Lua and Zig', { 'src/Shop/Cart.hs': 'module Shop.Cart where', 'src/Main.hs': 'module Main where\nimport Shop.Cart', 'lib/Shop/Cart.pm': 'package Shop::Cart;', 'bin/x.pl': 'use Shop::Cart;', 'shop/cart.lua': '', 'main.lua': 'require("shop.cart")', 'a.zig': 'const b = @import("b.zig");', 'b.zig': '' }, ['a.zig -> b.zig', 'bin/x.pl -> lib/Shop/Cart.pm', 'main.lua -> shop/cart.lua', 'src/Main.hs -> src/Shop/Cart.hs'], []],
     ['stylesheets, pages, protocols and Terraform', { 'a.scss': "@use 'tokens';", '_tokens.scss': '', 'index.html': '<link rel="stylesheet" href="./a.scss.css"><script src="/main.js"></script>', 'main.js': '', 'api/a.proto': 'import "b.proto";\nimport "google/protobuf/any.proto";', 'api/b.proto': '', 'infra/main.tf': 'module "net" {\n  source = "./net"\n}', 'infra/net/main.tf': '' }, ['a.scss -> _tokens.scss', 'api/a.proto -> api/b.proto', 'index.html -> main.js', 'infra/main.tf -> infra/net'], []],
+    [
+      'templates, by their names',
+      { 'shop/views.py': `render(request, 'orders/list.html')`, 'shop/templates/orders/list.html': '{% extends "base.html" %}', 'shop/templates/base.html': '', 'web/Home.java': '@Controller\nclass Home {\n  String home() { return "home"; }\n}', 'web/templates/home.html': '<div th:replace="~{parts/head :: head}"></div>', 'web/templates/parts/head.html': '', 'app/Http/Home.php': `<?php\nreturn view('home.index');`, 'resources/views/home/index.blade.php': `@extends('layouts.app')`, 'resources/views/layouts/app.blade.php': '' },
+      ['app/Http/Home.php -> resources/views/home/index.blade.php', 'resources/views/home/index.blade.php -> resources/views/layouts/app.blade.php', 'shop/templates/orders/list.html -> shop/templates/base.html', 'shop/views.py -> shop/templates/orders/list.html', 'web/Home.java -> web/templates/home.html', 'web/templates/home.html -> web/templates/parts/head.html'],
+      [],
+    ],
     ['a script that names what it runs', { 'run.sh': '#!/bin/sh\n. ./lib.sh\npython3 "$ROOT/tools/build_all.py"', 'lib.sh': '', 'tools/build_all.py': '' }, ['run.sh -> lib.sh', 'run.sh -> tools/build_all.py'], []],
   ])('%s', (_, files, links, outside) => {
     const state = readProject(files)
     expect(linksIn(state)).toEqual(links)
     expect(outsideOf(state)).toEqual(outside)
+  })
+  it('does not take for lost what a program writes when the project is built', () => {
+    const state = readProject({
+      'web/src/routes/+page.ts': `import './$types'\nimport '../../dist/x.js'\nimport '../gone'\nimport './api.generated'`,
+      'web/src/x.ts': '',
+      'app/lib/a.dart': `part 'a.freezed.dart';\npart 'a.g.dart';\nimport 'gone.dart';`,
+    })
+    expect(linksIn(state)).toEqual(['web/src/routes/+page.ts -> web/src/x.ts'])
+    expect(lostIn(state)).toEqual(['app/lib/a.dart:3 gone.dart', 'web/src/routes/+page.ts:3 ../gone'])
   })
   it('keeps the line of an import and the names it takes, for the file that has them', () => {
     const state = readProject({ 'go.mod': 'module x.com/s', 'a.go': 'package a\nimport "x.com/s/db"\nvar _ = db.Open(db.Fast)', 'db/open.go': 'package db\nfunc Open() {}', 'db/fast.go': 'package db\nconst Fast = 1' })
@@ -128,7 +204,7 @@ describe('other languages', () => {
 
 describe('what files of one folder use of each other', () => {
   it('is read from the names they define', () => {
-    const links = nearLinks([
+    const { links } = nearBy([
       { path: 'db/open.go', text: 'package db\n\nfunc Open() *pool { return dial("no close here") }\n' },
       { path: 'db/pool.go', text: 'package db\n\ntype pool struct{}\n\n// Open is not used here\nfunc dial(s string) *pool { return nil }\n' },
       { path: 'db/x.txt', text: 'Open' },
@@ -159,7 +235,7 @@ describe('what lies outside', () => {
 
 describe('how parts talk without an import', () => {
   it('cuts addresses into steps and compares them', () => {
-    expect(steps('https://X.test:80/api/orders/${id}?all=1')).toEqual({ host: 'x.test', steps: ['api', 'orders', '*'] })
+    expect(steps('https://X.test:80/api/orders/${id}?all=1')).toEqual({ host: 'x.test', steps: ['api', 'orders', '*'], open: false })
     expect(steps('${base}/orders/42').steps).toEqual(['orders', '*'])
     expect(fits(['api', 'orders', '*'], ['orders', '*'])).toBeGreaterThan(0)
     expect(fits(['api', 'orders'], ['api', 'cart'])).toBe(0)
@@ -181,6 +257,72 @@ describe('how parts talk without an import', () => {
     const files = { 'a.py': 'import sqlalchemy', 'b.py': 'import psycopg2' }
     expect([...readProject(files).wires.systems.keys()]).toEqual(['postgres'])
     expect([...readProject({ 'a.py': files['a.py'] }).wires.systems.keys()]).toEqual(['sql'])
+  })
+})
+
+describe('addresses that come from the names of files', () => {
+  const offers = (state, path) => state.facts.get(path).offers.map(([line, kind, text]) => `${line} ${kind} ${text}`)
+  it('of Next.js: pages, endpoints, groups and what is filled in', () => {
+    const state = readProject({
+      'web/package.json': `{ "dependencies": { "next": "16" } }`,
+      'web/src/app/(shop)/orders/[id]/page.tsx': `import x from 'x'\nexport default function Order() {}`,
+      'web/src/app/api/orders/route.ts': `export async function GET() {}\nexport const POST = pay`,
+      'web/src/app/orders/list.tsx': `export const List = 1`,
+      'web/pages/api/up.ts': `export default function up() {}`,
+      'web/pages/_app.tsx': `export default function App() {}`,
+      'web/pages/docs/[...slug].tsx': `export default function Docs() {}`,
+      'web/src/call.ts': `fetch('/api/orders')`,
+      'other/app/page.tsx': `export default function No() {}`,
+    })
+    expect(offers(state, 'web/src/app/(shop)/orders/[id]/page.tsx')).toEqual(['2 page /orders/:id'])
+    expect(offers(state, 'web/src/app/api/orders/route.ts')).toEqual(['1 route GET /api/orders', '2 route POST /api/orders'])
+    expect(offers(state, 'web/pages/api/up.ts')).toEqual(['1 route ANY /api/up'])
+    expect(offers(state, 'web/pages/docs/[...slug].tsx')).toEqual(['1 page /docs/*'])
+    for (const path of ['web/src/app/orders/list.tsx', 'web/pages/_app.tsx', 'other/app/page.tsx']) expect(offers(state, path)).toEqual([])
+    expect(state.wires.calls).toEqual([{ from: 'web/src/call.ts', to: 'web/src/app/api/orders/route.ts', line: 1, answered: 1, text: 'GET /api/orders' }])
+    // Read a second time with what people said, nothing is told twice.
+    expect(offers(stateOf({ ...state, aliases: {} }), 'web/src/app/api/orders/route.ts')).toHaveLength(2)
+  })
+  it.each([
+    ['SvelteKit', '@sveltejs/kit', 'src/routes/(app)/orders/[id=int]/+page.svelte', '', '1 page /orders/:id'],
+    ['SvelteKit', '@sveltejs/kit', 'src/routes/api/up/+server.ts', 'export const GET = up', '1 route GET /api/up'],
+    ['Nuxt', 'nuxt', 'server/api/orders.post.ts', 'export default handle', '1 route POST /api/orders'],
+    ['Nuxt', 'nuxt', 'pages/orders/[id].vue', '', '1 page /orders/:id'],
+    ['Astro', 'astro', 'src/pages/blog/index.astro', '', '1 page /blog'],
+    ['Remix', '@remix-run/react', 'app/routes/_shop.orders.$id.tsx', '', '1 page /orders/:id'],
+    ['Expo', 'expo-router', 'app/(tabs)/cart.tsx', '', '1 page /cart'],
+  ])('of %s', (_, name, path, text, said) => {
+    expect(offers(readProject({ 'package.json': `{ "devDependencies": { "${name}": "1" } }`, [path]: text }), path)).toEqual([said])
+  })
+  it('of the commands of Django', () => {
+    expect(offers(readProject({ 'shop/management/commands/load_all.py': 'class Command: ...' }), 'shop/management/commands/load_all.py')).toEqual(['1 command load_all'])
+  })
+})
+
+describe('tables and messages', () => {
+  it('knows who makes a table, who reads it and who writes it, whatever each calls it', () => {
+    const { tables } = readProject({
+      'db/schema.ts': `export const lines = pgTable('order_lines', { id: int() })`,
+      'db/migrate/1_orders.rb': `create_table :orders do |t|\nend\nexecute "SELECT 1 FROM orders"`,
+      'app/models/order.rb': 'class Order\nend',
+      'app/pay.rb': `Order.where(id: 1)\nOrder.create(a: 1)\nFile.new('x')`,
+      'web/list.ts': `import { lines } from '../db/schema'\ndb.select().from(lines)\nsql(\`SELECT * FROM audit_log WHERE x IN (SELECT 1 FROM pg_class)\`)`,
+      'web/list.test.ts': `db.delete(lines)`,
+    }).wires
+    expect([...tables]).toEqual([
+      ['orderline', { name: 'order_lines', at: [['db/schema.ts', 1]], by: [['web/list.ts', 2, 'READ']] }],
+      ['order', { name: 'orders', at: [['db/migrate/1_orders.rb', 1]], by: [['app/pay.rb', 1, 'READ'], ['app/pay.rb', 2, 'WRITE']] }],
+      ['auditlog', { name: 'audit_log', at: [], by: [['web/list.ts', 3, 'READ']] }],
+    ])
+    expect(['order_lines', 'OrderLine', 'public.order_lines', 'orderLines'].map(tableKey)).toEqual(Array(4).fill('orderline'))
+    expect(['categories', 'Category', 'addresses', 'Address', 'boxes'].map(tableKey)).toEqual(['category', 'category', 'address', 'address', 'box'])
+  })
+  it('joins what one part sends with those that take it', () => {
+    const { sent } = readProject({ 'api/pay.ts': `bus.emit('order.paid', x)\nbus.emit('order.lost', x)`, 'mail/send.ts': `bus.on('order.paid', send)`, 'stock/hold.py': `consumer.subscribe("order.paid")` }).wires
+    expect(sent).toEqual([
+      { from: 'api/pay.ts', to: 'mail/send.ts', line: 1, answered: 1, text: 'order.paid' },
+      { from: 'api/pay.ts', to: 'stock/hold.py', line: 1, answered: 1, text: 'order.paid' },
+    ])
   })
 })
 

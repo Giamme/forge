@@ -2,12 +2,14 @@
 // branch, forge's runs, the latest commits, each with what it does in a few words. Then one of them, said from the top.
 import { html, nothing, ref, render } from '../~kit/html.js'
 import { plain, taskOf, titlesOf } from '../desk.js'
-import { wordsOf } from '../map/compare.js'
+import { unmappedWords, wordsOf } from '../map/compare.js'
+import { feltIn } from '../map/felt.js'
 import { grouped, markdownOf, noteKey } from '../map/told.js'
 import { baseOf } from '../read/resolve.js'
 import { toExplain } from './goal.js'
 import { iconOfChange } from './icons.js'
 import { pullOf, toNewPull, toPull } from './meet.js'
+import { story } from './story.js'
 import { ago, evidence, mendKey, partKey, plural, sentence, sizes, talkKey, within } from './words.js'
 
 const MOST = { runs: 12, branches: 10, commits: 14, steps: 30 }
@@ -37,6 +39,7 @@ export class Changes {
   draw() {
     const { studio } = this
     if (!studio.desk) return render(nothing, this.el)
+    if (studio.film.on) return render(story(studio, (one) => this.change(one)), this.el)
     if (studio.compare) return render([this.away(), this.open()], this.el)
     if (!this.list && !this.asked) this.read()
     render([this.away(), this.choice()], this.el)
@@ -166,7 +169,10 @@ export class Changes {
     return html`<div class="fd-scroll list">
       <div class="lead">
         <p>Pick what to compare. The map shows what it does to the architecture.</p>
-        <button type="button" class="fd-key" data-size="small" @click=${(event) => studio.ask('two', event.currentTarget)}><fd-icon name="git-compare" size="14"></fd-icon>Two versions</button>
+        <div class="keys">
+          <button type="button" class="fd-key" data-size="small" @click=${(event) => studio.ask('two', event.currentTarget)}><fd-icon name="git-compare" size="14"></fd-icon>Two versions</button>
+          ${studio.home ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.film.open())}><fd-icon name="history" size="14"></fd-icon>See how it grew</button>`}
+        </div>
       </div>
       ${list
         ? list.length
@@ -182,6 +188,7 @@ export class Changes {
     const { studio } = this
     const { compare, atlas } = studio
     const { changes = [] } = compare
+    const felt = studio.felts.get('')
     const note = studio.book.notes[noteKey(compare)]
     const groups = grouped(changes)
     if (this.steps?.of !== stepsKey(compare)) this.readSteps()
@@ -190,16 +197,17 @@ export class Changes {
         <p class="fd-line">${studio.canLeave ? html`<button type="button" class="fd-tool" aria-label=${studio.home ? 'Back to what the run does' : 'Back to what can be compared'} data-tip="Back" data-keys="Escape" @click=${() => this.back()}><fd-icon name="arrow-left" size="15"></fd-icon></button>` : nothing}<b class="fd-grow" title=${compare.title}>${compare.title}</b>
           <button type="button" class="fd-tool" aria-label="More about this comparison" aria-haspopup="menu" @click=${(event) => this.more(event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button></p>
         <h2>${compare.headline}</h2>
-        <p class="fd-caption">${plural(atlas.root.changed, 'file')} changed ${sizes(atlas.root)}</p>
+        ${atlas.root.changed ? html`<p class="fd-caption">${plural(atlas.root.changed, 'file')} changed ${sizes(atlas.root)}</p>` : nothing}
+        ${atlas.root.changed && !groups.length ? html`<p class="fd-caption">They have the same parts, and the same links between them.</p>` : nothing}
+        ${atlas.unmapped.length ? html`<p class="fd-caption">${unmappedWords(atlas)}</p>` : nothing}
+        ${felt?.doors.length ? html`<p class="fd-caption">${feltIn(felt)}</p>` : nothing}
         ${note ? html`<div class="note"><fd-markdown .text=${note.text}></fd-markdown><small>Written by ${within(note.by)}</small></div>` : nothing}
-        <div class="keys">
+        ${atlas.root.changed || atlas.unmapped.length ? html`<div class="keys">
           ${talkKey(studio, note ? 'Explain it again' : 'Explain it', toExplain(compare), { variant: '' })}
           <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => this.copy()}><fd-icon name="copy" size="14"></fd-icon>Copy as text</button>
-        </div>
+        </div>` : nothing}
       </header>
-      ${groups.length
-        ? groups.map(({ title, own }) => html`<section><h3>${title}</h3><ul class="rows">${own.map((one) => this.change(one))}</ul></section>`)
-        : html`<fd-empty heading="The architecture stays as it is" description=${atlas.root.changed ? 'The files changed only inside: the same parts, the same links between them.' : 'The two are the same.'}></fd-empty>`}
+      ${groups.map(({ title, own }) => html`<section><h3>${title}</h3><ul class="rows">${own.map((one) => this.change(one))}</ul></section>`)}
       ${this.steps?.rows.length > 1 && !compare.step ? html`<section><h3>Step by step</h3><ul class="rows">${this.steps.rows.map((row) => this.row(row))}</ul></section>` : nothing}
     </div>`
   }
@@ -304,7 +312,7 @@ export class Changes {
   }
   text(how) {
     const { compare, atlas, book } = this.studio
-    return markdownOf({ compare, atlas, book, ...how })
+    return markdownOf({ compare, atlas, book, felt: this.studio.felt, ...how })
   }
   copy() {
     return this.studio.copy(this.text())
