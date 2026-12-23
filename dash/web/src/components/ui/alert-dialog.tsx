@@ -1,11 +1,13 @@
 // shadcn's Alert Dialog (Base UI build), as Forge's dialog that asks first: the raised module ground and
 // the pop shadow over a scrim, the question as its title, the keys under it. Escape and
-// Cancel close it; focus stays inside while it is open and returns to what opened it.
-import type * as React from 'react'
+// Cancel close it; focus stays inside while it is open and returns to what opened it. One that comes up by
+// itself (guarded) takes nothing the person meant for something else (lib/unasked.ts).
+import * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { useFinalFocus } from '@/lib/frame-focus'
 import { KeysGoHome } from '@/lib/keys-home'
+import { useHeld } from '@/lib/unasked'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
@@ -17,8 +19,10 @@ function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
   return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
 }
 
-function AlertDialogContent({ className, children, finalFocus, ...props }: AlertDialogPrimitive.Popup.Props) {
+function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
   const backTo = useFinalFocus(finalFocus)
+  const inside = React.useRef<HTMLDivElement>(null)
+  const held = useHeld(guarded, () => inside.current?.ownerDocument.defaultView)
   return (
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>
       <KeysGoHome />
@@ -32,10 +36,17 @@ function AlertDialogContent({ className, children, finalFocus, ...props }: Alert
           'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none opens',
           className,
         )}
+        initialFocus={guarded ? () => inside.current?.parentElement ?? null : initialFocus}
         finalFocus={backTo}
         {...props}
       >
-        {children}
+        {guarded ? (
+          <div ref={inside} className="contents" inert={held}>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
       </AlertDialogPrimitive.Popup>
     </AlertDialogPrimitive.Portal>
   )

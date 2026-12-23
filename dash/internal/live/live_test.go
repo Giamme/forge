@@ -355,6 +355,87 @@ func TestFailuresBackOffAndNamesAreChecked(t *testing.T) {
 	}
 }
 
+func TestADataServerThatComesBackIsReadAtOnce(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}, err: ErrDown}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	for i := 0; i < 5; i++ { // down for minutes: the wait after a failure is a minute by now
+		p.Tick(ctx)
+		*clock = clock.Add(time.Minute)
+	}
+	p.Tick(ctx)
+	*clock = clock.Add(time.Second)
+	data.err = nil
+	asked := len(data.requests)
+	p.Wake() // a page that subscribes meanwhile changes nothing
+	p.Tick(ctx)
+	if len(data.requests) != asked {
+		t.Fatal("no wait after a failure")
+	}
+	p.Back()
+	if p.Tick(ctx); len(data.requests) != asked+1 || string(hub.last(t).change.Full) != idleList {
+		t.Fatalf("%d requests, published %v", len(data.requests)-asked, hub.published)
+	}
+}
+
+func TestAWindowShownAgainDoesNotWaitOutTheIntervalOfAHiddenOne(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}, hidden: true}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	if wait := p.Tick(ctx); wait != 15*time.Second {
+		t.Fatalf("hidden: wait %v", wait)
+	}
+	*clock = clock.Add(6 * time.Second)
+	if p.Tick(ctx); len(data.requests) != 1 {
+		t.Fatal("read again while hidden")
+	}
+	hub.hidden = false
+	if p.Tick(ctx); len(data.requests) != 2 {
+		t.Fatal("a window shown again waits")
+	}
+}
+
+func TestASlowDataServerGetsARest(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": workingList}}
+	p, clock := newPoller(hub, data)
+	p.Fetch = func(ctx context.Context, path string) ([]byte, error) {
+		*clock = clock.Add(4 * time.Second)
+		return data.fetch(ctx, path)
+	}
+	if wait := p.Tick(context.Background()); wait != 12*time.Second {
+		t.Fatalf("after a read of 4 s: wait %v", wait)
+	}
+}
+
+func TestTheSameAnswerIsNotDecodedAgain(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	p.Tick(ctx)
+	decoded := p.topics[RunsTopic].value.(map[string]any)
+	decoded["mark"] = true // gone from it if it were decoded again
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if beat := hub.last(t); beat.change.Seq != 1 || beat.change.Ops != nil || beat.change.At != clock.UnixMilli() || string(beat.retained.Full) != idleList {
+		t.Fatalf("%+v", beat)
+	}
+	if p.topics[RunsTopic].value.(map[string]any)["mark"] != true {
+		t.Fatal("decoded again")
+	}
+	// The same list in other bytes: decoded, and nothing to tell but when it was read.
+	data.answers["/api/runs"] = strings.Replace(idleList, `{"runs"`, `{ "runs"`, 1)
+	delete(decoded, "mark")
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if beat := hub.last(t); beat.change.Seq != 1 || beat.change.Ops != nil {
+		t.Fatalf("%+v", beat.change)
+	}
+}
+
 func TestHTTPFetchReadsTheDataServer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(dataserver.TokenHeader) != "data-token" {

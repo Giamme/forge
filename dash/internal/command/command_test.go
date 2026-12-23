@@ -680,6 +680,36 @@ func TestTheLogKeepsItsNewestEntries(t *testing.T) {
 	}
 }
 
+func TestTheLogGoesOnAfterAStretchOfZeros(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "commands.jsonl")
+	entry := func(id string) Entry {
+		return Entry{ID: id, Kind: "control.drain", Line: "forge control drain /x", State: Done}
+	}
+	OpenLog(path).Add(entry("before"))
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(make([]byte, 3<<20)); err != nil { // a power cut
+		t.Fatal(err)
+	}
+	file.Close()
+
+	log := OpenLog(path)
+	log.Add(entry("after")) // the file is over what it may grow to: it is written anew
+	log.Add(entry("last"))
+	var got []string
+	for _, e := range OpenLog(path).Recent() {
+		got = append(got, e.ID)
+	}
+	if strings.Join(got, " ") != "last after before" {
+		t.Errorf("read back: %q", got)
+	}
+	if info, err := os.Stat(path); err != nil || info.Size() > 1000 {
+		t.Errorf("the zeros are still in it: %v %v", info.Size(), err)
+	}
+}
+
 func isWindows() bool { return filepath.Separator == '\\' }
 
 func TestQuote(t *testing.T) {

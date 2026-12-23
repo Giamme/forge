@@ -1,6 +1,6 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
-import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
 import { DockviewReact, type DockviewApi, type DockviewTheme, type DroptargetOverlayModel, type IDockviewPanelProps } from 'dockview-react'
 import { watchTheme } from '@/lib/bridge-theme'
 import { keysHome } from '@/lib/keys-home'
@@ -12,6 +12,7 @@ import { detailOver, useDetailOver } from './detail-over'
 import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
 import { useNarrow } from './narrow'
+import { panelBody } from './panel-body'
 import { PanelFrame } from './PanelFrame'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
@@ -24,9 +25,9 @@ import { listenForTab } from './frame-tab'
 const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> = {
   ...Object.fromEntries(
     PANELS.map((def) => {
-      const Lazy = def.load ? lazy(def.load) : null
+      const Code = def.load ? panelBody(def.load) : null
       const Body = ({ api, params }: IDockviewPanelProps) => (
-        <InItsWindow api={api}>{Lazy ? <PanelFrame def={def} Body={Lazy} api={api} params={params} /> : <Placeholder def={def} />}</InItsWindow>
+        <InItsWindow api={api}>{Code ? <PanelFrame def={def} Body={Code} api={api} params={params} /> : <Placeholder def={def} />}</InItsWindow>
       )
       Body.displayName = `Panel(${def.id})`
       return [def.id, Body]

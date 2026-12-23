@@ -257,6 +257,7 @@ export function DataGrid<T extends object>({
   }
 
   const filtered = table.state.columnFilters.length > 0
+  const span = columns.length + (grow ? 0 : 1) // a whole line
   return (
     <div ref={box} data-slot="data-grid" className={cn('relative flex h-full min-h-0 flex-col', className)}>
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
@@ -300,7 +301,7 @@ export function DataGrid<T extends object>({
             {filters && <FilterRow table={table} columns={columns} rest={!grow} />}
           </thead>
           <tbody>
-            {padTop > 0 && <Gap height={padTop} />}
+            {padTop > 0 && <Gap height={padTop} span={span} />}
             {shown.map((at) => {
               const line = lines?.[at]
               if (line && 'group' in line)
@@ -318,7 +319,7 @@ export function DataGrid<T extends object>({
                       line.group,
                       line.rows.map((row) => row.original),
                     )}
-                    span={columns.length + (grow ? 0 : 1)}
+                    span={span}
                     rowIndex={at + 2}
                     onFold={groups?.onFold}
                     measure={virtual ? virtualizer.measureElement : undefined}
@@ -346,7 +347,7 @@ export function DataGrid<T extends object>({
                 />
               )
             })}
-            {padBottom > 0 && <Gap height={padBottom} />}
+            {padBottom > 0 && <Gap height={padBottom} span={span} />}
           </tbody>
         </table>
         {all.length === 0 && (
@@ -373,11 +374,12 @@ export function DataGrid<T extends object>({
   )
 }
 
-// Gap stands for the rows of a long list that are not drawn.
-function Gap({ height }: { height: number }) {
+// Gap stands for the rows of a long list that are not drawn. It spans the grid's columns and no more: each one
+// past them would be a column too, and share the room of the growing one.
+function Gap({ height, span }: { height: number; span: number }) {
   return (
     <tr aria-hidden="true">
-      <td colSpan={99} style={{ height, padding: 0, border: 0 }} />
+      <td colSpan={span} style={{ height, padding: 0, border: 0 }} />
     </tr>
   )
 }

@@ -51,6 +51,14 @@ func Terminate(pid int) error {
 	return syscall.Kill(pid, syscall.SIGTERM)
 }
 
+// Kill ends pid at once (SIGKILL).
+func Kill(pid int) error {
+	if pid < 2 {
+		return syscall.ESRCH
+	}
+	return syscall.Kill(pid, syscall.SIGKILL)
+}
+
 func terminateTree(pid int) {
 	if pid < 2 {
 		return

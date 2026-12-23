@@ -13,6 +13,7 @@ func TestReadLinkTakesTheLaunchersLink(t *testing.T) {
 	for _, raw := range []string{
 		"http://127.0.0.1:8766/?token=abc_DEF-123\n",
 		"http://127.0.0.1:41234/?token=abc#/runs/forge-x-1\r\n",
+		"http://127.0.0.1:8766/?token=abc&extensions=off#/extensions/manage\n",
 		"http://127.0.0.1:8766/?token=abc", // no newline: the pipe closed after it
 	} {
 		link, err := readLink(strings.NewReader(raw))

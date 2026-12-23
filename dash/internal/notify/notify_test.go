@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -486,6 +487,12 @@ func TestABrokenFileIsMovedAsideAndANewerOneIsLeftAlone(t *testing.T) {
 	if len(f.c.List().Notes) != 0 {
 		t.Fatal("starts empty")
 	}
+	if err := os.Mkdir(f.path, 0o700); err != nil { // nor one that cannot be read
+		t.Fatal(err)
+	}
+	if note := f.open(); !strings.Contains(note, "moved to") {
+		t.Fatalf("%q", note)
+	}
 	newer := `{"version": 9, "notes": [{"id": "n1", "kind": "run-ended", "title": "From later", "lamp": "green", "at": 1, "read": false}]}`
 	if err := os.WriteFile(f.path, []byte(newer), 0o600); err != nil {
 		t.Fatal(err)
@@ -539,6 +546,37 @@ func TestAnExtensionsNoteIsToldOncePerKeyAlsoAcrossARestart(t *testing.T) {
 	f.c.ExtensionNote("github", "GitHub", "pr-2", "Off", "", nil)
 	if got := len(f.c.List().Notes); got != 2 {
 		t.Fatalf("a note of a kind turned off was listed: %d", got)
+	}
+}
+
+func TestAnExtensionThatTellsOfEveryStepPushesNothingOut(t *testing.T) {
+	f := newFixture(t)
+	f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "", nil)
+	loud := 0
+	for i := range 2 * MaxNotes {
+		if !f.c.ExtensionNote("loop", "Loop", strconv.Itoa(i), "Step "+strconv.Itoa(i), "", nil) {
+			t.Fatal("not told")
+		}
+		if len(f.lastFresh()) > 0 {
+			loud++
+		}
+	}
+	notes := f.c.List().Notes
+	if len(notes) != MaxOwn+1 || notes[0].Title != "Step 399" || notes[MaxOwn].Title != "Pull request 1 merged" {
+		t.Fatalf("%d notes, from %q to %q", len(notes), notes[0].Title, notes[len(notes)-1].Title)
+	}
+	if loud != MaxLoud {
+		t.Errorf("%d of them called for attention within a minute, not %d", loud, MaxLoud)
+	}
+	// Another one is heard meanwhile, and this one again once a minute went by.
+	f.c.ExtensionNote("github", "GitHub", "pr-2", "Pull request 2 merged", "", nil)
+	if len(f.lastFresh()) != 1 {
+		t.Error("another extension was kept quiet too")
+	}
+	f.clock.now = f.clock.now.Add(time.Minute)
+	f.c.ExtensionNote("loop", "Loop", "later", "Later", "", nil)
+	if len(f.lastFresh()) != 1 {
+		t.Error("still quiet a minute later")
 	}
 }
 

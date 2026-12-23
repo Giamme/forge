@@ -225,8 +225,8 @@ func listKinds(ctx context.Context, root, href, sub string, kinds []string) (ent
 		if DotPart(name) || !localPath(name) || sub != "" && !strings.HasPrefix(name, path.Clean(sub)+"/") {
 			continue
 		}
-		// One that was deleted, or a link out of the project.
-		real, err := Inside(root, filepath.FromSlash(name))
+		// One that was deleted, or a link out of the project or to a dot file.
+		real, err := shown(root, filepath.FromSlash(name))
 		if err != nil {
 			continue
 		}

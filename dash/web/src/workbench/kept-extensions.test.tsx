@@ -47,6 +47,7 @@ afterEach(() => {
   syncAll([], true)
   registry.clear()
   window.localStorage.clear()
+  window.history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
 })
 
@@ -126,6 +127,17 @@ describe('the extensions before they are read', () => {
     syncAll([extension(DESIGN, 'off')], true)
     expect(registry.get('ext.checks.runs')).toBeUndefined()
     expect(JSON.parse(window.localStorage.getItem(KEY)!)).toEqual([])
+  })
+
+  it('are in no window whose extensions are turned off, and stay kept for the next one', () => {
+    syncAll([extension(DESIGN)], true)
+    const kept = window.localStorage.getItem(KEY)
+    window.history.replaceState(null, '', '/?extensions=off#/home')
+    expect(keptExtensions()).toEqual([])
+    syncAll([extension(DESIGN, 'off')], true)
+    expect(window.localStorage.getItem(KEY)).toBe(kept)
+    window.history.replaceState(null, '', '/#/home')
+    expect(keptExtensions()).toHaveLength(1)
   })
 
   it.each(['no JSON', '{"id": 3}', '[{"id": "design"}]', '[{"id": "design", "panels": [{"panel": "canvas", "role": "door"}], "app": null}]', '[{"id": "design", "panels": [], "app": {"title": 3}}]'])(

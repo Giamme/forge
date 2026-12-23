@@ -19,10 +19,12 @@ import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
 import { useExtensionPanels, usePickedRoot } from '@/lib/extensions'
+import { extensionsOff } from '@/lib/extensions-off'
 import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
 import { AppGone } from '@/workbench/AppGone'
+import { AppBoundary } from '@/workbench/AppStopped'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
@@ -32,7 +34,7 @@ import { ExtensionPrompts } from '@/components/extension-prompts'
 import { ChatsAtWork } from '@/workbench/ChatsAtWork'
 import { LiveTools } from '@/workbench/LiveTools'
 import { ToolAsks } from '@/workbench/ToolAsks'
-import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
+import { BlockedPage, DataBanner, NoExtensionsBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { AreaBar } from '@/workbench/AreaBar'
 import { AppMenu } from '@/workbench/AppMenu'
 import { Bell } from '@/workbench/Bell'
@@ -64,23 +66,25 @@ function subscribeHash(changed: () => void) {
 export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
   return (
-    <LiveProvider socket={socket}>
-      <PrefsProvider store={prefs}>
-        <TooltipProvider>
-          <Toaster>
-            <CommandDialogProvider>
-              {Gallery && hash === '#/gallery' ? (
-                <Suspense fallback={null}>
-                  <Gallery />
-                </Suspense>
-              ) : (
-                <Desk />
-              )}
-            </CommandDialogProvider>
-          </Toaster>
-        </TooltipProvider>
-      </PrefsProvider>
-    </LiveProvider>
+    <AppBoundary socket={socket}>
+      <LiveProvider socket={socket}>
+        <PrefsProvider store={prefs}>
+          <TooltipProvider>
+            <Toaster>
+              <CommandDialogProvider>
+                {Gallery && hash === '#/gallery' ? (
+                  <Suspense fallback={null}>
+                    <Gallery />
+                  </Suspense>
+                ) : (
+                  <Desk />
+                )}
+              </CommandDialogProvider>
+            </Toaster>
+          </TooltipProvider>
+        </PrefsProvider>
+      </LiveProvider>
+    </AppBoundary>
   )
 }
 
@@ -220,6 +224,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
             <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
               <DataBanner status={status} />
               <ReadOnlyBanner status={status} />
+              <NoExtensionsBanner />
               {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
                   than Normal, and a section brought into view must not move the docks. */}
               <div className="min-h-0 flex-1 overflow-clip">
@@ -234,15 +239,25 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
       <KeysSheet />
       <WhatMoved />
       {blocker ? null : <Tour />}
-      {blocker ? null : <BackgroundFrames />}
-      {blocker ? null : <ProbeFrames />}
       <TerminalAsks />
+      {blocker || extensionsOff() ? null : <ExtensionsAtWork />}
       <ExtensionPrompts />
       <ExtensionMenu />
       {blocker ? null : <ToolAsks />}
-      {blocker ? null : <LiveTools />}
-      {blocker ? null : <ChatsAtWork />}
     </WorkbenchProvider>
+  )
+}
+
+// ExtensionsAtWork is what the page runs for the extensions with no panel of theirs open. A window whose extensions are
+// turned off has none of it, so the app never names that one to run their background pages.
+function ExtensionsAtWork() {
+  return (
+    <>
+      <BackgroundFrames />
+      <ProbeFrames />
+      <LiveTools />
+      <ChatsAtWork />
+    </>
   )
 }
 

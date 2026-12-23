@@ -86,6 +86,10 @@ mode (read-only or not) or reads another forge checkout; `stop` ends it. Either 
 terminals end with it, so when some are open the command names them and asks first. With no terminal
 to ask on it leaves the app running and exits 6; `--force` ends them without asking.
 
+An app that runs and does not answer (it hangs, or the computer is too busy) is not taken for one that
+is gone: `open` and `stop` wait 10 seconds for it, then ask whether to end it, as it cannot say which
+terminals are open in it. `status` says so too.
+
 | Option | Effect |
 |---|---|
 | `--tab`, `FORGE_DASH_BROWSER=tab` | open it in a tab of your default browser, not in a window of its own |
@@ -93,19 +97,27 @@ to ask on it leaves the app running and exits 6; `--force` ends them without ask
 | `--no-browser`, `FORGE_DASH_BROWSER=off` | print the link and open nothing (also, by itself, on Linux with no display) |
 | `--port N`, `FORGE_DASH_PORT` | the port to try first (8766); a taken one falls back to a free one |
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing (see [Read-only mode](#read-only-mode)) |
-| `--force` (`open`, `stop`) | end the running app's open terminals without asking, when it must be replaced or stopped |
+| `--no-extensions` (`open`) | open a window with nothing in it that extensions add, at **Extensions**, **Manage**, to turn off one that breaks the app; other windows keep theirs |
+| `--force` (`open`, `stop`) | end the running app without asking when it must be replaced or stopped, also with terminals open in it or when it does not answer |
 | `FORGE_DASH_CHROME` | the browser for the Chrome window, a path or a command: one the app does not look for (Vivaldi, a Flatpak's command), or one of several |
 | `FORGE_DASH_WINDOW` | the desktop window's program, when it is not the `forge-dash-window` beside `forge-dash` (a build of your own) |
 
 Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the directory is not a run, 4 the
 app's state folder or its start failed (the message names `server.log`), 6 the running app has
-terminals open and was left running (answered no, or nothing to ask on: `--force` ends them).
+terminals open, or does not answer, and was left running (answered no, or nothing to ask on: `--force`
+ends it).
 
 **Quit the app** (in the Settings menu, and in the command palette) does what `stop` does, from the
 app: it names the terminals that end with it, and forge's runs go on, as they run outside the app.
 If the app stops or starts again while a page is open, the page says so over what it shows (which no
 longer changes) and gives the command that opens it again; the notice goes by itself when the app
 answers again.
+
+If a window itself stops, through a fault of the app or of an extension, it says so and what went wrong. Your runs
+and terminals go on. **Load it again** brings the window back. When it stops each time, **Start without extensions**
+opens it at **Manage** with nothing in it that extensions add: turn off the one that did it, then press **Start with
+them**. **Copy the details** has what a report of the fault needs. The palette has **Start this window without
+extensions** too, to see whether one of them slows the app down.
 
 ### The window
 
@@ -520,7 +532,8 @@ The bell lists what happened: a task that needs you, a run that ended, a final r
 failed verification, a plan ready for approval, a newer harness, and forge's data going down. A failed
 task is off by default, since forge often retries it. Each kind has a switch in Settings; a new one
 also shows as a toast, and as a system notification when you allow them. The app tells each thing
-once.
+once. With system notifications on, your system also tells you that an AI waits for you to confirm a change,
+while no window of the app is in front.
 
 ## Read-only mode
 
@@ -553,7 +566,9 @@ to that very setting.
 
 Each group and each setting has an address: `#/settings/terminals`, `#/settings/terminals?setting=text-size`.
 The app keeps its settings in `<config home>/forge/dash/prefs.json`, where a setting has the key that shows when
-you point at it, and every open window follows a change.
+you point at it, and every open window follows a change. The file is yours to edit too, also while the app
+runs, and to link into your dotfiles: the app writes to the file the link leads to. When it cannot read the
+file, it says so and leaves the file as it is.
 
 ### Themes
 
@@ -707,10 +722,14 @@ waits.
 | `forge dash` says there is no program | `forge dash install`, or `forge dash build` in a checkout |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
+| "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
+| A window that does not answer, or stays empty | close it, then `forge dash open --no-extensions`; `forge dash ext disable ID` turns one off without a window |
+| The status bar says "forge API mismatch" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |
 | A banner says forge's data is down | the app restarts forge-ui's server by itself and says when it tries again; `server.log` in the state folder says why it stopped |
 | It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |
 | It opens in a tab, not a window | install Chrome, Edge, Brave or Chromium, or name your Chromium-based browser in `FORGE_DASH_CHROME` |
 | Port 8766 is taken | nothing to do: the app takes a free port and prints its link |
+| `forge dash` says that the running app does not answer | wait a moment and try again; when it stays so, `forge dash stop --force` ends it and what runs in its terminals |
 
 The app's security review is [dash/SECURITY-REVIEW.md](../dash/SECURITY-REVIEW.md), its
 accessibility notes and the screen reader checks are [dash/ACCESSIBILITY.md](../dash/ACCESSIBILITY.md),

@@ -4,10 +4,12 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
-from forge_ui import executions, findings, models, reader
+from forge_ui import executions, findings, models, projects, reader
 from forge_ui.reader import (detail, execution_detail, execution_transcript, final_review_detail, run_findings,
                              summarize, task_detail)
 import run_fixture as F
@@ -432,13 +434,14 @@ class ExecutionTests(FixtureCase):
     def test_published_fail_review_outdated_after_later_merges(self):
         # The run list must judge the published dir only, and must not open the other reviews' attempts.
         opened = []
-        original = Path.open
+        original = reader._open
 
-        def wrapped(path, *args, **kwargs):
+        def wrapped(path):
             opened.append(str(path))
-            return original(path, *args, **kwargs)
+            return original(path)
 
-        with patch.object(Path, 'open', wrapped):
+        reader._SUMMARIES.items.clear()
+        with patch.object(reader, '_open', wrapped):
             self.assertIs(summarize(self.plan)['final_review_outdated'], False)
         opened_text = '\n'.join(opened)
         self.assertIn('accepted.integration', opened_text)
@@ -718,15 +721,94 @@ class LazyTests(FixtureCase):
         for bad in ('qa-' + F.uid(999), 'qa-' + 'f' * 31, 'bogus-' + F.uid(1), '../' + F.READER_QA1, F.SOLO_QA):
             self.assertIsNone(execution_detail(self.plan, bad), bad)
 
+    def test_a_sweep_over_all_runs_leaves_the_cache_to_the_runs_being_looked_at(self):
+        # An open run is read every two seconds: when a sweep pushes its files out, each of those reads parses them all.
+        cache = executions._SigCache()
+        catalog = reader.Catalog(plans=[self.plan, self.solo], registry=False)
+        with patch.object(executions, '_CACHE', cache), patch.object(executions, '_SETTLE_S', -1):
+            projects.Screen().listing(catalog)
+            with patch.object(models, '_RUNS', type(models._RUNS)()):
+                self.assertTrue(models.collect(reader.discover(**catalog.options))['tasks'])
+            self.assertEqual([key for key in cache.items if key[0] != 'summary'], [])
+            detail(self.plan)
+            self.assertGreater(len(cache.items), 10)
+
+    def test_what_reads_a_run_at_the_same_moment_shares_the_work(self):
+        # The page of a large run, the bell and the list of projects ask for it at once when the app starts. Each
+        # parsed all of it, and with one interpreter between them the page came after 15 s in place of 3.
+        parsed, original = [], executions._metrics
+
+        def slow(reader_, name, text):
+            parsed.append(name)
+            time.sleep(0.002)
+            return original(reader_, name, text)
+        run = dict(path=str(self.plan), key=reader.run_key(self.plan))
+        reads = [lambda: projects.run_occurrences(run), lambda: detail(self.plan), lambda: detail(self.plan)]
+        with patch.object(executions, '_CACHE', executions._SigCache()), patch.object(executions, '_SETTLE_S', -1), \
+                patch.object(executions, '_PASSING', executions._SigCache()), patch.object(executions, '_metrics', slow):
+            found = [None] * len(reads)
+            threads = [threading.Thread(target=lambda n=n: found.__setitem__(n, reads[n]())) for n in range(len(reads))]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(60)
+            self.assertGreaterEqual(len(parsed), 20)
+            self.assertEqual(len(parsed), len(set(parsed)))
+            self.assertEqual(executions._CACHE.turns, {})
+            self.assertEqual(found[1], found[2])
+            self.assertEqual(found[1], detail(self.plan))
+            self.assertEqual(found[0], projects.run_occurrences(run))
+
+    def test_a_run_that_two_ask_for_is_read_by_one_after_the_other(self):
+        catalog = reader.Catalog(plans=[self.plan, self.solo], registry=False)
+        keys = [reader.run_key(self.plan)] * 3 + [reader.run_key(self.solo)]
+        original, at_work, most = reader.detail, [], {}
+
+        def slow(path, **options):
+            at_work.append(path)
+            most[path] = max(most.get(path, 0), at_work.count(path))
+            time.sleep(0.03)
+            try:
+                return original(path, **options)
+            finally:
+                at_work.remove(path)
+        with patch.object(reader, 'detail', slow):
+            threads = [threading.Thread(target=catalog.get, args=(key,)) for key in keys]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(60)
+        self.assertEqual(sorted(most.values()), [1, 1])
+
+    def test_the_findings_of_a_reply_are_listed_once_until_it_changes(self):
+        run = dict(path=str(self.plan), key=reader.run_key(self.plan))
+        listed, original = [], findings.listing
+
+        def counting(text):
+            listed.append(text)
+            return original(text)
+        with patch.object(findings, 'listing', counting), patch.object(executions, '_SETTLE_S', -1), \
+                patch.object(executions, '_LISTED', executions._SigCache()):
+            for line, read in ((8, lambda: run_findings(self.plan)), (1234, lambda: projects.run_occurrences(run))):
+                listed.clear()
+                first, count = read(), len(listed)
+                self.assertGreater(count, 2)
+                self.assertEqual(read(), first)
+                self.assertEqual(len(listed), count)
+                self.write(self.plan / 'tasks/reader/attempts' / F.READER_QA1 / 'qa.last',
+                           '[P0][CONFIRMED] src/a.py:%d — it is wrong\n\nFORGE_VERDICT: FAIL\n' % line)
+                self.assertNotEqual(read(), first)
+                self.assertEqual(len(listed), count + 1)
+
     def test_lazy_reads_never_open_logs_or_commands(self):
-        original = Path.open
+        original = reader._open
         opened = []
 
-        def guard(path, *args, **kwargs):
-            opened.append(path.name)
-            return original(path, *args, **kwargs)
+        def guard(path):
+            opened.append(os.path.basename(path))
+            return original(path)
         data = detail(self.plan)
-        with patch.object(Path, 'open', guard):
+        with patch.object(reader, '_open', guard):
             for task in data['tasks']:
                 task_detail(self.plan, task['id'])
                 for item in task['executions']:

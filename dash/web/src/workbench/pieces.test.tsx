@@ -232,6 +232,16 @@ describe('the rows of a list', () => {
     expect(document.querySelector('[data-slot="row-keys"]')).toBeNull()
   })
 
+  it('show the keys of an extension that answers late under a pointer that rests on the row already', async () => {
+    const { page } = await draw(<List />, [{ ...PIECES[0], state: true }], { ship: () => ({}) })
+    const first = row('k1')
+    Object.defineProperty(first, 'matches', { value: (selector: string) => selector === ':hover' })
+    expect(document.querySelector('[data-slot="row-keys"]')).toBeNull()
+    await waitFor(() => expect(page.asked).toHaveLength(1))
+    await waitFor(() => expect(first).toContainElement(document.querySelector<HTMLElement>('[data-slot="row-keys"]')))
+    expect(document.querySelectorAll('[data-slot="row-keys"]')).toHaveLength(1)
+  })
+
   // The end of a row in a table, which has a title of its own to leave room for.
   function End() {
     const cell = useRef<HTMLDivElement>(null)

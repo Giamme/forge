@@ -1074,7 +1074,7 @@ def _projects(ctx):
         _query_params(ctx.query, ())
     except BadBody as exc:
         return _invalid(str(exc))
-    return 200, projects.screen(ctx.server).listing(ctx.server.catalog)
+    return 200, projects.screen(ctx.server).listing(ctx.server.catalog, patience=projects.COUNT_S)
 
 
 def _project(ctx):

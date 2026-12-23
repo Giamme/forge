@@ -2038,11 +2038,16 @@ The Projects screen (`forge_ui/projects.py`). Read-only, so they answer in `--re
 none of them calls `gh`. A project is one repository root as `repos.py` resolves it; `<id>` is the run
 cloud's (cloudmodel.js `hashId`: FNV-1a over the root's UTF-16 code units, 8 hex digits).
 
+The list is `{projects: [ProjectRow]}`. A run's findings are read once and kept, and the first time that takes
+seconds when there are hundreds of runs, so the list does not wait for it longer than 0.3 s: `counting: true` says
+that some are still being read, `open_findings` is null for the projects that have such runs, and the same request a
+moment later has them.
+
 ```
 ProjectRow = {id, name, root, exists, runs, live, last, path_only (runs tied by path only), checkouts,
               memory_lines (lines of <root>/.forge/memory.md, null when absent),
               open_findings (rows the record and the review rules call open or to-file; this list does not
-              ask GitHub, so a filed or swept finding can still be counted)}
+              ask GitHub, so a filed or swept finding can still be counted; null while they are being counted)}
 Project = {id, name, root, exists, live, last, path_only, memory_off_runs,
            checkouts: [{path, exists, branch (the one it is on now, null on a detached HEAD; that of its runs when the
                         checkout is gone), runs, root}], runs: [RunSummary + identity_source, dataset_uid, no_memory]}
