@@ -423,6 +423,9 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Imagine](../dash/extensions/imagine/README.md) draws pictures from words, with a model of its own on your graphics
   card or with ComfyUI while you run it, puts them into the project in the right shape and weight, and makes the
   project's heavy pictures light.
+- [Model](../dash/extensions/model/README.md) is a small 3D modeller for you and your AI: shapes, joins and cuts,
+  materials, light and movement, kept as one readable file per model and written out as `.glb` for browsers, game
+  engines and Blender.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
