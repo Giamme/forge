@@ -1,0 +1,21 @@
+# A throwaway probe: what a page in a WKWebView hears of a Mac's trackpad and mouse. The branch goes when it has answered.
+name: Mac pinch probe
+on:
+  push:
+    branches: [ci/mac-pinch]
+permissions:
+  contents: read
+concurrency:
+  group: mac-pinch
+  cancel-in-progress: true
+jobs:
+  probe:
+    name: What a page hears of a Mac's trackpad and mouse
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build it
+        run: clang -framework Cocoa -framework WebKit -Wno-everything -o pinch pinch.m
+      - name: Ask
+        run: ./pinch page.html

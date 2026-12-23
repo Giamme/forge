@@ -1,0 +1,40 @@
+# Keeps main for releases: a pull request into main must come from dev (a release), or change
+# nothing outside site/ (a quick website fix, merged back into dev afterwards). Required by main's
+# ruleset as "PR source". Runs only for pull requests into main and takes a few seconds.
+name: Main guard
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]   # edited: a pull request retargeted to main
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: PR source
+    runs-on: ubuntu-latest
+    steps:
+      # A pull request is checked out as its merge into main: HEAD^1..HEAD is what it changes.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" = "$BASE_REPO" ] && [ "$HEAD_REF" = dev ]; then
+            echo "Release pull request from dev."
+            exit 0
+          fi
+          outside=$(git diff --name-only HEAD^1 HEAD | grep -v '^site/' || true)
+          if [ -z "$outside" ]; then
+            echo "Website-only change (site/): allowed straight into main."
+            exit 0
+          fi
+          echo "::error::Pull requests into main must come from dev, or change only site/. Please retarget this pull request to dev."
+          echo "Files outside site/:"
+          echo "$outside"
+          exit 1
