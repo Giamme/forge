@@ -3,7 +3,7 @@
 // recur, each kind under its heading with who is told. Each learning says what forge does with it now.
 // One is added, edited or forgotten through `forge memory`, shown first; forgetting runs its dry run
 // before it changes anything.
-import { useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -44,6 +44,13 @@ import { useProjectHere } from './use-project'
 
 const NO_LINES: FileLine[] = []
 
+// onEscape is a form's key to leave it. In a word that is still being put together, it is the word's.
+function onEscape(event: KeyboardEvent, leave: () => void) {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
+  event.preventDefault()
+  leave()
+}
+
 export default function MemoriesPanel() {
   const { project, projects, loading, own } = useProjectHere()
   if (!project) return <NoProject busy={loading} />
@@ -56,6 +63,7 @@ function Memory({ project: { id }, projects }: { project: ProjectRow; projects: 
   const [detail] = useProject(id)
   const [category, setCategory] = useState<Category | 'all'>('all')
   const [adding, setAdding] = useKept(`memory:${id}:open`, false)
+  const add = useRef<HTMLButtonElement>(null)
   const learnings = useMemo(() => memories.value?.learnings ?? [], [memories.value])
   // What was written into the file by hand. forge writes the file again at each change made here, so what it held then is
   // set aside, and stays on the page.
@@ -90,13 +98,13 @@ function Memory({ project: { id }, projects }: { project: ProjectRow; projects: 
             />
           )}
           <span className="flex-1" />
-          <Button size="sm" variant={adding ? 'default' : 'outline'} aria-expanded={adding} disabled={!onDisk} onClick={() => setAdding(!adding)}>
+          <Button ref={add} size="sm" variant={adding ? 'default' : 'outline'} aria-expanded={adding} disabled={!onDisk} onClick={() => setAdding(!adding)}>
             <Icon name="plus" size={13} />
             Add
           </Button>
         </Bar>
       )}
-      {adding && <AddForm project={id} onDone={() => (setAdding(false), changed())} />}
+      {adding && <AddForm project={id} onDone={() => (setAdding(false), changed())} onLeave={() => (add.current?.focus(), setAdding(false))} />}
       <div className="min-h-0 flex-1 overflow-auto">
         {!memories.value ? (
           <Say busy={memories.loading} alert={!!memories.error}>
@@ -183,6 +191,17 @@ function LearningItem({
   const { words, paths } = learningParts(learning.text)
   const [editing, setEditing] = useKept(`learning:${project}:${key}:open`, false)
   const [text, setText] = useKept(`learning:${project}:${key}`, learning.text)
+  // Who leaves the edit has the keys on Edit again, where they came from.
+  const left = useRef(false)
+  const edit = useCallback((button: HTMLButtonElement | null) => {
+    if (button && left.current) button.focus()
+    left.current = false
+  }, [])
+  const leave = () => {
+    left.current = true
+    setEditing(false)
+    setText(learning.text)
+  }
   const last = learning.last ? Date.parse(learning.last) : NaN
   const from = byHand(learning) ? 'You added it' : `Learned in ${learning.count} ${learning.count === 1 ? 'run' : 'runs'}`
 
@@ -223,13 +242,13 @@ function LearningItem({
   return (
     <li data-learning={key} className="flex flex-col gap-1 border-t border-rule py-2 first:border-t-0">
       {editing ? (
-        <form onSubmit={save} className="flex flex-col gap-1.5">
+        <form onSubmit={save} onKeyDown={(e) => onEscape(e, leave)} className="flex flex-col gap-1.5">
           <Input aria-label="The learning" value={text} maxLength={300} autoFocus onChange={(e) => setText(e.target.value)} />
           <span className="flex gap-1.5">
             <Button size="sm" type="submit" disabled={!text.trim() || text === learning.text}>
               Save
             </Button>
-            <Button size="sm" variant="ghost" type="button" onClick={() => (setEditing(false), setText(learning.text))}>
+            <Button size="sm" variant="ghost" type="button" onClick={leave}>
               Cancel
             </Button>
           </span>
@@ -240,7 +259,7 @@ function LearningItem({
           <span className="flex-1" />
           {editable && !learning.dataset_only && (
             <span className="flex flex-none gap-0.5">
-              <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              <Button ref={edit} size="sm" variant="ghost" onClick={() => setEditing(true)}>
                 Edit
               </Button>
               <Button size="sm" variant="ghost" onClick={forget}>
@@ -288,7 +307,7 @@ function forgetSummary(state: Parameters<typeof outputJSON>[0]) {
 
 const KINDS: Record<Category, string> = { verify: 'A check to run', trap: 'A known trap', finding: 'A finding that recurs' }
 
-function AddForm({ project, onDone }: { project: string; onDone: () => void }) {
+function AddForm({ project, onDone, onLeave }: { project: string; onDone: () => void; onLeave: () => void }) {
   const ask = useAsk()
   const [category, setCategory] = useKept<Category>(`memory:${project}:kind`, 'trap')
   const [text, setText] = useKept(`memory:${project}`, '')
@@ -315,7 +334,7 @@ function AddForm({ project, onDone }: { project: string; onDone: () => void }) {
     })
   }
   return (
-    <form onSubmit={submit} aria-label="Add a learning" className="flex flex-none flex-col gap-2.5 border-b border-rule bg-module-2 px-3 py-3">
+    <form onSubmit={submit} onKeyDown={(e) => onEscape(e, onLeave)} aria-label="Add a learning" className="flex flex-none flex-col gap-2.5 border-b border-rule bg-module-2 px-3 py-3">
       <div className="flex max-w-[820px] flex-col gap-1">
         <Label htmlFor="memory-text">What forge should know</Label>
         <Input id="memory-text" autoFocus value={text} maxLength={300} placeholder="Money is integer cents everywhere; never a float." onChange={(e) => setText(e.target.value)} />

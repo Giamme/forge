@@ -163,7 +163,7 @@ describe('Worktrees', () => {
     fireEvent.click(within(row('9d42/exporter')).getByRole('checkbox'))
     fireEvent.click(within(row('9d42/docs')).getByRole('checkbox'))
     expect(screen.getByRole('status')).toHaveTextContent('2 selected · 72 MB · both branches are merged')
-    expect(screen.getByText(`forge worktrees rm ${WT}/9d42/exporter ${WT}/9d42/docs --dry-run`)).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Command' })).toHaveTextContent(`forge worktrees rm ${WT}/9d42/exporter ${WT}/9d42/docs --dry-run`)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Remove 2 worktrees?')).toBeInTheDocument()

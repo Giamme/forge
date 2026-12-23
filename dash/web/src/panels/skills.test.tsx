@@ -234,7 +234,7 @@ describe('Install', () => {
     expect(within(boxes).getByRole('checkbox', { name: /^claude/ })).toBeChecked()
     expect(within(boxes).getByRole('checkbox', { name: /^codex/ })).toBeChecked()
     expect(within(boxes).getByRole('checkbox', { name: /^grok/ })).not.toBeChecked()
-    expect(screen.getByText('forge skills install changelogger --harness claude --harness codex')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Command' })).toHaveTextContent('forge skills install changelogger --harness claude --harness codex')
     fireEvent.click(screen.getByRole('button', { name: 'Install' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Dry run first')).toBeInTheDocument()

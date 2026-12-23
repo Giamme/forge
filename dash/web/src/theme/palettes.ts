@@ -405,7 +405,10 @@ export function cssFor(theme: ThemeDef): string {
   const full = resolved(theme)
   const id = full.id
   const dark = declarations(full.dark)
-  const light = declarations(full.light)
+  // The rule of the dark colours holds on a light page too, so a colour that is changed in the dark alone is said there
+  // as the app has it.
+  const own = Object.fromEntries(Object.keys(full.dark).map((name) => [name, DEFAULTS[name]?.light ?? '']))
+  const light = declarations({ ...own, ...full.light })
   const shared = declarations(full.shared ?? {})
   if (!dark && !light && !shared) return ''
   const at = `:root[data-palette="${id}"]`

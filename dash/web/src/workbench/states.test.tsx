@@ -43,14 +43,15 @@ describe('blockerOf', () => {
 })
 
 describe('the page in the workbench place', () => {
+  const commands = (page: HTMLElement) => within(page).getAllByRole('group', { name: 'Command' }).map((line) => line.textContent)
+
   it('says forge was not found, where the app looked, and how to install it', () => {
     render(<BlockedPage status={missing} blocker="forge-missing" />)
     const page = screen.getByRole('region', { name: 'forge was not found' })
     expect(within(page).getByRole('list', { name: 'It looked in' })).toHaveTextContent('/opt/forge/home/me/.local/share/forge')
     expect(within(page).getByRole('heading', { name: 'Install forge' })).toBeInTheDocument()
-    expect(within(page).getByText('npm install -g @giamme/forge && forge install')).toBeInTheDocument()
     // Without forge, `forge dash stop` cannot run: the app's own program stops it.
-    expect(within(page).getByText('forge-dash stop && forge dash open')).toBeInTheDocument()
+    expect(commands(page)).toEqual(['npm install -g @giamme/forge && forge install', 'forge-dash stop && forge dash open'])
     expect(within(within(page).getByRole('list', { name: 'What to do' })).getAllByRole('listitem')).toHaveLength(2)
   })
 
@@ -60,9 +61,7 @@ describe('the page in the workbench place', () => {
     const page = screen.getByRole('region', { name: 'forge 0.20 is too old' })
     expect(page).toHaveTextContent('This app needs forge 0.24 or later.')
     expect(page).toHaveTextContent('It uses the forge at /opt/forge, found on PATH.')
-    expect(within(page).getByText('npm install -g @giamme/forge@latest && forge install')).toBeInTheDocument()
-    expect(within(page).getByText('forge update')).toBeInTheDocument()
-    expect(within(page).getByText('forge dash stop && forge dash open')).toBeInTheDocument()
+    expect(commands(page)).toEqual(['npm install -g @giamme/forge@latest && forge install', 'forge update', 'forge dash stop && forge dash open'])
   })
 
   it('says which Python forge needs when there is none', () => {
@@ -117,6 +116,14 @@ describe('the parts', () => {
     } finally {
       Reflect.deleteProperty(navigator, 'clipboard')
     }
+  })
+
+  it('keeps the words of a command whole at the end of a line, and the command as it is to select', () => {
+    const command = `forge config set repo.verify 'pytest  -q' --dry-run`
+    render(<CommandLine command={command} />)
+    const line = screen.getByRole('group', { name: 'Command' })
+    expect(line.textContent).toBe(command)
+    expect([...line.children].map((word) => word.textContent)).toEqual(['forge', 'config', 'set', 'repo.verify', "'pytest", "-q'", '--dry-run'])
   })
 
   it('leaves the command to select when there is no clipboard', async () => {
