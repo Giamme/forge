@@ -48,7 +48,7 @@ import { triesOf, type Try } from '@/lib/task-story'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { listed } from '@/lib/words'
+import { begun, listed } from '@/lib/words'
 import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
@@ -195,7 +195,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         <Checks run={run} task={task} />
       </Section>
       <Section title="Task">
-        <KeyValue name="Difficulty">{task.difficulty ?? '—'}</KeyValue>
+        <KeyValue name="Difficulty">{task.difficulty ? begun(task.difficulty) : '—'}</KeyValue>
         <KeyValue name="Files">
           {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>}
         </KeyValue>
@@ -475,7 +475,7 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
               <Lamp state={criterion.status === 'ran' ? 'green' : criterion.status === 'similar' ? 'hollow-green' : 'hollow-red'} decorative />
               <span className="mono-code min-w-0 flex-1 wrap-anywhere text-ink">{criterion.command}</span>
               <span className="label-small text-muted-foreground">
-                {criterion.status === 'ran' ? 'ran' : criterion.status === 'similar' ? 'one like it ran' : 'not run'}
+                {criterion.status === 'ran' ? 'Ran' : criterion.status === 'similar' ? 'One like it ran' : 'Not run'}
               </span>
             </div>
           ))}
@@ -533,7 +533,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
           {verification?.status && (
             <KeyValue name="Checks">
               <Lamp state={look(verification.status).lamp} decorative />
-              {look(verification.status).word}
+              {begun(look(verification.status).word)}
               {verification.command && <span className="mono-code wrap-anywhere text-muted-foreground">{verification.command}</span>}
             </KeyValue>
           )}
@@ -564,9 +564,9 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
             {settings.profile.overridden.length > 0 && <span className="mono-meta text-muted-foreground">with its own {listed(settings.profile.overridden)}</span>}
           </KeyValue>
         )}
-        <KeyValue name="Time limit">{settings.timeout ? `${minutesOf(settings.timeout)} min` : "each model's own"}</KeyValue>
-        {settings.max_parallel !== null && <KeyValue name="At once">{settings.max_parallel === 1 ? 'one task' : `${settings.max_parallel} tasks`}</KeyValue>}
-        {settings.qa_threshold && <KeyValue name="Sent back">for findings from {settings.qa_threshold} up</KeyValue>}
+        <KeyValue name="Time limit">{settings.timeout ? `${minutesOf(settings.timeout)} min` : "Each model's own"}</KeyValue>
+        {settings.max_parallel !== null && <KeyValue name="At once">{settings.max_parallel === 1 ? 'One task' : `${settings.max_parallel} tasks`}</KeyValue>}
+        {settings.qa_threshold && <KeyValue name="Sent back">For findings from {settings.qa_threshold} up</KeyValue>}
         {settings.final_qa && (
           <KeyValue name="Final review">
             <Model spec={settings.final_qa} />
@@ -617,7 +617,7 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
-        <span className="text-[13px] text-ink-strong">{review.verdict ? state.word : review.state}</span>
+        <span className="text-[13px] text-ink-strong">{begun(review.verdict ? state.word : review.state)}</span>
         <Model spec={review.spec} />
         {review.threshold && <span className="mono-meta text-muted-foreground">{review.threshold} blocks</span>}
         {review.duration_s !== null && <span className="mono-meta text-muted-foreground">{duration(review.duration_s)}</span>}

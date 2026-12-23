@@ -10,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { whenWords } from '@/lib/extension-events'
 import { askSecret, saveSecret } from '@/lib/extension-prompts'
 import { refreshExtensions, secretPlace, setTriggerAuto, type Extension, type ManifestSetting, type TriggerInfo } from '@/lib/extensions'
+import { begun } from '@/lib/words'
 import { Section } from './extension-parts'
 import { change, message } from './use-extension'
 
@@ -75,7 +76,7 @@ export function ExtensionSettings({ extension: e, scope, off }: { extension: Ext
                   <NativeSelect id={field} value={String(value)} onChange={(event) => set(event.target.value)} className="max-w-80">
                     {(s.options ?? []).map((o) => (
                       <NativeSelectOption key={o} value={o}>
-                        {o}
+                        {begun(o)}
                       </NativeSelectOption>
                     ))}
                   </NativeSelect>
@@ -135,7 +136,7 @@ export function ExtensionSecrets({ extension: e, scope, off }: { extension: Exte
               <Lamp state={set ? 'green' : 'off'} decorative />
               <span className="text-body text-ink">{secret.title}</span>
               <span className="text-body text-muted-foreground">
-                {set ? 'kept' : 'not set'} · sent in {secret.header} to {secretPlace(secret, e.manifest?.local)}
+                {set ? 'Kept' : 'Not set'} · sent in {secret.header} to {secretPlace(secret, e.manifest?.local)}
               </span>
               <span className="ml-auto flex gap-2">
                 <Button

@@ -321,6 +321,7 @@ interface Layout {
   group: string
   wideOnly: string
   wideHidden: string
+  wideBegins: string // in a column of its own the word begins with a capital
 }
 const WIDE: Record<'few' | 'many', Layout> = {
   few: {
@@ -330,6 +331,7 @@ const WIDE: Record<'few' | 'many', Layout> = {
     group: '@min-[560px]:top-7',
     wideOnly: 'hidden @min-[560px]:inline',
     wideHidden: '@min-[560px]:sr-only',
+    wideBegins: '@min-[560px]:first-letter:uppercase',
   },
   many: {
     head: 'hidden items-center @min-[860px]:grid @min-[860px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
@@ -338,6 +340,7 @@ const WIDE: Record<'few' | 'many', Layout> = {
     group: '@min-[860px]:top-7',
     wideOnly: 'hidden @min-[860px]:inline',
     wideHidden: '@min-[860px]:sr-only',
+    wideBegins: '@min-[860px]:first-letter:uppercase',
   },
 }
 
@@ -346,16 +349,16 @@ function Loads({ harness, entry, view, home, wide }: { harness: string; entry: S
   const cell = view.cellOf(entry, harness, home)
   if (cell.state === 'none')
     return (
-      <span title={cell.title} className={cn('font-mono text-[11px] text-muted-foreground', wide.wideOnly)}>
-        <span className="sr-only">{harness} </span>no
+      <span title={cell.title} className={cn('text-[12px] text-muted-foreground', wide.wideOnly)}>
+        <span className="sr-only">{harness} </span>No
       </span>
     )
   const skips = cell.state === 'skip'
   return (
-    <span title={cell.title} className={cn('inline-flex items-center gap-1 font-mono text-[11px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
+    <span title={cell.title} className={cn('inline-flex items-center gap-1.5 text-[12px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
       <Lamp state={skips || cell.clash ? 'hollow-amber' : 'green'} decorative />
       <span className={wide.wideHidden}>{harness} </span>
-      <span className={skips ? undefined : wide.wideOnly}>{skips ? 'skips' : 'loads'}</span>
+      <span className={cn(wide.wideBegins, !skips && wide.wideOnly)}>{skips ? 'skips' : 'loads'}</span>
     </span>
   )
 }

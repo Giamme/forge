@@ -155,7 +155,7 @@ describe('Skills', () => {
     expect(within(full).getByText('Tests first')).toBeInTheDocument()
     expect(within(full).getByText('marketplace obra/superpowers v1.0.0')).toBeInTheDocument()
     // forge's reason names the harness itself: said of it once
-    expect(within(full).getByText('reads only <folder>/<name>/SKILL.md; this one is 3 folders deep')).toBeInTheDocument()
+    expect(within(full).getByText('Reads only <folder>/<name>/SKILL.md; this one is 3 folders deep')).toBeInTheDocument()
     expect(within(full).getByText('Not on PATH here: openclaude, antigravity and grok.')).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Update to v1.1.0' })).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Remove' })).toBeInTheDocument()

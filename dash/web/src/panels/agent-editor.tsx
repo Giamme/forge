@@ -274,7 +274,7 @@ function Editor({
                           {entry && here.map((h) => {
                             const why = entry.skipped?.[h]
                             return (
-                              <span key={h} title={typeof why === 'string' ? why : `${h} loads it`} className={cn('inline-flex items-center gap-1.5 font-mono text-[11px]', typeof why === 'string' ? 'text-warn-ink' : 'text-ink-2')}>
+                              <span key={h} title={typeof why === 'string' ? why : `${h} loads it`} className={cn('inline-flex items-center gap-1.5 text-[12px]', typeof why === 'string' ? 'text-warn-ink' : 'text-ink-2')}>
                                 <Lamp state={typeof why === 'string' ? 'hollow-amber' : 'green'} decorative />
                                 {h}
                                 {typeof why === 'string' && ' skips it'}

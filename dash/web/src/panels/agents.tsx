@@ -59,7 +59,7 @@ export default function AgentsPanel() {
         <label className="flex min-w-0 items-center gap-2">
           <span className="label-small text-muted-foreground">Repository</span>
           <NativeSelect size="sm" value={project} onChange={(e) => setProject(e.target.value)} className="max-w-72 min-w-0">
-            <NativeSelectOption value="">none: your agents only</NativeSelectOption>
+            <NativeSelectOption value="">None: your agents only</NativeSelectOption>
             {choices.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
                 {p.name}
@@ -181,16 +181,16 @@ function Group({
                   </span>{' '}
                   {(unread ?? agent.description) && <span className="truncate text-[12px] text-muted-foreground">{unread ?? agent.description}</span>}
                 </span>{' '}
-                <span className="truncate font-mono text-[12px] text-ink-2" title={skills.join(', ')}>
-                  {skills.join(', ') || (unread ? '' : 'no skills')}
+                <span className={cn('truncate text-[12px] text-ink-2', skills.length > 0 && 'font-mono')} title={skills.join(', ')}>
+                  {skills.join(', ') || (unread ? '' : 'No skills')}
                 </span>{' '}
                 <span className="flex flex-wrap gap-x-3 gap-y-0.5 @min-[720px]:contents">
                   {!agent.error &&
                     harnessLines(view.draftOf(agent), harnesses, view, catalogue).map((line) => (
                       <Fragment key={line.harness}>
-                        <span title={`${line.harness}: ${line.text}${line.skips.map((s) => ` Without ${s.skill}: it ${s.why}.`).join('')}`} className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-2">
+                        <span title={`${line.harness}: ${line.text}${line.skips.map((s) => ` Without ${s.skill}: it ${s.why}.`).join('')}`} className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
                           <Lamp state={line.tone === 'ok' ? 'green' : line.tone === 'warn' ? 'hollow-amber' : 'red'} decorative />
-                          <span className="@min-[720px]:sr-only">{line.harness}</span> {line.short}
+                          <span className="@min-[720px]:sr-only">{line.harness}</span> <span className="@min-[720px]:first-letter:uppercase">{line.short}</span>
                         </span>{' '}
                       </Fragment>
                     ))}

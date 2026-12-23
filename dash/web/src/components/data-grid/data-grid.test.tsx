@@ -259,7 +259,7 @@ describe('DataGrid', () => {
       await userEvent.click(key)
       const kind = await screen.findByRole('menuitemcheckbox', { name: /Kind/ })
       expect(kind).toHaveAttribute('aria-checked', 'false')
-      expect(kind).toHaveTextContent('no room now')
+      expect(kind).toHaveTextContent('No room now')
       // Asked for, it stays, and the one that matters less than it goes.
       await userEvent.click(kind)
       expect(heads()).toEqual(['Name', 'Kind'])
