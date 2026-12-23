@@ -222,6 +222,21 @@ describe('the command palette', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/runs/k2/verification'))
   })
 
+  it('offers an extension’s page about a run once: for the run picked, on its page', async () => {
+    const { event } = await renderApp()
+    const extension = harbor([])
+    const manifest = { ...extension.manifest!, panels: [...extension.manifest!.panels!, { id: 'traffic', title: 'Traffic', page: 'traffic.html', role: 'main' as const, scope: 'run' as const }] }
+    event('extensions', { dir: '/x', extensions: [{ ...extension, manifest }] })
+    act(() => {
+      window.location.hash = '#/runs/k2/tasks'
+    })
+    await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
+    const { dialog, input } = await openPalette()
+    type(input, 'traffic')
+    const shown = names(await within(dialog).findAllByRole('option')).filter((n) => n.startsWith('Traffic'))
+    expect(shown).toEqual(['Traffic Webhook retries with backoff'])
+  })
+
   it('offers what the extensions add to the run and the task picked, and presses it', async () => {
     const piece = (id: string, slot: string, title: string, more: Partial<ManifestPiece> = {}) => ({ id, slot, kind: 'key', title, open: 'deploys', ...more }) as ManifestPiece
     const { event } = await renderApp()

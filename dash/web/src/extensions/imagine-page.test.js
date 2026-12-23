@@ -87,6 +87,7 @@ describe('the first time', () => {
     await drawn()
     expect([studio.draft.seed, button('Seed 9')]).toEqual([null, undefined])
     expect(named('#left .entry')).toEqual(['Made here', 'Starred', 'Kept in Shop', 'All pictures3', 'Heavy1', 'public/img2', 'site1'])
+    expect($$('#left [data-path] span').map(words)).toEqual(['/img', 'site']) // what always shows of a path
   })
 })
 

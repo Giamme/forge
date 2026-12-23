@@ -223,7 +223,7 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 	for name, want := range map[string]string{
 		"X-Frame-Options": "", "Cross-Origin-Opener-Policy": "", "Access-Control-Allow-Origin": "*",
 		"Access-Control-Expose-Headers": "Accept-Ranges, Content-Range",
-		"Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+		"Cross-Origin-Resource-Policy":  "cross-origin", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
 		"Cache-Control": "no-store",
 	} {
 		if got := headers.Get(name); got != want {
