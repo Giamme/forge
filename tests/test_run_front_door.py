@@ -462,13 +462,14 @@ class DiscardTests(FrontDoorCase):
         plan, _ = self.planned(task('a'), task('b'))
         self.assertEqual(self.front('start', plan).returncode, 0)
         self.ended(plan)
+        plans = set(plan.parent.iterdir())
         # Neither discard nor a plan that would take its place removes it.
         for args in (('discard', plan), ('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS, '--replace', plan)):
             refused = self.front(*args)
             self.assertEqual(refused.returncode, 3, args)
             self.assertIn('forge runs rm', self.state(refused)['error'])
         self.assertTrue((plan / 'tasks.tsv').exists())
-        self.assertEqual([p.name for p in plan.parent.iterdir()], [plan.name])
+        self.assertEqual(set(plan.parent.iterdir()), plans)       # and the one refused left no folder of its own
 
     def test_discard_stops_a_planner_that_reads_another_runs_work(self):
         first, _ = self.planned(task('a'))

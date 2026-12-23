@@ -391,8 +391,8 @@ func TestAnAnswerIsWrittenToForgesInput(t *testing.T) {
 }
 
 func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
-	ended := 0
-	h := newHarness(t, "echo", func(o *Options) { o.Ended = func() { ended++ } })
+	var ended atomic.Int32
+	h := newHarness(t, "echo", func(o *Options) { o.Ended = func() { ended.Add(1) } })
 	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"cents","go_on":true,"take_over":true}`)
 	want := []string{
 		`forge control retry '/work/runs/plan one' t1 --answer-file - --actor ui`,
@@ -408,8 +408,9 @@ func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := h.finished(state.ID)
-	if last.State != Done || last.Step != 1 || ended != 1 {
-		t.Fatalf("%s at step %d, %d ends told", last.State, last.Step, ended)
+	h.logged(state.ID) // the end is told just before it is logged
+	if last.State != Done || last.Step != 1 || ended.Load() != 1 {
+		t.Fatalf("%s at step %d, %d ends told", last.State, last.Step, ended.Load())
 	}
 	var read []string // what each of the two read
 	for _, segment := range last.Output {

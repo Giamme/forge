@@ -9,7 +9,8 @@
 // installed Google Chrome, through Playwright's `chrome` channel), PYTHON another Python,
 // FORGE_DASH_E2E_PAGES the pages to visit and FORGE_DASH_E2E_THEMES the themes (all of each by
 // default), comma-separated, and FORGE_DASH_E2E_SHOTS a folder for a picture of each page, to set
-// beside its board. The pass keeps everything it makes in one temporary folder: its HOME, its
+// beside its board. FORGE_DASH_E2E_SLOW is how many times slower the page runs: with 4 to 6 it shows here what
+// only GitHub's machines show else. The pass keeps everything it makes in one temporary folder: its HOME, its
 // XDG folders and its demo runs.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
@@ -152,6 +153,8 @@ const browser = await chromium.launch({
 // Wide enough that no dock hides a tab behind its overflow menu.
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
 page.setDefaultTimeout(30_000)
+const slow = Number(process.env.FORGE_DASH_E2E_SLOW || 1)
+if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow })
 // The page's errors, each with when it came and the address the page was at.
 const pageErrors = []
 const erred = (text) => pageErrors.push(`${text} (after ${((Date.now() - started) / 1000).toFixed(1)}s, at ${page.url().split('#')[1] ?? 'no address'})`)
@@ -163,6 +166,14 @@ page.on('console', (message) => {
   if (/\/api\/projects\/[0-9a-f]+\/triage/.test(where)) return
   erred(`console error: ${message.text().slice(0, 300)} ${where}`)
 })
+// What the page asked for and has no answer to yet: a step that saw too little on a slow machine says so.
+const asked = new Map()
+page.on('request', (request) => asked.set(request, Date.now()))
+for (const over of ['requestfinished', 'requestfailed']) page.on(over, (request) => asked.delete(request))
+const waitsFor = () => {
+  const late = [...asked].map(([request, at]) => `${new URL(request.url()).pathname} (${((Date.now() - at) / 1000).toFixed(1)} s)`)
+  return late.length ? `; still waits for ${late.join(', ')}` : ''
+}
 // What the app said with each answer that is an error of its own: the console tells only its number.
 const refusals = []
 page.on('response', (response) => {
@@ -479,7 +490,7 @@ try {
   const addNote = page.getByRole('button', { name: 'Add note' })
   await addNote.click()
   const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
-  await dialog.waitFor()
+  await dialog.locator('[data-slot=command-line]').first().waitFor()
   const said = await dialog.textContent()
   if (!said.includes('Leave this note for the next session?') || !said.includes('handoff note')) fail(`the dialog says: ${said.slice(0, 300)}`)
   await axeCheck('the confirm dialog')
@@ -739,7 +750,10 @@ try {
   const diffAt = `#/runs/${picked.key}/changes${task ? `?task=${task}` : ''}`
   await go(diffAt)
   const diffBox = '[data-slot=diff] [role=region]'
-  await page.waitForSelector(diffBox, { timeout: 10_000 }).catch(() => fail('the diff did not show'))
+  await page.waitForSelector(diffBox, { timeout: 10_000 }).catch(async () => {
+    const says = await page.evaluate(() => [...document.querySelectorAll('[data-slot=diff]')].map((panel) => panel.innerText.replace(/\s+/g, ' ').slice(0, 300)).join(' | '))
+    fail(`the diff did not show at ${new URL(page.url()).hash}, which says “${says}”${waitsFor()}`)
+  })
   const scrolled = await page.evaluate((s) => {
     const el = document.querySelector(s)
     if (el) el.scrollTop = 180
