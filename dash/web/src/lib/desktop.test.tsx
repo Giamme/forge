@@ -7,6 +7,7 @@ import { CLOSE_NOTICED_KEY, setAsked, useAsked } from './quit'
 import { WindowControls as Controls } from '@/workbench/WindowControls'
 import { desktop, edgeAt, inDesktop, titleBar, watchDesktop, windowCommand } from './desktop'
 import { inAppWindow, watchOutsideLinks } from './outside'
+import tokens from '@/theme/tokens.json'
 import { FakeWebSocket, fakeSocket, Providers } from '@/test/fakes'
 import { PrefsStore } from './prefs'
 import { saveDownload, saveText } from './save'
@@ -84,6 +85,7 @@ describe('the desktop window', () => {
   it('is told the colour of the page, and once more when the theme has changed', async () => {
     vi.useFakeTimers()
     const root = document.documentElement
+    const [desk, sheet, key] = ['desk', 'module', 'key'].map((name) => tokens.color.tokens.find((token) => token.name === name)!.value)
     // change is one of the theme: the page's colour, and the attribute that says so.
     const change = async (colour: string, rev: string) => {
       document.body.style.backgroundColor = colour
@@ -91,20 +93,20 @@ describe('the desktop window', () => {
       await act(async () => {})
     }
     try {
-      document.body.style.backgroundColor = '#090c0b'
+      document.body.style.backgroundColor = desk.dark
       open('linux')
-      expect(sent).toEqual(['forge:ground:#090c0b:system', 'wails:event:emit:forge:window:ready'])
+      expect(sent).toEqual([`forge:ground:${desk.dark}:system`, 'wails:event:emit:forge:window:ready'])
       sent = []
       root.dataset.theme = 'light'
-      await change('#eeeeee', '1')
-      await change('hsl(120, 10%, 93%)', '2') // slid on: only the last colour is told
+      await change(sheet.light, '1')
+      await change(desk.light, '2') // slid on: only the last colour is told
       expect(sent).toEqual([])
       vi.advanceTimersByTime(200)
-      expect(sent).toEqual(['forge:ground:#ebefeb'])
-      await change('hsl(120, 10%, 93%)', '3') // another change of the theme, and the same ground
+      expect(sent).toEqual([`forge:ground:${desk.light}`])
+      await change(desk.light, '3') // another change of the theme, and the same ground
       vi.advanceTimersByTime(200)
       expect(sent).toHaveLength(1)
-      await change('#112233', '4')
+      await change(key.dark, '4')
       stop?.()
       vi.advanceTimersByTime(200)
       expect(sent).toHaveLength(1)

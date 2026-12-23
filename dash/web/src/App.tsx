@@ -232,7 +232,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
           <header
             data-slot="header"
             data-window-drag
-            className="relative flex min-h-11 items-center gap-2.5 bg-desk pr-[max(14px,var(--window-keys))] pl-[max(14px,var(--corner))] box-border"
+            className="flex min-h-11 items-center gap-2.5 bg-desk pr-[max(14px,var(--window-keys))] pl-[max(14px,var(--corner))] box-border"
           >
             <Brand />
             <span className="flex-1" />

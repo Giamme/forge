@@ -73,6 +73,27 @@ describe('the area bar', () => {
     expect(tile('Runs')).toHaveAttribute('aria-current', 'page')
   })
 
+  it('scrolls to the open area in a low window, where New run, the notifications and Settings stay', async () => {
+    const seen: (string | null)[] = []
+    // In Chrome it answers with a promise, which is no way to leave an effect.
+    Element.prototype.scrollIntoView = async function (this: Element) {
+      seen.push(this.getAttribute('aria-label'))
+    } as unknown as Element['scrollIntoView']
+    try {
+      const m = renderShell()
+      act(() => m.store.run({ kind: 'area', index: 4 }))
+      expect(seen.at(-1)).toBe('Library')
+      await userEvent.click(tile('Runs'))
+      expect(seen.at(-1)).toBe('Runs')
+      const scrolls = tile('Library').closest('.overflow-y-auto')!
+      expect(scrolls).toContainElement(tile('Workspaces'))
+      for (const name of ['New run', 'Settings']) expect(scrolls).not.toContainElement(tile(name))
+      expect(scrolls).not.toContainElement(within(bar()).getByRole('button', { name: 'Notifications' }))
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
   it('marks the open area with a filled tile and a ring, never a coloured edge', () => {
     expect(BAR_TILE).toMatch(/data-current:tile-raised/)
     expect(BAR_TILE).not.toMatch(/inset_[1-9]px_0_0|border-l/)
