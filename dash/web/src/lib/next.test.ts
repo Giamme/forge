@@ -1,8 +1,8 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
-import { runDetail, task } from '@/test/runs'
+import { finding, runDetail, task } from '@/test/runs'
 import type { Chain, Link } from './chain'
-import type { RunDetail, RunLanding, Task } from './forge'
+import type { PlanGroup, RunDetail, RunLanding, Task } from './forge'
 import { driverOf, heldBy, nextOf } from './next'
 import { lastWord } from './stops'
 
@@ -88,6 +88,30 @@ describe('what comes next on a run', () => {
     expect(nextOf(run([failed('a'), merged('b'), blocked('c', ['a'])], { at_work: { command: 'run', at: NOW } }), NOW)?.why).toBe('c waits for it.')
     // The retry itself is at work: nothing to press.
     expect(nextOf(run([failed('a')], { at_work: { command: 'retry', at: NOW - 1 } }), NOW)).toEqual({ lamp: 'amber', text: 'A task is being made ready for another try.', since: NOW - 1, also: [] })
+  })
+
+  it('is the decision of one review for several tasks, once nothing of it broke', () => {
+    const waits = (id: string) => task({ id, status: 'IMPLEMENTED', merged_at: null })
+    const group = (over: Partial<PlanGroup>): PlanGroup => ({ id: 'w1', title: 'The cart', goal: null, members: ['prices', 'cart'], review: 'group', merged: false, ...over })
+    const of = (over: Partial<PlanGroup>, runs: Partial<RunDetail> = {}) => nextOf(run([waits('prices'), waits('cart')], { groups: [group(over)], ...runs }), NOW)
+    const asks = [finding({ location: 'src/shop/__init__.py:4', summary: '- [P1][CONFIRMED] src/shop/__init__.py:4 — a total is rounded twice' })]
+    expect(of({ status: 'NEEDS_DECISION', decision: 'reasons: ambiguous', asks })).toMatchObject({
+      lamp: 'hollow-red',
+      text: 'The review of “The cart” waits for your decision.',
+      words: 'src/shop/__init__.py:4: a total is rounded twice',
+      act: { do: 'settle', group: 'w1' },
+    })
+    // Too large, or in each other's way: forge has no command for it, so there is no key that would do nothing.
+    expect(of({ status: 'NEEDS_DECISION', decision: 'reasons: oversized', asks: [] })).toMatchObject({ text: '“The cart” is too much for one review.' })
+    expect(of({ status: 'NEEDS_DECISION', decision: 'reasons: oversized', asks: [] })?.act).toBeUndefined()
+    expect(of({ status: 'CONFLICT' })?.text).toBe('The tasks of “The cart” changed the same lines, so one review cannot read them together.')
+    // A review that broke off is done again, once the run has stopped.
+    expect(of({ status: 'UNKNOWN' })).toMatchObject({ text: 'The review of “The cart” has no clear verdict.', act: { do: 'settle', group: 'w1' } })
+    expect(of({ status: 'ERROR' }, { at_work: { command: 'run', at: NOW }, scheduler: LIVE })?.act).toBeUndefined()
+    // What forge goes on with by itself is nothing to say, nor is a group that is in.
+    for (const status of ['REVIEWING', 'PASS', 'WAITING', 'INFRA']) expect(of({ status })?.text).toBe('The run stopped with 2 of 2 tasks to go.')
+    expect(of({ status: 'ERROR', merged: true })?.text).toBe('The run stopped with 2 of 2 tasks to go.')
+    expect(nextOf(run([waits('prices'), failed('cart')], { groups: [group({ status: 'NEEDS_DECISION', decision: 'reasons: ambiguous', asks })] }), NOW)?.text).toBe('cart failed its review twice.')
   })
 
   it('says which provider stopped it, and when its limit lifts', () => {

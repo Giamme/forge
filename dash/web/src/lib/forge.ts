@@ -435,8 +435,12 @@ export const PlanGroup = obj('PlanGroup', {
   goal: nullable(str),
   members: nullable(arr(str)),
   review: nullable(str),
+  // Of a group with one review for all its tasks:
   status: optional(nullable(str)),
+  merged: optional(bool),
+  implicated: optional(nullable(arr(str))), // the tasks its last review found something in
   decision: optional(nullable(str)),
+  asks: optional(nullable(arr(Finding))), // while it waits for a decision: what no task of it owns
 })
 export type PlanGroup = Infer<typeof PlanGroup>
 

@@ -188,15 +188,6 @@ export function lastMerged(run: Pick<RunDetail, 'tasks'>, other: string | null):
   return merged.sort((a, b) => (b.merged_at ?? 0) - (a.merged_at ?? 0))[0]?.id ?? null
 }
 
-// ---- what a finding says
-
-// said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).
-export function said(finding: { summary: string; text: string }): string {
-  const line = (finding.summary || finding.text || '').split('\n')[0].replace(/^\s*-\s*\[P\d\]\s*(\[[A-Z]+\]\s*)?/, '')
-  const at = line.indexOf(' — ')
-  return at >= 0 && at < 200 ? line.slice(at + 3) : line
-}
-
 // reviewWords names the review a finding comes from: "review, try 2 · opus:xhigh".
 export function reviewWords(review: { kind: string; attempt: number | null; spec: string | null }): string {
   const kind = review.kind === 'final' ? 'final review' : review.kind === 'shadow' ? 'shadow review' : 'review'

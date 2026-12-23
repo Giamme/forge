@@ -1,7 +1,7 @@
 // How runs ended: the words of a review and a verification, and the count of each day.
 import { describe, expect, it } from 'vitest'
 import { runSummary, task } from '@/test/runs'
-import { countWords, endedByDay, endingOf, foundIn, reviewOf, sumOf, verificationOf } from './results'
+import { countWords, endedByDay, endingOf, foundIn, reviewOf, said, sumOf, verificationOf } from './results'
 
 const NOW = new Date(2026, 11, 22, 15, 0).getTime()
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime() / 1000
@@ -44,5 +44,10 @@ describe('how a run ended', () => {
     expect(foundIn(task({ findings: null, trail: [tried(1, found(3)), tried(2, found(2)), tried(3, null)] }))?.confirmed).toBe(2)
     expect(foundIn(task({ findings: found(1), trail: [] }))?.confirmed).toBe(1)
     expect(foundIn(task({ findings: null, trail: [tried(1, null)] }))).toBeNull()
+  })
+
+  it('words a finding without its head', () => {
+    expect(said({ summary: '- [P1][CONFIRMED] ui/reader.py:42 — a missing file raises.', text: '' })).toBe('a missing file raises.')
+    expect(said({ summary: 'Plain words.', text: '' })).toBe('Plain words.')
   })
 })

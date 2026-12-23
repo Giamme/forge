@@ -29,12 +29,13 @@ import {
   type RunDetail,
   type Task,
 } from '@/lib/forge'
-import { diffURL, said } from '@/lib/diff'
+import { diffURL } from '@/lib/diff'
 import { aboutRun } from '@/lib/extension-pieces'
 import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { said } from '@/lib/results'
 import { useRunModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'

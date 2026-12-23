@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { diffDetail, diffFile } from '@/test/diffs'
 import { execution, runDetail, task } from '@/test/runs'
-import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, placeOf, reviewWords, said, whereOf } from './diff'
+import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, placeOf, reviewWords, whereOf } from './diff'
 import { problemsOf } from './shape'
 
 describe('diffModel', () => {
@@ -166,9 +166,7 @@ describe('diff sources', () => {
     expect(lastMerged({ tasks: [task({ id: 'd', merged_at: null })] }, null)).toBeNull()
   })
 
-  it('words a finding without its head, and its review', () => {
-    expect(said({ summary: '- [P1][CONFIRMED] ui/reader.py:42 — a missing file raises.', text: '' })).toBe('a missing file raises.')
-    expect(said({ summary: 'Plain words.', text: '' })).toBe('Plain words.')
+  it('names the review a finding comes from', () => {
     expect(reviewWords({ kind: 'primary', attempt: 2, spec: 'opus:xhigh' })).toBe('review, try 2 · opus:xhigh')
     expect(reviewWords({ kind: 'final', attempt: null, spec: null })).toBe('final review')
   })

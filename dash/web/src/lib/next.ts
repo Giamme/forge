@@ -8,7 +8,7 @@
 import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, triesOn, working, type RunDetail, type RunLanding, type Task } from './forge'
-import { foundIn } from './results'
+import { foundIn, said } from './results'
 import { allDone, asksForChanges, countTasks, isDone } from './status'
 import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
 import { listed, quoted } from './words'
@@ -24,6 +24,7 @@ export type Act =
   | { do: 'next-stage' }
   | { do: 'run'; run: string; label: string }
   | { do: 'go-on'; retry: string[] }
+  | { do: 'settle'; group: string } // a review of several tasks at once: who has to change, or the review once more
   | { do: 'carry-on' } // a live run that starts nothing new (forge control resume)
   | { do: 'checks' }
   | { do: 'review' }
@@ -158,6 +159,43 @@ function broke(run: RunDetail, broken: Task[]): Next {
   const same = all.every(({ what }) => what === all[0].what)
   const text = same ? `${some(ids)} each ${all[0].what}.` : ids.length === 2 ? `${ids[0]} ${all[0].what}, and ${ids[1]} ${all[1].what}.` : `${some(ids)} did not get through.`
   return { ...next, text, why: joined(waits, rest), words: all.find(({ words }) => words)?.words, also: [] }
+}
+
+// groupStuck is a review of several tasks at once that forge cannot end by itself: its tasks stay as they are until
+// somebody acts.
+function groupStuck(run: RunDetail): Next | null {
+  for (const group of run.groups ?? []) {
+    if (group.review !== 'group' || group.merged) continue
+    const name = quoted(group.title ?? group.id)
+    const alone = 'Have each task reviewed alone: in groups.tsv set the review of the group to task, then plan the run again.'
+    switch (group.status) {
+      case 'NEEDS_DECISION': {
+        const [first] = group.asks ?? []
+        if (!group.decision?.includes('ambiguous')) return { lamp: 'hollow-red', text: `${name} is too much for one review.`, why: alone, also: [] }
+        return {
+          lamp: 'hollow-red',
+          text: `The review of ${name} waits for your decision.`,
+          why: 'What it found lies outside the files of these tasks, so forge cannot tell which of them has to change.',
+          words: first && joined(first.location && `${first.location}:`, said(first)),
+          act: { do: 'settle', group: group.id },
+          also: [],
+        }
+      }
+      case 'CONFLICT':
+        return { lamp: 'red', text: `The tasks of ${name} changed the same lines, so one review cannot read them together.`, why: alone, also: [] }
+      case 'UNKNOWN':
+      case 'ERROR':
+        // A run at work leaves it as it is: the next start reviews it again.
+        return {
+          lamp: 'red',
+          text: `The review of ${name} ${group.status === 'ERROR' ? 'stopped with an error' : 'has no clear verdict'}.`,
+          why: working(run) ? 'The rest of the run goes on first.' : 'Its tasks stay as they are.',
+          act: working(run) ? undefined : { do: 'settle', group: group.id },
+          also: [],
+        }
+    }
+  }
+  return null
 }
 
 // atWork is what holds up a live run, or null while it simply goes on.
@@ -355,6 +393,8 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null,
   if (startingUp(run, now)) return { lamp: 'amber', ...(DOING[run.launch!.command] ?? { text: 'The run starts.' }), also: [] }
   const broken = run.tasks.filter((task) => BROKEN.has(task.status))
   if (broken.length) return broke(run, broken)
+  const group = groupStuck(run)
+  if (group) return group
   if (working(run)) return atWork(run, now)
   return allDone(run) ? finished(run, landing, chain) : stopped(run, now)
 }

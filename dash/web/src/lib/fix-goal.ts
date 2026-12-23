@@ -1,7 +1,7 @@
 // The goal of a plan that puts right what a finished run left wrong: its checks fail, or its final review asks for
 // changes. The planner reads the run's work and what went wrong with it; you read the goal first, and change it.
-import { said } from './diff'
 import type { Finding, RunDetail } from './forge'
+import { said } from './results'
 import { runTitle } from './runview'
 
 const MOST = 12 // tests or findings told one by one

@@ -125,6 +125,25 @@ describe('what comes next, on the run page', () => {
     expect(bodies.at(-1)).toMatchObject({ kind: 'control.answer', text: 'The first', go_on: true })
   })
 
+  it('asks which task puts right what one review for several found, and tries it again', async () => {
+    const waits = (id: string) => task({ id, status: 'IMPLEMENTED', merged_at: null })
+    const group = { id: 'w1', title: 'The cart', goal: null, members: ['prices', 'cart', 'receipt'], review: 'group', status: 'NEEDS_DECISION', merged: false, implicated: ['receipt'], decision: 'reasons: ambiguous', asks: [finding({ summary: '- [P1][CONFIRMED] src/a.py:4 — rounded twice' })] }
+    const run = runDetail({ tasks: [waits('prices'), waits('cart'), waits('receipt')], counts: { IMPLEMENTED: 3 }, task_count: 3, groups: [group] })
+    const { h, bodies } = await next(run)
+    await userEvent.click(await key('Say who fixes it'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('The task you pick gets another try with what was found, and so does receipt.')
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Task' }), 'cart')
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.retry', run: 'k1', group: 'w1', tasks: ['cart'], retry: ['cart', 'receipt'], go_on: true }))
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Task' }), 'All of them')
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ tasks: ['prices', 'cart', 'receipt'], retry: ['prices', 'cart', 'receipt'] }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    // A run at work tries them again by itself.
+    h.send('run:k1', { ...run, at_work: { command: 'run', at: 1 }, scheduler: { live: true, drained: false, stopping: null, max_parallel: 4, pauses: [] } })
+    await userEvent.click(await key('Say who fixes it'))
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.retry', run: 'k1', group: 'w1', tasks: ['prices'] }))
+  })
+
   it('shows what failed, and the task that did', async () => {
     const { h } = await next(done({ verification_status: 'FAIL' }))
     const open = vi.spyOn(h.store, 'openRun')

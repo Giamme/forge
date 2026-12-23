@@ -37,12 +37,13 @@ import {
   type Level,
   type Role,
 } from '@/lib/controls'
-import { diffURL, said } from '@/lib/diff'
+import { diffURL } from '@/lib/diff'
 import { aboutTask } from '@/lib/extension-pieces'
 import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import { nextOf } from '@/lib/next'
+import { said } from '@/lib/results'
 import { totalsOf } from '@/lib/runtotals'
 import { useSettled } from '@/lib/settled'
 import { isDone, taskLook } from '@/lib/status'

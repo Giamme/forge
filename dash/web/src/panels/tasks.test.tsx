@@ -81,6 +81,9 @@ describe('Tasks', () => {
     expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
     await userEvent.click(screen.getByRole('button', { name: /Who may come in/ }))
     expect(rowIds()).toEqual(['docs'])
+    // One review for all of its tasks that waits for you is said on the group.
+    m.send('run:k1', { ...detail, groups: [groups[0], { ...groups[1], review: 'group', status: 'NEEDS_DECISION' }], tasks: detail.tasks.map((t) => ({ ...t, group: t.id === 'docs' ? 'words' : 'login' })) })
+    expect(heads()[1]).toBe('words 1needs your decision')
   })
 
   it('counts the tasks of a run that has them all in one state, with nothing to choose', async () => {

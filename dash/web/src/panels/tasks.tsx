@@ -15,10 +15,10 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { aboutTask } from '@/lib/extension-pieces'
-import { repoOf, triesOn, type DecompositionNode, type RunDetail, type Task } from '@/lib/forge'
+import { repoOf, triesOn, type DecompositionNode, type PlanGroup, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRun } from '@/lib/live'
-import { inGroups } from '@/lib/plan-groups'
+import { groupReview, inGroups } from '@/lib/plan-groups'
 import { usePref } from '@/lib/prefs'
 import { foundIn } from '@/lib/results'
 import { look, taskLook } from '@/lib/status'
@@ -291,16 +291,19 @@ function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onC
   )
 }
 
-// GroupNote says how a group of the plan is doing: its tasks at work, those that stopped or need somebody, and the done.
-function GroupNote({ tasks }: { tasks: Task[] }) {
-  return countGroups(tasks)
+// GroupNote says how a group of the plan is doing: the one review of all its tasks, its tasks at work, those that stopped
+// or need somebody, and the done.
+function GroupNote({ group, tasks }: { group?: PlanGroup; tasks: Task[] }) {
+  const review = groupReview(group)
+  const counts = countGroups(tasks)
     .filter(({ id }) => id !== 'waiting')
-    .map(({ id, word, lamp, n }) => (
-      <span key={id} className="inline-flex items-center gap-1.5">
-        <Lamp state={lamp} decorative pulse={false} />
-        {id === 'done' && n === tasks.length ? 'all done' : `${n} ${word.toLowerCase()}`}
-      </span>
-    ))
+    .map(({ id, word, lamp, n }) => ({ id, lamp, word: id === 'done' && n === tasks.length ? 'all done' : `${n} ${word.toLowerCase()}` }))
+  return [...(review ? [{ id: 'review', ...review }] : []), ...counts].map(({ id, lamp, word }) => (
+    <span key={id} className="inline-flex items-center gap-1.5">
+      <Lamp state={lamp} decorative pulse={false} />
+      {word}
+    </span>
+  ))
 }
 
 const Count = ({ n }: { n: number }) => <span className="mono-meta text-muted-foreground">{n}</span>
@@ -331,7 +334,7 @@ export default function TasksPanel() {
           const part = parts.find((one) => one.id === id)
           return <span title={part?.goal ?? undefined}>{part?.title ?? 'The other tasks'}</span>
         },
-        note: (_: string, held: TaskRow[]) => <GroupNote tasks={held.flatMap((row) => row.task ?? [])} />,
+        note: (id: string, held: TaskRow[]) => <GroupNote group={run?.groups?.find((one) => one.id === id)} tasks={held.flatMap((row) => row.task ?? [])} />,
         closed: folded,
         onFold: (id: string, closed: boolean) => setFolded((now) => (closed ? [...now, id] : now.filter((one) => one !== id))),
       }

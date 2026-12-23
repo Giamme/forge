@@ -191,14 +191,8 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 	case "run.start", "run.discard", "run.verify":
 		args = append([]string{"run", strings.TrimPrefix(kind, "run."), dir}, runFlags...)
 	case "run.resume":
-		if len(q.Retry) > maxRetried {
-			return State{}, invalid("retry is a list of at most %d tasks", maxRetried)
-		}
-		for i, task := range q.Retry {
-			if !taskID.MatchString(task) || contains(q.Retry[:i], task) {
-				return State{}, invalid("retry must hold task ids, each once")
-			}
-			before = append(before, append([]string{"control", "retry", dir, task}, actorUI...))
+		if before, err = retries(dir, q.Retry); err != nil {
+			return State{}, err
 		}
 		args = goOn(dir, q.TakeOver)
 		c.timeout = goOnTimeout
