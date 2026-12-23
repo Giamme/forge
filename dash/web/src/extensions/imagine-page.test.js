@@ -166,6 +166,11 @@ describe('how it is drawn', () => {
     await drawn()
     await change($('.shapes-pop fd-number[label="W"]'), 700)
     expect(words($$('.pill')[1])).toBe('704 × 640')
+    // One that is larger than any of the shapes needs more of the card.
+    expect($('.shapes-pop .fd-caption')).toBeNull()
+    await change($('.shapes-pop fd-number[label="W"]'), 1920)
+    await change($('.shapes-pop fd-number[label="H"]'), 1088)
+    expect(words($('.shapes-pop .fd-caption'))).toBe('So large, it needs about 8 GB of the graphics card’s memory.')
   })
 })
 
@@ -350,12 +355,12 @@ describe('what can draw', () => {
       await drawn()
     }
     await stands('missing', 'The model is not on this computer.')
-    expect(words($('.getting p'))).toBe('Pictures are drawn on this computer, by a model that takes 3.9 GB of the graphics card’s memory. Nothing you write is sent anywhere.')
+    expect(words($('.getting p'))).toBe('Pictures are drawn on this computer, by a model that takes 4 to 6 GB of the graphics card’s memory. Nothing you write is sent anywhere.')
     // On a computer with little memory its two halves take turns on the card.
     world.memory = 8
     await studio.model.load()
     await drawn()
-    expect(words($('.getting p'))).toContain('by a model that takes 2.4 GB of the graphics card’s memory.')
+    expect(words($('.getting p'))).toContain('by a model that takes 2 to 4 GB of the graphics card’s memory.')
     world.memory = 16
     await studio.model.load()
     expect([drawKey(), button('Bonsai')]).toEqual([undefined, undefined])

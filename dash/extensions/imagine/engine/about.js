@@ -14,8 +14,13 @@ export const HALVES = {
 // isSmall says whether the computer has too little memory for both halves at once, from what forge.models.device() says.
 export const isSmall = ({ memory }) => !!memory && memory <= 8
 
-// takes is what it needs of the graphics card's memory.
-export const takes = (device) => (isSmall(device) ? '2.4 GB' : '3.9 GB')
+// memoryFor is how many GB of the graphics card's memory a picture of a size needs: the weights of its halves, or of the
+// one that paints where they take turns, and two for a million pixels. So the library's buffers add up with the model's
+// files, at every size from 256 to 1920, and so they did on a card.
+export const memoryFor = ({ width, height }, device) => (isSmall(device) ? 1.7 : 3.5) + (2 * width * height) / 1e6
+
+// takes says it for a picture of a million pixels at most.
+export const takes = (device) => (isSmall(device) ? '2 to 4 GB' : '4 to 6 GB')
 
 // whyNot says why this window cannot run it, from what forge.models.device() says; null when it can.
 export function whyNot(device) {
