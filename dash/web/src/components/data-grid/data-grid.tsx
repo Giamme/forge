@@ -400,11 +400,12 @@ interface GroupRowProps {
   virtualIndex?: number
 }
 
-// GroupRow is a group's heading: a key that folds it, what it says, and how many rows it holds.
+// GroupRow is a group's heading: a key that folds it, what it says, and how many rows it holds. The room above it parts it
+// from the group before, not a fill.
 function GroupRow({ group, closed, count, head, note, span, rowIndex, onFold, measure, virtualIndex }: GroupRowProps) {
   return (
     <tr ref={measure} role="row" data-index={virtualIndex} data-group={group} aria-rowindex={rowIndex}>
-      <td role="gridcell" colSpan={span} aria-colspan={span} className="border-b border-rule bg-panel-head px-1.5 py-1">
+      <td role="gridcell" colSpan={span} aria-colspan={span} className={cn('border-b border-rule px-1.5 pb-1', rowIndex > 2 ? 'pt-3' : 'pt-1')}>
         <button
           type="button"
           aria-expanded={!closed}
