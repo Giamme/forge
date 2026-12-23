@@ -4,7 +4,7 @@
 import { languageOf } from './languages.js'
 
 // The form of the facts: what an older version of the scanner kept is read anew.
-const FORM = 10
+const FORM = 11
 const OWN = '~own'
 const SHELF = 'read'
 const PIECE = 1_900_000 // bytes of one file: the app writes 2 MB at once

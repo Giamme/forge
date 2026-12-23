@@ -36,6 +36,8 @@ function inner(text, lines) {
 
 export function rust(text, lines, out) {
   const modules = inner(text, lines)
+  // A module of its own goes by its name before a crate that is called the same: mod git; use git::blame.
+  const own = new Set([...text.matchAll(/^(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*[;{]/gm)].map(([, name]) => name))
   // The last step of a path is what is taken of the module before it.
   const say = (line, path) => {
     const name = path.replace(/^.*::/, '')
@@ -50,7 +52,8 @@ export function rust(text, lines, out) {
       said = said.slice(7)
     }
     // One step up from a module written right here is this file itself.
-    if (!around.length || said.startsWith('super::')) say(line, said)
+    if (!around.length && own.has(/^\w+/.exec(said)?.[0])) say(line, `self::${said}`)
+    else if (!around.length || said.startsWith('super::')) say(line, said)
     else if (said.includes('::')) say(line, `self::${said}`)
   }
   each(text, lines, /^[ \t]*(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);/gm, ([, tree], line) => {

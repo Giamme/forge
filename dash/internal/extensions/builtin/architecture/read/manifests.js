@@ -25,7 +25,8 @@ export function json(text) {
   return null
 }
 
-// toml answers {section: {key: value}}, values as strings, arrays of strings and flat inline tables.
+// toml answers {section: {key: value}}, values as strings, arrays of strings and flat inline tables: git.workspace = true
+// is one of those too, written in another way.
 export function toml(text) {
   const out = { '': {} }
   let section = out['']
@@ -39,7 +40,11 @@ export function toml(text) {
   const pattern = /^[ \t]*\[\[?\s*([^\]\n]+?)\s*\]\]?|^[ \t]*("[^"\n]+"|'[^'\n]+'|[\w.-]+)[ \t]*=[ \t]*(\{[^\n]*|\[(?:"[^"\n]*"|'[^'\n]*'|[^\]"'])*\]|[^\n]*)/gm
   for (const [, head, key, raw] of clean.matchAll(pattern)) {
     if (head) section = out[head.replace(/["']/g, '')] ??= {}
-    else section[key.replace(/^["']|["']$/g, '')] = value(raw)
+    else {
+      const [, own, inner] = /^([\w-]+)\.([\w-]+)$/.exec(key) ?? []
+      if (inner && typeof (section[own] ?? {}) === 'object') (section[own] ??= {})[inner] = value(raw)
+      else section[key.replace(/^["']|["']$/g, '')] = value(raw)
+    }
   }
   return out
 }

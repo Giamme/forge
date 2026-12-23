@@ -115,29 +115,46 @@ function nameBefore(text, end) {
 }
 
 // typed are the variables, fields and arguments that are said to be of a type the file knows: Map(name -> type). This is
-// how one finds out what orders.save(order) calls. A list of them is none: what it is asked for is not theirs. In Go the
-// package is part of the name, store.OrderStore, as many have a type of the same one.
-function typed(text, isType, language) {
+// how one finds out what orders.save(order) calls.
+function typed(inside, isType, language) {
   const out = new Map()
+  for (const [name, type] of (inside.pairs ??= saysOf(muteOf(inside, language), language))) if (!out.has(name) && isType(type)) out.set(name, type)
+  return out
+}
+// Where the type stands before the name, OrderStore orders, and where after it without a colon, orders *OrderStore.
+const BEFORE = new Set(['java', 'groovy', 'cs', 'razor', 'php', 'cpp', 'c', 'objc', 'dart', 'proto', 'graphql'])
+// saysOf is all that a text says of its names: [[name, type]], once for each file. A list of them is none: what it is
+// asked for is not theirs. In Go the package is part of the name, store.OrderStore, as many have a type of the same one.
+function saysOf(text, language) {
+  const out = []
   const put = (name, type) => {
     const last = language === 'go' ? type : type.split(/\.|::/).pop()
-    if (isType(last) && name !== last && !out.has(name)) out.set(name, last)
+    if (name && name !== last) out.push([name, last])
   }
   // orders: OrderStore, orders?: OrderStore, orders: &mut OrderStore. It is looked for by its colon: there are far fewer
   // of those than words.
-  for (const { index, 1: type } of text.matchAll(SAID)) {
-    const name = nameBefore(text, index)
-    if (name) put(name, type)
-  }
+  for (const { index, 1: type } of text.matchAll(SAID)) put(nameBefore(text, index), type)
   // OrderStore orders;  OrderStore $orders,  final OrderStore<X> orders)
-  for (const [, type, name] of text.matchAll(/\b([A-Z]\w*)(?:<[^<>;()\n]*(?:<[^<>\n]*>)?[^<>;()\n]*>)?[?&*]*\s+[*&]*\$?([a-z_]\w*)\s*(?=[;=,){])/g)) put(name, type)
+  if (BEFORE.has(language)) for (const [, type, name] of text.matchAll(/\b([A-Z]\w*)(?:<[^<>;()\n]*(?:<[^<>\n]*>)?[^<>;()\n]*>)?[?&*]*\s+[*&]*\$?([a-z_]\w*)\s*(?=[;=,){])/g)) put(name, type)
   // @inject OrderStore Orders, on a page of Razor
-  for (const [, type, name] of text.matchAll(/^[ \t]*@inject\s+((?:\w+\.)*\w+)(?:<[^\n]*>)?\s+(\w+)/gm)) put(name, type)
+  if (language === 'razor') for (const [, type, name] of text.matchAll(/^[ \t]*@inject\s+((?:\w+\.)*\w+)(?:<[^\n]*>)?\s+(\w+)/gm)) put(name, type)
   // orders *store.OrderStore in Go, and Orders *store.OrderStore on a line of a struct
-  for (const [, name, type] of text.matchAll(/\b([a-z_]\w*)\s+\*?((?:\w+\.)?[A-Z]\w*)\b(?=[\s,){]|$)/gm)) put(name, type)
-  if (language === 'go') for (const [, name, type] of text.matchAll(/^\t+([A-Z]\w*)[ \t]+\*?((?:\w+\.)?[A-Z]\w*)[ \t]*$/gm)) put(name, type)
-  // orders = new OrderStore(..), OrderStore(..), OrderStore{..}, OrderStore::new(..), store.NewOrderStore(..)
-  for (const [, name, type] of text.matchAll(/([\w$]+)\s*(?::=|=)\s*(?:await\s+|&\s*)?(?:new\s+)?(?:[\w$]+(?:\.|::))*?(?:New)?([A-Z][\w$]*)\s*(?:<[^>()\n]*>)?(?:\(|\{|::\w+|\.(?:new|create|getInstance|builder|build|instance|shared)\b)/g)) put(name, type)
+  if (language === 'go') {
+    for (const [, name, type] of text.matchAll(/\b([a-z_]\w*)\s+\*?((?:\w+\.)?[A-Z]\w*)\b(?=[\s,){]|$)/gm)) put(name, type)
+    for (const [, name, type] of text.matchAll(/^\t+([A-Z]\w*)[ \t]+\*?((?:\w+\.)?[A-Z]\w*)[ \t]*$/gm)) put(name, type)
+  }
+  // orders = new OrderStore(..), OrderStore(..), OrderStore{..}, OrderStore::new(..), store.NewOrderStore(..): there are
+  // fewer of that sign than of words, too.
+  const before = (index) => {
+    const end = text[index - 1] === ':' ? index - 1 : index
+    return /[!?=<>]/.test(text[end - 1] ?? '') ? '' : nameBefore(text, end)
+  }
+  for (const { index, 1: type } of text.matchAll(/=\s*(?:await\s+|&\s*)?(?:new\s+)?(?:[\w$]+(?:\.|::))*?(?:New)?([A-Z][\w$]*)\s*(?:<[^>()\n]*>)?(?:\(|\{|::\w+|\.(?:new|create|getInstance|builder|build|instance|shared)\b)/g)) put(before(index), type)
+  // order = Order.find(id): what a type gives under its own name is one of it.
+  for (const { index, 1: type } of text.matchAll(/=\s*(?:await\s+)?([A-Z]\w*)(?:\.|::|->)\w+/g)) {
+    const name = before(index)
+    if (name.replace(/[_$]/g, '').toLowerCase() === type.toLowerCase()) put(name, type)
+  }
   return out
 }
 
@@ -201,7 +218,7 @@ function* wordsOf(text, language, known) {
 function localsOf(one, said) {
   const own = new Set()
   for (const [, name] of (one.sign ?? '').matchAll(/(?:^|[(,])\s*(?:\*{1,2}|&|\.{3})?(?:[\w<>[\].?*&$]+\s+[*&$]?)?([\w$]+)\s*(?=[:,)=?]|$)/g)) own.add(name.replace(/^\$/, ''))
-  for (const m of said.matchAll(/\b(?:const|let|var|val|auto|my|local|for)\s+(?:mut\s+)?\(?([\w$]+)|\{([\w$\s,:]+)\}\s*=(?![=>])|^\s*([a-z_]\w*)(?:\s*,\s*(\w+))*\s*:?=(?![=>])|\(([\w$\s,]*)\)\s*=>|([\w$]+)\s*=>|\bfor\s+(\w+)(?:\s*,\s*(\w+))?\s+in\b|\|([\w\s,&]+)\|/gm)) {
+  for (const m of said.matchAll(/\b(?:const|let|var|val|auto|my|local|for)\s+(?:mut\s+)?\(?([\w$]+)|\{([\w$\s,:]+)\}\s*=(?![=>])|^\s*([a-z_]\w*)(?:\s*,\s*(\w+))*\s*:?=(?![=>])|\(([\w$\s,]*)\)\s*=>|(?<![\w$])([\w$]+)\s*=>|\bfor\s+(\w+)(?:\s*,\s*(\w+))?\s+in\b|\|([\w\s,&]+)\|/gm)) {
     for (const words of m.slice(1)) for (const name of words?.match(/[\w$]+/g) ?? []) own.add(name)
   }
   return own
@@ -221,7 +238,7 @@ export function typesIn(inside, language) {
   return new Set([...[...keptOf(inside, language).values()].map((type) => type.split('.').pop()), ...own])
 }
 // keptOf are the types of the names in a file, once for each file.
-const keptOf = (inside, language) => (inside.kept ??= typed(muteOf(inside, language), (one) => /^(?:\w+\.)?[A-Z]/.test(one), language))
+const keptOf = (inside, language) => (inside.kept ??= typed(inside, (one) => /^(?:\w+\.)?[A-Z]/.test(one), language))
 
 // usesOf answers for each thing of a file what it uses: a list for each, in the order of its lines, of
 //   { own, name }      the place in the list of another thing of the file, with a name where that class is asked for
@@ -307,7 +324,7 @@ export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) 
   })
   // The one class of a file goes by its name too: its members stand for it.
   const whole = through?.name.split('.').pop()
-  const types = typed(text, (name) => far.has(name) || tops.has(name) || name === whole, language)
+  const types = typed(inside, (name) => far.has(name) || tops.has(name) || name === whole, language)
   const classOf = (i) => (things[i].over >= 0 ? things[i].over : through ? -1 : null)
 
   // ---- whose line is whose: a member's own, else the one that holds it
@@ -406,7 +423,9 @@ export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) 
       return
     }
     const known = names.findIndex((name, at) => (at || !self) && far.has(types.get(name)))
-    const type = known >= 0 ? types.get(names[known]) : self ? bases?.find((base) => far.has(base)) : null
+    // A trait of Rust holds nothing, and what the class says of a field itself is not said by the one before it.
+    const before = self && language !== 'rust' && !types.has(names[1])
+    const type = known >= 0 ? types.get(names[known]) : before ? bases?.find((base) => far.has(base)) : null
     const found = type && far.get(type)
     const rest = names.slice(Math.max(known, 0) + 1).join('.')
     if (found && rest) take(i, `far ${found.path} ${rest} ${called}`, { path: found.path, name: called, of: found.name === 'default' ? type : found.name, field: rest }, line, 'call')

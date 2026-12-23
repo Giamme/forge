@@ -283,15 +283,16 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
   }
   const away = (node, to) => (to.path === node.path ? 0 : crowded(to.path) ? -0.4 : 0.4)
   const breadth = (node, to) => (calls.get(to) > TOOL ? 0 : Math.min(2.4, Math.log2(1 + sizeOf(to)) * 0.45) + away(node, to) + (LOOPS.test(to.thing?.name ?? '') ? 1.2 : 0))
-  if (steps.length < FEW && !reaches(first).size) {
+  const strong = () => steps.filter(({ worth, how }) => worth >= 2 || how === 'name')
+  if (strong().length < FEW && !reaches(first).size) {
     ;[steps, been, broad] = [[], new Set([first]), true]
     tell(first, 0)
   }
 
   // Small helpers say nothing where there is more to tell. Of a long way the steps that say least go first, those deep
-  // down before those near the start; one that others start from stays with them.
-  const strong = steps.filter(({ worth, how }) => worth >= 2 || how === 'name')
-  const kept = new Set(strong.length >= (broad ? most / 2 : 3) ? strong : steps)
+  // down before those near the start; one that others start from stays with them. Of a program that comes to no data only
+  // the length of its way says which are too small.
+  const kept = new Set(!broad && strong().length >= 3 ? strong() : steps)
   const into = new Map(steps.map((step) => [step.to, step]))
   for (const { from } of kept) if (into.has(from)) kept.add(into.get(from))
   const says = new Map([...kept].map((step) => [step, step.worth * (broad ? 0.5 : 0.75) ** step.far]))
@@ -357,7 +358,7 @@ async function landed(deep, found, use, door = false) {
     return doorAt(deep, { path: found.path, line: use.answered, kind: 'route', text: use.text })
   }
   const thing = found.id ? one.things[one.places.get(found.id)] : one.through
-  if (!thing) return null
+  if (!thing || found.lost) return null
   // Who asks an interface asks the class that is made after it, where there is only one.
   const box = thing.over >= 0 ? one.things[thing.over] : thing.kind === 'method' ? one.through : null
   const lacks = thing.kind === 'class' && RUNS.has(use.how) && use.how !== 'new' && use.name && use.name !== thing.name.split('.').pop()

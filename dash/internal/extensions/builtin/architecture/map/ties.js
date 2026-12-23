@@ -72,7 +72,7 @@ export function tiesOf(deep, one, id) {
   for (const i of own) {
     for (const use of found?.by.get(things[i].id) ?? []) {
       if (isTest(use.path)) tests.add(use.path)
-      else add(all.used, `${use.path}#${use.id}`, () => ({ ...there(use.path, use.id)(), ...(use.through && { through: use.through }) }), use)
+      else if (use.path !== path || !own.has(one.places.get(use.id))) add(all.used, `${use.path}#${use.id}`, () => ({ ...there(use.path, use.id)(), ...(use.through && { through: use.through }) }), use)
     }
   }
   const { bases = [], kind } = (id ? things[one.places.get(id)] : one.through) ?? {}

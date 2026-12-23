@@ -92,7 +92,7 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
       for (const node of now) {
         const one = ones.get(node.path)
         const named = node.id && TYPES.has(one?.things[one.places.get(node.id)]?.kind)
-        for (const use of [...besides(one, node.id), ...(users.get(node.path).get(node.id) ?? [])]) {
+        for (const use of [...deep.within(node.path, node.id), ...(users.get(node.path).get(node.id) ?? [])]) {
           if (QUIET.has(use.how) || (named && use.how === 'name') || passesOn(deep, use)) continue
           if (isTest(use.path)) {
             notice(use.path, use.line, node)
@@ -131,13 +131,6 @@ const passesOn = (deep, { path, how }) => how === 'name' && /\.(?:[cm]?[jt]sx?|p
 const kindOf = (deep, { path, id }) => {
   const { things, places } = deep.all.get(path) ?? {}
   return things?.[places.get(id)]?.kind
-}
-
-// besides are the uses of a thing in its own file.
-function besides(one, id) {
-  const place = id ? one?.places.get(id) : undefined
-  if (place === undefined) return []
-  return one.uses.flatMap((uses, i) => (i === place ? [] : uses.filter(({ own }) => own === place).map(({ line, lines, how, hows }) => ({ path: one.path, id: one.things[i].id, line, lines, how, hows }))))
 }
 
 // wayTo is how one gets from a place that was reached to where the change is: [node], the line of each being the one
