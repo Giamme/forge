@@ -82,7 +82,7 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   The request says not to fetch the published package, and the commands of every run are checked for that.
   [What came of it](#whole-libraries).
 - **Two graders for security tasks, from iteration 29 on.** The whole test suite of `django` takes more than 20 minutes here,
-  as that of `rdiffweb` does. The quick grader judges its tasks too.
+  as that of `rdiffweb` does. The quick grader judges 16 of its 18 tasks and one of the two about `pysaml2`.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. It is
   called directly; what the session adds in which a person types `/forge` is
@@ -1283,11 +1283,14 @@ Written down before the first of these runs. Iteration 29 was made from everythi
 This is the third time that the loop puts the same question to new tasks, and each time chance gets another try. So a
 difference counts only when it is more than 2.5 times its standard error, not twice.
 
-- **Security tasks.** The SusVibes tasks that the first two draws left over, 55 of them, each one whose tests tell the safe
-  version from the vulnerable one here. 18 are about `django` and have the [quick grader](#how-it-is-measured). After these
-  the suite has no unseen task left. Two runs each.
+- **Security tasks.** 43 of the 55 SusVibes tasks that the first two draws left over: those whose tests tell the safe
+  version from the vulnerable one here. Of the other 12, five failed that check and seven have images too large for this
+  machine. 18 of the 43 are about `django`, and 17 have the [quick grader](#how-it-is-measured). After these the suite has no
+  unseen task left. Three runs each. The second set had two. In a simulation with that set's results, three runs show a true lead
+  of 14 points in 60 of 100 tries, and two runs in 50.
 - **Small servers.** The 18 servers of BaxBench that nobody has looked at, in two frameworks each. One run each.
-- **Whole programs.** The 33 unseen pages of ArtifactsBench. One run each.
+- **Whole programs.** 17 of the 33 unseen pages of ArtifactsBench, taken by a seeded draw. One run each. That is enough to see
+  a difference of two points, and the other 16 stay unseen.
 - **Web projects and large changes.** The 11 projects and the 22 changes of the second set once more, and plain with them.
   Only their scores, tokens, costs and times were looked at, never what failed or why, and nothing in iteration 29 comes
   from them. One run each.
