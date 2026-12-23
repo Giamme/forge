@@ -34,6 +34,7 @@ export function Composer({
   onSend,
   onAlt,
   onStop,
+  stops = true,
   busy = false,
   disabled = false,
   placeholder,
@@ -54,6 +55,7 @@ export function Composer({
   onSend: () => void
   onAlt?: () => void // Ctrl Enter, where the text has a second way to go
   onStop?: () => void
+  stops?: boolean // whether there is an answer to stop yet
   busy?: boolean // the model is answering: the send key stops it
   disabled?: boolean
   placeholder: string
@@ -147,53 +149,68 @@ export function Composer({
         onPaste={paste}
         className="max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
       />
-      {/* Keys of its own go below the chips where one line has no room for both. */}
+      {/* Keys with names go below the chips where one line has no room for both; the chips break into lines beside the
+          round one, which stays in its corner. */}
       <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>
-        {onPictures && (
-          <>
-            <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
-              <Icon name="kit:image-plus" size={15} />
-            </Button>
-            <input
-              ref={file}
-              type="file"
-              accept={PICTURES}
-              multiple
-              hidden
-              aria-label="Pictures"
-              onChange={(event) => {
-                const files = picturesIn(event.target.files)
-                event.target.value = ''
-                if (files.length) onPictures(files)
-              }}
-            />
-          </>
-        )}
-        {onText && (
-          <>
-            <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
-              <Icon name="kit:file-text" size={15} />
-            </Button>
-            <input
-              ref={words}
-              type="file"
-              accept={TEXTS}
-              hidden
-              aria-label="The goal from a file"
-              onChange={(event) => {
-                const chosen = event.target.files?.[0]
-                event.target.value = ''
-                if (chosen) onText(chosen)
-              }}
-            />
-          </>
-        )}
-        {attach}
-        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>{chips}</div>
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>
+          {onPictures && (
+            <>
+              <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
+                <Icon name="kit:image-plus" size={15} />
+              </Button>
+              <input
+                ref={file}
+                type="file"
+                accept={PICTURES}
+                multiple
+                hidden
+                aria-label="Pictures"
+                onChange={(event) => {
+                  const files = picturesIn(event.target.files)
+                  event.target.value = ''
+                  if (files.length) onPictures(files)
+                }}
+              />
+            </>
+          )}
+          {onText && (
+            <>
+              <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
+                <Icon name="kit:file-text" size={15} />
+              </Button>
+              <input
+                ref={words}
+                type="file"
+                accept={TEXTS}
+                hidden
+                aria-label="The goal from a file"
+                onChange={(event) => {
+                  const chosen = event.target.files?.[0]
+                  event.target.value = ''
+                  if (chosen) onText(chosen)
+                }}
+              />
+            </>
+          )}
+          {attach}
+          {chips}
+        </div>
         {value.length > MAX_MESSAGE && <span className="self-center mono-meta text-alert-ink">{value.length - MAX_MESSAGE} over</span>}
         {extra}
         {keys ?? (busy && onStop ? (
-          <Button size="icon-lg" variant="outline" aria-label="Stop the answer" title="Stop the answer" onClick={onStop} className="rounded-full">
+          <Button
+            size="icon-lg"
+            variant="outline"
+            aria-label="Stop the answer"
+            title="Stop the answer"
+            disabled={!stops}
+            onClick={() => {
+              // The key gives way to Send: the keys go to what is written next.
+              box.current?.focus()
+              onStop()
+            }}
+            className="rounded-full"
+          >
             <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-ink" />
           </Button>
         ) : (
@@ -207,7 +224,7 @@ export function Composer({
 }
 
 const chip =
-  'inline-flex h-key-small max-w-[260px] min-w-0 items-center gap-1.5 rounded-full border border-rule bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink data-popup-open:bg-key-hover'
+  'inline-flex h-key-small max-w-[min(260px,100%)] min-w-0 items-center gap-1.5 rounded-full border border-rule bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink data-popup-open:bg-key-hover'
 
 // ProfileChip shows the profile a goal is planned with, which says what model plans, writes and reviews,
 // and picks another. With no default one and no routing in forge's own settings, forge would stop before

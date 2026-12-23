@@ -8,7 +8,7 @@ import type { LampState } from '@/components/forge/states'
 import { finalVerdict, working, type RunDetail, type RunLanding, type Task } from './forge'
 import { foundIn } from './results'
 import { allDone, asksForChanges, countTasks } from './status'
-import { clock, span } from './time'
+import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
 import { listed } from './words'
 
 // What a key does. go-on starts the run again (forge handoff resume), after each task of retry was made ready for
@@ -39,69 +39,8 @@ export interface Next {
 
 const counted = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 const joined = (...parts: (string | number | null | undefined | false)[]) => parts.filter(Boolean).join(' ') || undefined
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 // some names a few things, and how many more there are.
 const some = (names: readonly string[], total = names.length) => (total <= 3 ? listed(names) : `${names.slice(0, 2).join(', ')} and ${total - 2} more`)
-
-// ---- the provider
-
-const HARNESSES: Record<string, string> = { claude: 'Claude', codex: 'Codex', openclaude: 'OpenClaude', opencode: 'OpenCode', antigravity: 'Antigravity', grok: 'Grok' }
-const PROVIDER = 'The provider'
-
-function providerOf(stop: { harness: string | null; model: string | null }): string {
-  return (stop.harness && (HARNESSES[stop.harness] ?? stop.harness)) || stop.model || PROVIDER
-}
-
-// stopText says what stopped tasks at a provider, in a sentence; over: its limit has lifted since.
-function stopText(cause: string | null, who: string, over = false): string {
-  const whose = who === PROVIDER ? "The provider's" : `${who}'s`
-  const to = who === PROVIDER ? 'the provider' : who
-  switch (cause) {
-    case 'usage_limit':
-      return over ? `${whose} usage limit stopped the run. It has lifted since.` : `${whose} usage limit is reached.`
-    case 'rate_limit':
-      return over ? `${who} took too many requests for a while. It takes them again.` : `${who} takes no more requests for a while.`
-    case 'capacity':
-      return `${who} is at capacity.`
-    case 'budget':
-      return `The budget for ${to} is used up.`
-    case 'auth':
-      return `${who} is not signed in.`
-    case 'network':
-      return `The network failed on the way to ${to}.`
-    case 'provider_down':
-      return `${who} is down.`
-    case 'empty':
-      return `${who} gave an empty answer.`
-    case 'cancelled':
-      return `A call to ${to} was cancelled.`
-  }
-  return `${who} stopped the work.`
-}
-
-const liftsAt = (at: number, now: number) => `It lifts at ${clock(at, now * 1000)}, in ${span(at - now)}.`
-
-// hintText is forge's advice as a sentence: "log in to claude again" is "Log in to Claude again."
-function hintText(hint: string | null, harness: string | null): string | null {
-  if (!hint?.trim()) return null
-  const named = harness && HARNESSES[harness] ? hint.replaceAll(harness, HARNESSES[harness]) : hint
-  return `${capital(named.trim().replace(/\.$/, ''))}.`
-}
-
-// ---- the words of a log
-
-// lastWord is the line of a log that says why a command ended: the last one that forge, git or the shell calls an
-// error, else its last.
-export function lastWord(said: string | null | undefined): string | null {
-  const lines = (said ?? '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-  const told = lines.filter((line) => /^(forge[a-z-]*(\.sh|\.py)?|fatal|error|bash|git):/i.test(line))
-  const line = told[told.length - 1] ?? lines[lines.length - 1]
-  const text = line?.replace(/^(forge[a-z-]*(\.sh|\.py)?|fatal|error):\s*/i, '').trim()
-  return text ? capital(text) : null
-}
 
 // ---- the tasks
 

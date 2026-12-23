@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { runDetail, task } from '@/test/runs'
 import type { RunDetail, RunLanding, Task } from './forge'
-import { driverOf, heldBy, lastWord, nextOf } from './next'
+import { driverOf, heldBy, nextOf } from './next'
+import { lastWord } from './stops'
 
 const NOW = 1_765_901_000
 
