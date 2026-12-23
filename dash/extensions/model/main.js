@@ -55,7 +55,13 @@ const sides = [...document.querySelectorAll('fd-pane-key')]
 const CHAT = 'modeller'
 const send = (text) => forge.chat.send({ chat: CHAT, text })
 const ask = (text) => studio.attempt(() => forge.chat.open({ chat: CHAT, ...(typeof text === 'string' ? { text } : {}) }))
-const rename = () => (studio.pane === 'objects' && studio.picked.length === 1 ? outliner.edit(studio.picked[0]) : $('right').querySelector('input.title')?.select())
+// rename puts the keys on the name of what is picked, or of the model. A pane that is away comes for it.
+const rename = () => {
+  const tree = studio.pane === 'objects' && studio.picked.length === 1
+  sides.find((one) => one.getAttribute('for') === (tree ? 'left' : 'right')).open = true
+  studio.now()
+  return tree ? outliner.edit(studio.picked[0]) : $('right').querySelector('input.title')?.select()
+}
 const paste = (text) => files.paste(studio, text)
 const at = (anchor) => anchor ?? { x: innerWidth / 2, y: innerHeight / 2 }
 const menuHere = (anchor) => forge.menu(at(anchor), objectMenu(studio, { ask, rename, paste }))
@@ -76,7 +82,7 @@ const middleOfView = () => {
 const bar = new Bar(studio, $('bar'), { add: (anchor) => adding.open(anchor), opened: () => adding.opened })
 const outliner = new Outliner(studio, $('objects'), { menu: menuHere })
 const inspector = new Inspector(studio, $('right'), balls, {
-  more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename: () => $('right').querySelector('input.title').select(), ask, open: true }))),
+  more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename, ask, open: true }))),
   rename: (name) => called(studio.doc.folder, name),
 })
 const materials = new Materials(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))

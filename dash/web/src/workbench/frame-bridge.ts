@@ -22,7 +22,7 @@ import { BridgeHost } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
-import { activated, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
+import { activated, inSight, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
 import { pressedAgain } from '@/lib/keeps-asking'
 import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
@@ -140,6 +140,12 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
 // that for one that says nothing, or after it loaded for one that has no kit. One that lost its page never is.
 const QUIET = 300 // ms
 const dress = (element: HTMLIFrameElement) => element.setAttribute('data-dressed', '')
+
+// inUse makes a page's panel the one in use once somebody presses something in it. The dock sees no press inside a frame,
+// and left the panel that was in use before for the app's keys, the chat beside it and what lies over what.
+function inUse(element: HTMLIFrameElement, panel: DockviewPanelApi | undefined) {
+  if (panel && !panel.isActive && inSight(element) && element.ownerDocument.activeElement === element) panel.setActive()
+}
 export const UNDRESSED = 'not-data-dressed:opacity-0'
 
 // useHello answers the kit's request for the hello in the window the frame is in: the app's, or a
@@ -198,6 +204,7 @@ function useHello(
         if (isPressed(event)) {
           pressedAgain(key)
           if (isKey(event.data)) typedIn(element)
+          inUse(element, env.api)
         }
         return pressedInFrame()
       }

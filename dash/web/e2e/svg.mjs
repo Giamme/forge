@@ -604,10 +604,12 @@ async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
   const { tab, shows, check, close, gone, wrong } = pageTabs(page)
   const its = (title) => pageOf(page, 'svg', `${title}, SVG Studio`, () => !!window.studio?.doc)
   await goTo('#/extensions/svg/studio')
-  const wall = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
+  const itsPage = () => pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
+  const wall = await itsPage()
+  const look = (frame, name) => frame.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill(name)
   await wall.evaluate(() => window.studio.go('gallery'))
   const tile = async (name) => {
-    await wall.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill(name)
+    await look(wall, name)
     const found = wall.locator('#gallery').getByRole('option', { name: new RegExp(`^${name}(,|$)`) })
     await found.waitFor()
     await drawn(wall)
@@ -622,20 +624,29 @@ async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
   let leaf = await its('leaf')
   await shows('Ctrl Enter', 'SVG Studio,logo,leaf*')
 
-  // Side by side. An AI that is asked about what is open hears of the one that the person pressed something in last.
+  // Side by side. An AI that is asked about what is open hears of the one that the person pressed something in last, and the
+  // chat is about that one.
   await tab('logo').click({ modifiers: ['ControlOrMeta'] })
   await shows('beside', 'SVG Studio,leaf*')
   await Promise.all([still(logo), still(leaf)])
   await picture('svg-tabs-beside')
-  for (const [frame, path] of [[logo, 'brand/logo.svg'], [leaf, 'src/icons/leaf.svg']]) {
+  const about = page.locator('[data-slot=extension-chat]').getByRole('list', { name: 'Goes with the message' })
+  for (const [frame, name, path] of [[logo, 'logo', 'brand/logo.svg'], [leaf, 'leaf', 'src/icons/leaf.svg'], [logo, 'logo', 'brand/logo.svg'], [leaf, 'leaf', 'src/icons/leaf.svg']]) {
     await pressOn(page, frame.locator('#canvas'))
     const heard = await until(async () => (await ask('read', {})).includes(path), 10)
     check(`what is open after a press in ${path}`, !!heard, true)
+    check(`what the chat is about after it`, !!(await until(async () => (await about.innerText()).startsWith(name), 10)), true)
   }
 
-  // Its name in the studio is the tab's, and one that goes another way goes along: also in an undo.
-  await pressOn(page, leaf.locator('#right input.title'))
-  await leaf.locator('#right input.title').fill('sprig')
+  // Its name in the studio is the tab's, and one that goes another way goes along: also in an undo. The pane with the name
+  // has no room beside another page, and comes for it.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('F2')
+  const name = leaf.locator('#right input.title')
+  await name.waitFor()
+  await picture('svg-tabs-name')
+  check('what is written over', await name.evaluate((input) => document.activeElement === input && getSelection().toString()), 'leaf')
+  await page.keyboard.type('sprig')
   await page.keyboard.press('Enter')
   await shows('another name', 'SVG Studio,sprig*')
   check('its file', existsSync(at('src/icons/sprig.svg')), true)
@@ -655,7 +666,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
   await shows('Reset', 'SVG Studio*,logo')
   await close('logo')
   await gone()
-  await wall.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill('')
+  await look(await itsPage(), '') // which came anew with Reset
   if (wrong.length) fail(`drawings in tabs of their own: ${wrong.join('; ')}`)
   else step('two drawings are open side by side, each in a tab with its name, and an AI hears of the one that was pressed last')
 }

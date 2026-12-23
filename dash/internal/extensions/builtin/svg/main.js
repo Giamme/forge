@@ -49,11 +49,18 @@ const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
-const rename = () => {
-  if (studio.nodes.length === 1 && studio.pane === 'layers') return layers.edit(studio.picked[0])
+// rename puts the keys on the name of what is picked, or of the drawing. A pane that is away comes for it.
+const retitle = () => {
+  pane('right', true)
+  studio.now()
   const input = $('right').querySelector('input.title')
   input?.focus()
-  return input?.select()
+  input?.select()
+}
+const rename = () => {
+  if (studio.nodes.length !== 1 || studio.pane !== 'layers') return retitle()
+  pane('left', true)
+  return layers.edit(studio.picked[0])
 }
 const ask = () => studio.attempt(() => forge.chat.open({ chat: 'illustrator' }))
 const markAll = () => gallery.wall.all()
@@ -123,7 +130,7 @@ const code = new Code(studio, $('code'))
 const bar = new Bar(studio, $('float'), $('strip'))
 const inspector = new Inspector(studio, $('right'), {
   rename: (name) => studio.renameFile(name),
-  more: (at) => forge.menu(at, drawingsMenu(studio, [studio.library.entry(studio.doc.path)].filter(Boolean), { rename: () => $('right').querySelector('input.title')?.select(), ask, open: true })),
+  more: (at) => forge.menu(at, drawingsMenu(studio, [studio.library.entry(studio.doc.path)].filter(Boolean), { rename: retitle, ask, open: true })),
 })
 // A text whose parts are dressed each in their own way is written over in the pane.
 studio.onpart = (at) => {

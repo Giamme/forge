@@ -66,6 +66,7 @@ function fakeApi(id: string) {
     }),
     onDidVisibilityChange: () => ({ dispose() {} }),
     onDidActiveChange: () => ({ dispose() {} }),
+    setActive: vi.fn(),
     location: { type: 'grid' },
     get renderer() {
       return renderer
@@ -164,6 +165,39 @@ describe('an extension’s frame', () => {
     fireEvent.load(frame)
     await toWindow()
     expect(given).not.toHaveBeenCalled()
+  })
+
+  it('is the one in use as soon as something is pressed in it, and only in sight', async () => {
+    const setActive = vi.fn()
+    const api = Object.assign(fakeApi('ext.github.prs'), { isActive: false, setActive })
+    await renderFrame(api)
+    const frame = screen.getByTitle('Pull requests, GitHub')
+    connect()
+    pressIn(frame)
+    expect(setActive).toHaveBeenCalledOnce()
+    Object.assign(api, { isActive: true })
+    pressIn(frame)
+    expect(setActive).toHaveBeenCalledOnce()
+
+    // It says so from behind another tab, or while the keys are elsewhere.
+    Object.assign(api, { isActive: false })
+    const says = () => {
+      const told = new MessageEvent('message', { data: { forge: 'pressed', key: true }, source: (frame as HTMLIFrameElement).contentWindow })
+      Object.defineProperty(told, 'userActivation', { value: { isActive: true, hasBeenActive: true } })
+      act(() => void window.dispatchEvent(told))
+    }
+    Object.assign(frame, { checkVisibility: () => false })
+    says()
+    expect(setActive).toHaveBeenCalledOnce()
+    Object.assign(frame, { checkVisibility: () => true })
+    const field = document.body.appendChild(document.createElement('input'))
+    onTestFinished(() => field.remove())
+    field.focus()
+    says()
+    expect(setActive).toHaveBeenCalledOnce()
+    act(() => frame.focus())
+    says()
+    expect(setActive).toHaveBeenCalledTimes(2)
   })
 
   it('loads its page again when the extension’s files change', async () => {
