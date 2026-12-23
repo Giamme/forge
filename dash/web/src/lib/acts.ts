@@ -38,6 +38,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return 'Go on'
     case 'settle':
       return groupOf(act.group, run)?.status === 'NEEDS_DECISION' ? 'Say who fixes it' : 'Review it again'
+    case 'alone':
+      return 'Review each alone'
     case 'checks':
       return run.verification_status ? 'Run the checks again' : 'Run the checks'
     case 'review':
@@ -70,6 +72,17 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
   switch (act.do) {
     case 'settle':
       return askOfGroup(act.group, run, base)
+    case 'alone': {
+      const [taken, over] = takingOver(run)
+      const group = groupOf(act.group, run)
+      const clash = group?.status === 'CONFLICT' ? ' Where two changed the same lines, the second waits to be put together with the first.' : ''
+      return {
+        ...base,
+        title: `Review each task of ${quoted(group?.title ?? act.group)} alone?`,
+        text: `What they wrote stays. The run goes on with a review for each, and each goes in once its own passes.${clash}${taken}`,
+        request: { kind: 'group.alone', run: run.key, group: act.group, go_on: true, ...over },
+      }
+    }
     case 'go-on': {
       const [taken, over] = takingOver(run)
       const names = act.retry.length > 3 ? `these ${act.retry.length} tasks` : listed(act.retry)

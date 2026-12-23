@@ -40,6 +40,8 @@ import (
 //	group.retry     group, tasks?, retry?,      forge group retry PLAN GID [--tasks ID,ID]   (one review for several
 //	                go_on?                      tasks: tasks are the ones that have to change after it. retry: then
 //	                                            forge control retry PLAN ID for each, before the run goes on)
+//	group.alone     group, go_on?               forge group set PLAN GID --review task   (each of its tasks gets a
+//	                                            review of its own instead)
 //	runs.rm         dry_run?, archive?,         forge runs rm RUN_DIR --dry-run | --yes [--no-archive] [--worktrees] [--branches]
 //	                worktrees?, branches?
 //	handoff.note    text                        forge handoff note RUN_DIR TEXT
@@ -374,6 +376,12 @@ var kinds = map[string]kind{
 		}
 		then, err := retries(run.Dir, q.Retry)
 		return built{args: args, then: then}, err
+	}},
+	"group.alone": {fields: []string{"group", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		if !groupID.MatchString(q.Group) {
+			return built{}, invalid("group must be the id of one of the plan's groups")
+		}
+		return built{args: []string{"group", "set", run.Dir, q.Group, "--review", "task"}}, nil
 	}},
 	"runs.rm": {fields: []string{"dry_run", "archive", "worktrees", "branches"}, runs: anyRun, timeout: deleteTimeout,
 		build: func(q *request, run Run) (built, error) {

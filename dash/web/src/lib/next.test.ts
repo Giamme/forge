@@ -76,7 +76,15 @@ describe('what comes next on a run', () => {
 
   it('says once what several tasks share, and tries them all again', () => {
     const same = nextOf(run([failed('a'), failed('b'), blocked('c', ['a']), blocked('d', ['b'])]), NOW)
-    expect(same).toMatchObject({ text: 'a and b each failed its review twice.', why: 'c and d wait for them.', act: { do: 'go-on', retry: ['a', 'b'] }, also: [] })
+    expect(same).toMatchObject({ text: 'a and b failed their review twice.', why: 'c and d wait for them.', act: { do: 'go-on', retry: ['a', 'b'] }, also: [] })
+    const both = (over: Partial<Task>) => nextOf(run([failed('a', over), failed('b', over)]), NOW)
+    expect(both({ status: 'TIMEOUT' })?.text).toBe('a and b ran out of time.')
+    expect(both({ status: 'INVALIDATED' })?.text).toBe('a and b changed after their review and need a new one.')
+    expect(both({ stopped: { why: 'empty' }, attempts_total: 3 })?.text).toBe('a and b changed nothing new on the last of their 3 tries.')
+    expect(both({ status: 'CONFLICT', stopped: { why: 'conflict', files: ['cart.py'] } })).toMatchObject({
+      text: 'a and b are ready, but work merged before them changed the same lines.',
+      why: 'In cart.py.',
+    })
     expect(nextOf(run([failed('a'), failed('b', { status: 'ERROR' })]), NOW)?.text).toBe('a failed its review twice, and b stopped with an error.')
     expect(nextOf(run([failed('a'), failed('b', { status: 'ERROR' }), failed('c'), failed('d')]), NOW)?.text).toBe('a, b and 2 more did not get through.')
   })
@@ -100,11 +108,21 @@ describe('what comes next on a run', () => {
       text: 'The review of “The cart” waits for your decision.',
       words: 'src/shop/__init__.py:4: a total is rounded twice',
       act: { do: 'settle', group: 'w1' },
+      also: [{ do: 'alone', group: 'w1' }],
     })
-    // Too large, or in each other's way: forge has no command for it, so there is no key that would do nothing.
-    expect(of({ status: 'NEEDS_DECISION', decision: 'reasons: oversized', asks: [] })).toMatchObject({ text: '“The cart” is too much for one review.' })
-    expect(of({ status: 'NEEDS_DECISION', decision: 'reasons: oversized', asks: [] })?.act).toBeUndefined()
-    expect(of({ status: 'CONFLICT' })?.text).toBe('The tasks of “The cart” changed the same lines, so one review cannot read them together.')
+    // Too large, or in each other's way: each of them can still have a review of its own.
+    const large = { status: 'NEEDS_DECISION', decision: 'reasons: oversized', asks: [] }
+    expect(of(large)).toMatchObject({ text: '“The cart” is too much for one review.', why: 'Each of its tasks can have a review of its own.', act: { do: 'alone', group: 'w1' } })
+    expect(of({ status: 'CONFLICT' })).toMatchObject({
+      lamp: 'red',
+      text: 'The tasks of “The cart” changed the same lines, so one review cannot read them together.',
+      act: { do: 'alone', group: 'w1' },
+    })
+    // forge sets that up only while nothing works on the run.
+    const busy = { at_work: { command: 'run', at: NOW }, scheduler: LIVE }
+    expect(of({ status: 'CONFLICT' }, busy)).toMatchObject({ why: 'The rest of the run goes on first.', act: undefined, also: [] })
+    expect(of(large, busy)).toMatchObject({ why: 'The rest of the run goes on first.', act: undefined })
+    expect(of({ status: 'NEEDS_DECISION', decision: 'reasons: ambiguous', asks }, busy)).toMatchObject({ act: { do: 'settle' }, also: [] })
     // A review that broke off is done again, once the run has stopped.
     expect(of({ status: 'UNKNOWN' })).toMatchObject({ text: 'The review of “The cart” has no clear verdict.', act: { do: 'settle', group: 'w1' } })
     expect(of({ status: 'ERROR' }, { at_work: { command: 'run', at: NOW }, scheduler: LIVE })?.act).toBeUndefined()

@@ -25,6 +25,7 @@ export type Act =
   | { do: 'run'; run: string; label: string }
   | { do: 'go-on'; retry: string[] }
   | { do: 'settle'; group: string } // a review of several tasks at once: who has to change, or the review once more
+  | { do: 'alone'; group: string } // a review for each of them instead
   | { do: 'carry-on' } // a live run that starts nothing new (forge control resume)
   | { do: 'checks' }
   | { do: 'review' }
@@ -78,13 +79,16 @@ function waitLine(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): string
   return `${waits.length > 3 ? `${waits.length} tasks` : listed(waits)} ${waits.length === 1 ? 'waits' : 'wait'} for ${ids.length === 1 ? 'it' : 'them'}.`
 }
 
-// whatBroke is what stopped a task by itself: words that go on after its name, the reason, and its last words.
-export function whatBroke(task: Task): { what: string; why?: string; words?: string } {
+// whatBroke is what stopped a task by itself: words that go on after its name, or after the names of the many that it
+// stopped, the reason, and its last words.
+export function whatBroke(task: Task, many = false): { what: string; why?: string; words?: string } {
+  const its = many ? 'their' : 'its'
   switch (task.status) {
     case 'CONFLICT': {
       const files = task.stopped?.files ?? []
+      const [is, it, apart] = many ? ['are', 'them', ', and their models could not bring them together'] : ['is', 'it', ', and its model could not bring the two together']
       return {
-        what: `is ready, but work merged before it changed the same lines${task.stopped?.tried ? ', and its model could not bring the two together' : ''}`,
+        what: `${is} ready, but work merged before ${it} changed the same lines${task.stopped?.tried ? apart : ''}`,
         why: files.length ? `In ${some(files)}.` : undefined,
       }
     }
@@ -95,16 +99,16 @@ export function whatBroke(task: Task): { what: string; why?: string; words?: str
     case 'UNKNOWN':
       return { what: 'got a review with no clear verdict' }
     case 'INVALIDATED':
-      return { what: 'changed after its review and needs a new one' }
+      return { what: `changed after ${its} review and ${many ? 'need' : 'needs'} a new one` }
     case 'STALE':
-      return { what: 'was changed while it was at work, and starts over' }
+      return { what: many ? 'were changed while they were at work, and start over' : 'was changed while it was at work, and starts over' }
   }
   const tries = triesOn(task)
-  if (task.stopped?.why === 'empty') return { what: tries > 1 ? `changed nothing new on the last of its ${tries} tries` : 'ended without changing anything' }
+  if (task.stopped?.why === 'empty') return { what: tries > 1 ? `changed nothing new on the last of ${its} ${tries} tries` : 'ended without changing anything' }
   const found = foundWords(foundIn(task))
   const failed = task.trail.filter((entry) => entry.verdict === 'FAIL').length
   return {
-    what: `failed its review${failed > 1 ? ` ${failed === 2 ? 'twice' : `${failed} times`}` : ''}`,
+    what: `failed ${its} review${failed > 1 ? ` ${failed === 2 ? 'twice' : `${failed} times`}` : ''}`,
     why: found && `The reviewer ${found}.`,
   }
 }
@@ -152,40 +156,50 @@ function broke(run: RunDetail, broken: Task[]): Next {
   const all = broken.map((task) => whatBroke(task))
   // What is the same for all of them is said once.
   const same = all.every(({ what }) => what === all[0].what)
-  const text = same ? `${some(ids)} each ${all[0].what}.` : ids.length === 2 ? `${ids[0]} ${all[0].what}, and ${ids[1]} ${all[1].what}.` : `${some(ids)} did not get through.`
-  return { ...next, text, why: joined(waits, rest), words: all.find(({ words }) => words)?.words, also: [] }
+  // Where they collide, too; what a review counted is each one's own.
+  const where = new Set(all.map(({ why }, i) => (broken[i].status === 'CONFLICT' ? why : undefined)))
+  const text = same ? `${some(ids)} ${whatBroke(broken[0], true).what}.` : ids.length === 2 ? `${ids[0]} ${all[0].what}, and ${ids[1]} ${all[1].what}.` : `${some(ids)} did not get through.`
+  return { ...next, text, why: joined(where.size === 1 && [...where][0], waits, rest), words: all.find(({ words }) => words)?.words, also: [] }
 }
 
 // groupStuck is a review of several tasks at once that forge cannot end by itself: its tasks stay as they are until
-// somebody acts.
+// somebody acts. forge gives each a review of its own instead once nothing works on the run.
 function groupStuck(run: RunDetail): Next | null {
   for (const group of run.groups ?? []) {
     if (group.review !== 'group' || group.merged) continue
     const name = quoted(group.title ?? group.id)
-    const alone = 'Have each task reviewed alone: in groups.tsv set the review of the group to task, then plan the run again.'
+    const busy = working(run)
+    const alone: Act | undefined = busy ? undefined : { do: 'alone', group: group.id }
     switch (group.status) {
       case 'NEEDS_DECISION': {
         const [first] = group.asks ?? []
-        if (!group.decision?.includes('ambiguous')) return { lamp: 'hollow-red', text: `${name} is too much for one review.`, why: alone, also: [] }
+        if (!group.decision?.includes('ambiguous'))
+          return { lamp: 'hollow-red', text: `${name} is too much for one review.`, why: busy ? 'The rest of the run goes on first.' : 'Each of its tasks can have a review of its own.', act: alone, also: [] }
         return {
           lamp: 'hollow-red',
           text: `The review of ${name} waits for your decision.`,
           why: 'What it found lies outside the files of these tasks, so forge cannot tell which of them has to change.',
           words: first && joined(first.location && `${first.location}:`, said(first)),
           act: { do: 'settle', group: group.id },
-          also: [],
+          also: alone ? [alone] : [],
         }
       }
       case 'CONFLICT':
-        return { lamp: 'red', text: `The tasks of ${name} changed the same lines, so one review cannot read them together.`, why: alone, also: [] }
+        return {
+          lamp: 'red',
+          text: `The tasks of ${name} changed the same lines, so one review cannot read them together.`,
+          why: busy ? 'The rest of the run goes on first.' : 'Each can have a review of its own.',
+          act: alone,
+          also: [],
+        }
       case 'UNKNOWN':
       case 'ERROR':
         // A run at work leaves it as it is: the next start reviews it again.
         return {
           lamp: 'red',
           text: `The review of ${name} ${group.status === 'ERROR' ? 'stopped with an error' : 'has no clear verdict'}.`,
-          why: working(run) ? 'The rest of the run goes on first.' : 'Its tasks stay as they are.',
-          act: working(run) ? undefined : { do: 'settle', group: group.id },
+          why: busy ? 'The rest of the run goes on first.' : 'Its tasks stay as they are.',
+          act: busy ? undefined : { do: 'settle', group: group.id },
           also: [],
         }
     }

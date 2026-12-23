@@ -41,6 +41,7 @@ export type CommandRequest =
   | { kind: 'control.steer'; run: string; task: string; text: string; now?: boolean }
   | ({ kind: 'control.done'; run: string; task: string; evidence: string } & GoOn)
   | ({ kind: 'group.retry'; run: string; group: string; tasks?: string[]; retry?: string[] } & GoOn)
+  | ({ kind: 'group.alone'; run: string; group: string } & GoOn)
   | { kind: 'runs.rm'; run: string; dry_run?: boolean; archive?: boolean; worktrees?: boolean; branches?: boolean }
   | { kind: 'handoff.note'; run: string; text: string }
   // No run: the models every run uses, and the agent harnesses on this machine.

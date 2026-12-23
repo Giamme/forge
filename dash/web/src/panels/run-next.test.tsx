@@ -144,6 +144,16 @@ describe('what comes next, on the run page', () => {
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.retry', run: 'k1', group: 'w1', tasks: ['prices'] }))
   })
 
+  it('gives each task a review of its own where one cannot read them together', async () => {
+    const waits = (id: string) => task({ id, status: 'IMPLEMENTED', merged_at: null })
+    const group = { id: 'w1', title: 'The cart', goal: null, members: ['prices', 'cart'], review: 'group', status: 'CONFLICT', merged: false }
+    const { bodies } = await next(runDetail({ tasks: [waits('prices'), waits('cart')], counts: { IMPLEMENTED: 2 }, task_count: 2, groups: [group] }))
+    await userEvent.click(await key('Review each alone'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Review each task of “The cart” alone?' })
+    expect(dialog).toHaveTextContent('The run goes on with a review for each, and each goes in once its own passes. Where two changed the same lines, the second waits')
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.alone', run: 'k1', group: 'w1', go_on: true }))
+  })
+
   it('shows what failed, and the task that did', async () => {
     const { h } = await next(done({ verification_status: 'FAIL' }))
     const open = vi.spyOn(h.store, 'openRun')

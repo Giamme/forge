@@ -33,6 +33,7 @@ const ACTS: Partial<Record<Act['do'], Look>> = {
   'go-on': { icon: 'refresh', words: 'retry resume continue start again' },
   'carry-on': { icon: 'play', words: 'resume unpause continue' },
   settle: { icon: 'refresh', words: 'group decision review' },
+  alone: { icon: 'eye', words: 'group review each by itself split' },
   checks: { icon: 'check', words: 'verify verification tests' },
   review: { icon: 'eye', words: 'final review read' },
   'take-in': { icon: 'branch', words: 'merge integrate land' },
