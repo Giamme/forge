@@ -377,7 +377,7 @@ def _cached(path, summary, now, root, give_way):
     if hit is not None and hit[0] == sig and not ('RUNNING' in summary['counts'] and now - hit[1] > _RUNNING_S):
         _RUNS.move_to_end(real)
         return hit[2]
-    give_way(_WAITING[0])
+    give_way(lambda: _WAITING[0])
     facts = _facts(path, summary, root)
     _RUNS[real] = (sig, now, facts)
     _RUNS.move_to_end(real)
@@ -388,8 +388,8 @@ def _cached(path, summary, now, root, give_way):
 
 def collect(found, give_way=lambda waiting: None):
     """Models: the facts of every run of `found` ((path, source) pairs), newest run first. `give_way` is called before
-    each run that is read, with how many requests wait for these facts: a first look at thousands of runs takes a
-    while, and the other pages are answered meanwhile."""
+    each run that is read, with what says how many requests wait for these facts: a first look at thousands of runs
+    takes a while, and the other pages are answered meanwhile."""
     with _ASKED:
         _WAITING[0] += 1
     try:

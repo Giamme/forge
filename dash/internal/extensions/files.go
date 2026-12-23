@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -56,7 +57,7 @@ type FileEntry struct {
 	Dir      bool   `json:"dir,omitempty"`
 	Size     int64  `json:"size"`
 	Modified int64  `json:"modified"` // epoch milliseconds
-	// Href is where a frame of the extension loads it: ~project/<folder>/<path>.
+	// Href is where a frame of the extension loads it: ~project/<folder>/<path>, each name as an address says it.
 	Href string `json:"href,omitempty"`
 }
 
@@ -240,7 +241,16 @@ func folderHref(c Call, folder string) string {
 	if folder == Own {
 		return Own + "/"
 	}
-	return hrefOf(c) + folder + "/"
+	return hrefOf(c) + addressed(folder) + "/"
+}
+
+// addressed is a path as an address says it: a name may hold a #, a ? or a %, which mean something there.
+func addressed(name string) string {
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
 }
 
 // projectID names a project's root in an address of an extension's frame.
@@ -292,7 +302,7 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 			entry := FileEntry{Path: p, Dir: info.IsDir(), Modified: info.ModTime().UnixMilli()}
 			if !info.IsDir() {
 				entry.Size = info.Size()
-				entry.Href = href + p
+				entry.Href = href + addressed(p)
 			}
 			entries = append(entries, entry)
 			if info.IsDir() && deep && d.Type()&fs.ModeSymlink == 0 {
@@ -357,7 +367,7 @@ func readFile(root, href, name string) (any, *CallError) {
 	if len(data) > FileMax {
 		return nil, callError(KindTooLarge, "%s is over 2 MB", clipText(name, 200))
 	}
-	answer := map[string]any{"path": path.Clean(name), "size": len(data), "modified": info.ModTime().UnixMilli(), "href": href + path.Clean(name), "version": versionOf(data)}
+	answer := map[string]any{"path": path.Clean(name), "size": len(data), "modified": info.ModTime().UnixMilli(), "href": href + addressed(path.Clean(name)), "version": versionOf(data)}
 	if utf8.Valid(data) && !bytes.ContainsRune(data, 0) {
 		answer["text"] = string(data)
 	} else {

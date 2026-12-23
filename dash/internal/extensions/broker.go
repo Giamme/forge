@@ -454,9 +454,20 @@ func params(raw json.RawMessage, into any) *CallError {
 
 // ---- the store
 
-// dataDir is the folder of the extension's own data: its store and its settings.
+// dataDir is the folder of the extension's own data: its store, its settings, its secrets and its files.
 func (m *Manager) dataDir(e Extension) string {
-	return filepath.Join(m.opts.Data, e.ID)
+	return filepath.Join(m.opts.Data, dataName(e))
+}
+
+// dataName is the name of that folder: the extension's id. A repository's own extension has one for each clone, as
+// its consent is for that clone alone: another repository may bring one with the same id, and what the user typed
+// into this one is not for whoever wrote that.
+func dataName(e Extension) string {
+	if e.Source != SourceProject {
+		return e.ID
+	}
+	sum := sha256.Sum256([]byte(e.Key))
+	return e.ID + "." + hex.EncodeToString(sum[:8])
 }
 
 func storeKey(key string) bool {

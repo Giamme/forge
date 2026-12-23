@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from forge_ui import projects as P, reader
+from forge_ui import control, projects as P, reader
 from forge_ui.server import _Server
 import run_fixture as F
 
@@ -68,6 +68,20 @@ class GroupingTests(unittest.TestCase):
         detail = P.Screen().detail(catalog, found[0]['id'])
         self.assertEqual([c['path'] for c in detail['checkouts']], [str(root), str(tmp / 'gone-worktree'), str(tmp / 'side')])
         self.assertEqual([c['exists'] for c in detail['checkouts']], [True, False, True])
+
+    @unittest.skipIf(os.name == 'nt', 'Windows takes the space off such a name')
+    def test_a_folder_whose_name_ends_with_a_space_is_there(self):
+        tmp = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        root = tmp / 'My app '
+        root.mkdir()
+        git(root, 'init', '-q', '-b', 'main')
+        plan = plan_dir(tmp / 'runs', 'one', root)
+        catalog = reader.Catalog(plans=[plan], registry=False)
+        found = P.Screen().listing(catalog)['projects']
+        self.assertEqual([(p['root'], p['name'], p['exists']) for p in found], [(str(root), 'My app ', True)])
+        self.assertEqual(reader.summarize(plan)['repo'], str(root))
+        self.assertEqual(control._repo_of(str(plan)), str(root))
 
     def test_a_checkout_says_the_branch_it_is_on_now_and_one_that_is_gone_that_of_its_runs(self):
         tmp = Path(os.path.realpath(tempfile.mkdtemp()))
@@ -194,6 +208,14 @@ class CountingTests(unittest.TestCase):
         screen, server.busy = P.Screen(server), 1
         self.assertNotIn('counting', screen.listing(self.catalog, patience=20))
         self.assertEqual(screen.waiting, 0)
+        # Nor is one that comes to wait for it while it gives way already.
+        step = threading.Thread(target=screen._give_way, daemon=True)
+        step.start()
+        step.join(0.2)
+        self.assertTrue(step.is_alive())
+        screen.waiting = 1
+        step.join(20)
+        self.assertFalse(step.is_alive())
 
     def test_a_run_that_is_gone_is_forgotten(self):
         self.screen.listing(self.catalog)

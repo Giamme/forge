@@ -415,6 +415,11 @@ class _Read:
         value = self.text(name)
         return (value.splitlines()[0].strip() or None) if value else None
 
+    def folder(self, name):
+        """The folder that the file names, whole: a folder's name may end with a space."""
+        value = (self.text(name) or '').split('\n', 1)[0].rstrip('\r')
+        return value if value.strip() else None
+
     def number(self, name, kind=float):
         value = self.text(name)
         if value is None:
@@ -986,7 +991,7 @@ def _attach_decomposition(reader, tasks):
 
 def _summary(reader, source):
     result = dict(key=run_key(reader.path), path=str(reader.path), source=source, kind='plan',
-                  run_id=reader.line('run_id'), repo=reader.line('repo'),
+                  run_id=reader.line('run_id'), repo=reader.folder('repo'),
                   goal=reader.line('goal.txt'), decompose_level=reader.word('decompose_level'),
                   verification_status=reader.word('verification.status'))
     tasks = _tasks(reader)
@@ -1096,7 +1101,7 @@ def _solo_summary(reader, source):
     after = _predecessor(reader)
     removed = _removed(reader)
     return dict(key=run_key(reader.path), path=str(reader.path), source=source, kind='solo', removed=removed,
-                run_id=reader.path.name, repo=reader.line('repo'), goal=goal,
+                run_id=reader.path.name, repo=reader.folder('repo'), goal=goal,
                 decompose_level=None, verification_status=None, updated=reader.updated,
                 created=_created(reader.path, _SOLO_START_FILES),
                 task_count=1, counts={status: 1},
@@ -1885,7 +1890,7 @@ def _github_origin(reader):
 
     A missing config is not a warning: `#N` then has a null url.
     """
-    repo = reader.line('repo')
+    repo = reader.folder('repo')
     module = _forge_dataset() if repo else None
     if module is None:
         return None
@@ -4388,7 +4393,7 @@ def batch(found):
 def _entry(path):
     """What repos.resolve takes of one of discover()'s runs, or None when it is no run (any more)."""
     kind = _kind(path)
-    return (os.fspath(path), _Read(path, resolved=True).line('repo'), kind) if kind else None
+    return (os.fspath(path), _Read(path, resolved=True).folder('repo'), kind) if kind else None
 
 
 def summaries(found):
