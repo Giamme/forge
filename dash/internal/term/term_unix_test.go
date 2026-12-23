@@ -3,6 +3,7 @@
 package term
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -161,6 +162,50 @@ func TestAHiddenPageDoesNotHoldTheProgramBackAndStartsAgain(t *testing.T) {
 	back.waitFor("seq-42")
 	if !strings.HasSuffix(strings.TrimRight(back.out.String(), "$ \r\n"), "seq-42") {
 		t.Fatalf("after the reset the page has %q", tail(back.out.String()))
+	}
+}
+
+func TestAHiddenPageIsSentNoMoreThanItDraws(t *testing.T) {
+	m := newTestManager(t, Options{Scrollback: 64 << 10})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh", "-c", "while :; do seq 1 10000; done"}})
+	hidden, _, _ := s.Attach(-1, true)
+	defer hidden.Detach()
+	buf := make([]byte, MaxFrame)
+	next := func(timeout time.Duration) (Event, bool) {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		event, err := hidden.Next(ctx, buf)
+		return event, err == nil
+	}
+	// The program prints on, far past what is kept, and the page draws nothing.
+	sent, end := 0, int64(0)
+	for {
+		event, more := next(500 * time.Millisecond)
+		if !more {
+			break
+		}
+		if event.Kind == Output {
+			sent += len(event.Data)
+			end = event.Offset + int64(len(event.Data))
+		}
+		if sent > Window {
+			t.Fatalf("a page that draws nothing was sent %d bytes", sent)
+		}
+	}
+	// Once it has drawn that, it starts again.
+	hidden.Ack(end)
+	start, more := next(wait)
+	if !more || start.Kind != Reset || start.Offset <= end {
+		t.Fatalf("after it drew what ends at %d comes %+v (%v)", end, start, more)
+	}
+	// The program prints on: what it was to start from can be gone when it asks for more, and it starts once more.
+	event, more := next(wait)
+	for deadline := time.Now().Add(wait); more && event.Kind == Reset && event.Offset > start.Offset && time.Now().Before(deadline); {
+		start = event
+		event, more = next(wait)
+	}
+	if !more || event.Kind != Output || event.Offset != start.Offset {
+		t.Fatalf("after the start at %d comes %+v (%v)", start.Offset, event, more)
 	}
 }
 

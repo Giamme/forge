@@ -101,6 +101,17 @@ describe('an extension’s palette commands', () => {
     expect(commandsOf(extension({ state: 'off', frame: undefined }), new Map()).commands).toEqual([])
   })
 
+  it('have the icon of the panel they open, or else the extension’s', () => {
+    const e = extension()
+    const icons = (app: string | undefined, panel: string | undefined) => {
+      const panels = e.manifest!.panels!.map((p) => ({ ...p, icon: panel }))
+      return commandsOf({ ...e, manifest: { ...e.manifest!, panels, app: app ? { title: 'GitHub', icon: app, open: 'prs' } : undefined } }, new Map()).commands.map((c) => c.icon)
+    }
+    expect(icons('chat', 'map')).toEqual(['map', 'chat']) // it opens a panel; it acts
+    expect(icons('chat', undefined)).toEqual(['chat', 'chat'])
+    expect(icons(undefined, undefined)).toEqual(['blocks', 'blocks'])
+  })
+
   it('show in Ctrl K and run on their key while the extension is on; its layout is a workspace', async () => {
     const fetch = stubFetch({
       '/app/prefs': { 'setup.done': true },

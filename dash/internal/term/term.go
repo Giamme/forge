@@ -514,29 +514,29 @@ type Session struct {
 	eof      bool // nothing can write to the terminal any more
 	closing  bool
 
-	name     string    // the person's own name for it
-	said     string    // the words of the program's title
-	sign     Turn      // what the title says of whose turn it is
-	titler   int       // the process group in front when it was given, 0 when unknown
-	busy     bool      // the program shows a progress
-	worked   bool      // it was at work before: a still sign means it did its part, not that it just started
-	turn     Turn      // whose turn it is
-	turned   time.Time // since when
-	turns    int       // how often that changed
-	unseen   bool      // it had something to say since the person was last in it
-	noted    bool      // OnNews was told of it, and OnSeen was not since
-	spoke    int       // the turn in which its program last sent the person a message that was told
-	told     time.Time // when a message or the bell was last told
-	looking  bool      // a look at what runs is on its way
-	front    int       // the process group in front, and since when
-	fronted  time.Time
-	runs     string // the command it is, once it has run a moment
-	folder   string // where the program is
-	redrawer int    // redraws asked for, so that only the last one sets the size back
+	name    string    // the person's own name for it
+	said    string    // the words of the program's title
+	sign    Turn      // what the title says of whose turn it is
+	titler  int       // the process group in front when it was given, 0 when unknown
+	busy    bool      // the program shows a progress
+	worked  bool      // it was at work before: a still sign means it did its part, not that it just started
+	turn    Turn      // whose turn it is
+	turned  time.Time // since when
+	turns   int       // how often that changed
+	unseen  bool      // it had something to say since the person was last in it
+	noted   bool      // OnNews was told of it, and OnSeen was not since
+	spoke   int       // the turn in which its program last sent the person a message that was told
+	told    time.Time // when a message or the bell was last told
+	looking bool      // a look at what runs is on its way
+	front   int       // the process group in front, and since when
+	fronted time.Time
+	runs    string // the command it is, once it has run a moment
+	folder  string // where the program is
 
 	resizing   sync.Mutex
 	cols, rows int         // guarded by mu; changed under resizing
 	sizeCheck  *time.Timer // guarded by mu
+	redrawing  bool        // the program has another size for a moment (redraw); guarded by mu
 
 	input     chan []byte
 	inputSize atomic.Int64
@@ -811,6 +811,10 @@ func (s *Session) keepSize() {
 	defer s.resizing.Unlock()
 	s.mu.Lock()
 	cols, rows, gone := s.cols, s.rows, s.exited || s.closing
+	if s.redrawing && !gone {
+		s.sizeCheck.Reset(sizeAgain) // it has another size on purpose
+		gone = true
+	}
 	s.mu.Unlock()
 	if gone {
 		return
@@ -850,24 +854,28 @@ func (s *Session) Attach(from int64, hidden bool) (a *Attachment, offset int64, 
 	return a, offset, state
 }
 
-// redrawFor is how long a program on the full screen has another size when it is asked to draw again.
-const redrawFor = 80 * time.Millisecond
+// The other size that a program on the full screen gets when it is asked to draw again lasts until the program has
+// written something, as one does that draws for it: redrawFor at least, and redrawMost for one that says nothing. One
+// that is busy, or on a busy computer, looks at its size late: when it had its own back by then, it drew nothing.
+const (
+	redrawFor  = 80 * time.Millisecond
+	redrawMost = 2 * time.Second
+)
 
 // redraw asks the program to draw its screen again, for a page that has not all of its output. One on the
 // full screen gets another size for a moment: many (each that runs on Node, say) do not draw for a size
 // they have.
 func (s *Session) redraw() {
 	s.mu.Lock()
-	full := s.all.fullScreen()
-	s.redrawer++
-	mine := s.redrawer
-	if s.sizeCheck != nil {
-		s.sizeCheck.Reset(sizeAgain) // not while it has the other size
-	}
+	full, asked, from := s.all.fullScreen(), s.redrawing, s.ring.end
+	s.redrawing = asked || full
 	s.mu.Unlock()
 	if !full {
 		s.prog.Redraw()
 		return
+	}
+	if asked {
+		return // it draws once more when it gets its size back, for this page too
 	}
 	s.sized(func(cols, rows int) (int, int) {
 		if rows > 2 {
@@ -875,13 +883,23 @@ func (s *Session) redraw() {
 		}
 		return cols, rows + 1
 	})
+	s.sizeBack(from, redrawMost)
+}
+
+// sizeBack gives the program its size back once it has written something since from, or when no time is left.
+func (s *Session) sizeBack(from int64, left time.Duration) {
 	time.AfterFunc(redrawFor, func() {
+		left -= redrawFor
 		s.mu.Lock()
-		last := s.redrawer == mine
-		s.mu.Unlock()
-		if last {
-			s.sized(func(cols, rows int) (int, int) { return cols, rows })
+		silent := s.ring.end == from && !s.exited && !s.closing
+		if silent && left > 0 {
+			s.mu.Unlock()
+			s.sizeBack(from, left)
+			return
 		}
+		s.redrawing = false
+		s.mu.Unlock()
+		s.sized(func(cols, rows int) (int, int) { return cols, rows })
 	})
 }
 
@@ -957,8 +975,10 @@ func (a *Attachment) Next(ctx context.Context, buf []byte) (Event, error) {
 			s.mu.Unlock()
 			return Event{Kind: Answer, Offset: a.sent, On: on}, nil
 		}
-		if a.sent < s.ring.start {
-			// A hidden page fell behind what the session keeps: it starts again from there.
+		behind := a.sent < s.ring.start
+		if behind && a.acked == a.sent {
+			// A hidden page fell behind what the session keeps: it starts again from there, once it has drawn what it
+			// was sent. Each start gives it a Window more, and a program that prints without end would fill the page.
 			a.sent, a.acked = s.ring.start, s.ring.start
 			event := Event{Kind: Reset, Offset: a.sent, State: s.lost.state()}
 			running := !s.exited
@@ -968,7 +988,7 @@ func (a *Attachment) Next(ctx context.Context, buf []byte) (Event, error) {
 			}
 			return event, nil
 		}
-		if a.sent < s.ring.end {
+		if !behind && a.sent < s.ring.end {
 			if room := Window - (a.sent - a.acked); room > 0 {
 				n := s.ring.read(a.sent, buf[:min(int64(len(buf)), room)])
 				event := Event{Kind: Output, Offset: a.sent, Data: buf[:n]}
@@ -977,7 +997,7 @@ func (a *Attachment) Next(ctx context.Context, buf []byte) (Event, error) {
 				s.mu.Unlock()
 				return event, nil
 			}
-		} else if s.exited && !a.exitSent {
+		} else if !behind && s.exited && !a.exitSent {
 			a.exitSent = true
 			event := Event{Kind: Exit, Offset: a.sent, Code: s.code}
 			s.mu.Unlock()

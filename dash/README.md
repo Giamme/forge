@@ -98,7 +98,9 @@ get it and exits 127.
   running; ending one is a command of its own, and asks first while it runs. Keys go to the terminal,
   except the app's Alt+Shift keys; copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, Ctrl Shift C,
   V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click opens a link. Settings
-  has the text size and how many lines each terminal keeps.
+  has the text size and how many lines each terminal keeps. What the terminals of a window print is drawn in
+  turns (`web/src/lib/terminal-turns.ts`): a frame draws as much as it has time for, the terminal with the keys
+  first, so eight programs that print at once do not hold up the window.
 - **Settings** (theme, pages, terminals) are kept in `<config home>/forge/dash/prefs.json`, saved
   workspaces in `layouts.json` beside it. Both reach every open window. A new setting is a row of
   `web/src/panels/setting-parts.tsx` on its page and a name in `web/src/lib/settings.ts`, which the

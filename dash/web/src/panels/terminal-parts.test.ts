@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
 import tokens from '@/theme/tokens.json'
 import type { IParser } from '@xterm/xterm'
 import { DEFAULT_FONT_SIZE } from '@/lib/terminals'
@@ -142,6 +143,20 @@ describe('links', () => {
     expect(open).not.toHaveBeenCalled()
     openLink(new MouseEvent('click', { metaKey: true }), 'https://example.com/a')
     expect(open).toHaveBeenCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer')
+  })
+
+  it('say how they open when pressed alone, where they lead, and open from there', () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    const add = vi.spyOn(toast, 'add').mockReturnValue('')
+    openLink(new MouseEvent('click'), 'file:///etc/passwd')
+    expect(add).not.toHaveBeenCalled()
+    openLink(new MouseEvent('click'), `https://example.com/${'a'.repeat(100)}`)
+    const [notice] = add.mock.calls[0]
+    expect(notice).toMatchObject({ title: 'Ctrl click opens a link', description: `https://example.com/${'a'.repeat(59)}…` })
+    expect(open).not.toHaveBeenCalled()
+    notice.actionProps!.onClick!({} as never)
+    expect(open).toHaveBeenCalledWith(`https://example.com/${'a'.repeat(100)}`, '_blank', 'noopener,noreferrer')
   })
 })
 

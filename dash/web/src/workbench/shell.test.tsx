@@ -189,6 +189,20 @@ describe('the page header', () => {
     expect(within(tabs).getByRole('tab', { name: 'Cloud' })).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('gives the keys on from a tab to the one that comes to the front, and takes them from nobody else', () => {
+    const m = renderShell({}, undefined, '#/runs/all')
+    const tab = (name: string) => screen.getByRole('tab', { name })
+    const page = m.store.pageKey()
+    act(() => tab('Table').focus())
+    act(() => m.store.go('#/runs/all/cloud'))
+    expect(tab('Cloud')).toHaveFocus()
+    expect(m.store.pageKey()).not.toBe(page) // so a palette that goes there does not give the keys back to where it opened
+    act(() => tile('Library').focus())
+    act(() => m.store.go('#/runs/all/table'))
+    expect(tab('Table')).toHaveAttribute('aria-selected', 'true')
+    expect(tile('Library')).toHaveFocus()
+  })
+
   it('shows New run as three steps in place of tabs, and Describe as the form or the chat', async () => {
     const m = renderShell()
     act(() => m.store.go('#/new/describe'))

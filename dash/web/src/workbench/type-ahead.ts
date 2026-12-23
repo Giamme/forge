@@ -81,7 +81,10 @@ function holdKeys() {
     hold(event)
     type(text, true)
   }
+  let holds = true
   const stop = () => {
+    if (!holds) return
+    holds = false
     window.removeEventListener('keydown', onKey, true)
     window.removeEventListener('paste', onPaste, true)
     window.removeEventListener('pointerdown', stop, true)

@@ -391,22 +391,16 @@
   min-width: 0;
 }
 [data-tile] > .label-plate {
-  flex-shrink: 0;
-  max-width: calc(100% - 15px); /* the lamp and its gaps, less a pixel that the zoom rounds away */
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-[data-tile]:has(> [data-slot='tile-about']) > .label-plate {
-  max-width: calc(100% - 28px); /* and the gaps of what stands after the name */
+[data-tile] > [data-slot='tile-about'] {
+  flex-shrink: 1000000; /* so much that the name gives up no part of a pixel before it, which would cut it already */
 }
 @container tile-head (max-width: 640px) {
-  .dv-tabs-container:has(> .dv-tab:nth-child(4)) {
-    & [data-slot='tile-about'] {
-      display: none;
-    }
-    & [data-tile] > .label-plate {
-      max-width: calc(100% - 15px);
-    }
+  .dv-tabs-container:has(> .dv-tab:nth-child(4)) [data-slot='tile-about'] {
+    display: none;
   }
 }

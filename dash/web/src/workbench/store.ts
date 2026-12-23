@@ -3162,9 +3162,9 @@ export class WorkbenchStore {
     if (next || !from.element.contains(document.activeElement)) this.focusActiveTab()
   }
 
-  // pageKey names the arrangement that shows.
+  // pageKey names what shows: the arrangement, and which of the page's tabs is in front.
   pageKey(): string {
-    return this.key
+    return `${this.key} ${this.frontPanel()?.id ?? ''}`
   }
 
   // giveKeys gives the keys to the panel in front (lib/keys-home.ts). A dock that a command of the palette closed is
