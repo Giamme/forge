@@ -42,6 +42,22 @@ describe('RunStrip', () => {
     expect(items[5]).toHaveAttribute('aria-current', 'step')
   })
 
+  it('is as high as the window last showed it, until the run is read', async () => {
+    window.localStorage.setItem('forge-dash-strip', JSON.stringify({ name: 'k1', height: 126.5, width: window.innerWidth }))
+    const strip = async (key: string) => {
+      await renderPanel(<RunStrip runKey={key} />)
+      return (await screen.findByText('Reading the run.')).closest('[data-slot=run-strip]')
+    }
+    const known = await strip('k1')
+    expect(known).toHaveStyle({ height: '126.5px' })
+    expect(known).not.toHaveAttribute('data-to-come')
+    cleanup()
+    // Of another run it is not known: the page's tabs wait for it (index.css).
+    const other = await strip('k2')
+    expect(other).not.toHaveStyle({ height: '126.5px' })
+    expect(other).toHaveAttribute('data-to-come', 'true')
+  })
+
   it('has its place while the run is read, with no stage said', async () => {
     await renderPanel(<RunStrip runKey="k1" />)
     expect(await screen.findByText('Reading the run.')).toHaveAttribute('aria-busy', 'true')

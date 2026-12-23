@@ -273,6 +273,14 @@ p[aria-busy='true']::before {
   }
 }
 
+/* The tabs under the strip of a run or a project that is still being read, when nothing says how high it will be
+   (StripToCome.tsx). */
+@layer components {
+  [data-to-come] ~ [data-slot='page-tabs-row'] {
+    animation: fd-stand-by 1s;
+  }
+}
+
 /* Light stands where work goes on: the lamp of what is running sends out a halo that grows and fades, and a light
    passes along the bar of the stage at work. Nothing else on a page that is there moves by itself. Only transform and
    opacity change, so the browser draws neither again. */
