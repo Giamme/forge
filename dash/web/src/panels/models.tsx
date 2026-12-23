@@ -1,5 +1,5 @@
 // Models (H2, #341, board 15 top): how each implementer model did, counted by forge-ui's modelstats.js
-// from forge-ui's /api/models. A task counts once, for the model of its first attempt; retries, moves
+// from forge-ui's /api/models. A task counts once, for the model of its first try; retries, moves
 // up and accepts say what came after. Ranked by the low end of the 95% interval, as forge-ui ranks it,
 // so a high rate on few tasks does not jump the table. Picking a row shows it in the Model panel.
 import { useAddressPick } from '@/workbench/library-picks'
@@ -41,7 +41,7 @@ export default function ModelsPanel() {
         value={saved}
         choices={choices}
         onChange={setSaved}
-        counted={`${t.tasks} of ${t.allTasks} ${t.allTasks === 1 ? 'task' : 'tasks'} · ${t.attempts} ${t.attempts === 1 ? 'attempt' : 'attempts'} · ${t.runs} ${t.runs === 1 ? 'run' : 'runs'}`}
+        counted={`${t.tasks} of ${t.allTasks} ${t.allTasks === 1 ? 'task' : 'tasks'} · ${t.attempts} ${t.attempts === 1 ? 'try' : 'tries'} · ${t.runs} ${t.runs === 1 ? 'run' : 'runs'}`}
       >
         {!nothing && <GridColumnsMenu table={table} id="implementers" />}
       </Filters>
@@ -86,7 +86,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       header: 'Tasks',
       accessorFn: (row) => row.tasks,
       size: 64,
-      meta: { align: 'end', title: 'Tasks whose first attempt this model ran' },
+      meta: { align: 'end', title: 'Tasks this model was the first to try' },
       cell: ({ row }) => <Num>{row.original.tasks}</Num>,
     },
     {
@@ -95,7 +95,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       accessorFn: (row) => (row.first.n ? (row.first.lo ?? 0) : -1),
       size: 230,
       minSize: 200,
-      meta: { grow: true, title: 'First attempts that passed review, of those that passed or failed; the band is the 95% interval. Sorts by its low end, as the ranking does' },
+      meta: { grow: true, title: 'First tries that passed review, of those that passed or failed; the band is the 95% interval. Sorts by its low end, as the ranking does' },
       cell: ({ row }) => <Rate rate={row.original.first} few={row.original.small} />,
     },
     ...TIERS.map(
@@ -107,7 +107,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
           return first?.n ? (first.lo ?? 0) : -1
         },
         size: 104,
-        meta: { align: 'end', drop: 3, title: `First attempts that passed review on tasks declared ${tier}: how hard the plan said they are` },
+        meta: { align: 'end', drop: 3, title: `First tries that passed review on tasks declared ${tier}: how hard the plan said they are` },
         cell: ({ row }) => {
           const here = at(tier, row.original)
           return here ? <Share rate={here.first} few={here.small} what={`first tries passed on ${tier} tasks`} /> : <Num muted>—</Num>
@@ -119,7 +119,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       header: 'Retries',
       accessorFn: (row) => row.retries,
       size: 76,
-      meta: { align: 'end', drop: 4, title: "Attempts this model ran after a task's first" },
+      meta: { align: 'end', drop: 4, title: "Tries of this model after a task's first" },
       cell: ({ row }) => <Num>{row.original.retries}</Num>,
     },
     {
@@ -135,7 +135,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       header: 'Timeouts',
       accessorFn: (row) => row.timeouts,
       size: 84,
-      meta: { align: 'end', drop: 7, title: 'Attempts that ran out of time: the model, its reviewer or forge' },
+      meta: { align: 'end', drop: 7, title: 'Tries that ran out of time: the model, its reviewer or forge' },
       cell: ({ row }) => {
         const k = row.original.timeoutKinds
         return (
@@ -153,7 +153,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       meta: {
         align: 'end',
         drop: 8,
-        title: 'Passed by the severity gate although the reviewer said FAIL, and accepted by you although no attempt passed',
+        title: 'Passed by the severity gate although the reviewer said FAIL, and accepted by you although no try passed',
       },
       cell: ({ row }) => (
         <span className="mono-meta whitespace-nowrap text-ink">
@@ -166,21 +166,21 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       header: 'Median time',
       accessorFn: (row) => row.medianModelS ?? -1,
       size: 100,
-      meta: { align: 'end', drop: 5, title: 'The median time an attempt spent in the model' },
-      cell: ({ row }) => <Num title={`median wall time per attempt ${duration(row.original.medianDurationS)}`}>{duration(row.original.medianModelS)}</Num>,
+      meta: { align: 'end', drop: 5, title: 'The median time a try spent in the model' },
+      cell: ({ row }) => <Num title={`median wall time of a try ${duration(row.original.medianDurationS)}`}>{duration(row.original.medianModelS)}</Num>,
     },
     {
       id: 'tokens',
       header: 'Tokens',
       accessorFn: (row) => (row.tokens.attempts ? row.tokens.input + row.tokens.output : -1),
       size: 90,
-      meta: { align: 'end', drop: 9, title: 'Input and output tokens, over the attempts that recorded them' },
+      meta: { align: 'end', drop: 9, title: 'Input and output tokens, over the tries that recorded them' },
       cell: ({ row }) => {
         const tk = row.original.tokens
         if (!tk.attempts) return <Num muted>—</Num>
         return (
           <Num
-            title={`input ${tk.input.toLocaleString()} (cached ${tk.cached.toLocaleString()}) · output ${tk.output.toLocaleString()} · recorded by ${tk.attempts} of ${row.original.attempts.total} attempts`}
+            title={`input ${tk.input.toLocaleString()} (cached ${tk.cached.toLocaleString()}) · output ${tk.output.toLocaleString()} · recorded by ${tk.attempts} of ${row.original.attempts.total} ${row.original.attempts.total === 1 ? 'try' : 'tries'}`}
           >
             {compact(tk.input + tk.output)}
           </Num>
