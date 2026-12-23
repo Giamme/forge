@@ -1,6 +1,7 @@
 // files.js: what a person does with the project's drawings as files: makes, copies, moves and saves them, has them tidied,
 // and puts results among them. What comes from outside the project is bring.js.
 import { folderOf, nameOf } from '../doc/library.js'
+import { loose } from '../doc/lock.js'
 import { drawn } from './picture.js'
 import { YOU } from './studio.js'
 import { tidied } from './tidied.js'
@@ -25,18 +26,6 @@ export async function add(studio, files, { folder = studio.folder, title = null,
   return paths
 }
 
-// empty asks for a name and opens a drawing with nothing on it, of the size and the lines that its folder has.
-export async function empty(studio) {
-  const { folder, library, bridge } = studio
-  const shared = library.set(folder)?.shared ?? {}
-  const [width, height] = (shared.size?.value ?? '24 × 24').split(' × ')
-  const { value } = await bridge.ui.prompt({ title: 'An empty drawing', text: `${width} × ${height}, in ${folder || 'the project’s own folder'}.`, label: 'Its name', placeholder: 'arrow-left', confirm: 'Draw it' })
-  if (!value?.trim()) return
-  const lines = shared.lines && shared.lines.value !== 'none' ? shared.lines.value : shared.size ? null : 2
-  const look = lines ? ` fill="none" stroke="currentColor" stroke-width="${lines}" stroke-linecap="${shared.ends?.value ?? 'round'}" stroke-linejoin="${shared.corners?.value ?? 'round'}"` : ''
-  await add(studio, [{ name: value, text: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"${look}>\n</svg>` }], { folder, open: true })
-}
-
 // keep puts results into the project, each into the folder that it was drawn for.
 export async function keep(studio, takes, { open = false } = {}) {
   const files = takes.map((take) => ({ name: take.title, text: take.text, folder: take.folder ?? studio.home }))
@@ -58,7 +47,7 @@ export async function copyText(studio, entries) {
   // The open drawing says already what its file, or the library, may not yet.
   const { doc, library } = studio
   const texts = await Promise.all(entries.map((entry) => (doc?.path === entry.path ? doc.text : library.text(entry))))
-  await studio.bridge.ui.copy({ text: texts.map((text) => text.trim()).join('\n') })
+  await studio.bridge.ui.copy({ text: texts.map((text) => loose(text.trim())).join('\n') })
   studio.say(entries.length === 1 ? 'Copied' : `${upper(drawings(entries.length))} copied`)
 }
 

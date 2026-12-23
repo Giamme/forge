@@ -45,6 +45,45 @@ beforeEach(async () => {
 })
 afterEach(() => document.body.replaceChildren())
 
+it('says nothing of a drawing with nothing on it but how large it is, and widens that to the right', async () => {
+  const EMPTY = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n</svg>\n'
+  await theirs(() => EMPTY)
+  const parts = () => [...el.querySelectorAll('.fd-section h3, .fd-section h2')].map((one) => one.textContent.trim())
+  await studio.library.facts(studio.library.entry(PATH))
+  studio.now()
+  expect(parts()).toEqual(['Canvas', 'On the canvas', 'For who cannot see it'])
+  expect(el.querySelector('.reals, svg-look')).toBeNull()
+  const size = (name, value) => el.querySelector(`fd-number[tip^="How ${name}"]`).dispatchEvent(new CustomEvent('change', { detail: { value } }))
+  size('wide', 48)
+  expect(studio.doc.text).toContain('viewBox="0 0 48 24"')
+  // With something on it, that stays in the middle.
+  await studio.doc.saved
+  await theirs(() => BELL)
+  size('wide', 48)
+  expect(studio.doc.text).toContain('viewBox="-12 0 48 24"')
+})
+
+it('offers the colours of the drawing first, then those of its folder and of the project', async () => {
+  lab.put('src/icons/star.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#f2b33d" d="M3 3h9v9z"/><path fill="#111" d="M9 9h9v9z"/></svg>')
+  lab.put('art/hill.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 60"><path fill="#2e6b4f" d="M0 30h90v30z"/></svg>')
+  const { library } = studio
+  await library.load()
+  studio.pick([studio.doc.drawing.byId('cup').key])
+  const offered = () => {
+    studio.now()
+    return el.querySelector('fd-color[label="The fill"]').swatches
+  }
+  const others = () => offered().flatMap(({ value, group }) => (group ? [[value, group]] : []))
+  expect(others()).toEqual([])
+  // As soon as those are looked over, with no change of this drawing.
+  await library.learn('src/icons')
+  expect(others()).toEqual([['#f2b33d', 'In its folder']])
+  await library.learn('art')
+  expect(others()).toEqual([['#f2b33d', 'In its folder'], ['#2e6b4f', 'In the project']])
+  expect(offered().filter((one) => !one.group).map((one) => one.value).slice(1)).toEqual(['#111111', '#000000'])
+  expect(offered()).toBe(offered())
+})
+
 it('keeps the title one is writing while an AI draws, and writes it with Enter', async () => {
   const title = write('Title', 'A bell that rings')
   await theirs((text) => text.replace('#111', '#222'))

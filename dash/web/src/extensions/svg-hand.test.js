@@ -1,6 +1,7 @@
 // What a hand does on SVG Studio's canvas: the pen, the points of a shape, and moving things. The canvas has nothing to
 // see on it here: a drag is what its tools ask of it, done by the test.
 import { describe, expect, it, vi } from 'vitest'
+import { command } from '../../../internal/extensions/builtin/svg/view/commands.js'
 import { move } from '../../../internal/extensions/builtin/svg/view/gestures.js'
 import { Pen } from '../../../internal/extensions/builtin/svg/view/pen.js'
 import { Ramp } from '../../../internal/extensions/builtin/svg/view/ramp.js'
@@ -25,6 +26,7 @@ async function handOn(body) {
     fit: vi.fn(),
     under: null, // the id of what is under the pointer
     item: () => studio.doc.drawing.byId(canvas.under)?.key ?? null,
+    hits: () => [canvas.item()].filter(Boolean),
     drag: (event, how) => (held = { ...how, from: canvas.stage.world(event) }),
   }
   canvas.pen = new Pen(canvas)
@@ -168,6 +170,36 @@ describe('a thing that is moved', () => {
     expect(hand.of('sun')).toBe('<circle id="sun" cx="62" cy="39" r="7.25"/>')
     hand.drag([62, 39], [70.33, 39], { free: true })
     expect(hand.of('sun')).toBe('<circle id="sun" cx="70.4" cy="39" r="7.25"/>')
+  })
+
+  it('keeps to one side with Shift, and leaves a copy with Alt, which Ctrl D goes on from', async () => {
+    const hand = await handOn('<rect id="post" x="10" y="10" width="4" height="30"/>')
+    hand.pick('post')
+    hand.drag([12, 20], [18.2, 23], { shift: true })
+    expect(hand.of('post')).toBe('<rect id="post" x="16" y="10" width="4" height="30"/>')
+    hand.drag([18, 20], [30.1, 24], { shift: true, alt: true })
+    command('duplicate').run(hand.studio)
+    command('duplicate').run(hand.studio)
+    expect(hand.studio.doc.text.match(/ x="\d+" y="\d+"/g)).toEqual([' x="16" y="10"', ' x="28" y="10"', ' x="40" y="10"', ' x="52" y="10"'])
+  })
+
+  it('takes nothing along that is locked', async () => {
+    const hand = await handOn('<rect id="sky" width="100" height="100" data-locked=""/><circle id="sun" cx="50" cy="50" r="7"/>')
+    hand.studio.pick(['sky', 'sun'].map((id) => hand.studio.doc.drawing.byId(id).key))
+    hand.drag([50, 50], [60, 50])
+    expect([hand.of('sky'), hand.of('sun')]).toEqual(['<rect id="sky" width="100" height="100" data-locked=""/>', '<circle id="sun" cx="60" cy="50" r="7"/>'])
+  })
+
+  it('stands as far from the last of a row as those are apart, also with the edge of something else near', async () => {
+    const at = (x, y = 40) => `<rect x="${x}" y="${y}" width="6" height="6"/>`
+    // Two are 14 apart; the third belongs at 48, and the left edge of a sign below is at 49.
+    const hand = await handOn(`${at(20)}${at(34)}<rect x="49" y="80" width="30" height="9"/><rect id="third" x="60" y="40" width="6" height="6"/>`)
+    hand.pick('third')
+    hand.drag([63, 43], [51.2, 43])
+    expect(hand.of('third')).toBe('<rect id="third" x="48" y="40" width="6" height="6"/>')
+    // Nearer to that edge it takes the edge.
+    hand.drag([51, 43], [51.9, 43])
+    expect(hand.of('third')).toBe('<rect id="third" x="49" y="40" width="6" height="6"/>')
   })
 })
 

@@ -2,8 +2,10 @@
 // canvas for what is picked; and the ways to have a drawing as something else.
 import { CODES } from '../doc/export.js'
 import { folderOf, other } from '../doc/library.js'
+import { isLocked } from '../doc/lock.js'
+import { iconOf, nameOf } from '../doc/names.js'
 import { entry } from './bar.js'
-import { command, paste } from './commands.js'
+import { allLocked, command, paste } from './commands.js'
 import { copyFiles, copyFor, copyText, drop, keep, mend, moveElsewhere, moveTo, openTake, remove, savePicture, tidyAll } from './files.js'
 import { WAYS } from './gallery.js'
 import { sizeAt, sizeWords, upper } from './words.js'
@@ -107,19 +109,30 @@ export const pictureMenu = (studio, entry, { trace }) => [
   { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: entry.path })) },
 ]
 
-// canvasMenu is for what is picked in the open drawing, or for the drawing itself.
-export function canvasMenu(studio, { ask, rename }) {
+// lies lists what is under the pointer, the one in front first, each to pick: also what is locked, or lies under others.
+function lies(studio, at) {
+  if (!(at instanceof Event)) return []
+  const { drawing } = studio.doc
+  const nodes = studio.canvas.hits(at).slice(0, 12).map((key) => drawing.get(key))
+  if (nodes.length < 2 && !nodes.some(isLocked)) return []
+  return [{ title: 'What lies here', icon: 'layers', items: nodes.map((node) => ({ title: nameOf(node), icon: isLocked(node) ? 'lock' : iconOf(node), checked: studio.picked.includes(node.key), run: () => studio.pick([node.key]) })) }]
+}
+
+// canvasMenu is for what is picked in the open drawing, or for the drawing itself. at is where it opens.
+export function canvasMenu(studio, { ask, rename, at = null }) {
   const some = studio.nodes.length > 0
+  const here = lies(studio, at)
   const there = (ids) => ids.filter((id) => command(id).when(studio)).map((id) => entry(studio, id))
   const sub = (title, icon, ids) => {
     const items = there(ids)
     return items.length ? [{ title, icon, items }] : []
   }
   const paper = { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, async () => paste(studio, await navigator.clipboard.readText())) }
-  if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'follow'), entry(studio, 'help')]
+  if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), ...here, null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'follow'), entry(studio, 'help')]
   return [
     entry(studio, 'copy'), entry(studio, 'cut'), paper, entry(studio, 'duplicate'),
     null,
+    ...here,
     ...there(['points', 'words', 'group', 'ungroup', 'original', 'copies', 'detach']),
     ...sub('Join', 'squares-unite', ['union', 'subtract', 'intersect', 'exclude']),
     ...sub('Its path', 'spline', ['path', 'simplify', 'apart']),
@@ -127,8 +140,10 @@ export function canvasMenu(studio, { ask, rename }) {
     ...sub('Order', 'bring-to-front', ['front', 'forward', 'back', 'bottom']),
     ...sub('Align', 'align-start-vertical', ['left', 'center', 'right', 'top', 'middle', 'low', 'spread-x', 'spread-y']),
     ...sub('Turn and flip', 'rotate-cw', ['turn-right', 'flip-x', 'flip-y']),
+    ...sub('Its style', 'paintbrush', ['wear', 'dress']),
     null,
     ...(studio.nodes.length === 1 ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: studio.readOnly, run: rename }] : []),
+    { ...entry(studio, 'lock'), ...(allLocked(studio.nodes) ? { title: 'Unlock', icon: 'lock-open' } : { title: 'Lock' }) },
     entry(studio, 'hide'),
     entry(studio, 'code'),
     { title: `Ask your AI to change ${studio.nodes.length === 1 ? 'it' : 'them'}`, icon: 'sparkles', disabled: studio.readOnly, run: ask },

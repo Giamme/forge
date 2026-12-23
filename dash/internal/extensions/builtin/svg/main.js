@@ -13,7 +13,8 @@ import { COMMANDS, command, copy, paste, press, removePicked } from './view/comm
 import { Details } from './view/details.js'
 import { Engines } from './view/engines.js'
 import { bring, isDrawing, isPicture, pasted, Several, textOf } from './view/bring.js'
-import { copyFiles, copyText, drop, empty, openTake, remove } from './view/files.js'
+import { copyFiles, copyText, drop, openTake, remove } from './view/files.js'
+import { askFresh } from './view/fresh.js'
 import { Gallery, WAYS } from './view/gallery.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
@@ -106,7 +107,7 @@ const making = new Make(studio, { left: $('ways'), middle: $('make'), right: $('
 
 const canvas = new Canvas(studio, $('canvas'))
 studio.canvas = canvas
-canvas.onmenu = (at) => forge.menu(at, canvasMenu(studio, { ask, rename }))
+canvas.onmenu = (at) => forge.menu(at, canvasMenu(studio, { ask, rename, at }))
 const layers = new Layers(studio, $('layers'))
 const code = new Code(studio, $('code'))
 const bar = new Bar(studio, $('float'), $('strip'))
@@ -182,7 +183,7 @@ function draw(part) {
 // make begins a new drawing, one of the WAYS, or an app's icons: pack. with is what somebody said already: the words, or
 // the drawing.
 async function make(way, with_) {
-  if (way === 'empty') return studio.attempt(() => empty(studio))
+  if (way === 'empty') return studio.attempt(() => askFresh(studio))
   if (way === 'paste') return studio.attempt(async () => pasted(studio, await navigator.clipboard.readText()))
   return studio.attempt(() => making.open(way, with_))
 }

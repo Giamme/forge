@@ -305,22 +305,20 @@ export class Canvas {
 
     const spot = this.at(event)
     const item = this.item(spot)
-    // With Shift a click adds to what is picked, and a drag adds what it goes over. With Ctrl alone both pick that and
-    // nothing else, from wherever the drag begins.
-    if (event.shiftKey) return marquee(this, event, item, { had: studio.picked, click: () => item && studio.toggle(item) })
-    if (event.ctrlKey || event.metaKey) return marquee(this, event, item, { click: () => studio.pick(item ? [item] : []) })
-    if (!item) return marquee(this, event, null, { click: () => studio.pick([]) })
-    const held = studio.picked.some((p) => this.contains(p, item))
+    const held = !!item && studio.picked.some((p) => this.contains(p, item))
+    // With Shift a click adds to what is picked or takes from it. A drag on what is picked keeps to one side then, and
+    // any other adds what it goes over. With Ctrl a drag picks what it goes over from wherever it begins.
+    const click = event.shiftKey ? () => item && studio.toggle(item) : () => studio.pick(item ? [item] : [])
+    if (event.ctrlKey || event.metaKey || !item || (event.shiftKey && !held)) return marquee(this, event, item, { ...(event.shiftKey && { had: studio.picked }), click })
     if (!item.key) {
       const small = this.isSmall(spot.frame)
       if (small && !held) studio.pick([item])
-      if (held || small) return moveFrames(this, event, { click: () => studio.pick([item]) })
-      return marquee(this, event, item, { click: () => studio.pick([item]) })
+      return held || small ? moveFrames(this, event, { click }) : marquee(this, event, item, { click })
     }
     if (!held) studio.pick([item])
     // The frame is picked and the press is on something in it: that is what moves.
-    else if (studio.picked.some((p) => p.frame === item.frame && !p.key)) return moveFrames(this, event, { click: () => studio.pick([item]) })
-    return move(this, event, { click: () => studio.pick([item]) })
+    else if (studio.picked.some((p) => p.frame === item.frame && !p.key)) return moveFrames(this, event, { click })
+    return move(this, event, { click })
   }
 
   // contains says that one item is, or holds, another.

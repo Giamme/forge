@@ -186,7 +186,7 @@ export class Inspector {
           ? this.number({ icon: 'square-round-corner', tip: 'Its corners', value: parseFloat(attr(one, 'rx') ?? attr(one, 'ry') ?? '0') || 0, min: 0, title: `Round ${called}`, write: (draft, v) => draft.do((change, now) => (change.set(now.get(one.key), 'rx', v ? plain(v, 3) : null), change.set(now.get(one.key), 'ry', null))) })
           : nothing}
         <div class="fd-tools">
-          ${this.key('Keep its shape', this.even ? 'lock' : 'lock-open', () => ((this.even = !this.even), studio.draw()), { on: this.even })}
+          ${this.key('Keep its shape', this.even ? 'link' : 'unlink', () => ((this.even = !this.even), studio.draw()), { on: this.even })}
           ${this.does('flip-x')}${this.does('flip-y')}
         </div>
       </div>

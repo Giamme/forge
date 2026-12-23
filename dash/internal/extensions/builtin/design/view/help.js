@@ -8,6 +8,7 @@ const MOUSE = [
   ['Shift click', 'Pick one more, or one less'],
   ['Drag', 'Move it: a line shows where in the flow it goes'],
   ['Drag', 'Onto a box: what stands free goes into it'],
+  ['Shift drag', 'What is picked: along one side only. Beside it: pick what the box goes over, as well'],
   ['Ctrl', 'While you drag: take it out of the flow, leave it on the page over a box, or do without snapping'],
   ['Ctrl drag', 'Pick what the box goes over, from wherever it begins; with Shift, as well as what is picked'],
   ['Alt drag', 'Leave a copy, on another frame, too'],

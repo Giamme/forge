@@ -3,6 +3,7 @@
 import { Steps } from '../~kit/steps.js'
 import { Draft } from '../doc/drawing.js'
 import { fileName, Library, nameOf } from '../doc/library.js'
+import { lockIn, locksOf } from '../doc/lock.js'
 import { selectorOf } from '../doc/names.js'
 import { find } from '../doc/style.js'
 import { Takes } from '../doc/takes.js'
@@ -176,6 +177,15 @@ class Bench {
   }
 
   // ---- changing things
+
+  // mind refuses a change of elements that the user locked; whole, also of one that holds a locked one, for a change that
+  // takes along what is in it.
+  mind(drawing, keys, { whole = false } = {}) {
+    for (const node of keys.map((key) => drawing.get(key)).filter(Boolean)) {
+      const lock = locksOf(node)[0] ?? (whole ? lockIn(node) : null)
+      if (lock) throw new Error(`${selectorOf(drawing, lock)} is locked: the user wants it left as it is. Nothing was changed. Leave it out, or ask them to unlock it.`)
+    }
+  }
 
   // change makes a change of one drawing as one step: work gets a Draft, and answers the keys of what it changed. What
   // comes of it is {path, drawing, keys}, or null when nothing did.

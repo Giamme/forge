@@ -4,6 +4,7 @@
 import { setTitle } from '../doc/check.js'
 import { isPaint, paint, PAINTS } from '../doc/colors.js'
 import { add, align, asPath, boxOfAll, breakUp, combine, detach, duplicate, flip, group, middleOf, move, moveInto, remove, reorder, resize, spread, turn, ungroup } from '../doc/edit.js'
+import { isLock, loose, unlock } from '../doc/lock.js'
 import { isGroup, isShape, kindOf, viewOf } from '../doc/measure.js'
 import { rename } from '../doc/names.js'
 import { dress, isProperty } from '../doc/style.js'
@@ -25,6 +26,8 @@ export function change(bench, draft, { element, set, words, name, svg, add: mark
   const keys = element === undefined ? [root.key] : bench.keys(drawing, element)
   const only = () => (element === undefined ? root.key : bench.key(drawing, element))
   if (![set, words, name, svg, markup].some((said) => said !== undefined) && !gone) throw new Error('Say what to change: set, words, name, svg, add or remove.')
+  // Beside what is locked something may go.
+  if (markup === undefined || set || words !== undefined || name !== undefined || !/^(before|after)$/.test(where)) bench.mind(drawing, keys, { whole: gone || svg !== undefined })
   if ((gone || svg !== undefined) && keys.includes(root.key)) throw new Error(`Say which element ${gone ? 'to remove' : 'svg takes the place of'}. The whole drawing is written anew by draw with replace, and deleted by remove.`)
   if (gone) {
     remove(draft, keys)
@@ -34,9 +37,9 @@ export function change(bench, draft, { element, set, words, name, svg, add: mark
     const node = draft.get(only())
     const [into, index] = [node.parent.key, kidsOf(node.parent).indexOf(node)]
     remove(draft, [node.key])
-    return add(draft, svg, { into, index })
+    return add(draft, loose(svg), { into, index })
   }
-  const touched = markup === undefined ? keys : put(draft, only(), where, markup)
+  const touched = markup === undefined ? keys : put(draft, only(), where, loose(markup))
   if (set) draft.do((change) => draft.nodes(keys).forEach((node) => Object.entries(set).forEach(([one, value]) => give(change, node, one, value))))
   if (words !== undefined) for (const key of keys) say(draft, key, words)
   if (set?.id) rename(draft, only(), String(set.id))
@@ -53,6 +56,7 @@ export function paintIn(said) {
 // give sets one thing of an element: a property, wherever that is said now, or an attribute. null takes it away.
 function give(change, node, name, value) {
   if (name === 'id') return // rename has all that names it follow
+  if (isLock(name)) throw new Error('Only the user locks and unlocks an element.')
   const to = value === null ? null : String(value)
   const own = NUMBERS[kindOf(node)]
   if (to !== null && own !== undefined && ANY.has(name) && !own.split(' ').includes(name)) {
@@ -98,7 +102,10 @@ export function arrange(bench, draft, { elements, copy, group: grouped, ungroup:
     if (!found) throw new Error('Nothing of it is drawn, so it lies nowhere.')
     return found
   }
-  if (copy) keys = copies(draft, keys, copy)
+  if (copy) {
+    keys = copies(draft, keys, copy)
+    unlock(draft, keys)
+  } else bench.mind(draft.drawing, keys, { whole: true })
   if (grouped) {
     keys = [group(draft, keys)]
     if (typeof grouped === 'string') rename(draft, keys[0], grouped)
@@ -109,7 +116,11 @@ export function arrange(bench, draft, { elements, copy, group: grouped, ungroup:
     keys = [...ungroup(draft, are(isGroup)), ...detach(draft, copies)]
     if (draft.drawing.text === was) throw new Error('There is nothing to ungroup: none of them is a group or a copy (<use>), or it is a group that has to stay, as it is animated or what it holds would look otherwise without it.')
   }
-  if (into) moveInto(draft, keys, bench.key(draft.drawing, into))
+  if (into) {
+    const home = bench.key(draft.drawing, into)
+    bench.mind(draft.drawing, [home])
+    moveInto(draft, keys, home)
+  }
   if (to) resize(draft, keys, box(), placed(box(), to))
   if (by) move(draft, keys, ...by)
   if (scale) resize(draft, keys, box(), grownTo(box(), scale, about), { whole: true, strokes: !lines })
@@ -179,6 +190,7 @@ const WAYS = { join: 'union', cut: 'subtract', overlap: 'intersect', exclude: 'e
 // shape makes one shape of several, or takes one apart, and answers the keys of what there is then.
 export function shape(bench, draft, { elements, how }) {
   const keys = [...new Set(elements.flatMap((selector) => bench.keys(draft.drawing, selector)))]
+  bench.mind(draft.drawing, keys, { whole: true })
   // To take apart, or to make paths of, a group is its shapes. In what is joined or cut it counts as one.
   const shapes = keys.flatMap((key) => within(draft.get(key))).filter((node, i, all) => all.indexOf(node) === i).map((node) => node.key)
   if (!shapes.length) throw new Error('There is no shape among them.')

@@ -10,7 +10,7 @@ const POINTER = [
   ['Double click', 'Go into a group, to the points of a shape, to the words of a text'],
   ['Ctrl drag', 'Move, size or draw without snapping'],
   ['Alt drag', 'Leave a copy; at a side, size from the middle'],
-  ['Shift drag', 'Straight, in steps of 15°, or in its own shape'],
+  ['Shift drag', 'Straight, in steps of 15°, or in its own shape. Beside what is picked: pick what the box goes over, as well'],
   ['Alt', 'Measure to what the pointer is on, or to the edges'],
   ['Space drag', 'Look around; the wheel does, too'],
   ['Ctrl wheel', 'Zoom'],
@@ -31,7 +31,7 @@ export function openHelp() {
       <div class="fd-scroll"><div class="columns">
         <section><h3>Tools</h3><dl>${TOOLS.map((tool) => row(tool.keys, tool.title))}</dl></section>
         <section><h3>The pointer</h3><dl>${POINTER.map(([keys, title]) => row(keys, title))}</dl></section>
-        <section><h3>What is picked</h3><dl>${COMMANDS.filter((one) => one.keys && !isView(one)).map((one) => row(one.keys, one.title))}</dl></section>
+        <section><h3>What is picked</h3><dl>${COMMANDS.filter((one) => one.keys && !isView(one)).map((one) => row(one.keys, one.title))}${row('1 to 9', 'Show 10 % to 90 % of it, and 45 % with 4 and 5')}${row('0', 'Show all of it')}</dl></section>
         <section><h3>What shows</h3><dl>${COMMANDS.filter((one) => one.keys && isView(one)).map((one) => row(one.keys, one.title))}</dl></section>
       </div></div>`,
     dialog,

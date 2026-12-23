@@ -5,6 +5,7 @@ import '../~kit/ramp.js'
 import { colorsOf, paint as dye, recolor } from '../doc/colors.js'
 import { read, write } from '../doc/color.js'
 import { angleOf, begin, gradientOf, idIn, setAngle, setKind, setStops, stopsOf, usersOf } from '../doc/gradient.js'
+import { folderOf } from '../doc/library.js'
 import { drawnKids, isGroup, isShape, kindOf, targetOf } from '../doc/measure.js'
 import { dress, stylesOf } from '../doc/style.js'
 import { plain } from '../geo/number.js'
@@ -99,9 +100,21 @@ export class Paint {
     this.studio.edit(title, (draft) => draft.do((change, drawing) => keys.forEach((key) => dress(change, drawing.get(key), name, value))), how)
   }
 
+  // swatches are the drawing's own colours, and then those of the others in its folder and in the project.
   swatches() {
-    this.known = this.known?.drawing === this.drawing ? this.known : { drawing: this.drawing, list: [TEXTS, ...colorsOf(this.drawing).filter((one) => one.key !== 'currentcolor').slice(0, 14).map((one) => ({ value: one.key, title: one.value }))] }
-    return this.known.list
+    const { library, doc } = this.studio
+    const beside = library?.palette(folderOf(doc.path)) ?? []
+    if (this.known?.drawing === this.drawing && this.known.beside === beside) return this.known.list
+    const own = colorsOf(this.drawing).filter((one) => one.key !== 'currentcolor')
+    const has = new Set(['currentcolor', ...own.map((one) => one.key)])
+    const near = beside.filter((one) => !has.has(one.key))
+    const list = [
+      TEXTS,
+      ...own.slice(0, 14).map((one) => ({ value: one.key, title: one.value })),
+      ...near.slice(0, 14).map((one) => ({ value: one.key, title: one.value, group: one.own ? 'In its folder' : 'In the project' })),
+    ]
+    this.known = { drawing: this.drawing, beside, list }
+    return list
   }
 
   // ---- fill and line

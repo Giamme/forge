@@ -1,11 +1,14 @@
 // commands.js: what a person can do to the open drawing, by a key, the menu under the right button, the palette or a
 // control: each command once, with the words, the key and when it is there. And the tools.
-import { chord } from '../~kit/controls.js'
+import { caps, chord } from '../~kit/controls.js'
 import { held, shownBy } from '../doc/held.js'
 import { decimalsOf } from '../doc/decimals.js'
 import { add, align, asPath, boxOfAll, breakUp, combine, combined, copyOf, detach, duplicate, flip, group, move, partsApart, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
 import { svgIn } from '../doc/export.js'
+import { gradientOf, stopsOf } from '../doc/gradient.js'
+import { free, isLocked, locksOf, loose, setLocked, unlock } from '../doc/lock.js'
 import { boxOf, drawnKids, isGroup, isShape, kindOf, pathOf, targetOf, viewOf } from '../doc/measure.js'
+import { dress, inherits, INITIAL, stylesOf } from '../doc/style.js'
 import { attr, isElement, parse } from '../doc/xml.js'
 import { write } from '../geo/path.js'
 import { simplify } from '../geo/simple.js'
@@ -21,13 +24,28 @@ export function removePicked(studio) {
   studio.commit(draft, `Delete ${studio.called()}`, { pick: [] })
 }
 
-// aside is how far a copy lies from what it is of, so that it can be seen.
-const aside = (studio) => [studio.step * 2, studio.step * 2]
+const middleOf = (box) => [box.x + box.width / 2, box.y + box.height / 2]
 
+// away is how far copies that are picked were moved from what they are of; nothing for all else.
+function away({ doc, twin }, keys) {
+  if (twin?.made.join() !== keys.join()) return [0, 0]
+  const [of, made] = [twin.of, keys].map((all) => all.map((key) => doc.drawing.get(key)))
+  if (!of.every(Boolean)) return [0, 0]
+  const [from, to] = [of, made].map((nodes) => boxOfAll(doc.drawing, nodes))
+  if (!from || !to) return [0, 0]
+  const [a, b] = [middleOf(from), middleOf(to)]
+  return [b[0] - a[0], b[1] - a[1]]
+}
+
+// duplicatePicked puts a copy over what is picked, in its place. Of a copy that was moved away since, the next one lies as
+// far on again: so come steps, stripes and rows.
 export function duplicatePicked(studio) {
+  const keys = topmost(studio.nodes).map((node) => node.key)
   const draft = studio.doc.draft()
-  const made = duplicate(draft, studio.picked, aside(studio))
+  const made = duplicate(draft, keys, away(studio, keys))
+  unlock(draft, made)
   studio.commit(draft, `Copy ${studio.called()}`, { pick: made })
+  studio.twin = { of: keys, made }
 }
 
 export function groupPicked(studio) {
@@ -106,10 +124,83 @@ export function hide(studio, keys = studio.picked) {
   studio.commit(draft, `${shown ? 'Hide' : 'Show'} ${studio.called(keys)}`)
 }
 
-export function nudge(studio, dx, dy) {
+// lock has the pointer go past an element and what is in it, and an AI leave it alone; or takes that back. The layers pick
+// it still.
+export const allLocked = (nodes) => nodes.length > 0 && nodes.every(isLocked)
+export function lock(studio, keys = studio.picked) {
   const draft = studio.doc.draft()
-  move(draft, studio.picked, dx, dy)
-  studio.commit(draft, `Move ${studio.called()}`, { join: `nudge ${studio.picked}` })
+  const nodes = draft.nodes(keys)
+  const locked = allLocked(nodes)
+  setLocked(draft, locked ? nodes.flatMap(locksOf).map((node) => node.key) : keys, !locked)
+  studio.commit(draft, `${locked ? 'Unlock' : 'Lock'} ${studio.called(keys)}`)
+}
+
+// Of what is locked an arrow key moves nothing.
+export function nudge(studio, dx, dy) {
+  const keys = free(studio.nodes).map((node) => node.key)
+  if (!keys.length) return
+  const draft = studio.doc.draft()
+  move(draft, keys, dx, dy)
+  studio.commit(draft, `Move ${studio.called(keys)}`, { join: `nudge ${keys}` })
+}
+
+// ---- a style to take along
+
+const PAINT = ['fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'mix-blend-mode']
+const TYPE = ['font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing']
+let worn = null // {path, said: {property: value}, plain: {property: a colour in place of a gradient}}
+
+const leafOf = (node) => (isGroup(node) ? drawnKids(node).map(leafOf).find(Boolean) : isShape(node) || kindOf(node) === 'text' ? node : null)
+
+function takeStyle(studio) {
+  const { doc } = studio
+  const node = leafOf(studio.nodes[0])
+  const styles = stylesOf(doc.drawing)
+  const said = Object.fromEntries([...PAINT, ...(kindOf(node) === 'text' ? TYPE : [])].map((name) => [name, styles.get(node, name)]))
+  const plain = {}
+  for (const name of ['fill', 'stroke']) {
+    const gradient = gradientOf(doc.drawing, said[name])
+    if (gradient) plain[name] = stopsOf(doc.drawing, gradient)[0]?.color ?? 'none'
+  }
+  worn = { path: doc.path, said, plain }
+  studio.say('Its style is copied', `Pick something and paste it with ${caps('Ctrl Alt V').join(' ')}.`, 'green')
+}
+
+// wearStyle paints what is picked as that was, each shape for itself. A gradient stands in the file it is from: elsewhere
+// its first colour takes its place.
+function wearStyle(studio) {
+  const { path, said, plain } = worn
+  const all = path === studio.doc.path ? said : { ...said, ...plain }
+  const leaves = []
+  const go = (node) => (isGroup(node) ? drawnKids(node).forEach(go) : (isShape(node) || kindOf(node) === 'text') && leaves.push(node.key))
+  studio.nodes.forEach(go)
+  studio.edit(`Paste a style on ${studio.called()}`, (draft) =>
+    draft.do((change, drawing) => {
+      const styles = stylesOf(drawing)
+      for (const node of leaves.map((key) => drawing.get(key))) {
+        for (const [name, value] of Object.entries(all)) {
+          if ((TYPE.includes(name) && kindOf(node) !== 'text') || styles.get(node, name) === value) continue
+          // What is so anyway is not said.
+          const usual = value === INITIAL[name] && !(inherits(name) && node.parent && styles.get(node.parent, name) !== value)
+          dress(change, node, name, usual ? null : value)
+        }
+      }
+    }),
+  )
+}
+
+// faint sets how much of what is picked shows, by the number keys: 4 is 40 %, 4 and 5 soon after it 45 %, 0 all of it, and
+// 0 twice nothing.
+const SOON = 700 // ms
+const typed = { digit: '', when: 0, of: null }
+function faint(studio, digit) {
+  const of = studio.picked.join()
+  // The second digit goes with the first only while the same things are picked.
+  const first = Date.now() - typed.when < SOON && typed.of === of ? typed.digit : ''
+  Object.assign(typed, { digit: first ? '' : digit, when: Date.now(), of })
+  const share = (first ? Number(first + digit) : Number(digit) * 10 || 100) / 100
+  const { picked } = studio
+  studio.edit(`Look of ${studio.called()}`, (draft) => draft.do((change, drawing) => picked.forEach((key) => dress(change, drawing.get(key), 'opacity', share === 1 ? null : `${share}`))), { join: `faint ${of}` })
 }
 
 // ---- what is picked
@@ -121,7 +212,7 @@ const levelOf = (studio) => {
   return drawnKids(node)
 }
 
-const pickAll = (studio) => studio.pick(levelOf(studio).map((node) => node.key))
+const pickAll = (studio) => studio.pick(free(levelOf(studio)).map((node) => node.key))
 
 // up picks the group that holds what is picked, or nothing.
 function up(studio) {
@@ -139,9 +230,10 @@ function into(studio) {
 }
 
 function next(studio, by) {
-  const all = levelOf(studio)
+  const [now] = studio.nodes.slice(-1)
+  const all = levelOf(studio).filter((node) => node === now || !isLocked(node))
   if (!all.length) return
-  const at = all.indexOf(studio.nodes.at(-1))
+  const at = all.indexOf(now)
   studio.pick([all[at < 0 ? (by > 0 ? all.length - 1 : 0) : (at - by + all.length) % all.length].key])
 }
 
@@ -152,15 +244,16 @@ function next(studio, by) {
 export function copy(studio) {
   const { doc, bridge } = studio
   const nodes = topmost(studio.nodes)
-  if (!nodes.length) return bridge.ui.copy({ text: doc.text })
+  if (!nodes.length) return bridge.ui.copy({ text: loose(doc.text) })
   const { markup, defs } = copyOf(doc.drawing, nodes)
   const { root } = doc.drawing
   const view = viewOf(doc.drawing)
   const spaces = root.attrs.filter((a) => /^xmlns/.test(a.name)).map((a) => ` ${a.name}="${a.value}"`).join('')
-  return bridge.ui.copy({ text: `<svg${spaces || ' xmlns="http://www.w3.org/2000/svg"'} viewBox="${view.x} ${view.y} ${view.width} ${view.height}">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${markup.join('')}</svg>` })
+  return bridge.ui.copy({ text: `<svg${spaces || ' xmlns="http://www.w3.org/2000/svg"'} viewBox="${view.x} ${view.y} ${view.width} ${view.height}">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${loose(markup.join(''))}</svg>` })
 }
 
-// paste puts the drawing in a text into this one: where it was when both have the same size, else in the middle.
+// paste puts the drawing in a text into this one: where it was when both have the same size, also over what it is a copy
+// of, else in the middle.
 export function paste(studio, text) {
   const found = svgIn(text) ?? (/^\s*<[a-z][\w-]*[\s/>]/i.test(text) && !parse(`<g>${text}</g>`).problem ? `<svg xmlns="http://www.w3.org/2000/svg">${text}</svg>` : null)
   if (!found) throw new Error('There is no SVG in what was copied')
@@ -172,14 +265,14 @@ export function paste(studio, text) {
   // What it says of its paint on itself goes along in a group.
   const said = root.attrs.filter((a) => /^(fill|stroke|color|opacity|font|text|style|transform$)/.test(a.name)).map((a) => ` ${a.name}="${found.slice(a.valueFrom, a.valueTo)}"`).join('')
   const parts = said ? [`<g${said}>${inner}</g>`] : root.kids.filter(isElement).map((kid) => found.slice(kid.from, kid.to))
-  const there = new Set([...draft.drawing.elements.values()].map((node) => draft.drawing.source(node)))
   const keys = add(draft, parts)
+  unlock(draft, keys)
   const drawn = keys.filter((key) => boxOf(draft.drawing, draft.get(key)))
   const own = viewOf({ root })
   if (own.said && (own.width !== view.width || own.height !== view.height || own.x !== view.x || own.y !== view.y)) {
     const box = boxOfAll(draft.drawing, draft.nodes(drawn))
     if (box) move(draft, drawn, view.x + (view.width - box.width) / 2 - box.x, view.y + (view.height - box.height) / 2 - box.y)
-  } else if (parts.every((part) => there.has(part))) move(draft, drawn, ...aside(studio))
+  }
   studio.commit(draft, 'Paste', { pick: keys })
 }
 
@@ -216,11 +309,14 @@ export const COMMANDS = [
   { id: 'detach', title: 'Detach the copy', icon: 'unlink', when: writes(on.copies), run: detachPicked },
   { id: 'original', title: 'Pick its original', icon: 'focus', when: (s) => s.nodes.length === 1 && on.copies(s), run: (s) => s.pick([targetOf(s.doc.drawing, s.nodes[0]).key]) },
   { id: 'copies', title: 'Pick its copies', icon: 'copy', when: (s) => s.nodes.length === 1 && shownBy(s.doc.drawing).has(s.nodes[0]), run: (s) => s.pick(shownBy(s.doc.drawing).get(s.nodes[0]).map((node) => node.key)) },
-  { id: 'forward', title: 'Bring forward', icon: 'bring-to-front', keys: 'Ctrl ]', also: ']', when: writes(on.any), run: does('Bring forward', (d, keys) => reorder(d, keys, 'up')) },
-  { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', also: '[', when: writes(on.any), run: does('Send back', (d, keys) => reorder(d, keys, 'down')) },
-  { id: 'front', title: 'Bring to the front', keys: 'Ctrl Shift ]', when: writes(on.any), run: does('Bring to the front', (d, keys) => reorder(d, keys, 'front')) },
-  { id: 'bottom', title: 'Send to the back', keys: 'Ctrl Shift [', when: writes(on.any), run: does('Send to the back', (d, keys) => reorder(d, keys, 'back')) },
+  { id: 'forward', title: 'Bring forward', icon: 'bring-to-front', keys: 'Ctrl ]', when: writes(on.any), run: does('Bring forward', (d, keys) => reorder(d, keys, 'up')) },
+  { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', when: writes(on.any), run: does('Send back', (d, keys) => reorder(d, keys, 'down')) },
+  { id: 'front', title: 'Bring to the front', keys: ']', also: 'Ctrl Shift ]', when: writes(on.any), run: does('Bring to the front', (d, keys) => reorder(d, keys, 'front')) },
+  { id: 'bottom', title: 'Send to the back', keys: '[', also: 'Ctrl Shift [', when: writes(on.any), run: does('Send to the back', (d, keys) => reorder(d, keys, 'back')) },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'Ctrl Shift H', when: writes(on.any), run: (s) => hide(s) },
+  { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Ctrl Shift L', when: writes(on.any), run: (s) => lock(s) },
+  { id: 'wear', title: 'Copy its style', icon: 'pipette', keys: 'Ctrl Alt C', when: (s) => s.nodes.length === 1 && !!leafOf(s.nodes[0]), run: takeStyle },
+  { id: 'dress', title: 'Paste the style', icon: 'paintbrush', keys: 'Ctrl Alt V', when: writes((s) => !!worn && s.nodes.some(leafOf)), run: wearStyle },
   { id: 'union', title: 'Join', icon: 'squares-unite', keys: 'Alt Shift U', when: writes(on.shapes), run: joined('union') },
   { id: 'subtract', title: 'Subtract', icon: 'squares-subtract', keys: 'Alt Shift S', when: writes(on.shapes), run: joined('subtract') },
   { id: 'intersect', title: 'Intersect', icon: 'squares-intersect', keys: 'Alt Shift I', when: writes(on.shapes), run: joined('intersect') },
@@ -246,7 +342,7 @@ export const COMMANDS = [
   { id: 'zoom-fit', title: 'The whole drawing', icon: 'maximize', keys: 'Shift 1', also: 'Ctrl 0', when: on.doc, run: (s) => s.canvas.fit() },
   { id: 'zoom-picked', title: 'What is picked', icon: 'focus', keys: 'Shift 2', when: on.any, run: (s) => s.canvas.fit({ picked: true }) },
   { id: 'zoom-real', title: 'One unit a pixel', icon: 'scan', keys: 'Shift 0', when: on.doc, run: (s) => s.canvas.stage.zoomTo(1) },
-  { id: 'grid', title: 'Show the grid', icon: 'grid-3x3', keys: 'Shift G', check: (s) => s.grid, when: on.doc, run: toggle('grid') },
+  { id: 'grid', title: 'Show the grid', icon: 'grid-3x3', keys: 'Shift G', check: (s) => s.isGrid, when: on.doc, run: (s) => ((s.grid = !s.isGrid), s.draw()) },
   { id: 'keylines', title: 'Show the keylines', icon: 'crosshair', keys: 'Shift K', check: (s) => s.keylines, when: on.doc, run: toggle('keylines') },
   { id: 'snaps', title: 'Snap to the grid and to others', icon: 'magnet', keys: 'Shift S', check: (s) => s.snaps, when: on.doc, run: toggle('snaps') },
   { id: 'checker', title: 'Show where it is see-through', icon: 'eye', keys: 'Shift C', check: (s) => s.checker, when: on.doc, run: toggle('checker') },
@@ -307,6 +403,7 @@ export function press(studio, event) {
   if (found && HELD.test(keys)) return true
   const tool = TOOLS.find((one) => one.keys === keys)
   if (tool && (!studio.readOnly || LOOKS.includes(tool.id))) return run(() => studio.use(tool.id))
+  if (/^\d$/.test(keys) && !studio.readOnly && studio.picked.length) return run(() => faint(studio, keys))
   if (!arrow) return false
   if (studio.picked.length && !studio.readOnly) return run(() => nudge(studio, arrow[0] * far, arrow[1] * far))
   const { at } = canvas.stage
