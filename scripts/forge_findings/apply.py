@@ -64,8 +64,8 @@ def _load(ident, n, pid):
     if found is None:
         raise Refused(f"no triage {n}")
     dest = found[1]
-    data = triage.read_json(dest / "proposals.json")
-    if not isinstance(data, dict) or not isinstance(data.get("proposals"), list):
+    data = triage.read_proposals(dest, ident)
+    if data is None:
         state = triage.read_state(dest) or {}
         raise Refused(f"triage {n} has no proposals ({state.get('state', 'no state')})")
     for item in data["proposals"]:

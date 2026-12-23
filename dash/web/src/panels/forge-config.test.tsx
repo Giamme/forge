@@ -104,6 +104,23 @@ describe('forge configuration', () => {
     expect(notOnPage(TAB_SETTINGS.forge)).toEqual([])
   })
 
+  // Without its folder a change of one of a repository's own keys would be refused, and the command shown would lack it.
+  it.each([
+    ['here', PROJECTS, true],
+    ['not to be read', new Response('{"error":"forge could not list them"}', { status: 500 }), false],
+  ])('shows a repository’s own keys once the list of repositories is %s', async (_, list, own) => {
+    let answer: (list: unknown) => void = () => {}
+    const { fetch } = await renderPanel(<ForgeConfigPanel />, {
+      values: { 'config.project': 'p1' },
+      routes: { 'GET /api/projects': () => new Promise((resolve) => (answer = resolve)), '/app/config?project=p1': SHOW, '/app/config': { ...SHOW, repo: undefined } },
+    })
+    await waitFor(() => expect(fetch.mock.calls.map(([path]) => path)).toContain('/app/config?project=p1'))
+    expect(await screen.findByText('Reading forge\'s configuration.')).toBeInTheDocument()
+    await act(async () => answer(list))
+    expect(await screen.findByRole('region', { name: 'Every run' })).toBeInTheDocument()
+    expect(!!document.querySelector('[data-key="repo.verify"]')).toBe(own)
+  })
+
   it('lists every key in words, with its value and who set it', async () => {
     await show()
     expect(row('repo.verify')).toHaveTextContent(/^Verify command\s*repo\.verify/)

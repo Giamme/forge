@@ -1,6 +1,6 @@
 // The Skills screen (H3, board 16): the skills by folder with the picked one in full beside them, the doctor's
 // result, the marketplace's cards, and an install that runs only after its dry run was shown.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
@@ -108,7 +108,7 @@ function prepared(id: string, body: { kind: string }): CommandState {
   return { id, kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 300 }
 }
 
-async function render(ui: React.ReactNode, values: Record<string, unknown> = {}) {
+async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, routes: Record<string, unknown> = {}) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
     values,
@@ -121,6 +121,7 @@ async function render(ui: React.ReactNode, values: Record<string, unknown> = {})
         return prepared(body.dry_run ? 'dry' : 'real', body as { kind: string })
       },
       'POST /app/commands/dry/run': { ...prepared('dry', { kind: 'skills.install' }), state: 'running' },
+      ...routes,
     },
   })
   return { h, bodies }
@@ -257,6 +258,19 @@ describe('Install', () => {
     await waitFor(() => expect(bodies).toHaveLength(2))
     expect(bodies[1]).toEqual({ kind: 'skills.install', name: 'changelogger', harnesses: ['claude', 'codex'], force: false })
     expect(await within(dialog).findByRole('button', { name: 'Install' })).toBeEnabled()
+  })
+
+  it('ticks the harnesses that are here also when they are known later than the skill, and leaves what one ticked', async () => {
+    let answer = (_: unknown) => {}
+    await render(<SkillInstallPanel />, { 'skills.picked': 'changelogger' }, { 'GET /api/skills': () => new Promise((resolve) => (answer = resolve)) })
+    const box = (name: RegExp) => within(screen.getByRole('group', { name: 'For' })).getByRole('checkbox', { name })
+    await screen.findByRole('group', { name: 'For' })
+    expect(box(/^claude/)).not.toBeChecked()
+    act(() => answer(CATALOGUE))
+    await waitFor(() => expect(box(/^claude/)).toBeChecked())
+    fireEvent.click(box(/^codex/))
+    expect(box(/^claude/)).toBeChecked()
+    expect(box(/^codex/)).not.toBeChecked()
   })
 
   it('asks for a pick when none is made', async () => {
