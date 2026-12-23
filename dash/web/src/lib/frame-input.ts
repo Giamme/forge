@@ -54,8 +54,14 @@ export function watchInput(win: Window = window) {
   const doc = win.document
   // The focus leaves the page for a frame; activeElement says which once the event is over.
   win.addEventListener('blur', () => win.setTimeout(() => noteFrame(doc), 0))
-  win.addEventListener('focus', () => (giving = null)) // the page has it again
-  doc.addEventListener('focusin', (event) => event.target instanceof HTMLIFrameElement && noteFrame(doc), true)
+  // The page has it again, unless the browser just passes it through: as a window opens or comes to the front, the
+  // window gets it for a moment, and then the frame that had it, though nobody pressed there.
+  win.addEventListener('focus', () => {
+    const active = doc.activeElement
+    if (active instanceof HTMLIFrameElement && unpressed.has(active)) giving = active
+    else if (pageInputTime > givenTime) giving = null
+  })
+  doc.addEventListener('focusin', (event) => (event.target instanceof HTMLIFrameElement ? noteFrame(doc) : (giving = null)), true)
   const page = () => {
     pageInput = ++counter
     pageInputTime = performance.now()

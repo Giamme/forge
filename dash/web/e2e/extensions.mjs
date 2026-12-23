@@ -227,18 +227,19 @@ try {
   await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
   if ((await frameElement.getAttribute('sandbox')) !== 'allow-scripts allow-forms') fail('the frame is not sandboxed as Contract 2 says')
   const frame = await frameElement.contentFrame()
-  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame
-  // counts as a press there, and lets it open a link: so not before that.
-  const probed = async (frame, word) => {
+  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame,
+  // or into the window it is in, counts as a press there, and lets it open a link: so not before that.
+  const probed = async (frameOf, word) => {
     await page.locator('[data-slot=extension-status]', { hasText: new RegExp(`${word}$`) }).waitFor({ timeout: 60_000 }).then(
       () => step(`its status item shows: ${word}`),
       () => fail(`its status item is not in the status bar: ${word}`),
     )
-    await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
-    return frame.evaluate(() => window.probe)
+    const frame = await frameOf()
+    await frame?.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
+    return (await frame?.evaluate(() => window.probe)) ?? {}
   }
   const wrong = ([name, outcome]) => outcome !== (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')
-  const probe = await probed(frame, 'probe ran')
+  const probe = await probed(() => frame, 'probe ran')
   for (const [name, outcome] of Object.entries(probe)) {
     if (wrong([name, outcome])) fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
@@ -305,9 +306,11 @@ try {
   if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, 'ext-popout.png') })
   if (!window2) fail('the panel did not pop out')
   else {
-    const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
-    const innerFrame = await inner?.contentFrame()
-    const again = innerFrame ? await probed(innerFrame, 'probe ran again') : {}
+    let innerFrame = null
+    const again = await probed(async () => {
+      const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
+      return (innerFrame = await inner?.contentFrame())
+    }, 'probe ran again')
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
