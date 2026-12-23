@@ -24,6 +24,7 @@ import (
 //	                                  a page tells the one around it where it is (live.go)
 //	GET /ext/<id>/<key>/~projects/<project>/<folder>/<path>
 //	                                  the same in the project a live tool's call was for, by its id
+//	GET /ext/<id>/<key>/~own/<path>   a file the extension keeps for itself (own-files)
 //	GET /ext/<id>/<key>/~models/<model>/<path>
 //	                                  a file of one of its models, once it is here, with ranges (Y26)
 //
@@ -82,6 +83,10 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 		if err = fs.ErrNotExist; project != "" {
 			file, err = s.opts.Extensions.ProjectFile(e, project, rest)
 		}
+	case strings.HasPrefix(name, "~own/"):
+		// One of the files the extension keeps for itself.
+		projectHeaders(w, r, "/ext/"+id+"/"+key+"/~own/")
+		file, err = s.opts.Extensions.OwnFile(e, strings.TrimPrefix(name, "~own/"))
 	case strings.HasPrefix(name, "~"):
 		err = fs.ErrNotExist
 	case e.Dir != "":
