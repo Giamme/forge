@@ -8,6 +8,7 @@ import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runAge, runTag, runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { PieceMarks, RowKeys } from '@/workbench/Pieces'
@@ -15,6 +16,12 @@ import { runEntries } from '@/workbench/row-entries'
 import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
 import { useRunKeys } from './use-run-keys'
+
+// WorkClock is how long a run has worked, second by second.
+export function WorkClock({ run, className }: { run: RunSummary; className?: string }) {
+  const now = useNow()
+  return <Clock className={className}>{runAge(run, true, now)}</Clock>
+}
 
 export interface RunRowProps {
   run: RunSummary
@@ -57,7 +64,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
             {runTitle(run)}
           </span>
           {state === 'running' && (
-            <Clock>{runAge(run, true, now)}</Clock>
+            <WorkClock run={run} />
           )}
         </span>
         <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">

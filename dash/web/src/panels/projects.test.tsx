@@ -376,6 +376,34 @@ describe('Memories', () => {
     expect(within(await screen.findByRole('list', { name: 'Learnings: Known traps' })).getByRole('textbox')).toHaveValue('Refund keys are per')
   })
 
+  it('leaves an edit, and the form of a new one, with Escape, and has the keys where they were', async () => {
+    await render(<MemoriesPanel />)
+    const edit = async () => (await screen.findAllByRole('button', { name: 'Edit' }))[0]
+    const words = () => screen.queryByRole('textbox', { name: 'The learning' })
+    fireEvent.click(await edit())
+    const said = (words() as HTMLInputElement).value
+    fireEvent.change(words()!, { target: { value: 'something else' } })
+    fireEvent.keyDown(words()!, { key: 'Escape', isComposing: true })
+    expect(words()).toHaveValue('something else')
+    fireEvent.keyDown(words()!, { key: 'Escape' })
+    expect(words()).toBeNull()
+    expect(await edit()).toHaveFocus()
+    fireEvent.click(await edit())
+    expect(words()).toHaveValue(said)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await edit()).toHaveFocus()
+
+    const add = screen.getByRole('button', { name: 'Add' })
+    fireEvent.click(add)
+    const field = () => screen.queryByRole('textbox', { name: 'What forge should know' })
+    fireEvent.change(field()!, { target: { value: 'Money is cents' } })
+    fireEvent.keyDown(field()!, { key: 'Escape' })
+    expect(field()).toBeNull()
+    expect(add).toHaveFocus()
+    fireEvent.click(add)
+    expect(field()).toHaveValue('Money is cents')
+  })
+
   it('forgets a learning only after its dry run', async () => {
     const { bodies } = await render(<MemoriesPanel />)
     const list = await screen.findByRole('list', { name: 'Learnings: Known traps' })
@@ -426,7 +454,7 @@ describe('a project’s detail pane', () => {
     expect(detail.getByText('Refund retries reuse the key, so a second refund is dropped without a word.')).toBeInTheDocument()
     expect(detail.getByText('confirmed it')).toBeInTheDocument()
     expect(detail.getByRole('link', { name: 'Idempotent refunds' })).toHaveAttribute('href', '#/runs/k1/tasks?task=refund-keys')
-    expect(detail.getByText('refund-keys · attempt 3')).toBeInTheDocument()
+    expect(detail.getByText('refund-keys · try 3')).toBeInTheDocument()
     expect(detail.getAllByRole('button').map((b) => b.textContent)).toEqual(['File as an issue', 'Dismiss', 'Mark fixed', 'See it in the diff'])
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     fireEvent.click(detail.getByRole('button', { name: 'See it in the diff' }))

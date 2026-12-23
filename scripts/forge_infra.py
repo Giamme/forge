@@ -50,6 +50,23 @@ CAUSES = {
 
 LEGACY = {'quota': 'usage_limit'}
 
+# The harnesses by the names people know them by.
+NAMES = {'claude': 'Claude', 'codex': 'Codex', 'openclaude': 'OpenClaude', 'opencode': 'OpenCode',
+         'antigravity': 'Antigravity', 'grok': 'Grok'}
+
+# Each cause in a sentence; the page says the same of a run that stopped (dash/web/src/lib/next.ts).
+SENTENCES = {
+    'capacity': '{who} is at capacity.',
+    'rate_limit': '{who} takes no more requests for a while.',
+    'usage_limit': "{who}'s usage limit is reached.",
+    'budget': 'The budget for {who} is used up.',
+    'auth': '{who} is not signed in.',
+    'network': 'The network failed on the way to {who}.',
+    'provider_down': '{who} is down.',
+    'empty': '{who} gave an empty answer.',
+    'cancelled': 'The call to {who} was cancelled.',
+}
+
 
 def cause_of(cls) -> str:
     """The cause a stored class stands for: a legacy name is mapped, an unknown name is returned
@@ -80,6 +97,21 @@ def hint(cls, harness) -> str | None:
     """What to tell a person about this cause for this harness, or None when there is nothing to say."""
     text = entry(cls)['hint']
     return None if text is None else text.format(harness=harness or 'the harness')
+
+
+def name_of(harness) -> str:
+    """A harness by the name people know it by; one that is not known is named as it is."""
+    return NAMES.get(harness, harness or '')
+
+
+def sentence(cls, harness) -> str:
+    """What stopped a call, in a sentence: 'Claude is at capacity.' An unknown cause is said as it is."""
+    who, cause = name_of(harness) or 'the provider', cause_of(cls)
+    if cause in SENTENCES:
+        text = SENTENCES[cause].format(who=who)
+    else:
+        text = f'{who} stopped the call: {cause}.' if cause else f'{who} stopped the call.'
+    return text[:1].upper() + text[1:]
 
 
 def label(cls) -> str:

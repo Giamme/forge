@@ -4,7 +4,7 @@
 // harness once, then forge doctor), what uses it now, Update (it waits while anything uses it) and Skip.
 // Not installed: its channels on this system, the lines each runs, and Install. A harness the app
 // cannot update or install itself shows the line to run in a terminal, and why.
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { KeyValue } from '@/components/key-value'
@@ -34,7 +34,7 @@ import { shortPath } from '@/lib/short-path'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
-import { harnessLamp, installAsk, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
+import { harnessLamp, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
 import { ManualNote, Source, Steps, WillRun } from './harness-parts'
 import { OpenSession } from './open-session'
 
@@ -222,9 +222,8 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
 function InstallView({ found, report, entry }: { found: Found; report: Report; entry?: CatalogueEntry }) {
   const ask = useAsk()
   const installs = report.install[found.id] ?? []
-  const first = installs.find((action) => !action.manual) ?? installs[0]
-  const [channel, setChannel] = useState(first?.channel ?? '')
-  const action = installs.find((a) => a.channel === channel) ?? first
+  const [installOf, choose] = useInstall(report)
+  const action = installOf(found.id)
   const models = found.models ?? []
   const binary = entry?.binary ?? found.binary
   return (
@@ -250,7 +249,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
             {installs.length > 1 && (
               <div className="flex flex-col gap-1">
                 <span className="label-small text-muted-foreground">Install with</span>
-                <ToggleGroup size="sm" aria-label="Install with" value={[action?.channel ?? '']} onValueChange={(value) => value[0] && setChannel(value[0])}>
+                <ToggleGroup size="sm" aria-label="Install with" value={[action?.channel ?? '']} onValueChange={(value) => value[0] && choose(found.id, value[0])}>
                   {installs.map((a) => (
                     <ToggleGroupItem key={a.channel} value={a.channel ?? ''}>
                       {a.name}

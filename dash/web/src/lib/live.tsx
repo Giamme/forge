@@ -92,6 +92,47 @@ export function useRun(key: string | null | undefined): Live<RunDetail> {
   return key && !topic ? NOT_A_RUN : live
 }
 
+// How long a change waits at most until forge was read again, in ms.
+const SHOWN_LIMIT = 1000
+
+// useShown is whether what the page has of a run was read at since (epoch ms) or later, so that a change made by then
+// shows. True too for a run that nothing on the page follows, and once forge takes too long to wait for.
+export function useShown(run: string | undefined, since: number | undefined): boolean {
+  const data = useForgeData()
+  const at = run ? data.updatedAt(`run:${run}`) : undefined
+  const [, look] = useState(0)
+  const [late, setLate] = useState<number>()
+  const waits = since !== undefined && at !== undefined && at < since && late !== since
+  useEffect(() => {
+    if (!waits) return
+    const again = setInterval(() => look((n) => n + 1), 30) // an answer that is the one before changes nothing but its time
+    const limit = setTimeout(() => setLate(since), SHOWN_LIMIT)
+    return () => {
+      clearInterval(again)
+      clearTimeout(limit)
+    }
+  }, [waits, since])
+  return !waits
+}
+
+// useRunsRead is whether forge has answered for each of these runs, well or not. It follows them, so what draws one next
+// has it at once.
+export function useRunsRead(keys: readonly string[]): boolean {
+  const data = useForgeData()
+  const topics = keys
+    .filter((key) => RUN_KEY.test(key))
+    .map((key) => `run:${key}`)
+    .join(' ')
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const stops = topics ? topics.split(' ').map((topic) => data.watch(topic, RunDetail as Shape<unknown>, changed)) : []
+      return () => stops.forEach((stop) => stop())
+    },
+    [data, topics],
+  )
+  return useSyncExternalStore(subscribe, () => !topics || topics.split(' ').every((topic) => !data.stream(topic).loading))
+}
+
 // HOLD is how long the run before stays on screen while the next one is read, in ms.
 export const HOLD = 400
 

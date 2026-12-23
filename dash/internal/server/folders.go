@@ -27,6 +27,7 @@ type folderListing struct {
 	Parent  string        `json:"parent"`
 	Home    string        `json:"home"`
 	Repo    bool          `json:"repo"`
+	Top     string        `json:"top"` // the repository the folder is in, itself or one above it; '' for none
 	Folders []folderEntry `json:"folders"`
 	More    bool          `json:"more"`
 	Roots   []string      `json:"roots"`
@@ -34,12 +35,15 @@ type folderListing struct {
 
 // listFolders serves GET /app/folders?path=<absolute folder>[&hidden=1]: the folders in one folder, so
 // the page can browse to a repository instead of typing its path. It names folders only, never files,
-// and changes nothing, so a read-only app answers it too. No path is the user's home folder.
+// and changes nothing, so a read-only app answers it too. No path is the user's home folder, and ~ in front
+// of one stands for it, as in a shell.
 func (s *Server) listFolders(w http.ResponseWriter, r *http.Request) {
 	home, _ := os.UserHomeDir()
 	dir := strings.TrimSpace(r.URL.Query().Get("path"))
-	if dir == "" {
+	if dir == "" || dir == "~" {
 		dir = home
+	} else if rest, ok := strings.CutPrefix(filepath.ToSlash(dir), "~/"); ok && home != "" {
+		dir = filepath.Join(home, rest)
 	}
 	if dir == "" || !filepath.IsAbs(dir) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "the folder is an absolute path"})
@@ -64,7 +68,7 @@ func (s *Server) listFolders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hidden := r.URL.Query().Get("hidden") == "1"
-	listing := folderListing{Path: dir, Home: home, Repo: isRepo(dir), Folders: []folderEntry{}, Roots: roots()}
+	listing := folderListing{Path: dir, Home: home, Repo: isRepo(dir), Top: topOf(dir, home), Folders: []folderEntry{}, Roots: roots()}
 	if parent := filepath.Dir(dir); parent != dir {
 		listing.Parent = parent
 	}
@@ -99,6 +103,19 @@ func (s *Server) listFolders(w http.ResponseWriter, r *http.Request) {
 func isRepo(dir string) bool {
 	_, err := os.Lstat(filepath.Join(dir, ".git"))
 	return err == nil
+}
+
+// topOf is the repository a folder is in: itself, or the first one above it. A home folder that is a repository keeps
+// somebody's settings: it is not what a folder below it belongs to.
+func topOf(dir, home string) string {
+	for at := dir; ; at = filepath.Dir(at) {
+		if isRepo(at) && (at == dir || at != home) {
+			return at
+		}
+		if filepath.Dir(at) == at {
+			return ""
+		}
+	}
 }
 
 // roots are the tops a listing can climb to: / on Linux and macOS, the drives there are on Windows.

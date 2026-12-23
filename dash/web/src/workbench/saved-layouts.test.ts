@@ -69,6 +69,17 @@ describe('migrate', () => {
     }
   })
 
+  it('opens a dock that dockview had folded to a strip: the app hides docks, and folds none', () => {
+    const folded = arrangement()
+    folded.edgeGroups = {
+      right: { size: 320, visible: true, collapsed: true, group: { id: '5', views: ['diff'] } },
+      bottom: { size: 200, visible: false, collapsed: true, group: { id: '6', views: [] } },
+    } as unknown as SerializedDockview['edgeGroups']
+    const docks = migrate(folded, 2, {}, () => true)!.arrangement.edgeGroups!
+    expect(docks.right).toEqual({ size: 320, visible: true, group: { id: '5', views: ['diff'] } })
+    expect(docks.bottom).toEqual({ size: 200, visible: false, group: { id: '6', views: [] } })
+  })
+
   it('takes a current arrangement as it is, and refuses what is not one', () => {
     const migrated = migrate(arrangement(), 1)!
     expect(migrated.skipped).toEqual(['old-map', 'gone']) // no renames at version 1: old-map is unknown

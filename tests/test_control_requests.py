@@ -289,8 +289,8 @@ class AcceptCliTests(Base):
                     self.live()
                 result = self.control('accept', self.plan, *args)
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
-                if what == 'not live':
-                    self.assertIn('forge-parallel.sh accept', result.stderr)   # what to run instead
+                if what == 'not live':   # with no run it accepts now (test_control_idle.py): here there is no work yet
+                    self.assertIn('no reviewed work to accept', result.stderr)
         self.assertEqual(self.requests(), [])
         self.live()
         for task in ('x', 'f'):                                               # the valid controls
