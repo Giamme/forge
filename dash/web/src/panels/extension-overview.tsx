@@ -28,6 +28,7 @@ import { AskGroups, ChangedLines } from './extension-asks'
 import { ExtensionLocal } from './extension-local'
 import { ExtensionModels } from './extension-models'
 import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extension-options'
+import { ExtensionOwnFiles } from './extension-own-files'
 import { ExtensionPlate, Failure, NoExtension, Section } from './extension-parts'
 import { WhereItShows } from './extension-places'
 import { ProblemKeys, ProblemList } from './extension-problem-list'
@@ -92,6 +93,7 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
         <WhereItShows extension={e} />
         {allowed && <ExtensionModels extension={e} off={off} />}
         {allowed && <ExtensionLocal extension={e} off={off} />}
+        {allowed && <ExtensionOwnFiles extension={e} off={off} />}
         {/* Keyed by the values in effect: saved here or elsewhere, the form shows them. */}
         {allowed && has(e.manifest?.settings) && <ExtensionSettings key={JSON.stringify(e.settings ?? {})} extension={e} scope={scope} off={off} />}
         {allowed && has(e.manifest?.secrets) && <ExtensionSecrets extension={e} scope={scope} off={off} />}
@@ -304,7 +306,7 @@ function Remove({ extension: e, busy, off, onRemove }: { extension: Extension; b
             <AlertDialogDescription>
               {e.draft
                 ? 'Its folder is deleted, with everything the AI wrote there, and so is your OK.'
-                : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays in the app’s state folder.'}
+                : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays on this computer: Settings, Storage lists its files.'}
             </AlertDialogDescription>
             {e.dir && <code className="wrap-anywhere mono-code text-ink-2">{e.dir}</code>}
           </AlertDialogBody>

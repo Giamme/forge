@@ -302,6 +302,8 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   const tour = existsSync(at('assets/sounds/tour.wav')) && secondsOf(readFileSync(at('assets/sounds/tour.wav')))
   const undone = await call('undo', {})
   await until(async () => !/tour/.test(read(file)))
+  // The page hears of the sound a moment later: its row comes above the documents, and moves the one that is pressed next.
+  await until(() => ask(() => window.studio.library.sounds.some(({ path }) => path === 'assets/sounds/tour.wav')))
   if (named.code !== 0 || told.code !== 0 || !(tour > length) || /guess/.test(told.text) || !read('assets/sounds/tour.srt').startsWith('1\n00:00:00,050 --> ') || undone.code !== 0) {
     fail(`an AI's sound: ${named.code}, ${told.code} ${told.text}, ${tour} s, undo ${undone.code} ${undone.text}`)
   } else step(`it says how a name sounds, and makes the sound: ${told.text.split('\n')[0]}`)
