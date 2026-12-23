@@ -254,6 +254,19 @@
   left: -5px;
   cursor: nwse-resize;
 }
+/* A thing a few pixels high or wide has them around it, so that a press on the thing means the thing. */
+.handles[data-low] > :is([data-side="n"], [data-side="ne"], [data-side="nw"]) {
+  top: -9px;
+}
+.handles[data-low] > :is([data-side="s"], [data-side="se"], [data-side="sw"]) {
+  bottom: -9px;
+}
+.handles[data-narrow] > :is([data-side="e"], [data-side="ne"], [data-side="se"]) {
+  right: -9px;
+}
+.handles[data-narrow] > :is([data-side="w"], [data-side="nw"], [data-side="sw"]) {
+  left: -9px;
+}
 .link-from {
   width: 14px;
   height: 14px;

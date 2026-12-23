@@ -15,12 +15,22 @@ import { keylinesOf } from './snaps.js'
 
 const PARTS = 400 // shapes of a group that get an outline each
 const LEAST = 8 // px that a unit is wide from which the grid shows
+const AWAY = 6 // px that the handles of a small shape stand away from it
 
 const outlines = new WeakMap()
 // outlineOf is the path of a shape as it stands in its file.
 function outlineOf(drawing, node) {
   if (!outlines.has(node)) outlines.set(node, kindOf(node) === 'path' ? (attr(node, 'd') ?? '') : write(pathOf(drawing, node), 4))
   return outlines.get(node)
+}
+
+// apart moves two sides of a frame away from each other, so far that their handles leave what lies between them free.
+function apart(at, one, other) {
+  const [[ax, ay], [bx, by]] = [at[one[1]], at[other[1]]]
+  const far = Math.hypot(bx - ax, by - ay) || 1
+  const [dx, dy] = [((bx - ax) / far) * AWAY, ((by - ay) / far) * AWAY]
+  for (const side of one) at[side] = [at[side][0] - dx, at[side][1] - dy]
+  for (const side of other) at[side] = [at[side][0] + dx, at[side][1] + dy]
 }
 
 export class Over {
@@ -156,6 +166,9 @@ export class Over {
     const small = { x: frame.box.width * long < 26, y: frame.box.height * long < 26 }
     const flat = { x: !(frame.box.width > 0), y: !(frame.box.height > 0) }
     const at = Object.fromEntries(SIDES.map((side) => [side, this.spot(...spotOf(frame, side))]))
+    // A shape a few pixels high or wide has them around it, so that a press on the shape means the shape.
+    if (small.y && !flat.y) apart(at, ['nw', 'n', 'ne'], ['sw', 's', 'se'])
+    if (small.x && !flat.x) apart(at, ['nw', 'w', 'sw'], ['ne', 'e', 'se'])
     const angle = (Math.atan2(frame.m[1], frame.m[0]) * 180) / Math.PI
     const press = (side) => (event) => this.press(event, () => size(this.canvas, event, side))
     const twist = (event) => this.press(event, () => turn(this.canvas, event))

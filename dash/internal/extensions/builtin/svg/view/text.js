@@ -62,7 +62,7 @@ export function placeWords(canvas, event) {
   })
 }
 
-// editWords has a text written over where it stands: Enter ends it, Shift Enter makes a new line, Esc leaves it as it was.
+// editWords has a text written over where it stands: Enter and Esc end it, Shift Enter makes a new line.
 // One that is new is in a draft, and is written once it has words. One whose parts are dressed each in their own way is
 // written over part by part, in the pane: at is the element that is under the pointer.
 export function editWords(canvas, key, { draft: fresh = null, at = null } = {}) {
@@ -126,7 +126,7 @@ export function editWords(canvas, key, { draft: fresh = null, at = null } = {}) 
     event.stopPropagation()
     if (event.key === 'Escape' || (event.key === 'Enter' && !event.shiftKey)) {
       event.preventDefault()
-      end(event.key === 'Enter')
+      end(true)
       canvas.el.focus({ preventScroll: true })
     }
   }, { signal })

@@ -337,8 +337,14 @@ export class Canvas {
         return click?.(e)
       }
       last = e
-      if (frame) step()
-      end()
+      // The frame it still waits for would go on after the end.
+      const waits = frame
+      cancelAnimationFrame(frame)
+      try {
+        if (waits) step()
+      } finally {
+        end()
+      }
       this.studio.attempt(() => drop?.())
     }, { signal })
     this.el.addEventListener('pointercancel', stop, { signal })
@@ -507,7 +513,7 @@ export class Canvas {
       ${boxes.map((box, i) => (box ? html`<div class="outline" data-kind=${picked[i].key ? 'picked' : 'frame'} style=${css(this.screen(box))}></div>` : nothing))}
       ${alone ? nothing : html`<div class="outline" data-kind="all" style=${css(spot)}></div>`}
       ${sized && (!small.x || !small.y)
-        ? html`<div class="handles" style=${css(spot)}>
+        ? html`<div class="handles" ?data-low=${small.y} ?data-narrow=${small.x} style=${css(spot)}>
             ${sides.map((side) => html`<i data-side=${side} @pointerdown=${(event) => this.size(event, side)}></i>`)}
           </div>`
         : nothing}

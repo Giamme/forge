@@ -286,8 +286,14 @@ export class Canvas {
         return studio.attempt(() => click?.(e))
       }
       last = e
-      if (frame) step()
-      end()
+      // The frame it still waits for would go on after the end.
+      const waits = frame
+      cancelAnimationFrame(frame)
+      try {
+        if (waits) step()
+      } finally {
+        end()
+      }
       return studio.attempt(() => drop?.())
     }, { signal })
     this.el.addEventListener('pointercancel', stop, { signal })
