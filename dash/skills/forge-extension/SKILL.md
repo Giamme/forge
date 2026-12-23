@@ -174,7 +174,7 @@ your own.
 
 | Command | What it does |
 |---|---|
-| `forge dash ext schema` | the manifest's schema, the slots, the bridge, and the kit's elements and icons |
+| `forge dash ext schema` | the manifest's schema, the slots, the bridge, and the kit's elements and icons; `--types`: the kit's types, for one who writes TypeScript with a bundler of their own (plain modules need neither) |
 | `forge dash ext new NAME --in DIR` | a starter in a new folder: a panel, or an app with `--template app` |
 | `forge dash ext check DIR…` | problems (exit 5) and warnings, as the app checks; `--live` also loads its pages in the running app |
 | `forge dash ext dev DIR` | loads the folder in the running app, reloads on every save, and prints what goes wrong there, until Ctrl C |

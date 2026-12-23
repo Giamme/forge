@@ -74,7 +74,8 @@ commands:
                      is refused, 1 when its program fails)
   ext dir            print the extensions folder
   ext schema         print the manifest's schema, the places a piece may show, the bridge's methods and
-                     the kit's elements and icons as one JSON text
+                     the kit's elements and icons as one JSON text (--types: the kit's types instead,
+                     for an extension written in TypeScript)
   board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
                      board.json, one frame, tokens.css, components.css, comments.json
   board check PATH…  check design boards as Design shows them: problems (exit 5), such as a page that

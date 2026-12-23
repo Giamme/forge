@@ -52,6 +52,8 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		booleans["check"] = true
 	case "index":
 		booleans["refresh"] = true
+	case "schema":
+		booleans["types"] = true
 	case "check":
 		booleans["live"] = true
 	case "tools":
@@ -77,7 +79,11 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if !want(0, "no argument") {
 			return launcher.ExitUsage
 		}
-		_, _ = stdout.Write(extensions.SchemaText())
+		text := extensions.SchemaText()
+		if flags["types"] == "true" {
+			text = extensions.KitTypes()
+		}
+		_, _ = stdout.Write(text)
 		return launcher.ExitOK
 	case "dir":
 		if !want(0, "no argument") {

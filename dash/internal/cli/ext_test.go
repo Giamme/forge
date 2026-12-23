@@ -46,6 +46,9 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	if code != 0 || json.Unmarshal([]byte(out), &schema) != nil || schema["manifest"] == nil || schema["bridge"] == nil || schema["kit"] == nil {
 		t.Fatalf("schema: %d %.200q", code, out)
 	}
+	if code, out, _ = runCLI("ext", "schema", "--types"); code != 0 || !strings.Contains(out, "export declare const forge: Forge") {
+		t.Fatalf("the kit's types: %d %.200q", code, out)
+	}
 	code, out, _ = runCLI("ext", "dir", "--json")
 	var dir struct{ Dir string }
 	if code != 0 || json.Unmarshal([]byte(out), &dir) != nil || !strings.HasSuffix(dir.Dir, filepath.Join("forge", "dash", "extensions")) {

@@ -126,6 +126,24 @@ and exits with 5 when one met a problem.
 While `dev` loads a folder, an installed extension with the same id stands back, and the one being written runs in its
 place, with a card of its own; once `dev` ends, the installed one is there again.
 
+### With TypeScript or React
+
+Nothing has to be built: every extension of forge's is plain modules, the design board and the 3D modeller too, and the
+app brings no bundler. If you write TypeScript or React all the same, keep the sources and `node_modules` beside the
+extension's folder, and have your own bundler write into it:
+
+```bash
+forge dash ext new my-panel                                # what the app loads
+mkdir -p src/~kit
+forge dash ext schema --types > src/~kit/forge-kit.d.ts    # the kit's types, for your editor and for tsc
+npx esbuild src/main.tsx --bundle --format=esm --jsx=automatic '--external:./~kit/*' --outfile=my-panel/main.js --watch
+forge dash ext dev my-panel                                # in another terminal: each build is loaded
+```
+
+`import { forge } from './~kit/forge-kit.js'` stays in what is built as it is, since the app has the kit. React 19 gives the
+kit's elements their properties and hears their events: `<fd-list items={runs} onselect={pick} />`. A page can run no
+`eval`, which some bundlers write while one develops.
+
 ### Where a panel shows
 
 A panel's `role` says what it is, and the app places it: `main` is a tab of a page (the extension's
@@ -1090,7 +1108,7 @@ again. The extension's page under Manage says how much that is, and deletes it.
 | `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project, and which of them do not answer |
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
 | `forge dash mcp [--project DIR] [--tools A,B]` | The tools as an MCP server, for a harness |
-| `forge dash ext schema` | The schema, the slots, the bridge's methods, and the kit's elements and icons, as JSON |
+| `forge dash ext schema [--types]` | The schema, the slots, the bridge's methods, and the kit's elements and icons, as JSON; `--types`: the kit's types, for TypeScript |
 | `forge dash board new\|check\|shot\|schema` | Design boards |
 
 Every command takes `--json`.
