@@ -243,6 +243,10 @@ it with `forge watch "$PLAN"` instead: one line per task status change, ending w
 the decision to you while the run continues. Re-reading the logs or the task statuses in a loop is
 the polling the skill avoids; these two are not.
 
+When it ends, `run` prints each task's status, what it accepted or leaves for you to decide, and where
+the reports are. A run of one task prints both reports as well, as a solo run does: what the
+implementer built, chose and left open, and what the reviewer found and repaired.
+
 `integrate` refuses without `--approved`, and refuses on a dirty working tree.
 A task that turns out to be several pieces can be split into subtasks without editing the plan:
 see [Splitting a task into subtasks](#splitting-a-task-into-subtasks). `--max-parallel` bounds the

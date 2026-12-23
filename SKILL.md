@@ -60,7 +60,7 @@ For anything else, read the one that applies before acting; every flag is in [co
 
 ## Reporting
 
-Read each task's `dwarf.last` and `qa.last` once (a solo run prints them), raw logs only
+Read each task's `dwarf.last` and `qa.last` once (a solo or one-task run prints them), raw logs only
 when needed. Report findings faithfully and name verification limits. Source or review mutations
 invalidate acceptance. A missing verdict is UNKNOWN. No repository verification command means
 UNVERIFIED, even when QA passes. `STALE` means verification ran on an earlier commit: the

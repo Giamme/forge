@@ -4335,6 +4335,7 @@ do_run() {
   retro_line="$(forge_retro_summary_line "$PLAN")"
 
   echo
+  report_one_task "$PLAN"
   echo "results (integration branch: $int_br)"
   echo "artifacts: $PLAN/tasks/<id>/{dwarf,qa}.{last,log}; results: $PLAN/results.tsv"
   # 14 covers NEEDS_DECISION; 9 pushes the branch column out for IMPLEMENTED (11) too.

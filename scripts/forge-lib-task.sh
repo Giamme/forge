@@ -1856,6 +1856,24 @@ report_escalations() { # report_escalations <plan>
   return 0
 }
 
+# A role's last message, so that whoever started the run needs to read nothing else to report it.
+role_message() { # role_message <title> <file>
+  [ -s "$2" ] || return 0
+  echo "--- $1 ($2) ---"
+  awk -v file="$2" '{ n += length($0) + 1 } n > 12000 { print "[... cut here; the rest is in " file "]"; exit } { sub(/\r$/, ""); print }' "$2"
+  echo
+}
+
+# A run of one task prints both reports, as a solo run does. What the implementer chose or left open, and what the
+# reviewer repaired, stands nowhere else in the summary. With more tasks it only names the files.
+report_one_task() { # report_one_task <plan>
+  local id="" n=0 t
+  for t in $(all_ids "$1/tasks.tsv"); do id="$t"; n=$((n+1)); done
+  [ "$n" = 1 ] || return 0
+  role_message "The implementer's report" "$1/tasks/$id/dwarf.last"
+  role_message "The review" "$1/tasks/$id/qa.last"
+}
+
 run_report_extras() { # run_report_extras <plan> [<verification dir>]
   report_infra "$1"
   report_escalations "$1"

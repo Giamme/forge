@@ -363,14 +363,6 @@ END="$(forge_tree "$REPO")" || die "cannot capture implementation" 3
 echo "$END" > "$RUN/reviewed.tree"
 git -C "$REPO" diff --binary "$START" "$END" -- . ':(exclude).forge' > "$RUN/changes.diff" || die "cannot create diff" 3
 
-# A role's last message, so that whoever started the run needs to read nothing else to report it.
-solo_message() { # solo_message <title> <file>
-  [ -s "$2" ] || return 0
-  echo "--- $1 ($2) ---"
-  awk -v file="$2" '{ n += length($0) + 1 } n > 12000 { print "[... cut here; the rest is in " file "]"; exit } { sub(/\r$/, ""); print }' "$2"
-  echo
-}
-
 # What the reviewer repaired in its own copy, taken into the working tree like the rest of the change: uncommitted,
 # and the user's staging as it was. A repair forge refuses leaves the tree alone, and the findings the reviewer had
 # marked [FIXED] are open again for the gate, as in a decomposed run (task_take_fixes).
@@ -407,7 +399,7 @@ if [ ! -s "$RUN/changes.diff" ]; then
   # Nor did one its CLI cancelled before it changed anything.
   grep -qx 'class=cancelled' "$RUN/dwarf.infra" 2>/dev/null && die "the dwarf was cancelled by its CLI before it changed anything — an infrastructure failure, not a refusal: $(sed -n 's/^detail=//p' "$RUN/dwarf.infra"); fix the cause and run again (see $RUN/dwarf.infra)" 8
   note "the dwarf produced no changes at all — see $RUN/dwarf.last for what it said"
-  solo_message "The implementer's report" "$RUN/dwarf.last"
+  role_message "The implementer's report" "$RUN/dwarf.last"
   echo NOCHANGES > "$RUN/verdict"
   exit 5
 fi
@@ -527,8 +519,8 @@ fi
 echo "${verdict:-UNKNOWN}" > "$RUN/verdict"
 
 echo
-solo_message "The implementer's report" "$RUN/dwarf.last"
-solo_message "The review" "$RUN/qa.last"
+role_message "The implementer's report" "$RUN/dwarf.last"
+role_message "The review" "$RUN/qa.last"
 echo "dwarf:  $DWARF   ${dur_dwarf:-?}s"
 echo "qa:     $QA   ${dur_qa:-?}s   verdict: ${verdict:-UNKNOWN}$gate_note"
 [ -z "$fixed_note" ] || echo "fixes:  $fixed_note"
