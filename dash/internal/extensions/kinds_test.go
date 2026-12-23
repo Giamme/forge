@@ -430,7 +430,7 @@ func TestAListingThatTakesTooLongIsNoEmptyOne(t *testing.T) {
 	w.look(t.Context())
 
 	before := lookFor
-	lookFor = time.Nanosecond
+	lookFor = 0 // over from the start, also where the clock moves in steps (Windows)
 	t.Cleanup(func() { lookFor = before })
 	list("icons/known.svg", true)
 	if paths := w.look(t.Context()); len(paths) > 0 {
