@@ -58,8 +58,8 @@ describe('when it is heard', () => {
     world = speakWorld({}, { runs: { r1: RUN } })
     played = []
     refuses = null
-    const audio = () => ({ currentTime: 0, play: async function () { if (refuses) throw refuses; played.push(this) }, pause: () => {} })
-    crier = new Crier(world.bridge, world.engine, { audio })
+    const take = () => ({ currentTime: 0, play: async function () { if (refuses) throw refuses; played.push(this) } })
+    crier = new Crier(world.bridge, world.engine, { players: { take, give: () => {} } })
     await keepAloud(world.bridge.store, { ...(await readAloud(world.bridge.store)), ai: true, needs: true })
   })
   afterEach(() => {

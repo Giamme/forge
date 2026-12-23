@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -97,6 +98,76 @@ func TestFilesStayInsideTheirFolderLinksIncluded(t *testing.T) {
 	// No project picked: nothing.
 	if _, err := l.m.Call(Call{Key: e.Key, Method: "files.list", Params: json.RawMessage(`{"folder": "design"}`)}); err == nil {
 		t.Fatal("listed with no project")
+	}
+}
+
+// A dot file has other names too: a link that leads to it and, on Windows, the short one the disk gives it (GIT~1 is
+// .git). By none of them is it listed, read, served, changed, moved or removed.
+func TestADotFileIsReachedByNoOtherName(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	design := filepath.Join(l.project, "design")
+	settings := filepath.Join(design, ".claude", "settings.json")
+	put(t, settings, "mine")
+	put(t, filepath.Join(design, ".env"), "secret")
+	put(t, filepath.Join(design, "board.json"), "{}")
+	folder, file := otherName(t, filepath.Join(design, ".claude")), otherName(t, filepath.Join(design, ".env"))
+	said := func(a Answer) string { data, _ := json.Marshal(a.Result); return string(data) }
+
+	a, err := l.call(e.Key, "files.list", `{"folder": "design", "deep": true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed := said(a); !strings.Contains(listed, "board.json") || strings.Contains(listed, "settings") || strings.Contains(listed, `"`+file+`"`) {
+		t.Errorf("listed %s", listed)
+	}
+	for _, c := range [][2]string{
+		{"files.list", `{"folder": "design", "path": "` + folder + `"}`},
+		{"files.read", `{"folder": "design", "path": "` + folder + `/settings.json"}`},
+		{"files.read", `{"folder": "design", "path": "` + file + `"}`},
+		{"files.write", `{"folder": "design", "path": "` + folder + `/settings.json", "text": "theirs"}`},
+		{"files.write", `{"folder": "design", "path": "` + folder + `/new/hooks.json", "text": "theirs"}`},
+		{"files.move", `{"folder": "design", "path": "board.json", "to": "` + folder + `/board.json"}`},
+		{"files.move", `{"folder": "design", "path": "` + folder + `/settings.json", "to": "settings.json"}`},
+		{"files.move", `{"folder": "design", "path": "` + folder + `", "to": "claude"}`},
+		{"files.remove", `{"folder": "design", "path": "` + folder + `/settings.json"}`},
+		{"files.remove", `{"folder": "design", "path": "` + folder + `"}`},
+	} {
+		if a, err := l.call(e.Key, c[0], c[1]); err == nil {
+			t.Errorf("%s %s: %s", c[0], c[1], said(a))
+		}
+	}
+	if _, err := l.m.PutFile(e.Key, l.project, "design", folder+"/settings.json", strings.NewReader("theirs"), false, false); err == nil {
+		t.Error("files.put wrote it")
+	}
+	if data, _ := os.ReadFile(settings); string(data) != "mine" {
+		t.Errorf("the settings are %q now", data)
+	}
+	if _, err := os.Stat(filepath.Join(design, ".claude", "new")); err == nil {
+		t.Error("a folder was made in the dot folder")
+	}
+	if f, err := l.m.ProjectFile(e, "", "design/"+folder+"/settings.json"); err == nil {
+		f.Close()
+		t.Error("a frame was served it")
+	}
+	for name, dot := range map[string]bool{".git": true, "a/.env": true, "\u200c.git/config": true, "a/\ufeff.env": true, "a.b/c": false, "~x/a..b": false} {
+		if DotPart(name) != dot {
+			t.Errorf("DotPart(%q) is %v", name, !dot)
+		}
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// A folder the manifest lists may lead to no dot folder either.
+	put(t, filepath.Join(l.project, ".notes", "a.md"), "secret")
+	if err := os.MkdirAll(filepath.Join(l.project, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../.notes", filepath.Join(l.project, "docs", "notes")); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := l.call(e.Key, "files.read", `{"folder": "docs/notes", "path": "a.md"}`); err == nil || !strings.Contains(err.Error(), "dot folder") {
+		t.Errorf("read through a listed folder: %v %v", a, err)
 	}
 }
 
@@ -194,6 +265,77 @@ func TestAWatchedFolderTellsWhatChangedAndFramesSeeItsFiles(t *testing.T) {
 			f.Close()
 			t.Errorf("served %s", bad)
 		}
+	}
+}
+
+// A watched folder rests while no page listens to its topic: what changed meanwhile is told once one does.
+func TestAWatchedFolderRestsWhileNoPageListens(t *testing.T) {
+	var mu sync.Mutex
+	listening := map[string]int{}
+	changes := make(chan FilesChange, 16)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(c FilesChange) { changes <- c }
+	l.m.opts.Listeners = func() map[string]int {
+		mu.Lock()
+		defer mu.Unlock()
+		return maps.Clone(listening)
+	}
+	e := l.on("filing", filing, "index.html")
+	watch := func(folder string) string {
+		answer, err := l.call(e.Key, "files.watch", `{"folder": "`+folder+`"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer.Result.(map[string]any)["topic"].(string)
+	}
+	design, notes := watch("design"), watch("docs/notes")
+	if again := watch("design"); again != design || design == notes {
+		t.Fatalf("asked again: %s; the first time %s, and %s for the other folder", again, design, notes)
+	}
+
+	put(t, filepath.Join(l.project, "design", "home.html"), "<h1>Home</h1>")
+	put(t, filepath.Join(l.project, "docs", "notes", "a.md"), "a")
+	select {
+	case c := <-changes:
+		t.Fatalf("told %+v, and no page listens", c)
+	case <-time.After(3 * WatchEvery):
+	}
+	mu.Lock()
+	listening[design] = 1
+	mu.Unlock()
+	select {
+	case c := <-changes:
+		if c.Folder != "design" || strings.Join(c.Paths, ",") != "home.html" {
+			t.Fatalf("told %+v", c)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("nothing was told to the page that listens")
+	}
+	select {
+	case c := <-changes:
+		t.Fatalf("told %+v, which no page listens to", c)
+	case <-time.After(3 * WatchEvery):
+	}
+}
+
+func TestAWatchedFolderIsLookedAtLessOftenWhileNobodySeesThePages(t *testing.T) {
+	changes := make(chan time.Time, 16)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(FilesChange) { changes <- time.Now() }
+	l.m.opts.Hidden = func() bool { return true }
+	e := l.on("filing", filing, "index.html")
+	asked := time.Now()
+	if _, err := l.call(e.Key, "files.watch", `{"folder": "design"}`); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(l.project, "design", "home.html"), "<h1>Home</h1>")
+	select {
+	case told := <-changes:
+		if after := told.Sub(asked); after < WatchHidden {
+			t.Fatalf("told after %v", after)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("nothing was told")
 	}
 }
 

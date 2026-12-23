@@ -1,11 +1,10 @@
 package harness
 
 import (
-	"bufio"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"sync"
+
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // Record is one thing the app did to a harness: an update (from which version to which), an install,
@@ -38,20 +37,13 @@ func OpenHistory(path string) *History {
 	if path == "" {
 		return h
 	}
-	file, err := os.Open(path)
-	if err != nil {
-		return h
-	}
-	defer file.Close()
-	lines := bufio.NewScanner(file)
-	lines.Buffer(make([]byte, 64<<10), 1<<20)
-	for lines.Scan() {
+	_ = userfile.EachLine(path, func(line []byte) {
 		h.lines++
 		var r Record
-		if json.Unmarshal(lines.Bytes(), &r) == nil && r.Harness != "" {
+		if json.Unmarshal(line, &r) == nil && r.Harness != "" {
 			h.records = append(h.records, r)
 		}
-	}
+	})
 	if len(h.records) > HistoryKept {
 		h.records = h.records[len(h.records)-HistoryKept:]
 	}
@@ -72,29 +64,20 @@ func (h *History) Add(r Record) {
 	if h.path == "" {
 		return
 	}
-	_ = os.MkdirAll(filepath.Dir(h.path), 0o700)
 	if rewrite {
-		tmp := h.path + ".tmp"
-		file, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-		if err != nil {
-			return
-		}
+		var text []byte
 		for _, rec := range h.records {
 			line, _ := json.Marshal(rec)
-			_, _ = file.Write(append(line, '\n'))
+			text = append(append(text, line...), '\n')
 		}
-		if file.Close() == nil && os.Rename(tmp, h.path) == nil {
+		file := userfile.File{Path: h.path, Name: "the harnesses' history"}
+		if file.Replace(text) == nil {
 			h.lines = len(h.records)
 		}
 		return
 	}
-	file, err := os.OpenFile(h.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
 	line, _ := json.Marshal(r)
-	_, _ = file.Write(append(line, '\n'))
-	_ = file.Close()
+	_, _ = userfile.AddLine(h.path, line)
 }
 
 // Recent are the newest n records, newest first.

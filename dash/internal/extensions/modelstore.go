@@ -161,7 +161,7 @@ func (s *modelStore) get(key string, m Model) error {
 	}
 	// Half a gigabyte stays free: a full disk stops more than this download.
 	if free, ok := freeSpace(s.dir); ok && free < need+512<<20 {
-		return fmt.Errorf("%s needs %s more, and the disk has %s free", m.Title, sizeText(need), sizeText(free))
+		return fmt.Errorf("%s needs %s more, and the disk has %s free", m.Title, SizeText(need), SizeText(free))
 	}
 	s.mu.Lock()
 	k := jobKey(key, m.ID)
@@ -415,7 +415,7 @@ func (s *modelStore) fetchRange(ctx context.Context, f ModelFile, part *os.File,
 		}
 		if err != nil && have+n < f.Size {
 			if errors.Is(err, io.EOF) {
-				return n, restart, fmt.Errorf("%s sent %s of %s", host(f.URL), sizeText(have+n), sizeText(f.Size))
+				return n, restart, fmt.Errorf("%s sent %s of %s", host(f.URL), SizeText(have+n), SizeText(f.Size))
 			}
 			return n, restart, fmt.Errorf("the download from %s broke off", host(f.URL))
 		}
@@ -602,7 +602,7 @@ func (m *Manager) OpenModelFile(e Extension, id, name string) (io.ReadSeekCloser
 			continue
 		}
 		if !f.Fetched() {
-			file, err := e.fsys.Open(f.Path)
+			file, err := openPlain(e.fsys, f.Path)
 			if err != nil {
 				return nil, time.Time{}, err
 			}

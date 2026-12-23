@@ -9,13 +9,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Model on Windows ${{ matrix.args }}
-    runs-on: windows-latest
+    name: Extensions in forge's own window and in Safari
+    runs-on: macos-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        args: ['', '--use-angle=swiftshader']
     defaults:
       run:
         shell: bash
@@ -29,22 +25,29 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: dash/go.mod
-          cache-dependency-path: dash/go.sum
+          cache-dependency-path: |
+            dash/go.sum
+            dash/window/go.sum
       - uses: actions/setup-python@v6
         with:
           python-version: 3.x
+      - name: This machine
+        run: |
+          sw_vers; sysctl -n hw.memsize hw.model machdep.cpu.brand_string || true; df -h / | tail -1
+          system_profiler SPDisplaysDataType | head -30 || true
+          sudo safaridriver --enable && echo "Safari's driver is on"
       - name: npm ci
         working-directory: dash/web
         run: npm ci
       - name: Build the page
         working-directory: dash/web
         run: npm run build
-      - name: Build the binary
+      - name: Build the binary and the window
         working-directory: dash
-        run: go build -trimpath -o bin/forge-dash.exe .
-      - name: What its pictures cost, and Model's steps
-        working-directory: dash/web
+        run: |
+          go build -trimpath -o bin/forge-dash .
+          cd window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w' -o ../bin/forge-dash-window .
+      - name: The probe
         env:
-          PROBE_ARGS: ${{ matrix.args }}
-          AGAIN: '1'
-        run: node e2e/probe.mjs 2>&1 | cut -c1-3000 || true
+          PICTURES: '1'
+        run: node dash/web/e2e/probe-mac/run.mjs "$RUNNER_TEMP/probe" window webkit windowdraw draw 2>&1

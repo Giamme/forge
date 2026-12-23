@@ -2,7 +2,6 @@ package extensions
 
 import (
 	"fmt"
-	"io/fs"
 	"net/url"
 	"path"
 	"slices"
@@ -93,7 +92,7 @@ var notWeights = map[string]string{
 }
 
 // modelProblems are the check's findings about models.
-func modelProblems(m *Manifest, fsys fs.FS, root string, add adder) {
+func modelProblems(m *Manifest, ask asker, add adder) {
 	seen := map[string]bool{}
 	var all int64
 	for i, model := range m.Models {
@@ -123,7 +122,7 @@ func modelProblems(m *Manifest, fsys fs.FS, root string, add adder) {
 				if f.SHA256 != "" {
 					add(at+"/sha256", "a file that ships in the folder has no hash of its own", "remove it: the folder's own hash covers the file")
 				}
-				if problem := fileProblem(fsys, root, f.Path); problem != "" {
+				if problem := ask(question{name: f.Path}); problem != "" {
 					add(at+"/path", problem, "ship the file in the folder, or give its url, sha256 and size")
 				}
 				continue
@@ -142,12 +141,12 @@ func modelProblems(m *Manifest, fsys fs.FS, root string, add adder) {
 		}
 	}
 	if all > MaxModels {
-		add("/models", fmt.Sprintf("the models come to %s", sizeText(all)), fmt.Sprintf("%s at most for one extension", sizeText(MaxModels)))
+		add("/models", fmt.Sprintf("the models come to %s", SizeText(all)), fmt.Sprintf("%s at most for one extension", SizeText(MaxModels)))
 	}
 }
 
-// sizeText writes bytes for people: 1.7 GB, 26 MB, 12 KB.
-func sizeText(n int64) string {
+// SizeText writes bytes for people: 1.7 GB, 26 MB, 12 KB.
+func SizeText(n int64) string {
 	switch {
 	case n >= 1e9:
 		return strings.Replace(fmt.Sprintf("%.1f GB", float64(n)/1e9), ".0 GB", " GB", 1)

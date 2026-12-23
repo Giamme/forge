@@ -73,20 +73,21 @@ export function diff(before, after) {
   }))
 }
 
-// place finds where a piece of text is, nearest to where it was: by what is around it when it moved. Where one of its
-// neighbours is another by now, the other one says it.
+// place finds where a piece of text is, nearest to where it was: by what is around it when it moved.
 function place(text, piece, pre, post, near) {
-  for (const [ahead, behind] of [[AROUND, AROUND], [0, AROUND], [AROUND, 0], [16, 16], [0, 0]]) {
-    const before = ahead ? pre.slice(-ahead) : ''
-    const whole = before + piece + post.slice(0, behind)
+  for (const around of [AROUND, 16, 0]) {
+    const before = around ? pre.slice(-around) : ''
+    const after = around ? post.slice(0, around) : ''
+    const whole = before + piece + after
+    // A few letters could be anywhere: they count only where they were, with what was around them.
+    if (whole.length < NEAR) return around && text.startsWith(whole, near - before.length) ? near : -1
     let best = -1
     for (let i = text.indexOf(whole); i >= 0; i = text.indexOf(whole, i + 1)) {
       const at = i + before.length
       if (best < 0 || Math.abs(at - near) < Math.abs(best - near)) best = at
       else break
     }
-    // With little around it a short piece could be anywhere, unless it is where it was.
-    if (best >= 0 && (whole.length >= NEAR || (best === near && ahead && behind))) return best
+    if (best >= 0) return best
   }
   return -1
 }
@@ -95,18 +96,15 @@ function place(text, piece, pre, post, near) {
 export function patch(text, hunks, back = false) {
   let out = text
   let shift = 0
-  for (const [i, hunk] of hunks.entries()) {
+  for (const hunk of hunks) {
     const [from, to] = back ? [hunk.now, hunk.old] : [hunk.old, hunk.now]
-    // What an older Forge kept of a change says more of what is around a part than both texts have there.
-    const [last, next] = [hunks[i - 1], hunks[i + 1]]
-    const pre = last ? hunk.pre.slice(Math.max(0, hunk.pre.length - (hunk.at - last.at - last.old.length))) : hunk.pre
-    const post = next ? hunk.post.slice(0, next.at - hunk.at - hunk.old.length) : hunk.post
-    // A diff counts in the text before it: going back, the parts before this one are done already. What somebody else
-    // wrote above moves them all alike.
-    const at = place(out, from, pre, post, hunk.at + shift)
+    // A diff counts in the text before it: going back, the parts before this one are done already.
+    const near = hunk.at + shift
+    const at = place(out, from, hunk.pre, hunk.post, near)
     if (at < 0) return null
     out = out.slice(0, at) + to + out.slice(at + from.length)
-    shift = at - hunk.at + (back ? 0 : to.length - from.length)
+    // What moved this part moved the ones after it as well.
+    shift += at - near + (back ? 0 : to.length - from.length)
   }
   return out
 }

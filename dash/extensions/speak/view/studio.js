@@ -26,7 +26,7 @@ const SAID = 6000 // ms that the bar under a script says which file was made
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 export class Studio {
-  constructor(bridge, { readOnly = false, draw = () => {}, engine = null, audio } = {}) {
+  constructor(bridge, { readOnly = false, draw = () => {}, engine = null } = {}) {
     this.bridge = bridge
     this.locked = readOnly // whether the app lets nothing be changed
     this.paint = draw
@@ -36,12 +36,13 @@ export class Studio {
     this.engine = engine ?? new Engine(bridge)
     const fail = (error) => this.fail(error)
     this.sounds = new Sounds(this.engine, { words: () => this.library?.words ?? {}, tell: () => this.came() })
-    this.speaker = new Speaker(this.sounds, { tell: () => this.turned(), fail, audio })
-    this.tape = new Tape({ tell: () => this.draw(), fail, audio })
+    this.speaker = new Speaker(this.sounds, { tell: () => this.turned(), fail })
+    this.tape = new Tape({ tell: () => this.draw(), fail })
     this.draft = { text: '', voice: VOICES[0].id } // what is written on the first page
     this.saving = null // {path, share, stop}: files that are being made
     this.made = null // {name, size}: what was just made of the open script
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
+    this.busy = Promise.resolve() // what turn waits for
     this.drawSoon = soon(() => this.draw(), 80)
     this.wantSoon = rested(() => this.want(), WRITES)
     this.clear()
@@ -227,22 +228,35 @@ export class Studio {
     await this.make({ ...structuredClone(script), title: `${script.title || 'Script'} copy`, file: {} })
   }
 
-  async remove({ path, title }) {
-    this.must()
-    if (this.doc?.path === path) this.go('home')
-    await this.steps.run({ title: `Delete ${title}`, by: YOU }, (work) => work.remove(path))
-    await this.reload()
-    this.say(`${title} is deleted`, 'Undo brings it back.')
+  // turn has a press wait for the one before it: only then it is known what there is to delete, or to take back. Where
+  // no project was read yet, or another one is picked by then, there is nothing to do.
+  turn(work) {
+    const { library } = this
+    const mine = this.busy.then(() => (library && library === this.library ? work() : undefined))
+    this.busy = mine.catch(() => {})
+    return mine
   }
 
-  async throwAway({ path, name }) {
-    this.must()
-    if (this.tape.id === path) this.tape.stop()
-    const { trash } = await this.bridge.files.remove({ folder: '.', path })
-    this.thrown = { path, name, trash }
-    await this.reload()
-    this.say(`${name} is deleted`, 'Undo brings it back.')
-  }
+  remove = ({ path, title }) =>
+    this.turn(async () => {
+      this.must()
+      if (!this.library.scripts.some((one) => one.path === path)) return
+      if (this.doc?.path === path) this.go('home')
+      await this.steps.run({ title: `Delete ${title}`, by: YOU }, (work) => work.remove(path))
+      await this.reload()
+      this.say(`${title} is deleted`, 'Undo brings it back.')
+    })
+
+  throwAway = ({ path, name }) =>
+    this.turn(async () => {
+      this.must()
+      if (!this.library.sounds.some((one) => one.path === path)) return
+      if (this.tape.id === path) this.tape.stop()
+      const { trash } = await this.bridge.files.remove({ folder: '.', path })
+      this.thrown = { path, name, trash }
+      await this.reload()
+      this.say(`${name} is deleted`, 'Undo brings it back.')
+    })
 
   // ---- what is heard
 
@@ -390,10 +404,16 @@ export class Studio {
     return { undo: this.steps.undoes(), redo: this.steps.redoes() }
   }
 
-  // back takes the last step back, or does it again: that of the open script, or any where none is open.
-  async back(undo = true) {
+  // back takes the last step back, or does it again: that of the open script, or any where none is open. A press is for
+  // the script it was made in, also when the person has opened another by its turn.
+  back = (undo = true) => {
+    const { doc } = this
+    return this.turn(() => this.takeBack(undo, this.library.scripts.some(({ path }) => path === doc?.path) ? doc : this.doc))
+  }
+
+  async takeBack(undo, doc) {
     this.must()
-    const { doc, thrown } = this
+    const { thrown } = this
     if (undo && !doc && thrown) {
       this.thrown = null
       await this.bridge.files.restore({ folder: '.', path: thrown.path, trash: thrown.trash })

@@ -1,13 +1,15 @@
 // From the index (#/extensions/manage?get=index): the index of known extensions (Giamme/forge-skills), each
 // with what it asks for, as the index read it from its manifest, and Install, which fetches the pinned
 // commit. The extension is then off until its own card, read from the files installed, is accepted.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { cardLines } from '@/lib/extension-card'
+import { modelFacts, sizeText } from '@/lib/extension-models'
 import { refreshExtensions, type Extension, type ExtensionIndex, type IndexEntry } from '@/lib/extensions'
+import { followOutside } from '@/lib/outside'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { GetPage } from './extension-get'
@@ -60,11 +62,22 @@ export function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boo
   const all = index?.extensions ?? []
   const words = find.trim().toLowerCase()
   const shown = all.filter((entry) => [entry.name, entry.id, entry.about, entry.repo, ...(entry.tags ?? [])].some((text) => text?.toLowerCase().includes(words)))
+  const list = (entries: IndexEntry[], heading?: string) =>
+    entries.length > 0 && (
+      <section aria-label={heading ?? 'Extensions'} className="flex flex-col gap-3">
+        {heading && <h3 className="m-0 border-t border-rule pt-5 text-item text-ink-strong">{heading}</h3>}
+        <ul className="m-0 flex list-none flex-col p-0">
+          {entries.map((entry) => (
+            <Entry key={entry.id} entry={entry} busy={state.busy} off={readOnly ? 'The app is read-only: it installs no extension.' : undefined} onInstall={() => void install(entry)} />
+          ))}
+        </ul>
+      </section>
+    )
   return (
     <GetPage
       slot="extension-index"
       title="From the index"
-      about="Extensions other people made, each with what it asks for. An install fetches the commit the index pins, and nothing of it runs until you accept its own card."
+      about="Extensions you can add, each with what it asks for. An install fetches the commit the index pins, and nothing of it runs until you accept its own card. A model it brings is fetched only when you ask for it."
       onClose={onClose}
       keys={
         <Button size="sm" variant="ghost" disabled={!!state.busy} title={index?.url} onClick={() => void read()}>
@@ -82,23 +95,31 @@ export function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boo
       {index && all.length === 0 && <p className="m-0 text-body text-ink-2">The index lists no extension yet.</p>}
       {all.length >= FIND_FROM && <Input aria-label="Find in the index" placeholder="Find by name or by what it does" value={find} onChange={(event) => setFind(event.target.value)} className="max-w-96" />}
       {all.length > 0 && !shown.length && <p className="m-0 text-body text-ink-2">Nothing in the index has those words.</p>}
-      {shown.length > 0 && (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {shown.map((entry) => (
-            <Entry key={entry.id} entry={entry} busy={state.busy} off={readOnly ? 'The app is read-only: it installs no extension.' : undefined} onInstall={() => void install(entry)} />
-          ))}
-        </ul>
-      )}
+      {list(shown.filter((entry) => !isExample(entry)))}
+      {list(shown.filter(isExample), 'Examples to learn from')}
     </GetPage>
   )
 }
 
 const short = (commit: string) => commit.slice(0, 7)
 
+const isExample = (entry: IndexEntry) => entry.tags?.includes('example') ?? false
+
+// Fact is one thing to know before an install: what it is about, and beside it (above it, where there is no room) the thing.
+function Fact({ about, children }: { about: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-4 gap-y-0.5 @min-[520px]:grid-cols-[88px_minmax(0,1fr)]">
+      <dt className="text-[12px] leading-5 text-muted-foreground">{about}</dt>
+      <dd className="m-0 flex min-w-0 flex-col gap-1.5 text-body text-pretty text-ink-2">{children}</dd>
+    </div>
+  )
+}
+
 function Entry({ entry, busy, off, onInstall }: { entry: IndexEntry; busy?: string; off?: string; onInstall: () => void }) {
   const name = entry.name || entry.id
-  const asks = cardLines({ permissions: entry.permissions ?? {} })
-  const changes = entry.changes ?? []
+  // The card's own words, but for a program: its commands are on the card one reads after the install.
+  const asks = cardLines({ permissions: entry.permissions ?? {}, capabilities: entry.capabilities }).map((line) => (line.kind === 'program' ? { ...line, text: `Run ${line.code}, with no command but those on its card` } : line))
+  const { changes = [], models = [], local = [], tools = 0 } = entry
   return (
     <li className="flex flex-col gap-2 border-t border-rule py-4 first:border-t-0 first:pt-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -115,13 +136,54 @@ function Entry({ entry, busy, off, onInstall }: { entry: IndexEntry; busy?: stri
         </span>
       </div>
       {entry.about && <p className="m-0 max-w-[76ch] text-body text-pretty text-ink-2">{entry.about}</p>}
-      <ul aria-label={`What ${name} asks for`} className="m-0 flex max-w-[76ch] list-disc flex-col gap-0.5 pl-5 text-body text-ink-2 marker:text-muted-foreground">
-        {asks.map((line) => (
-          <li key={line.key}>{line.text}</li>
-        ))}
-        {changes.length > 0 && <li>Asks you first, with its exact command, before: {changes.join(', ')}</li>}
-        {!asks.length && !changes.length && <li>Nothing: it shows its panels and nothing else</li>}
-      </ul>
+      <dl className="@container m-0 flex max-w-[84ch] flex-col gap-2">
+        {models.length > 0 && (
+          <Fact about={models.length === 1 ? 'Model' : 'Models'}>
+            {models.map((m) => (
+              <span key={m.id} className="flex flex-col">
+                <span className="text-ink">
+                  {m.title}, {m.size > 0 ? sizeText(m.size) : 'which comes with it'}
+                </span>
+                <span>
+                  {modelFacts(m).join(' · ')}
+                  {m.home && (
+                    <>
+                      {' · '}
+                      <a href={m.home} target="_blank" rel="noreferrer noopener" onClick={followOutside} onAuxClick={followOutside}>
+                        About the model
+                      </a>
+                    </>
+                  )}
+                </span>
+              </span>
+            ))}
+          </Fact>
+        )}
+        {local.length > 0 && (
+          <Fact about="Talks to">
+            {local.map((p) => (
+              <span key={p.id} className="flex flex-col">
+                <span className="text-ink">
+                  {p.title} on this computer, while you run it{p.optional ? '. It works without it, too' : ''}
+                </span>
+                {p.about && <span>{p.about}</span>}
+              </span>
+            ))}
+          </Fact>
+        )}
+        {tools > 0 && <Fact about="Your AI">{tools === 1 ? 'Gets 1 tool' : `Gets ${tools} tools`}</Fact>}
+        {(asks.length > 0 || changes.length > 0) && (
+          <Fact about="Asks to">
+            <ul aria-label={`What ${name} asks for`} className="m-0 flex list-none flex-col gap-0.5 p-0">
+              {asks.map((line) => (
+                <li key={line.key}>{line.text}</li>
+              ))}
+              {changes.length > 0 && <li>Ask you first, with its exact command, before: {changes.join(', ')}</li>}
+            </ul>
+          </Fact>
+        )}
+        {!asks.length && !changes.length && !models.length && !local.length && !tools && <Fact about="Asks for">Nothing: it shows its panels and nothing else</Fact>}
+      </dl>
       <span className="mono-code wrap-anywhere text-muted-foreground">
         {entry.repo}
         {entry.path && entry.path !== '.' ? `/${entry.path}` : ''} at {short(entry.commit)}

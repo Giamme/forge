@@ -136,9 +136,11 @@ function ProfileRow({ profile, lack, current, onUse, onMend }: { profile: Profil
       }
       action={
         problems.length > 0 ? (
-          <Button size="sm" variant="outline" aria-label={`Mend ${profile.name}`} onClick={onMend}>
-            Mend
-          </Button>
+          profile.level === 'user' && (
+            <Button size="sm" variant="outline" aria-label={`Mend ${profile.name}`} onClick={onMend}>
+              Mend
+            </Button>
+          )
         ) : (
           !current && (
             <Button size="sm" variant="outline" aria-label={`Use ${profile.name}`} onClick={onUse}>

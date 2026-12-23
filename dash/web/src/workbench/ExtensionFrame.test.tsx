@@ -115,6 +115,22 @@ describe('an extension’s frame', () => {
     expect(load).toHaveBeenCalledWith('/ext/github/KEY/prs.html')
   })
 
+  it('says what its page asks for and the app does not have, and tries again', async () => {
+    const h = await renderFrame(undefined, { [`HEAD ${window.location.origin}/ext/github/KEY/view/list.js`]: new Response(null, { status: 404 }) })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'here' }, source: frame.contentWindow })))
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'lost', file: `${window.location.origin}/ext/github/KEY/view/list.js` }, source: frame.contentWindow })))
+    expect(await screen.findByText('Pull requests did not load')).toBeInTheDocument()
+    expect(screen.getByText('view/list.js')).toBeInTheDocument()
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { key: 'user:github', method: 'script', kind: 'script', problem: 'view/list.js is not in its folder, and a page of it asks for it' },
+    ])
+    const load = vi.spyOn(frame, 'src', 'set')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(load).toHaveBeenCalledWith('/ext/github/KEY/prs.html')
+    expect(screen.queryByText('Pull requests did not load')).toBeNull()
+  })
+
   it('gets its hello and a port when its kit asks, and nothing for anyone else', async () => {
     await renderFrame()
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
@@ -166,7 +182,12 @@ describe('a page that loads', () => {
     await renderFrame()
     vi.useFakeTimers()
     onTestFinished(() => void vi.useRealTimers())
-    fireEvent.load(screen.getByTitle('Pull requests, GitHub'))
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    fireEvent.load(frame) // the browser's own page, when this one got lost: never seen
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(dressed()).toBe(false)
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'here' }, source: frame.contentWindow })))
+    fireEvent.load(frame)
     act(() => void vi.advanceTimersByTime(500))
     expect(dressed()).toBe(false)
     act(() => void vi.advanceTimersByTime(200))
@@ -348,6 +369,34 @@ describe('the files events', () => {
       { folder: '~own', paths: ['made/a.png'] },
     ])
     port.close()
+  })
+})
+
+describe('a folder that a frame watches', () => {
+  it('is listened to for as long as the frame is there', async () => {
+    const filing = extension({ manifest: { ...extension().manifest!, permissions: { folders: ['design'] } } })
+    syncPanels([filing])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
+      routes: {
+        '/api/projects': { projects: [{ id: 'p1', name: 'shop', root: '/src/shop', exists: true, runs: 0, live: 0 }] },
+        'POST /app/extensions/call': (body: { project: string; params: { folder: string } }) =>
+          body.params.folder === 'design' ? { result: { watching: true, topic: `extension-files/${body.project}` } } : { error: { kind: 'permission', message: 'not its folder' } },
+      },
+    })
+    h.event('extensions', { dir: '/x', extensions: [filing] })
+    const { call } = connect()
+    // The picked project is read before the frame asks.
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/projects')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const said = (type: string) => (h.ws.sent as { type: string; topics?: string[] }[]).filter((m) => m.type === type).flatMap((m) => m.topics ?? [])
+    expect((await call('files.watch', { folder: 'src' })).error?.data.kind).toBe('permission')
+    expect(said('subscribe')).not.toContain('extension-files//src/shop')
+    expect((await call('files.watch', { folder: 'design' })).result).toEqual({ watching: true })
+    expect(said('subscribe')).toContain('extension-files//src/shop')
+    h.comeBack() // another page and back: a new frame, which has not asked yet
+    await vi.waitFor(() => expect(said('unsubscribe')).toContain('extension-files//src/shop'))
   })
 })
 

@@ -19,6 +19,7 @@ import (
 // State is server.json: the running server as the launcher that started it recorded it.
 type State struct {
 	PID      int    `json:"pid"`
+	Program  string `json:"program,omitempty"` // the program that was started
 	Port     int    `json:"port"`
 	Build    string `json:"build"`
 	Version  string `json:"version"`

@@ -107,7 +107,7 @@ describe('drawing', () => {
   })
 
   it('stops when one says so', async () => {
-    painter.hold = (_words, step) => step === 1 && new Promise((done) => setTimeout(done, 40))
+    painter.hold = (_words, step, signal) => step === 1 && new Promise((done) => signal.addEventListener('abort', done))
     const before = cells().length
     await type(area(), 'A blue cup')
     await key(area(), 'Enter')
@@ -330,7 +330,8 @@ describe('what can draw', () => {
     }
     await stands('missing', 'The model is not on this computer.')
     expect(words($('.getting p'))).toBe('Pictures are drawn on this computer, by a model that takes 3.9 GB of the graphics card’s memory. Nothing you write is sent anywhere.')
-    expect(drawKey()).toBeUndefined()
+    expect([drawKey(), button('Bonsai')]).toEqual([undefined, undefined])
+    expect(button('Not ready').dataset.tip).toBe('What draws it')
     press('Get the model, 3.9 GB')
     await until(() => expect(world.bridge.models.get).toHaveBeenCalledWith({ model: 'bonsai-image' }))
     await stands('getting', 'It is still on its way.', { have: 1_000_000_000, rate: 25_000_000 })
@@ -345,7 +346,7 @@ describe('what can draw', () => {
     expect([$('.getting'), words($('.say .fd-caption'))]).toEqual([null, 'Imagine’s own model cannot run here. The browser found no graphics card. ComfyUI draws for Imagine too, while it runs on this computer.'])
     world.gpu = true
     await stands('ready', null)
-    expect(drawKey()).toBeDefined()
+    expect([drawKey(), button('Bonsai'), button('Not ready')]).toEqual([expect.anything(), expect.anything(), undefined])
   })
 
   it('is picked under its name', async () => {

@@ -458,15 +458,6 @@ define(
   },
 )
 
-// news says whether choices are others than those a control has. A page hands over the same ones each time it is drawn,
-// and to put them in again would take the button away that somebody is pressing, or shut a list that is open.
-function news(control, options) {
-  const now = JSON.stringify(options)
-  if (now === control.given) return false
-  control.given = now
-  return true
-}
-
 define(
   'fd-select',
   class extends Valued {
@@ -491,7 +482,6 @@ define(
       return this._options ?? []
     }
     set options(options) {
-      if (!news(this, options)) return
       this._options = options
       if (this.select) this.draw()
     }
@@ -547,7 +537,6 @@ define(
       return this._options ?? []
     }
     set options(options) {
-      if (!news(this, options)) return
       this._options = options
       if (this.isConnected) this.draw()
     }
@@ -1148,8 +1137,7 @@ const ROW = 28
 // fd-tree draws rows given flat, in order: {id, depth, title, icon, open (true or false for one with
 // rows below it), dim, note, actions: [{id, icon, title, on}], locked}. Only the rows in view are in the
 // page, so a document of ten thousand parts scrolls as one of ten. It tells:
-//   select {id, add, range, from}  a click, with Ctrl or Cmd, with Shift; also the arrows. A range goes from the row
-//                              from to id, and its beginning stays while Shift and the arrows move its end
+//   select {id, add, range}    a click, with Ctrl or Cmd, with Shift; also the arrows
 //   toggle {id}                its arrow, or Left and Right
 //   rename {id, title}         F2 or a double click, with the attribute renames
 //   action {id, action}        one of the row's own keys
@@ -1184,9 +1172,6 @@ define(
     }
     set selected(ids) {
       this._selected = new Set(ids ?? [])
-      // The keyboard is on the row that was picked last, and a range begins at another, as long as both are picked.
-      if (!this._selected.has(this._at)) this._at = null
-      if (!this._selected.has(this._from)) this._from = null
       this.draw()
     }
     get selected() {
@@ -1199,13 +1184,6 @@ define(
     }
     tell(name, detail) {
       this.dispatchEvent(new CustomEvent(name, { detail }))
-    }
-    // pick tells that a row is picked. The next key goes on from it, though the app has not drawn it as picked yet.
-    pick(id, { add = false, range = false } = {}) {
-      this._at = id
-      if (range) this._from ??= [...this.selected][0] ?? id
-      else this._from = id
-      this.tell('select', { id, add, range, from: this._from })
     }
     // show scrolls the row into view when it is out of it.
     show(id) {
@@ -1233,17 +1211,12 @@ define(
       const nodes = []
       for (let i = first; i < last; i++) nodes.push(this.row(rows[i], i, drawn.get(String(rows[i].id))))
       this._drawing = true
-      // The rows that stay keep their place in the page, so a drag, a hover and the focus go on. Those between go in
-      // before the one that follows them: a screen reader reads them in the order that they show in.
+      // The rows that stay keep their place in the page, so a drag, a hover and the focus go on.
       const keep = new Set(nodes)
       for (const node of [...this.space.children]) if (!keep.has(node)) node.remove()
-      let after = null
-      for (const node of nodes.toReversed()) {
-        if (node.parentNode !== this.space) this.space.insertBefore(node, after)
-        after = node
-      }
+      for (const node of nodes) if (node.parentNode !== this.space) this.space.append(node)
       this._drawing = false
-      const active = rows.find((row) => row.id === this._at) ?? rows.find((row) => this.selected.has(row.id))
+      const active = rows.find((row) => this.selected.has(row.id))
       if (active) this.setAttribute('aria-activedescendant', this.idOf(active.id))
       else this.removeAttribute('aria-activedescendant')
     }
@@ -1331,7 +1304,7 @@ define(
         if (event.button !== 0 || this._renaming === row.id) return
         this.focus({ preventScroll: true })
         const add = event.ctrlKey || event.metaKey
-        if (!chosen || add || event.shiftKey) this.pick(row.id, { add, range: event.shiftKey })
+        if (!chosen || add || event.shiftKey) this.tell('select', { id: row.id, add, range: event.shiftKey })
         if (this.hasAttribute('moves')) this.drag(event, row, chosen && !add && !event.shiftKey)
       })
       node.addEventListener('dblclick', (event) => {
@@ -1341,7 +1314,7 @@ define(
       })
       node.addEventListener('contextmenu', (event) => {
         event.preventDefault()
-        if (!this.selected.has(row.id)) this.pick(row.id)
+        if (!this.selected.has(row.id)) this.tell('select', { id: row.id })
         this.tell('menu', { id: row.id, x: event.clientX, y: event.clientY })
       })
       return node
@@ -1376,7 +1349,7 @@ define(
         line?.remove()
         const ids = this.selected.has(row.id) ? this.rows.filter((r) => this.selected.has(r.id)).map((r) => r.id) : [row.id]
         if (drop && !ids.includes(drop.to)) this.tell('move', { ids, ...drop })
-        else if (!drop && wasChosen && this.selected.size > 1) this.pick(row.id)
+        else if (!drop && wasChosen && this.selected.size > 1) this.tell('select', { id: row.id })
       }
       window.addEventListener('pointermove', move)
       window.addEventListener('pointerup', up)
@@ -1384,13 +1357,12 @@ define(
     key(event) {
       if (event.target !== this || event.ctrlKey || event.metaKey || event.altKey) return
       const rows = this.rows
-      const here = rows.findIndex((row) => row.id === this._at)
-      const at = here < 0 ? rows.findLastIndex((row) => this.selected.has(row.id)) : here
+      const at = rows.findLastIndex((row) => this.selected.has(row.id))
       const row = rows[at]
       const go = (i) => {
         const next = rows[clamp(i, 0, rows.length - 1)]
         if (!next) return
-        this.pick(next.id, { range: event.shiftKey })
+        this.tell('select', { id: next.id, range: event.shiftKey })
         this.show(next.id)
       }
       if (event.key === 'ArrowDown') go(at + 1)
@@ -1405,7 +1377,7 @@ define(
         else go(rows.findLastIndex((r, i) => i < at && (r.depth ?? 0) < (row.depth ?? 0)))
       } else if (event.key === 'F2' && row && this.hasAttribute('renames') && !row.locked) this.rename(row.id)
       else if (event.key === 'Enter' && row) this.tell('open', { id: row.id })
-      else if ((event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) && row) {
+      else if (event.key === 'ContextMenu' && row) {
         const box = document.getElementById(this.idOf(row.id))?.getBoundingClientRect() ?? this.getBoundingClientRect()
         this.tell('menu', { id: row.id, x: box.left + 20, y: box.bottom })
       } else return

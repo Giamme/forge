@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Giamme/forge/dash/internal/paths"
@@ -45,8 +46,9 @@ const (
 	ListMax = 2000
 	// WatchMax is the most folders one extension watches at once; the oldest is dropped past it.
 	WatchMax = 16
-	// WatchEvery is how often a watched folder is looked at.
-	WatchEvery = 400 * time.Millisecond
+	// WatchEvery is how often a watched folder is looked at, and WatchHidden while nobody sees any page of the app.
+	WatchEvery  = 400 * time.Millisecond
+	WatchHidden = 3 * time.Second
 )
 
 // FileEntry is one entry of a listing: its path from the folder, '/' between parts.
@@ -59,7 +61,9 @@ type FileEntry struct {
 	Href string `json:"href,omitempty"`
 }
 
-// FilesTopic carries each FilesChange to the app's pages, which hand it to the extension's frames.
+// FilesTopic carries each FilesChange to the app's pages, which hand it to the extension's frames. Below it each
+// watched folder has a topic of its own (files.watch answers it) that carries nothing: the folder is looked at while
+// a page listens to it.
 const FilesTopic = "extension-files"
 
 // FilesChange is what files.changed tells the frames of an extension that watch a folder.
@@ -97,7 +101,7 @@ func (m *Manager) folderOf(e Extension, project, folder string, write bool) (str
 		return "", callError(KindPermission, "%q is not a folder the extension lists in permissions.folders", clipText(folder, 200)).
 			at("/permissions/folders", "list the folder in permissions.folders, relative to the project's root")
 	}
-	real, err := Inside(project, filepath.FromSlash(folder))
+	real, err := shown(project, filepath.FromSlash(folder))
 	if errors.Is(err, fs.ErrNotExist) && write {
 		real, err = makeFolder(project, filepath.FromSlash(folder))
 	}
@@ -108,6 +112,9 @@ func (m *Manager) folderOf(e Extension, project, folder string, write bool) (str
 	}
 	if errors.Is(err, ErrOutside) {
 		return "", callError(KindPermission, "the folder %s leads out of the picked project", folder)
+	}
+	if errors.Is(err, errHidden) {
+		return "", callError(KindPermission, "the folder %s is a dot folder in the picked project, or leads to one", folder)
 	}
 	if err != nil {
 		return "", callError(KindUnavailable, "the folder %s could not be opened: %v", folder, err)
@@ -122,7 +129,7 @@ func (m *Manager) folderOf(e Extension, project, folder string, write bool) (str
 // it that is there must be inside the project before anything is made below it.
 func makeFolder(project, folder string) (string, error) {
 	for up := filepath.Dir(folder); ; up = filepath.Dir(up) {
-		_, err := Inside(project, up)
+		_, err := shown(project, up)
 		if errors.Is(err, fs.ErrNotExist) && up != "." {
 			continue
 		}
@@ -134,7 +141,7 @@ func makeFolder(project, folder string) (string, error) {
 	if err := os.MkdirAll(filepath.Join(project, folder), 0o755); err != nil {
 		return "", err
 	}
-	return Inside(project, folder)
+	return shown(project, folder)
 }
 
 // localPath checks a path inside a folder: relative, '/' between parts, no '..', no '\'.
@@ -143,14 +150,31 @@ func localPath(name string) bool {
 }
 
 // DotPart says whether a part of a '/' path starts with a dot: a dot file or folder (.git, .env,
-// .forge…), which files.* never lists, reads, writes or serves, and a folder may not be.
+// .forge…), which files.* never lists, reads, writes or serves, and a folder may not be. A character that
+// shows nothing hides no dot: an older Mac's disk reads past it.
 func DotPart(name string) bool {
 	for _, part := range strings.Split(name, "/") {
-		if strings.HasPrefix(part, ".") {
+		if strings.HasPrefix(strings.TrimLeftFunc(part, func(r rune) bool { return unicode.Is(unicode.Cf, r) }), ".") {
 			return true
 		}
 	}
 	return false
+}
+
+// errHidden is shown's answer for a dot file and for anything in a dot folder.
+var errHidden = errors.New("it is a dot file or in a dot folder")
+
+// shown is Inside for what files.* touches: never a dot file nor anything in a dot folder, whatever the name
+// it is asked for by. A link can lead to one, and Windows gives each a short name too: GIT~1 is .git.
+func shown(root, name string) (string, error) {
+	real, rel, err := inside(root, name)
+	if err != nil {
+		return "", err
+	}
+	if rel != "." && DotPart(filepath.ToSlash(rel)) {
+		return "", errHidden
+	}
+	return real, nil
 }
 
 // files carries out files.list, files.read and the methods that change files.
@@ -221,8 +245,10 @@ func folderHref(c Call, folder string) string {
 }
 
 // projectID names a project's root in an address of an extension's frame.
-func projectID(root string) string {
-	sum := sha256.Sum256([]byte(root))
+func projectID(root string) string { return shortHash(root) }
+
+func shortHash(text string) string {
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -232,7 +258,7 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 		if !localPath(sub) || DotPart(sub) {
 			return nil, callError(KindInvalid, "path is relative to the folder, with '/' between parts and no '..'")
 		}
-		real, err := Inside(root, filepath.FromSlash(sub))
+		real, err := shown(root, filepath.FromSlash(sub))
 		if err != nil {
 			return nil, outsideOrMissing(err, sub)
 		}
@@ -256,8 +282,8 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 				continue
 			}
 			full := filepath.Join(dir, name)
-			// A link is listed only when it stays inside the folder.
-			real, err := Inside(root, mustRel(root, full))
+			// A link is listed only when it stays inside the folder, and leads to no dot file.
+			real, err := shown(root, mustRel(root, full))
 			if err != nil {
 				continue
 			}
@@ -302,6 +328,9 @@ func outsideOrMissing(err error, name string) *CallError {
 	if errors.Is(err, fs.ErrNotExist) {
 		return callError(KindUnavailable, "there is no %s in the folder", clipText(name, 200))
 	}
+	if errors.Is(err, errHidden) {
+		return callError(KindPermission, "%s is a dot file or in a dot folder, which files.* does not touch", clipText(name, 200))
+	}
 	return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
 }
 
@@ -312,7 +341,7 @@ func readFile(root, href, name string) (any, *CallError) {
 	if DotPart(name) {
 		return nil, callError(KindPermission, "files.read reads no dot file or folder (%s)", clipText(name, 200))
 	}
-	real, err := Inside(root, filepath.FromSlash(name))
+	real, err := shown(root, filepath.FromSlash(name))
 	if err != nil {
 		return nil, outsideOrMissing(err, name)
 	}
@@ -387,8 +416,13 @@ func writable(root, method, name string) (target, dir string, cerr *CallError) {
 		return "", "", cerr
 	}
 	// A link where the file goes is not followed: it is refused, whatever it points at.
-	if info, err := os.Lstat(target); err == nil && !info.Mode().IsRegular() {
-		return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
+	if info, err := os.Lstat(target); err == nil {
+		if !info.Mode().IsRegular() {
+			return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
+		}
+		if _, err := shown(root, mustRel(root, target)); err != nil {
+			return "", "", outsideOrMissing(err, name)
+		}
 	}
 	return target, dir, nil
 }
@@ -400,7 +434,9 @@ func staysIn(root, dir, name string) *CallError {
 		if _, err := os.Lstat(up); err != nil {
 			continue
 		}
-		if _, err := Inside(root, mustRel(root, up)); err != nil {
+		if _, err := shown(root, mustRel(root, up)); errors.Is(err, errHidden) {
+			return outsideOrMissing(err, name)
+		} else if err != nil {
 			return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
 		}
 		break
@@ -777,19 +813,26 @@ func (m *Manager) ProjectFile(e Extension, id, name string) (*os.File, error) {
 		if err != nil {
 			return nil, fs.ErrNotExist
 		}
-		real, ierr := Inside(root, filepath.FromSlash(rest))
-		if ierr != nil {
-			return nil, fs.ErrNotExist
-		}
-		return os.Open(real)
+		return openShown(root, rest)
 	}
 	// A file of a kind it opens wherever it is.
 	if e.Manifest.Permissions.Files.reads(name) && localPath(name) && !DotPart(name) {
-		if real, err := Inside(project, filepath.FromSlash(name)); err == nil {
-			return os.Open(real)
-		}
+		return openShown(project, name)
 	}
 	return nil, fs.ErrNotExist
+}
+
+// openShown opens a file that files.* may touch, or answers fs.ErrNotExist.
+func openShown(root, name string) (*os.File, error) {
+	real, err := shown(root, filepath.FromSlash(name))
+	if err != nil {
+		return nil, fs.ErrNotExist
+	}
+	file, err := openReal(real)
+	if err != nil {
+		return nil, fs.ErrNotExist
+	}
+	return file, nil
 }
 
 // sawProject keeps a project the page gave a call of the extension, so its files can be served: the one
@@ -816,18 +859,21 @@ func (m *Manager) sawProject(key, project string, shown bool) {
 // A watched folder: what it held at the last look. root is "" while the project has no such folder yet.
 type folderWatch struct {
 	change  FilesChange
+	topic   string // that a page listens to for as long as it wants to be told
 	root    string
 	kinds   []string          // of the whole project (Everywhere)
 	seen    map[string]string // path -> size and time
 	since   time.Time         // when it was asked for
-	next    time.Time         // of the whole project: when it is looked at again
+	last    time.Time         // when it was looked at last
+	next    time.Time         // of the whole project: when it is looked at again, at the earliest
 	looking bool              // it is being looked at
 }
 
 func watchKey(key, project, folder string) string { return key + "\x00" + project + "\x00" + folder }
 
 // watch starts looking at a folder for the extension, if it does not yet: files.changed tells its
-// frames, through Options.FilesChanged, what came, changed or went.
+// frames, through Options.FilesChanged, what came, changed or went. The answer has the topic that the page
+// listens to for the frame.
 func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	var p fileParams
 	if err := params(c.Params, &p); err != nil {
@@ -854,6 +900,8 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		return nil, callError(KindUnavailable, "this app tells no file changes")
 	}
 	k := watchKey(e.Key, c.Project, p.Folder)
+	w.topic = FilesTopic + "/" + shortHash(k)
+	answer := map[string]any{"watching": true, "topic": w.topic}
 	again := func() bool {
 		if old, ok := m.watches[k]; ok {
 			old.since = w.since
@@ -865,13 +913,13 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	watched := again()
 	m.mu.Unlock()
 	if watched {
-		return map[string]bool{"watching": true}, nil
+		return answer, nil
 	}
 	w.look() // before the lock: a project may be large
 	m.mu.Lock()
 	if again() {
 		m.mu.Unlock()
-		return map[string]bool{"watching": true}, nil
+		return answer, nil
 	}
 	if m.watches == nil {
 		m.watches = map[string]*folderWatch{}
@@ -894,7 +942,7 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	if start {
 		go m.lookAtFolders()
 	}
-	return map[string]bool{"watching": true}, nil
+	return answer, nil
 }
 
 // look reads what the watched folder holds now, and answers the paths that came, changed or went since the last
@@ -911,7 +959,7 @@ func (w *folderWatch) look() []string {
 		w.next = time.Now().Add(max(projectEvery, projectRest*time.Since(began)))
 	} else {
 		if w.root == "" {
-			w.root, _ = Inside(w.change.Project, filepath.FromSlash(w.change.Folder))
+			w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))
 		}
 		now = snapshot(w.root)
 	}
@@ -926,7 +974,7 @@ func (w *folderWatch) look() []string {
 			paths = append(paths, p)
 		}
 	}
-	w.seen = now
+	w.seen, w.last = now, time.Now()
 	slices.Sort(paths)
 	return paths[:min(len(paths), 200)]
 }
@@ -962,11 +1010,19 @@ func snapshot(root string) map[string]string {
 }
 
 // lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
-// is on. A whole project is looked at less often, beside the others.
+// is on. A whole project is looked at less often, beside the others. One that no page listens to rests: what
+// changes there meanwhile is told with the first look after a page listens again.
 func (m *Manager) lookAtFolders() {
 	ticker := time.NewTicker(WatchEvery)
 	defer ticker.Stop()
 	for range ticker.C {
+		heard := func(string) bool { return true }
+		if m.opts.Listeners != nil {
+			listeners := m.opts.Listeners()
+			heard = func(topic string) bool { return listeners[topic] > 0 }
+		}
+		hidden := m.opts.Hidden != nil && m.opts.Hidden()
+		now := time.Now()
 		m.mu.Lock()
 		watches := make([]*folderWatch, 0, len(m.watches))
 		for k, w := range m.watches {
@@ -974,7 +1030,10 @@ func (m *Manager) lookAtFolders() {
 				delete(m.watches, k)
 				continue
 			}
-			if w.looking || time.Now().Before(w.next) {
+			if w.looking || now.Before(w.next) || !heard(w.topic) {
+				continue
+			}
+			if hidden && now.Sub(w.last) < WatchHidden {
 				continue
 			}
 			w.looking = true

@@ -38,6 +38,7 @@ export interface ConfirmPrompt {
   confirm: string // the word on its key
   cancel: string
   danger?: boolean
+  unasked?: boolean // the person's last click or key was elsewhere
 }
 
 export interface LinePrompt {
@@ -131,6 +132,12 @@ export function endPrompt(id: number, answer: boolean | string | null) {
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+// isGuarded says whether a prompt takes nothing that the person can have meant for something else (lib/unasked.ts):
+// one whose yes goes out of the extension's page, and a question that comes while they are busy elsewhere.
+export function isGuarded(prompt: Prompt): boolean {
+  return prompt.kind === 'fetch' || prompt.kind === 'model' || (prompt.kind === 'confirm' && !!prompt.unasked)
 }
 
 // usePrompt is the prompt to show now.

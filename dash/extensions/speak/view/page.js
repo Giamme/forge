@@ -82,7 +82,8 @@ export class Page {
   item(item, i) {
     const { studio } = this
     const { items } = studio.script
-    const state = { picked: studio.picked.has(item.id), theirs: studio.marks.has(item.id), before: this.over?.before === item.id, last: this.over && this.over.before === null && i === items.length - 1, carried: this.over?.ids.includes(item.id) }
+    const picked = studio.picked.has(item.id)
+    const state = { picked, joined: picked && studio.picked.has(items[i + 1]?.id), theirs: studio.marks.has(item.id), before: this.over?.before === item.id, last: this.over && this.over.before === null && i === items.length - 1, carried: this.over?.ids.includes(item.id) }
     const at = Object.entries(state).filter(([, on]) => on).map(([name]) => name).join(' ')
     if (item.kind === 'line') return this.line(item, i, at)
     const heading = item.kind === 'part'

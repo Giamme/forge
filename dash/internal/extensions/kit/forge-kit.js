@@ -520,7 +520,7 @@ forge.models.open = async (id) => {
 }
 forge.models.device = async () => {
   const none = { gpu: false, wasm: typeof WebAssembly === 'object' }
-  if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU: update the browser, or use one that has it.' }
+  if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU. Chrome and Edge have it; on a Mac so have Safari and Forge’s own window, from macOS 26 on.' }
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
   const { vendor, architecture, description } = adapter.info ?? {}

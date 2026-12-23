@@ -106,7 +106,7 @@ func TestAtMostMaxLayouts(t *testing.T) {
 
 func TestMigratesTheFirstFormat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "layouts.json")
-	// version 0: the list alone, without the panels version; a broken entry is left out
+	// version 0: the list alone, without the panels version; a broken entry is not listed, and stays in the file
 	old := `[{"id": "u-review1", "name": "Review desk", "arrangement": {"grid": {}}, "saved": 100},
 	         {"id": "bad", "name": "Broken", "arrangement": {}}]`
 	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
@@ -123,10 +123,81 @@ func TestMigratesTheFirstFormat(t *testing.T) {
 	if _, err := s.Put(layout("u-night01", "Night watch"), now); err != nil {
 		t.Fatal(err)
 	}
-	var written file
+	var written struct {
+		Version int
+		Layouts []Layout
+	}
 	data, _ := os.ReadFile(path)
-	if err := json.Unmarshal(data, &written); err != nil || written.Version != Version || len(written.Layouts) != 2 || written.Layouts[0].Panels != 1 {
+	if err := json.Unmarshal(data, &written); err != nil || written.Version != Version || len(written.Layouts) != 3 ||
+		written.Layouts[0].Panels != 1 || written.Layouts[1].ID != "u-night01" || written.Layouts[2].Name != "Broken" {
 		t.Fatalf("written back in the current format: %s", data)
+	}
+}
+
+func TestAnEntryOfAnotherShapeCostsNoOther(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "layouts.json")
+	text := `{"version": 1, "layouts": [
+	  {"id": "u-review1", "name": "Review desk", "panels": "one", "arrangement": {}},
+	  {"id": "u-night01", "name": "Night watch", "panels": 1, "arrangement": {"grid": {}}},
+	  {"id": "u-night01", "name": "Night watch, of the other computer", "panels": 1, "arrangement": {"grid": {}}},
+	  7]}`
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, note := Open(path)
+	if got := s.List(); note != "" || len(got) != 1 || got[0].Name != "Night watch" {
+		t.Fatalf("read: %q %+v", note, got)
+	}
+	if err := s.Delete("u-night01"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	for _, kept := range []string{`"panels":"one"`, "of the other computer", "\n    7\n"} {
+		if !strings.Contains(string(data), kept) {
+			t.Errorf("%s is gone from the file: %s", kept, data)
+		}
+	}
+}
+
+func TestAFileThatCannotBeReadIsNotWrittenOver(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "layouts.json")
+	if err := os.Mkdir(path, 0o755); err != nil { // stands for one without permission, which root can read
+		t.Fatal(err)
+	}
+	s, note := Open(path)
+	if !strings.Contains(note, "cannot be read") {
+		t.Fatal(note)
+	}
+	if _, err := s.Put(layout("u-review1", "Review desk"), now); err == nil || !strings.Contains(err.Error(), "cannot be read") {
+		t.Fatalf("put: %v", err)
+	}
+	// It can be read again: the change goes into what it holds.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"version": 1, "layouts": [{"id": "u-night01", "name": "Night watch", "panels": 1, "arrangement": {}}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Put(layout("u-review1", "Review desk"), now); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Open(path); len(again.List()) != 2 {
+		t.Fatalf("holds %+v", again.List())
+	}
+}
+
+func TestTwoAppsWithOneFileKeepEachOthersLayouts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "layouts.json")
+	one, _ := Open(path)
+	two, _ := Open(path)
+	if _, err := one.Put(layout("u-review1", "Review desk"), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := two.Put(layout("u-night01", "Night watch"), now); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Open(path); len(again.List()) != 2 {
+		t.Fatalf("holds %+v", again.List())
 	}
 }
 

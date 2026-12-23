@@ -137,7 +137,7 @@ func Run(ctx context.Context, cfg Config) error {
 			center.DataServer(data.State, data.Error)
 		}
 		if data.State == dataserver.Up {
-			poller.Wake() // read at once what waited while it was down
+			poller.Back() // read at once what waited while it was down
 		}
 	}
 
@@ -184,6 +184,7 @@ func Run(ctx context.Context, cfg Config) error {
 		FilesChanged: func(change extensions.FilesChange) {
 			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
 		},
+		Listeners: hub.Subscribed, Hidden: hub.AllHidden,
 		Notify: func(e extensions.Extension, n extensions.Notice) (bool, error) {
 			center := notes.Load()
 			if center == nil {
@@ -205,6 +206,9 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 	if note != "" {
 		logger.Print(note)
+	}
+	if !cfg.ReadOnly && !locked() {
+		go installed.Tidy()
 	}
 
 	// The extensions' triggers: a run event fires them with no page open (X31). The runner and the log
@@ -254,7 +258,7 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 
 	// New run: the plans the app started, which forge plans in the background.
-	planned := planManager(found, stateDir, hub, fetch)
+	planned := planManager(found, stateDir, hub, fetch, logger)
 
 	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
 	talks := chatManager(found, hub)
@@ -378,6 +382,7 @@ func Run(ctx context.Context, cfg Config) error {
 	defer cancel()
 	terminals.CloseAll() // every process the terminals started, before the pages are told the app stops
 	commands.Close()     // and the commands still running
+	installed.Close()    // and what the extensions' calls run
 	hub.Close()
 	_ = httpServer.Shutdown(shutdown)
 	running.Wait() // the data server is stopped
@@ -573,14 +578,7 @@ func modelsReader(found forgefind.Result) func(context.Context, string) (json.Ra
 		case "refresh":
 			args, timeout = append(args, "--refresh"), ScanTimeout
 		}
-		out, err := reader.read(ctx, timeout, args...)
-		if !json.Valid([]byte(out)) {
-			if err == nil {
-				err = errors.New("its answer is not JSON")
-			}
-			return nil, fmt.Errorf("forge %s: %w", strings.Join(args, " "), err)
-		}
-		return json.RawMessage(out), nil
+		return reader.answer(ctx, timeout, args...)
 	}
 }
 
@@ -664,10 +662,15 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	return out.String(), errs.String(), fmt.Errorf("no answer within %s", timeout)
 }
 
-// readJSON runs a forge command that prints JSON, and answers it. With none, the error ends with what forge said last
-// on its standard error.
+// readJSON is answer for a command that only reads.
 func (f forgeReader) readJSON(ctx context.Context, args ...string) (json.RawMessage, error) {
-	out, errs, err := f.output(ctx, ReadTimeout, args...)
+	return f.answer(ctx, ReadTimeout, args...)
+}
+
+// answer runs a forge command that prints JSON, and answers it. With none, the error ends with what forge said last
+// on its standard error.
+func (f forgeReader) answer(ctx context.Context, timeout time.Duration, args ...string) (json.RawMessage, error) {
+	out, errs, err := f.output(ctx, timeout, args...)
 	if !json.Valid([]byte(out)) {
 		if err == nil {
 			err = errors.New("its answer is not JSON")

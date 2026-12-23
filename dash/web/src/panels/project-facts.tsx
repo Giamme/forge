@@ -30,7 +30,7 @@ export function ProjectFacts({ project, runs, now, className }: { project: Proje
   return (
     <dl className={cn('m-0 flex flex-col justify-center py-1.5', className)}>
       <Fact name="Open findings" href={projectHref(project.id, 'findings')}>
-        {findings || 'None'}
+        {findings || (project.open_findings === null ? 'Being counted' : 'None')}
       </Fact>
       <Fact name="Memory" href={projectHref(project.id, 'memory')}>
         {memory ? `${memory} ${memory === 1 ? 'line' : 'lines'}` : 'Empty'}

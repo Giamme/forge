@@ -354,7 +354,6 @@ export function createCloud(E, host, cb = {}) {
   function frameCluster(pid, dur = 900) { const pts = framePts(pid); if (pts.length) frameBox({ pts }, dur); }
 
   /* ---------- every frame: travel, grow, fade, light ---------- */
-  let lastPulse = 0;
   function tick(now, dt) {
     if (!st.attached) return false;
     const k = reduce ? 1 : 1 - Math.exp(-6 * dt), kk = reduce ? 1 : Math.min(1, dt * 7);
@@ -378,7 +377,7 @@ export function createCloud(E, host, cb = {}) {
       orbs.glow.material.uniforms.color.value.copy(E.statusColor('running'));
     }
     if (moving) for (const k2 of st.labels) { const el = EL.get(k2), t = LABELS.get(k2); if (el && t) t.mesh.position.copy(labelAt(el)); }
-    if (!moving && live && !reduce) { if (now - lastPulse > 40) { lastPulse = now; setTimeout(() => E.invalidate(), 40); } return false; }
+    if (!moving && live && !reduce) { E.breathe(now, 40); return false; }
     return moving;
   }
 

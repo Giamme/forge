@@ -9,8 +9,7 @@
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
 // (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
 // (speak.mjs) and Imagine (imagine.mjs), which are in the index and not built in, are added from their folders: one with
-// voices that hum, the other with a stand-in for ComfyUI that draws stripes. So is Model (model.mjs), whose 3D files are
-// read by Khronos's checker and shown by a plain three.js page.
+// voices that hum, the other with a stand-in for ComfyUI that draws stripes.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -31,7 +30,7 @@ import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
-import { model, modelAgain, modelLocked } from './model.mjs'
+import { lostOnTheWay } from './lost.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
@@ -201,10 +200,7 @@ try {
   page.setDefaultTimeout(30_000)
   steadyHands(page)
   const errors = []
-  // The draft of an extension is removed below right after a save, which loads its page again: when both meet, the last
-  // thing that page hears is that its extension is not on.
-  const removed = (error) => /ForgeError: the extension is not on/.test(String(error)) && /\/ext\/build-board\//.test(error.stack ?? '')
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || removed(error) || errors.push(`page error: ${error.stack || error}`))
+  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -380,14 +376,21 @@ try {
   // The index (#383): what each extension asks for, before an install.
   writeFileSync(env.FORGE_DASH_EXTENSIONS_INDEX, JSON.stringify({ version: 1, extensions: [
     { id: 'tagger', name: 'Tagger', about: 'Tags a recent commit.', repo: 'Giamme/forge', path: 'dash/skills/forge-extension/examples/tagger', commit: 'a'.repeat(40), license: 'MIT', permissions: { runs: 'read', programs: ['git'] }, changes: ['tag'] },
+    {
+      ...{ id: 'painter', name: 'Painter', about: 'Draws.', repo: 'Giamme/forge', path: 'dash/extensions/painter', commit: 'a'.repeat(40), license: 'MIT', permissions: {}, tools: 3 },
+      models: [{ id: 'small', title: 'Small painter', license: 'Apache-2.0', size: 3_900_000_000, hosts: ['models.invalid'], home: 'https://models.invalid/small', needs: ['gpu'], memory: 3900 }],
+      local: [{ id: 'comfyui', title: 'ComfyUI', about: 'Draws with the models you have there.', port: 8188, optional: true }],
+    },
   ] }))
   await manageList()
   await extensionList.getByRole('link', { name: /^From the index/ }).click()
   const indexed = page.getByRole('list', { name: 'What Tagger asks for' })
   await indexed.waitFor({ timeout: 10_000 })
   const indexViolations = await axeIn('[data-slot=extension-index]')
-  if (!(await indexed.textContent()).includes('before: tag') || indexViolations.length) fail(`the index: ${await indexed.textContent()} ${indexViolations.join('; ')}`)
-  else step('the index lists what each extension asks for before an install; axe finds nothing serious')
+  const painter = (await page.locator('[data-slot=extension-index] li').filter({ hasText: 'Painter' }).first().textContent()) ?? ''
+  const untold = ['Small painter, 3.9 GB', 'Apache-2.0', 'ComfyUI on this computer', 'Gets 3 tools'].filter((words) => !painter.includes(words))
+  if (!(await indexed.textContent()).includes('before: tag') || untold.length || indexViolations.length) fail(`the index: ${await indexed.textContent()} ${untold.join(', ')} ${indexViolations.join('; ')}`)
+  else step('the index lists what each extension asks for before an install, its models with size and license; axe finds nothing serious')
   if (shots) await page.screenshot({ path: join(shots, 'extension-index.png') })
   await page.locator('[data-slot=extension-index]').getByRole('button', { name: 'Close' }).click()
   await app('PUT', '/app/prefs/theme', 'dark')
@@ -1166,6 +1169,7 @@ try {
   const backgroundsThere = await second.locator('iframe[title="Starter, background"]').count()
   if (backgroundsHere !== 1 || backgroundsThere !== 0) fail(`background pages: ${backgroundsHere} in the first window, ${backgroundsThere} in the second`)
   else step('two windows of the app run one background page, in the window opened first')
+  await lostOnTheWay(second, { address: '#/extensions/starter/runs', title: 'Starter runs, Starter', ready: () => window.starterReady, step, fail })
   await second.close()
   await page.bringToFront()
   const layoutBefore = await page.evaluate(() => window.location.hash)
@@ -1309,19 +1313,14 @@ try {
   if (listed.body?.extensions?.some((e) => e.id === 'hostile') || existsSync(join(dash, 'extensions', 'hostile'))) fail('Remove left the extension')
   else step('removed in the Extensions panel, folder and all')
 
-  // Model comes from dash/extensions, where forge keeps the extensions that are in the index and not in the binary.
-  await model({ page, app, step, fail, shots, bin, env, projectDir, runDir: moreDirs.at(-1), harnessDir: ghDir, install: () => installWhole(join(root, 'dash', 'extensions', 'model'), 'model'), openFromPalette, axe })
-
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
   await svgAgain({ page, step, fail, bin, env, projectDir })
-  await modelAgain({ page, step, fail, bin, env, projectDir })
   // From here on the app may only look.
   await architectureAgain({ page, step, fail, bin, env, projectDir })
   await svgLocked({ page, step, fail, bin, env, projectDir })
   await speakLocked({ page, step, fail, bin, env, projectDir })
   await imagineLocked({ page, step, fail, bin, env, projectDir })
-  await modelLocked({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')

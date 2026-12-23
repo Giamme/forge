@@ -372,6 +372,9 @@ describe('DataGrid', () => {
       expect(drawn.length).toBeLessThan(60)
       expect(grid()).toHaveAttribute('role', 'grid')
       expect(grid()).toHaveAttribute('aria-rowcount', '5001')
+      // The row that stands for the others is as wide as the head: a column more would take the room of the one that grows.
+      const wide = [...grid().querySelectorAll('tr')].map((row) => [...row.children].reduce((sum, cell) => sum + (cell as HTMLTableCellElement).colSpan, 0))
+      expect(new Set(wide)).toEqual(new Set([columns.length + 1]))
       // Sorting all 5,000 redraws only what shows.
       await userEvent.click(screen.getByRole('button', { name: 'Name' }))
       await userEvent.click(screen.getByRole('button', { name: 'Name' }))

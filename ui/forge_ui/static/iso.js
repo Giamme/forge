@@ -79,6 +79,19 @@ export function fit(s, width, hmax, fmax, lines, fmin = 3.5, step = .5) {
 }
 export const ellipsis = (s, n) => { s = String(s == null ? '' : s); return s.length <= n ? s : s.slice(0, Math.max(1, n - 1)) + '…'; };
 
+// Lamps and beads breathe on their own: their next frame comes after `least` ms, or after three times as long as
+// this one took when that is more. A large scene, or a machine without a graphics card, gets fewer frames, and the
+// page around the stage keeps its time.
+export function breather(draw) {
+  let waits = false;
+  return (began, least) => {
+    if (waits) return;
+    waits = true;
+    // the first timer runs once the frame is on the screen, however long that took
+    setTimeout(() => setTimeout(() => { waits = false; draw(); }, Math.max(least, 3 * (performance.now() - began))));
+  };
+}
+
 export async function createEngine(host, { reduceMotion = false } = {}) {
   const box = () => { const r = host.getBoundingClientRect(); return [Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height))]; };
   let [VW, VH] = box();
@@ -592,6 +605,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     if ((more || now < wakeUntil) && visible && onScreen) { if (!raf) raf = requestAnimationFrame(frame); }
     else if (!raf) last = 0;
   }
+  const breathe = breather(() => invalidate());
   controls.addEventListener('change', () => invalidate());
   controls.addEventListener('start', () => { autoFrame = null; });
   const onVisibility = () => { visible = document.visibilityState === 'visible'; if (visible) invalidate(); };
@@ -808,7 +822,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     mats, lmat, paint, lineCol, setOp, solid, loopAt, roofPlate, cone,
     tplane, release, roofAt, frontAt, lines, rr, font, fit, wrap, ellipsis, pxIn,
     ends, curve, arc, statusColor, statusHex, sevColor, sevHex, cssColor,
-    frameBox, fitFor, zoomBy, cancelCam, settleCam, setOrtho, overlayInset, isOrtho: () => camera === ortho, invalidate, tickers, themeHooks, weightHooks,
+    frameBox, fitFor, zoomBy, cancelCam, settleCam, setOrtho, overlayInset, isOrtho: () => camera === ortho, invalidate, breathe, tickers, themeHooks, weightHooks,
     pick, pickHit, rayAt, project, pxPerUnit, handlers, disposeGroup, dispose, reduceMotion, now: () => NOW,
     setProfile, get profile() { return profile; }, unitSolid, solidFrom, disposeShared, sprite, outlineInstanced, mixColor,
     LineSegments2, LineSegmentsGeometry, creaseLines,
