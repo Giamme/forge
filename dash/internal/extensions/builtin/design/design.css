@@ -2031,7 +2031,7 @@ input.plain:focus {
   align-content: safe center;
   width: 100%;
   height: 168px;
-  padding: 14px 14px 0;
+  padding: 14px;
   overflow: hidden;
   border: 0;
   outline: 0;

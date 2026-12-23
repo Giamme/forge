@@ -97,11 +97,12 @@ export class Inspector {
     this.studio.draw()
   }
 
-  // part is a section with a heading; one that is shut opens with a press on it.
+  // part is a section with a heading; one that is shut opens with a press on it. The press turns what is kept, and the browser
+  // does nothing by itself: it would tell of it only later (toggle), when a draw may have put the section back.
   part = (title, body, { keys = nothing, shut = null } = {}) =>
     shut
-      ? html`<details class="fd-section" ?open=${live(this.opened(shut))} @toggle=${(event) => event.target.open !== this.opened(shut) && this.turn(shut, event.target.open)}>
-          <summary>${title}<span class="fd-spacer"></span><fd-icon name=${this.opened(shut) ? 'chevron-down' : 'chevron-right'} size="14"></fd-icon></summary>
+      ? html`<details class="fd-section" ?open=${this.opened(shut)}>
+          <summary @click=${(event) => (event.preventDefault(), this.turn(shut))}>${title}<span class="fd-spacer"></span><fd-icon name=${this.opened(shut) ? 'chevron-down' : 'chevron-right'} size="14"></fd-icon></summary>
           ${this.opened(shut) ? body() : nothing}
         </details>`
       : html`<section class="fd-section"><h3>${title}<span class="fd-spacer"></span>${keys}</h3>${body()}</section>`
