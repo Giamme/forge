@@ -46,7 +46,7 @@ export function add(studio, value, { title = 'Add' } = {}) {
   if (position.some(Boolean)) object.position = position
   if (object.material && READY[object.material] && !scene.materials[object.material]) scene = withLook(scene, object.material, READY[object.material])
   if (into) need(scene, into)
-  studio.stage.fresh = null // it is as large as fits the view: that stays where the person has it
+  studio.stage.stay() // it is as large as fits the view
   studio.commit(insert(scene, [ordered(object)], { into }), `${title} ${name}`, { pick: [name] })
   studio.stage.meet([name])
   return name

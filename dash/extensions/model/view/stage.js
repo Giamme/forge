@@ -265,8 +265,7 @@ export class Stage {
     painter?.size(this.width, this.height, this.ratio)
     this.bring()
     if (this.fresh && world.count().objects) {
-      const { names, from } = this.fresh
-      this.eye.state = this.fitted(names, { ...from })
+      this.eye.state = this.goal
       if (!this.studio.builder.waiting.size) {
         this.fresh = null
         this.tell()
@@ -306,6 +305,19 @@ export class Stage {
       return
     }
     this.eye.state = seenBy(matrix, filled(CAMERA, world.objectOf(through)), this.eye.state.far)
+  }
+
+  // goal is where the eye will be in a moment: where it flies to, or where all of a model that was just opened is seen.
+  get goal() {
+    const { fresh } = this
+    if (fresh && this.world.count().objects) return this.fitted(fresh.names, { ...fresh.from })
+    return this.flight?.to ?? this.eye.state
+  }
+
+  // stay has the view stay as the person has it, also when more comes that would fill it in another way.
+  stay() {
+    if (this.fresh) this.eye.state = this.goal
+    this.fresh = null
   }
 
   fitted(names, state = this.eye.state, margin = names ? 0.3 : 0.16) {
@@ -426,7 +438,7 @@ export class Stage {
 
   // told is how the view stands, for the AI: it can look from there too.
   get told() {
-    const { target, turn, lift, far, fov, flat } = this.flight?.to ?? this.eye.state
+    const { target, turn, lift, far, fov, flat } = this.goal
     const short = (n) => Math.round(n * 1000) / 1000
     return { target: target.map(short), turn: short(turn), lift: short(lift), far: short(far), fov, flat, name: nearestView({ turn, lift }), through: this.through }
   }
@@ -492,7 +504,7 @@ export class Stage {
     this.bring()
     const box = this.world.boxOf(names)
     if (isNothing(box) || !this.shows) return
-    const state = this.flight?.to ?? this.eye.state
+    const state = this.goal
     const whole = this.fitted(names, state, 0.3)
     if (whole.far < state.far * 0.06) return this.go(whole)
     const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => box.min.map((n, k) => ((i >> k) & 1 ? box.max[k] : n)))
@@ -510,12 +522,12 @@ export class Stage {
 
   // step is what things are moved by when they snap: a tenth of the grid's finest square.
   get step() {
-    return 10 ** Math.floor(Math.log10(Math.max(this.eye.state.far, 1e-4) / 7)) / 10
+    return 10 ** Math.floor(Math.log10(Math.max(this.goal.far, 1e-4) / 7)) / 10
   }
 
   // middle is a good place for something new: where the view looks, on the ground, or on what is there.
   middle() {
-    const { target } = this.eye.state
+    const { target } = this.goal
     return [target[0], 0, target[2]].map((n) => Math.round(n / (this.step * 10)) * this.step * 10)
   }
 

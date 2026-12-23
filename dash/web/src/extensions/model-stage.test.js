@@ -3,6 +3,7 @@
 // stand-in that writes down what it is told to draw, and the frames of the browser come when a test says so.
 import { afterEach, expect, it, vi } from 'vitest'
 import { change } from '../../../extensions/model/doc/edit.js'
+import { newSize } from '../../../extensions/model/view/spot.js'
 import { Stage } from '../../../extensions/model/view/stage.js'
 import { Studio } from '../../../extensions/model/view/studio.js'
 import { project, serve, worker } from './model-kit.js'
@@ -77,6 +78,21 @@ async function opened({ soft = false } = {}) {
   return { studio, stage, painter, frame, still, drew }
 }
 const finer = (list) => list.filter((one) => one === 'finer').length
+
+it('has something new fit where the view will be in a moment: in a model that opens, and while the eye flies', async () => {
+  const { studio, stage, still } = await opened()
+  const how = () => [newSize(studio), stage.middle(), stage.told.far]
+  const soon = how() // before the model was drawn for the first time
+  still()
+  expect([soon, stage.fresh]).toEqual([how(), null])
+  expect(soon[0]).toBe(2) // and not one metre, as in an empty model
+  stage.go({ far: stage.eye.state.far / 10, target: [3, 0, 0] })
+  const then = how()
+  expect([!!stage.flight, stage.eye.state.far > 5]).toEqual([true, true])
+  still()
+  expect([then, stage.flight]).toEqual([how(), null])
+  expect(then.slice(0, 2)).toEqual([0.2, [3, 0, 0]])
+})
 
 it('draws what is pointed at and picked over the picture that is there, which stays as fine as it was', async () => {
   const { studio, stage, still, drew } = await opened()

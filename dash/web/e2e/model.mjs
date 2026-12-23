@@ -601,7 +601,8 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   await wall.locator('[data-path="assets/crate.obj"]').click()
   await frame.getByRole('button', { name: 'Make a model of it', exact: true }).click()
   const crate = await named('crate', 'crate')
-  await frame.waitForFunction(() => window.model.studio.doc?.folder === 'models/crate' && window.model.stage.world.count().triangles === 12, null, { polling: 50 }) // the file that was looked at is called crate as well
+  // The file that was looked at is called crate as well, so the view may still show that one.
+  await frame.waitForFunction(() => window.model.studio.doc?.folder === 'models/crate' && window.model.stage.world.count().triangles === 12 && !window.model.stage.fresh, null, { polling: 50 })
   // drop lets go of files over the view, as a hand does that carries them in from a folder: in the middle of the top of
   // something, or on the ground so far to its side. It finds the place and lets go in one: the view may still draw back
   // for what came in before.
@@ -622,9 +623,10 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   await drawn(frame)
   await picture('model-dropped')
   const kept = existsSync(at('models/crate/parts/poster.png')) && readFileSync(at('models/crate/parts/poster.png')).toString('base64') === PIXEL
+  const [, high] = poster?.size ?? [1, 1] // a size that is as it always is at first is left out of the file
   const near = (one, wanted) => one?.position?.length === 3 && one.position.every((n, k) => Math.abs(n - wanted[k]) < 0.06)
   if (crate?.file !== 'assets/crate.obj' || crate.position || !anchor?.children?.length || !near(anchor, [0, 0.5, 0])) fail(`a drawing let go of on a crate: ${JSON.stringify({ crate, anchor })}`)
-  if (poster?.shape !== 'plane' || !near(poster, [-1, poster.size[1] / 2, 0]) || !kept) fail(`a picture let go of beside it: ${JSON.stringify({ poster, kept })}`)
+  if (poster?.shape !== 'plane' || !near(poster, [-1, high / 2, 0]) || !kept) fail(`a picture let go of beside it: ${JSON.stringify({ poster, kept })}`)
   // A part goes to another model over the clipboard, with its materials.
   await studio(() => window.model.studio.pick(['Anchor']))
   await view.focus()

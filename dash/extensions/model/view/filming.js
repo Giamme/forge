@@ -20,7 +20,7 @@ let liked = { size: 'medium', behind: 'view' } // as it was chosen last
 export function openFilming(studio) {
   const { stage, doc, scene, library } = studio // what changes meanwhile is not in it
   const clips = Object.keys(scene.clips)
-  const from = stage.through ?? { ...(stage.flight?.to ?? stage.eye.state) }
+  const from = stage.through ?? { ...stage.goal }
   const { shape } = stage
   const want = { ...liked, what: clips.length ? `clip:${studio.clip ?? clips[0]}` : ROUND }
   let job = null // { done, count, made, wrong }: the file in the making, and then { kind, data, url }, or why there is none

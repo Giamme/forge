@@ -335,6 +335,7 @@ function squeezed(numbers) {
     run = numbers[i]
   }
   put(run)
+  if (size < 12 && next >= 1 << size) size++ // a reader has counted on
   put(END)
   if (bits) byte(held & 255)
   out[start] = at - start - 1

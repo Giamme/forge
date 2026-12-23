@@ -191,6 +191,19 @@ describe('the file', () => {
     plays.forEach((screen, i) => expect(off(screen, pictures[i]), `picture ${i}`).toBeLessThan(3))
   })
 
+  it('ends where a reader looks for the end, however long a picture is', async () => {
+    // No two of these colours stand side by side twice, so that each takes a code of its own.
+    const colour = (n) => [(n % 16) * 16, Math.floor(n / 16) * 16, 0, 255]
+    const row = [0]
+    for (let i = 0; i < 8460; i++) row.push((row[i] + 1 + (Math.floor(i / 251) % 16)) % 251)
+    for (let wide = 8436; wide < 8452; wide++) {
+      const picture = paint(wide, 1, (x) => colour(row[x]))
+      const film = new Film({ width: wide, height: 1 }, [picture])
+      film.add(picture, 4)
+      expect(gifOf(await film.end()).pictures[0].screen).toEqual(new Uint8Array(picture))
+    }
+  })
+
   it('has no dot of a far colour by itself, where that helps nothing', async () => {
     const [rust, night] = [[100, 60, 20, 255], [20, 24, 22, 255]]
     const halves = (right) => paint(width, height, (x, y) => (x < 12 ? rust : right(x, y)))
@@ -386,7 +399,7 @@ describe('the dialog', () => {
     const said = []
     const studio = new Studio(lab.bridge, { readOnly })
     const rests = []
-    studio.stage = { painter: new Painter(), pictures, shape: 4 / 3, through: null, flight: null, eye: { state: { target: [0, 0.2, 0], turn: 34, lift: 22, far: 2, fov: 32, flat: false } }, rest: (on) => rests.push(on), focus() {}, begin() {}, end() {}, see() {}, update() {}, changed() {}, world: { nodes: new Map() } } // prettier-ignore
+    studio.stage = { painter: new Painter(), pictures, shape: 4 / 3, through: null, goal: { target: [0, 0.2, 0], turn: 34, lift: 22, far: 2, fov: 32, flat: false }, rest: (on) => rests.push(on), focus() {}, begin() {}, end() {}, see() {}, update() {}, changed() {}, world: { nodes: new Map() } } // prettier-ignore
     studio.say = (...words) => said.push(words)
     await studio.start({ id: 'shop', name: 'Shop', root: '/home/ada/shop' })
     await studio.open('models/lamp')
