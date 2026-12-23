@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -17,7 +18,8 @@ import (
 
 // planManager is New run's side of the app (E13): the plans it started, kept in the state folder, and
 // what `forge run show` says of each.
-func planManager(found forgefind.Result, stateDir string, hub *server.Hub, fetch func(context.Context, string) ([]byte, error)) *plans.Manager {
+func planManager(found forgefind.Result, stateDir string, hub *server.Hub, fetch func(context.Context, string) ([]byte, error),
+	logger *log.Logger) *plans.Manager {
 	opts := plans.Options{Locate: locateRun(fetch), Publish: hub.Publish}
 	if stateDir != "" {
 		opts.File = filepath.Join(stateDir, "plans.json")
@@ -25,7 +27,11 @@ func planManager(found forgefind.Result, stateDir string, hub *server.Hub, fetch
 	if reader, ok := newForgeReader(found); ok {
 		opts.Show = reader.showPlan
 	}
-	return plans.New(opts)
+	manager, note := plans.New(opts)
+	if note != "" {
+		logger.Print(note)
+	}
+	return manager
 }
 
 // showPlan is `forge run show DIR`: the plan's state as JSON. When forge refuses, the error is what it

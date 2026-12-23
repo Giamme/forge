@@ -1,6 +1,7 @@
 // The app's own endpoints (/app/...) and forge's data (/api/..., forge-ui's JSON API through the app).
 // The page is signed in by a cookie the launcher's link set, so requests carry nothing else; writes
 // are JSON, which the server requires.
+import { again, NO_ANSWER, unanswered } from './again'
 
 export class RequestError extends Error {
   readonly status: number
@@ -20,8 +21,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (method !== 'GET') headers['Content-Type'] = 'application/json'
   const init: RequestInit = { method, headers }
   if (body !== undefined) init.body = JSON.stringify(body)
-  const response = await fetch(path, init)
-  const text = await response.text()
+  const send = async () => {
+    const response = await fetch(path, init)
+    return { response, text: await response.text() }
+  }
+  // A read, or a value that is set, comes to the same when it is asked twice.
+  const { response, text } = await (method === 'GET' || method === 'PUT' ? again(send) : send()).catch((error: unknown) => {
+    throw unanswered(error) ? new TypeError(NO_ANSWER, { cause: error }) : error
+  })
   let data: unknown = null
   try {
     data = text ? JSON.parse(text) : null

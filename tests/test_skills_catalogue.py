@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -394,6 +395,17 @@ class CatalogueTests(Home):
         for part in ('skills', 'roots', 'broken'):   # one that something else wrote
             self.assertTrue(changed(self.scan() | {part: [{}]}), part)
 
+    def test_the_skills_are_shown_when_the_list_cannot_be_kept(self):
+        skill(self.home / '.claude' / 'skills' / 'solo', 'solo')
+        self.config.mkdir(exist_ok=True)
+        (self.config / 'forge').write_text('a file where the folder goes, as good as a full disk')
+        done = self.cli('list', '--no-project', '--json')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([e['name'] for e in json.loads(done.stdout)['skills']], ['solo'])
+        self.assertRegex(done.stderr, r'the list of skills was not kept in .*skills\.json: ')
+        quiet = self.cli('scan', '--no-project', '--quiet')
+        self.assertEqual((quiet.returncode, quiet.stdout.strip()), (0, 'forge skills: 1 skills found'))
+
     def test_doctor_without_a_catalogue_scans_but_saves_nothing(self):
         skill(self.home / '.gemini' / 'skills' / 'gem-loose', 'gem-loose')
         done = self.cli('doctor', '--no-project')
@@ -502,6 +514,19 @@ class FrontmatterTests(unittest.TestCase):
             self.assertFalse(info['frontmatter'])
             (folder / 'SKILL.md').write_text('---\nname: s\n')
             self.assertIn('closing', forge_skills.read_skill(str(folder))['problem'])
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'no pipes here')
+    def test_a_link_to_what_is_no_file_is_not_read(self):
+        # A cloned repository can bring a link to a device, whose reading never ends; a pipe stands in for it.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, found = skill(Path(tmp) / 's', 's'), []
+            os.mkfifo(str(Path(tmp) / 'device'))
+            os.symlink(str(Path(tmp) / 'device'), str(folder / forge_skills.MANIFEST))
+            reading = threading.Thread(target=lambda: found.append(forge_skills.read_skill(str(folder))), daemon=True)
+            reading.start()
+            reading.join(20)
+            self.assertTrue(found, 'it waits for the other end of the pipe')
+            self.assertEqual((found[0]['name'], found[0]['manifest'], found[0]['problem']), ('s', None, None))
 
     def test_hash_ignores_forge_files_and_line_ends(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -38,6 +38,25 @@ describe('the app gone', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('stays while the socket tries again, and does not wait longer for its tries', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const page = (state: SocketState) => <AppGone connection={state} />
+    const { rerender } = render(page('open'))
+    const tryFor = async (ms: number) => {
+      for (let spent = 0; spent < ms; spent += 500) {
+        rerender(page(spent % 1000 ? 'connecting' : 'closed'))
+        await act(async () => vi.advanceTimersByTimeAsync(500))
+        if (spent >= GRACE_MS) expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+      }
+    }
+    await tryFor(GRACE_MS * 5)
+    rerender(page('open'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    rerender(page('closed')) // a second time: it waits again first
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await tryFor(GRACE_MS * 2)
+  })
+
   it('says nothing for a page that never reached the app', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('x')))
     render(<AppGone connection="connecting" />)

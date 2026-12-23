@@ -10,7 +10,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"time"
 )
 
 // ErrInstalled is Install's error when the extensions folder has one with the same id already.
@@ -100,6 +102,32 @@ func install(from, dir string, replace bool, origin *Origin) (Installed, []Probl
 		return done, nil, err
 	}
 	return done, nil, nil
+}
+
+// leftover is the name of a folder that Install or FetchRepo works in, beside the extensions.
+var leftover = regexp.MustCompile(`^\.(?:fetching-[0-9]+|(adding|removing)-([a-z][a-z0-9-]{1,31})-[0-9a-f]{12})$`)
+
+// Tidy clears what an install that was cut short, by a crash or a power cut, left in the extensions folder: a
+// repository, or a copy that was not whole yet. None of them takes an hour. An extension that was being replaced and
+// has nothing in its place is put back.
+func (m *Manager) Tidy() {
+	entries, err := os.ReadDir(m.opts.Dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := leftover.FindStringSubmatch(entry.Name())
+		if name == nil || !entry.IsDir() {
+			continue
+		}
+		at := filepath.Join(m.opts.Dir, entry.Name())
+		if name[1] == "removing" && os.Rename(at, filepath.Join(m.opts.Dir, name[2])) == nil {
+			continue // an empty place: a folder that is there and holds anything is not renamed over
+		}
+		if info, err := entry.Info(); err == nil && (name[1] == "removing" || m.opts.Now().Sub(info.ModTime()) > time.Hour) {
+			_ = os.RemoveAll(at)
+		}
+	}
 }
 
 func copyTree(from, to string, done *Installed) error {

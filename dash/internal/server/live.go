@@ -25,8 +25,10 @@ var liveScript string
 // in the head, before any script of the page's own.
 var pageStart = regexp.MustCompile(`(?is)^\x{FEFF}?(?:\s+|<!--.*?-->|<!doctype\b[^>]*>|<(?:html|head)\b(?:"[^"]*"|'[^']*'|[^'">])*>)*`)
 
-// withLive puts the script at the head of a page.
-func withLive(page []byte) []byte {
+func withLive(page []byte) []byte { return atHead(page, liveScript) }
+
+// atHead puts a script at the head of a page.
+func atHead(page []byte, script string) []byte {
 	at := len(pageStart.Find(page))
-	return slices.Concat(page[:at], []byte("<script>"+liveScript+"</script>"), page[at:])
+	return slices.Concat(page[:at], []byte("<script>"+script+"</script>"), page[at:])
 }
