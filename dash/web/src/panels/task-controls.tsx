@@ -75,11 +75,16 @@ export default function TaskControlsPanel() {
   const live = useRun(picked.run)
   const run = live.value
   if (!run) return <Reading what="the run" error={live.error} />
-  const task = picked.task ? findTask(run, picked.task) : taskToShow(run)
+  // A run of one task is about that one from its first moment to its last, with what came of the run under it.
+  const only = run.tasks.length === 1 ? run.tasks[0] : null
+  const task = picked.task ? findTask(run, picked.task) : (taskToShow(run) ?? only)
   return (
     <div data-slot="task-controls" className="h-full min-h-0 overflow-auto">
       {task ? (
-        <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} />
+        <>
+          <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} />
+          {task.id === only?.id && <RunFacts run={run} />}
+        </>
       ) : picked.task ? (
         <Say>{picked.task} is not a task of this run.</Say>
       ) : (
@@ -121,6 +126,20 @@ function RunPage({ run }: { run: RunDetail }) {
           <RunModels run={run} />
         </div>
         <p className="m-0 mono-meta text-muted-foreground">Pick a task to see what happened to it.</p>
+      </div>
+      <PieceSections slot="run.sections" context={aboutRun(run)} />
+    </div>
+  )
+}
+
+// RunFacts is what there is to say of a run beside its only task: the runs around it, its checks and its final review, and
+// what extensions say of it.
+function RunFacts({ run }: { run: RunDetail }) {
+  return (
+    <div data-slot="run-facts">
+      <div className="px-3 pb-3 empty:hidden">
+        <RunChain run={run} />
+        <RunVerdicts run={run} />
       </div>
       <PieceSections slot="run.sections" context={aboutRun(run)} />
     </div>

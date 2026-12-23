@@ -57,10 +57,26 @@ describe('Task', () => {
     expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
     expect(screen.getByText('It stopped with an error.')).toBeInTheDocument()
     expect(screen.getByText('segmentation fault')).toBeInTheDocument()
-    h.send('run:k1', runDetail({ goal: 'Tidy up', request: '# Tidy up\n\nand keep the tests', tasks: [task()] }))
+    h.send('run:k1', runDetail({ goal: 'Tidy up', request: '# Tidy up\n\nand keep the tests', tasks: [task(), task({ id: 'tests' })] }))
     expect(await screen.findByText('and keep the tests')).toBeInTheDocument()
     expect(screen.getByText('Pick a task to see what happened to it.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Tidy up' })).toBeNull() // the page has the run's name already
+  })
+
+  it('is about the only task of a run of one, at work and done, with what came of the run below it', async () => {
+    const one = (over: Partial<RunDetail>) => runDetail({ tasks: [task({ id: 'task', title: 'Dark mode' })], ...over })
+    const { h } = await panel(null, controlsAnswer(), one({ verification_status: 'PASS', counts: { MERGED: 1 }, task_count: 1 }))
+    expect(await screen.findByRole('heading', { name: 'task' })).toBeInTheDocument()
+    expect(screen.getByText('It passed its review and is merged.')).toBeInTheDocument()
+    const checks = screen.getByText('Checks pass')
+    expect(screen.getByRole('heading', { name: 'task' }).compareDocumentPosition(checks)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(screen.queryByText('Pick a task to see what happened to it.')).toBeNull()
+    // The same when it is picked, and with nothing to say of the run yet.
+    act(() => h.store.selection.pickTask('task', 'k1'))
+    expect(screen.getByText('Checks pass')).toBeInTheDocument()
+    h.send('run:k1', one({ verification_status: null }))
+    expect(screen.queryByText('Checks pass')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'task' })).toBeInTheDocument()
   })
 
   it('has nothing to change for a merged task, and shows its changes', async () => {
@@ -143,7 +159,7 @@ describe('Task', () => {
       await userEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }))
       await userEvent.click(screen.getByRole('button', { name: 'Try it' }))
       expect(await dialogTitle('Try tests again with opus:high?')).toBeInTheDocument()
-      expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high', text: 'Read the spec first' }])
+      expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high', text: 'Read the spec first', go_on: true }])
     })
 
     it('take its work as it is, with the reason', async () => {

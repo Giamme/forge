@@ -39,15 +39,26 @@ const PHASES: Record<string, string> = {
   complete: 'Finishes',
 }
 
+const phaseOf = (n: TaskNow) => PHASES[n.phase ?? ''] ?? PHASES.model
+
+// doingSince is when what an agent does now began, in epoch seconds. Between two calls it thinks, or writes, since the last
+// thing that came of it: since it began to work would be minutes of an agent that answered a second ago.
+export function doingSince(n: TaskNow): number | null {
+  if (n.call) return n.call.started ?? null
+  return Math.max(n.phase_started ?? 0, phaseOf(n) === PHASES.model ? (n.last_output_at ?? 0) : 0) || null
+}
+
 // doing is what an agent does now, for how long, and the command behind it.
 function doing(n: TaskNow, now: number): { text: string; code?: string; detail?: string } {
   const call = n.call
+  const since = doingSince(n)
+  const detail = since ? duration(now - since) : undefined
   if (call) {
     const what = firstLine(call.command)
     const text = call.check ? (CHECKS[call.check] ?? 'Runs a check') : what ? 'Runs a command' : READS.test(call.tool ?? '') ? 'Reads the code' : EDITS.test(call.tool ?? '') ? 'Edits a file' : call.tool ? `Uses ${call.tool}` : 'Works'
-    return { text, code: what || undefined, detail: call.started ? duration(now - call.started) : undefined }
+    return { text, code: what || undefined, detail }
   }
-  return { text: PHASES[n.phase ?? ''] ?? 'Thinks', detail: n.phase_started ? duration(now - n.phase_started) : undefined }
+  return { text: phaseOf(n), detail }
 }
 
 function scopeText(scope: string | undefined, model: string | null | undefined, harness: string | null | undefined): string {
@@ -114,7 +125,9 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
   if (n) {
     const silent = n.last_output_at ? now - n.last_output_at : null
     const quiet = silent !== null && silent > QUIET ? `quiet for ${silent < 3600 ? `${Math.floor(silent / 60)} min` : span(silent)}` : undefined
-    const what = doing(n, now)
+    const does = doing(n, now)
+    // An agent that thinks is as long at it as its log is quiet, and once is enough.
+    const what = quiet && !n.call ? { ...does, detail: undefined } : does
     // What a reviewer runs is behind the word that matters: the work is done, and somebody reads it.
     if (n.role === 'qa') return { text: 'In review', code: what.code, detail: [small(what.text), what.detail].filter(Boolean).join(' · '), quiet, tone: 'live' }
     if (n.role === 'task' && partsOf(task).length && n.phase === 'dispatch') return { text: 'Puts its parts together', tone: 'live' }

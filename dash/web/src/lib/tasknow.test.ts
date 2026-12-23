@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { beingSplit, execution, partTask, splitTask, task } from '@/test/runs'
 import type { Task, TaskWaiting } from './forge'
 import { triesOn } from './parts'
-import { countGroups, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
+import { countGroups, doingSince, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
 
 const NOW = 1_765_901_000
 
@@ -57,8 +57,21 @@ describe('nowText', () => {
     expect(nowText(running({ ...agent, role: 'task', phase: 'verification' }), NOW).text).toBe('Runs the checks')
     expect(nowText(running({ ...agent, phase: null, phase_started: null }), NOW)).toMatchObject({ text: 'Thinks', detail: undefined })
     expect(nowText(running({ ...agent, last_output_at: NOW - 299 }), NOW).quiet).toBeUndefined()
+    expect(nowText(running({ ...agent, last_output_at: NOW - 420 }), NOW)).toMatchObject({ text: 'Thinks', detail: undefined }) // once is enough
     expect(nowText(running({ ...agent, last_output_at: NOW - 420 }), NOW).quiet).toBe('quiet for 7 min')
     expect(nowText(running({ ...agent, last_output_at: NOW - 69_000 }), NOW).quiet).toBe('quiet for 19h10m')
+  })
+
+  it('counts the time an agent thinks from the last thing that came of it, not from when it began to work', () => {
+    const long = { ...agent, phase_started: NOW - 900 }
+    expect(nowText(running({ ...long, last_output_at: NOW - 4 }), NOW)).toMatchObject({ text: 'Thinks', detail: '4s' })
+    expect(nowText(running({ ...long, role: 'qa', last_output_at: NOW - 4 }), NOW)).toMatchObject({ text: 'In review', detail: 'thinks · 4s' })
+    expect(nowText(running({ ...agent, phase_started: NOW - 3, last_output_at: NOW - 70 }), NOW).detail).toBe('3s') // the log of the try before
+    // What it runs has a start of its own, or none that is known, and forge's own steps count from theirs.
+    const call = (started: number | null) => ({ kind: 'tool', command: null, tool: 'Read', started, check: null })
+    expect(nowText(running({ ...long, last_output_at: NOW - 4, call: call(NOW - 2) }), NOW).detail).toBe('2s')
+    expect(doingSince({ ...long, last_output_at: NOW - 4, call: call(null) })).toBeNull()
+    expect(nowText(running({ ...long, phase: 'verification', last_output_at: NOW - 4 }), NOW)).toMatchObject({ text: 'Runs the checks', detail: '15m00s' })
   })
 
   it('names the tasks a task waits for, and which of them stopped', () => {
