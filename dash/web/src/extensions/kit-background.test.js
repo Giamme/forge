@@ -1,6 +1,6 @@
 // The kit's background.js: an extension's pages in several windows of the app, and the one of them that has its background
 // page, which starts later, or goes on in another window.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Background, answers } from '../../../internal/extensions/kit/background.js'
 
 const later = (ms = 5) => new Promise((done) => setTimeout(done, ms))
@@ -33,6 +33,7 @@ function windows() {
 describe('the background page of an extension', () => {
   let page
   beforeEach(() => (page = windows()))
+  afterEach(() => vi.useRealTimers())
 
   it('answers a page in any window, with a value or with what went wrong', async () => {
     answers(page(), {
@@ -82,23 +83,31 @@ describe('the background page of an extension', () => {
   })
 
   it('goes on in another window with what it was at when its own was closed', async () => {
+    vi.useFakeTimers()
     const first = page()
     const stuck = vi.fn(() => new Promise(() => {}))
     answers(first, { draw: stuck })
-    const draws = new Background(page(), { patience: 20 }).ask('draw', { words: 'kettle' })
-    await later(40) // longer than its patience: it was heard
+    const draws = new Background(page()).ask('draw', { words: 'kettle' })
+    await vi.advanceTimersByTimeAsync(60_000) // longer than its patience: it was heard
     expect(stuck).toHaveBeenCalledTimes(1)
     first.close()
     answers(page(), { draw: async ({ words }) => `${words}, drawn anew` })
+    await vi.advanceTimersByTimeAsync(10)
     expect(await draws).toBe('kettle, drawn anew')
   })
 
   it('is missed after a while when there is none, and says so when something is too much for the bus', async () => {
-    const asks = new Background(page(), { patience: 10 })
-    await expect(asks.ask('draw')).rejects.toMatchObject({ kind: 'silent', message: expect.stringContaining('does not answer') })
+    vi.useFakeTimers()
+    const asks = new Background(page())
+    const rejects = async (question, error, wait) => {
+      const seen = expect(question).rejects.toMatchObject(error)
+      await vi.advanceTimersByTimeAsync(wait)
+      await seen
+    }
+    await rejects(asks.ask('draw'), { kind: 'silent', message: expect.stringContaining('does not answer') }, 30_000)
     answers(page(), { list: async () => 'x'.repeat(300_000) })
-    await expect(asks.ask('draw', { words: 'x'.repeat(300_000) })).rejects.toMatchObject({ kind: 'too_large' })
-    await expect(asks.ask('list')).rejects.toMatchObject({ kind: 'too_large' })
+    await rejects(asks.ask('draw', { words: 'x'.repeat(300_000) }), { kind: 'too_large' }, 0)
+    await rejects(asks.ask('list'), { kind: 'too_large' }, 10)
     expect(asks.calls.size).toBe(0)
   })
 })
