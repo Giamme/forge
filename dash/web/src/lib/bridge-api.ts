@@ -197,7 +197,7 @@ export const METHODS: MethodDef[] = [
     permission: 'folders',
     answers: 'broker',
     about:
-      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
+      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
   },
   { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most' },
   {

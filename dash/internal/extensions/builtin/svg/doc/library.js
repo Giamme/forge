@@ -71,6 +71,7 @@ export class Library {
     this.entries = [] // {path, name, folder, size, modified, href}
     this.pictures = []
     this.truncated = false
+    this.late = false // the project took too long to look through
     this.read = new Map() // path -> {stamp, text: Promise, drawing, facts}
     this.sets = new Map() // folder -> {stamp, set}
     this.chosen = null // the folder that somebody chose for new drawings
@@ -92,9 +93,16 @@ export class Library {
     this.entries = drawings.entries.map((entry) => ({ ...entry, name: nameOf(entry.path), folder: folderOf(entry.path) }))
     this.pictures = pictures.entries
     this.truncated = drawings.truncated
+    this.late = !!(drawings.late || pictures.late)
     const there = new Set(this.entries.map((entry) => entry.path))
     for (const path of this.read.keys()) if (!there.has(path)) this.read.delete(path)
     return before !== stamps(this.entries) + stamps(this.pictures)
+  }
+
+  // missing says why these may not be all of the project's, where that is so.
+  get missing() {
+    if (this.late) return 'This project takes long to look through: some of its files may be missing here.'
+    return this.truncated ? `The project has more drawings than can be listed: these are the first ${this.entries.length}.` : ''
   }
 
   entry(path) {

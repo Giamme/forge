@@ -991,15 +991,12 @@ func (w *folderWatch) look(ctx context.Context) []string {
 	var now map[string]string
 	if w.kinds != nil {
 		began := time.Now()
-		entries, _ := listKinds(ctx, w.root, "", "", w.kinds)
+		found := listKinds(ctx, w.root, "", "", w.kinds)
 		if ctx.Err() != nil {
 			return nil
 		}
-		now = make(map[string]string, len(entries))
-		for _, f := range entries {
-			now[f.Path] = strconv.FormatInt(f.Modified, 10) + "/" + strconv.FormatInt(f.Size, 10)
-		}
 		w.next = time.Now().Add(restAfter(time.Since(began)))
+		now = found.states(w.root, w.seen)
 	} else {
 		if w.root == "" {
 			w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))

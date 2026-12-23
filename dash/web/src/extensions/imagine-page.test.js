@@ -1,6 +1,6 @@
 // The page of Imagine from its own main.js: what it shows, and what a person does on it with the pointer and the keys.
 import { readFileSync } from 'node:fs'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { drawing, imagineWorld, Painter, until, written } from './imagine-world.js'
 import { $, $$, button, drawn, key, press, stage, type, words } from './page-app.js'
@@ -305,6 +305,26 @@ describe('the pictures of the project', () => {
     await until(() => expect(studio.one).toBe('public/img/hero.png'))
     studio.go('files')
     await until(() => expect(cells()).toHaveLength(3))
+  })
+
+  it('may not be all of them, and the page says so', async () => {
+    const { list } = world.bridge.files
+    const listed = async (does) => {
+      world.bridge.files.list = does
+      await studio.reload(false)
+      await drawn()
+    }
+    onTestFinished(() => listed(list))
+    const said = () => named('#left .fd-caption').filter((text) => text.includes('missing here') || text.includes('can be listed') || text.includes('no pictures yet'))
+    studio.go('files')
+    expect(said()).toEqual([])
+    await listed(async (what) => ({ ...(await list(what)), truncated: true }))
+    expect(said()).toEqual(['The project has more pictures than can be listed: these are 3 of them.'])
+    await listed(async () => ({ entries: [], truncated: true, late: true }))
+    const missing = 'This project takes long to look through: some of its pictures may be missing here.'
+    expect(said()).toEqual([missing])
+    const nothing = $('#wall fd-empty')
+    expect([nothing.getAttribute('heading'), nothing.getAttribute('description')]).toEqual(['No pictures found', missing])
   })
 
   it('get another name, which keeps the ending when none is written', async () => {
