@@ -11,6 +11,7 @@ import { piecesOf, type SlotContext } from '@/lib/extension-pieces'
 import { useExtensionPanels, type Extension, type ManifestPiece } from '@/lib/extensions'
 import { Carried } from '@/panels/chat-composer'
 import { FakeWebSocket } from '@/test/fakes'
+import { pressIn } from '@/test/frames'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { backgroundPage, harbor } from '@/test/pieces'
 import { AttachFrom } from './AttachFrom'
@@ -408,6 +409,7 @@ describe('sections', () => {
     const picked = vi.spyOn(store, 'pickProject')
     const { hello, call } = joins(screen.getByTitle('Deploys, Harbor'))
     expect(hello).toMatchObject({ context: { project: '/src/api' } })
+    pressIn(screen.getByTitle('Deploys, Harbor'))
     call(1, 'ui.open', { panel: 'deploys', context: { deploy: 7 } })
     await waitFor(() => expect(opened).toHaveBeenCalledWith('ext.harbor.deploys'))
     expect(picked).toHaveBeenCalledWith('api')

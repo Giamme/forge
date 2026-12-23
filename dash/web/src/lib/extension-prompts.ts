@@ -38,7 +38,6 @@ export interface ConfirmPrompt {
   confirm: string // the word on its key
   cancel: string
   danger?: boolean
-  unasked?: boolean // the person's last click or key was elsewhere
 }
 
 export interface LinePrompt {
@@ -58,7 +57,12 @@ export interface ModelPrompt {
   model: ModelState
 }
 
-type Asked = FetchPrompt | SecretPrompt | ConfirmPrompt | LinePrompt | ModelPrompt
+// unasked: the person's last click or key was not in the extension that asks.
+interface Unasked {
+  unasked?: boolean
+}
+
+type Asked = (FetchPrompt | SecretPrompt | ConfirmPrompt | LinePrompt | ModelPrompt) & Unasked
 export type Prompt = Asked & { id: number }
 
 // Answer is what ends a prompt: yes or no, or the line typed (null when the user gave none).
@@ -98,7 +102,7 @@ function open(prompt: Asked, signal?: AbortSignal): Promise<Answer> {
 }
 
 // askFetch shows the request and answers whether the user sends it.
-export async function askFetch(prompt: Omit<FetchPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
+export async function askFetch(prompt: Omit<FetchPrompt, 'kind'> & Unasked, signal?: AbortSignal): Promise<boolean> {
   return (await open({ kind: 'fetch', ...prompt }, signal)) === true
 }
 
@@ -108,19 +112,19 @@ export async function askSecret(prompt: Omit<SecretPrompt, 'kind'>, signal?: Abo
 }
 
 // askConfirm asks a question of the page's own, with the words it chose.
-export async function askConfirm(prompt: Omit<ConfirmPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
+export async function askConfirm(prompt: Omit<ConfirmPrompt, 'kind'> & Unasked, signal?: AbortSignal): Promise<boolean> {
   return (await open({ kind: 'confirm', ...prompt }, signal)) === true
 }
 
 // askLine asks for a line of text; null when the user gave none.
-export async function askLine(prompt: Omit<LinePrompt, 'kind'>, signal?: AbortSignal): Promise<string | null> {
+export async function askLine(prompt: Omit<LinePrompt, 'kind'> & Unasked, signal?: AbortSignal): Promise<string | null> {
   const answer = await open({ kind: 'line', ...prompt }, signal)
   return typeof answer === 'string' ? answer : null
 }
 
 // askModel shows what a model is, its size, its licence and where it comes from, and answers whether
 // the app may fetch it.
-export async function askModel(prompt: Omit<ModelPrompt, 'kind'>, signal?: AbortSignal): Promise<boolean> {
+export async function askModel(prompt: Omit<ModelPrompt, 'kind'> & Unasked, signal?: AbortSignal): Promise<boolean> {
   return (await open({ kind: 'model', ...prompt }, signal)) === true
 }
 
@@ -135,9 +139,9 @@ function subscribe(listener: () => void) {
 }
 
 // isGuarded says whether a prompt takes nothing that the person can have meant for something else (lib/unasked.ts):
-// one whose yes goes out of the extension's page, and a question that comes while they are busy elsewhere.
+// one whose yes goes out of the extension's page, and any that comes while they are busy elsewhere.
 export function isGuarded(prompt: Prompt): boolean {
-  return prompt.kind === 'fetch' || prompt.kind === 'model' || (prompt.kind === 'confirm' && !!prompt.unasked)
+  return prompt.kind === 'fetch' || prompt.kind === 'model' || !!prompt.unasked
 }
 
 // usePrompt is the prompt to show now.

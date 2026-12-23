@@ -16,6 +16,7 @@ export interface ActAsk {
   fields: Record<string, unknown>
   trigger?: string // the run event whose trigger offers it ("run.ended #12"), for the log
   unasked?: boolean // a frame asks, whatever the person does just then
+  pressed?: boolean // they pressed something in the extension's page just before
   onEnd: (state: CommandState | undefined) => void
 }
 
@@ -27,6 +28,7 @@ export function askAction(ask: AskFunction, a: ActAsk) {
       : `${a.extension} asks to run this${a.project ? ' in the picked project' : ''}. Nothing runs until you confirm.`,
     action: 'Run',
     unasked: a.unasked,
+    pressed: a.pressed,
     destructive: !!a.action.destructive,
     request: { kind: 'extension.act', extension: a.key, project: a.project, action: a.name, fields: a.fields, ...(a.trigger ? { trigger: a.trigger } : {}) },
     onEnd: a.onEnd,
@@ -82,6 +84,7 @@ export interface ControlAsk {
   extension: string // its name
   kind: string // the control's command kind, which the broker found on the extension's list
   params: Record<string, unknown> // the call's: {kind, run, ...the command's fields}
+  pressed?: boolean // the person pressed something in the extension's page just before
   onEnd: (state: CommandState | undefined) => void
 }
 
@@ -95,6 +98,7 @@ export function askControl(ask: AskFunction, a: ControlAsk) {
     text: `${a.extension} asks to ${words}. Nothing runs until you confirm.`,
     action: 'Run',
     unasked: true,
+    pressed: a.pressed,
     destructive: a.kind === 'control.stop',
     request: { ...a.params, kind: a.kind, extension: a.key } as unknown as CommandRequest,
     onEnd: a.onEnd,

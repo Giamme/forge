@@ -64,7 +64,7 @@ export function CommandDialogProvider({ children }: { children: ReactNode }) {
   const [asked, setAsked] = useState<Question[]>([]) // the oldest first
   const [watched, setWatched] = useState<Watched[]>([])
   const count = useRef(0)
-  const shown = useOnceQuiet(asked[0], !!asked[0]?.ask.unasked)
+  const shown = useOnceQuiet(asked[0], !!asked[0]?.ask.unasked && !asked[0].ask.pressed)
   // The question that is up, and how far it is: the user confirmed it, so it is not taken back any more; its change
   // ended, so the next one may take its place.
   const up = useRef({ key: 0, confirmed: false, over: false })

@@ -50,7 +50,7 @@
       "name": "selection.pick",
       "permission": "runs",
       "answers": "page",
-      "about": "Picks a run, and a task in it: {run, task}"
+      "about": "Picks a run, and a task in it, for the user who just did in the extension: {run, task}"
     },
     {
       "name": "scope.get",
@@ -78,7 +78,7 @@
       "name": "ui.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it"
+      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI"
     },
     {
       "name": "ui.openers",
@@ -108,7 +108,7 @@
       "name": "ui.start_run",
       "permission": "",
       "answers": "page",
-      "about": "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it"
+      "about": "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is"
     },
     {
       "name": "ui.open_url",
@@ -129,14 +129,14 @@
       "permission": "",
       "answers": "page",
       "long": true,
-      "about": "The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it"
+      "about": "The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it"
     },
     {
       "name": "ui.confirm",
       "permission": "",
       "answers": "page",
       "long": true,
-      "about": "Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}"
+      "about": "Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. After three noes in a row the extension’s questions are busy for a minute, or until the user presses something in its page"
     },
     {
       "name": "ui.prompt",
@@ -307,12 +307,14 @@
       "name": "files.write",
       "permission": "folders",
       "answers": "broker",
+      "changes": true,
       "about": "Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder \".\", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or \"\" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both"
     },
     {
       "name": "files.put",
       "permission": "folders",
       "answers": "page",
+      "changes": true,
       "long": true,
       "about": "Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files"
     },
@@ -320,18 +322,21 @@
       "name": "files.move",
       "permission": "folders",
       "answers": "broker",
+      "changes": true,
       "about": "Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go"
     },
     {
       "name": "files.remove",
       "permission": "folders",
       "answers": "broker",
+      "changes": true,
       "about": "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good"
     },
     {
       "name": "files.restore",
       "permission": "folders",
       "answers": "broker",
+      "changes": true,
       "about": "Puts back what files.remove took: {folder, path, trash}"
     },
     {
@@ -412,7 +417,7 @@
       "name": "chat.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}"
+      "about": "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask"
     },
     {
       "name": "chat.send",

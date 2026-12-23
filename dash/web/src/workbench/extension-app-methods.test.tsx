@@ -16,6 +16,7 @@ import { faceOf } from '@/lib/panel-face'
 import type { Socket } from '@/lib/socket'
 import { hearPresses, playSound, pressedInFrame } from '@/lib/sounds'
 import { talkOver } from '@/lib/windows'
+import { pressIn, pressOnPage } from '@/test/frames'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
 import { appHears, contextOf } from './extension-frames'
@@ -206,6 +207,7 @@ describe('an extension’s frames', () => {
   it('open one another with a context: at once when open, else in the hello', async () => {
     vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
     const a = page(canvas(), 'a3')
+    pressIn(canvas())
     // The layers page has not asked for its hello yet: it gets the context with it.
     expect((await a.call('ui.open', { panel: 'layers', context: { layer: 1 } })).result).toEqual({ opened: 'ext.draw.layers' })
     const b = page(layers(), 'b3')
@@ -237,6 +239,7 @@ describe('a page of another extension', () => {
   it('opens with a context that says whose it is, and is known beforehand', async () => {
     const show = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const p = page(canvas(), 'o1')
+    pressIn(canvas())
     expect((await p.call('ui.openers', { extension: 'ci', panel: 'job' })).result).toEqual({ openers: [] })
     expect((await p.call('ui.open', { extension: 'ci', panel: 'job', context: { job: '7' } })).error?.data.kind).toBe('unavailable')
     act(() => syncPanels([extension(), checks()]))
@@ -265,9 +268,118 @@ describe('a page of another extension', () => {
   })
 })
 
+describe('a page that the person is not at', () => {
+  // notices are what the app told them, the newest last, each with its key.
+  const notices = () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const last = () => told.mock.calls.at(-1)?.[0] as { title: string; description?: string; actionProps: { children: string; onClick: () => void } }
+    return { last, press: () => act(() => last().actionProps.onClick()) }
+  }
+
+  it('offers what it opens, until they press something in a page of its extension', async () => {
+    const [openPanel, openHere] = [vi.spyOn(h.store, 'openPanel').mockImplementation(() => {}), vi.spyOn(h.store, 'openHere').mockImplementation(() => {})]
+    const { last, press } = notices()
+    const p = page(canvas(), 'w1')
+    const open = async (layer: number) => (await p.call('ui.open', { panel: 'layers', context: { layer } })).result
+    // They went to it by a key of the app's, and pressed nothing there yet.
+    pressOnPage()
+    expect(await open(1)).toEqual({ offered: 'ext.draw.layers' })
+    expect(last()).toMatchObject({ title: 'Layers has something to show', description: 'Draw', actionProps: { children: 'Show' } })
+    expect(contextOf('user:draw', 'layers')).toBeUndefined()
+    expect([openPanel, openHere].map((one) => one.mock.calls.length)).toEqual([0, 0])
+    press()
+    expect(openPanel).toHaveBeenCalledWith('ext.draw.layers')
+    expect(contextOf('user:draw', 'layers')).toEqual({ context: { layer: 1 }, from: 'canvas' })
+    pressIn(layers())
+    expect(await open(2)).toEqual({ opened: 'ext.draw.layers' })
+    expect(openHere).toHaveBeenCalledWith('ext.draw.layers')
+    // Then they went on elsewhere, while the page still worked.
+    pressOnPage()
+    expect(await open(3)).toEqual({ offered: 'ext.draw.layers' })
+    expect(contextOf('user:draw', 'layers')).toEqual({ context: { layer: 2 }, from: 'canvas' })
+    p.close()
+  })
+
+  it('shows no menu', async () => {
+    const p = page(canvas(), 'w2')
+    expect((await p.call('ui.menu', { x: 1, y: 1, items: [{ id: 'a', title: 'A' }] })).error).toMatchObject({ data: { kind: 'unavailable' }, message: expect.stringMatching(/not at this page/) })
+    expect(screen.queryByRole('menu')).toBeNull()
+    p.close()
+  })
+
+  it('writes in the composer of its chat only once they press Show, and what they were writing there comes back', async () => {
+    const place = chatPlace('draw', 'artist', '')
+    onTestFinished(() => changeDesk(place, { text: '' }))
+    changeDesk(place, { text: 'Half a thought' })
+    const openPanel = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const { last, press } = notices()
+    const p = page(canvas(), 'w3')
+    expect((await p.call('chat.open', { chat: 'artist', text: 'Redraw this' })).result).toEqual({ offered: 'ext.draw.artist' })
+    expect(last().title).toBe('Draw with AI has a message for you to send')
+    expect(deskAt(place).text).toBe('Half a thought')
+    press()
+    expect(openPanel).toHaveBeenCalledWith('ext.draw.artist')
+    expect(deskAt(place).text).toBe('Redraw this')
+    expect(last()).toMatchObject({ title: 'These words took the place of what you were writing', actionProps: { children: 'Undo' } })
+    press()
+    expect(deskAt(place).text).toBe('Half a thought')
+    // With no words of its own it only shows the chat.
+    expect((await p.call('chat.open', { chat: 'artist' })).result).toEqual({ offered: 'ext.draw.artist' })
+    expect(last().title).toBe('Draw with AI has something to show')
+    press()
+    expect(deskAt(place).text).toBe('Half a thought')
+    p.close()
+  })
+
+  it('asks in a dialog that takes nothing they press just then', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const p = page(canvas(), 'w4')
+    const named = p.send('ui.prompt', { title: 'Name the page', value: 'Home' })
+    const box = await screen.findByRole('textbox', { name: 'Name' })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box).toBeInTheDocument()
+    vi.advanceTimersByTime(600)
+    await waitFor(() => expect(screen.getByRole('alertdialog')).not.toHaveAttribute('data-held'))
+    fireEvent.change(box, { target: { value: 'Log in' } })
+    fireEvent.submit(box.closest('form')!)
+    expect((await named()).result).toEqual({ value: 'Log in' })
+    p.close()
+  })
+})
+
+describe('an extension that asks again and again', () => {
+  it('has to wait after three noes in a row, until they press something in its page', async () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const p = page(canvas(), 'n1')
+    pressIn(canvas())
+    const asked = async (says: string) => {
+      const answer = p.send('ui.confirm', { title: 'Get more?', confirm: 'Yes' })
+      fireEvent.click(await screen.findByRole('button', { name: says }))
+      return (await answer()).result
+    }
+    // A yes in between begins anew.
+    for (const says of ['Cancel', 'Cancel', 'Yes', 'Cancel', 'Cancel']) expect(await asked(says)).toEqual({ confirmed: says === 'Yes' })
+    expect(told).not.toHaveBeenCalled()
+    expect(await asked('Cancel')).toEqual({ confirmed: false })
+    expect(told.mock.calls[0][0]).toMatchObject({ title: 'Draw keeps asking', actionProps: { children: 'Manage' } })
+    for (const [method, params] of [['ui.confirm', { title: 'Get more?' }], ['ui.prompt', { title: 'How many?' }], ['models.get', { model: 'svg' }]] as const) {
+      expect((await p.call(method, params)).error?.data.kind, method).toBe('busy')
+    }
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    // A page cannot say so by itself: the browser vouches for a press.
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { forge: 'pressed' }, source: canvas().contentWindow })))
+    expect((await p.call('ui.confirm', { title: 'Get more?' })).error?.data.kind).toBe('busy')
+    pressIn(canvas())
+    expect(await asked('Yes')).toEqual({ confirmed: true })
+    p.close()
+  })
+})
+
 describe('the app’s menus and dialogs, for a frame', () => {
   it('show its menu, with submenus, and tell it the entry picked', async () => {
     const p = page(canvas(), 'm1')
+    pressIn(canvas())
     const answer = p.send('ui.menu', {
       x: 10,
       y: 10,
@@ -285,6 +397,7 @@ describe('the app’s menus and dialogs, for a frame', () => {
   it.each([['Linux x86_64', 'DuplicateCtrl D'], ['MacIntel', 'Duplicate⌘D']])('write the keys of its menu as they are on %s', async (platform, shown) => {
     const on = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
     const p = page(canvas(), 'mk')
+    pressIn(canvas())
     const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'dup', title: 'Duplicate', keys: 'Ctrl D' }] })
     const entry = await screen.findByRole('menuitem', { name: /Duplicate/ })
     expect(entry).toHaveTextContent(shown)
@@ -296,6 +409,7 @@ describe('the app’s menus and dialogs, for a frame', () => {
 
   it('have the keyboard back from their menu, also once a press beside it has taken it to the page', async () => {
     const p = page(canvas(), 'm3')
+    pressIn(canvas())
     const focused = vi.spyOn(canvas().contentWindow!, 'focus').mockImplementation(() => {})
     const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'a', title: 'A' }] })
     await screen.findByRole('menuitem', { name: 'A' })
@@ -336,8 +450,9 @@ describe('what a frame does once the user picked something of its own on the pag
     const copied = async () => (await p.call('ui.copy', { text: 'x' })).error?.data.kind
     await user.keyboard('x') // a key on the page is none of the frame's
     expect(await copied()).toBe('permission')
+    pressIn(canvas())
     const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'copy', title: 'Copy' }] })
-    await user.click(await screen.findByRole('menuitem', { name: 'Copy' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy' })) // the menu is the app's, on its page
     await answer()
     expect(await copied()).toBeUndefined()
     await p.call('panel.actions', { actions: [{ id: 'copy', title: 'Copy it', icon: 'copy' }] })
@@ -560,7 +675,8 @@ describe('the chats of an extension, from its page', () => {
   it('open beside it with words to send, which only a click sends', async () => {
     const p = page(canvas(), 'c1')
     const open = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
-    expect((await p.call('chat.open', { chat: 'artist', text: 'Redraw this' })).result).toEqual({})
+    pressIn(canvas())
+    expect((await p.call('chat.open', { chat: 'artist', text: 'Redraw this' })).result).toEqual({ opened: 'ext.draw.artist' })
     expect(open).toHaveBeenCalledWith('ext.draw.artist')
     expect(deskAt(place)).toMatchObject({ text: 'Redraw this', send: null })
     expect((await p.call('chat.open', { chat: 'gone' })).error?.data.kind).toBe('invalid')
@@ -570,8 +686,7 @@ describe('the chats of an extension, from its page', () => {
     onTestFinished(() => {
       delete (navigator as { userActivation?: unknown }).userActivation
     })
-    canvas().focus()
-    expect((await p.call('chat.send', { chat: 'artist', text: 'Go' })).result).toEqual({})
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go' })).result).toEqual({ opened: 'ext.draw.artist' })
     expect(deskAt(place).send).toBe('Go')
     p.close()
   })

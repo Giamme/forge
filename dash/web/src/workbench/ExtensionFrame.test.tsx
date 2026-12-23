@@ -9,6 +9,7 @@ import { piecesOf } from '@/lib/extension-pieces'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
 import * as frameFocus from '@/lib/frame-focus'
+import { pressIn } from '@/test/frames'
 import { inFull } from '@/test/in-full'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
@@ -502,6 +503,7 @@ describe('an extension’s bridge', () => {
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const here = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
     const { call } = connect()
+    pressIn(screen.getByTitle('Pull requests, GitHub'))
     expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
     expect((await call('ui.open', { panel: 'needs-you' })).result).toEqual({ opened: 'needs-you' })
     expect((await call('ui.open', { panel: 'ext.other.main' })).error?.data.kind).toBe('invalid')
@@ -511,7 +513,7 @@ describe('an extension’s bridge', () => {
     }
     expect(here.mock.calls).toEqual([['ext.github.issues']])
     expect(open.mock.calls).toEqual([['needs-you']])
-    expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({})
+    expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({ opened: 'start-run' })
     expect(open).toHaveBeenLastCalledWith('start-run')
   })
 
@@ -519,6 +521,7 @@ describe('an extension’s bridge', () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const { call } = connect()
+    pressIn(screen.getByTitle('Pull requests, GitHub'))
     expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [] })
     expect((await call('ui.open', { file: 'icons/logo.svg' })).error?.data.kind).toBe('unavailable')
     const panels = [{ id: 'main', title: 'Drawings', page: 'index.html', role: 'main' as const }]

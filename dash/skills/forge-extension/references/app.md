@@ -28,6 +28,11 @@ Do not draw a title, a menu bar, a dialog or a notice in the page. Ask the app, 
 | a file for the person | `forge.ui.save({ name, data })`, from a click |
 | something long at work | `forge.jobs.start({ title })`, `jobs.progress`, `jobs.end`; stop on `jobs.stop` |
 
+Take nobody away from what they do. `ui.open`, `ui.start_run` and `chat.open` go there only while the person's last
+click or key was in your extension, and answer `{ opened }`. Otherwise the person gets a notice with a key, and the
+answer is `{ offered }`: do not say in the page that they are there. Call `forge.menu` from the click or key itself.
+After three noes in a row your questions answer `busy` for a minute.
+
 Lay the surface out with the kit's classes: `<body class="fd-app">`, then `.fd-bar` for tools of the
 surface, `.fd-columns` with `.fd-pane` on a side and `<main>`, an `fd-handle` between them, `.fd-status` for
 facts along the bottom. The kit has the controls such a page needs: `fd-number`, `fd-slider`, `fd-select`,

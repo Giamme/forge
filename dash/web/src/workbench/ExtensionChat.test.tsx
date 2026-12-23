@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
 import type { Chat, ChatSummary } from '@/lib/chats'
 import { changeDesk } from '@/lib/chat-desk'
 import { chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
@@ -243,6 +244,19 @@ describe("an extension's chat", () => {
     act(() => changeDesk(PLACE, { send: 'And centre them' }))
     await waitFor(() => expect(box()).toHaveValue('And centre them'))
     expect(sent).toHaveLength(1)
+  })
+
+  it('gives back what the user was writing when other words take its place', async () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const undo = () => act(() => (told.mock.calls.at(-1)![0] as { actionProps: { onClick: () => void } }).actionProps.onClick())
+    await open()
+    await userEvent.type(box(), 'A page with')
+    await userEvent.click(await screen.findByRole('button', { name: 'Draw a login page' }))
+    expect(box()).toHaveValue('Draw a login page')
+    expect(told.mock.calls[0][0]).toMatchObject({ title: 'These words took the place of what you were writing' })
+    undo()
+    expect(box()).toHaveValue('A page with')
+    expect(box()).toHaveFocus()
   })
 
   it('a message that does not go out is back in the box, with the reason', async () => {

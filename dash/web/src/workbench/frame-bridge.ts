@@ -15,18 +15,20 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import type { AskFunction } from '@/lib/ask'
-import { brokenOf, helloFor, isPress, readyNonce, type Broken } from '@/lib/bridge'
+import { brokenOf, helloFor, isKey, isPress, readyNonce, type Broken } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
-import { activated, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
+import { activated, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
+import { pressedAgain } from '@/lib/keeps-asking'
 import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
 import { hearPresses, pressedInFrame } from '@/lib/sounds'
+import { typedIn } from '@/lib/unasked'
 import { useCommands } from './context'
 import { didNotStart, joined, tellFrames } from './extension-frames'
 import { appKeys, frameMethods, helloParams, openersNow, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
@@ -187,6 +189,10 @@ function useHello(
       if (!target || event.source !== target) return
       if (isPress(event.data)) {
         pressedIn(element, event)
+        if (isPressed(event)) {
+          pressedAgain(key)
+          if (isKey(event.data)) typedIn(element)
+        }
         return pressedInFrame()
       }
       whole.heard(event.data)
@@ -213,6 +219,7 @@ function useHello(
         report: (method, kind, problem) => report(key, method, kind, problem),
         methods: frameMethods(env),
         activated: () => !!env.ask && clickedIn(element),
+        here: () => !!env.ask && element.isConnected && isWith(element),
         heard: () => element.hasAttribute('data-dressed') || requestAnimationFrame(() => dress(element)),
       })
       element.dispatchEvent(new Event(PAGE_HERE))

@@ -728,11 +728,13 @@ window.addEventListener('keydown', (event) => {
   call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
 })
 
-// The app hears of each press in this page, and only by a message to the window: Chrome says with it whether there was
-// one, for what needs a click or a key (ui.copy). And Safari, for which it is a press in this page alone, hands it on
-// with the message, so that the app's own page may be heard, which plays what a background page says (sound.play).
-for (const name of ['click', 'keydown']) {
-  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true }), true)
+// The app hears of each press in this page, with any button and from its way down, and only by a message to the window:
+// Chrome says with it whether there was one, for what needs a click or a key (ui.copy) or opens where it was (ui.menu),
+// and while keys are typed here no question of an AI's comes up. And Safari, for which it is a press in this page alone,
+// hands a click on with the message, so that the app's own page may be heard, which plays what a background page says
+// (sound.play).
+for (const name of ['pointerdown', 'click', 'keydown']) {
+  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed', key: name === 'keydown' }, { targetOrigin: '*', includeUserActivation: true }), true)
 }
 
 // ---- files

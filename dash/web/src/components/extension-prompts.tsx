@@ -24,7 +24,8 @@ import { useOnceQuiet } from '@/lib/unasked'
 const BODY_SHOWN = 4000
 
 export function ExtensionPrompts() {
-  const prompt = useOnceQuiet(usePrompt(), true)
+  const next = usePrompt()
+  const prompt = useOnceQuiet(next, !!next?.unasked)
   if (!prompt) return null
   // Keyed by the prompt, so a second one starts from an empty box.
   return <PromptDialog key={prompt.id} prompt={prompt} />

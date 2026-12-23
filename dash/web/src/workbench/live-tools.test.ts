@@ -20,6 +20,8 @@ it('hands on what the page answers, and what it refuses', async () => {
   const ask = vi.fn().mockResolvedValueOnce({ content: [{ type: 'text', text: 'none' }] }).mockRejectedValueOnce(new BridgeError('invalid', 'no such note'))
   const leave = joined({ key: call.key, panel: BACKGROUND, host: { ask, emit: vi.fn() } as unknown as BridgeHost })
   await expect(answerCall(call)).resolves.toEqual({ content: [{ type: 'text', text: 'none' }] })
-  await expect(answerCall(call)).resolves.toEqual({ error: { kind: 'invalid', message: 'no such note' } })
+  await expect(answerCall({ ...call, changes: true })).resolves.toEqual({ error: { kind: 'invalid', message: 'no such note' } })
+  // The page answers in the project the AI works in, and a tool that says of itself that it only reads is held to that.
+  expect(ask.mock.calls.map((asked) => (asked[2] as { scope: object }).scope)).toEqual([{ project: '/p', reads: true }, { project: '/p', reads: false }])
   leave()
 })
