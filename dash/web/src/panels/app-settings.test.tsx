@@ -77,6 +77,13 @@ async function renderSettings(values: Record<string, unknown> = {}, status: Reco
 const RED = `${'rgb'}(200, 30, 30)`
 const HASH = '#'
 
+// startClock has a stopped clock go on once all that waits for it is done: with jsdom's next frame left behind in the
+// stopped one, no later test of this file would see a frame.
+function startClock() {
+  act(() => vi.runAllTimers())
+  vi.useRealTimers()
+}
+
 // pressNotice presses the key of the last notice (Undo).
 function pressNotice(add: { mock: { lastCall?: Parameters<typeof toast.add> } }) {
   add.mock.lastCall?.[0].actionProps?.onClick?.({} as never)
@@ -303,7 +310,7 @@ describe('a setting one is led to', () => {
     const quit = screen.getByRole('button', { name: 'Quit the app…' })
     expect(quit).toHaveFocus()
     expect(quit).not.toHaveAttribute('tabindex', '-1')
-    vi.useRealTimers()
+    startClock()
   })
 
   it('is waited for while the page reads it, and given up when it does not come', async () => {
@@ -320,7 +327,7 @@ describe('a setting one is led to', () => {
     kinds('needs-you', 'verification', 'harness-update')
     act(() => vi.advanceTimersByTime(200))
     expect(named('a-harness-update-is-ready')).not.toHaveFocus()
-    vi.useRealTimers()
+    startClock()
   })
 })
 
