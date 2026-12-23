@@ -282,7 +282,8 @@ export function DataGrid<T extends object>({
             ))}
             {!grow && <col />}
           </colgroup>
-          <thead className="sticky top-0 z-10 bg-module">
+          {/* The heads and the fields under them are one block: the rule stands below both. */}
+          <thead className={cn('sticky top-0 z-10 bg-module', filters && '[&>tr:first-child>*]:border-transparent')}>
             <tr role="row" aria-rowindex={1}>
               {columns.map((column, i) => (
                 <HeadCell
