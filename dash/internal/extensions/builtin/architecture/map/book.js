@@ -72,14 +72,16 @@ export function written(book) {
   return `${JSON.stringify({ forge_architecture: 1, ...out }, null, 2)}\n`
 }
 
-// put carries edits out on a book, and answers the edits that take them back. A key of a list is the id of one of its
-// things, or its place; a value of undefined takes the thing away, and ['+', place] in a key's stead puts it there.
+// put carries edits out on a book, and answers the edits that take them back: [keys, value, place]. A key of a list is the
+// id of one of its things, and place is where in the list it goes. No value takes the thing away: undefined, or null once
+// the store has kept the edit.
 export function put(book, edits) {
   const next = structuredClone(book)
   const back = []
   // A folder may be called as something every object has, such as constructor.
   const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined)
-  for (const [keys, value, place] of edits) {
+  for (const [keys, said, place] of edits) {
+    const value = said ?? undefined
     let at = next
     for (const key of keys.slice(0, -1)) {
       const inner = Array.isArray(at) ? at.find((one) => one.id === key) : (own(at, key) ?? (at[key] = {}))

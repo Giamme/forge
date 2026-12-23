@@ -32,7 +32,7 @@ export class Atlas {
   // tests: also show tests; packages: also show the outside packages, not only the systems. like: the atlas of all that
   // was there at some time (past.js): what is in what is as it has it, so that the two can be laid out as one.
   constructor({ after, before = null, moved = new Map(), sizes = new Map(), book = null, tests = false, packages = false, name = '', like = null }) {
-    Object.assign(this, { after, before, sizes, book, tests, packages, name, like })
+    Object.assign(this, { after, before, sizes, book, tests, packages, name, like, renamed: moved })
     this.moved = before ? new Map([...moved].filter(([from, to]) => before.files.has(from) && after.files.has(to) && !after.files.has(from) && !before.files.has(to))) : new Map()
     this.parts = new Map()
     this.inner = new Map() // the links of things that are part of one between two files
@@ -258,6 +258,25 @@ export class Atlas {
     const part = this.get(id)
     if (part?.group && !this.parts.has(id)) return part.parts.flatMap((one) => this.standing(one))
     return part ? [id] : []
+  }
+  // unmapped are the files that changed and have no place on the map, such as words, pictures and what is left off it:
+  // [{path, was, from}], from being where one that moved was before.
+  get unmapped() {
+    const { before, after, files, renamed } = this
+    if (!before) return []
+    return this.once('unmapped', () => {
+      const from = new Map([...renamed].map(([old, now]) => [now, old]))
+      const out = []
+      for (const [path, { blob }] of after.all) {
+        if (files.has(path)) continue
+        const old = before.all.has(path) ? path : from.get(path)
+        const was = before.all.get(old)
+        // What is not committed yet has no name for its contents.
+        if (!was || !blob || was.blob !== blob || old !== path) out.push({ path, was: was ? 'changed' : 'new', ...(was && old !== path && { from: old }) })
+      }
+      for (const path of before.all.keys()) if (!after.all.has(path) && !renamed.has(path) && !files.has(path)) out.push({ path, was: 'gone' })
+      return out.sort((a, b) => (a.path < b.path ? -1 : 1))
+    })
   }
   // under lists the files of a part.
   under(id) {

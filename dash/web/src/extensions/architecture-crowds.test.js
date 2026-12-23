@@ -11,13 +11,14 @@ import { labelOf, refOf, titleOf } from '../../../internal/extensions/builtin/ar
 import { trunksOf } from '../../../internal/extensions/builtin/architecture/map/trunks.js'
 import { cameraOf } from '../../../internal/extensions/builtin/architecture/view/camera.js'
 import { command } from '../../../internal/extensions/builtin/architecture/view/commands.js'
+import { Flows } from '../../../internal/extensions/builtin/architecture/view/flows.js'
 import { together } from '../../../internal/extensions/builtin/architecture/view/group.js'
 import { heightsOf } from '../../../internal/extensions/builtin/architecture/view/heights.js'
 import { Inspector } from '../../../internal/extensions/builtin/architecture/view/inspector.js'
 import { place } from '../../../internal/extensions/builtin/architecture/view/layout.js'
 import { MapView } from '../../../internal/extensions/builtin/architecture/view/map.js'
 import { menuOf } from '../../../internal/extensions/builtin/architecture/view/menu.js'
-import { wayOf } from '../../../internal/extensions/builtin/architecture/view/over.js'
+import { strip, wayOf } from '../../../internal/extensions/builtin/architecture/view/over.js'
 import { factsOf, Painter, shows } from '../../../internal/extensions/builtin/architecture/view/paint.js'
 import { SvgPen } from '../../../internal/extensions/builtin/architecture/view/pen.js'
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
@@ -130,6 +131,16 @@ describe('the map of a crowded folder', () => {
     expect([now !== id, later.get(now).name, later.get(now).parts.length]).toEqual([true, 'mail', 15])
     expect(nowIn(later, 'core/~gone.js~1abc')).toBeNull()
   })
+  it('has the groups of another map, each with those of it that are here', () => {
+    const like = crowded(atlasOf())
+    const less = atlasOf(Object.fromEntries(Object.entries(crowd()).filter(([path]) => !/core\/(?:lamp|stone|river|mail-.*)\.js/.test(path))))
+    const atlas = crowded(less, like)
+    const groups = atlas.get('core').parts.map((id) => atlas.get(id)).filter(({ group }) => group)
+    expect(groups.map(({ id }) => id).every((id) => like.parts.has(id))).toBe(true)
+    // One group is gone with all in it, and what the others lead with is there.
+    expect([groups.length, like.get('core').parts.length]).toEqual([4, 5])
+    for (const { first, parts } of groups) expect([...first].sort()).toEqual([...parts].sort())
+  })
   it('calls a group by the word its parts share, or by those the others in it use the most', () => {
     const atlas = atlasOf()
     const map = crowded(atlas)
@@ -241,8 +252,8 @@ describe('the picture of a crowded folder', () => {
   // Everybody uses a few of those around them: too many roads to draw them all.
   const files = crowd()
   const busy = () => ({ ...files, ...Object.fromEntries(mail.map((name, i) => [`core/${name}.js`, `${files[`core/${name}.js`]}${[1, 2, 3, 5].map((n) => `import './${mail[(i + n) % 16]}.js'\n`).join('')}import './${WORDS[i]}.js'\n`])) })
-  const drawn = (atlas, id, { look = {}, solid = false } = {}) => {
-    const scene = new Scene(atlas)
+  const drawn = (atlas, id, { look = {}, solid = false, groups = true, near = id } = {}) => {
+    const scene = new Scene(atlas, { groups })
     const map = scene.inside(id)
     const pen = new SvgPen(SIZE, COLOURS)
     const words = []
@@ -250,7 +261,7 @@ describe('the picture of a crowded folder', () => {
     pen.fillText = (...all) => { words.push(all[0]); return fillText.apply(pen, all) }
     const camera = solid ? cameraOf({ yaw: 0.6, tilt: 0.9 }) : cameraOf()
     const painter = new (solid ? Solid : Painter)({ width: 0, height: 0 }, pen)
-    painter.draw({ scene, camera, at: scene.view([id], { x: 0, y: 0, ...SIZE }, camera), size: SIZE, scale: 1, colours: COLOURS, look: { picked: [], lit: null, mode: '', calm: true, heights: heightsOf(scene.atlas, 'lines'), ...look } })
+    painter.draw({ scene, camera, at: scene.view([near], { x: 0, y: 0, ...SIZE }, camera), size: SIZE, scale: 1, colours: COLOURS, look: { picked: [], lit: null, mode: '', calm: true, heights: heightsOf(scene.atlas, 'lines'), ...look } })
     expect(pen.text()).not.toMatch(/NaN|undefined/)
     return { scene, map, painter, words, roads: map.own.size, seen: [...map.own.values()].filter((road) => painter.draws(map, road)) }
   }
@@ -260,6 +271,18 @@ describe('the picture of a crowded folder', () => {
     expect(words.some((word) => word.startsWith('lamp, cloud'))).toBe(true)
     expect(words).toEqual(expect.arrayContaining(['log.js', 'text.js', 'time.js', 'mail-lamp.js']))
     expect(words).toEqual(expect.arrayContaining([expect.stringMatching(/^51 files · \d+ lines$/), '4 files · 4 lines']))
+  })
+  it('goes over into the one without groups and back, flat and standing up', () => {
+    const atlas = atlasOf()
+    const { id } = crowded(atlas).get(crowded(atlas).get('core/mail-lamp.js').over)
+    for (const solid of [false, true]) {
+      for (const groups of [true, false]) {
+        // Both maps know the groups by their names, the one without them has no place for them.
+        const from = new Scene(atlas, { groups: !groups })
+        expect([from.atlas.get(id).group, from.holds(id)]).toEqual([true, !groups])
+        for (const t of [0.4, 1]) expect(drawn(atlas, 'core', { solid, groups, near: id, look: { morph: { from, t } } }).words).toContain('mail-lamp.js')
+      }
+    }
   })
   it('has the main roads of a group, and every one when one asks for them', () => {
     const atlas = atlasOf(busy())
@@ -408,6 +431,33 @@ describe('the page over a crowded folder', () => {
     expect([every.on(studio), studio.look().every]).toEqual([false, false])
     every.run(studio)
     expect([every.on(studio), studio.look().every]).toEqual([true, true])
+  })
+  it('records a flow over parts, not over groups, and keeps what is left of it when the map changes', async () => {
+    const [flows, lamp] = [new Flows(studio, el), 'core/mail-lamp.js']
+    Object.assign(studio, { record: null, go: vi.fn(), say: vi.fn(async () => {}), pickStep: vi.fn() })
+    studio.forge.ui.prompt = async () => ({ value: 'Send a mail' })
+    const bar = () => { render(strip(studio, { flows, theirs: { line: () => '' } }), el); return el.textContent.trim().replace(/\s+/g, ' ') }
+    flows.begin()
+    expect(bar()).toContain('Press the part where the flow begins')
+    // A group is looked into: one of those in it is meant.
+    flows.take(group(lamp))
+    expect([studio.go.mock.calls, studio.record.last]).toEqual([[[group(lamp)]], null])
+    for (const id of [lamp, 'core/mail-stone.js', 'core/mail-river.js', 'core/log.js']) flows.take(id)
+    expect(bar()).toContain('3 steps')
+    flows.undo()
+    expect([studio.record.last, studio.record.steps.length]).toEqual(['core/mail-river.js', 2])
+    // The last file goes away meanwhile.
+    const { 'core/mail-river.js': _, ...left } = crowd()
+    studio.settle(studio.desk.atlas({ after: readProject(left), name: 'shop' }))
+    expect(studio.record).toEqual({ flow: null, last: 'core/mail-stone.js', steps: [{ from: lamp, to: 'core/mail-stone.js' }] })
+    expect(bar()).toContain('1 step')
+    await flows.done()
+    expect(studio.say).toHaveBeenCalledWith('Record a flow', [[['flows', 'send-a-mail'], { id: 'send-a-mail', title: 'Send a mail', steps: [{ from: lamp, to: 'core/mail-stone.js' }] }]])
+    // Keys that are pressed as it is let go do nothing.
+    expect(studio.record).toBeNull()
+    flows.undo()
+    await flows.done()
+    expect(studio.say).toHaveBeenCalledTimes(1)
   })
   it('does with a group what one does with its parts, and nothing that needs a place in the project', async () => {
     const id = group('core/log.js')

@@ -44,6 +44,15 @@ export class Film {
   get first() {
     return this.at === 0
   }
+  // ever is the map of all that was there at some time.
+  get ever() {
+    return this.past.ever(this.how)
+  }
+  // away is what is picked and not there at this stop, though it was or will be; what is switched off, such as a test, has
+  // no life meanwhile.
+  get away() {
+    return (this.shown && this.lost?.find((id) => this.ever.get(id))) || null
+  }
   // how is what a map is made with.
   get how() {
     const { desk, view, project } = this.studio
@@ -84,8 +93,7 @@ export class Film {
     if (this.past !== past) return
     studio.opened = []
     // What was picked is followed through its life. That is told of files: what is in one, or only stands together, has none.
-    const ever = past.ever(this.how)
-    const mine = [...new Set(back.picked.map(fileOf))].filter((id) => ever.get(id))
+    const mine = [...new Set(back.picked.map(fileOf))].filter((id) => this.ever.get(id))
     this.lost = mine.length ? mine : null
     await this.go(at ? this.stopAt(at) : play ? 0 : past.stops.length - 1)
     if (play && this.past === past) this.play()
@@ -232,7 +240,7 @@ export class Film {
 
   // scene is where all that was ever there stands: a stop's own scene has its places from there.
   scene({ layers, groups, shape, apart } = this.like) {
-    const atlas = this.past.ever(this.how)
+    const atlas = this.ever
     if (this.like?.of !== atlas || this.like.layers !== layers || this.like.groups !== groups || this.like.shape !== shape) this.like = { of: atlas, layers, groups, shape, scene: new Scene(atlas, { layers, groups, shape, apart }) }
     return this.like.scene
   }
@@ -249,7 +257,7 @@ export class Film {
     const { studio, past } = this
     if (!past) return nothing
     const { stops, ready } = past
-    const ever = ready ? past.ever(this.how) : null
+    const ever = ready ? this.ever : null
     const all = ready ? past.lines('') : stops.map(({ state }) => (state ? sizeOf(state) : 0))
     const most = Math.max(1, ...all)
     // Of the part that is picked one sees how much of all it was.

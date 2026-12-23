@@ -323,13 +323,16 @@ export class Flows {
   take(id) {
     const { record } = this.studio
     const part = this.studio.atlas.get(id)
-    if (!part || id === record.last) return
+    if (!part || id === record.last) return undefined
+    // One of those that stand together there is meant, not all of them: one looks closer.
+    if (part.group) return this.studio.go(id)
     if (record.last !== null) record.steps.push({ from: record.last, to: id })
     record.last = id
-    this.studio.draw()
+    return this.studio.draw()
   }
   undo() {
     const { record } = this.studio
+    if (!record) return // it was let go a moment ago
     const step = record.steps.pop()
     record.last = step ? step.from : null
     this.studio.draw()
@@ -337,14 +340,15 @@ export class Flows {
   async done() {
     const { studio } = this
     const { record, atlas } = studio
+    if (!record) return undefined
     if (!record.steps.length) {
       studio.record = null
       return studio.draw()
     }
-    const home = (id) => (atlas.get(id).kind === 'thing' ? id : atlas.homeOf(id))
+    const home = (id) => (atlas.get(id)?.kind === 'thing' ? id : atlas.homeOf(id))
     const steps = record.steps.map(({ from, to }) => ({ from: home(from), to: home(to) }))
-    if (record.flow) {
-      const flow = studio.book.flows.find((one) => one.id === record.flow)
+    const flow = studio.book.flows.find((one) => one.id === record.flow)
+    if (flow) {
       const at = flow.steps?.length ?? 0
       await studio.say('Add steps to a flow', [[['flows', flow.id, 'steps'], [...(flow.steps ?? []), ...steps]]])
       studio.record = null

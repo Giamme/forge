@@ -73,7 +73,7 @@ export function evidence(studio, at, { most = 12, side } = {}) {
     if (!list.some((other) => other.line === one.line)) list.push(one)
   }
   const all = [...rows.values()].map((lines) => [lines[0].path, lines])
-  const open = studio.whole === at
+  const open = studio.listed === at
   const shown = open ? all : all.slice(0, most)
   if (!all.length) return nothing
   return html`<ul class="proof">
@@ -87,7 +87,7 @@ export function evidence(studio, at, { most = 12, side } = {}) {
         <small title=${names.join(', ') || path}>${[text ? (lines[0].kind === 'call' ? address(text) : text) : names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : ''), ...(text ? [] : kinds)].filter(Boolean).join(' · ') || dirOf(path)}</small>
       </li>`
     })}
-    ${all.length > shown.length ? html`<li><button type="button" class="more" @click=${() => { studio.whole = at; studio.draw() }}>${number(all.length - shown.length)} more</button></li>` : nothing}
+    ${all.length > shown.length ? html`<li><button type="button" class="more" @click=${() => { studio.listed = at; studio.draw() }}>${number(all.length - shown.length)} more</button></li>` : nothing}
   </ul>`
 }
 

@@ -318,7 +318,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   })
   await rows.locator('button.line', { hasText: 'cart.ts' }).first().click()
   const diff = await until(async () => {
-    const text = await frame.locator('#code fd-diff').textContent({ timeout: 500 }).catch(() => '')
+    const text = await frame.locator('#code .code').textContent({ timeout: 500 }).catch(() => '')
     return text.includes('services/api/src/db/orders') && text
   })
   await picture('architecture-run')

@@ -193,7 +193,8 @@ export class Deep {
     const found = this.onward(one, name, { name }, far)
     if (!found || found.wants) return found
     const there = this.all.get(found.path)
-    return { one: there, at: found.id ? there.places.get(found.id) : -1 }
+    // A file that is no code of ours, or could not be read, says nothing of its types.
+    return there ? { one: there, at: found.id ? there.places.get(found.id) : -1 } : null
   }
 
   // member leads to what a class has, also when it has it from another, or in another file as in Go; of a value, by the

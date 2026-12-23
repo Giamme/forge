@@ -12,6 +12,7 @@ import { Arrivals } from './view/arrive.js'
 import { Changes } from './view/changes.js'
 import { Code } from './view/code.js'
 import { chord, command, COMMANDS, press } from './view/commands.js'
+import { drawnAt } from './view/dots.js'
 import { Findings } from './view/findings.js'
 import { nameOf } from './view/film.js'
 import { Flows } from './view/flows.js'
@@ -33,6 +34,7 @@ import { Theirs } from './view/theirs.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
+drawnAt(hello.theme)
 const kept = { places: {}, ...(await forge.state.get()).state }
 // On a run's page the map is about that run alone.
 const scoped = hello.panel === 'run'
@@ -591,7 +593,8 @@ const reread = () => studio.attempt(async () => {
 forge.on('files.changed', reread)
 forge.on('store.changed', ({ key }) => (key === 'steps' ? reread() : key === 'ended' && ended()))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
-forge.on('theme.changed', () => {
+forge.on('theme.changed', (theme) => {
+  drawnAt(theme)
   map.theme()
   studio.draw()
 })

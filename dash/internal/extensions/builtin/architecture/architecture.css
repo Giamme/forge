@@ -656,8 +656,43 @@ kbd {
 .code .l[data-here] {
   background: color-mix(in srgb, var(--fd-chart-1) 26%, transparent);
 }
-#code fd-diff {
-  display: block;
+/* What changed in a file: the sign of a line stands between its number and its words. */
+.code .l > b {
+  display: inline-block;
+  width: 2ch;
+  color: var(--fd-muted);
+  font-weight: 400;
+  user-select: none;
+}
+.code .l[data-was="new"] {
+  background: var(--fd-add);
+}
+.code .l[data-was="new"] > b {
+  color: var(--fd-add-ink);
+}
+.code .l[data-was="gone"] {
+  background: var(--fd-del);
+}
+.code .l[data-was="gone"] > b {
+  color: var(--fd-del-ink);
+}
+.code .l[data-was]:is([data-mark], [data-here]) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fd-chart-1) 60%, transparent);
+}
+.code > .gap {
+  height: 26px;
+  margin: 0;
+  padding-left: calc(var(--digits) * 1ch + 26px + 2ch);
+  overflow: hidden;
+  border-block: 1px solid var(--fd-rule);
+  background: var(--fd-module);
+  color: var(--fd-muted);
+  font: 12px / 24px var(--fd-font-mono);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.code > .gap:first-child {
+  border-top: 0;
 }
 
 /* ---- the left pane */
@@ -708,13 +743,15 @@ kbd {
   flex: none;
   padding: 0 8px 8px;
 }
+/* Each choice takes the room its words need. */
+fd-segmented > button {
+  flex: 1 1 auto;
+}
 .tabs > fd-segmented {
   display: flex;
   width: 100%;
 }
-/* One with a count takes the room it needs. */
 .tabs > fd-segmented > button {
-  flex: 1 1 auto;
   padding: 0 4px;
 }
 .tab {

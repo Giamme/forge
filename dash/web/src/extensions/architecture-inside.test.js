@@ -15,6 +15,23 @@ async function callers(files, path, id) {
   return (by.get(id) ?? []).map((use) => `${use.path}#${use.id}:${use.line} ${use.how}`).sort()
 }
 
+describe('a file that cannot be read', () => {
+  it('stops nobody who comes to it on the way to something else', async () => {
+    const deep = deepOf({
+      'src/base.js': 'export class Base {\n  open() {}\n}\n',
+      'src/box.js': "import { Base } from './base.js'\nexport class Box extends Base {\n  shut() {}\n}\n",
+      'src/use.js': "import { Box } from './box.js'\nexport function go() {\n  const box = new Box()\n  box.open()\n  box.shut()\n}\n",
+    })
+    const { texts } = deep
+    deep.texts = async (state, paths) => new Map([...(await texts(state, paths))].filter(([path]) => path !== 'src/base.js'))
+    expect(await deep.one('src/base.js')).toBeNull()
+    const { places, uses } = await deep.one('src/use.js')
+    const found = await Promise.all(uses[places.get('go')].map((use) => deep.lead(use)))
+    // What its class has from there is told of the class.
+    expect(found.map(({ path, id, sure }) => `${path}#${id} ${sure}`)).toEqual(['src/box.js#Box true', 'src/box.js#Box false', 'src/box.js#Box.shut true'])
+  })
+})
+
 describe('what a file holds', () => {
   it('in TypeScript: functions, classes with their methods, types, values and components', async () => {
     const text = `import { save } from './db'

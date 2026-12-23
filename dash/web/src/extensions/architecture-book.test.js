@@ -77,6 +77,21 @@ describe('steps', () => {
     await book.redo()
     expect(text()).toEqual({ forge_architecture: 1, parts: { web: { title: 'Pages' } } })
   })
+  it('that made or dropped several things of one list are taken back, also once the page was opened again', async () => {
+    const book = await Book.open(bridge)
+    const rule = (id) => [['rules', id], { id, from: 'web', never: id }]
+    await book.change({ title: 'Rules', edits: [rule('store'), rule('mail')] })
+    await book.change({ title: 'Drop them', edits: [[['rules', 'store'], undefined], [['rules', 'mail'], undefined]] })
+    // The store keeps them as JSON, which has no undefined.
+    const again = await Book.open(bridge)
+    expect((await again.undo()).title).toBe('Drop them')
+    expect(text().rules.map(({ id }) => id)).toEqual(['store', 'mail'])
+    expect((await again.undo()).title).toBe('Rules')
+    expect(project.text(PATH)).toBeNull()
+    await again.redo()
+    await again.redo()
+    expect(project.text(PATH)).toBeNull()
+  })
   it('of an AI are only its own to take back', async () => {
     const book = await Book.open(bridge)
     await book.change({ title: 'One', by: 'Architect', edits: title('A') })

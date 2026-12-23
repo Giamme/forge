@@ -5,6 +5,7 @@ import { fileOf } from '../map/things.js'
 import { stage } from '../~kit/stage.js'
 import { between, cameraOf, DEEPEST, LOWEST, standsFor } from './camera.js'
 import { readColours } from './colours.js'
+import { dots } from './dots.js'
 import { fly } from './fly.js'
 import { Lights } from './lights.js'
 import { Painter, shows } from './paint.js'
@@ -96,6 +97,8 @@ export class MapView {
     // Two stops of one life have their parts in the same places.
     const at = old && !(scene.like && scene.like === old.like) ? this.anchor(by) : null
     this.scene = scene
+    // What was fitted into the view may be gone, also while it flies there.
+    if (this.whole !== null && ![].concat(this.whole).some((id) => scene.atlas.standing(id).length)) this.whole = null
     this.look = this.on.look?.() ?? {} // what was said of the old one's parts holds no more
     this.morph = null
     if (at) this.hold(at)
@@ -138,7 +141,7 @@ export class MapView {
     const { flow } = this.look
     const t = flow && this.began ? Math.min(1, (performance.now() - this.began) / 900) : 1
     const painter = (this.drawn = this.camera.flat ? this.painter : this.solid)
-    const scale = window.devicePixelRatio || 1
+    const scale = dots()
     painter.draw({ scene: this.scene, at: this.stage.at, camera: this.camera, size, scale, colours: this.colours, free: this.free, lies: flow ? (this.on.lies?.() ?? []) : [], look: { hover: this.hover?.part ?? null, calm: still(), ...this.look, flow: flow && { ...flow, t }, morph: this.morph } })
     if (t < 1 || painter.fading) this.draw()
     if (t >= 1) this.began = 0

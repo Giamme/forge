@@ -302,7 +302,15 @@ export function headline(atlas, changes = changesOf(atlas)) {
   ]
   if (words.length) return words.slice(0, 4).join(', ')
   if (changes.some((one) => ['route', 'page', 'command', 'take', 'table', 'setting', 'package'].includes(one.kind))) return 'The same parts and links; other addresses, data or packages'
-  return changes.length ? 'The same parts and links; only small things inside them' : atlas.root.changed ? 'The architecture stays as it is' : 'Nothing changed'
+  return changes.length ? 'The same parts and links; only small things inside them' : atlas.root.changed || atlas.unmapped.length ? 'The architecture stays as it is' : 'Nothing changed'
+}
+
+// unmappedWords says which files changed that have no place on the map, '' when there are none. write writes a path.
+export function unmappedWords({ root, unmapped }, write = baseOf) {
+  const [count, names] = [unmapped.length, unmapped.slice(0, 3).map(({ path }) => write(path))]
+  if (!count) return ''
+  const which = count > 3 ? `, such as ${names[0]}` : `: ${names.join(', ').replace(/, ([^,]*)$/, ' and $1')}`
+  return `${many(count, root.changed ? 'more file' : 'file')} changed that ${count === 1 ? 'is' : 'are'} not on the map${which}.`
 }
 
 // wordsOf writes a change as plain text.

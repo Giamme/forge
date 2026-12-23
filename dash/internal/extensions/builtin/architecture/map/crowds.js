@@ -145,7 +145,10 @@ function gathered(groups, near, count, most) {
 // itself where nothing is crowded. like is another that has the groups already: these are the same then, without the
 // parts that are not here (past.js).
 export function crowded(atlas, like = null) {
-  return like ? parted(atlas, [...like.groups.values()].filter(({ id }) => like.parts.has(id)).map((group) => ({ ...group, parts: group.parts.filter((one) => atlas.parts.has(one)) })).filter(({ parts }) => parts.length)) : atlas.once('crowded', () => parted(atlas, found(atlas)))
+  if (!like) return atlas.once('crowded', () => parted(atlas, found(atlas)))
+  const there = (ids) => ids.filter((id) => atlas.parts.has(id))
+  const groups = [...like.groups.values()].filter(({ id }) => like.parts.has(id)).map((group) => ({ ...group, parts: there(group.parts), first: there(group.first) }))
+  return parted(atlas, groups.filter(({ parts }) => parts.length))
 }
 
 function found(atlas) {

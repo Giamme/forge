@@ -43,7 +43,7 @@ export class Studio {
   clear() {
     this.abort?.abort()
     this.film.clear()
-    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null, reached: null })
+    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null, reached: null, listed: null })
     this.letGo()
   }
   // letGo picks nothing.
@@ -255,6 +255,7 @@ export class Studio {
     const lost = this.picked.filter((id) => shut.includes(fileOf(id)))
     this.picked = this.picked.filter((id) => this.atlas.get(id))
     if (this.road && !(this.atlas.get(this.road.from) && this.atlas.road(this.road.from, this.road.to))) this.road = null
+    if (this.record) this.record = recordNow(this.record, this.atlas)
     if (this.aimed && !this.felts.has(this.aimed)) this.atlas.get(this.aimed) ? this.attempt(() => this.feel(this.aimed)) : (this.aimed = null)
     this.map?.show(this.scene, how)
     this.draw()
@@ -892,6 +893,11 @@ export class Studio {
 }
 
 const roadNow = (from, to) => (from !== null && to !== null && from !== to ? { from, to } : null)
+// recordNow is a flow that somebody records, on another map: without the steps to what is not on it.
+function recordNow({ flow, last, steps }, atlas) {
+  const left = steps.map(({ from, to }) => roadNow(atlas.at(from), atlas.at(to))).filter(Boolean)
+  return { flow, last: atlas.at(last) ?? left.at(-1)?.to ?? null, steps: left }
+}
 
 // problemOf says why there is no map, and what to do about it.
 function problemOf(error) {

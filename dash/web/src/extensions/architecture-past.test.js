@@ -12,9 +12,10 @@ import { Keep } from '../../../internal/extensions/builtin/architecture/read/kee
 import { markOf, nameOf } from '../../../internal/extensions/builtin/architecture/view/film.js'
 import { toTell } from '../../../internal/extensions/builtin/architecture/view/goal.js'
 import { heightsOfPast } from '../../../internal/extensions/builtin/architecture/view/heights.js'
+import { Inspector } from '../../../internal/extensions/builtin/architecture/view/inspector.js'
 import { MapView } from '../../../internal/extensions/builtin/architecture/view/map.js'
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
-import { atStop, story } from '../../../internal/extensions/builtin/architecture/view/story.js'
+import { absent, atStop, story } from '../../../internal/extensions/builtin/architecture/view/story.js'
 import { Studio } from '../../../internal/extensions/builtin/architecture/view/studio.js'
 import { day } from '../../../internal/extensions/builtin/architecture/view/words.js'
 import { fakeBridge } from './fake-bridge.js'
@@ -269,8 +270,29 @@ describe('the film', () => {
     expect([studio.picked, studio.film.lost]).toEqual([['web'], null])
     await studio.film.go(0)
     expect([studio.picked, studio.film.lost]).toEqual([[], ['web']])
+    // Beside the map stands what it will be.
+    const beside = document.createElement('div')
+    render(absent(new Inspector(studio, document.createElement('div')), studio.film.away), beside)
+    expect(beside.textContent).toContain('web')
+    expect(beside.textContent).toContain('Not there yet')
     await studio.film.go(2)
-    expect([studio.picked, studio.film.lost]).toEqual([['web'], null])
+    expect([studio.picked, studio.film.lost, studio.film.away]).toEqual([['web'], null, null])
+  })
+  it('lets go of what is switched off, and follows the file of a function', async () => {
+    studio.set({ tests: true })
+    studio.picked = ['web/card.js#card']
+    await studio.film.open({ at: at.script })
+    expect([studio.film.at, studio.film.lost, studio.film.away]).toEqual([0, ['web/card.js'], 'web/card.js'])
+    studio.film.lost = ['web/card.test.js']
+    expect(studio.film.away).toBeNull()
+  })
+  it('goes to the last stop before a commit, and stays there', async () => {
+    calm = false
+    await studio.film.open({ at: at.word })
+    const { past } = studio.film
+    expect([past.stops[studio.film.at].commit, studio.film.timer]).toEqual([at.core, 0])
+    await studio.film.open({ at: true })
+    expect(studio.film.at).toBe(0)
   })
   it('gives back the project as it was looked at before', async () => {
     studio.set({ tab: 'health' })

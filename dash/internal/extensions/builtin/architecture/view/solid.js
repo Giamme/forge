@@ -290,7 +290,7 @@ export class Solid extends Painter {
     let high = to
     // As a project grows what is new comes out of the ground, and nothing hurries.
     const past = look.mode === 'past'
-    const from = known?.turn === turn - 1 ? known.high : past && look.morph && !look.morph.from.atlas.get(id) ? 0 : null
+    const from = known?.turn === turn - 1 ? known.high : past && look.morph && !look.morph.from.holds(id) ? 0 : null
     if (from !== null && !look.calm) {
       high = from + (to - from) * (1 - Math.exp(-this.passed / (past ? 210 : 80)))
       if (Math.abs(to - high) < 0.2) high = to

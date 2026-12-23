@@ -153,7 +153,7 @@ export class Painter {
   inside(id, x, y, unit, alpha, frame, state) {
     const { scene, look, ctx } = this
     const map = scene.inside(id)
-    const old = look.morph && look.morph.from.atlas.get(id)?.parts.length ? look.morph : null
+    const old = look.morph && openIn(look.morph.from, id) ? look.morph : null
     const t = old ? old.t : 1
     if (scene.layers && id === '') this.bands(map, x, y, unit)
     this.plots(id, map, x, y, unit, alpha)
@@ -174,12 +174,12 @@ export class Painter {
   }
   // plots are where those will stand that are not there yet, or stood that are gone (map/past.js).
   plots(id, map, x, y, unit, alpha) {
-    const { ctx, colours, atlas, scene } = this
+    const { ctx, colours, scene } = this
     if (!scene.like || unit < 0.05) return
     ctx.save()
     ctx.globalAlpha = alpha * 0.8
     for (const child of scene.like.atlas.get(id).parts) {
-      if (atlas.get(child)) continue
+      if (scene.holds(child)) continue
       const box = map.boxes.get(child)
       const at = { x: x + box.x * unit, y: y + box.y * unit, width: box.width * unit, height: box.height * unit }
       if (at.width < 5 || !this.seen(at.x, at.y, at.width, at.height)) continue
@@ -203,7 +203,7 @@ export class Painter {
     const { morph } = this.look
     let box = map.boxes.get(child)
     let shown = alpha
-    if (morph && morph.t < 1 && morph.from.atlas.get(id)?.parts.length) {
+    if (morph && morph.t < 1 && openIn(morph.from, id)) {
       const { t } = morph
       const was = placeIn(morph.from, id, child)
       if (was) box = { ...box, x: was.x + (box.x - was.x) * t, y: was.y + (box.y - was.y) * t, width: was.width + (box.width - was.width) * t, height: was.height + (box.height - was.height) * t }
@@ -1148,12 +1148,14 @@ export class Painter {
 // widthFor is how wide a road is, by how much goes along it.
 export const widthFor = (road, small) => (0.9 + Math.min(3.4, Math.log2(road.weight + 1) * 0.55)) * small
 
+// openIn says whether a part stood in a scene with something in it.
+const openIn = (scene, id) => scene.holds(id) && scene.atlas.opens(id)
+
 // placeIn is where a part was in a scene, in the units of a folder's inside: also when it stood in another folder then,
 // so that it comes from there. null when it was not there.
 function placeIn(scene, folder, id) {
-  const part = scene.atlas.get(id)
-  if (!part) return null
-  if (part.over === folder) return scene.inside(folder).boxes.get(id)
+  if (!scene.holds(id)) return null
+  if (scene.atlas.get(id).over === folder) return scene.inside(folder).boxes.get(id)
   const [box, inner] = [scene.at(id), scene.innerAt(folder)]
   return { x: (box.x - inner.x) / inner.scale, y: (box.y - inner.y) / inner.scale, width: box.width / inner.scale, height: box.height / inner.scale }
 }

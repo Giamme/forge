@@ -10,10 +10,11 @@ import { Desk } from '../desk.js'
 import { partWords } from '../map/words.js'
 import { search } from '../map/find.js'
 import { FOLDER } from '../map/book.js'
-import { changesOf, headline } from '../map/compare.js'
+import { changesOf, headline, unmappedWords } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { labelOf, many, titleOf } from '../map/names.js'
 import { aroundOf, glanceOf, partsOf } from '../map/sketch.js'
+import { dots, drawnAt } from './dots.js'
 import { iconOfChange } from './icons.js'
 import { still } from './picture.js'
 import { learn, pictureOf, plainPictureOf } from './pictures.js'
@@ -26,6 +27,7 @@ const PICTURES = 4
 
 const app = document.getElementById('app')
 const hello = await forge.hello
+drawnAt(hello.theme)
 const slot = hello.piece?.slot
 const picks = hello.piece?.kind === 'provider'
 let context = hello.context ?? {}
@@ -58,11 +60,11 @@ function paint() {
   for (const canvas of app.querySelectorAll('canvas')) {
     const { draw: make, sign, height } = canvas.how
     const width = canvas.parentElement.clientWidth
-    const now = `${sign} ${width} ${height} ${devicePixelRatio} ${theme}`
+    const now = `${sign} ${width} ${height} ${dots()} ${theme}`
     if (!width || canvas.is === now) continue
     canvas.is = now
     canvas.style.height = `${height}px`
-    make(canvas, { size: { width, height }, scale: devicePixelRatio })
+    make(canvas, { size: { width, height }, scale: dots() })
   }
 }
 
@@ -92,7 +94,7 @@ function ofRun() {
   return html`
     ${parts.length > 1 ? shot({ label: 'See on the map what it changes', press: () => show(), draw: (canvas, how) => still(canvas, atlas, { ...how, only: parts }), sign, height }) : nothing}
     <p class="lead">${headline(atlas, changes)}</p>
-    ${told.length ? html`<ul class="rows">${told.map((one) => html`<li><button type="button" class="row" data-was=${one.tone === 'bad' ? 'bad' : one.was} @click=${() => show({ change: one.id })}><fd-icon name=${iconOfChange(one)} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>` : html`<p class="quiet">${many(atlas.root.changed, 'file')} changed, with the same parts and the same links between them.</p>`}
+    ${told.length ? html`<ul class="rows">${told.map((one) => html`<li><button type="button" class="row" data-was=${one.tone === 'bad' ? 'bad' : one.was} @click=${() => show({ change: one.id })}><fd-icon name=${iconOfChange(one)} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>` : html`<p class="quiet">${[atlas.root.changed && `${many(atlas.root.changed, 'file')} changed, with the same parts and the same links between them.`, unmappedWords(atlas)].filter(Boolean).join(' ')}</p>`}
     ${more > 0 && told.length ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show()}>${many(more, 'more change')}</button>` : nothing}`
 }
 
@@ -268,7 +270,8 @@ forge.on('context.changed', (now) => {
 })
 forge.on('project.changed', look)
 forge.on('files.changed', soon(look, 300))
-forge.on('theme.changed', () => {
+forge.on('theme.changed', (now) => {
+  drawnAt(now)
   theme++
   draw()
 })

@@ -16,6 +16,7 @@ import { followKey, insideList, thingPane } from './thing.js'
 import { address, broken, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey, unreadOf } from './words.js'
 
 const FEW = 8
+const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i
 
 export class Inspector {
   constructor(studio, el) {
@@ -34,8 +35,8 @@ export class Inspector {
     const road = studio.openRoad
     // On the way through a flow the function one stands at.
     const step = studio.openStep && studio.atlas.at(studio.openStep.to)
-    const { shown, lost } = studio.film
-    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : shown ? (lost ? absent(this, lost[0]) : atStop(this)) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
+    const { shown, away } = studio.film
+    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : shown ? (away ? absent(this, away) : atStop(this)) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
     return undefined
   }
 
@@ -162,10 +163,17 @@ export class Inspector {
 
   comparison() {
     const { studio } = this
-    const { root } = studio.atlas
+    const { root, unmapped } = studio.atlas
     return html`
-      <header class="who"><span class="picture"><fd-icon name="git-compare" size="18"></fd-icon></span><b class="name">What it reaches</b><small class="where words">${root.changed ? html`${plural(root.changed, 'file')} ${sizes(root)}` : 'no file'}</small></header>
-      ${root.changed ? html`${reached(this, studio.felts.get(''))}${this.section('Changed', this.touched(''), { count: root.changed })}` : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}`
+      <header class="who"><span class="picture"><fd-icon name="git-compare" size="18"></fd-icon></span><b class="name">What it reaches</b><small class="where words">${root.changed ? html`${plural(root.changed, 'file')} ${sizes(root)}` : unmapped.length ? 'nothing on the map' : 'no file'}</small></header>
+      ${root.changed ? html`${reached(this, studio.felts.get(''))}${this.section('Changed', this.touched(''), { count: root.changed })}` : unmapped.length ? nothing : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}
+      ${unmapped.length ? this.section('Not on the map', this.some('unmapped', unmapped, (one) => this.plain(one)), { count: unmapped.length, open: !root.changed }) : nothing}`
+  }
+  // plain is a file that has no place on the map, as a key that opens it.
+  plain({ path, was }) {
+    const { studio } = this
+    const [more, less] = studio.atlas.sizes.get(path) ?? [0, 0]
+    return html`<button type="button" class="use" data-was=${was} title=${path} @click=${() => studio.peek({ path, side: was === 'gone' ? 'before' : 'after' })}><fd-icon name=${PICTURE.test(path) ? 'image' : 'file'} size="14"></fd-icon><span>${baseOf(path)}</span><small>${sizes({ more, less })}</small></button>`
   }
 
   // uses lists what a part uses, or what uses it, as keys with a bar for how much; a press shows the lines. atlas is the

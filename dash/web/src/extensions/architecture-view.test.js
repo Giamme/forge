@@ -269,7 +269,7 @@ describe('words', () => {
     expect(address('ANY /cart')).toBe('/cart')
   })
   it('list the lines that prove something, a file’s own together, and open them', () => {
-    const studio = { peek: vi.fn(), draw: vi.fn(), whole: null }
+    const studio = { atlas: {}, peek: vi.fn(), draw: vi.fn(), whole: vi.fn() }
     const at = document.createElement('div')
     const all = [{ path: 'a/x.js', line: 3, names: ['one'] }, { path: 'a/x.js', line: 9, names: ['two'] }, { path: 'a/x.js', line: 9 }, ...Array.from({ length: 14 }, (_, i) => ({ path: `b/${i}.js`, line: 1 }))]
     render(evidence(studio, all, { side: 'after' }), at)
@@ -279,7 +279,11 @@ describe('words', () => {
     expect(studio.peek).toHaveBeenCalledWith({ path: 'a/x.js', line: 3, side: 'after' })
     expect(at.querySelector('.more').textContent).toBe('3 more')
     at.querySelector('.more').click()
-    expect(studio.whole).toBe(all)
+    render(evidence(studio, all, { side: 'after' }), at)
+    expect([at.querySelectorAll('li').length, at.querySelector('.more')]).toEqual([15, null])
+    // The keys of the page go on working.
+    command('whole').run(studio)
+    expect(studio.whole).toHaveBeenCalled()
   })
   it('have an icon the kit knows', () => {
     const kinds = ['rule', 'cycle', 'system', 'part', 'link', 'moved', 'route', 'table', 'package', 'setting', 'size', 'small']

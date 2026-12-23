@@ -3,10 +3,25 @@
 import { guard, html, nothing, render } from '../~kit/html.js'
 import { languageOf, LANGUAGES } from '../read/languages.js'
 import { baseOf, dirOf } from '../read/resolve.js'
+import { holds, piecesOf } from './diff.js'
 import { inkOf } from './ink.js'
 
 const BLOCK = 200 // lines drawn as one piece: those out of sight cost nothing
 const MOST = 20_000
+
+// inBlocks writes lines in pieces of some length, draw one of them.
+function inBlocks(lines, digits, draw) {
+  const blocks = []
+  for (let from = 0; from < lines.length; from += BLOCK) blocks.push(from)
+  return blocks.map((from) => {
+    const some = lines.slice(from, from + BLOCK)
+    return html`<pre style=${`--digits: ${digits}; contain-intrinsic-size: auto ${some.length * 18}px`}>${some.map((line, i) => draw(line, from + i))}</pre>`
+  })
+}
+const inked = (line) => line.map(([words, what]) => (what ? html`<em data-ink=${what}>${words}</em>` : words))
+
+// unmappedAt is a file that changed and has no place on the map, by its path.
+const unmappedAt = (atlas, path) => atlas.unmapped.find((one) => one.path === path)
 
 export class Code {
   constructor(studio, el) {
@@ -21,7 +36,8 @@ export class Code {
     const { compare, atlas } = studio
     const file = atlas.files.get(path) ?? [...atlas.files.values()].find((one) => one.before?.path === path)
     // Of one that came or went all lines are news: it is shown as it is.
-    const changed = !!compare && !!file?.before && !!file.after && atlas.get(file.after.path)?.was === 'changed'
+    const apart = file || !compare ? null : unmappedAt(atlas, path)
+    const changed = !!compare && (apart ? apart.was === 'changed' : !!file?.before && !!file.after && atlas.get(file.after.path)?.was === 'changed')
     const view = !compare ? 'after' : changed ? 'diff' : file && !file.after ? 'before' : file && !file.before ? 'after' : (side ?? 'after')
     this.at = { path, line, side: side ?? 'after', view, changed, text: null, of: compare }
     studio.now()
@@ -36,7 +52,7 @@ export class Code {
     this.studio.map.el.focus({ preventScroll: true })
   }
   async set(view) {
-    Object.assign(this.at, { view, text: null })
+    Object.assign(this.at, { view, line: view === 'diff' ? 0 : this.at.line, text: null, problem: null, same: null })
     this.studio.draw()
     await this.read()
   }
@@ -47,13 +63,23 @@ export class Code {
     try {
       const file = atlas.files.get(at.path) ?? [...atlas.files.values()].find((one) => one.before?.path === at.path)
       if (at.view === 'diff') {
-        at.text = (await desk.git.diff(compare.one, compare.now ? null : compare.two, file.after.path, file.before.path)).trim() || 'Nothing in it changed.'
+        const [now, then] = file ? [file.after.path, file.before.path] : [at.path, unmappedAt(atlas, at.path)?.from ?? at.path]
+        const text = await desk.git.diff(compare.one, compare.now ? null : compare.two, now, then)
+        const pieces = piecesOf(at.path, text)
+        if (/^Binary files .* differ$/m.test(text)) at.problem = 'It changed, but there is no text in it to show.'
+        else if (!pieces.length) at.same = now === then ? 'Only its permissions changed.' : `It was ${then}.`
+        // The line one came for may stand where nothing changed.
+        else if (at.line && !holds(pieces, at.line, at.side)) {
+          at.view = at.side === 'before' ? 'before' : 'after'
+          if (this.at === at) return this.read()
+        } else Object.assign(at, { text, pieces })
       } else {
         const state = at.view === 'before' ? compare.before : (compare?.after ?? studio.state)
-        const path = at.view === 'before' ? (file?.before?.path ?? at.path) : (file?.after?.path ?? at.path)
+        const path = at.view === 'before' ? (file?.before?.path ?? unmappedAt(atlas, at.path)?.from ?? at.path) : (file?.after?.path ?? at.path)
         const blob = state.all.get(path)?.blob
         at.text = blob ? await desk.git.blob(blob) : ((await desk.git.now([path])).get(path) ?? null)
         if (at.text === null) at.problem = 'This file is not in that version, or is too large to show.'
+        else if (at.text.includes('\0')) [at.text, at.problem] = [null, 'There is no text in this file to show.']
       }
     } catch (error) {
       at.problem = error.message
@@ -80,7 +106,7 @@ export class Code {
           <button type="button" class="fd-tool" aria-label="Copy where it is" data-tip="Copy where it is" @click=${() => studio.copy(`${at.path}${at.line ? `:${at.line}` : ''}`)}><fd-icon name="copy" size="14"></fd-icon></button>
           <button type="button" class="fd-tool" aria-label="Close the code" data-tip="Close" data-keys="Escape" @click=${() => this.close()}><fd-icon name="x" size="15"></fd-icon></button>
         </header>
-        ${at.problem ? html`<fd-empty heading="The file can’t be shown" description=${at.problem}></fd-empty>` : at.text === null ? html`<p class="fd-caption pad">Reading …</p>` : at.view === 'diff' ? html`<div class="fd-scroll"><fd-diff .text=${at.text} aria-label=${`What changed in ${at.path}`}></fd-diff></div>` : this.lines(at)}`,
+        ${at.problem ? html`<fd-empty heading="The file can’t be shown" description=${at.problem}></fd-empty>` : at.same ? html`<fd-empty heading="The same lines as before" description=${at.same}></fd-empty>` : at.text === null ? html`<p class="fd-caption pad">Reading …</p>` : this.lines(at)}`,
       this.el,
     )
     return undefined
@@ -88,20 +114,23 @@ export class Code {
 
   // lines writes the file with its numbers, and marks the lines of what is picked.
   lines(at) {
+    const diff = at.view === 'diff'
     const marks = this.marked(at)
-    return html`<div class="fd-scroll code" tabindex="0" role="region" aria-label=${at.path}>${guard([at.text, at.line, [...marks].join()], () => this.written(at, marks))}</div>`
+    return html`<div class="fd-scroll code" tabindex="0" role="region" aria-label=${diff ? `What changed in ${at.path}` : at.path}>${guard([at.text, at.line, diff, [...marks].join()], () => (diff ? this.changed(at, marks) : this.written(at, marks)))}</div>`
+  }
+  // changed writes the pieces of the file that changed, one under the other.
+  changed({ pieces, line: here, side }, marks) {
+    const digits = String(Math.max(...pieces.flatMap(({ lines }) => lines.map(({ n }) => n)))).length
+    return pieces.map(({ words, lines }, i) => html`
+      ${i || lines[0].n > 1 ? html`<p class="gap" style=${`--digits: ${digits}`}>${words || nothing}</p>` : nothing}
+      ${inBlocks(lines, digits, ({ was, n, ink }) => html`<span class="l" data-was=${was || nothing} ?data-here=${n === here && (was === 'gone') === (side === 'before')} ?data-mark=${was !== 'gone' && marks.has(n)}><i>${n}</i><b>${{ new: '+', gone: '−' }[was] ?? ''}</b>${inked(ink)}\n</span>`)}`)
   }
   written({ path, text, line: here }, marks) {
     const language = languageOf(path)
     const lines = inkOf(text, { id: language, ...LANGUAGES[language] })
     if (!lines[lines.length - 1].length) lines.pop()
     const shown = lines.slice(0, MOST)
-    const blocks = []
-    for (let i = 0; i < shown.length; i += BLOCK) blocks.push(i)
-    return html`${blocks.map((from) => html`<pre style=${`--digits: ${String(shown.length).length}; contain-intrinsic-size: auto ${Math.min(BLOCK, shown.length - from) * 18}px`}>${shown.slice(from, from + BLOCK).map((line, i) => {
-      const n = from + i + 1
-      return html`<span class="l" ?data-here=${n === here} ?data-mark=${marks.has(n)}><i>${n}</i>${line.map(([words, what]) => (what ? html`<em data-ink=${what}>${words}</em>` : words))}\n</span>`
-    })}</pre>`)}
+    return html`${inBlocks(shown, String(shown.length).length, (line, i) => html`<span class="l" ?data-here=${i + 1 === here} ?data-mark=${marks.has(i + 1)}><i>${i + 1}</i>${inked(line)}\n</span>`)}
       ${lines.length > MOST ? html`<p class="fd-caption pad">The rest of the file, ${lines.length - MOST} lines, is left out here.</p>` : nothing}`
   }
   marked({ path, view }) {

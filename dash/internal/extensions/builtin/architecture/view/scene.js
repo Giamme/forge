@@ -135,6 +135,11 @@ export class Scene {
     return this.atlas.get(id).kind === 'file' ? FREE.file : FREE.top
   }
 
+  // holds says whether a part has a card of its own here. A group is known by its name on every map of the project, also
+  // where nothing is grouped.
+  holds(id) {
+    return this.atlas.standing(id)[0] === id
+  }
   // at is a part's place on the sheet: {x, y, width, height, scale}, scale the size of its card's own units there.
   at(id) {
     if (id === '') return { ...this.whole, scale: 1 }

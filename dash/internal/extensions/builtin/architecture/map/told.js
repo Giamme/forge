@@ -1,6 +1,6 @@
 // told.js: a comparison as it is read: the groups its changes stand in, the key its note is kept under, and all of it
 // written as Markdown, for a pull request, a message or an AI.
-import { wordsOf } from './compare.js'
+import { unmappedWords, wordsOf } from './compare.js'
 import { feltWords } from './felt.js'
 import { many } from './names.js'
 
@@ -32,7 +32,9 @@ export const placesOf = (at) => [...new Set(at.filter(({ line }) => line > 0).ma
 // change are named; within a pull request, which has a title and its branches itself, it does not say those again.
 export function markdownOf({ compare, atlas, book, felt = null, most = 3, within = false }) {
   const note = book.notes[noteKey(compare)]
-  const ends = `From \`${nameOfEnd(compare.from, compare.one)}\` to \`${compare.now ? 'now' : nameOfEnd(compare.to, compare.two)}\`, ${many(atlas.root.changed, 'file')} changed.`
+  const { root: { changed }, unmapped } = atlas
+  const files = [...(changed || !unmapped.length ? [`${many(changed, 'file')} changed.`] : []), unmappedWords(atlas, (path) => `\`${path}\``)].join(' ').trim()
+  const ends = `From \`${nameOfEnd(compare.from, compare.one)}\` to \`${compare.now ? 'now' : nameOfEnd(compare.to, compare.two)}\`, ${files}`
   const lines = [within ? '## What it does to the architecture' : `## Architecture: ${compare.title}`, '', `**${compare.headline}.**${within ? '' : ` ${ends}`}`]
   if (note) lines.push('', note.text)
   for (const { title, own } of grouped(compare.changes)) {

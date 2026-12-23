@@ -174,6 +174,19 @@ describe('the map that stands up', () => {
       expect(map.at(2, 2).part).toBeNull()
     }
   })
+  it('forgets where it was on its way to once that is no longer there, and turns where it is', () => {
+    const { 'web/a.js': _, 'web/c.js': __, ...rest } = FILES
+    for (const [over, whole] of [['store', null], ['web', '']]) {
+      const map = view(atlasOf())
+      map.fit(over)
+      map.whole = 'web' // a flight there has begun
+      map.show(new Scene(atlasOf(rest)))
+      // Over another part it stays there; over the one that is gone it shows what held that one.
+      expect(map.whole).toBe(whole)
+      map.face({ yaw: 0.8, tilt: 0.7 })
+      expect(Object.values(map.place.at).every(Number.isFinite)).toBe(true)
+    }
+  })
   it('gives the one in front where two stand in one line', () => {
     const map = view(atlasOf(), { tilt: DEEPEST })
     const parts = ordered(map.scene.atlas.root.parts, map.scene.inside(''), map.camera)

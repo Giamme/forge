@@ -97,7 +97,7 @@ export function atStop(inspector) {
 export function absent(inspector, id) {
   const { studio } = inspector
   const { film } = studio
-  const ever = film.scene().atlas
+  const { ever } = film
   const part = ever.get(id)
   const { first } = lifeOf(film, id)
   return html`

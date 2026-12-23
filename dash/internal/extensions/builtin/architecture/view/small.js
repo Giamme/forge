@@ -1,4 +1,5 @@
 // small.js: the small map in the corner: the whole project, and where in it one is. A press or a drag goes there.
+import { dots } from './dots.js'
 
 const ROOM = 5
 
@@ -53,7 +54,7 @@ export class Small {
     canvas.toggleAttribute('data-away', away)
     if (away || !canvas.clientWidth) return
     const { colours } = map
-    const scale = window.devicePixelRatio || 1
+    const scale = dots()
     const { unit, x, y, w, h } = this.frame
     if (canvas.width !== Math.round(w * scale)) Object.assign(canvas, { width: Math.round(w * scale), height: Math.round(h * scale) })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
