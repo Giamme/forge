@@ -4,9 +4,10 @@
 // A repository in FOLDER/gh-origin.git is what git
 // pushes to: its branches are on this GitHub too.
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { keep } from './keep.mjs'
 import { shop } from './shop.mjs'
 import { World } from './world.mjs'
 
@@ -18,10 +19,7 @@ const all = (folder, coding) => {
   return Object.fromEntries(readdirSync(at).map((name) => [name.replace(/\.\w+$/, ''), readFileSync(join(at, name), coding)]))
 }
 const fresh = () => shop(Date.now(), { diffs: all('diffs', 'utf8'), pictures: all('pictures', 'base64'), flows: all('flows', 'utf8') })
-const write = (data) => {
-  writeFileSync(`${kept}.${process.pid}`, JSON.stringify(data)) // several run at once: none reads half a file
-  renameSync(`${kept}.${process.pid}`, kept)
-}
+const write = (data) => keep(kept, JSON.stringify(data))
 
 if (!existsSync(kept)) write(fresh())
 const world = new World(JSON.parse(readFileSync(kept, 'utf8')))
