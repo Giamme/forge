@@ -8,7 +8,8 @@
 // gallery passes axe in a frame, where Ctrl K still opens the app's palette. The built-in ones follow, each at
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
 // (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
-// (speak.mjs), which is in the index and not built in, is added from its folder, with voices that hum.
+// (speak.mjs) and Imagine (imagine.mjs), which are in the index and not built in, are added from their folders: one with
+// voices that hum, the other with a stand-in for ComfyUI that draws stripes.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -27,6 +28,7 @@ import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { lostOnTheWay } from './lost.mjs'
 import { speak, speakLocked } from './speak.mjs'
@@ -682,6 +684,9 @@ try {
   // ---- Speak (speak.mjs), which is in the index and not built in: said, written and saved by hand and by an AI, with a
   // thread that hums in the place of its voices; and what Forge says aloud by itself.
   await speak({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], working: runDirs[1], install: installWhole, extensions: join(dash, 'extensions'), openFromPalette, manageExtension, axeIn, axe })
+  // ---- Imagine (imagine.mjs), from the index too: pictures drawn, kept in the project and made lighter, by hand, from a
+  // second window and by an AI, with a stand-in for ComfyUI.
+  await imagine({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], install: installWhole, openFromPalette, manageExtension, axeIn, axe })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
@@ -1308,6 +1313,7 @@ try {
   await architectureAgain({ page, step, fail, bin, env, projectDir })
   await svgLocked({ page, step, fail, bin, env, projectDir })
   await speakLocked({ page, step, fail, bin, env, projectDir })
+  await imagineLocked({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')

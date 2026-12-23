@@ -141,7 +141,22 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 
 Its pages, and the background page that runs while none is open, tell one another things with
 `forge.bus.send({ topic, data })`, in every window of the app. With `here: true` it stays in this window
-and may hold a Blob: so a page hands the background page a picture to work on.
+and may hold a Blob.
+
+The background page runs in one window only, often not the one your page is in, and may start after it.
+`background.js` of [the kit](#the-kit) asks it wherever it is, as soon as it is there:
+
+```js
+// the background page
+const tell = answers(forge, { draw: async ({ words }) => (await picture(words)).path })
+tell({ at: 'a kettle' }) // every page hears it
+
+// any other page
+const background = new Background(forge, { told: ({ at }) => show(at) })
+const path = await background.ask('draw', { words: 'a kettle' })
+```
+
+A picture goes along as one of [its own files](#actions-network-files-and-secrets), with its path in the question.
 
 Its document is best kept as plain files in the project, in a folder the manifest declares: git keeps
 them, any AI reads them, and the page hears `files.changed` when one changes elsewhere. `history.js` of
@@ -309,14 +324,15 @@ and each is on the card:
 | `workers` | background threads from its own files, with `forge.worker(path)` |
 | `fullscreen`, `pointer-lock` | taking the screen, holding the pointer |
 | `clipboard` | reading and writing the clipboard on a click or a key |
-| `large-files` | project files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
+| `large-files` | files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
+| `own-files` | files that it keeps for itself on this computer, 2 GB in all: `files.*` takes them in the folder `~own` |
 | `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
 
 A browser lets no page be heard before you have clicked in the app once, so right after a start a page may have to
 wait: an `AudioContext` is `suspended` then.
 
-A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB for the extension,
-`forge.state` 64 KB with each panel.
+A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
+`forge.state` 64 KB with each panel, and `own-files` whole files.
 
 ## Install and update
 
@@ -350,6 +366,9 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Speak](../dash/extensions/speak/README.md) says things aloud, with ten voices that run on your computer: scripts
   with several people, sounds with captions for the project, documents read to you, and a word when a run ends or has
   a question for you.
+- [Imagine](../dash/extensions/imagine/README.md) draws pictures from words, with a model of its own on your graphics
+  card or with ComfyUI while you run it, puts them into the project in the right shape and weight, and makes the
+  project's heavy pictures light.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
@@ -406,6 +425,21 @@ at a time. A listing has what git knows or would take in, so nothing that git ig
 pictures, sound, captions, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt` to read only: never one
 that is run, built from or taken as instructions. An `.svg` written this way may not bring a script, a handler
 or a `javascript:` address that the file did not have.
+
+**Files of its own.** What an extension made or fetched and no project has yet, such as a picture that nobody has
+chosen, goes into the folder `~own`, with the capability `own-files`:
+
+```js
+await forge.files.put({ folder: '~own', path: `made/${id}.png`, data: blob })
+img.src = `./~own/made/${id}.png`
+```
+
+Every `files.*` method takes that folder, by the rules of a project's: no dot files, only the types the app serves,
+and what is removed can be put back, unless you say `gone: true` of a file that was only passing through. No project
+has to be picked. The files take 2 GB at most, and are not in the
+store's 5 MB. They stay when the extension is removed. The extension's page under Manage says how much they take
+and deletes them, and **Settings**, **Storage** lists those of every extension, removed ones too: let your page cope
+with files that are gone.
 
 `"opens": ["svg"]` in its `app` offers it wherever the app shows such a file (**Open in SVG Studio** over a
 diff, say): its page opens with `{file, project, run, task}` as its context. Another extension finds it with
@@ -527,9 +561,9 @@ and elements that look like the app's own. [The kit's elements](#the-kits-elemen
 them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, `fd-diff`, `fd-markdown`,
 `fd-empty` and the rest. For an app: numbers you drag, sliders, switches, menus to pick from, colours with
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
-tooltips with their keys, and about 380 icons.
+tooltips with their keys, and about 400 icons.
 
-Beside it are twelve modules, for a page that needs them:
+Beside it are thirteen modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -539,6 +573,7 @@ Beside it are twelve modules, for a page that needs them:
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
+| `~kit/background.js` | what a page asks of the background page, in whichever window of the app that runs, and what it tells every page |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since |
 | `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
 | `~kit/snap.js` | where boxes line up while a person moves them, and the lines to show |
@@ -934,7 +969,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
-| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `sound`; at most 7 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; sound lets a page be heard with no click in it, also the background page. |
+| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 8 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
 | `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
@@ -1092,14 +1127,14 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `local.fetch` | local | the page | Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json |
 | `local.stream` | local | the page | As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop |
 | `secrets.ask` | secrets, after a click | the page | Opens the app’s dialog where the user types a secret in: {name}; answers {set} |
-| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those |
+| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most |
 | `files.read` | folders | the app's server | Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most |
 | `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused |
 | `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
 | `files.move` | folders | the app's server | Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go |
-| `files.remove` | folders | the app's server | Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes |
+| `files.remove` | folders | the app's server | Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good |
 | `files.restore` | folders | the app's server | Puts back what files.remove took: {folder, path, trash} |
-| `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often |
+| `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files |
 | `terminal.open` | terminal, after a click | the page | Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id} |
 | `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
 | `models.get` | none | the page | Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again |
@@ -1127,7 +1162,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `scope.changed` | runs | The project or run a tab with a scope is about, when the page shows another |
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
-| `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |
+| `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them |
 | `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
 | `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
 | `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
@@ -1223,6 +1258,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places. |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text) \| create \| remove \| move), undo(touches(path)), redo(…). An undo takes back what the step did, not what others wrote since. |
+| `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read; inside(said, project) is a path as an AI says it, as one of the project. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |

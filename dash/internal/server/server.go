@@ -190,6 +190,8 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/file", s.putExtensionFile)
 		s.mux.HandleFunc("GET /app/extensions/models", s.listModels)
 		s.mux.HandleFunc("POST /app/extensions/models", s.changeModel)
+		s.mux.HandleFunc("GET /app/extensions/own-files", s.listOwnFiles)
+		s.mux.HandleFunc("POST /app/extensions/own-files", s.removeOwnFiles)
 		s.mux.HandleFunc("GET /app/extensions/local", s.listLocal)
 		s.mux.HandleFunc("POST /app/extensions/local", s.changeLocal)
 		s.mux.HandleFunc("GET /app/extensions/local/call", s.callLocal)

@@ -55,8 +55,13 @@ facts along the bottom. The kit has the controls such a page needs: `fd-number`,
 `background` in the manifest is a page that runs while no panel of the extension is open, in one of the
 app's windows. It answers the AI's tools and says what the pieces show. It has no document on screen, so
 after a change it tells the page: `forge.bus.send({ topic: 'change', data })`, which the page hears as
-`bus.message` and keeps as a step of its history, with who made it. The bus reaches the frames of the same
-window; `files.changed` reaches the others.
+`bus.message` and keeps as a step of its history, with who made it. The bus reaches every window of the app.
+
+The background page is in one window only, often not the one the user looks at, and it may start after your
+page. For what a page wants of it use `~kit/background.js`: `answers(forge, { draw: async (data) => … })` on the
+background page, `new Background(forge, { told })` and `await background.ask('draw', data)` on the page. It asks
+again until somebody is there. `bus.send` with `here: true` never leaves the window, so never use it for that.
+A picture goes along as a file: put it in `~own` (capability `own-files`) and name it in the question.
 
 ## Before you call it done
 

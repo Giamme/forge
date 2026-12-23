@@ -1,28 +1,37 @@
-// model.js: the small model as the studio's page has it: whether this window can run it, whether it is on this computer,
-// and what it is at. It works on the page that runs unseen (model/door.js says what goes back and forth).
+// model.js: the small model as the studio's page has it: whether it can run here, whether it is on this computer, and what
+// it is at. It works on the page that runs unseen, maybe in another window of the app (model/door.js says how that is asked).
+import { Background } from '../~kit/background.js'
 import { html, nothing } from '../~kit/html.js'
 import { MODEL, whyNot } from '../model/about.js'
+import { OWN, placeOf } from '../model/door.js'
 import { bytes } from './words.js'
 
 const percent = (share) => `${Math.floor(share * 100)} %`
+const OTHER = 'That is so in the window of the app that was opened first, which has the model. Close that one, and this one goes on.'
 
 export class Model {
   constructor(studio) {
     this.studio = studio
     this.file = null // what the app says of it: {state, title, license, home, hosts, size, have, rate, problem}
-    this.why = null // why it cannot run here
+    this.known = false // whether the page that runs unseen has said how it stands there
+    this.why = null // why it cannot run
     this.card = '' // the graphics card's name
     this.now = null // what it is at, as model/room.js says it
-    this.asked = new Map() // what this page had drawn: an id -> {done, wrong}
+    const told = ({ now }) => (Object.assign(this, { now }), studio.draw())
+    this.background = new Background(studio.bridge, { told, opened: () => studio.attempt(() => this.ask()) })
   }
 
   async load() {
-    const { bridge } = this.studio
-    const [device, { models }] = await Promise.all([bridge.models.device(), bridge.models.list()])
-    this.why = whyNot(device)
-    this.card = device.name ?? ''
+    const { models } = await this.studio.bridge.models.list()
     this.took(models)
-    this.say('model.tell', null)
+    await this.ask()
+  }
+
+  // ask has the page that runs unseen say whether it can run the model, and what it is at.
+  async ask() {
+    const [{ why, card, now }, device] = await Promise.all([this.background.ask('stands'), this.studio.bridge.models.device()])
+    Object.assign(this, { known: true, why: why && !whyNot(device) ? `${why} ${OTHER}` : why, card, now })
+    this.studio.draw()
   }
 
   took(models) {
@@ -30,38 +39,25 @@ export class Model {
     this.studio.draw()
   }
 
-  say(topic, data) {
-    this.studio.bridge.bus.send({ topic, data, here: true }).catch(() => {}) // the panel is closing
-  }
-
-  // heard is told what the page that runs unseen says.
-  async heard(topic, data) {
-    if (topic === 'model.now') this.now = data
-    if (topic === 'model.done') {
-      const { takes } = this.studio
-      const { done, wrong } = this.asked.get(data.id) ?? {}
-      this.asked.delete(data.id)
-      if (data.wrong) wrong?.(new Error(data.wrong))
-      else {
-        if (data.take) await takes?.load()
-        done?.((data.take && takes?.get(data.take)) || null)
-      }
-    }
-    this.studio.draw()
-  }
-
   get ready() {
-    return !this.why && this.file?.state === 'ready'
+    return this.known && !this.why && this.file?.state === 'ready'
   }
 
-  // draw has a picture drawn, and answers the result once it is kept, or null when there is none. take is what is known
-  // of that before.
-  draw({ id, picture, take, freedom }) {
-    this.say('model.draw', { id, picture, take, freedom, project: this.studio.project.id })
-    return new Promise((done, wrong) => this.asked.set(id, { done, wrong }))
+  // draw has a picture, a Blob, drawn, and answers the result once it is kept, or null when there is none. take is what is
+  // known of that before.
+  async draw({ id, picture, take, freedom }) {
+    const { bridge, project } = this.studio
+    const path = placeOf(id, picture)
+    await bridge.files.put({ folder: OWN, path, data: picture })
+    const made = await this.background.ask('draw', { id, picture: path, take, freedom, project: project.id })
+    if (!made) return null
+    const { takes } = this.studio
+    await takes?.load()
+    return takes?.get(made) ?? null
   }
 
-  stop = () => this.now && this.say('model.stop', { id: this.now.id })
+  // stop ends a drawing of this page: what is there by then is the drawing.
+  stop = (id) => this.background.ask('stop', { id })
   get = () => this.studio.attempt(() => this.studio.bridge.models.get({ model: MODEL }))
   pause = () => this.studio.attempt(() => this.studio.bridge.models.pause({ model: MODEL }))
 
@@ -70,7 +66,8 @@ export class Model {
     const { file, why, now } = this
     if (!file) return { lamp: 'off', state: 'Not there' }
     const share = file.size ? file.have / file.size : 0
-    if (why) return { lamp: 'off', state: 'Not in this window' }
+    if (why) return { lamp: 'off', state: 'It cannot run here' }
+    if (file.state === 'ready' && !this.known) return { lamp: 'off', state: 'Starting' }
     if (now) return { lamp: 'amber', state: now.stage === 'reads' ? `Being read, ${percent(now.share ?? 0)}` : `Draws ${now.name}` }
     return {
       missing: { lamp: 'off', state: `${bytes(file.size)} to get` },
