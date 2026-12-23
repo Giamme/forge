@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { drawn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 
 const PANEL = 'iframe[data-extension=model][title="Model"]'
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
@@ -964,75 +964,84 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
 // inTabs has several of the project's models open at once, each in a tab of the page with its name: from the wall with the
 // middle button, with Ctrl Enter and from the menu. Each stays with its model, over a reload of the app too, and one that
 // was closed comes back with Undo.
-async function inTabs({ page, step, fail, picture, at, write, read, frame, studio, wall, card, keys, project, goTo }) {
+async function inTabs({ page, step, fail, picture, at, goTo, keys }) {
   const row = page.locator('[data-slot=page-tabs]')
-  const tabs = async () => (await row.getByRole('tab').evaluateAll((all) => all.map((one) => `${one.textContent.trim()}${one.getAttribute('aria-selected') === 'true' ? '*' : ''}`))).join()
-  const shows = async (wanted) => (await until(async () => (await row.count()) && (await tabs()) === wanted, 15)) || `${wanted}, not ${await tabs()}`
-  const its = (title) => pageOf(page, 'model', `${title}, Model`, () => !!window.model?.studio.doc)
-  const open = (of) => of.evaluate(() => window.model.studio.doc?.folder)
-
   const tab = (name) => row.getByRole('tab', { name, exact: true })
   const said = []
   const check = (what, is, wanted) => is === wanted || said.push(`${what}: ${is}, not ${wanted}`)
+  const tabs = () => row.getByRole('tab').evaluateAll((all) => all.map((one) => one.textContent.trim() + (one.getAttribute('aria-selected') === 'true' ? '*' : '')).join())
+  // The one in front has a star.
+  const shows = async (what, wanted) => (await until(async () => (await tabs()) === wanted, 15)) || check(what, await tabs(), wanted)
+  const its = (title) => pageOf(page, 'model', `${title}, Model`, () => !!window.model?.studio.doc)
+  const close = (name) => pressOn(page, tab(name), 1, null, 'middle')
 
-  await pressOn(page, card('Crane'), 1, null, 'middle')
+  await goTo('#/extensions/model/studio')
+  let studio = await pageOf(page, 'model', 'Model', () => window.model?.studio.loaded)
+  if (await studio.evaluate(() => !!window.model.studio.doc)) await studio.getByRole('button', { name: 'All models', exact: true }).click()
+  const card = (path) => studio.locator(`#wall [data-path="${path}"]`)
+  await pressOn(page, card('models/crane'), 1, null, 'middle')
   let crane = await its('Crane')
-  check('the middle button', await shows('Model,Crane*'), true)
+  await shows('the middle button', 'Model,Crane*')
   await tab('Model').click()
-  await card('Buoy').focus()
+  await card('models/buoy').focus()
   await keys('Control+Enter')
   await its('Buoy')
-  check('Ctrl Enter', await shows('Model,Crane,Buoy*'), true)
+  await shows('Ctrl Enter', 'Model,Crane,Buoy*')
   await tab('Model').click()
-  await pressOn(page, wall.locator('[data-path="assets/crate.obj"]'), 1, null, 'right')
+  await pressOn(page, card('assets/crate.obj'), 1, null, 'right')
   await pressOn(page, page.getByRole('menuitem', { name: /^Open in a new tab/ }))
-  const crate = await its('crate.obj')
-  check('the menu', await shows('Model,Crane,Buoy,crate.obj*'), true)
-  check('the file', await crate.evaluate(() => window.model.studio.doc.path), 'assets/crate.obj')
-  await drawn(crate)
+  await drawn(await its('crate.obj'))
+  await shows('the menu', 'Model,Crane,Buoy,crate.obj*')
   await picture('model-tabs')
 
-  // Two beside each other.
-  await tab('Crane').click()
+  // Two beside each other, and in one row again.
   await tab('Crane').click({ modifiers: ['ControlOrMeta'] })
+  await shows('beside', 'Model,Buoy,crate.obj*')
   await drawn(crane)
-  await page.locator('.dv-tab', { hasText: 'Crane' }).hover()
-  await page.waitForTimeout(500)
   await picture('model-tabs-beside')
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  check('Reset', await shows('Model,Buoy,crate.obj*,Crane'), true)
+  await shows('Reset', 'Model,Buoy,crate.obj,Crane*')
 
-  // One gets another name in its own page.
-  await tab('Crane').click()
+  // The tab goes by the model's name.
   crane = await its('Crane')
   await crane.locator('#right input.title').fill('Harbour crane')
   await keys('Enter')
-  check('another name', await shows('Model,Buoy,crate.obj,Harbour crane*'), true)
-  check('its file', existsSync(at('models/harbour-crane/scene.json')), true)
+  await shows('another name', 'Model,Buoy,crate.obj,Harbour crane*')
+  check('its folder', existsSync(at('models/harbour-crane/scene.json')), true)
 
-  // They are there again when the app's page loads anew, each loading once it shows.
+  // They are there when the app's page loads anew. What waits behind another loads once it shows.
   await page.reload()
   await its('Harbour crane')
-  check('after a reload', await shows('Model,Buoy,crate.obj,Harbour crane*'), true)
-  check('pages loaded', await page.locator('iframe[data-extension=model]').count(), 2)
+  await shows('after a reload', 'Model,Buoy,crate.obj,Harbour crane*')
+  check('pages that loaded', await page.locator('iframe[data-slot=extension-frame][data-extension=model]').evaluateAll((all) => all.map((one) => one.title).sort().join('; ')), 'Harbour crane, Model; Model')
   await tab('Buoy').click()
-  const buoy = await its('Buoy')
-  check('the one that waited', await open(buoy), 'models/buoy')
+  check('the one that waited', await (await its('Buoy')).evaluate(() => window.model.studio.doc.folder), 'models/buoy')
 
   // Closed, and had again.
-  await pressOn(page, tab('Buoy'), 1, null, 'middle')
-  check('closed', await shows('Model,crate.obj,Harbour crane*'), true)
+  await close('Buoy')
+  await shows('closed', 'Model,crate.obj,Harbour crane*')
   await page.locator('[data-slot=toast]', { hasText: 'Closed Buoy' }).getByRole('button', { name: 'Undo', exact: true }).click()
   await its('Buoy')
-  check('and back', await shows('Model,Buoy*,crate.obj,Harbour crane'), true)
+  await shows('and back', 'Model,Buoy*,crate.obj,Harbour crane')
   await keys('Control+Backspace')
-  check('to the wall', await shows('Model*,Buoy,crate.obj,Harbour crane'), true)
-  await page.waitForTimeout(800)
+  await shows('to the wall', 'Model*,Buoy,crate.obj,Harbour crane')
+  studio = await pageOf(page, 'model', 'Model', () => window.model?.studio.loaded)
+  await still(studio)
   await picture('model-tabs-wall')
-  return fail(`${said.join('; ')} ${await tabs()}`)
+
+  for (const name of ['Buoy', 'crate.obj']) await close(name)
+  await tab('Harbour crane').click()
+  crane = await its('Harbour crane')
+  await crane.locator('#right input.title').fill('Crane')
+  await keys('Enter')
+  await shows('its old name', 'Model,Crane*')
+  await close('Crane')
+  check('all closed', (await until(async () => !(await row.count()))) || (await tabs()), true)
+  if (said.length) fail(`models in tabs of their own: ${said.join('; ')}`)
+  else step('several models are open at once, each in a tab with its name: beside each other, after a reload, and closed and had again')
 }
 
-const PARTS = { inTabs, byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp }
+const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp, inTabs }
 
 // ---- at the end of the pass, when the app was started anew
 
