@@ -1,6 +1,7 @@
 // run.js: the models that a run of Forge changed, as they were where it began and as they are where its work stands. Git
 // says so, at any commit and without a checkout, by the actions of the manifest, which only read.
 import { FILE } from './doc.js'
+import { walk } from './scene.js'
 import { FOLDER } from './steps.js'
 
 const AT_ONCE = 3 // the app runs four of an extension's reads at once
@@ -84,3 +85,31 @@ export async function textsOf(bridge, list, came = () => {}) {
   }
   await Promise.all(Array.from({ length: AT_ONCE }, next))
 }
+
+// apart says what is another between two maps: the names that came, that went, and that changed.
+const apart = (was, is) => ({
+  came: [...is.keys()].filter((name) => !was.has(name)),
+  went: [...was.keys()].filter((name) => !is.has(name)),
+  changed: [...is.keys()].filter((name) => was.has(name) && was.get(name) !== is.get(name)),
+})
+const texts = (map = {}) => new Map(Object.entries(map).map(([name, value]) => [name, JSON.stringify(value)]))
+
+// differences are those between two versions of a model, either of which may be null: of its objects, its materials (looks)
+// and its movements (clips), and whether the world around it is another. An object is told by what it has itself and by
+// what it is in, not by its parts.
+export function differences(before, after) {
+  const objects = (scene) => {
+    const out = new Map()
+    if (scene) walk(scene, ({ children: _, ...own }, parent) => void out.set(own.name, JSON.stringify({ ...own, in: parent?.name ?? null })))
+    return out
+  }
+  return {
+    objects: apart(objects(before), objects(after)),
+    looks: apart(texts(before?.materials), texts(after?.materials)),
+    clips: apart(texts(before?.clips), texts(after?.clips)),
+    world: JSON.stringify(before?.world ?? {}) !== JSON.stringify(after?.world ?? {}),
+  }
+}
+
+// fieldsOf names the fields in which two versions of one thing differ.
+export const fieldsOf = (before, after) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => key !== 'children' && JSON.stringify(before[key]) !== JSON.stringify(after[key]))

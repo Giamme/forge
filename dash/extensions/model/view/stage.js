@@ -1,7 +1,6 @@
 // stage.js: the view of the open model: it draws the world as the eye sees it, once something is another, and leaves it
 // alone when all is still. A hand on it turns the eye, picks and moves things (hands.js); what lies over it (over.js)
 // is drawn with it.
-import { hex, rgba } from '../~kit/controls.js'
 import { placeIn } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
 import { CAMERA } from '../doc/scene.js'
@@ -12,6 +11,7 @@ import { Hands } from './hands.js'
 import { Over } from './over.js'
 import { Painter, SAMPLES } from './painter.js'
 import { Pictures } from './pictures.js'
+import { coloursOf } from './room.js'
 import { World } from './world.js'
 
 const FLIGHT = 420 // ms a flight of the eye takes
@@ -61,22 +61,7 @@ export class Stage {
   // dress takes the colours of the theme.
   dress() {
     if (!this.painter) return
-    const style = getComputedStyle(this.el)
-    const token = (name, or) => {
-      const parts = rgba(style.getPropertyValue(name).trim() || or)
-      return parts ? hex([parts[0], parts[1], parts[2], 1]).slice(0, 7) : or
-    }
-    const back = token('--fd-stage-bg', '#0e1210')
-    const light = parseInt(back.slice(3, 5), 16) > 128
-    Object.assign(this.painter.colours, {
-      back,
-      grid: token('--fd-muted', '#6f7b74'),
-      picked: token('--fd-route', '#8ab4f8'),
-      pointed: token('--fd-route', '#8ab4f8'),
-      floor: light ? '#dfe2df' : '#7d8581',
-      pool: light ? '#ffffff' : '#c9d4ce',
-      light: light ? 0.55 : 0.09,
-    })
+    Object.assign(this.painter.colours, coloursOf(this.el))
     this.update()
   }
 

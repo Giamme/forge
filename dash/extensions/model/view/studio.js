@@ -79,9 +79,9 @@ export class Studio {
     this.open_ = new Set() // the groups that are open in the outliner
   }
 
-  // readOnly says that nothing can be changed: anywhere, or in a model whose file does not read.
+  // readOnly says that nothing can be changed: anywhere, in a model whose file does not read, or in one as a run left it.
   get readOnly() {
-    return this.locked || !!this.doc?.problem
+    return this.locked || !!this.doc?.problem || !!this.doc?.fixed
   }
 
   // draw has the page drawn again before the next picture: all of it, or only 'view'.
@@ -153,15 +153,20 @@ export class Studio {
   async open(path) {
     const went = ++this.went
     const doc = await Doc.open(this.steps, path)
-    if (went !== this.went) return doc
+    if (went === this.went) this.enter(doc)
+    return doc
+  }
+
+  // enter shows a model that was read, or one as a run left it (versions.js).
+  enter(doc) {
     this.leave()
     this.doc = doc
     this.place = 'edit'
-    this.marked = new Set([path])
+    this.marks = doc.marks ?? []
+    this.marked = new Set([doc.one?.path ?? doc.folder].filter((path) => this.library.model(path)))
     this.stage?.begin(doc)
     this.draw()
     this.tellPicked()
-    return doc
   }
 
   leave() {
@@ -237,7 +242,9 @@ export class Studio {
   sayPicked() {
     const { project, bridge, doc, stage } = this
     if (!project || !this.loaded) return
-    const value = doc
+    const value = doc?.fixed
+      ? { place: 'run', run: doc.run.goal, side: doc.side, model: doc.one.path, marked: [...this.marked], many: this.marked.size }
+      : doc
       ? { place: 'edit', open: doc.folder, picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null }
       : { place: 'wall', marked: [...this.marked].slice(0, SAID), many: this.marked.size }
     const said = `${project.id} ${JSON.stringify(value)}`
@@ -368,6 +375,7 @@ export class Studio {
   // must says that something may be changed; what a person asked for otherwise says why not.
   must() {
     if (this.locked) throw new Error('The app runs read-only: nothing can be changed')
+    if (this.doc?.fixed) throw new Error('This is the model as the run left it: open the model itself to change it')
   }
 
   // act does something to files, and takes in what came of it.

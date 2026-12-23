@@ -74,6 +74,26 @@
   margin-left: 8px;
 }
 
+/* A model as a run left it has this in the tools' place. */
+#bar > .run {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#bar > .of {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin: 0 8px;
+  color: var(--fd-muted);
+}
+#bar > .of > small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- the view */
 #view {
   position: relative;
@@ -599,6 +619,49 @@ input.title:focus:not([readonly]) {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+.changes {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+.changes button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: transparent;
+  color: var(--fd-muted);
+  font: 13px / 1.4 var(--fd-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.changes button:hover {
+  background: var(--fd-key-hover);
+}
+.changes fd-icon {
+  flex: none;
+}
+.changes b {
+  overflow: hidden;
+  flex: 0 1 auto;
+  color: var(--fd-ink);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.changes span {
+  overflow: hidden;
+  flex: 1 1 0;
+  min-width: 48px;
+  font-size: 12px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .facts {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
@@ -729,6 +792,13 @@ i.ball.mixed {
 }
 .pick-look:hover:not(:disabled) {
   border-color: var(--fd-rule-2);
+}
+.pick-look:disabled,
+.plain-key:disabled {
+  border-color: var(--fd-rule);
+  background: transparent;
+  color: var(--fd-muted);
+  cursor: default;
 }
 .pick-look > span {
   flex: 1;

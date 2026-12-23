@@ -719,7 +719,7 @@
     },
     "changed": {
       "title": "List the models that are others between two commits",
-      "run": ["git", "diff", "--name-status", "-z", "-M", "{from}", "{to}", "--", "models"],
+      "run": ["git", "diff", "--name-status", "-z", "-M90%", "{from}", "{to}", "--", "models"],
       "fields": { "from": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" }, "to": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" } },
       "cwd": "project"
     },

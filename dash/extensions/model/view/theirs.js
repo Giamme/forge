@@ -31,7 +31,7 @@ export class Theirs {
     await studio.reload()
     this.told = { by, title, path, names, clip }
     const here = !!path && studio.doc?.folder === path
-    studio.marks = here ? names.filter((name) => find(studio.scene, name)) : []
+    studio.marks = here ? names.filter((name) => find(studio.scene, name)) : (studio.doc?.marks ?? [])
     if (ask) await this.show(view)
     else if (this.free || show) await this.go()
     studio.stage.changed('picked')
@@ -71,7 +71,7 @@ export class Theirs {
   done() {
     clearTimeout(this.timer)
     this.told = null
-    this.studio.marks = []
+    this.studio.marks = this.studio.doc?.marks ?? []
     this.studio.stage.changed('picked')
     this.studio.draw()
   }

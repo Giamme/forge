@@ -52,6 +52,7 @@ export class AboutScene {
 
   facts(stage) {
     const { studio } = this
+    stage.bring() // a model that was opened just now is not in the view yet
     const { objects, triangles, points } = stage.world.count()
     if (!objects) return nothing
     const { min, max } = stage.world.boxOf()

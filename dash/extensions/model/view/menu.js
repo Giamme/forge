@@ -17,6 +17,8 @@ export function entry(studio, id, title) {
   return { title: title ?? one.title, icon: icon(one.icon), keys: one.shown ?? one.keys?.replace('Delete', 'Del'), checked: one.check?.(studio), danger: one.danger, disabled: !one.when(studio), run: run(studio, () => one.run(studio)) }
 }
 const there = (studio, ids) => ids.filter((id) => command(id).when(studio)).map((id) => entry(studio, id))
+// tidy leaves out the lines that part nothing.
+const tidy = (items) => items.filter((one, i) => one || (items.slice(0, i).some(Boolean) && items[i + 1]))
 const under = (title, sign, items) => (items.filter(Boolean).length ? [{ title, icon: sign, items }] : [])
 
 // motionsMenu are the ready movements.
@@ -50,7 +52,7 @@ export function viewsMenu(studio) {
 export function objectMenu(studio, { ask, rename, paste }) {
   if (!studio.objects.length) return viewMenu(studio, { ask, paste })
   const one = studio.objects.length === 1
-  return [
+  return tidy([
     entry(studio, 'copy'), entry(studio, 'cut'), { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, paste) }, entry(studio, 'duplicate'), // prettier-ignore
     null,
     ...there(studio, ['group', 'ungroup']),
@@ -59,7 +61,7 @@ export function objectMenu(studio, { ask, rename, paste }) {
     ...(studio.readOnly ? [] : [...under('Line up', 'ruler', linesMenu(studio)), ...under('Have it move', 'play', motionsMenu(studio))]),
     ...there(studio, ['ground', 'pivot', 'pivot-foot']),
     null,
-    entry(studio, 'fit-picked'),
+    entry(studio, 'fit-picked', `Fill the view with ${one ? 'it' : 'them'}`),
     ...there(studio, ['alike']),
     ...(one ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: studio.readOnly, run: rename }] : []),
     entry(studio, 'hide'),
@@ -67,7 +69,7 @@ export function objectMenu(studio, { ask, rename, paste }) {
     { title: `Ask your AI to change ${one ? 'it' : 'them'}`, icon: 'sparkles', disabled: studio.readOnly, run: ask },
     null,
     entry(studio, 'delete'),
-  ]
+  ])
 }
 
 function viewMenu(studio, { ask, paste }) {

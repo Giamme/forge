@@ -183,6 +183,10 @@ export function toolsOf(desk, { picture, starter, shown }) {
           if (picked.view) lines.push(`They look at it from turn ${plain(picked.view.turn)}, lift ${plain(picked.view.lift)}: look with the view "user" shows it.`)
           return cut(lines.join('\n'), 'Read one of them by name.')
         }
+        if (picked?.place === 'run') {
+          const own = library.model(picked.model)
+          return `The user looks at the model ${picked.model} as it was ${picked.side} the run ${quoted(picked.run)}, which nobody changes. ${own ? `The project's own file is the model ${own.name}, and may say something else.` : 'The project itself has no such model now.'}`
+        }
         const marked = (picked?.marked ?? []).map((path) => library.model(path)?.name ?? library.file(path)?.path).filter(Boolean)
         return marked.length ? `No model is open. Marked among the models: ${listed(marked, 60)}` : 'The user has no model open and none marked.'
       })

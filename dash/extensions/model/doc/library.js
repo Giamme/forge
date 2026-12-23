@@ -1,6 +1,7 @@
 // library.js: what a project has of 3D: its models, each a folder in models/ with a scene.json, and the .glb, .gltf
 // and .obj files it keeps, wherever they are.
 import { FILE } from './doc.js'
+import { EMPTY, readScene } from './scene.js'
 import { FOLDER, at } from './steps.js'
 
 export const FILES = ['glb', 'gltf', 'obj']
@@ -117,5 +118,11 @@ export class Library {
     const answer = await fetch(new URL(href, document.baseURI))
     if (!answer.ok) throw new Error(`${path} cannot be read (${answer.status})`)
     return new Uint8Array(await answer.arrayBuffer())
+  }
+
+  // scene reads a model of the library, or makes a scene that has one of its files in it.
+  async scene(one) {
+    if (one.file) return readScene(new TextDecoder().decode(await this.bytes(one.file))).scene
+    return { ...EMPTY, objects: [{ name: wordsOf(stemOf(one.path)), shape: 'file', file: one.path }] }
   }
 }

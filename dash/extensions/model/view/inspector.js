@@ -5,6 +5,7 @@ import { AboutLook } from './about-look.js'
 import { AboutObject } from './about-object.js'
 import { AboutScene } from './about-scene.js'
 import { signOf } from './signs.js'
+import { told } from './versions.js'
 
 export class Inspector {
   // on: { more(anchor), rename(name) for the model }
@@ -32,6 +33,7 @@ export class Inspector {
     if (look && studio.scene.materials[look]) {
       return html`${this.head('palette', look, (to) => this.looks.rename(look, to), look)}<div class="fd-scroll">${this.looks.page(look)}</div>`
     }
+    if (!objects.length && studio.doc.fixed) return html`<div class="fd-pane-head"><fd-icon name="activity" size="15"></fd-icon><h2>What the run changed</h2>${this.more()}</div><div class="fd-scroll">${told(studio, this.scene.facts(studio.stage))}</div>`
     if (!objects.length) return html`${this.head('box', studio.doc.name, (name) => this.on.rename(name), studio.doc.folder)}<div class="fd-scroll">${this.scene.page()}</div>`
     const one = objects.length === 1
     return html`${one

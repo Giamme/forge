@@ -23,6 +23,7 @@ import { Studio, YOU } from './view/studio.js'
 import { Theirs } from './view/theirs.js'
 import { Thumbs } from './view/thumbs.js'
 import { Timeline } from './view/timeline.js'
+import { openRun } from './view/versions.js'
 import { Wall } from './view/wall.js'
 
 const $ = (id) => document.getElementById(id)
@@ -62,7 +63,7 @@ const middleOfView = () => {
 const bar = new Bar(studio, $('bar'), { add: (anchor) => adding.open(anchor), opened: () => adding.opened })
 const outliner = new Outliner(studio, $('objects'), { menu: menuHere })
 const inspector = new Inspector(studio, $('right'), balls, {
-  more: (anchor) => (studio.picked.length ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename: () => $('right').querySelector('input.title').select(), ask }).filter((one) => one?.title !== 'Open'))),
+  more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename: () => $('right').querySelector('input.title').select(), ask }).filter((one) => one?.title !== 'Open'))),
   rename: (name) => called(studio.doc.folder, name),
 })
 const materials = new Materials(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))
@@ -213,6 +214,7 @@ function about() {
   if (!studio.loaded) return []
   if (!doc) return marked().slice(0, 6).map((one) => ({ id: one.path.slice(-120), title: wordsOf(one.name), icon: 'box', text: `Marked among the models: ${one.path}` }))
   const { told } = stage
+  if (doc.fixed) return [{ id: 'version', title: `${wordsOf(doc.name)}, ${doc.side} the run`, icon: 'box', text: `They look at the model ${doc.one.path} as it was ${doc.side} the run “${doc.run.goal}”: ${doc.says}. The project's own file may be another.` }]
   return [
     { id: 'model', title: wordsOf(doc.name), icon: 'box', text: `The model ${doc.folder} is open in Model. They look at it from turn ${told.turn}, lift ${told.lift}${studio.clip ? `; the movement ${studio.clip} is open at ${studio.time.toFixed(2)} s` : ''}.` },
     ...objects.slice(0, 5).map((one) => ({ id: `object ${one.name}`.slice(0, 120), title: one.name, icon: 'square-mouse-pointer', text: `Picked in it: ${one.name}\n${copied(studio, [one.name]).slice(0, 900)}` })),
@@ -222,7 +224,7 @@ function about() {
 const tellChat = () => once('chat', { chat: CHAT, items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc } = studio
-  once('title', { title: doc ? wordsOf(doc.name) : null }, forge.panel.set)
+  once('title', { title: doc ? `${wordsOf(doc.name)}${doc.fixed ? `, ${doc.side} the run` : ''}` : null }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? [{ id: 'new-empty', title: 'New model: empty' }, ...STARTERS.map(({ id, title }) => ({ id: `new-${id}`, title: `New model: ${title.toLowerCase()}` })), { id: 'new-file', title: 'New model from a file' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -360,7 +362,8 @@ async function begin(project, context = null) {
     }
   }
   if (!studio.loaded || !context) return
-  if (context.file) await openFile(context.file)
+  if (context.run) await openRun(studio, context.run, context.model)
+  else if (context.file) await openFile(context.file)
   else if (context.model) {
     await studio.open(context.model)
     studio.show(context)
