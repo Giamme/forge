@@ -25,6 +25,12 @@ export function pageNow(): string | undefined {
   return home?.page()
 }
 
+// inPopup says whether an element is in a menu or a dialog that is open, not in one that fades: the person is there, as
+// in the question that a page asks as soon as one has come to it.
+export function inPopup(at: Element): boolean {
+  return !!at.closest('[data-base-ui-portal] [data-open]')
+}
+
 // soon looks once what closed has given the keys back to what opened it: whether that is still there, and whether the
 // person has gone to another page since (from is the one it opened on), which has them then.
 function soon(from = pageNow()) {
@@ -33,7 +39,7 @@ function soon(from = pageNow()) {
   setTimeout(() => {
     if (home !== then) return
     const at = document.activeElement
-    if (!at || at === document.body || (home.page() !== from && !home.holds(at))) home.give()
+    if (!at || at === document.body || (home.page() !== from && !home.holds(at) && !inPopup(at))) home.give()
   })
 }
 
