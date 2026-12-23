@@ -6,11 +6,12 @@
 // it draws, and puts walls under what lies there.
 import { SYSTEM_ICONS } from '../map/sorts.js'
 import { briefly, labelOf } from '../map/names.js'
+import { bent, bowed } from './bows.js'
 import { turned } from './camera.js'
 import { mix } from './colours.js'
 import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { GROUND, HEIGHT, lowered, tall } from './heights.js'
-import { bent, bowed, factsOf, Painter, shows, smooth, widthFor } from './paint.js'
+import { factsOf, Painter, shows, smooth, widthFor } from './paint.js'
 import { pictureOf } from './pictures.js'
 import { ROOM } from './scene.js'
 
@@ -879,7 +880,7 @@ export class Solid extends Painter {
     return id && { id, card: this.cards.get(id) }
   }
   leap(from, to, how) {
-    return this.bow(from.card, to.card, how)
+    return Object.assign(this.bow(from.card, to.card, how), { seen: () => true })
   }
   roof({ card: { at, high } }) {
     const all = [[at.x, at.y], [at.x + at.width, at.y], [at.x, at.y + at.height], [at.x + at.width, at.y + at.height]].map(([x, y]) => this.seenAt(x, y, high))

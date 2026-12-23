@@ -323,6 +323,19 @@ describe('the film', () => {
     await own.open()
     expect(own.shown).toBe(true)
   })
+  it('comes only where nothing else is asked for before it opens, and in the place of what was asked for before', async () => {
+    const pair = { id: 'x', title: 'The core', from: at.script, to: at.core }
+    await Promise.all([studio.film.open(), studio.compareWith(pair)])
+    expect([studio.film.on, studio.compare.title]).toEqual([false, 'The core'])
+    const other = studio.compareWith({ ...pair, id: 'y', title: 'A word', from: at.core, to: at.word }).catch((error) => error.name)
+    await studio.film.open()
+    expect(await other).toBe('AbortError')
+    expect([studio.film.shown, studio.compare.icon]).toEqual([true, 'history'])
+    // Asked for twice it opens once.
+    studio.film.leave()
+    await Promise.all([studio.film.open(), studio.film.open()])
+    expect(studio.film.shown).toBe(true)
+  })
   it('has the view go along until somebody moves it', async () => {
     await studio.film.open()
     await studio.film.go(0)

@@ -28,7 +28,11 @@ export class Film {
     // at: the stop on the map, -1 while they are read. told: what happened at each (storyOf, countsOf). pointed: the one
     // under the pointer. wide: all that changed there is listed. lost: what is picked and was not there then. back: how
     // one looked at the map before.
-    Object.assign(this, { past: null, at: -1, timer: 0, soon: 0, told: [], pointed: null, wide: false, lost: null, back: null, like: null, wanted: null, reading: null, held: null })
+    Object.assign(this, { past: null, at: -1, timer: 0, soon: 0, told: [], pointed: null, wide: false, lost: null, back: null, like: null, wanted: null, reading: null, held: null, asked: null })
+  }
+  // forgo is for what somebody asks for while the film is about to open: that comes in its place.
+  forgo() {
+    this.asked = null
   }
 
   get on() {
@@ -73,9 +77,12 @@ export class Film {
     const { commit } = studio.state
     const back = { opened: studio.opened, place: map.place, tab: view.tab, picked: studio.compare ? [] : studio.picked }
     studio.leaveCompare()
+    const asked = (this.asked = {})
     const past = await desk.past(commit)
-    if (desk !== studio.desk || this.on) return
+    if (desk !== studio.desk || this.asked !== asked) return
     if (past.line.length < 2) return studio.note('This copy of the project holds one commit, so nothing has grown yet', 'info')
+    // What was asked for before it comes no more.
+    studio.abort?.abort()
     Object.assign(this, { past, back })
     studio.letGo()
     studio.view = { ...studio.view, tab: 'changes' }

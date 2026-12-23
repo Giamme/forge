@@ -6,10 +6,12 @@ import { ICONS } from '../../../internal/extensions/kit/icons.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
 import { Book, tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
+import { beside, bowed, piece } from '../../../internal/extensions/builtin/architecture/view/bows.js'
 import { changesOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
 import { findingsOf } from '../../../internal/extensions/builtin/architecture/map/health.js'
 import { cameraOf } from '../../../internal/extensions/builtin/architecture/view/camera.js'
 import { chord, command, COMMANDS, press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
+import { dots, drawnAt } from '../../../internal/extensions/builtin/architecture/view/dots.js'
 import { Fields } from '../../../internal/extensions/builtin/architecture/view/fields.js'
 import { flowText } from '../../../internal/extensions/builtin/architecture/view/flows.js'
 import { Forms } from '../../../internal/extensions/builtin/architecture/view/forms.js'
@@ -195,6 +197,70 @@ describe('what is lit', () => {
     expect(around(atlas, ['web/pages/cart.js', 'core/price.js'])).toEqual(['web', 'core'])
     expect(around(atlas, ['web/pages/cart.js', 'web/parts/card.js'])).toEqual(['web/pages', 'web/parts'])
     expect(around(atlas, ['core/price.js', 'core/tax.js'])).toEqual(['core'])
+  })
+})
+
+describe('a flow on the map', () => {
+  const [from, side, to] = [[0, 100], [200, 0], [400, 100]]
+  const card = (x, y, width = 40, height = 40) => ({ x, y, width, height })
+  it('goes behind the cards it only passes, right from their sides on', () => {
+    expect(beside(from, side, to, [])).toEqual([[0, 1]])
+    // Under the bow, within the room it takes, and far away.
+    expect(beside(from, side, to, [card(180, 90), card(900, 900)])).toEqual([[0, 1]])
+    const at = bowed(from, side, to)
+    const [first, last] = beside(from, side, to, [card(180, 30)])
+    expect([first[0], last[1]]).toEqual([0, 1])
+    expect([at(first[1])[0], at(last[0])[0]]).toEqual([180, 220])
+    // Two that lie over each other are one gap, and one at its very beginning leaves no piece there.
+    expect(beside(from, side, to, [card(180, 30), card(200, 30)]).map(([a, b]) => [at(a)[0], at(b)[0]].map(Math.round))).toEqual([[0, 180], [240, 400]])
+    expect(beside(from, side, to, [card(-10, 60, 60, 60)]).map(([a, b]) => [at(a)[0], at(b)[0]].map(Math.round))).toEqual([[50, 400]])
+    // Straight up as well, where it never comes nearer to a side.
+    expect(beside([10, 0], [10, 50], [10, 100], [card(0, 40, 20, 20)])).toEqual([[0, 0.4], [0.6, 1]])
+  })
+  it('is the same bow in its pieces', () => {
+    const at = bowed(from, side, to)
+    const [start, pull, end] = piece(from, side, to, 0.25, 0.75)
+    expect([start, end]).toEqual([at(0.25), at(0.75)])
+    for (const share of [0.2, 0.5, 0.9]) bowed(start, pull, end)(share).forEach((value, k) => expect(value).toBeCloseTo(at(0.25 + share / 2)[k], 9))
+  })
+  it('strikes out no name, and its numbers keep off each other', () => {
+    const files = { 'a/a.js': "import '../b/b.js'\nimport '../c/c.js'", 'b/b.js': "import '../c/c.js'", 'c/c.js': '' }
+    const scene = new Scene(atlasOf(files, {}))
+    const size = { width: 700, height: 900 }
+    const at = scene.view([''], { x: 0, y: 0, ...size })
+    const pen = new SvgPen(size, COLOURS)
+    const [bows, numbers] = [[], []]
+    const { quadraticCurveTo, fillText } = pen
+    let last = null
+    pen.moveTo = function (x, y) { last = [x, y]; return SvgPen.prototype.moveTo.call(this, x, y) }
+    pen.quadraticCurveTo = function (...way) { if (this.lineWidth > 1) bows.push([last, way.slice(0, 2), way.slice(2)]); return quadraticCurveTo.apply(this, way) }
+    pen.fillText = function (text, x, y) { if (this.textAlign === 'center') numbers.push([x, y]); return fillText.call(this, text, x, y) }
+    const flow = { steps: [{ to: 'a' }, { from: 'a', to: 'c' }, { from: 'a', to: 'b' }, { from: 'b', to: 'c' }] }
+    const painter = new Painter({ width: 0, height: 0 }, pen)
+    painter.draw({ scene, at, size, scale: 1, colours: COLOURS, look: { picked: [], lit: null, mode: '', marks: new Map(), calm: true, flow: { flow, step: null } } })
+    expect(bows.length).toBeGreaterThanOrEqual(3)
+    const cards = [...painter.closed.values()]
+    expect(cards).toHaveLength(3)
+    for (const bow of bows) for (let i = 1; i < 40; i++) {
+      const [x, y] = bowed(...bow)(i / 40)
+      expect(cards.some((one) => x > one.x + 1 && x < one.x + one.width - 1 && y > one.y + 1 && y < one.y + one.height - 1)).toBe(false)
+    }
+    expect(numbers).toHaveLength(4)
+    for (const [i, [x, y]] of numbers.entries()) for (const [a, b] of numbers.slice(i + 1)) expect(Math.hypot(a - x, b - y)).toBeGreaterThan(18)
+  })
+})
+
+describe('the dots of a canvas', () => {
+  it('are as many as the screen has where the app itself draws the page smaller, as WebKit has it', () => {
+    vi.stubGlobal('devicePixelRatio', 2)
+    expect(dots()).toBe(2)
+    drawnAt({ scale: 0.9 })
+    expect(dots()).toBeCloseTo(1.8)
+    // An app from before says nothing of it.
+    drawnAt({})
+    expect(dots()).toBe(2)
+    vi.stubGlobal('devicePixelRatio', undefined)
+    expect(dots()).toBe(1)
   })
 })
 

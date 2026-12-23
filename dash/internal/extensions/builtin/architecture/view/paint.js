@@ -5,6 +5,7 @@
 import { SYSTEM_ICONS, THINGS } from '../map/sorts.js'
 import { aboutOf, briefly, labelOf } from '../map/names.js'
 import { endsOf } from '../map/things.js'
+import { beside, bent, bowed, piece } from './bows.js'
 import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { mix } from './colours.js'
 import { ROOM } from './scene.js'
@@ -31,6 +32,7 @@ export function shows(scene, part, at, unit, side, near = 1) {
 }
 const BAND = 26 // how far a layer reaches over and under its parts
 const LEAST = 9 // the smallest letters of a name
+const NAMED = 40 // px: a narrower card has no name to read
 const FINE = 240 // steps along a bow on the way to where it leaves the window
 const SHARES = [0.5, 0.43, 0.57, 0.36, 0.64, 0.29, 0.71, 0.22, 0.78, 0.15, 0.85, 0.08, 0.92] // of a bow, where its number may stand
 // A road that no import makes is a broken line: an address that is called, a message, and what people wrote down.
@@ -56,7 +58,7 @@ export class Painter {
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, lies, zoom: at.zoom, top: [], trails: [], cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
+    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, lies, zoom: at.zoom, top: [], trails: [], closed: new Map(), cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
     if (!scene.atlas.root.parts.length) return
     this.sheet(at)
     for (const late of this.top) late()
@@ -91,8 +93,9 @@ export class Painter {
     return this.strength(card) * card.open
   }
   // stand draws a card itself, without what is written on it, and answers how to go back from there.
-  stand({ part, at, round, under, edge, dashed, open }) {
+  stand({ id, part, at, round, under, edge, dashed, open, alpha }) {
     const { ctx } = this
+    if (this.look.flow && open < 0.5 && alpha > 0.5 && at.width > NAMED) this.closed.set(id, at)
     if (part.group && open < 1) this.pile(at, round, under, edge, 1 - open)
     ctx.beginPath()
     ctx.roundRect(at.x, at.y, at.width, at.height, part.kind === 'system' ? Math.min(at.height / 2, 14) : round)
@@ -977,7 +980,7 @@ export class Painter {
       drawn.set(pair, turn + 1)
       const faint = near && !now && from.id !== here.id
       const along = this.leap(from, to, { colour: now ? colours.uses : colours.muted, width: now ? 2.5 : 1.5, alpha: now ? 1 : faint ? 0.13 : 0.55, turn })
-      if (now && t < 1) {
+      if (now && t < 1 && along.seen(t)) {
         ctx.beginPath()
         ctx.arc(...along(t), 5, 0, Math.PI * 2)
         ctx.fillStyle = colours.uses
@@ -996,16 +999,18 @@ export class Painter {
     const cards = [...new Map(steps.flatMap(({ from, to }) => [from, to]).filter(Boolean).map((one) => [one.id, this.roof(one)])).values()]
     const high = Math.min(20, Math.max(15, Math.min(...cards.map(({ height }) => height)) * 0.55))
     const taken = []
-    for (const { along, words, now } of numbers) {
-      const place = this.calm(along, cards, taken, high)
-      if (!place) continue
-      taken.push(place)
-      this.number(place, words, now, { high })
-    }
     const room = new Map() // where the next number stands on a card
     for (const { id, place, from, to, now } of stays) {
       const x = room.get(id) ?? place[0]
-      room.set(id, x + this.number([x, place[1]], from === to ? String(from) : `${from}–${to}`, now, { left: true, high }) + 4)
+      const width = this.number([x, place[1]], from === to ? String(from) : `${from}–${to}`, now, { left: true, high })
+      room.set(id, x + width + 4)
+      taken.push([x - high / 2 + width / 2, place[1]])
+    }
+    for (const { along, words, now } of numbers) {
+      const place = this.calm(along, this.closed.size ? [...this.closed.values()] : cards, taken, high)
+      if (!place) continue
+      taken.push(place)
+      this.number(place, words, now, { high })
     }
     const names = []
     for (const { along, id } of new Map(off.toReversed().map((one) => [one.id, one])).values()) this.beyond(along, id, taken, names)
@@ -1017,14 +1022,17 @@ export class Painter {
       && lies.every((box) => x < box.x - edge || x > box.x + box.width + edge || y < box.y - edge || y > box.y + box.height + edge)
   }
   // calm is a place on a bow for its number, as near to the middle as can be: off the other numbers, and off the cards or
-  // over as little of one as can be. It is null where nothing of the bow can be seen.
+  // over as little of one as can be. On a bow too short for that it is as far from the other numbers as can be. It is null
+  // where nothing of the bow can be seen.
   calm(along, cards, taken, high = 20) {
     const seen = SHARES.map(along).filter((place) => this.within(place))
     const half = high / 2 + 1
     const over = ([x, y]) => cards.reduce((sum, box) => sum + Math.max(0, Math.min(x + half, box.x + box.width) - Math.max(x - half, box.x)) * Math.max(0, Math.min(y + half, box.y + box.height) - Math.max(y - half, box.y)), 0)
-    const apart = seen.filter(([x, y]) => taken.every(([a, b]) => Math.hypot(a - x, b - y) > high + 3))
+    const far = ([x, y]) => Math.min(...taken.map(([a, b]) => Math.hypot(a - x, b - y)))
+    const apart = seen.filter((place) => far(place) > high + 3)
+    if (!apart.length) return seen.length ? seen.reduce((one, two) => (far(two) > far(one) ? two : one)) : null
     let best = null
-    for (const place of apart.length ? apart : seen) {
+    for (const place of apart) {
       const much = over(place)
       if (!best || much < best.much) best = { place, much }
       if (!much) break
@@ -1073,23 +1081,28 @@ export class Painter {
   brow({ box }) {
     return [box.x + 14, box.y - 5]
   }
-  // leap is the bow of a step from one card to another; it answers the place on it at a share of the way.
+  // leap is the bow of a step from one card to another; it answers the place on it at a share of the way, and whether it
+  // is seen there: it goes behind the cards it only passes, for over them it would strike out their names.
   leap(from, to, { colour, width, alpha, turn }) {
     const { ctx } = this
     const middle = ({ box }) => [box.x + box.width / 2, box.y + box.height / 2]
     const [a, b] = [edge(from.box, middle(to)), edge(to.box, middle(from))]
     const c = bent(a, b, turn)
+    const seen = beside(a, c, b, [...this.closed].filter(([id]) => id !== from.id && id !== to.id).map(([, box]) => box))
     ctx.save()
     ctx.globalAlpha = alpha
     ctx.strokeStyle = ctx.fillStyle = colour
     ctx.lineWidth = width
     ctx.beginPath()
-    ctx.moveTo(...a)
-    ctx.quadraticCurveTo(...c, ...b)
+    for (const [start, end] of seen) {
+      const [one, side, two] = piece(a, c, b, start, end)
+      ctx.moveTo(...one)
+      ctx.quadraticCurveTo(...side, ...two)
+    }
     ctx.stroke()
-    this.tip(b, Math.atan2(b[1] - c[1], b[0] - c[0]), 5 + width * 2)
+    if (seen.at(-1)?.[1] === 1) this.tip(b, Math.atan2(b[1] - c[1], b[0] - c[0]), 5 + width * 2)
     ctx.restore()
-    return bowed(a, c, b)
+    return Object.assign(bowed(a, c, b), { seen: (share) => seen.some(([start, end]) => share >= start && share <= end) })
   }
   // tip is the head of a bow.
   tip([x, y], angle, size) {
@@ -1215,15 +1228,6 @@ export function trace(ctx, points, square, round) {
     }
   }
 }
-
-// bent is the place that pulls a bow to its side, the further the more of them join the same two; bowed says where on
-// such a bow one is at a share of the way.
-export function bent(a, b, turn = 0) {
-  const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-  const bow = Math.min(80, long * 0.22) * (1 + turn * 0.7)
-  return [(a[0] + b[0]) / 2 - ((b[1] - a[1]) / long) * bow, (a[1] + b[1]) / 2 + ((b[0] - a[0]) / long) * bow]
-}
-export const bowed = (a, c, b) => (t) => [0, 1].map((k) => (1 - t) ** 2 * a[k] + 2 * t * (1 - t) * c[k] + t * t * b[k])
 
 // along is the same for a way of straight pieces: [x, y, x, y, ...].
 export function along(points) {

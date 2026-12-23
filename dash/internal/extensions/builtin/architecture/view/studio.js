@@ -141,6 +141,7 @@ export class Studio {
   async load(ref = this.ref) {
     const { desk } = this
     this.problem = null
+    if (ref !== this.ref) this.film.forgo()
     try {
       await this.during(READING, async (how) => {
         await desk.open()
@@ -156,6 +157,7 @@ export class Studio {
         }
         const state = await desk.state(commit, { now, ...how, sketch })
         await this.ahead(desk, [state])
+        how.signal.throwIfAborted()
         if (desk !== this.desk) return
         this.film.clear()
         Object.assign(this, { state, ref, compare: null, sketch: false })
@@ -458,10 +460,12 @@ export class Studio {
   // tasks did: {id, run, task}.
   async compareWith(asked, { show = true } = {}) {
     const { desk } = this
+    this.film.forgo()
     await this.during('Comparing', async (how) => {
       const spec = asked.from ? asked : { icon: 'rocket', ...(await desk.pairFor(asked)), ...asked }
       const both = await desk.between({ ...spec, ...how })
       await this.ahead(desk, [both.before, both.after])
+      how.signal.throwIfAborted()
       if (desk !== this.desk) return
       this.film.clear()
       this.letGo()

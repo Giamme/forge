@@ -208,6 +208,38 @@ describe('the map that stands up', () => {
     map.rise(false)
     expect([map.camera.flat, map.standing, map.wayOf('down')]).toEqual([true, false, 'down'])
   })
+  it('is turned by one finger, and zoomed and moved by two: what the first had begun is over', () => {
+    const map = view(atlasOf())
+    document.body.append(map.el)
+    map.el.setPointerCapture = () => {}
+    const picked = (map.on.pick = vi.fn())
+    const finger = (type, pointerId, clientX, clientY) => map.el.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch', clientX, clientY, button: 0, bubbles: true }))
+    const now = () => [map.camera.yaw, map.camera.tilt, map.stage.at.zoom, map.stage.at.x, map.stage.at.y]
+    finger('pointerdown', 1, 400, 300)
+    finger('pointermove', 1, 440, 300)
+    const turned = now()
+    expect(turned[0]).toBeLessThan(0.5)
+    finger('pointerdown', 2, 540, 300)
+    expect(map.el.hasAttribute('data-panning')).toBe(false)
+    const [, , zoom, x, y] = turned
+    // Twice as far from each other, round the place in the middle of them.
+    finger('pointermove', 1, 390, 300)
+    finger('pointermove', 2, 590, 300)
+    for (const [i, value] of [turned[0], turned[1], zoom * 2, 490 - (490 - x) * 2, 300 - (300 - y) * 2].entries()) expect(now()[i]).toBeCloseTo(value, 6)
+    // One goes up: the other does nothing, and neither of them picks what lies under it.
+    const both = now()
+    finger('pointerup', 2, 590, 300)
+    finger('pointermove', 1, 300, 200)
+    finger('pointerup', 1, 300, 200)
+    expect(now()).toEqual(both)
+    expect(picked).not.toHaveBeenCalled()
+    // The next one alone turns it again.
+    finger('pointerdown', 3, 400, 300)
+    finger('pointermove', 3, 360, 300)
+    finger('pointerup', 3, 360, 300)
+    expect(now()[0]).toBeGreaterThan(both[0])
+    map.el.remove()
+  })
   it('stands as it did when the page is opened again, or as at first', () => {
     const map = view(atlasOf())
     map.stand({ yaw: -1, tilt: 0.6 })

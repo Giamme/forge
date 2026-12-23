@@ -49,7 +49,7 @@ export class MapView {
       this.last = null
       this.leave()
     })
-    el.addEventListener('pointercancel', (event) => this.fingers.delete(event.pointerId))
+    for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, (event) => this.fingers.delete(event.pointerId))
     el.addEventListener('dblclick', (event) => this.twice(event))
     // Whoever goes by keys has left the pointer lying somewhere: what the map brings under it means nothing.
     el.addEventListener('keydown', () => {
@@ -597,11 +597,17 @@ export class MapView {
   }
 
   // down begins what the pointer does: a press picks, and a pull moves the map, or turns it where it stands up: there
-  // the right button moves it.
+  // the right button moves it. With a second finger the map is the stage's, which zooms and moves it with both: what the
+  // first one had begun is over.
   down(event) {
     this.halt()
+    this.pulled?.()
     this.fingers.add(event.pointerId)
-    if (this.fingers.size > 1) this.hands++
+    if (this.fingers.size > 1) {
+      this.hands++
+      this.whole = null
+      return
+    }
     this.asks = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
     if ((event.button !== 0 && event.button !== 2) || this.stage.panning) return
     this.el.focus({ preventScroll: true })
@@ -613,7 +619,6 @@ export class MapView {
       if (e.pointerId !== event.pointerId) return
       const [dx, dy] = [e.clientX - event.clientX, e.clientY - event.clientY]
       if (!moved && Math.hypot(dx, dy) < CLICK) return
-      if (this.fingers.size > 1) return end(e) // two fingers are the stage's
       if (!moved) {
         moved = true
         if (!turns) this.hands++
@@ -629,15 +634,17 @@ export class MapView {
       // From the end of the sheet that is nearer it goes with the hand, as a thing one turns on a table.
       if (turns) this.face({ yaw: from.yaw - dx * 0.0052, tilt: Math.min(DEEPEST, Math.max(LOWEST, from.tilt - dy * 0.0045)) })
       else this.stage.set({ x: from.x + dx, y: from.y + dy })
-      return undefined
     }
-    const end = (e) => {
-      if (e.pointerId !== event.pointerId) return
-      this.fingers.delete(e.pointerId)
+    const over = (this.pulled = () => {
+      this.pulled = null
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
       this.el.removeAttribute('data-panning')
+    })
+    const end = (e) => {
+      if (e.pointerId !== event.pointerId) return
+      over()
       if (moved || e.type !== 'pointerup' || event.button !== 0) return
       if (under.roads.length) this.on.road?.(under.roads, e)
       else this.on.pick?.(under.part, { add: e.shiftKey || e.ctrlKey || e.metaKey, event: e })
