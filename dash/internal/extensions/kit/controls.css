@@ -255,6 +255,7 @@ body.fd-app {
   font: var(--fd-label-key-weight) var(--fd-label-key-size) / normal var(--fd-font-sans);
   white-space: nowrap;
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   transition: color, background-color, border-color, scale;
   transition-duration: var(--fd-motion-fast);
@@ -440,6 +441,7 @@ fd-number > .fd-grip {
   font: 12px / normal var(--fd-font-sans);
   cursor: ew-resize;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 fd-number[data-dragging] > .fd-grip,
@@ -966,6 +968,7 @@ fd-tree > .fd-tree-space {
   color: var(--fd-ink-2);
   font-size: 12px;
   cursor: default;
+  -webkit-user-select: none;
   user-select: none;
 }
 .fd-row > svg {

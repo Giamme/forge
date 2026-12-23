@@ -15,6 +15,9 @@
   min-height: 100%;
   margin: 0 auto;
   padding: 20px 24px 40px;
+  /* A drag that begins beside the cards marks no words, nor the pictures. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 /* With one row of models or less it is as wide as the starters: a page with little on it has that in its middle. More take
    the whole width, and what makes a new one stands in the middle above them. */
@@ -197,7 +200,6 @@
   font: 13px / 18px var(--fd-font-sans);
   text-align: left;
   cursor: default;
-  user-select: none;
 }
 .card > .shot {
   position: relative;

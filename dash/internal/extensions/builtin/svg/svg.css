@@ -20,6 +20,7 @@
   overflow: hidden;
   outline: none;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 #app:not([data-place="edit"]) > main > :is(#canvas, #strip, #float),
@@ -720,6 +721,7 @@ h3 > .more {
   white-space: pre;
   caret-color: var(--pick);
   transform-origin: 0 0;
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -1072,6 +1074,7 @@ svg-compare {
   overflow: hidden;
   background: var(--ground-2);
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
   cursor: grab;
   --pick: #1c6fd4;

@@ -54,7 +54,7 @@ export function editWords(canvas, item, at = null, { all = !at } = {}) {
   el.style.setProperty('white-space', 'pre-wrap', 'important')
   el.style.setProperty('outline', 'none', 'important')
   el.style.setProperty('cursor', 'text', 'important')
-  el.style.setProperty('user-select', 'text', 'important')
+  for (const name of ['-webkit-user-select', 'user-select']) el.style.setProperty(name, 'text', 'important')
 
   // end stops it. keep writes the words down, and takes an element away that says nothing any more. An AI may have
   // changed the page meanwhile: they go where they stand now, in the place of other words it wrote there.

@@ -121,6 +121,7 @@ kbd {
   outline: none;
   cursor: grab;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 #map[data-over] {
@@ -636,6 +637,7 @@ kbd {
   color: var(--fd-muted);
   font-style: normal;
   text-align: right;
+  -webkit-user-select: none;
   user-select: none;
 }
 .code .l > em {
@@ -699,6 +701,7 @@ kbd {
   width: 2ch;
   color: var(--fd-muted);
   font-weight: 400;
+  -webkit-user-select: none;
   user-select: none;
 }
 .code .l[data-was="new"] {
