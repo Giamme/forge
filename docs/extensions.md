@@ -1058,8 +1058,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `store.remove` | none | the app's server | Removes a stored value: {key, scope} |
 | `store.keys` | none | the app's server | The stored keys: {scope, prefix} |
 | `settings.get` | none | the app's server | The extension's settings, as the user set them or by default |
-| `act` | programs | the app's server | Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled |
-| `net.fetch` | hosts | the app's server | A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64} |
+| `act` | programs | the app's server | Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true |
+| `net.fetch` | hosts | the app's server | A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}, a body of 4 MB at most: text, or base64 with base64: true |
 | `secrets.status` | secrets | the app's server | Which of its secrets the user typed in: answers {set: [names]} |
 | `local.status` | local | the page | Whether a program of the manifest's local runs on this computer: {program}. Answers {program, title, port, state, said, problem}: state is running, missing, locked (it wants a key) or off (the user switched it off), said what its probe has under its name, such as a version. local.changed tells of each change after, looked for every few seconds while the page shows |
 | `local.fetch` | local | the page | Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json |
@@ -1204,6 +1204,8 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 ### Errors and limits
 
 A refused call answers a JSON-RPC error whose `data.kind` is one of: `busy` (-32007), `cancelled` (-32004), `invalid` (-32602), `permission` (-32003), `timeout` (-32006), `too_large` (-32005), `unavailable` (-32601).
+
+What a page sends, what it keeps, and how many calls wait at once. What the app answers has the limit of its method, named with it above.
 
 | Limit | Value |
 |---|---|

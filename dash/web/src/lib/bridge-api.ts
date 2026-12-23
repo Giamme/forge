@@ -150,7 +150,7 @@ export const METHODS: MethodDef[] = [
     answers: 'broker',
     long: true,
     about:
-      'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled',
+      'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true',
   },
   {
     name: 'net.fetch',
@@ -158,7 +158,7 @@ export const METHODS: MethodDef[] = [
     answers: 'broker',
     long: true,
     about:
-      'A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}',
+      'A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}, a body of 4 MB at most: text, or base64 with base64: true',
   },
   { name: 'secrets.status', permission: 'secrets', answers: 'broker', about: 'Which of its secrets the user typed in: answers {set: [names]}' },
   {
@@ -352,8 +352,8 @@ export const ERRORS = {
 } as const
 export type ErrorKind = keyof typeof ERRORS
 
-// The limits: the calls not answered yet and the size of a message, per frame; the storage, per
-// extension; the kept state, per panel.
+// The limits: the calls not answered yet and the size of a message that a page sends, per frame; the storage, per
+// extension; the kept state, per panel. An answer has the limit of its method.
 export const LIMITS = { calls: 8, message: 1 << 20, storage: 5 << 20, state: 64 << 10 } as const
 
 const BY_NAME = new Map(METHODS.map((m) => [m.name, m]))

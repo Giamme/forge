@@ -94,7 +94,7 @@ export interface Forge {
     handle(name: string, handler: (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>): void
     handle(handlers: Record<string, (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>>): void
   }
-  /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. Needs the permission programs. */
+  /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true. Needs the permission programs. */
   act(name: string, fields?: Record<string, string>): Promise<any>
   runs: {
     /** Forge's runs, as the app's own panels read them. Needs the permission runs. */
@@ -189,7 +189,7 @@ export interface Forge {
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   net: {
-    /** A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}. Needs the permission hosts. */
+    /** A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}, a body of 4 MB at most: text, or base64 with base64: true. Needs the permission hosts. */
     fetch(params?: Params, options?: CallOptions): Promise<any>
   }
   secrets: {

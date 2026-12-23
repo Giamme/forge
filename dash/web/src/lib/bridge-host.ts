@@ -122,11 +122,11 @@ export class BridgeHost {
     port.onmessage = (event) => void this.receive(event.data)
   }
 
-  // emit sends an event; nothing once closed. A part of a local program's answer is as large as the program made it: what
-  // the app takes of one answer has its own limit.
+  // emit sends an event; nothing once closed. What the app says to the frame, in an event or an answer, is not counted:
+  // each of its sources has a limit of its own (a program's output, a file, an answer from a host). LIMITS.message holds
+  // for what the frame sends.
   emit(event: string, params: unknown) {
     if (this.closed) return
-    if (event !== 'local.part' && sizeOf(params) > LIMITS.message) return
     this.port.postMessage({ jsonrpc: '2.0', method: event, params }, buffersOf(params))
   }
 
@@ -173,10 +173,6 @@ export class BridgeHost {
 
   private answer(id: string | number, result: unknown) {
     if (this.closed) return
-    if (sizeOf(result) > LIMITS.message) {
-      this.fail(id, new BridgeError('too_large', 'the answer is over 1 MB: ask for less'))
-      return
-    }
     this.port.postMessage({ jsonrpc: '2.0', id, result: result === undefined ? null : result }, buffersOf(result))
   }
 

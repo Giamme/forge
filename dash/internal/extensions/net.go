@@ -35,8 +35,8 @@ import (
 // manifest lists for it, and takes it out of what comes back: it never reaches a frame.
 
 const (
-	// MaxFetchBody is the most an answer's body may hold: an answer fits one bridge message (1 MB).
-	MaxFetchBody = 1<<20 - 64<<10
+	// MaxFetchBody is the most an answer's body may hold, as much as an action may print.
+	MaxFetchBody = MaxActOutput
 	// MaxFetchSend is the most a request's body may hold.
 	MaxFetchSend = 512 << 10
 	// FetchTimeout is how long a request may take, answer included.
@@ -345,7 +345,7 @@ func (m *Manager) send(ctx context.Context, e Extension, f Fetch) (FetchResult, 
 		return FetchResult{}, callError(KindUnavailable, "the answer broke off: %v", err)
 	}
 	if len(data) > MaxFetchBody {
-		return FetchResult{}, callError(KindTooLarge, "the answer is over %d KB: ask for less, such as a smaller page", MaxFetchBody>>10)
+		return FetchResult{}, callError(KindTooLarge, "the answer is over %d MB: ask for less, such as a smaller page", MaxFetchBody>>20)
 	}
 	out := FetchResult{Status: resp.StatusCode, URL: resp.Request.URL.String(), Headers: map[string]string{}}
 	for name, values := range resp.Header {
