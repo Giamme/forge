@@ -16,7 +16,8 @@ export function ago(seconds, now = Date.now() / 1000) {
 }
 
 export class Wall {
-  // on: { fresh(id), ask(words), open(model), file(entry), menu(at, item), starters: [{ id, title, src }] }
+  // on: { fresh(id), ask(words), open(model), file(entry), menu(at, item), starters: [{ id, title, src }], starter(id) },
+  // the last being the scene of one of them.
   constructor(studio, el, thumbs, on) {
     this.studio = studio
     this.el = el
@@ -111,7 +112,7 @@ export class Wall {
       ${first && !this.words ? html`<div class="ideas">${IDEAS.slice(1, 5).map((idea) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => ((this.words = idea), studio.draw(), this.el.querySelector('.ask textarea').focus())}>${idea}</button>`)}</div>` : nothing}
       <div class="starters" role="group" aria-label="Start from">
         <button type="button" class="starter" @click=${() => this.on.fresh('empty')}><i><fd-icon name="plus" size="20"></fd-icon></i><span>Empty</span></button>
-        ${this.on.starters.map(({ id, title, src }) => html`<button type="button" class="starter" @click=${() => this.on.fresh(id)}><i>${src ? html`<img src=${src} alt="" draggable="false" />` : studio.stage.problem ? html`<fd-icon name="box" size="20"></fd-icon>` : nothing}</i><span>${title}</span></button>`)}
+        ${this.on.starters.map(({ id, title, src }) => html`<button type="button" class="starter" data-starter=${id} @click=${() => this.on.fresh(id)}><i>${src ? html`<img src=${src} alt="" draggable="false" />` : studio.stage.problem ? html`<fd-icon name="box" size="20"></fd-icon>` : nothing}</i><span>${title}</span></button>`)}
         <button type="button" class="starter" @click=${() => this.on.fresh('file')}><i><fd-icon name="folder-input" size="20"></fd-icon></i><span>A file</span></button>
       </div>
     </section>`
@@ -122,6 +123,18 @@ export class Wall {
   look(one) {
     const got = this.seen.has(one.path) ? this.thumbs.of(one) : null
     return html`<span class="shot">${got?.src ? html`<img src=${got.src} alt="" draggable="false" />` : got?.wrong ? html`<i class="wrong-look" data-tip=${got.wrong}><fd-icon name="warning" size="18"></fd-icon></i>` : got?.none ? html`<i class="wrong-look"><fd-icon name="box" size="20"></fd-icon></i>` : html`<i class="waits"></i>`}${got?.left ? html`<span class="left" data-tip=${`Not all of it reads. ${got.left}`}><fd-icon name="warning" size="14"></fd-icon></span>` : nothing}${got?.clips ? html`<span class="moves" data-tip="It moves"><fd-icon name="play" size="10"></fd-icon></span>` : nothing}</span>`
+  }
+
+  // moving says which model that moves has its picture where an element of the page is: { at, key, read }, or null. at is
+  // what holds the picture, key is another once the model has changed, and read answers its scene.
+  moving(el) {
+    const card = el?.closest('.card, .starter')
+    if (!card) return null
+    const { starter, path } = card.dataset
+    if (starter) return { at: card.querySelector('i'), key: starter, read: () => this.on.starter(starter) }
+    const one = this.studio.library?.model(path)
+    if (!one || !this.thumbs.of(one)?.clips) return null
+    return { at: card.querySelector('.shot'), key: `${path} ${one.modified}`, read: () => this.studio.library.scene(one) }
   }
 
   model(one, stop) {

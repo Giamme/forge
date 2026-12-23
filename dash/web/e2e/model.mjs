@@ -493,7 +493,7 @@ const plays = (page, bytes, type) =>
 
 // thatMoves has a movement as a picture for a README: by hand, who sees it made and played before it is saved, and by an
 // AI, with nothing behind the model.
-async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, frame, studio, axe }) {
+async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, frame, studio, wall, card, axe }) {
   write('models/ferry/scene.json', FERRY)
   await until(() => studio(() => window.model.studio.library?.models.some((one) => one.path === 'models/ferry')))
   await studio(() => window.model.studio.open('models/ferry'))
@@ -516,6 +516,19 @@ async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, 
   const right = ({ longs, reds, forever }) => longs.join() === Array(10).fill(40).join() && reds.every((at, i) => !i || at > reds[i - 1]) && reds[9] - reds[0] > 25 && forever
   if (!right(hand) || !right(ai) || hand.corner !== 255 || ai.corner || ai.size !== '160 x 120' || !told.text.includes('![Ferry](models/ferry/small.png)')) fail(`a picture that moves, as the browser plays it: ${JSON.stringify({ hand, ai })}; the AI is told ${told.text}`)
   else step(`a ferry's crossing goes into the project as a .gif of ${hand.size} pixels, which the browser plays; an AI has it with nothing behind it, for the README`)
+
+  // On the wall it crosses while the pointer is on it. It would for the keyboard too, which comes back to its card.
+  await studio(() => window.model.studio.go('wall'))
+  const its = card('Ferry')
+  await its.evaluate((el) => (el.focus(), el.blur()))
+  await its.hover()
+  const crossing = its.locator('canvas.plays')
+  const begun = await until(async () => (await crossing.count()) && crossing.evaluate((canvas) => canvas.toDataURL()))
+  const goes = begun && (await until(() => crossing.evaluate((canvas, begun) => canvas.toDataURL() !== begun, begun)))
+  await wall.getByRole('heading', { name: 'Models', exact: true }).hover() // Chrome tells no page of a driven pointer that goes out of it
+  const rests = await until(async () => !(await crossing.count()))
+  if (!goes || !rests) fail(`the ferry under the pointer: it begins ${!!begun}, goes ${!!goes}, and rests after that ${!!rests}`)
+  else step('on the wall it crosses while the pointer is on its picture, and rests when that is gone')
   return undefined
 }
 

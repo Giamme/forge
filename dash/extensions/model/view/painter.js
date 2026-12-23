@@ -670,7 +670,7 @@ export class Painter {
   }
 
   // shoot takes one as an ImageData. clear leaves what is behind the scene see-through. within is for how many milliseconds
-  // it may draw: a slow machine then makes the mean of fewer.
+  // it may draw: a slow machine then makes the mean of fewer, and many says of how many it was.
   shoot(world, eye, { width = 960, height = 720, samples = this.soft ? 14 : 48, within = Infinity, ...options } = {}) {
     const [w, h] = [Math.round(width), Math.round(height)]
     if (this.shots?.width !== w || this.shots.height !== h) {
@@ -681,17 +681,19 @@ export class Painter {
     const of = this.ready(world, { grid: options.grid, eye: eye.state, ground: options.ground })
     const camera = eye.frame(w / h, world.boxOf())
     let image
+    let n = 0
     if (samples > 1) {
       const end = performance.now() + within
-      let n = 0
       do this.add(of, camera, film, n++)
       while (n < samples && (within === Infinity || this.wait(film) < end))
       image = this.meanOf(film, n - 1).texture
     } else {
+      n = 1
       this.pass(of, camera, film.get('live'))
       image = film.get('live').texture
     }
     this.develop(of, camera, film, image, film.get('out'), { ...options, lines: options.lines ?? 2 })
+    this.many = n
     this.taken = 0
     this.last = null // the next picture in the page has to make its shadows anew
     return this.read(film.get('out'))

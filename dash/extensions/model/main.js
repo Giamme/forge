@@ -22,6 +22,7 @@ import { Outliner } from './view/outliner.js'
 import { soon } from './view/soon.js'
 import { pointed } from './view/spot.js'
 import { Stage } from './view/stage.js'
+import { Plays } from './view/plays.js'
 import { Starters } from './view/starters.js'
 import { Studio, YOU } from './view/studio.js'
 import { Theirs } from './view/theirs.js'
@@ -99,6 +100,7 @@ const marked = () => [...studio.marked].map((path) => studio.library.model(path)
 const markAll = () => studio.mark(studio.library.models.map((one) => one.path))
 const wall = new Wall(studio, $('wall'), thumbs, {
   starters: starters.list,
+  starter: starterOf,
   fresh: (id) => studio.attempt(() => fresh(id)),
   ask: (words) => studio.attempt(() => send(words)),
   open: (model) => studio.attempt(() => studio.open(model.path)),
@@ -109,6 +111,8 @@ const wall = new Wall(studio, $('wall'), thumbs, {
     return forge.menu(point, item.file ? modelMenu(studio, marked(), { rename: () => studio.attempt(() => askName(item)), ask }) : fileMenu(studio, item))
   },
 })
+
+const plays = new Plays($('wall'), { find: (el) => wall.moving(el), tools: () => (stage.problem || stage.lost ? null : thumbs.tools), ratio: () => stage.ratio })
 
 // fresh makes a new model: an empty one, a starter, or one of a file.
 async function fresh(id) {
@@ -171,6 +175,7 @@ function draw(part) {
   }
   render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()
+  plays.look()
   render([files.readyLine(studio), theirs.line()], $('told'))
   return tell()
 }

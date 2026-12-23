@@ -30,7 +30,8 @@ how clear, or lay a picture of the project over it. Six kinds of light all aroun
 own. Hold still for a moment, and the shadows turn soft.
 
 **Have it move.** Ten ready movements: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. Or set keys in
-the timeline, or record: move the time, move the part. A model can have many clips, each with a name.
+the timeline, or record: move the time, move the part. A model can have many clips, each with a name. On the first page
+it plays them while the pointer rests on its picture.
 
 **Bring something.** Drop a `.glb`, `.gltf` or `.obj` on it, a drawing (`.svg`), which gets a thickness, or a picture.
 A 3D file comes in one piece. Take it apart, and each of its parts is an object that you can move, recolour or leave

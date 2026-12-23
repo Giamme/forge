@@ -12,19 +12,25 @@ import { World } from './world.js'
 export const WIDE = 480
 export const HIGH = 330
 
-// small takes the picture: { canvas, count, clips, wrong }, of a scene with so many objects and movements; wrong says why
-// nothing of it can be seen. tools is { painter, pictures, join, load }: what draws, its pictures for materials, and what
-// a Builder needs.
-export async function small({ painter, pictures, join, load }, scene, { width = WIDE, height = HIGH, samples = painter.soft ? 6 : 32 } = {}) {
+// staged has a scene stand before the eye: { world, eye, builder }. tools is { painter, pictures, join, load }: what draws,
+// its pictures for materials, and what a Builder needs. shape is that of the picture, its width by its height.
+export async function staged({ painter, pictures, join, load }, scene, shape = WIDE / HIGH) {
   const builder = new Builder({ join, load })
   await Promise.all([builder.ready(scene), pictures.ready(scene)])
   const world = new World(builder, { patch: painter.patch, picture: (map) => pictures.texture(map) })
+  world.show(scene, { mode: 'material' })
+  const eye = new Eye()
+  eye.state = fitting({ ...START }, world.pointsOf(), shape, 0.12)
+  return { world, eye, builder }
+}
+
+// small takes the picture: { canvas, count, clips, wrong }, of a scene with so many objects and movements; wrong says why
+// nothing of it can be seen.
+export async function small(tools, scene, { width = WIDE, height = HIGH, samples = tools.painter.soft ? 6 : 32 } = {}) {
+  const { world, eye, builder } = await staged(tools, scene, width / height)
   try {
-    world.show(scene, { mode: 'material' })
     const { objects } = world.count()
-    const eye = new Eye()
-    eye.state = fitting({ ...START }, world.pointsOf(), width / height, 0.12)
-    const canvas = painter.picture(world, eye, { width, height, samples })
+    const canvas = tools.painter.picture(world, eye, { width, height, samples })
     const wrong = scene.objects.map((object) => (object.shape ? builder.of(object, scene)?.error : null)).find(Boolean)
     return { canvas, count: objects, clips: Object.keys(scene.clips).length, wrong: wrong && !world.pointsOf().length ? wrong : null }
   } finally {
