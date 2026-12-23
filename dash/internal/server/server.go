@@ -183,6 +183,9 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/file", s.putExtensionFile)
 		s.mux.HandleFunc("GET /app/extensions/models", s.listModels)
 		s.mux.HandleFunc("POST /app/extensions/models", s.changeModel)
+		s.mux.HandleFunc("GET /app/extensions/local", s.listLocal)
+		s.mux.HandleFunc("POST /app/extensions/local", s.changeLocal)
+		s.mux.HandleFunc("GET /app/extensions/local/call", s.callLocal)
 		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
 		if opts.Hub != nil {
 			// The probes' snapshot from the start: a page takes the first event it gets as where it

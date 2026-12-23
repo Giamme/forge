@@ -1,5 +1,5 @@
 // The dialogs the app owns for its extensions (Contract 3): confirming a request that changes something
-// (net.fetch with any method but GET and HEAD), typing a secret in, a question of the page's own
+// (net.fetch with any method but GET and HEAD, and a call to a local program marked so), typing a secret in, a question of the page's own
 // (ui.confirm), a line of text (ui.prompt) and fetching a model (models.get). A frame or a panel asks; the
 // one dialog host (components/extension-prompts.tsx) shows them one at a time, oldest first, and says
 // which extension asks. A secret typed here goes to the app's server and nowhere else: the extension is
@@ -15,6 +15,7 @@ export interface FetchPrompt {
   url: string
   body?: string
   secret?: string // the title of the secret it sends
+  program?: { title: string; does?: string } // the program of this computer it goes to, and what the call does there
 }
 
 export interface SecretPrompt {
@@ -25,7 +26,7 @@ export interface SecretPrompt {
   name: string
   title: string
   header: string
-  hosts: string[]
+  place: string // where it goes, in words (secretPlace)
   set: boolean // a value is kept already
 }
 

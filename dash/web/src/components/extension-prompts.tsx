@@ -165,9 +165,12 @@ function FetchBody({ prompt }: { prompt: Prompt & { kind: 'fetch' } }) {
   return (
     <>
       <AlertDialogBody>
-        <AlertDialogTitle>Send this request?</AlertDialogTitle>
+        <AlertDialogTitle>{prompt.program ? `Change something in ${prompt.program.title}?` : 'Send this request?'}</AlertDialogTitle>
         <AlertDialogDescription>
-          {prompt.extension} asks to send it{prompt.secret ? `, with your secret ${prompt.secret}` : ''}. Nothing is sent until you confirm.
+          {prompt.program
+            ? `${prompt.extension} asks ${prompt.program.title} on this computer${prompt.program.does ? `: ${prompt.program.does}` : ''}.`
+            : `${prompt.extension} asks to send it${prompt.secret ? `, with your secret ${prompt.secret}` : ''}.`}{' '}
+          Nothing is sent until you confirm.
         </AlertDialogDescription>
         <code data-slot="request-line" className="block rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta wrap-anywhere whitespace-pre-wrap text-ink">
           {prompt.method} {prompt.url}
@@ -220,7 +223,7 @@ function SecretBody({ prompt }: { prompt: Prompt & SecretPrompt }) {
         </AlertDialogTitle>
         <AlertDialogDescription>
           For {prompt.extension}. The app keeps it in its own folder, readable by you alone, and sends it only in the {prompt.header} header to{' '}
-          {prompt.hosts.join(', ')}. The extension never sees it.
+          {prompt.place}. The extension never sees it.
         </AlertDialogDescription>
         <Field>
           <FieldLabel htmlFor={id}>{prompt.title}</FieldLabel>

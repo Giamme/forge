@@ -30,7 +30,7 @@ const RUNS = () => [
     repo_root: '/src/site',
     counts: { MERGED: 1, FAIL: 1 },
     final_review: 'FAIL',
-    updated: now() - 7200,
+    updated: now() - 7220, // two hours, also for a page whose clock is a tick behind
   }),
 ]
 

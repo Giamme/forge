@@ -13,7 +13,7 @@ import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
 import { openersOf } from '@/lib/extension-openers'
 import { setStatus } from '@/lib/extension-status'
-import { listedExtensions, type Extension } from '@/lib/extensions'
+import { listedExtensions, secretPlace, type Extension } from '@/lib/extensions'
 import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { RUN_KEY } from '@/lib/live'
@@ -463,7 +463,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
           name: secretName,
           title: secret.title,
           header: secret.header,
-          hosts: secret.hosts,
+          place: secretPlace(secret, e.manifest?.local),
           set: !!e.secrets_set?.includes(secretName),
         },
         call.signal,

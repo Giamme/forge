@@ -22,7 +22,7 @@ const DEF = { id: 'x' } as PanelDef
 describe('In use', () => {
   const uses = [
     harnessUse(),
-    harnessUse({ harness: 'claude', kind: 'agent', title: 'docs · dwarf', detail: 'add auth', model: 'opus', since: Date.now() - 6 * 60_000, run: 'k1', task: 'docs', session: undefined }),
+    harnessUse({ harness: 'claude', kind: 'agent', title: 'docs · dwarf', detail: 'add auth', model: 'opus', since: Date.now() - 380_000, run: 'k1', task: 'docs', session: undefined }),
   ]
 
   it('lists the sessions and agents using a harness, all or the picked one', async () => {
