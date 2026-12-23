@@ -1,6 +1,8 @@
 // What is inside the files: their functions, classes and types, and which of them calls which, over files, folders,
 // languages and the network.
 import { describe, expect, it } from 'vitest'
+import { feltFrom } from '../../../internal/extensions/builtin/architecture/ai/code.js'
+import { reachWords } from '../../../internal/extensions/builtin/architecture/map/tales.js'
 import { enter, pairsOf } from '../../../internal/extensions/builtin/architecture/map/things.js'
 import { deskOf, readProject } from './read-project.js'
 
@@ -195,6 +197,31 @@ describe('who calls it', () => {
       'api/add.js': 'export const add = (cart) => cart\n',
     }
     expect(await callers(files, 'api/add.js', 'add')).toEqual(['api/server.js#POST /api/orders:4 call'])
+  })
+  it('is found by its name where very many use its file, and how many were not looked into is said', async () => {
+    const many = (count, make) => Object.fromEntries(Array.from({ length: count }, (_, i) => make(i)))
+    const files = {
+      'db/store.ts': 'export function open() {}\nexport function close() {}\nexport default function all() {}\n',
+      ...many(150, (i) => [`app/a${i}.ts`, `import { open } from '../db/store'\nexport const a${i} = () => open()\n`]),
+      'app/z.ts': "import { close } from '../db/store'\nexport const stop = () => close()\n",
+      'app/zz.ts': "import all from '../db/store'\nexport const every = () => all()\n",
+    }
+    const desk = await deskOf()
+    const state = readProject(files)
+    const deep = desk.deep(state)
+    const by = async (id) => {
+      const { by, left } = await deep.usersOf('db/store.ts', id)
+      return [(by.get(id) ?? []).length, left]
+    }
+    expect([await by('close'), await by('open')]).toEqual([[1, 0], [150, 0]])
+    // What is given without a name may be called anything: of those that use the file eighty are looked into.
+    expect((await by('all'))[1]).toBe(72)
+    const atlas = desk.atlas({ after: state, name: 'shop' })
+    const { felt } = await feltFrom(desk, atlas, 'db/store.ts#close')
+    expect(reachWords(atlas, felt, 'close')).toContain('- stop (app/z.ts:2), 1 call away')
+    expect(reachWords(atlas, felt, 'close')).not.toContain('not looked into')
+    const { felt: other } = await feltFrom(desk, atlas, 'db/store.ts#all')
+    expect(reachWords(atlas, other, 'all')).toMatch(/72 files that use a file on the way were not looked into/)
   })
   it('counts the tests that do, and does not take one name for another', async () => {
     const files = { ...DB, 'src/db/orders.test.ts': "import { save } from './orders'\n\nit('saves', () => {\n  save(1)\n})\n", 'src/other.ts': "import { spare } from './db/orders'\n\nfunction save() {}\n\nexport const run = () => save()\n" }

@@ -62,4 +62,5 @@ Then `show` the user the place that matters most.
 ## One task of a run
 
 `changes` with `run` and `task` tells what a single task did, from where it began. When a run brought something
-bad, compare its tasks one by one: the one that brought it is the one to do again.
+bad, compare its tasks one by one: the one that brought it is the one to do again. A part of a task that was split goes
+by its path, `cart/cart-code`.

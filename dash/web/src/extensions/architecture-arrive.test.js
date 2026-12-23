@@ -144,6 +144,18 @@ describe('the page of one run', () => {
     for (const other of [{ run: 'k2' }, { branch: 'x' }, { compare: { from: 'a', to: 'b' } }, { flow: 'buy' }, { way: 'POST /orders' }, { past: true }]) expect(own.fits(other)).toBe(false)
     expect(arrivals.fits({ past: true })).toBe(true)
   })
+  it('has nothing to go back from before its map is there, or where its folder is gone', () => {
+    const { atlas } = studio
+    studio.home = { id: 'run k1', run: 'k1' }
+    const compared = vi.spyOn(studio, 'compareWith').mockResolvedValue()
+    studio.atlas = null
+    studio.leaveCompare()
+    expect(compared).not.toHaveBeenCalled()
+    studio.atlas = {}
+    studio.leaveCompare()
+    expect(compared).toHaveBeenCalledWith(studio.home)
+    studio.atlas = atlas
+  })
 })
 
 it('says nothing while there is no map', () => {

@@ -121,11 +121,11 @@ export function sentOf(facts) {
 //   tables: Map(key -> {name, at, by})                 the tables, where each is made, and who reads and writes it
 //   systems: Map(id -> {id, title, sort, at: [[path, line, text]]})   what the project talks to outside
 // A compose file tells of a whole folder, so what it says has the folder for its path, no line, and a text. outside are
-// the packages the files import, as linksOf has them.
-export function wiresOf({ facts, manifests, finder, outside }) {
+// the packages the files import, as linksOf has them. What tests say does not count, nor what helps them does (helpers.js).
+export function wiresOf({ facts: all, manifests, finder, outside, helpers = new Set() }) {
+  const facts = new Map([...all].filter(([path]) => !isTest(path) && !helpers.has(path)))
   const answers = []
   for (const [path, said] of facts) {
-    if (isTest(path)) continue
     for (const [line, kind, text, by] of said.offers) {
       if (kind !== 'route') continue
       const [, verb, address] = /^(\S+) (.*)$/.exec(text)
@@ -146,7 +146,6 @@ export function wiresOf({ facts, manifests, finder, outside }) {
   const near = (end) => ends.get(end) ?? ends.set(end, answers.filter(({ steps }) => ['*', end].includes(steps.at(-1)))).get(end)
   const calls = []
   for (const [path, said] of facts) {
-    if (isTest(path)) continue
     for (const [line, kind, text] of said.offers) {
       if (kind !== 'call') continue
       const [, verb, address] = /^(\S+) (.*)$/.exec(text)
@@ -171,7 +170,7 @@ export function wiresOf({ facts, manifests, finder, outside }) {
   }
   for (const { kind, name, at } of outside.values()) {
     const system = systemOf(kind, name)
-    if (system) for (const [path, line, as] of at) if (as !== 'type' && !isTest(path)) talk(system, path, line)
+    if (system) for (const [path, line, as] of at) if (as !== 'type' && facts.has(path)) talk(system, path, line)
   }
   for (const [path, said] of manifests) {
     if (said.kind !== 'compose' || isTest(path)) continue

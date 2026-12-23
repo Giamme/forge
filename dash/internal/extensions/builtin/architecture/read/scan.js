@@ -4,6 +4,7 @@
 // other files are there by their names and sizes alone, until somebody looks closer.
 import { breath } from './breath.js'
 import { factsOf, isTest, isTheirs, languageOf } from './languages.js'
+import { helpersOf } from './helpers.js'
 import { isManifest, isPaper, manifestOf } from './manifests.js'
 import { pagesOf } from './pages.js'
 import { Finder, linksOf } from './resolve.js'
@@ -99,15 +100,17 @@ export function planOf(paths, { files = MOST_FILES, named = MOST_NAMED } = {}) {
 //   aliases: what people said certain imports stand for
 //   plan(paths): the plan for a project of those files
 //   also: files that are read whatever the plan says
+//   like: a commit whose files are here, for a clone that left others on its server (git.js, tree)
 //   sketch(state): hears of all files by their names, when it takes a while to read them
 //   looks: who looks into the files (read)
 // It answers a state:
 //   { commit, now, sign, files: Map(path -> {path, blob, size, test}), facts, manifests, links, outside, lost, wires,
-//     unread, left }
+//     unread, away, left }
 // sign names what was read: two states with the same one are the same. unread is how many of the files are there by name
-// only: their facts say so, and hold no more than about how many lines they have. left is how many are not there at all.
-export async function scan({ git, keep, commit, now = null, aliases = {}, plan = planOf, also = null, sketch = null, looks, work, signal }) {
-  const all = new Map((await git.tree(commit)).map((file) => [file.path, file]))
+// only: their facts say so, and hold no more than about how many lines they have; away how many of these, as their
+// contents are not in this clone. left is how many are not there at all.
+export async function scan({ git, keep, commit, now = null, aliases = {}, plan = planOf, also = null, like = null, sketch = null, looks, work, signal }) {
+  const all = new Map((await git.tree(commit, like)).map((file) => [file.path, file]))
   if (signal?.aborted) throw signal.reason
   let texts = null
   let sign = commit
@@ -122,12 +125,18 @@ export async function scan({ git, keep, commit, now = null, aliases = {}, plan =
   const small = asked.filter(fits)
   const how = plan(small.map(({ path }) => path))
   const must = ({ path }) => !!texts?.has(path) || !!also?.has(path)
+  // What this clone left on its server is there by name, but for what imports go by, and what somebody looked at before.
+  const absent = new Set(await afar(small, { keep, texts }))
+  const first = [...absent].filter(({ path }) => also?.has(path) || !languageOf(path))
+  if (first.length) await git.bring(commit, first).then(() => first.forEach((file) => absent.delete(file)), () => {})
   const [files, others] = [[], []]
+  let left = asked.length - small.length
   for (const file of small) {
-    if (must(file) || isShared(file.path, how.read)) files.push(file)
-    else if (languageOf(file.path) && isShared(file.path, how.named)) others.push(file)
+    if (!absent.has(file) && (must(file) || isShared(file.path, how.read))) files.push(file)
+    else if (languageOf(file.path) && (must(file) || isShared(file.path, how.named))) others.push(file)
+    else if (languageOf(file.path) || !absent.has(file)) left++
   }
-  const [paths, left] = [new Set(all.keys()), asked.length - files.length - others.length]
+  const paths = new Set(all.keys())
   if (sketch) {
     await keep.load()
     const late = files.filter((file) => !texts?.has(file.path) && !keep.get(key(file.blob, file.path)))
@@ -139,9 +148,16 @@ export async function scan({ git, keep, commit, now = null, aliases = {}, plan =
   return bySteps({ commit, now, sign, paths, all, facts, manifests, aliases, left })
 }
 
+// afar are those of some files whose contents are neither in this clone, nor told by the disk or by what was kept.
+async function afar(files, { keep, texts }) {
+  const away = files.filter((file) => file.away && !texts?.has(file.path))
+  if (away.length) await keep.load()
+  return away.filter((file) => !keep.get(key(file.blob, file.path)))
+}
+
 // named are the facts of files that are there by name only: for good, or until they are read in a moment.
 function named(files, { lines }, stays = true) {
-  return new Map(files.map(({ path, size }) => [path, { lines: Math.max(1, Math.round(size / (lines?.get(languageOf(path)) ?? lines?.get('') ?? LINE))), uses: [], says: [], names: [], offers: [], ...(stays && { unread: true }) }]))
+  return new Map(files.map(({ path, size, away }) => [path, { lines: away ? 1 : Math.max(1, Math.round(size / (lines?.get(languageOf(path)) ?? lines?.get('') ?? LINE))), uses: [], says: [], names: [], offers: [], ...(stays && { unread: true }) }]))
 }
 // longOf is how long a line is in each language, and '' in all of them, by what was read.
 function longOf(facts, all) {
@@ -161,6 +177,8 @@ function longOf(facts, all) {
 export async function more({ git, keep, state, paths, aliases = {}, looks, work, signal }) {
   const files = [...new Set(paths)].filter((path) => state.facts.get(path)?.unread).map((path) => state.all.get(path))
   if (!files.length) return false
+  const absent = await afar(files, { keep })
+  if (absent.length) await git.bring(state.commit, absent)
   const { facts, manifests } = await read({ git, keep, files, looks, work, signal })
   const all = new Map(state.own)
   // What a program wrote has no place on the map: that shows once it was read.
@@ -188,20 +206,24 @@ async function bySteps(read) {
   return step.value
 }
 // own are the facts as the files say them, without the addresses their names make.
-function* making({ commit, now, sign, paths, all, facts, manifests, aliases = {}, left = 0 }) {
+function* making({ commit, now, sign, paths, all, facts, manifests: read, aliases = {}, left = 0 }) {
   yield
+  // By their names, not in the order they were read: what a state says must not hang on what was kept of it before.
+  const manifests = new Map([...read].sort(([a], [b]) => (a < b ? -1 : 1)))
   const finder = new Finder({ paths, facts, manifests, aliases })
   // One order for all, whatever order the answers came in.
   const order = [...facts.keys()].sort()
   const { links, outside, lost } = yield* linksOf(finder, order)
   yield
   // The addresses a framework makes of the names of files are added to what the files say themselves.
-  const told = new Map(facts)
+  const told = new Map(order.map((path) => [path, facts.get(path)]))
   for (const [path, offers] of pagesOf({ facts, finder })) told.set(path, { ...facts.get(path), offers: [...facts.get(path).offers, ...offers].sort((a, b) => a[0] - b[0]) })
-  const files = new Map(order.map((path) => [path, { path, blob: all.get(path)?.blob ?? '', size: all.get(path)?.size ?? 0, test: isTest(path) }]))
-  const unread = order.reduce((sum, path) => sum + (told.get(path).unread ? 1 : 0), 0)
+  const helpers = helpersOf(order, links)
+  const files = new Map(order.map((path) => [path, { path, blob: all.get(path)?.blob ?? '', size: all.get(path)?.size ?? 0, test: isTest(path) || helpers.has(path) }]))
+  const late = order.filter((path) => told.get(path).unread)
+  const [unread, away] = [late.length, late.filter((path) => all.get(path)?.away).length]
   yield
-  const wires = wiresOf({ facts: told, manifests, finder, outside })
+  const wires = wiresOf({ facts: told, manifests, finder, outside, helpers })
   yield
-  return { commit, now: !!now, sign, files, facts: told, own: facts, manifests, links, outside, lost, wires, unread, left, paths, all }
+  return { commit, now: !!now, sign, files, facts: told, own: facts, manifests, links, outside, lost, wires, unread, away, left, paths, all }
 }

@@ -2,10 +2,10 @@
 // that comes in, or any function. It goes from function to function as the program does, in the order of the lines, and
 // keeps the way that says something: the one that leads to other parts, to the data, to a message or to a system outside.
 import { RANK } from './calls.js'
-import { isComponent, isTest } from './languages.js'
+import { isComponent, isView } from './languages.js'
 import { doneBy } from './lang/data.js'
 import { closing } from './lang/each.js'
-import { controllerOf } from './lang/rails.js'
+import { controllerOf, isRoutes } from './lang/rails.js'
 import { SQL } from './outside.js'
 import { layoutsOver, loadsBeside } from './pages.js'
 import { dirOf } from './resolve.js'
@@ -30,6 +30,8 @@ const RUNS = new Set(['call', 'new', 'http', 'sent', 'late'])
 // Of what is only named, these are handed on to be called later.
 const CALLED = new Set(['function', 'method', 'component', 'command', 'route', 'rpc', 'take', 'page'])
 const TYPES = new Set(['type'])
+// An address that stands alone in what holds it, urlpatterns = [path(...)].
+const LISTS = new Set(['route', 'value', 'values'])
 const HOLDS = new Set(['function', 'method', 'component', 'class'])
 const DATABASES = new Set([...SQL, 'sql'])
 // What goes on for as long as the program does is called so in most of them: aeMain, runLoop, serve.
@@ -68,8 +70,12 @@ function spanOf(text, line) {
 // answererOf is the file that answers an address where the address itself says who does, as those of Rails and Laravel
 // do: 'api/v1/accounts#show', 'App\\Http\\Controllers\\OrderController#show'; null where it is the file it stands in.
 export function answererOf(deep, { path, by }) {
-  const other = by && (controllerOf(path, by) ?? deep.linksFrom(path).find(({ to }) => to.endsWith(`/${by.replace(/#.*$/, '').split('\\').pop()}.php`))?.to)
-  return other && deep.state.files.has(other) ? other : null
+  if (!by) return null
+  const own = controllerOf(path, by)
+  if (own && deep.state.files.has(own)) return own
+  const who = by.replace(/#.*$/, '')
+  const end = isRoutes(path) ? `/${who}_controller.rb` : `/${who.split('\\').pop()}.php`
+  return deep.linksFrom(path).find(({ to }) => to.endsWith(end) && deep.state.files.has(to))?.to ?? null
 }
 
 // loadsOf are the functions a framework calls when it opens a page that stands in some files: [{ path, id, line }].
@@ -139,7 +145,7 @@ function usersOf(deep, path) {
   const doors = [path]
   for (const door of doors) {
     for (const { from, at } of deep.linksTo(door)) {
-      if (isTest(from) || (door !== path && !at.some(([, , some]) => some?.some((name) => names.has(name))))) continue
+      if (deep.isTest(from) || (door !== path && !at.some(([, , some]) => some?.some((name) => names.has(name))))) continue
       out.add(from)
       const one = deep.all.get(from)
       if (one && doors.length < 8 && !doors.includes(from) && deep.hands(one, new Set([door]))) doors.push(from)
@@ -179,16 +185,18 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
     if (!crowds.has(path)) crowds.set(path, usersOf(deep, path).size > CROWD)
     return crowds.get(path)
   }
-  const make = ({ path, id, lines = null, made = false, verbs = false, page = false }, far) => {
+  const make = ({ path, id, lines = null, made = false, verbs = false, page = false, door = false }, far) => {
     const found = at(path, id)
     if (!found) return null
-    const node = { ...found, far, lines, made, verbs, page, kids: [], ends: [] }
+    const node = { ...found, far, lines, made, verbs, page, door, kids: [], ends: [] }
     all.set(key(node), node)
     return node
   }
   await deep.one(start.path)
-  const first = make(start, 0)
+  const first = make({ ...start, door: true }, 0)
   if (!first) return { start, steps: [], data: [], nodes: 0, left: 0 }
+  // The line that gives an address to who answers it is no more than that.
+  const isAddress = (node) => node === first && (!!node.lines || LISTS.has(node.thing?.kind))
   // What the framework calls beside it is told by the line it begins on.
   const loads = (start.loads ?? []).map(({ path, id, line }) => ({ ...(path === start.path ? { own: first.one.places.get(id) } : { path, name: id }), loads: { path, id }, at: { path, line }, line, lines: [line], times: 1, how: 'name' }))
 
@@ -196,7 +204,7 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
 
   let next = [first]
   for (let far = 0; next.length && far < FAR && all.size < nodes; far++) {
-    const asked = next.flatMap((node) => [...filters(node), ...(node === first ? loads : []), ...placesOf(deep, node).flatMap((place) => usesFrom(node.one, place, node.lines))].map((use) => ({ node, use })))
+    const asked = next.flatMap((node) => [...filters(node), ...(node === first ? loads : []), ...placesOf(deep, node).flatMap((place) => usesFrom(node.one, place, node.lines)), ...shownBy(deep, node)].map((use) => ({ node, use })))
     const ways = asked.filter(({ use }) => use.path && use.how !== 'mark' && use.how !== 'type')
     await deep.led(ways.map(({ use }) => use))
     // Where each of them goes on is asked of all at once too.
@@ -204,9 +212,9 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
       if (use.system || use.table || use.how === 'mark' || use.how === 'type' || (node.one.language === 'rb' && use.how === 'name' && !use.filter)) return null
       const found = use.loads ? { ...use.loads, sure: true } : use.own !== undefined ? { path: node.path, id: node.one.things[use.own].id, sure: !use.name } : deep.leads(use)
       const there = deep.all.get(found.path)
-      if (!found.wants && found.path !== node.path && !use.answered && isComponent(there?.language) && (!found.id || there.things[there.places.get(found.id)].given)) return { found, to: { path: found.path, id: '', page: true } }
+      if (!found.wants && found.path !== node.path && !use.answered && (isView(found.path) || (isComponent(there?.language) && (!found.id || there.things[there.places.get(found.id)].given)))) return { found, to: { path: found.path, id: '', page: true } }
       if (found.wants || (!found.id && !use.answered && !there?.through)) return null
-      return { found, to: await landed(deep, found, use, node === first && !!node.lines) }
+      return { found, to: await landed(deep, found, use, isAddress(node)) }
     }))
     next = []
     for (const [i, { node, use }] of asked.entries()) {
@@ -218,8 +226,8 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
       const outside = found.id ? deep.systemsOf(found.path, found.id) : []
       for (const system of outside) node.ends.push({ system, line: use.line })
       // Asked for something that is not written there, orders.Context.Orders: that says nothing but where it was asked.
-      const asks = !found.sure && !use.answered && use.how !== 'new' && !to?.page
-      if (outside.length || !to || isTest(to.path) || (to.path === node.path && to.id === node.id) || (asks && !to.keeps && to.path === found.path && to.id === found.id)) continue
+      const asks = !found.sure && !use.answered && use.how !== 'new' && !to?.page && !to?.verbs
+      if (outside.length || !to || deep.isTest(to.path) || (to.path === node.path && to.id === node.id) || (asks && !to.keeps && to.path === found.path && to.id === found.id)) continue
       const known = all.get(key(to))
       const kid = known ?? (all.size < nodes ? make(to, far + 1) : null)
       if (!kid) continue
@@ -231,6 +239,10 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
 
   // ---- what is worth telling: what leads somewhere
 
+  // Another part of the project says more, and a page that is drawn is what the person gets to see; but not what such a
+  // page lays around itself, is put together from, or calls to set its words.
+  const page = ({ path, one }) => isView(path) && one.language !== 'razor'
+  const apart = (from, to) => (page(from) ? 0 : isView(to.path) && from.one.language !== 'razor' ? 3 : partOf(to.path) !== partOf(from.path) && !crowded(to.path) ? 1 : 0)
   const worth = new Map()
   const weigh = (node, over = new Set()) => {
     if (worth.has(node)) return worth.get(node)
@@ -239,8 +251,7 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
     let sum = new Set(node.ends.map(({ system, table }) => system ?? `t ${table}`)).size * 3
     for (const { to, use } of node.kids) {
       const own = weigh(to, on)
-      const other = partOf(to.path) !== partOf(node.path)
-      sum += own * 0.8 + (use.how === 'sent' || use.how === 'http' ? 3 : 0) + (other && !crowded(to.path) ? 1 : 0)
+      sum += own * 0.8 + (use.how === 'sent' || use.how === 'http' ? 3 : 0) + apart(node, to)
     }
     worth.set(node, sum)
     return sum
@@ -275,20 +286,27 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
     }
     return [...out.values()]
   }
+  // A page is drawn once all is there that stands in it: at the end of what says so, view("orders", [...]), and of the
+  // action where the framework does it by itself, where its class names it, or where what is given back is made at its
+  // beginning.
+  const when = ({ thing, one }, { to, use }) => {
+    if (!isView(to.path) || use.at) return use.line
+    if (use.line === thing?.line || thing?.kind === 'class' || (thing && /\bModelAndView\b/.test(one.text.split('\n')[use.line - 1]))) return thing.end
+    return spanOf(one.text, use.line)
+  }
   let steps = []
   let been = new Set([first])
   let broad = false
   const tell = (node, far) => {
     const asks = node.ends.some(({ table }) => table) // it says itself what it wants of the database
-    for (const { to, use } of [...node.kids].sort((a, b) => a.use.line - b.use.line)) {
+    for (const { to, use } of [...node.kids].sort((a, b) => when(node, a) - when(node, b))) {
       const over = use.how === 'http' || use.how === 'sent' // to another program: that is told, however short it is there
       if (been.has(to) || (use.how !== 'name' && !over && small(to))) continue
       const there = reaches(to)
       if (asks && there.size && [...there].every((one) => DATABASES.has(one))) continue
-      const other = partOf(to.path) !== partOf(node.path)
-      const own = worth.get(to) + (over ? 3 : 0) + (other && !crowded(to.path) ? 1 : 0) + (broad ? breadth(node, to) : 0)
+      const own = worth.get(to) + (over ? 3 : 0) + apart(node, to) + (broad ? breadth(node, to) : 0)
       // What answers an address is told in any case.
-      if (own < 1 && !(node === first && node.lines && use.how === 'name')) continue
+      if (own < 1 && !(isAddress(node) && use.how === 'name')) continue
       been.add(to)
       steps.push({ from: node, to, line: use.line, at: use.at, how: use.how, text: use.text, far, data: dataOf(to), worth: own })
       tell(to, far + 1)
@@ -311,7 +329,7 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
     return seen.size + beyond / 2
   }
   const away = (node, to) => (to.path === node.path ? 0 : crowded(to.path) ? -0.4 : 0.4)
-  const breadth = (node, to) => (calls.get(to) > TOOL ? 0 : Math.min(2.4, Math.log2(1 + sizeOf(to)) * 0.45) + away(node, to) + (LOOPS.test(to.thing?.name ?? '') ? 1.2 : 0))
+  const breadth = (node, to) => (calls.get(to) > TOOL || page(node) ? 0 : Math.min(2.4, Math.log2(1 + sizeOf(to)) * 0.45) + away(node, to) + (LOOPS.test(to.thing?.name ?? '') ? 1.2 : 0))
   const strong = () => steps.filter(({ worth, how }) => worth >= 2 || how === 'name')
   if (strong().length < FEW && !reaches(first).size) {
     ;[steps, been, broad] = [[], new Set([first]), true]
@@ -342,18 +360,57 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
 }
 
 // filters are what a controller of Rails does before and after an action: before_action :set_order, only: :show.
-function filters({ one, thing, path }) {
-  if (one.language !== 'rb' || thing?.kind !== 'method' || !/_controller\.rb$/.test(path)) return []
-  const names = (said, word) => new RegExp(String.raw`\b${word}:\s*(\[[^\]]*\]|%i\[[^\]]*\]|:\w+)`).exec(said)?.[1].match(/\w+/g)
-  return [...one.text.matchAll(/^[ \t]*(?:before|around|after)_action\s+((?::\w+[!?]?\s*,?\s*)+)([^\n]*)$/gm)].flatMap(([said, own, rest]) => {
+function filters({ one, thing, path, door }) {
+  if (!door || one.language !== 'rb' || thing?.kind !== 'method' || !/_controller\.rb$/.test(path)) return []
+  const names = (said, word) => new RegExp(String.raw`\b${word}:\s*(%?i?\[[^\]]*(?:\]|$)|:\w+)`).exec(said)?.[1].match(/\w+/g)
+  // What follows a comma or a bracket that opens goes on with it, on the next line too.
+  return [...one.text.matchAll(/^[ \t]*(?:before|around|after)_action[ \t(]+(:\w+[!?]?(?:[ \t]*,\s*:\w+[!?]?)*)((?:[^\n]*[,[][ \t]*\n)*[^\n]*)$/gm)].flatMap(({ index, 1: own, 2: rest }) => {
     const [only, except] = [names(rest, 'only'), names(rest, 'except')]
     if ((only && !only.includes(thing.name)) || except?.includes(thing.name)) return []
-    const line = one.text.slice(0, one.text.indexOf(said)).split('\n').length
+    const line = one.text.slice(0, index).split('\n').length
     return (own.match(/\w+[!?]?/g) ?? []).flatMap((name) => {
       const at = one.things.findIndex((of) => of.kind === 'method' && of.over === thing.over && of.name === name)
       return at < 0 ? [] : [{ own: at, line, lines: [line], times: 1, how: 'name', filter: true }]
     })
   })
+}
+
+// shownBy are the pages a node draws by a name that is written elsewhere in its file: over the methods of a class,
+// template_name = "orders/list.html", or as a value of its own, tplHome = "home".
+function shownBy(deep, { one, id, thing, verbs }) {
+  if (!thing || !id) return []
+  if (thing.kind === 'class') return verbs ? pagesOver(one, one.places.get(id)) : []
+  const named = pagesNamed(deep, one)
+  if (!named.length) return []
+  const rows = one.text.split('\n')
+  return named.flatMap(({ name, use }) => {
+    const said = new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`)
+    const at = rows.slice(thing.line - 1, thing.end).findIndex((row) => row.includes(name) && said.test(row))
+    return at < 0 ? [] : [{ ...use, line: thing.line + at, lines: [thing.line + at] }]
+  })
+}
+// pagesOver are those that a class names over its methods.
+const pagesOver = (one, place) => (one.uses[place] ?? []).filter(({ path }) => path && isView(path))
+// pagesNamed are the pages a file gives a name of its own, outside of its functions: [{ name, use }].
+const pagesOf = new WeakMap()
+function pagesNamed(deep, one) {
+  if (!pagesOf.has(one)) {
+    const rows = one.text.split('\n')
+    const loose = (line) => !CALLED.has(one.things[deep.thingAt(one, line)]?.kind)
+    pagesOf.set(one, deep.linksFrom(one.path).flatMap(({ to, at }) => (isView(to) ? at.flatMap(([line]) => {
+      const name = loose(line) && givenOn(rows[line - 1] ?? '', one.language)
+      return name ? [{ name, use: { path: to, name: '', how: 'late', times: 1 } }] : []
+    }) : [])))
+  }
+  return pagesOf.get(one)
+}
+// givenOn is the name a line gives to what it says: VIEW in static final String VIEW = "orders/form", tplHome in
+// tplHome templates.TplName = "home".
+function givenOn(row, language) {
+  const head = /^([^='"`(]*?)\s*:?=(?![=>])/.exec(row)?.[1]
+  if (!head) return null
+  if (language === 'go') return head.match(/\b(?!(?:const|var)\b)[A-Za-z_]\w*/)?.[0]
+  return (/([\w$]+)\??\s*:/.exec(head) ?? /([\w$]+)$/.exec(head))?.[1]
 }
 
 // placesOf are the places of a node's own code: of a class as a whole its constructor and what it is asked for.
@@ -391,9 +448,15 @@ async function landed(deep, found, use, door = false) {
     const place = one.places.get(found.id)
     const thing = one.things[place]
     if (thing?.kind === 'class') return { path: found.path, id: handler(one, place, use.text) ?? found.id, lines: null }
-    return doorAt(deep, { path: found.path, line: use.answered, kind: 'route', text: use.text })
+    return { ...(await doorAt(deep, { path: found.path, line: use.answered, kind: 'route', text: use.text })), door: true }
   }
   const thing = found.id ? one.things[one.places.get(found.id)] : one.through
+  // Only what a class does when it is made or asked says something of the way, or when it answers an address: there it
+  // may be asked for what its framework gives it, Orders.as_view().
+  if (thing?.kind === 'class' && door && use.how !== 'new') {
+    const place = thing === one.through ? -1 : one.things.indexOf(thing)
+    if (one.things.some((of) => of.over === place && VERBS.test(of.name)) || pagesOver(one, place).length) return { path: found.path, id: found.id, verbs: true }
+  }
   if (!thing || found.lost) return null
   // Who asks an interface asks the class that is made after it, where there is only one.
   const box = thing.over >= 0 ? one.things[thing.over] : thing.kind === 'method' ? one.through : null
@@ -416,8 +479,6 @@ async function landed(deep, found, use, door = false) {
   // What is only named is handed on, if it can be called.
   if (!RUNS.has(use.how) && !CALLED.has(thing.kind)) return null
   if (thing.kind === 'class') {
-    // Only what a class does when it is made or asked says something of the way, or when it answers an address.
-    if (door && use.how !== 'new' && one.things.some((of) => of.over === (thing === one.through ? -1 : one.things.indexOf(thing)) && VERBS.test(of.name))) return { path: found.path, id: found.id, verbs: true }
     if (!RUNS.has(use.how) && !HANDLES.test(use.name ?? '')) return null
     if (use.how === 'new') return { path: found.path, id: found.id, made: true }
   }
