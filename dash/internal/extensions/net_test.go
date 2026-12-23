@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -93,6 +94,67 @@ func echoOf(t *testing.T, r FetchResult) map[string]string {
 		t.Fatalf("not the echo: %+v", r)
 	}
 	return out
+}
+
+// through is a proxy that knows the way to the host inside, as a company's does; asked are the hosts it was
+// asked for.
+func through(t *testing.T, inside, address string) (proxy *url.URL, asked *[]string) {
+	t.Helper()
+	asked = &[]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, _ := net.SplitHostPort(r.Host)
+		*asked = append(*asked, host)
+		if r.Method != http.MethodConnect || host != inside {
+			http.Error(w, "no such host", http.StatusBadGateway)
+			return
+		}
+		there, err := net.Dial("tcp", address)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		here, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			_ = there.Close()
+			return
+		}
+		_, _ = io.WriteString(here, "HTTP/1.1 200 OK\r\n\r\n")
+		go func() { _, _ = io.Copy(there, here); _ = there.Close() }()
+		_, _ = io.Copy(here, there)
+		_ = here.Close()
+	}))
+	t.Cleanup(srv.Close)
+	proxy, _ = url.Parse(srv.URL)
+	return proxy, asked
+}
+
+func TestAProxyMayKnowAHostThatThisComputerCannotLookUp(t *testing.T) {
+	l, e := netLab(t)
+	proxy, asked := through(t, "api.example.com", net.JoinHostPort("127.0.0.1", l.m.net.port))
+	known := l.m.net.resolve
+	l.m.net.proxy = func(*http.Request) (*url.URL, error) { return proxy, nil }
+	l.m.net.resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
+		if host == "api.example.com" {
+			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+		}
+		return known(ctx, host)
+	}
+	got, err := l.fetch(e.Key, `{"url": "https://api.example.com/echo"}`, false)
+	if err != nil || got.Status != 200 || echoOf(t, got)["path"] != "/echo" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// One that this computer knows to be local stays out of reach, whatever the proxy would do.
+	if _, err := l.fetch(e.Key, `{"url": "https://local.example.com/echo"}`, false); err == nil || !strings.Contains(err.Message, "127.0.0.2, a loopback") {
+		t.Fatalf("a local address through the proxy: %v", err)
+	}
+	if !slices.Equal(*asked, []string{"api.example.com"}) {
+		t.Fatalf("the proxy was asked for %v", *asked)
+	}
+	// With no proxy, a host that nobody knows is not there.
+	l.m.net.proxy = func(*http.Request) (*url.URL, error) { return nil, nil }
+	if _, err := l.fetch(e.Key, `{"url": "https://api.example.com/echo"}`, false); err == nil || !strings.Contains(err.Message, "no such host") {
+		t.Fatalf("with no proxy: %v", err)
+	}
 }
 
 func TestAFetchReachesOnlyAListedHostOverHTTPS(t *testing.T) {
