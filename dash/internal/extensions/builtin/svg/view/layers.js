@@ -26,10 +26,9 @@ export class Layers {
       this.fresh(doc.drawing)
     }
     const drawing = doc.shown
-    const said = studio.picked.join('|')
-    const moved = said !== this.told
+    const moved = this.where !== this.told
     if (moved) {
-      this.told = said
+      this.told = this.where
       for (const node of studio.nodes) this.reveal(node)
     }
     const rows = drawing.root ? (this.find ? this.found(drawing) : this.rows(drawing)) : []
@@ -60,6 +59,12 @@ export class Layers {
 
   get tree() {
     return this.el.querySelector('fd-tree')
+  }
+
+  // where is what is picked and the groups that it stands in: a row that comes to stand in another is shown there.
+  get where() {
+    const keys = (node) => (node?.kind === 'element' ? [...keys(node.parent), node.key] : [])
+    return this.studio.nodes.map((node) => keys(node).join('/')).join('|')
   }
 
   // fresh opens the groups of another drawing, where that is no long list.
@@ -135,7 +140,7 @@ export class Layers {
       const [a, b] = [ids.indexOf(picked[0]), ids.indexOf(id)].sort((x, y) => x - y)
       studio.pick(ids.slice(a, b + 1))
     } else studio.pick([id])
-    this.told = studio.picked.join('|')
+    this.told = this.where
     return undefined
   }
 

@@ -42,15 +42,15 @@ commands:
                      offers it
   theme dir          print the themes folder
   ext new NAME       write a starter extension in a new folder NAME's id (--in DIR: inside DIR): a
-                     manifest, a panel that lists the runs, one action that reads; --template app: an
-                     app of its own, with a page, a document in the project, an AI beside it and tools
-                     for it
+                     manifest, a panel with the runs and the last commits, two actions that read;
+                     --template app: an app of its own, with a page, a document in the project, an AI
+                     beside it and tools for it
   ext check PATH…    check extensions as the app does: problems (exit 5), and warnings from their
                      pages' code (a method whose permission is not asked for, a permission not used);
-                     --live: also load its panels in the running app and report what they met (exit 4
+                     --live: also load its pages in the running app and report what they met (exit 4
                      when it could not)
-  ext dev PATH       load the folder in the running app and reload its panels on every save, until
-                     Ctrl C (it still needs its card in the app once)
+  ext dev PATH       load the folder in the running app, reload its panels on every save and print what
+                     goes wrong there, until Ctrl C (it still needs its card in the app once)
   ext add PATH       check an extension and copy it into the extensions folder (--replace: over one
                      with the same id); the app shows its card, and it runs once that is accepted
   ext add owner/repo[@ref]

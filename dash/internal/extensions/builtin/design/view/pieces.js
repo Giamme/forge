@@ -11,7 +11,9 @@ import { FrameView } from './frame.js'
 import './preview.js'
 import { Shelf } from './shelf.js'
 
-const MOST = 12 // pictures in a section
+const MOST = 16 // pictures in a section
+const ROOM = { height: 306, key: 33 } // px that a section has for them at most, and what the key for all of them takes
+const CARD = { width: 112, height: 113, gap: 8 } // as pieces.css has them
 const CUT = 2000 // characters of a goal the app gives: a longer one may name more frames than it shows
 const PICTURES = 4 // that a message takes, of 8 things at most
 const THINGS = 8
@@ -46,6 +48,14 @@ const card = ({ face, title, note = '', label, press, on = false, more = nothing
 // coming holds the room of pictures that are being read.
 const coming = (n) => html`<div class="shots" aria-busy="true">${Array.from({ length: Math.min(n, MOST) }, () => html`<div class="fd-card blank"></div>`)}</div>`
 
+// fitting is how many of n pictures a section shows: whole rows of them, and below them the key for all where there are
+// more. One that is higher would scroll inside a panel that scrolls itself.
+function fitting(n) {
+  const columns = Math.max(1, Math.floor((app.clientWidth + CARD.gap) / (CARD.width + CARD.gap)))
+  const rows = (height) => Math.max(1, Math.min(Math.floor((height + CARD.gap) / (CARD.height + CARD.gap)), Math.floor(MOST / columns)))
+  return n <= columns * rows(ROOM.height) ? n : columns * rows(ROOM.height - ROOM.key)
+}
+
 // ---- on a run: the frames its goal names, or the board's when it names no other
 
 function ofRun() {
@@ -53,22 +63,24 @@ function ofRun() {
   const one = asked && list.find(({ name }) => name === asked.board)
   if (!one) return nothing
   const board = shelf.get(one)
-  if (!board) return coming(one.frames)
+  if (!board) return coming(fitting(one.frames))
   const named = context.goal.length < CUT ? board.frames.filter((frame) => asked.files.includes(frame.file)) : []
   const frames = named.length ? named : board.frames
-  return html`<div class="shots">${repeat(frames.slice(0, MOST), (frame) => frame.id, (frame) => card({ face: picture(board, frame), title: frame.title || frame.id, label: `Open ${frame.title || frame.id} in Design`, press: () => show({ board: board.name, frame: frame.id }) }))}</div>
-    ${frames.length > MOST ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show({ board: board.name })}>All ${frames.length} frames</button>` : nothing}`
+  const most = fitting(frames.length)
+  return html`<div class="shots">${repeat(frames.slice(0, most), (frame) => frame.id, (frame) => card({ face: picture(board, frame), title: frame.title || frame.id, label: `Open ${frame.title || frame.id} in Design`, press: () => show({ board: board.name, frame: frame.id }) }))}</div>
+    ${frames.length > most ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show({ board: board.name })}>All ${frames.length} frames</button>` : nothing}`
 }
 
 // ---- on a project: its boards
 
 function ofProject() {
-  return html`<div class="shots">${repeat(list.slice(0, MOST), (one) => one.name, (one) => {
+  const most = fitting(list.length)
+  return html`<div class="shots">${repeat(list.slice(0, most), (one) => one.name, (one) => {
       const board = shelf.get(one)
       const { start } = board ?? {}
       return card({ face: start && picture(board, start), title: one.title, note: `${one.frames}`, label: `Open ${one.title} in Design, ${one.frames === 1 ? 'one frame' : `${one.frames} frames`}`, press: () => show({ board: one.name }) })
     })}</div>
-    ${list.length > MOST ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show({ home: true })}>All ${list.length} boards</button>` : nothing}`
+    ${list.length > most ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show({ home: true })}>All ${list.length} boards</button>` : nothing}`
 }
 
 // ---- for a message: every frame of every board. Opened as a panel of its own, a press opens Design.
@@ -207,4 +219,6 @@ forge.on('files.changed', () => {
   reading = setTimeout(read, 300)
 })
 await read()
+let width = app.clientWidth
+new ResizeObserver(() => width !== app.clientWidth && ((width = app.clientWidth), draw())).observe(app)
 await forge.files.watch({ folder: FOLDER }).catch(() => {}) // the project's folder is not there

@@ -89,7 +89,8 @@ export function headOf(path, drawing) {
 const LAMPS = { fail: 'broken', warn: 'wrong elsewhere', info: 'could be better' }
 
 // problemsSay are the problems of one drawing, each with the id that mend takes.
-export const problemsSay = (problems) => problems.map(({ id, lamp, say, title }) => `- ${LAMPS[lamp]}: ${say}${title ? ` mend "${id}" does: ${title}.` : ''}`)
+export const problemsSay = (problems) => problems.map((one) => `- ${LAMPS[one.lamp]}: ${one.say}${mended(one)}`)
+const mended = ({ id, title, ground }) => (title ? ` mend "${id}" does: ${title}.` : ground ? ` copy with ground ${ground} makes one that is seen there.` : '')
 
 // checkSay are those of many: each problem once, with the drawings that have it.
 export function checkSay(all) {
@@ -103,7 +104,7 @@ export function checkSay(all) {
   }
   const order = Object.keys(LAMPS)
   const list = [...found.values()].sort((a, b) => order.indexOf(a.lamp) - order.indexOf(b.lamp) || b.paths.length - a.paths.length)
-  return list.map(({ id, lamp, say, title, paths }) => `- ${LAMPS[lamp]}: ${say}${title ? ` mend "${id}" does: ${title}.` : ''}\n  ${listed(paths, 30)}`)
+  return list.map((one) => `- ${LAMPS[one.lamp]}: ${one.say}${mended(one)}\n  ${listed(one.paths, 30)}`)
 }
 
 // ---- an app's icons

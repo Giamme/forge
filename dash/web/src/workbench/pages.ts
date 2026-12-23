@@ -185,7 +185,7 @@ export const PAGES: readonly PageDef[] = [
     detail: ['harness'],
   },
   {
-    // Every extension there is, and the ways to get more (?get=index, ?get=new).
+    // Every extension there is, and the ways to get more (?get=index, ?get=from, ?get=new).
     id: 'extensions',
     area: 'extensions',
     title: 'Manage',

@@ -88,7 +88,22 @@
     "runs": "read",
     "folders": [
       "design/boards"
-    ]
+    ],
+    "files": {
+      "read": [
+        "svg",
+        "png",
+        "jpg",
+        "jpeg",
+        "webp",
+        "gif",
+        "avif",
+        "woff2",
+        "woff",
+        "ttf",
+        "otf"
+      ]
+    }
   },
   "capabilities": [
     "large-files"
@@ -147,7 +162,7 @@
           },
           "tokens_from": {
             "type": "string",
-            "description": "A board of the project whose tokens this one begins with",
+            "description": "A board of the project whose tokens this one begins with, with the typefaces they name",
             "maxLength": 80
           }
         },
@@ -236,6 +251,53 @@
         }
       }
     },
+    "replace_words": {
+      "title": "Replace words everywhere",
+      "description": "Says some words another way on all frames and components of a board in one step, such as a product with a new name: in texts, titles of pages, hints and labels. It finds them where a word begins, in capitals or not, and keeps the capitals.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "words": {
+            "type": "string",
+            "description": "What stands there now, such as \"basket\"",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "instead": {
+            "type": "string",
+            "description": "What to say in its place, such as \"bag\"",
+            "maxLength": 400
+          },
+          "frames": {
+            "type": "array",
+            "description": "Only these frames or components, by id, title or file, or component:<name>",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 60
+          },
+          "title": {
+            "type": "string",
+            "description": "What the step is called in the history",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "words",
+          "instead"
+        ]
+      },
+      "changes": "document"
+    },
     "add_frame": {
       "title": "Add a frame",
       "description": "Puts a new screen on the board, at a free place. It is as high as what it holds unless you give a height. For another size or a take on a frame that is there, copy it.",
@@ -256,7 +318,7 @@
           },
           "html": {
             "type": "string",
-            "description": "What stands in its <body>, or a whole page. HTML without scripts, dressed by class. An icon is an <svg>, from the tool icons",
+            "description": "What stands in its <body>, or a whole page. HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its name in Lucide: its lines are drawn for you. A picture of the project goes by its path, as <img src=\"public/logo.svg\">",
             "maxLength": 400000
           },
           "css": {
@@ -347,7 +409,7 @@
           },
           "html": {
             "type": "string",
-            "description": "HTML without scripts, dressed by class. An icon is an <svg>, from the tool icons",
+            "description": "HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its name in Lucide: its lines are drawn for you. A picture of the project goes by its path, as <img src=\"public/logo.svg\">",
             "maxLength": 400000
           },
           "component": {
@@ -429,7 +491,7 @@
                 },
                 "attributes": {
                   "type": "object",
-                  "description": "HTML attributes, such as {\"alt\": \"A cup of tea\", \"disabled\": true}: null or false takes one away",
+                  "description": "HTML attributes, such as {\"alt\": \"A cup of tea\", \"disabled\": true}: null or false takes one away. data-icon, on an <svg>, shows another icon",
                   "maxProperties": 30,
                   "additionalProperties": {
                     "type": [
@@ -610,7 +672,7 @@
     },
     "remove": {
       "title": "Delete elements or a frame",
-      "description": "Takes elements out of a frame, or, without elements, the frame off the board.",
+      "description": "Takes elements out of a frame, or, without elements, the frame off the board, or a component (component:<name>), whose copies stay as they look.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -646,7 +708,7 @@
     },
     "set_frame": {
       "title": "Set a frame",
-      "description": "Changes the title, note, size, place or guides of a frame, or has the prototype start there.",
+      "description": "Changes the title, note, size, place or guides of a frame, or has the prototype start there. Without a frame: the title and the note of the board. On component:<name>, a title renames the component.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -658,7 +720,7 @@
           },
           "frame": {
             "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
+            "description": "The frame, by its id, title or file; component:<name> for a component. Left out: the board itself",
             "minLength": 1,
             "maxLength": 200
           },
@@ -731,10 +793,7 @@
             "type": "boolean",
             "description": "The prototype starts here"
           }
-        },
-        "required": [
-          "frame"
-        ]
+        }
       },
       "changes": "document"
     },
@@ -853,7 +912,7 @@
           },
           "fonts": {
             "type": "array",
-            "description": "Font files that you put into the board's folder, such as \"assets/Fraunces-Bold.woff2\": their names say the weight and the style",
+            "description": "Font files to make typefaces of, by their paths: of the board's folder, such as \"assets/Fraunces-Bold.woff2\", or of the project, which are copied to the board. Their names say the weight and the style",
             "items": {
               "type": "string",
               "minLength": 1,
@@ -872,7 +931,7 @@
     },
     "make_component": {
       "title": "Make a component",
-      "description": "Makes an element a component and itself the first copy. Put more copies with write. When the component changes, its copies follow, and keep the words, pictures and links that are their own.",
+      "description": "Makes an element a component and itself the first copy, with alike also what is built like it. Put more copies with write. When the component changes, its copies follow, and keep the words, icons, pictures and links that are their own.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -899,6 +958,10 @@
             "description": "What the component is called, such as \"product-card\"",
             "minLength": 1,
             "maxLength": 40
+          },
+          "alike": {
+            "type": "boolean",
+            "description": "What is built like it on the page, as the other rows of a list, becomes copies too, each with its own words and state"
           }
         },
         "required": [
@@ -911,7 +974,7 @@
     },
     "icons": {
       "title": "Find icons",
-      "description": "Line icons for a frame, as <svg> that takes the colour of the words around it.",
+      "description": "The names of line icons (Lucide's) that show something. Put one in as <svg data-icon=\"name\"></svg>: it takes the colour of the words around it. Try the name you know first.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -929,7 +992,7 @@
           },
           "each": {
             "type": "integer",
-            "description": "How many to give for each word, 3 when left out",
+            "description": "How many names to give for each, 5 when left out",
             "minimum": 1,
             "maximum": 12
           }

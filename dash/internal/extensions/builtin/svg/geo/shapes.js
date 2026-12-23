@@ -66,7 +66,9 @@ export function commandsOf(name, get, view = { width: 100, height: 100 }) {
     return r > 0 ? ellipse(across('cx'), down('cy'), r, r) : []
   }
   if (name === 'ellipse') {
-    const [rx, ry] = [length(get('rx'), view.width), length(get('ry'), view.height)]
+    // One that is said and is no length is none, one that is not said is as the other.
+    const said = (key, whole) => (get(key) === undefined ? undefined : (length(get(key), whole) ?? 0))
+    const [rx, ry] = [said('rx', view.width), said('ry', view.height)]
     const [w, h] = [rx ?? ry ?? 0, ry ?? rx ?? 0]
     return w > 0 && h > 0 ? ellipse(across('cx'), down('cy'), w, h) : []
   }

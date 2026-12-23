@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ExtensionPrompts } from '@/components/extension-prompts'
 import type { CommandEntry } from '@/lib/commands'
 import { syncContributions } from '@/lib/extension-contributions'
+import { syncPanels } from '@/lib/extensions'
 import { extension, MANIFEST, showManage } from '@/test/extensions'
 import { renderPanel } from '@/test/panel'
 import { extensionPanelId } from '@/workbench/registry'
@@ -86,6 +87,22 @@ describe('the page of an extension', () => {
     expect(within(where).queryByRole('button', { name: 'Open Pull request' })).toBeNull() // hidden, it opens nowhere
     fireEvent.click(pr())
     await waitFor(() => expect(h.saved.get('extensions.hidden')).toEqual({}))
+  })
+
+  it('opens its panel from the top of its page, and stands back while a copy of it is being written', async () => {
+    const mine = extension({ state: 'on', frame: '/ext/github/k/', manifest: { ...MANIFEST, panels: [{ id: 'prs', title: 'Pull requests', page: 'prs.html', role: 'detail' }] } })
+    const h = await showManage([mine], { at })
+    act(() => syncPanels([mine]))
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Open Pull requests' }))
+    expect(open).toHaveBeenCalledWith(extensionPanelId('github', 'prs'))
+    act(() => syncPanels([]))
+
+    const copy = extension({ key: 'dev:/w/github', source: 'dev', state: 'on' })
+    h.list([copy, extension({ state: 'replaced', replaced_by: copy.key })])
+    act(() => void h.store.go('#/extensions/manage/user%3Agithub'))
+    expect(screen.getByText(/It stands back while a copy of it is being written/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull()
   })
 
   it('says so when the address names no extension', async () => {

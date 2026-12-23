@@ -34,8 +34,10 @@ export function alone(text, { scheme = 'light', ink = INK[scheme], size = null }
   let head = own.slice(root.from, root.head)
   for (const [from, to] of cut.sort((a, b) => b[0] - a[0])) head = head.slice(0, from - root.from) + head.slice(to - root.from)
   const at = 1 + root.name.length
-  // What an <?xml …?> before it says of its encoding does not hold for a text.
-  return asked(head.slice(0, at) + more.map((one) => ` ${one}`).join('') + head.slice(at) + own.slice(root.head, root.to), scheme)
+  // Of what stands before it only the names for texts are of use, which drawing programs give their addresses: what an
+  // <?xml …?> says of its encoding does not hold for a text.
+  const names = own.slice(0, root.from).match(/<!ENTITY\s[^<>]*>/g)
+  return asked((names ? `<!DOCTYPE svg [${names.join('')}]>` : '') + head.slice(0, at) + more.map((one) => ` ${one}`).join('') + head.slice(at) + own.slice(root.head, root.to), scheme)
 }
 
 const kept = new Map()
@@ -61,8 +63,9 @@ export function addressOf(text, scheme = 'light', ink = INK[scheme]) {
 // dataOf is the same as an address that holds the picture itself.
 export const dataOf = (picture) => `data:image/svg+xml,${encodeURIComponent(picture)}`
 
-// drawn is a drawing on a canvas, width by height, its page in the middle: on a ground, or on nothing.
-export async function drawn(text, { width, height, scheme = 'light', ink, ground = null, smooth = 1 }) {
+// drawn is a drawing on a canvas, width by height, its page in the middle: on a ground, or on nothing. filled has the page
+// take all of it, where the two are of one shape but for a rounded side.
+export async function drawn(text, { width, height, scheme = 'light', ink, ground = null, smooth = 1, filled = false }) {
   const drawing = text instanceof Drawing ? text : new Drawing(text)
   const view = drawing.root ? viewOf(drawing) : null
   const canvas = Object.assign(document.createElement('canvas'), { width, height })
@@ -81,7 +84,8 @@ export async function drawn(text, { width, height, scheme = 'light', ink, ground
   image.src = dataOf(picture)
   await image.decode()
   to.imageSmoothingQuality = 'high'
-  to.drawImage(image, (width - size.width) / 2, (height - size.height) / 2, size.width, size.height)
+  if (filled) to.drawImage(image, 0, 0, width, height)
+  else to.drawImage(image, (width - size.width) / 2, (height - size.height) / 2, size.width, size.height)
   return canvas
 }
 
@@ -98,7 +102,7 @@ const LOOKS = 90 // of 765: how much two colours have to be apart for somebody t
 // colour that was left out of it.
 export async function unlike(text, { width, height, data }, ground = null) {
   const back = ground ?? '#ffffff'
-  const canvas = await drawn(text, { width, height, ground: back })
+  const canvas = await drawn(text, { width, height, ground: back, filled: true })
   const to = canvas.getContext('2d')
   const mine = to.getImageData(0, 0, width, height).data
   to.fillStyle = back

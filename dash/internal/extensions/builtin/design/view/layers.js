@@ -1,10 +1,11 @@
 // layers.js: what is on the board as a list: its frames, and under each the elements of its page as they
 // stand in one another. What is picked here is picked on the canvas, and the other way round; a drop moves a
 // thing as a drag there does.
-import { html, render } from '../~kit/html.js'
+import { html, live, nothing, render } from '../~kit/html.js'
 import { flowOf } from '../doc/box.js'
 import { locksOf, moveTo, nameOf, rename } from '../doc/edit.js'
 import { classes, elements, inside, isText, takes, texts, value, walk } from '../doc/markup.js'
+import { replaceWords, wordsOn } from '../doc/replace.js'
 import { hide, isHidden, lock } from './commands.js'
 import { carry } from './gestures.js'
 
@@ -21,6 +22,7 @@ export function iconOf(view, page, node) {
 }
 export const frameIcon = (frame) => (frame.file.startsWith('components/') ? 'component' : frame.width < 600 ? 'smartphone' : frame.width < 1100 ? 'tablet' : 'monitor')
 
+const clip = (words) => (words.length > 24 ? `${words.slice(0, 23).trimEnd()}…` : words)
 const idOf = ({ frame, key }) => (key ? `${frame} ${key}` : frame)
 const itemOf = (id) => {
   const at = id.indexOf(' ')
@@ -33,6 +35,7 @@ export class Layers {
     this.el = el
     this.opened = new Set() // the rows whose children show
     this.find = ''
+    this.instead = '' // the words to say in place of those looked for
     this.told = ''
   }
 
@@ -52,8 +55,15 @@ export class Layers {
       for (const item of studio.picked) this.reveal(item)
     }
     const rows = this.find ? this.found() : this.rows()
+    const { n } = studio.readOnly || this.find.trim().length < 2 ? { n: 0 } : wordsOn(studio.board, this.find)
     render(
-      html`<div class="find"><fd-search placeholder="Find a layer" .value=${this.find} @input=${({ detail }) => this.look(detail.value)}></fd-search></div>
+      html`<div class="find"><fd-search placeholder="Find a layer or words" .value=${this.find} @input=${({ detail }) => this.look(detail.value)}></fd-search></div>
+        ${n
+          ? html`<form class="find instead" @submit=${(event) => (event.preventDefault(), this.replace())}>
+              <input class="fd-input grows" aria-label="Say instead" placeholder="Say instead" maxlength="400" .value=${live(this.instead)} @input=${(event) => ((this.instead = event.target.value), studio.draw())} />
+              <button type="submit" class="fd-key" data-size="small" ?disabled=${!this.instead.trim() || this.instead.trim() === this.find.trim()} data-tip="On every frame and in every component">Replace ${n}</button>
+            </form>`
+          : nothing}
         ${rows.length
           ? html`<fd-tree
               label="Layers"
@@ -84,6 +94,16 @@ export class Layers {
   look(find) {
     this.find = find
     this.studio.draw()
+  }
+
+  // replace has the whole board say other words instead of those looked for, and looks for the new ones.
+  replace() {
+    const { studio, find, instead } = this
+    const [from, to] = [find.trim(), instead.trim()]
+    if (!to || from === to) return undefined
+    this.find = to
+    this.instead = ''
+    return studio.attempt(() => studio.act(`Say “${clip(to)}” instead of “${clip(from)}”`, (draft) => void replaceWords(draft, from, to)))
   }
 
   // edit has the name of an item typed in its row.
@@ -137,7 +157,6 @@ export class Layers {
     return {
       title: nameOf(page, node),
       icon: iconOf(view, page, node),
-      tone: value(node, 'data-component') ? 'made' : undefined,
       dim: hidden,
       actions: this.studio.readOnly
         ? []
@@ -231,11 +250,11 @@ export class Layers {
     const items = moved.filter((m) => m.key && m.frame === moved[0].frame).map((m) => this.itemAt(idOf(m)))
     const place = this.itemAt(to)
     const { body } = place.page
-    const first = where === 'after' && this.opened.has(to)
-    const holder = !place.node ? body : where === 'into' || first ? place.node : place.node.parent
-    const index = !place.node || where === 'into' || first ? (first ? 0 : Infinity) : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
+    const holder = !place.node ? body : where === 'into' ? place.node : place.node.parent
+    const index = !place.node || where === 'into' ? Infinity : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
     if (place.file === items[0].file && items.some((item) => inside(holder, item.node))) return undefined
     const names = items.length === 1 ? studio.called(items[0]) : `${items.length} things`
+    this.told = '' // what they went into opens, though the same things stay picked
     const picks = (keys) => keys.map((key) => ({ frame: place.frame.id, key }))
     if (place.file !== items[0].file) return carry(studio.canvas, items, { frame: place.frame, parent: holder.key, index }, `Move ${names} to ${place.frame.title || place.frame.id}`)
     return studio.act(`Move ${names}`, (draft) => moveTo(draft, place.file, items.map((item) => item.key), holder.key, index), { pick: () => picks(items.map((item) => item.key)) })

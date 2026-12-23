@@ -1,16 +1,17 @@
 // commands.js: what a person can do to the open drawing, by a key, the menu under the right button, the palette or a
 // control: each command once, with the words, the key and when it is there. And the tools.
 import { chord } from '../~kit/controls.js'
+import { held, shownBy } from '../doc/held.js'
 import { decimalsOf } from '../doc/decimals.js'
-import { add, align, asPath, boxOfAll, breakUp, combine, copyOf, duplicate, flip, group, move, partsApart, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
+import { add, align, asPath, boxOfAll, breakUp, combine, combined, copyOf, detach, duplicate, flip, group, move, partsApart, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
 import { svgIn } from '../doc/export.js'
-import { boxOf, drawnKids, isGroup, isShape, kindOf, pathOf, viewOf } from '../doc/measure.js'
+import { boxOf, drawnKids, isGroup, isShape, kindOf, pathOf, targetOf, viewOf } from '../doc/measure.js'
 import { attr, isElement, parse } from '../doc/xml.js'
 import { write } from '../geo/path.js'
 import { simplify } from '../geo/simple.js'
 import { isWrapper } from './canvas.js'
 import { LOOKS } from './studio.js'
-import { editWords, linesOf } from './text.js'
+import { editWords } from './text.js'
 
 // ---- to the elements
 
@@ -38,7 +39,15 @@ export function groupPicked(studio) {
 export function ungroupPicked(studio) {
   const draft = studio.doc.draft()
   const keys = ungroup(draft, studio.nodes.filter((node) => kindOf(node) === 'g').map((node) => node.key))
-  studio.commit(draft, `Ungroup ${studio.called()}`, { pick: keys })
+  if (draft.drawing.text === studio.doc.text) return studio.say('It stays a group', 'What it holds would look otherwise without it.', 'hollow-route')
+  return studio.commit(draft, `Ungroup ${studio.called()}`, { pick: keys })
+}
+
+// detachPicked makes copies that follow another element elements of their own.
+export function detachPicked(studio) {
+  const draft = studio.doc.draft()
+  const keys = detach(draft, studio.nodes.filter((node) => kindOf(node) === 'use').map((node) => node.key))
+  studio.commit(draft, `Detach ${studio.called()}`, { pick: keys })
 }
 
 const does = (title, work) => (studio) => {
@@ -90,7 +99,8 @@ function fewer(studio) {
 // hide leaves an element out of what is drawn, or puts it back.
 export function hide(studio, keys = studio.picked) {
   const draft = studio.doc.draft()
-  const nodes = draft.nodes(keys)
+  const own = held(draft, keys)
+  const nodes = draft.nodes(own)
   const shown = nodes.some((node) => attr(node, 'display') !== 'none')
   draft.do((change) => nodes.forEach((node) => change.set(node, 'display', shown ? 'none' : null)))
   studio.commit(draft, `${shown ? 'Hide' : 'Show'} ${studio.called(keys)}`)
@@ -179,9 +189,10 @@ const on = {
   doc: (s) => !!s.doc,
   any: (s) => s.nodes.length > 0,
   many: (s) => topmost(s.nodes).length > 1,
-  shapes: (s) => s.nodes.length > 1 && s.nodes.filter(isShape).length > 1,
+  shapes: (s) => s.nodes.length > 1 && combined(s.doc.drawing, s.nodes).length > 1,
   shape: (s) => s.nodes.length > 0 && s.nodes.every(isShape),
   groups: (s) => s.nodes.some((node) => kindOf(node) === 'g'),
+  copies: (s) => s.nodes.length > 0 && s.nodes.every((node) => kindOf(node) === 'use' && targetOf(s.doc.drawing, node)),
 }
 const writes = (when) => (s) => !s.readOnly && !!s.doc && when(s)
 const toggle = (name) => (s) => {
@@ -202,6 +213,9 @@ export const COMMANDS = [
   { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.doc, run: (s) => next(s, -1) },
   { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', when: writes(on.any), run: groupPicked },
   { id: 'ungroup', title: 'Ungroup', icon: 'ungroup', keys: 'Ctrl Shift G', when: writes(on.groups), run: ungroupPicked },
+  { id: 'detach', title: 'Detach the copy', icon: 'unlink', when: writes(on.copies), run: detachPicked },
+  { id: 'original', title: 'Pick its original', icon: 'focus', when: (s) => s.nodes.length === 1 && on.copies(s), run: (s) => s.pick([targetOf(s.doc.drawing, s.nodes[0]).key]) },
+  { id: 'copies', title: 'Pick its copies', icon: 'copy', when: (s) => s.nodes.length === 1 && shownBy(s.doc.drawing).has(s.nodes[0]), run: (s) => s.pick(shownBy(s.doc.drawing).get(s.nodes[0]).map((node) => node.key)) },
   { id: 'forward', title: 'Bring forward', icon: 'bring-to-front', keys: 'Ctrl ]', also: ']', when: writes(on.any), run: does('Bring forward', (d, keys) => reorder(d, keys, 'up')) },
   { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', also: '[', when: writes(on.any), run: does('Send back', (d, keys) => reorder(d, keys, 'down')) },
   { id: 'front', title: 'Bring to the front', keys: 'Ctrl Shift ]', when: writes(on.any), run: does('Bring to the front', (d, keys) => reorder(d, keys, 'front')) },
@@ -215,7 +229,7 @@ export const COMMANDS = [
   { id: 'path', title: 'Make it a path', icon: 'spline', keys: 'Ctrl E', when: writes((s) => s.nodes.some((node) => isShape(node) && kindOf(node) !== 'path')), run: toPath },
   { id: 'simplify', title: 'Simplify its path', icon: 'wand-sparkles', when: writes((s) => s.nodes.some((node) => kindOf(node) === 'path')), run: fewer },
   { id: 'apart', title: 'Take it apart', icon: 'unlink', when: writes((s) => s.nodes.length === 1 && kindOf(s.nodes[0]) === 'path' && partsApart(s.doc.drawing, s.nodes[0]).length > 1), run: separate },
-  { id: 'words', title: 'Edit its words', icon: 'type', when: writes((s) => s.nodes.length === 1 && kindOf(s.nodes[0]) === 'text' && !!linesOf(s.nodes[0])), run: (s) => editWords(s.canvas, s.picked[0]) },
+  { id: 'words', title: 'Edit its words', icon: 'type', when: writes((s) => s.nodes.length === 1 && kindOf(s.nodes[0]) === 'text'), run: (s) => editWords(s.canvas, s.picked[0]) },
   { id: 'flip-x', title: 'Flip left to right', icon: 'flip-horizontal', keys: 'Shift H', when: writes(on.any), run: does('Flip', (d, keys) => flip(d, keys, 'x')) },
   { id: 'flip-y', title: 'Flip top to bottom', icon: 'flip-vertical', keys: 'Shift V', when: writes(on.any), run: does('Flip', (d, keys) => flip(d, keys, 'y')) },
   { id: 'turn-right', title: 'Turn by 90°', icon: 'rotate-cw', keys: 'Shift R', when: writes(on.any), run: does('Turn', (d, keys) => turn(d, keys, 90)) },
@@ -232,11 +246,11 @@ export const COMMANDS = [
   { id: 'zoom-fit', title: 'The whole drawing', icon: 'maximize', keys: 'Shift 1', also: 'Ctrl 0', when: on.doc, run: (s) => s.canvas.fit() },
   { id: 'zoom-picked', title: 'What is picked', icon: 'focus', keys: 'Shift 2', when: on.any, run: (s) => s.canvas.fit({ picked: true }) },
   { id: 'zoom-real', title: 'One unit a pixel', icon: 'scan', keys: 'Shift 0', when: on.doc, run: (s) => s.canvas.stage.zoomTo(1) },
-  { id: 'grid', title: 'Show the grid', icon: 'grid-3x3', keys: 'G', check: (s) => s.grid, when: on.doc, run: toggle('grid') },
-  { id: 'keylines', title: 'Show the keylines', icon: 'crosshair', keys: 'Shift G', check: (s) => s.keylines, when: on.doc, run: toggle('keylines') },
+  { id: 'grid', title: 'Show the grid', icon: 'grid-3x3', keys: 'Shift G', check: (s) => s.grid, when: on.doc, run: toggle('grid') },
+  { id: 'keylines', title: 'Show the keylines', icon: 'crosshair', keys: 'Shift K', check: (s) => s.keylines, when: on.doc, run: toggle('keylines') },
   { id: 'snaps', title: 'Snap to the grid and to others', icon: 'magnet', keys: 'Shift S', check: (s) => s.snaps, when: on.doc, run: toggle('snaps') },
   { id: 'checker', title: 'Show where it is see-through', icon: 'eye', keys: 'Shift C', check: (s) => s.checker, when: on.doc, run: toggle('checker') },
-  { id: 'ground', title: 'On light or on dark', icon: 'sun-moon', keys: 'D', when: on.doc, run: (s) => s.turn() },
+  { id: 'ground', title: 'On light or on dark', icon: 'sun-moon', keys: 'D', when: on.doc, run: (s) => s.under.turn() },
   { id: 'follow', title: 'Follow what an AI does', icon: 'crosshair', check: (s) => s.follows, when: () => true, run: toggle('follows') },
   { id: 'code', title: 'Show its code', icon: 'code', keys: 'Ctrl U', check: (s) => s.pane === 'code', when: on.doc, run: (s) => s.openCode(s.nodes[0]) },
   { id: 'icons', title: 'Make an app’s icons', icon: 'app-window', when: (s) => !!s.doc && !s.doc.drawing.problem, run: (s) => s.make('pack', { drawing: s.doc.drawing, path: s.doc.path }) },
@@ -248,7 +262,7 @@ export const command = (id) => COMMANDS.find((one) => one.id === id)
 export const TOOLS = [
   { id: 'select', title: 'Pick and move', icon: 'mouse-pointer', keys: 'V' },
   { id: 'points', title: 'Points', icon: 'spline-pointer', keys: 'A', about: 'Drag a point or a side; press a side for a new point; press a point twice to make it smooth or a corner.' },
-  { id: 'pen', title: 'Pen', icon: 'pen-tool', keys: 'P', about: 'Press for a corner, drag for a curve. The first point closes it, Enter ends it, Backspace takes the last point back.' },
+  { id: 'pen', title: 'Pen', icon: 'pen-tool', keys: 'P', about: 'Press for a corner, drag for a curve. The first point closes it, the last one or Enter ends it, Backspace takes the last point back.' },
   { id: 'pencil', title: 'Pencil', icon: 'pencil', keys: 'Shift P', about: 'Draw by hand: the line becomes a few smooth curves.' },
   { id: 'rect', title: 'Rectangle', icon: 'square', keys: 'R' },
   { id: 'ellipse', title: 'Ellipse', icon: 'circle', keys: 'O' },
@@ -256,6 +270,7 @@ export const TOOLS = [
   { id: 'polygon', title: 'Polygon', icon: 'hexagon', keys: 'Y', about: 'While you draw, the up and down arrows give it more or fewer corners.' },
   { id: 'star', title: 'Star', icon: 'star', keys: 'S', about: 'While you draw, up and down give it more or fewer points, left and right cut it deeper or less.' },
   { id: 'text', title: 'Text', icon: 'type', keys: 'T' },
+  { id: 'gradient', title: 'Gradient', icon: 'blend', keys: 'G', about: 'Drag over a shape from where its colours begin to where they end. Pull the ends and the stops; press the line for another stop.' },
   { id: 'scale', title: 'Scale, lines and all', icon: 'scaling', keys: 'K' },
   { id: 'hand', title: 'Look around', icon: 'hand', keys: 'H' },
 ]
@@ -263,7 +278,9 @@ export const TOOLS = [
 const byKeys = new Map(COMMANDS.flatMap((one) => (one.native ? [] : [one.keys, one.also].filter(Boolean).map((keys) => [keys, one]))))
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
-// press does what a key says, and answers whether it said anything.
+const HELD = /^(Ctrl|Alt) /
+// press does what a key says, and answers whether it said anything. A key with Ctrl or Alt is the studio's also while it
+// can do nothing: it would split a terminal in the app then, or show the page's source in the browser.
 export function press(studio, event) {
   const keys = chord(event)
   const { canvas } = studio
@@ -283,9 +300,11 @@ export function press(studio, event) {
     if (there && /^(Backspace|Delete)$/.test(keys)) return run(() => points.remove())
     if (there && arrow) return run(() => points.nudge(arrow[0] * far, arrow[1] * far))
   }
+  if (studio.tool === 'gradient' && !studio.readOnly && !event.ctrlKey && !event.metaKey && !event.altKey && canvas.ramp.press(event, arrow ? arrow[0] || arrow[1] : 0)) return true
   if (keys === 'Escape' && studio.tool !== 'select') return run(() => studio.use('select'))
   const found = byKeys.get(keys)
   if (found?.when(studio)) return run(() => found.run(studio))
+  if (found && HELD.test(keys)) return true
   const tool = TOOLS.find((one) => one.keys === keys)
   if (tool && (!studio.readOnly || LOOKS.includes(tool.id))) return run(() => studio.use(tool.id))
   if (!arrow) return false

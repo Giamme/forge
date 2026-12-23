@@ -684,8 +684,12 @@ try {
       const undo = page.getByRole('menuitem', { name: /^Undo: / })
       await undo.waitFor()
       const label = (await undo.textContent()).trim()
+      // The menu moves the focus in the frame after a key: on a machine that draws none for a while, twenty keys would go
+      // by before the first of them shows.
+      await drawn()
       for (let i = 0; i < 20 && !(await page.evaluate(() => /^Undo: /.test(document.activeElement?.textContent?.trim() ?? ''))); i++) {
         await page.keyboard.press('ArrowDown')
+        await drawn()
       }
       await page.keyboard.press('Enter')
       await pause(400)

@@ -1,8 +1,9 @@
 // tokens.js: the board's design tokens, to change where they are said: every frame that uses one follows.
 // Colours that are written out stand below them, to be named.
 import { html, live, nothing, render, repeat, typing } from '../~kit/html.js'
+import { latin } from '../doc/board.js'
+import { tokensFile } from '../doc/links.js'
 import { dropToken, nameColor, rawColors, renameToken, resolve, setToken, usesOf } from '../doc/tokens.js'
-import { tokensFile } from '../doc/components.js'
 
 const KINDS = [
   { id: 'color', title: 'Colours', name: '--accent-2', value: '#7a5af0' },
@@ -113,7 +114,7 @@ export class Tokens {
 
   async rename(token) {
     const { value } = await this.studio.bridge.ui.prompt({ title: `Rename ${token.name.slice(2)}`, text: 'Wherever the board uses it, it gets the new name.', label: 'Its name', value: token.name, confirm: 'Rename' })
-    if (value === null || value.trim() === token.name) return
+    if (value === null || !value.trim() || value.trim() === token.name) return
     const to = named(value)
     this.studio.act(`Rename ${token.name.slice(2)} to ${to.slice(2)}`, (draft) => renameToken(draft, this.studio.tokens.path, token.name, to))
   }
@@ -122,8 +123,8 @@ export class Tokens {
     const { studio } = this
     const { value } = await studio.bridge.ui.prompt({ title: 'New token', text: 'Name what it is for, not what it looks like.', label: 'Its name', placeholder: kind.name, confirm: 'Add it' })
     if (value === null) return
-    const name = named(value || kind.name)
-    if (studio.tokens.list.some((token) => token.name === name)) throw new Error(`There is a token ${name} already.`)
+    const name = named(value.trim() || kind.name)
+    if (studio.tokens.list.some((token) => token.name === name)) throw new Error(`There is a token ${name} already`)
     studio.act(`New token ${name.slice(2)}`, (draft) => setToken(draft, tokensFile(draft), name, kind.value))
   }
 
@@ -134,7 +135,7 @@ export class Tokens {
     const { value } = await studio.bridge.ui.prompt({ title: `Name ${color}`, text: `It is written out ${n === 1 ? 'once' : `${n} times`}. The token takes its place there.`, label: 'What it is for', placeholder: '--accent', confirm: 'Name it' })
     if (value === null || !value.trim()) return undefined
     const name = named(value)
-    if (studio.tokens.list.some((t) => t.name === name)) throw new Error(`There is a token ${name} already.`)
+    if (studio.tokens.list.some((t) => t.name === name)) throw new Error(`There is a token ${name} already`)
     return studio.act(`Name ${color} ${name.slice(2)}`, (draft) => {
       nameColor(draft, color, name)
       tokensFile(draft)
@@ -150,7 +151,7 @@ export class Tokens {
   }
 }
 
-const named = (text) => `--${text.trim().replace(/^-+/, '').replace(/[^A-Za-z0-9_]+/g, '-').replace(/^-+|-+$/g, '')}`
+const named = (text) => `--${latin(text).trim().replace(/^-+/, '').replace(/[^A-Za-z0-9_]+/g, '-').replace(/^-+|-+$/g, '')}`
 
 // sample shows a token that is no colour as what it is for.
 function sample({ kind }, value) {
