@@ -578,14 +578,18 @@ input.title:focus:not([readonly]) {
 .three > fd-number > input {
   padding: 0 2px 0 4px;
 }
+/* The letters have the colours of the handles in the view, with ink in them so that they read. */
+.axis > .fd-grip {
+  color: color-mix(in srgb, var(--of) 55%, var(--fd-ink));
+}
 .axis.x {
-  --fd-number-label: var(--axis-x);
+  --of: var(--axis-x);
 }
 .axis.y {
-  --fd-number-label: var(--axis-y);
+  --of: var(--axis-y);
 }
 .axis.z {
-  --fd-number-label: var(--axis-z);
+  --of: var(--axis-z);
 }
 .part-value,
 .field .part {

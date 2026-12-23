@@ -220,6 +220,12 @@
   height: 100%;
   object-fit: cover;
 }
+/* A picture may come, or go, while a button of the mouse is down on it. A browser forgets the click when what was pressed is
+   gone, so the press is the card's, or the button's, and never the picture's. */
+button > :is(img, i),
+.shot > :is(img, .waits, .plays) {
+  pointer-events: none;
+}
 /* A model that plays its movement, over the picture of it. */
 .plays {
   position: absolute;
