@@ -178,6 +178,8 @@ try {
   const go = async (address) => {
     await webkit.script('location.hash = arguments[0]', address)
     await settled()
+    const at = await webkit.script('return location.hash') // what is not there leads elsewhere
+    if (!at.startsWith(address)) fail(`${address} led to ${at}`)
   }
   // What is missed at once can still come: a list takes a moment to fill. What is missed after three seconds is.
   const look = async (name) => {
@@ -196,10 +198,10 @@ try {
     await webkit.click(...spot)
   }
 
-  const [{ id: runId }] = (await until(async () => (await app('GET', '/api/runs')).runs?.length && (await app('GET', '/api/runs')), 30)).runs
+  const [{ key: run }] = (await until(async () => (await app('GET', '/api/runs')).runs?.length && (await app('GET', '/api/runs')), 30)).runs
   const project = (await app('GET', '/api/projects')).projects?.find((one) => one.root === dirs.shop)?.id
   const pages = {
-    home: '#/home', runs: '#/runs/all', 'a run': `#/runs/${runId}/tasks`, 'a run’s map': `#/runs/${runId}/map`, 'a run’s changes': `#/runs/${runId}/changes`,
+    home: '#/home', runs: '#/runs/all', 'a run': `#/runs/${run}/tasks`, 'a run’s map': `#/runs/${run}/map`, 'a run’s changes': `#/runs/${run}/changes`,
     'new run': '#/new/describe', projects: '#/projects/all', 'a project': `#/projects/${project}`, models: '#/library/models', skills: '#/library/skills',
     agents: '#/library/agents', harnesses: '#/library/harnesses', extensions: '#/extensions/manage', workspaces: '#/workspaces', settings: '#/settings',
   }
