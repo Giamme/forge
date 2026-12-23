@@ -115,6 +115,18 @@ describe('the page goes', () => {
     await arrivals.show({ file: 'package.json' })
     expect(say).toHaveBeenLastCalledWith('package.json has no place of its own on the map', 'info', { stays: true })
   })
+  it('to the map standing up or lying flat, whatever else of its view changes, and before it is there', () => {
+    const { map } = studio
+    for (const more of [{}, { packages: true }, { tests: true, floors: true }, { layers: true, groups: false }]) {
+      studio.set({ solid: true, ...more })
+      expect([more, map.camera.flat]).toEqual([more, false])
+      studio.set({ solid: false, ...Object.fromEntries(Object.entries(more).map(([key, on]) => [key, !on])) })
+      expect([more, map.camera.flat]).toEqual([more, true])
+    }
+    studio.clear()
+    studio.set({ solid: true })
+    expect(map.camera.flat).toBe(false)
+  })
   it('to a list, and to words in it', async () => {
     await arrivals.show({ tab: 'health' })
     expect(studio.view.tab).toBe('health')

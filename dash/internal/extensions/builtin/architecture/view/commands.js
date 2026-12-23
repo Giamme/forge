@@ -34,7 +34,7 @@ function step(studio, by) {
 export const COMMANDS = [
   { id: 'find', title: 'Find a part or a name', icon: 'search', keys: '/', group: 'The map', when: shown, run: (studio) => studio.seek() },
   { id: 'whole', title: 'See the whole project', icon: 'maximize', keys: '0', group: 'The map', when: shown, run: (studio) => studio.whole() },
-  { id: 'near', title: 'Go to what is picked', icon: 'focus', keys: 'F', group: 'The map', when: (studio) => shown(studio) && (studio.picked.length > 0 || !!studio.road), run: (studio) => (studio.road ? studio.map.go(studio.map.viewOf([studio.road.from, studio.road.to])) : studio.picked.length === 1 ? studio.go(studio.picked[0]) : studio.map.go(studio.map.viewOf(studio.picked))) },
+  { id: 'near', title: 'Go to what is picked', icon: 'focus', keys: 'F', group: 'The map', when: (studio) => shown(studio) && (studio.picked.length > 0 || !!studio.road), run: (studio) => (studio.road ? studio.map.fit([studio.road.from, studio.road.to]) : studio.picked.length === 1 ? studio.go(studio.picked[0]) : studio.map.fit(studio.picked)) },
   { id: 'out', title: 'Go out one level', icon: 'corner-up-left', keys: 'Backspace', group: 'The map', when: (studio) => shown(studio) && over(studio) !== null, run: (studio) => {
     const to = over(studio)
     if (studio.picked.length) studio.pick(to === '' ? [] : [to])

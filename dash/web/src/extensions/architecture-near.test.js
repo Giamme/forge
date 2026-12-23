@@ -9,6 +9,7 @@ import { tidy } from '../../../internal/extensions/builtin/architecture/map/book
 import { enter } from '../../../internal/extensions/builtin/architecture/map/things.js'
 import { bowed, sharesOf } from '../../../internal/extensions/builtin/architecture/view/bows.js'
 import { cameraOf } from '../../../internal/extensions/builtin/architecture/view/camera.js'
+import { press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
 import { heightsOf } from '../../../internal/extensions/builtin/architecture/view/heights.js'
 import { MapView } from '../../../internal/extensions/builtin/architecture/view/map.js'
 import { Painter } from '../../../internal/extensions/builtin/architecture/view/paint.js'
@@ -157,6 +158,23 @@ describe('what one looks at', () => {
     map.fit(PRICE, { smooth: false })
     map.back(whole, { smooth: false })
     expect([map.whole, sees('web')]).toEqual(['web', true])
+  })
+  it('is what is picked with the key for that: a part, several of them, or both ends of a line', () => {
+    const F = { key: 'f', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }
+    const studio = { atlas: map.scene.atlas, scene: map.scene, map, view: {}, attempt: (work) => work(), go: (id) => map.fit(id) }
+    for (const solid of [false, true]) {
+      map.rise(solid)
+      pass()
+      for (const [picked, road, ids] of [[['core'], null, ['core']], [['web', 'core/tax.js'], null, ['web', 'core/tax.js']], [[], { from: 'core', to: 'store' }, ['core', 'store']]]) {
+        map.fit('web/sell.js', { smooth: false })
+        expect(ids.every(sees)).toBe(false)
+        expect(press({ ...studio, picked, road }, F)).toBe(true)
+        pass()
+        expect([solid, ids, ids.every(sees)]).toEqual([solid, ids, true])
+        // It stays so where the view gets another size.
+        expect([].concat(map.whole)).toEqual(ids)
+      }
+    }
   })
   it('is held by the small map too, which goes to what stands at a place and not to the ground under it', () => {
     const { x, y, width, height } = map.scene.at('core')

@@ -183,9 +183,9 @@ function allOf(atlas, history) {
       })
     }
 
-    // What the map says of parts that are no longer there.
+    // What the map says of parts that are no longer there. What somebody left off the map may come back, with its words.
     const { parts = {}, links = [], flows = [], layers = [] } = atlas.book ?? {}
-    const there = (path) => path === '' || after.paths.has(path) || atlas.at(path) !== null || /^(system|package|person):/.test(path)
+    const there = (path) => path === '' || after.paths.has(path) || atlas.at(path) !== null || atlas.hides(path) || /^(system|package|person):/.test(path)
     const stale = [...Object.keys(parts), ...links.flatMap(({ from, to }) => [from, to]), ...flows.flatMap(({ steps = [] }) => steps.flatMap(({ from, to }) => [from, to]))].filter((path) => path && !there(path))
     if (stale.length) {
       add('stale', 'stale words', 'low', {

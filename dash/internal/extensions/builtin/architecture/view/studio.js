@@ -421,9 +421,9 @@ export class Studio {
   set(view) {
     const old = this.view
     this.view = { ...old, ...view }
+    if (old.solid !== this.view.solid) this.map?.rise(this.view.solid)
     if (!this.atlas) return this.draw()
     if (old.tests !== this.view.tests || old.packages !== this.view.packages) return this.use()
-    if (old.solid !== this.view.solid) this.map.rise(this.view.solid)
     if (old.floors !== this.view.floors) this.map.spread(this.view.floors ? 1 : 0)
     if (old.groups !== this.view.groups) this.arrange()
     if (old.layers === this.view.layers) return this.draw()

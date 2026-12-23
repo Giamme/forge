@@ -142,7 +142,8 @@ export class Solid extends Painter {
       const at = { x: -names, y: from * zoom, width: right + names, height: (to - from) * zoom }
       this.plate(at, -15 * zoom, high, zoom)
       this.facing(
-        { ...at, width: names + (Math.max(0, start) - 16) * zoom },
+        // The roof of the first block there comes a little over what is left of it.
+        { ...at, width: names + (Math.max(0, start) - 34) * zoom },
         (wide, tall) => {
           const pad = Math.max(7, 22 * zoom)
           const name = fitted(ctx, colours, title, { width: wide - pad, height: tall - pad, most: Math.max(11.5, 34 * zoom), least: 8.5, lead: 1.15 })

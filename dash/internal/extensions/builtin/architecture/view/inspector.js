@@ -331,7 +331,7 @@ export class Inspector {
       <div class="pad">
         ${ids.map((id) => partKey(studio, id, { note: atlas.get(id).lines ? plural(atlas.get(id).lines, 'line') : '' }))}
         <div class="keys">
-          <button type="button" class="fd-key" data-size="small" @click=${() => studio.map.go((camera) => studio.map.viewOf(ids, camera))}><fd-icon name="maximize" size="14"></fd-icon>Look at them</button>
+          <button type="button" class="fd-key" data-size="small" @click=${() => studio.map.fit(ids)}><fd-icon name="maximize" size="14"></fd-icon>Look at them</button>
           ${talkKey(studio, 'Ask about them', `How do ${ids.map((id) => refOf(atlas, id)).join(' and ')} work together?`)}
         </div>
       </div>
