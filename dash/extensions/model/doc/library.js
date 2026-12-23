@@ -47,6 +47,7 @@ export class Library {
     this.models = [] // { path: 'models/desk-lamp', name, file, size, modified }
     this.files = [] // { path, name, kind, size, modified, href }
     this.now = new Map() // the path of each file that a model is or may be made of -> which it is: when it changed, and its size
+    this.late = false // whether the app took too long to look through the project, and left out what git does not know
     this.heard = () => {} // is told the paths of those that came, changed or went, as who keeps what was read has to know
     this.asked = 0 // how often it was read what is there
     this.told = 0 // and the last of those times that an answer came
@@ -56,16 +57,22 @@ export class Library {
   // more, and this one says nothing.
   async load() {
     const time = ++this.asked
-    const [held, files] = await Promise.all([this.held(), this.findFiles(FILES)])
+    const [held, { files, late }] = await Promise.all([this.held(), this.findFiles(FILES)])
     const models = modelsIn(held)
-    const parts = models.length || files.length ? await this.findFiles(PARTS) : []
+    const { files: parts } = models.length || files.length ? await this.findFiles(PARTS) : { files: [] }
     if (time < this.told) return false
     this.told = time
     const now = new Map([...held, ...parts, ...files].map((one) => [one.path, `${one.modified} ${one.size}`]))
     const others = [...new Set([...this.now.keys(), ...now.keys()])].filter((path) => this.now.get(path) !== now.get(path))
-    Object.assign(this, { models, files, now })
+    const changed = others.length > 0 || late !== this.late
+    Object.assign(this, { models, files, now, late })
     if (others.length) this.heard(others)
-    return others.length > 0
+    return changed
+  }
+
+  // missing says why these may not be all 3D files of the project, where that is so.
+  get missing() {
+    return this.late ? 'This project takes long to look through: some of its 3D files may be missing here.' : ''
   }
 
   // held are the files in models/, as far as they are listed.
@@ -82,12 +89,14 @@ export class Library {
 
   findModels = async () => modelsIn(await this.held())
 
+  // findFiles are the project's files of some kinds, the last one first: { files, late }.
   async findFiles(kinds) {
-    const { entries } = await this.list({ folder: '.', kinds })
-    return entries
+    const { entries, late = false } = await this.list({ folder: '.', kinds })
+    const files = entries
       .filter((one) => !one.dir)
       .map(({ path, size, modified, href }) => ({ path, name: baseOf(path), kind: path.slice(path.lastIndexOf('.') + 1).toLowerCase(), size, modified, href }))
       .sort((a, b) => b.modified - a.modified || (a.path < b.path ? -1 : 1))
+    return { files, late }
   }
 
   // which says of files which they are, or were when now was at hand; same is whether they still are: false where nobody has

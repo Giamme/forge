@@ -146,6 +146,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         }
         const { others } = library
         if (others.length) lines.push(`${count(others.length, '3D file')} beside them, which look and read take by their path, and bring puts into a model: ${listed(others.map((one) => `${one.path} (${sized(one.size)})`), 30)}`)
+        if (library.late) lines.push('This project takes long to look through: some of its 3D files may be missing here. Those are taken by their path as well.')
         lines.push(`A new one can begin as ${STARTERS.map((one) => one.id).join(', ')}, or empty.`)
         return cut(lines.join('\n'), '')
       })

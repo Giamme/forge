@@ -83,6 +83,7 @@ export class Wall {
             ${models.length ? html`<div class="cards" role="listbox" aria-multiselectable="true" aria-label="Models" tabindex="-1" @focusin=${(event) => this.stand(event.target.dataset.path)}>${repeat(models, (one) => one.path, (one) => this.model(one, one.path === stop))}</div>` : html`<p class="quiet">${studio.find ? `No model is called “${studio.find}”.` : 'None yet: the ones you make stand here.'}</p>`}
             ${files.length ? html`<header class="wall-head"><h2>3D files in the project</h2><small>${files.length}</small></header><div class="cards small" role="group" aria-label="3D files">${repeat(files.slice(0, 200), (one) => one.path, (one) => this.file(one))}</div>` : nothing}`
         : nothing}
+      ${library.missing ? html`<p class="quiet">${library.missing}</p>` : nothing}
     </div>`
   }
 

@@ -5,7 +5,7 @@ import { duplicate, remove, rename } from '../../../extensions/model/doc/acts.js
 import { comesBack, openMenuOf } from '../../../extensions/model/view/keyboard.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
 import { ago, Wall } from '../../../extensions/model/view/wall.js'
-import { project, serve } from './model-kit.js'
+import { project, serve, slow } from './model-kit.js'
 
 const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
 const CUBE = `${JSON.stringify({ forge_model: 1, objects: [{ name: 'Cube', shape: 'box' }] }, null, 2)}\n`
@@ -100,6 +100,20 @@ describe('the other 3D files', () => {
     expect(['assets/old_car/scene.gltf', 'assets/red/plate.obj', 'assets/blue/plate.obj', 'assets/crate.obj', 'cup.obj', 'model.obj'].map(said)).toEqual(['old_car/scene.gltf does not read', 'red/plate.obj 1 B', 'blue/plate.obj 1 B', 'crate.obj 8 B', 'cup.obj 1 B', 'model.obj 1 B'])
     expect(cards['assets/old_car/scene.gltf'].querySelector('.wrong-look').dataset.tip).toBe(why)
     expect(cards['cup.obj'].querySelector('.left').dataset.tip).toBe('Not all of it reads. Left out: the picture gone.png')
+  })
+
+  it('may not be all there where the project takes long to look through, and the page says so', async () => {
+    const lab = await walled(['boat'])
+    const looks = async () => {
+      await lab.studio.reload()
+      lab.studio.now()
+      return [lab.el.querySelectorAll('.small .card').length, lab.el.textContent.includes('some of its 3D files may be missing here')]
+    }
+    expect(await looks()).toEqual([1, false])
+    const ends = slow(lab)
+    expect(await looks()).toEqual([0, true])
+    ends()
+    expect(await looks()).toEqual([1, false])
   })
 })
 

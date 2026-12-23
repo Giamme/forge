@@ -16,7 +16,7 @@ import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
 import { viewFile } from '../../../extensions/model/view/viewed.js'
 import { render } from '../../../internal/extensions/kit/html.js'
-import { built, project, serve, worker } from './model-kit.js'
+import { built, project, serve, slow, worker } from './model-kit.js'
 
 const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
 const text = (objects, more = {}) => `${JSON.stringify({ forge_model: 1, objects, ...more }, null, 2)}\n`
@@ -106,6 +106,21 @@ describe('a 3D file of the project', () => {
     await studio.bridge.files.remove({ folder: '.', path: CART })
     await studio.reload()
     expect([studio.place, studio.doc, toasts]).toEqual(['wall', null, ['cart is not there any more']])
+  })
+
+  it('stays open while the app is too slow to list it, and is let go of once it is gone', async () => {
+    const lab = await opened()
+    const { studio, toasts, bridge } = lab
+    await viewFile(studio, CART)
+    const ends = slow(lab)
+    await studio.reload()
+    expect([studio.place, studio.doc?.path ?? studio.doc?.folder, toasts]).toEqual(['edit', CART, []])
+    ends()
+    await studio.reload()
+    expect(studio.place).toBe('edit')
+    await bridge.files.remove({ folder: '.', path: CART })
+    await studio.reload()
+    expect(studio.place).toBe('wall')
   })
 
   it('says in its pane why there is nothing to see, and names a file as it is written', async () => {

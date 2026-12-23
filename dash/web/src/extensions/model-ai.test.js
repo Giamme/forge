@@ -11,7 +11,7 @@ import { write } from '../../../extensions/model/doc/format.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
-import { built, project, serve, worker } from './model-kit.js'
+import { built, project, serve, slow, worker } from './model-kit.js'
 
 const HERE = join(import.meta.dirname, '../../../extensions/model')
 const manifest = JSON.parse(readFileSync(join(HERE, 'forge-extension.json'), 'utf8'))
@@ -85,6 +85,14 @@ describe('an AI finds its way', () => {
     expect(told).toContain('- desk-lamp "The harbour’s lamp": 5 objects; clip nod; models/desk-lamp/desk-lamp.glb, 3 KB; the user has it open')
     expect(told).toMatch(/- odd: does not read, .*not JSON/)
     expect(told).toContain('1 3D file beside them, which look and read take by their path, and bring puts into a model: assets/chair.obj (8 B)')
+  })
+
+  it('to a 3D file by its path where the project takes too long to list them all', async () => {
+    const lab = desk({ ...ONE, 'assets/chair.obj': 'o Seat\nv 0 0 0\nv 1 0 0\nv 0 0 1\nf 1 3 2\n' })
+    slow(lab)
+    expect(await lab.call('models')).toContain('some of its 3D files may be missing here. Those are taken by their path as well.')
+    expect(await lab.call('read', { model: 'assets/chair.obj' })).toContain('Seat')
+    await expect(lab.call('read', { model: 'assets/table.obj' })).rejects.toThrow('assets/table.obj')
   })
 
   it('to one of them, by its name, its title or its path, and to what is in it', async () => {

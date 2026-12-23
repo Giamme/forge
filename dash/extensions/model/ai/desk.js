@@ -151,13 +151,14 @@ export class Bench {
 
   file(said, kinds) {
     const path = String(said).trim().replaceAll('\\', '/').replace(/^(\.?\/)+/, '')
-    const { files } = this.library
+    const { files, late } = this.library
     const found = files.find((one) => one.path === path) ?? files.filter((one) => one.name.toLowerCase() === baseOf(path).toLowerCase())
     if (found.path) return found.path
     if (found.length === 1) return found[0].path
     if (found.length) throw new Error(`${found.length} files are called ${baseOf(path)}: ${listed(found.map((one) => one.path))}. Say which one, by its path.`)
-    // Drawings and pictures are not listed: whether one is there shows when it is read.
-    if (kinds.some((kind) => !FILES.includes(kind) && path.toLowerCase().endsWith(`.${kind}`))) return path
+    // Drawings and pictures are not listed, and of a large project perhaps not every 3D file: whether one is there shows when
+    // it is read.
+    if (kinds.some((kind) => (late || !FILES.includes(kind)) && path.toLowerCase().endsWith(`.${kind}`))) return path
     throw new Error(`There is no file ${said} that Model reads. ${files.length ? `The project has ${listed(files.map((one) => one.path), 20)}.` : 'The project has no .glb, .gltf or .obj.'}`)
   }
 

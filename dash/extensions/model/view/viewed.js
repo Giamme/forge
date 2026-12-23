@@ -31,13 +31,13 @@ export class Viewed {
     }
   }
 
-  // follow takes in the file as somebody else writes it; false says that it is not there any more. While it does not read,
-  // as one that is only half written, it stays here as it was.
+  // follow takes in the file as somebody else writes it; false says that it is not there any more, which a list that may
+  // not be all does not tell. While it does not read, as one that is only half written, it stays here as it was.
   async follow() {
     const { library } = this.studio
     const file = library.file(this.file.path)
     this.changed = !!file && !library.same(this.of)
-    if (!this.changed) return !!file
+    if (!this.changed) return !!file || library.late
     this.file = file
     let made
     try {
