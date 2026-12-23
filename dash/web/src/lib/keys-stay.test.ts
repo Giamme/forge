@@ -84,15 +84,17 @@ describe('a key that went by its own press', () => {
     expect(document.activeElement).toBe(el('#a button:last-child'))
   })
 
-  it('never leaves them to a key that takes something away, unless that is what was pressed', () => {
-    panel('<textarea aria-label="Words"></textarea><footer><button disabled>Save</button><button>Undo the changes</button><button>Delete</button></footer>')
-    press('Undo the changes', goes)
+  it('never leaves them to a key that takes something away, but from one with the same word', () => {
+    for (const name of ['Take theirs', 'Discard changes']) {
+      panel(`<textarea aria-label="Words"></textarea><footer><button disabled>Save</button><button>${name}</button><button>Delete</button></footer>`)
+      press(name, goes)
+      wait(400)
+      expect(has(), name).toBe('Words')
+    }
+    panel('<button>Remove a</button><button>Remove b</button><button>Add</button>')
+    press('Remove a', goes)
     wait(400)
-    expect(has()).toBe('Delete') // of its own kind
-    panel('<textarea aria-label="Words"></textarea><footer><button disabled>Save</button><button>Take theirs</button><button>Delete</button></footer>')
-    press('Take theirs', goes)
-    wait(400)
-    expect(has()).toBe('Words')
+    expect(has()).toBe('Remove b')
   })
 
   it('leaves them to the choice that is on, of a row of choices', () => {

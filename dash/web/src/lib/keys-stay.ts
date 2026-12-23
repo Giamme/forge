@@ -19,7 +19,7 @@ const PRESSES = ['Enter', ' ', 'Escape', 'Delete', 'Backspace']
 const HELD = ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta']
 const WRITES = 'textarea, [contenteditable], input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"])'
 
-// One press too many must not take something away: the keys go to such a key only from another of its kind.
+// One press too many must not take something away: the keys go to such a key only from one with the same word.
 const TAKES = /^(clear|close|delete|discard|forget|remove|reset|stop|undo|uninstall|unset)\b/i
 
 interface Press {
@@ -33,6 +33,7 @@ interface Press {
 
 const nameOf = (key: Element) => key.getAttribute('aria-label') ?? key.textContent.trim()
 const isLike = (key: Element, { at, name }: Pick<Press, 'at' | 'name'>) => key.tagName === at.tagName && nameOf(key) === name
+const takes = (name: string) => TAKES.exec(name)?.[0].toLowerCase()
 const isOff = (key: Element) => key.isConnected && (key.matches(':disabled') || !!key.closest('[inert]'))
 
 function pressOf(at: HTMLElement, place: HTMLElement): Press {
@@ -65,7 +66,7 @@ function chosen(key: HTMLElement | undefined): HTMLElement | undefined {
 function beside({ at, name, keys, around }: Press, now: HTMLElement[]): HTMLElement | undefined {
   const here = keys.indexOf(at)
   const nearest = [...keys.slice(here + 1), ...keys.slice(0, Math.max(0, here)).reverse()]
-  const may = now.filter((key) => TAKES.test(name) || !TAKES.test(nameOf(key)))
+  const may = now.filter((key) => [undefined, takes(name)].includes(takes(nameOf(key))))
   for (const { box, index } of around) {
     const there = now.filter((key) => box.contains(key))[index]
     if (there && may.includes(there) && !keys.includes(there)) return there
