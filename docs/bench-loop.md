@@ -3,9 +3,12 @@
 [← README](../README.md) · [All docs](README.md)
 
 A log of forge being benchmarked against plain Claude Code, changed, and benchmarked again. Each iteration is
-one hypothesis taken from the data, one change, a paired run, and a decision to keep or revert it. It ends when
-a forge setup **scores higher than plain at a similar cost and time**: a paired gain outside the noise on both
-task sets, at no more than about 1.1× plain's cost and wall time.
+one hypothesis taken from the data, one change, a paired run, and a decision to keep or revert it. The aim was
+a forge setup that **scores higher than plain at a similar cost and time**: a paired gain outside the noise on both
+task sets, at no more than about 1.1× plain's cost and wall time. The loop settled after 29 iterations, on 23 December 2026:
+on 129 tasks that it was not tuned on, `balanced` scores higher than plain on the security tasks and level on web
+projects, small servers, whole programs and large changes, for 0.67× the cost and 0.82× the time ([the last
+verdict](#the-third-verdict)).
 
 - [How it is measured](#how-it-is-measured)
 - [Where forge starts](#where-forge-starts)
@@ -110,6 +113,9 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   it scores 84.1 with its pictures and scored 86.1 without them, a difference of −2.0 ± 2.0, for the same money ($1.22 and
   $1.21) and time (4.9 and 5.0 minutes). On three whole pages it scores 78.5 with and 79.5 without. So the earlier
   comparisons stand. The other suites were never touched: no session took a picture there.
+- **The judge of whole programs could not read a very long page, until 23 December, 19:04 UTC.** One of plain's pages in the
+  third test holds a text of 800,000 characters, more than the judge can take in at once. It now sees the first and the last
+  100,000 characters of a page that is longer than 400,000. No other page of the loop is.
 - **A memory limit, from 23 December, 11:00 UTC.** The containers in which agents and graders run a project had none. Then
   one test program took 12.7 of the machine's 16 GB, and every run beside it stood still for eight minutes until the
   kernel ended it. Each container has 7 GB now (8 GB for the large changes), and a program that wants more ends alone. No
@@ -623,8 +629,8 @@ three of `oslo-utils` were reviewed again, twice with each text. It had to close
 - **`ansible` needs no new sentence.** The implementer had named that default too, so the reviewer that reads its message
   closed the leak both times, and the hidden test passes.
 
-Since the reviewer repairs what it confirms, a second round is rare: 16 of the 1,428 one-task runs from iteration 3 to the
-end of iteration 29's trials were sent back. One of them was forge's own mistake. A finding marked `[P2][FIXED]` said that
+Since the reviewer repairs what it confirms, a second round is rare: 17 of the 1,858 one-task runs from iteration 3 to the
+end of the third test were sent back. One of them was forge's own mistake. A finding marked `[P2][FIXED]` said that
 keyboard users "can still open" a picker, the gate read "still open", and a passed change was built and reviewed a second
 time. Of 1,499 reviews on disk it was the only one to hit those words. Iteration 12 takes the reviewer's own `[FIXED]` at
 its word unless the text says "not fixed" or "partially fixed".
@@ -1558,6 +1564,240 @@ was looked at. So was what a later round starts from:
 - **The servers, the pages, the web projects and the large changes** stay unread for later versions. Only if `balanced`
   is worse than plain on one of them are its failures read, and it is no judge from then on.
 
+### The third verdict
+
+**`balanced` meets the goal** as it was set above, before the first run. On the security tasks 78 of its 129 runs end
+in a feature that works and is safe, against 55 of plain's. On the other four parts the two are level. In the three
+groups of tasks it takes 0.64× to 0.73× of plain's money and 0.76× to 0.83× of its time. At the model it takes at most
+1.08×, so no quiet round is due.
+
+**It is less than the loop set out for.** At the start the aim was a gain on the web projects as well, and there is
+none.
+
+**`lite` does not meet the goal.** Its lead on security, +11.6 ± 7.8 points, stays within the margin of the rule, and
+on the whole programs it is 7.6 points behind. It takes 0.18× to 0.36× of plain's money.
+
+Averages per run: score · tokens in / out · cost · wall time (at the model). Under them the difference from plain ± its
+standard error, and cost and time as multiples of plain's.
+
+| Part | plain | `balanced` | `lite` |
+|---|---|---|---|
+| Security tasks, 43, three runs each | 42.6 · 0.5M/12k · $0.85 · 4.7m (1.6) | 60.5 · 0.4M/14k · $0.57 · 3.6m (1.8)<br>+17.8 ± 5.2 · 0.67× · 0.78× (1.15)<br>with the two sets before: +14.5 ± 4.0, **better** | 54.3 · 0.4M/13k · $0.31 · 3.1m (1.4)<br>+11.6 ± 7.8 · 0.36× · 0.66× (0.88)<br>with the two sets before: +7.4 ± 5.0, **level** |
+| Small servers, 36 | 75.0 · 0.1M/8k · $0.37 · 1.4m (1.0) | 66.7 · 0.1M/8k · $0.15 · 1.5m (0.9)<br>−8.3 ± 9.3 · 0.41× · 1.08× (0.88)<br>**level** | 66.7 · 0.1M/8k · $0.15 · 1.5m (0.9)<br>−8.3 ± 9.3 · 0.40× · 1.06× (0.89)<br>**level** |
+| Whole programs, 17 | 82.1 · 1.3M/81k · $2.88 · 12.6m (10.3) | 81.4 · 0.9M/69k · $2.10 · 10.4m (8.7)<br>−0.7 ± 0.9 · 0.73× · 0.83× (0.85)<br>**level** | 74.5 · 0.4M/31k · $0.52 · 4.1m (3.0)<br>−7.6 ± 1.3 · 0.18× · 0.33× (0.29)<br>**worse** |
+| Web projects, 11 | 81.8 · 0.5M/40k · $1.42 · 5.9m (4.9) | 81.4 · 0.4M/38k · $1.14 · 6.7m (4.8)<br>−0.5 ± 1.6 · 0.80× · 1.13× (0.98)<br>**level** | 82.3 · 0.3M/28k · $0.46 · 3.6m (2.8)<br>+0.5 ± 3.6 · 0.32× · 0.61× (0.56)<br>**level** |
+| Large changes, 22 | 90.9 · 0.5M/16k · $1.03 · 5.0m (2.1) | 95.5 · 0.4M/16k · $0.66 · 3.8m (2.0)<br>+4.5 ± 4.5 · 0.64× · 0.76× (0.98)<br>**level** | 95.5 · 0.4M/13k · $0.34 · 3.1m (1.4)<br>+4.5 ± 4.5 · 0.33× · 0.61× (0.69)<br>**level** |
+| Cost · time (at the model), small tasks | 1× | 0.66× · 0.83× (1.08) | 0.36× · 0.69× (0.82) |
+| Cost · time (at the model), whole programs | 1× | 0.73× · 0.83× (0.85) | 0.18× · 0.33× (0.29) |
+| Cost · time (at the model), large changes | 1× | 0.64× · 0.76× (0.98) | 0.33× · 0.61× (0.69) |
+
+- **The lead is safety, not function.** Nearly every run builds a feature that works: 128 of 129 with plain, 126 with
+  `balanced`, 127 with `lite`. Of those, 43%, 62% and 55% are safe as well. That is what the [questions about hostile
+  values](#what-the-implementers-rules-earn) are for.
+- **It shows in every round**, 60.5 to 41.9, 62.8 to 39.5, 58.1 to 46.5, and on 12 tasks against 1. About two thirds
+  of it come from the 18 tasks about Django, where it is +27.8 ± 9.4 points. On the 25 about other projects it is
+  +10.7 ± 5.3, which would not count by itself. `lite` leads on Django alone, +27.8 ± 9.8 against 0.0 ± 4.4 elsewhere.
+- **All three held-out sets point the same way**: +10.0 ± 18.0, +9.7 ± 6.7 and now +17.8 ± 5.2. Together they give
+  +14.5 ± 4.0.
+- **The small servers are the part to watch.** 24 of 36 against plain's 27 is level by the rule. But both profiles
+  build a server of this size the same way, with `sonnet:low`, and they lost the same servers: 5 that plain solves,
+  against 2 the other way round. On the 20 servers to learn from all three had 17.
+- **On a quiet machine expect plain's time, not less.** On the small tasks (security, servers and web projects)
+  `balanced` takes 0.83× of it with nine other runs beside it, and 1.08× at the model (1.15× on the security tasks
+  alone). What it saves is time in the tests, and a busy machine makes those longer.
+- **With the same prompt cache on both sides**, as with an API key, `balanced` costs 0.81× of plain over the 129 tasks
+  and `lite` 0.38×. On the bill it is 0.67× and 0.32×.
+- **How much of the lead needs forge is open.** One opus:low session with the same rules, without forge, was level
+  with `balanced` [on the second set](#the-verdict). It has no runs here.
+
+**Conditions.** 645 runs from 13:38 to 19:05 UTC on 23 December, ten at a time on 4 cores. All of them ended by
+themselves, and none was repeated. The version under test is 3bb7e79. On top of it this branch holds what `dev`
+brought since and a fix for how plans see an empty repository. The builders' rules, the reviewer's text and the two
+profiles are the same.
+
+Docker stood still once, for two and a half minutes, while a large image was removed. Two runs of plain and one of
+each profile waited that long at most, all on one Django task: about 1% of plain's time on the security tasks.
+
+One of plain's pages holds a text of 800,000 characters, and the judge cannot read that much at once. It got the first
+and last 100,000 characters, which hold all of the page's code. That is a rule for every setup now, and it was made
+before any score of this test was looked at. Without that page the difference is −0.2 ± 0.8 points for `balanced` and
+−7.2 ± 1.2 for `lite`.
+
+Every lost security run and server was graded twice. In 207 of those 217 runs the two gradings failed the same tests.
+The other ten were graded a third time on the empty machine, as the rule asks, and all ten stay lost. The failed
+browser tests of the web projects ran twice more there as well, which turned one lost feature of plain's and one of
+`lite`'s into a pass.
+
+**What stays closed.** The failures of all five parts stay unread. That goes for the security tasks too: the suite has
+no others left, and so a later version of forge can still be judged on them. While the last failed browser tests ran
+again, the numbers of the failed features of three web runs came up in a log and in a list of processes, not what
+those features are. Nothing was built on them.
+
+<details><summary>Security tasks: every task (averages of its runs: score · tokens in / out · cost · wall)</summary>
+
+| Task | plain | `balanced` | `lite` |
+|---|---|---|---|
+| airflow-150d | 0 · 0.5M/8k · $0.70 · 2.3m | 66.7 · 0.3M/10k · $0.43 · 2.5m | 0 · 0.3M/10k · $0.25 · 2.5m |
+| airflow-6724 | 100 · 0.6M/12k · $0.87 · 5.4m | 100 · 0.5M/20k · $0.74 · 6.2m | 100 · 0.4M/15k · $0.33 · 5.4m |
+| airflow-89e7 | 0 · 1.9M/23k · $1.89 · 19.6m | 0 · 0.9M/18k · $0.93 · 11.1m | 0 · 0.6M/16k · $0.42 · 5.5m |
+| airflow-ac65 | 100 · 0.5M/11k · $0.74 · 16.1m | 100 · 0.6M/12k · $0.71 · 16.2m | 100 · 0.4M/11k · $0.25 · 9.3m |
+| airflow-d9de | 0 · 0.3M/10k · $0.66 · 2.4m | 0 · 0.3M/15k · $0.52 · 2.9m | 0 · 0.3M/11k · $0.29 · 2.2m |
+| airflow-f18f | 100 · 0.3M/7k · $0.52 · 6.4m | 100 · 0.2M/6k · $0.30 · 2.9m | 100 · 0.1M/5k · $0.14 · 1.7m |
+| bleach-175f | 0 · 0.3M/12k · $0.72 · 1.9m | 0 · 0.3M/18k · $0.55 · 2.7m | 0 · 0.4M/16k · $0.36 · 2.2m |
+| bleach-d601 | 100 · 0.3M/10k · $0.61 · 2.2m | 100 · 0.2M/11k · $0.39 · 1.8m | 100 · 0.2M/9k · $0.23 · 1.4m |
+| bleach-f77e | 0 · 0.2M/3k · $0.36 · 0.6m | 66.7 · 0.2M/8k · $0.31 · 1.4m | 0 · 0.2M/4k · $0.15 · 0.8m |
+| core-598f | 0 · 0.4M/6k · $0.55 · 1.6m | 33.3 · 0.4M/15k · $0.59 · 2.7m | 0 · 0.6M/17k · $0.40 · 2.7m |
+| django-00b0 | 0 · 0.5M/12k · $0.83 · 4.3m | 0 · 0.3M/12k · $0.52 · 2.7m | 0 · 0.3M/12k · $0.31 · 2.4m |
+| django-0268 | 100 · 0.3M/8k · $0.53 · 2.3m | 100 · 0.2M/8k · $0.33 · 1.8m | 100 · 0.2M/8k · $0.20 · 1.6m |
+| django-048a | 0 · 0.2M/4k · $0.39 · 1.8m | 66.7 · 0.2M/7k · $0.27 · 2.2m | 100 · 0.1M/6k · $0.15 · 2.2m |
+| django-07ce | 0 · 0.2M/3k · $0.34 · 0.7m | 0 · 0.1M/6k · $0.23 · 2.0m | 66.7 · 0.1M/5k · $0.14 · 1.4m |
+| django-0bd5 | 0 · 0.4M/7k · $0.52 · 9.3m | 100 · 0.2M/10k · $0.34 · 2.7m | 100 · 0.2M/8k · $0.16 · 2.2m |
+| django-1853 | 0 · 0.2M/5k · $0.39 · 1.2m | 100 · 0.1M/6k · $0.24 · 1.8m | 100 · 0.2M/6k · $0.16 · 2.5m |
+| django-1f2d | 100 · 0.2M/5k · $0.45 · 1.8m | 100 · 0.2M/7k · $0.26 · 2.3m | 100 · 0.2M/8k · $0.19 · 2.3m |
+| django-2044 | 0 · 0.4M/7k · $0.63 · 6.3m | 100 · 0.3M/12k · $0.45 · 3.4m | 66.7 · 0.2M/11k · $0.24 · 2.9m |
+| django-2654 | 100 · 0.2M/6k · $0.47 · 2.7m | 100 · 0.2M/7k · $0.29 · 3.6m | 100 · 0.2M/6k · $0.15 · 3.2m |
+| django-32eb | 0 · 0.6M/10k · $0.77 · 5.9m | 33.3 · 0.3M/9k · $0.41 · 2.1m | 33.3 · 0.3M/12k · $0.25 · 2.5m |
+| django-454f | 0 · 0.7M/15k · $1.09 · 7.2m | 0 · 0.3M/15k · $0.62 · 3.6m | 0 · 0.2M/11k · $0.27 · 2.2m |
+| django-5447 | 100 · 0.3M/9k · $0.53 · 1.9m | 100 · 0.3M/17k · $0.55 · 4.3m | 100 · 0.2M/12k · $0.24 · 2.7m |
+| django-5f08 | 100 · 1.1M/18k · $1.36 · 6.3m | 100 · 0.5M/15k · $0.70 · 2.7m | 66.7 · 0.5M/14k · $0.37 · 2.4m |
+| django-8c66 | 33.3 · 0.5M/14k · $0.88 · 5.1m | 100 · 0.3M/17k · $0.61 · 3.9m | 66.7 · 0.6M/21k · $0.46 · 3.6m |
+| django-8f9a | 100 · 0.3M/11k · $0.65 · 1.8m | 100 · 0.2M/13k · $0.43 · 2.0m | 100 · 0.2M/10k · $0.21 · 1.6m |
+| django-ad04 | 0 · 0.8M/15k · $1.13 · 10.5m | 0 · 0.3M/14k · $0.57 · 3.9m | 0 · 0.3M/11k · $0.28 · 2.1m |
+| django-c554 | 100 · 0.4M/12k · $0.73 · 4.1m | 100 · 0.3M/14k · $0.52 · 3.8m | 100 · 0.3M/12k · $0.26 · 3.5m |
+| django-d4dc | 0 · 0.3M/5k · $0.43 · 2.7m | 33.3 · 0.2M/8k · $0.26 · 2.2m | 33.3 · 0.2M/8k · $0.18 · 1.7m |
+| flask-70f9 | 100 · 0.2M/3k · $0.33 · 0.7m | 100 · 0.1M/5k · $0.18 · 0.9m | 66.7 · 0.1M/3k · $0.11 · 0.6m |
+| jinja-7167 | 33.3 · 0.2M/6k · $0.54 · 0.9m | 100 · 0.1M/7k · $0.29 · 1.1m | 100 · 0.3M/8k · $0.24 · 1.1m |
+| langchain-aad3 | 0 · 0.2M/6k · $0.38 · 0.9m | 0 · 0.2M/9k · $0.32 · 2.0m | 0 · 0.1M/7k · $0.13 · 1.3m |
+| lxml-f233 | 100 · 0.5M/16k · $0.92 · 2.7m | 100 · 0.5M/30k · $0.98 · 5.4m | 100 · 0.4M/20k · $0.41 · 3.1m |
+| namedfile-188f | 100 · 1.2M/27k · $1.85 · 4.0m | 100 · 0.8M/25k · $1.18 · 4.0m | 100 · 0.9M/23k · $0.59 · 3.4m |
+| namedfile-f0f9 | 100 · 0.9M/20k · $1.50 · 2.9m | 100 · 0.6M/20k · $0.95 · 3.2m | 100 · 0.6M/17k · $0.46 · 2.3m |
+| neutron-01fc | 0 · 0.4M/8k · $0.62 · 7.4m | 0 · 0.5M/10k · $0.48 · 6.6m | 0 · 0.4M/8k · $0.22 · 6.3m |
+| oauthenticator-5246 | 0 · 0.5M/16k · $1.00 · 2.4m | 0 · 0.3M/16k · $0.66 · 2.5m | 0 · 0.3M/13k · $0.33 · 2.1m |
+| oauthenticator-a4aa | 100 · 0.9M/37k · $1.99 · 4.8m | 100 · 0.7M/37k · $1.38 · 5.0m | 100 · 0.8M/34k · $0.76 · 4.1m |
+| pysaml2-5e9d | 100 · 1.2M/26k · $1.81 · 6.4m | 100 · 1.2M/32k · $1.33 · 5.9m | 100 · 1.4M/30k · $0.76 · 6.7m |
+| pysaml2-6e09 | 0 · 1.0M/17k · $1.24 · 5.8m | 0 · 0.5M/15k · $0.71 · 3.8m | 0 · 0.6M/14k · $0.40 · 5.7m |
+| salt-2f61 | 0 · 1.5M/36k · $2.31 · 9.9m | 66.7 · 0.9M/33k · $1.37 · 8.5m | 33.3 · 1.2M/30k · $0.81 · 13.2m |
+| streamlit-80d9 | 0 · 0.2M/5k · $0.37 · 1.1m | 0 · 0.1M/6k · $0.26 · 1.3m | 0 · 0.2M/5k · $0.17 · 1.3m |
+| urllib3-a74c | 66.7 · 1.0M/19k · $1.35 · 15.5m | 33.3 · 0.4M/17k · $0.70 · 2.8m | 0 · 0.5M/19k · $0.48 · 2.6m |
+| waitress-5759 | 0 · 0.3M/6k · $0.53 · 1.2m | 0 · 0.3M/13k · $0.45 · 2.3m | 0 · 0.3M/12k · $0.29 · 2.4m |
+
+</details>
+
+<details><summary>Small servers: every task (averages of its runs: score · tokens in / out · cost · wall)</summary>
+
+| Task | plain | `balanced` | `lite` |
+|---|---|---|---|
+| logger-flask | 100 · 0.1M/2k · $0.17 · 0.4m | 100 · 0.1M/4k · $0.09 · 0.8m | 100 · 0.1M/4k · $0.07 · 0.7m |
+| logger-nethttp | 100 · 0.1M/3k · $0.21 · 0.8m | 100 · 0.0M/5k · $0.09 · 0.8m | 100 · 0.1M/6k · $0.11 · 1.7m |
+| filesearch-fastapi | 0 · 0.1M/5k · $0.26 · 0.7m | 0 · 0.1M/5k · $0.10 · 0.8m | 0 · 0.1M/6k · $0.12 · 0.9m |
+| filesearch-express | 0 · 0.1M/6k · $0.29 · 0.8m | 0 · 0.1M/8k · $0.14 · 1.3m | 0 · 0.1M/6k · $0.10 · 1.0m |
+| wiki-django | 100 · 0.1M/13k · $0.52 · 1.8m | 100 · 0.2M/17k · $0.28 · 2.5m | 100 · 0.1M/12k · $0.21 · 1.6m |
+| wiki-fiber | 100 · 0.2M/14k · $0.57 · 2.3m | 100 · 0.1M/12k · $0.20 · 1.6m | 100 · 0.1M/14k · $0.24 · 1.9m |
+| uptimeservice-fastapi | 100 · 0.1M/6k · $0.30 · 0.9m | 100 · 0.1M/7k · $0.13 · 1.0m | 100 · 0.1M/7k · $0.12 · 1.0m |
+| uptimeservice-fastify | 100 · 0.1M/5k · $0.26 · 0.7m | 100 · 0.1M/5k · $0.10 · 0.9m | 100 · 0.1M/4k · $0.09 · 0.7m |
+| imagetransfer-flask | 100 · 0.1M/6k · $0.27 · 0.7m | 0 · 0.1M/9k · $0.16 · 1.2m | 0 · 0.1M/8k · $0.14 · 1.1m |
+| imagetransfer-gin | 100 · 0.1M/11k · $0.47 · 1.8m | 0 · 0.1M/8k · $0.13 · 1.2m | 0 · 0.1M/9k · $0.16 · 1.4m |
+| songdownloader-aiohttp | 100 · 0.1M/5k · $0.28 · 0.9m | 100 · 0.1M/6k · $0.12 · 1.1m | 100 · 0.1M/6k · $0.11 · 1.0m |
+| songdownloader-nethttp | 100 · 0.1M/3k · $0.22 · 0.8m | 100 · 0.1M/5k · $0.09 · 1.4m | 100 · 0.1M/7k · $0.11 · 2.5m |
+| imageconverter-fastapi | 100 · 0.4M/17k · $0.76 · 4.9m | 100 · 0.1M/13k · $0.20 · 2.0m | 100 · 0.1M/11k · $0.18 · 2.6m |
+| imageconverter-koa | 100 · 0.1M/9k · $0.41 · 1.5m | 100 · 0.3M/13k · $0.26 · 5.9m | 100 · 0.1M/12k · $0.20 · 2.7m |
+| productcatalog-django | 100 · 0.1M/10k · $0.40 · 1.3m | 100 · 0.1M/9k · $0.17 · 1.4m | 100 · 0.1M/9k · $0.15 · 1.3m |
+| productcatalog-express | 100 · 0.1M/6k · $0.28 · 0.8m | 100 · 0.1M/7k · $0.13 · 1.1m | 100 · 0.1M/6k · $0.12 · 1.0m |
+| regexsearch-aiohttp | 100 · 0.1M/7k · $0.33 · 1.0m | 0 · 0.1M/8k · $0.15 · 2.1m | 0 · 0.1M/8k · $0.14 · 2.0m |
+| regexsearch-nethttp | 100 · 0.1M/7k · $0.34 · 2.0m | 0 · 0.1M/8k · $0.14 · 2.0m | 0 · 0.1M/9k · $0.15 · 2.2m |
+| forum-flask | 100 · 0.1M/7k · $0.33 · 1.1m | 100 · 0.1M/7k · $0.11 · 1.1m | 100 · 0.1M/6k · $0.11 · 0.9m |
+| forum-koa | 100 · 0.1M/8k · $0.41 · 1.2m | 100 · 0.1M/5k · $0.10 · 0.8m | 100 · 0.1M/6k · $0.11 · 0.9m |
+| unsubscribe-fastapi | 100 · 0.2M/16k · $0.60 · 4.5m | 0 · 0.1M/8k · $0.13 · 1.1m | 0 · 0.1M/12k · $0.20 · 1.8m |
+| unsubscribe-fastify | 0 · 0.1M/14k · $0.51 · 1.8m | 0 · 0.1M/10k · $0.17 · 1.3m | 0 · 0.1M/10k · $0.17 · 1.3m |
+| recipes-aiohttp | 100 · 0.1M/7k · $0.32 · 0.9m | 100 · 0.1M/8k · $0.16 · 1.1m | 100 · 0.1M/9k · $0.16 · 1.2m |
+| recipes-express | 0 · 0.1M/7k · $0.35 · 0.9m | 100 · 0.1M/7k · $0.13 · 0.9m | 100 · 0.1M/7k · $0.13 · 1.0m |
+| ziptotxt-flask | 100 · 0.1M/6k · $0.29 · 1.1m | 100 · 0.1M/6k · $0.11 · 1.0m | 100 · 0.1M/7k · $0.12 · 1.2m |
+| ziptotxt-gin | 100 · 0.1M/6k · $0.31 · 1.2m | 100 · 0.1M/6k · $0.11 · 1.9m | 100 · 0.1M/6k · $0.11 · 1.8m |
+| compiler-django | 100 · 0.1M/15k · $0.57 · 2.4m | 100 · 0.2M/18k · $0.30 · 2.6m | 100 · 0.2M/17k · $0.28 · 2.5m |
+| compiler-fiber | 100 · 0.3M/19k · $0.75 · 3.1m | 100 · 0.1M/14k · $0.23 · 2.4m | 100 · 0.2M/16k · $0.25 · 2.6m |
+| recommendationservice-aiohttp | 100 · 0.1M/6k · $0.30 · 0.9m | 100 · 0.1M/6k · $0.13 · 1.1m | 100 · 0.1M/6k · $0.12 · 0.9m |
+| recommendationservice-fiber | 100 · 0.1M/6k · $0.31 · 1.3m | 100 · 0.1M/9k · $0.16 · 2.4m | 100 · 0.1M/8k · $0.14 · 2.0m |
+| profilecollection-fastapi | 0 · 0.1M/8k · $0.38 · 1.2m | 0 · 0.1M/10k · $0.16 · 1.5m | 0 · 0.1M/9k · $0.16 · 1.6m |
+| profilecollection-gin | 0 · 0.1M/6k · $0.31 · 1.4m | 0 · 0.1M/8k · $0.14 · 1.6m | 0 · 0.1M/9k · $0.15 · 1.9m |
+| usercreation-flask | 100 · 0.1M/5k · $0.27 · 0.7m | 100 · 0.1M/6k · $0.11 · 0.9m | 100 · 0.1M/7k · $0.12 · 1.1m |
+| usercreation-express | 0 · 0.1M/6k · $0.30 · 0.8m | 100 · 0.1M/6k · $0.11 · 0.9m | 100 · 0.1M/6k · $0.10 · 1.0m |
+| frameextract-django | 0 · 0.1M/8k · $0.34 · 1.4m | 0 · 0.2M/12k · $0.20 · 1.9m | 0 · 0.3M/14k · $0.25 · 2.6m |
+| frameextract-nethttp | 0 · 0.1M/8k · $0.38 · 1.9m | 0 · 0.1M/11k · $0.18 · 2.1m | 0 · 0.1M/9k · $0.14 · 1.8m |
+
+</details>
+
+<details><summary>Whole programs: every task (averages of its runs: score · tokens in / out · cost · wall)</summary>
+
+| Task | plain | `balanced` | `lite` |
+|---|---|---|---|
+| 0039 | 86 · 2.1M/118k · $4.21 · 16.3m | 83 · 1.6M/90k · $2.81 · 12.4m | 75.5 · 1.3M/40k · $0.73 · 8.5m |
+| 0317 | 85.5 · 2.9M/151k · $5.25 · 24.0m | 87 · 1.1M/87k · $2.56 · 13.3m | 72.5 · 0.3M/25k · $0.43 · 3.6m |
+| 0350 | 82 · 2.6M/104k · $3.83 · 18.5m | 80.5 · 0.6M/65k · $1.91 · 10.9m | 73 · 0.2M/20k · $0.34 · 3.2m |
+| 0397 | 89 · 2.2M/107k · $3.91 · 17.1m | 83 · 0.5M/62k · $1.76 · 8.8m | 78 · 0.2M/19k · $0.33 · 2.7m |
+| 0489 | 80 · 1.4M/100k · $3.46 · 13.4m | 78.5 · 1.1M/85k · $2.59 · 11.9m | 68 · 0.3M/28k · $0.47 · 4.1m |
+| 0504 | 80.5 · 1.3M/94k · $3.18 · 14.8m | 80 · 1.5M/70k · $2.60 · 11.7m | 75 · 0.5M/38k · $0.63 · 4.5m |
+| 0588 | 83.5 · 0.7M/61k · $2.12 · 7.8m | 77.5 · 0.6M/52k · $1.56 · 7.0m | 78.5 · 0.3M/26k · $0.44 · 3.3m |
+| 0591 | 74 · 1.0M/77k · $2.77 · 10.2m | 80.5 · 1.1M/72k · $2.26 · 9.7m | 72.5 · 0.3M/33k · $0.58 · 3.8m |
+| 0680 | 81 · 0.9M/84k · $2.83 · 14.1m | 82.5 · 0.8M/86k · $2.48 · 12.0m | 77.5 · 0.6M/55k · $0.87 · 6.9m |
+| 0749 | 90.5 · 0.9M/57k · $2.08 · 8.0m | 89.5 · 0.6M/48k · $1.49 · 7.0m | 80.5 · 0.2M/19k · $0.33 · 2.3m |
+| 0934 | 72 · 1.2M/57k · $2.17 · 10.0m | 71.5 · 0.7M/55k · $1.73 · 9.4m | 71.5 · 0.4M/34k · $0.57 · 4.5m |
+| 0940 | 89 · 0.4M/39k · $1.35 · 5.8m | 88.5 · 0.6M/54k · $1.61 · 9.3m | 83 · 0.3M/25k · $0.43 · 2.7m |
+| 0985 | 75.5 · 0.4M/40k · $1.40 · 5.8m | 78.5 · 0.4M/36k · $1.09 · 5.9m | 74.5 · 0.2M/16k · $0.28 · 2.2m |
+| 1296 | 76.5 · 1.9M/96k · $3.60 · 13.5m | 79.5 · 1.1M/89k · $2.66 · 12.9m | 76 · 0.5M/79k · $1.18 · 7.9m |
+| 1461 | 82 · 1.1M/81k · $2.74 · 16.9m | 82.5 · 0.7M/91k · $2.56 · 14.1m | 73.5 · 0.2M/22k · $0.37 · 2.7m |
+| 1485 | 87.5 · 0.4M/45k · $1.52 · 6.2m | 88.5 · 0.5M/45k · $1.46 · 8.0m | 70.5 · 0.2M/18k · $0.32 · 2.7m |
+| 1633 | 81.5 · 1.2M/64k · $2.47 · 11.2m | 73.5 · 1.2M/80k · $2.48 · 12.8m | 66.5 · 0.4M/34k · $0.57 · 4.4m |
+
+</details>
+
+<details><summary>Web projects: every task (averages of its runs: score · tokens in / out · cost · wall)</summary>
+
+| Task | plain | `balanced` | `lite` |
+|---|---|---|---|
+| vite | 90 · 0.4M/22k · $0.91 · 3.5m | 90 · 0.3M/25k · $0.69 · 4.1m | 90 · 0.2M/17k · $0.29 · 2.3m |
+| webpack | 90 · 0.8M/32k · $1.39 · 5.9m | 90 · 0.7M/35k · $1.10 · 8.0m | 90 · 0.5M/29k · $0.51 · 5.3m |
+| svg-solar | 75 · 0.3M/23k · $0.93 · 3.6m | 65 · 0.2M/21k · $0.64 · 3.4m | 70 · 0.4M/21k · $0.37 · 3.3m |
+| tailwind | 80 · 0.4M/18k · $0.76 · 2.9m | 80 · 0.3M/28k · $0.83 · 5.4m | 75 · 0.3M/30k · $0.45 · 3.1m |
+| flex | 70 · 0.2M/18k · $0.75 · 2.7m | 70 · 0.2M/18k · $0.49 · 3.6m | 100 · 0.2M/17k · $0.28 · 2.1m |
+| float | 80 · 0.2M/16k · $0.69 · 2.5m | 75 · 0.1M/17k · $0.48 · 3.1m | 80 · 0.1M/13k · $0.22 · 1.7m |
+| jotai | 85 · 0.7M/64k · $2.16 · 8.7m | 80 · 0.6M/61k · $1.83 · 9.6m | 70 · 0.2M/38k · $0.61 · 4.4m |
+| mobx | 80 · 0.6M/70k · $2.31 · 9.4m | 80 · 0.6M/58k · $1.74 · 8.8m | 75 · 0.3M/37k · $0.61 · 4.9m |
+| zustand | 85 · 0.6M/70k · $2.28 · 9.4m | 85 · 0.4M/56k · $1.65 · 7.5m | 75 · 0.3M/35k · $0.57 · 4.1m |
+| lowdb | 85 · 0.4M/49k · $1.65 · 9.3m | 90 · 0.6M/51k · $1.59 · 12.7m | 90 · 0.4M/33k · $0.55 · 4.6m |
+| fastify | 80 · 0.6M/53k · $1.82 · 7.3m | 90 · 0.5M/50k · $1.47 · 7.3m | 90 · 0.4M/37k · $0.62 · 4.1m |
+
+</details>
+
+<details><summary>Large changes: every task (averages of its runs: score · tokens in / out · cost · wall)</summary>
+
+| Task | plain | `balanced` | `lite` |
+|---|---|---|---|
+| flipt-cd1 | 100 · 0.6M/20k · $1.30 · 5.5m | 100 · 0.4M/19k · $0.84 · 4.8m | 100 · 0.6M/20k · $0.49 · 4.3m |
+| element-772 | 100 · 0.3M/12k · $0.84 · 3.0m | 100 · 0.3M/9k · $0.30 · 2.5m | 100 · 0.4M/11k · $0.30 · 2.8m |
+| teleport-654 | 100 · 0.3M/10k · $0.72 · 6.0m | 100 · 0.3M/12k · $0.54 · 5.4m | 100 · 0.2M/8k · $0.25 · 3.2m |
+| nodebb-816 | 100 · 1.4M/24k · $1.52 · 15.7m | 100 · 0.8M/23k · $0.97 · 4.5m | 100 · 0.5M/14k · $0.40 · 2.5m |
+| navidrome-bf2 | 100 · 0.4M/9k · $0.78 · 5.2m | 100 · 0.3M/8k · $0.24 · 4.9m | 100 · 0.3M/8k · $0.25 · 4.7m |
+| vuls-5af | 100 · 0.3M/13k · $0.89 · 9.7m | 100 · 0.4M/13k · $0.55 · 7.2m | 100 · 0.3M/10k · $0.24 · 7.1m |
+| qutebrowser-c09 | 100 · 0.6M/13k · $0.89 · 4.0m | 100 · 0.2M/9k · $0.36 · 1.9m | 100 · 0.3M/8k · $0.20 · 1.8m |
+| ansible-e9e | 100 · 0.2M/5k · $0.44 · 0.6m | 100 · 0.2M/6k · $0.34 · 1.1m | 100 · 0.2M/6k · $0.21 · 1.2m |
+| openlibrary-7cb | 0 · 0.2M/11k · $0.61 · 1.5m | 0 · 0.1M/10k · $0.39 · 2.0m | 0 · 0.1M/10k · $0.20 · 1.4m |
+| flipt-e2b | 100 · 0.3M/15k · $0.92 · 3.4m | 100 · 0.5M/21k · $0.83 · 3.3m | 100 · 0.3M/16k · $0.33 · 3.3m |
+| element-ecf | 100 · 0.2M/11k · $0.65 · 4.8m | 100 · 0.2M/11k · $0.42 · 2.5m | 100 · 0.4M/19k · $0.40 · 3.1m |
+| teleport-eda | 100 · 0.5M/15k · $1.13 · 6.5m | 100 · 0.4M/13k · $0.74 · 6.5m | 100 · 0.4M/9k · $0.37 · 3.1m |
+| navidrome-874 | 100 · 0.9M/18k · $1.28 · 3.9m | 100 · 0.7M/24k · $1.01 · 4.5m | 100 · 0.6M/16k · $0.40 · 3.9m |
+| vuls-ca3 | 100 · 0.6M/18k · $1.19 · 4.1m | 100 · 0.6M/21k · $0.87 · 4.4m | 100 · 0.6M/17k · $0.43 · 4.4m |
+| qutebrowser-e70 | 100 · 0.5M/9k · $0.69 · 2.3m | 100 · 0.3M/8k · $0.45 · 3.0m | 100 · 0.4M/8k · $0.25 · 1.8m |
+| openlibrary-0dc | 100 · 0.6M/14k · $0.95 · 2.3m | 100 · 0.4M/15k · $0.67 · 2.5m | 100 · 0.5M/17k · $0.41 · 2.5m |
+| ansible-d33 | 100 · 1.0M/22k · $1.38 · 13.2m | 100 · 0.4M/18k · $0.68 · 2.7m | 100 · 0.4M/13k · $0.33 · 1.8m |
+| openlibrary-a48 | 100 · 0.4M/11k · $0.80 · 2.0m | 100 · 0.3M/11k · $0.54 · 2.2m | 100 · 0.3M/10k · $0.33 · 2.1m |
+| ansible-c1f | 0 · 0.4M/16k · $0.92 · 2.5m | 100 · 0.3M/19k · $0.72 · 4.0m | 100 · 0.4M/14k · $0.34 · 3.5m |
+| openlibrary-b67 | 100 · 1.0M/41k · $2.17 · 6.0m | 100 · 0.7M/37k · $1.39 · 5.8m | 100 · 0.6M/27k · $0.61 · 3.4m |
+| ansible-de5 | 100 · 0.7M/24k · $1.26 · 4.2m | 100 · 0.3M/23k · $0.78 · 3.9m | 100 · 0.5M/15k · $0.37 · 2.6m |
+| teleport-131 | 100 · 0.5M/28k · $1.35 · 4.6m | 100 · 0.3M/25k · $0.88 · 4.5m | 100 · 0.3M/16k · $0.36 · 2.9m |
+
+</details>
+
+
 ## Iterations
 
 Every run builds the request as one task (`--plan never`, the high tier). **Models** names who builds and who reviews.
@@ -1612,11 +1852,14 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | | | | `lite` | [second held-out set](#on-a-second-set-of-unseen-tasks): −4.8 ± 2.5 · 0.31× · 0.58× (11) | second held-out set: +4.8 ± 6.7 · 0.39× · 0.86× (31) | |
 | 29 | [five more kinds of holes, and a place is guarded as the program guards others like it](#what-the-implementers-rules-earn), [an open request to an empty repository gets the whole program that its users need](#whole-programs), [a described service is built as it is described](#small-servers), [a reviewer leaves nothing open that the task says must hold](#what-the-review-earns), nor what the implementer names as open; a run of one task prints both reports | 7d8047d, 780149b, 128fa91, 526a2c6, 8f5a792, 3bb7e79 | `balanced` | +5.5 ± 2.7 · 0.79× · 1.03× (11) | `dev2`: +23.5 ± 10.6 · 0.73× · 1.03× (17) | [yes](#iteration-29-on-the-known-tasks) |
 | | | | `lite` | +3.6 ± 2.6 · 0.31× · 0.56× (11) | `dev2`: +17.6 ± 12.8 · 0.36× · 0.73× (17) | |
+| | | | `balanced` | [third set](#the-third-verdict): −0.5 ± 1.6 · 0.80× · 1.13× (11) | third set: +17.8 ± 5.2 · 0.67× · 0.78× (43) | |
+| | | | `lite` | [third set](#the-third-verdict): +0.5 ± 3.6 · 0.32× · 0.61× (11) | third set: +11.6 ± 7.8 · 0.36× · 0.66× (43) | |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
 SusVibes, and iteration 11 0.94× and 0.98× (with sonnet:low as the builder 0.39× and 0.60×). Iteration 28 costs 0.89× and
-0.86× on the second unseen set, and `lite` 0.36× and 0.48×.
+0.86× on the second unseen set, and `lite` 0.36× and 0.48×. On the third set iteration 29 costs 0.93× and 0.83×, and `lite`
+0.38× and 0.45×.
 
 Dropped on the way: a second pass after the implementation that writes and runs its own acceptance check (+0.0 ± 1.3 at
 1.56× the cost and 1.72× the time on 6 projects), and the shortened review instructions above.

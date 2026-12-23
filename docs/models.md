@@ -53,10 +53,14 @@ What it says:
 - **`sonnet:low` is the bargain**: −1.8 ± 1.5 points against `opus:low` on the projects and the same result on the
   security tasks, for 34 to 46% of plain's cost.
 - **More effort did not help sonnet.** `sonnet:medium` cost more than `sonnet:low` and scored −5.9 ± 3.4 against `opus:low`.
-- **On tasks that nobody had looked at, the lead is a tie.** The 20 tasks above are ones that forge's rules were made on.
-  On [64 others](bench-loop.md#the-verdict) (web projects, security tasks and large changes) `balanced` scored level with
-  plain for 0.70× the cost and 0.86× the time, and `lite` for 0.35× and 0.72×. What holds is the saving. Part of it is
-  forge's shorter prompt cache: with an API key, where plain's is as short, the costs are 0.85× and 0.42×.
+- **On tasks that forge was not tuned on, the lead on security holds.** The 20 tasks above are ones that forge's rules were
+  made on. On [129 others](bench-loop.md#the-third-verdict) `balanced` ships 60 of 100 security features working and safe,
+  where plain ships 43. On web projects, small servers, whole programs and large changes the two score level. `balanced`
+  takes 0.67× plain's money and 0.82× its time over all of them.
+- **`lite` takes 0.32× the money and 0.60× the time there.** Its lead on security is not proven, and on whole programs it is
+  7.6 points behind plain, so give an open request for a whole page or program to `balanced`.
+- **Part of the saving is forge's shorter prompt cache.** With an API key, where plain's is as short, the costs are 0.81×
+  and 0.38×.
 
 The recommendation:
 
