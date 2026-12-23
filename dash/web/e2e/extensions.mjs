@@ -358,7 +358,7 @@ try {
     await page.evaluate(() => {
       location.hash = '#/extensions/manage'
     })
-    await extensionList.getByRole('group', { name: 'Get more' }).waitFor({ timeout: 10_000 })
+    await extensionList.getByRole('region', { name: 'Get more' }).waitFor({ timeout: 10_000 })
   }
   const manageExtension = async (name) => {
     await manageList()
