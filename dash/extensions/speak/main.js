@@ -6,7 +6,7 @@ import { forge } from './~kit/forge-kit.js'
 import { isAloud } from './aloud/settings.js'
 import { FOLDER, nameOf } from './doc/library.js'
 import { empty, tidyText } from './doc/script.js'
-import { spokenLines } from './doc/text.js'
+import { spokenLines, titleOf } from './doc/text.js'
 import { voiceById } from './engine/voices.js'
 import { Aloud } from './view/aloud.js'
 import { Home } from './view/home.js'
@@ -28,9 +28,6 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
 const [who, save, another] = [new Who(studio), new Save(studio), new Another(studio)]
-
-// titleOf are the first words of a text, for a name.
-const titleOf = (text) => text.trim().split(/\s+/).slice(0, 6).join(' ').replace(/[.,;:!?]+$/, '').slice(0, 60)
 
 const saveLines = (anchor, ids) => {
   const { doc, heard } = studio
@@ -152,6 +149,15 @@ const COMMANDS = {
   say: { title: 'Say something', when: () => studio.place !== 'home', run: () => shelf.on.home() },
 }
 
+// before is what the AI's tools take for "this": what the person has open, and what they picked in it, by its number.
+function before() {
+  const { doc, reading, picked, script } = studio
+  if (reading?.path) return { reading: reading.path }
+  if (!doc) return null
+  const at = picked.size ? null : studio.at
+  return { script: doc.path, items: script.items.flatMap(({ id }, i) => (picked.has(id) || id === at ? [i + 1] : [])), ...(at && { at: true }) }
+}
+
 const tell = soon(() => {
   const { doc, reading, place, loaded } = studio
   once('title', { title: doc ? doc.script.title || nameOf(doc.path) : reading ? reading.script.title : ({ words: 'Pronunciations', aloud: 'Announcements' }[place] ?? null) }, forge.panel.set)
@@ -160,6 +166,7 @@ const tell = soon(() => {
   once('chat', { chat: 'narrator', items: about() }, async (of) => {
     studio.running = (await forge.chat.context(of)).running
   })
+  if (loaded) once('picked', before(), (value) => forge.store.set({ key: 'picked', scope: 'project', value }))
   keepSoon()
 }, 200)
 
@@ -171,7 +178,6 @@ const did = (id) =>
   })
 forge.on('panel.action', ({ id }) => did(id))
 forge.on('command.run', ({ id }) => did(id))
-forge.on('jobs.stop', () => studio.saving?.stop())
 
 // ---- keys and the clipboard
 
@@ -244,6 +250,8 @@ forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running }) => {
   if (chat === 'narrator') studio.running = running
 })
+// What Forge says by itself waits for what is heard here.
+forge.on('bus.message', ({ topic, data }) => topic === 'listens?' && (studio.speaker.runs || studio.tape.element) && forge.bus.send({ topic: 'listens', data }).catch(() => {}))
 forge.on('store.changed', (change) => {
   if (isAloud(change)) aloud.load()
   else if (change.key === 'steps' && studio.loaded) studio.steps.load().then(() => studio.draw(), () => {}) // the panel is closing

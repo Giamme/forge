@@ -14,7 +14,9 @@ export class Speaker {
     this.rate = 1 // for the listener alone: the sound itself has the speed that the voice has
     this.state = 'still' // or plays, waits (for a sound that is not there yet), paused
     this.lines = () => [] // the lines as they are now: somebody may change them while they are heard
-    this.now = null // {line, sound, piece, at, over}: the line that is heard; at is where to begin in it, over that it is said
+    // The line that is said, {line, sound, piece, at, heard, over}: at is where to begin in it, heard that some of it is
+    // heard by now, over that all of it was said.
+    this.now = null
     this.playing = null // {element, piece, address}
     this.next = null // the same for the piece after it, which is made ready
   }
@@ -31,7 +33,7 @@ export class Speaker {
   }
 
   begin(line, at = 0) {
-    this.now = { line, sound: null, piece: 0, at, over: false }
+    this.now = { line, sound: null, piece: 0, at, heard: false, over: false }
     this.state = 'waits'
     this.tell()
     return this.say()
@@ -77,8 +79,12 @@ export class Speaker {
       this.fail(error.name === 'NotAllowedError' ? new Error('The browser lets nothing be heard before you have clicked in the app once') : error)
       return
     }
+    if (this.playing !== one) return
     const after = sound.pieces[now.piece + 1]
-    if (after && this.playing === one) this.next = this.ready(after)
+    if (after) this.next = this.ready(after)
+    if (now.heard) return
+    now.heard = true
+    this.tell()
   }
 
   ready(piece) {
