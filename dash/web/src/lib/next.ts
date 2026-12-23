@@ -19,6 +19,7 @@ export type Act =
   | { do: 'checks' }
   | { do: 'review' }
   | { do: 'take-in' }
+  | { do: 'by-hand' } // a terminal with the merge typed
   | { do: 'see'; tab: 'verification' | 'changes'; label: string }
   | { do: 'task'; task: string }
 
@@ -29,6 +30,7 @@ export interface Next {
   words?: string // the last words of what broke, as it said them
   ask?: string // the task whose question, decision or step is answered right here
   since?: number | null // work in progress: when it began
+  tried?: number // a try that came to this: when it was, for another one may come to the same
   act?: Act
   held?: boolean // the key waits: why says what to do first
   also: Act[]
@@ -238,6 +240,25 @@ function stopped(run: RunDetail, now: number): Next {
   return { ...next, lamp: 'hollow-amber', text: `The run stopped with ${total - done} of ${counted(total, 'task')} to go.`, why: joined(gone) }
 }
 
+// What could not even begin, of the commands that end a run: forge refused it, or it broke before its own work.
+const REFUSED: Record<string, { text: string; act: Act }> = {
+  review: { text: 'The final review could not start.', act: { do: 'review' } },
+  verify: { text: 'The checks could not start.', act: { do: 'checks' } },
+  integrate: { text: 'forge could not take the run in.', act: { do: 'take-in' } },
+}
+const ANSWERS = [0, 5, 6] // exit codes of one that did its work, whatever it came to
+
+function notStarted(run: RunDetail): Next | null {
+  const launch = run.launch
+  const refused = launch && REFUSED[launch.command]
+  if (!refused || (launch.exit !== null && ANSWERS.includes(launch.exit))) return null
+  const since = Math.max(run.final_review?.at ?? 0, run.integration?.integrations[0]?.at ?? 0)
+  // A later try says how things stand; one that ended without a word was ended from outside.
+  if (since > launch.at + 1) return null
+  const words = lastWord(launch.said)
+  return { lamp: 'red', text: refused.text, tried: launch.at, words: words ?? undefined, why: words ? undefined : 'Its process is gone: the computer went to sleep or restarted, or something ended it.', act: refused.act, also: [] }
+}
+
 // The ways a try to take the run in ended, other than merged.
 function notTaken(run: RunDetail): Next | null {
   const last = run.integration?.integrations[0]
@@ -245,10 +266,16 @@ function notTaken(run: RunDetail): Next | null {
   if (!last || last.at < Math.max(0, ...run.tasks.map((task) => task.merged_at ?? 0))) return null
   const [branch, Branch] = last.branch ? [last.branch, last.branch] : ['your branch', 'Your branch']
   const kept = `Nothing changed in ${branch}.`
-  const next = { lamp: 'red', act: { do: 'take-in' } as Act, also: [{ do: 'see', tab: 'changes', label: 'See the changes' }] as Act[] } as const
+  const next = { lamp: 'red', tried: last.at, act: { do: 'take-in' } as Act, also: [{ do: 'see', tab: 'changes', label: 'See the changes' }] as Act[] } as const
   switch (last.state) {
     case 'conflict':
-      return { ...next, text: `${Branch} and this run changed the same lines.`, why: joined(last.conflicts.length > 0 && `In ${some(last.conflicts)}.`, 'Merge it by hand in a terminal, or try again once the branch changed.') }
+      return {
+        ...next,
+        text: `${Branch} and this run changed the same lines.`,
+        why: joined(last.conflicts.length > 0 && `In ${some(last.conflicts)}.`, 'Bring the two together by hand: a terminal opens with the line typed for you.'),
+        act: { do: 'by-hand' },
+        also: [{ do: 'take-in' }, ...next.also],
+      }
     case 'checks':
       return { ...next, text: `The checks fail on ${branch} and this run together.`, why: kept }
     case 'review':
@@ -279,6 +306,9 @@ function finished(run: RunDetail, landing: RunLanding | null | undefined): Next 
       also: [{ do: 'checks' }],
     }
   }
+  const refused = notStarted(run)
+  // What holds it now says more than why forge refused it then.
+  if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? [see] : [{ do: 'take-in' }, see] }
   const tried = notTaken(run)
   if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
   if (asksForChanges(run)) {

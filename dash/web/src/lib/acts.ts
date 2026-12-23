@@ -34,6 +34,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return run.final_review ? 'Review it again' : 'Review it as a whole'
     case 'take-in':
       return landing?.branch ? `Take it into ${landing.branch}` : 'Take it in'
+    case 'by-hand':
+      return 'Open a terminal'
     case 'task':
       return `See ${act.task}`
   }

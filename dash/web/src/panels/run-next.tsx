@@ -6,7 +6,7 @@ import { useLanding } from '@/lib/acts'
 import type { Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
-import { duration, useNow } from '@/lib/time'
+import { ago, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { ActKeys } from './run-acts'
 import { TaskAsk } from './task-asks'
@@ -69,6 +69,7 @@ export function NextWords({ next, now, small, className }: { next: Next; now: nu
         <p className="m-0 text-[15px] leading-5 font-semibold text-pretty text-ink-strong">
           {next.text}
           {next.since ? <span className="ml-2 font-mono text-[12px] font-normal text-muted-foreground">{duration(now - next.since)}</span> : null}
+          {next.tried ? <span className="ml-2 text-[12px] font-normal text-muted-foreground">tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</span> : null}
         </p>
         {small}
         {next.why && <p className="m-0 max-w-[84ch] text-[13px] leading-[18px] text-pretty text-ink-2">{next.why}</p>}

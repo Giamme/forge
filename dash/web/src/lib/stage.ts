@@ -5,8 +5,8 @@
 //   Plan       the planner is at work: no task yet
 //   Approval   the plan waits for the user's approval
 //   Work       tasks are not all done; the note says how many are ("5/8")
-//   Review     every task is done: the checks or the final review are still to come, or ask for changes, or passed
-//   Shipped    forge took all of the work into the user's branch
+//   Review     every task is done: the checks or the final review are still to come, or ask for changes
+//   Shipped    the final review passed, so the work can go into the user's branch; without a note, it is there
 //
 // A merge by hand or through a pull request is not known to forge's run list: such a run stays at Review.
 import { finalVerdict, working, type RunSummary } from './forge'
@@ -46,6 +46,6 @@ export function stageOf(run: Stated & Pick<RunSummary, 'goal' | 'landed'>): Stag
   // Work merged after the review: whatever it said, the run is to be reviewed again.
   const verdict = finalVerdict(run)
   if (verdict && run.final_review_outdated) return { stage: 'review', note: 'review outdated', alert: false }
-  if (verdict) return verdict.toUpperCase() === 'PASS' ? { stage: 'review', note: 'passed', alert: false } : { stage: 'review', note: 'asks for changes', alert: true }
+  if (verdict) return verdict.toUpperCase() === 'PASS' ? { stage: 'shipped', note: 'to take in', alert: false } : { stage: 'review', note: 'asks for changes', alert: true }
   return { stage: 'review', note: 'to review', alert: false }
 }

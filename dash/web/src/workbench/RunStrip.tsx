@@ -73,8 +73,8 @@ export function RunStrip({ runKey }: { runKey: string }) {
       </div>
       <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1 p-0">
         {STAGES.map((stage, i) => {
-          // Shipped is the end of the way, not a step at work.
-          const done = i < now_ || at.stage === 'shipped'
+          // Shipped is the end of the way: with nothing left to say of it, it is done.
+          const done = i < now_ || (at.stage === 'shipped' && !at.note)
           const current = i === now_
           return (
             <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">

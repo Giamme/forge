@@ -250,7 +250,7 @@ class AfterTests(FrontDoorCase):
     def test_verify_runs_the_checks_again(self):
         plan = self.over()
         (plan / 'verify_cmd').write_text('exit 9')
-        self.front('verify', plan)
+        self.assertEqual(self.front('verify', plan).returncode, 0)  # it did its work: that they fail is its answer
         code, log = self.after(plan, 'verify')
         self.assertEqual(code, 5, log)
         self.assertEqual((plan / 'verification.status').read_text().strip(), 'FAIL')
@@ -269,7 +269,7 @@ class AfterTests(FrontDoorCase):
         (self.repo / 'a.txt').write_text('mine\n')
         self.git('add', 'a.txt')
         self.git('commit', '-qm', 'mine')
-        self.front('integrate', plan, '--approved')
+        self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
         code, log = self.after(plan, 'integrate')
         self.assertEqual(code, 6, log)
         [kept] = plan.glob('integrate-*/integrate.result')

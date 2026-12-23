@@ -171,6 +171,30 @@ describe('what comes next on a run', () => {
     expect(heldBy(landing())).toBeNull()
   })
 
+  it('says what could not even begin, in forge\'s own words', () => {
+    const at = NOW - 100
+    const tried = (command: string, exit: number | null, said: string | null, over: Partial<RunDetail> = {}, where = landing()) =>
+      nextOf(run([merged('a')], { verification_status: 'PASS', launch: { command, at, ended: at + 1, exit, said }, ...over }), NOW, where)
+    const refused = 'forge run: review_harness.sh: no reviewer is set up on this computer'
+    expect(tried('review', 2, refused)).toEqual({
+      lamp: 'red',
+      text: 'The final review could not start.',
+      tried: at,
+      words: expect.stringContaining('no reviewer is set up on this computer'),
+      act: { do: 'review' },
+      also: [{ do: 'take-in' }, { do: 'see', tab: 'changes', label: 'See the changes' }],
+    })
+    expect(tried('verify', 1, 'x')).toMatchObject({ text: 'The checks could not start.', act: { do: 'checks' } })
+    expect(tried('integrate', 3, 'x')).toMatchObject({ text: 'forge could not take the run in.', act: { do: 'take-in' }, also: [{ do: 'see' }] })
+    // One that did its work has an answer of its own, whatever it is.
+    for (const exit of [0, 5, 6]) expect(tried('review', exit, 'x')?.text).toBe('The task is in and the checks pass.')
+    // One that was ended from outside left no word.
+    expect(tried('review', null, null, { launch: { command: 'review', at, ended: null, exit: null, said: null } })).toMatchObject({ text: 'The final review could not start.', why: expect.stringContaining('Its process is gone') })
+    // What holds it now, or a later try, says more.
+    expect(tried('integrate', 3, 'x', {}, landing({ dirty: { total: 1, paths: ['README.md'] } }))).toMatchObject({ text: 'The task is in and the checks pass.', held: true })
+    expect(tried('review', 2, 'x', { final_review: { verdict: 'PASS', published: true, at: NOW - 5 } as RunDetail['final_review'] })?.text).toBe('The task is in. The checks and the final review pass.')
+  })
+
   it('says how the last try to take it in ended, until more work merged', () => {
     const tried = (state: string, over: Partial<NonNullable<RunDetail['integration']>['integrations'][number]> = {}, at = NOW) =>
       nextOf(
@@ -181,7 +205,7 @@ describe('what comes next on a run', () => {
         NOW,
         landing(),
       )
-    expect(tried('conflict', { conflicts: ['src/cart.py'] })).toMatchObject({ lamp: 'red', text: 'main and this run changed the same lines.', why: expect.stringContaining('In src/cart.py.'), act: { do: 'take-in' } })
+    expect(tried('conflict', { conflicts: ['src/cart.py'] })).toMatchObject({ lamp: 'red', text: 'main and this run changed the same lines.', why: expect.stringContaining('In src/cart.py.'), tried: NOW, act: { do: 'by-hand' }, also: [{ do: 'take-in' }, { do: 'see' }] })
     expect(tried('checks')).toMatchObject({ text: 'The checks fail on main and this run together.', why: 'Nothing changed in main.' })
     expect(tried('review')).toMatchObject({ act: { do: 'see', tab: 'changes' }, also: [{ do: 'take-in' }] })
     expect(tried('moved')).toMatchObject({ lamp: 'hollow-amber', text: 'main moved on while the checks ran, so the run is not in it yet.' })

@@ -33,7 +33,8 @@ verify, review and integrate end a run, and need one that is over: `forge-parall
          detached, as start does, with its output in <plan dir>/<command>-<epoch>.log and its exit code in the
          .done file beside it. One that is refused at once (another command works on the plan, the working
          tree has changes of its own) says why on stderr and exits with its code; else the state is printed
-         and the exit code is 0. A run that stopped goes on with `forge handoff resume PLAN_DIR`.
+         and the exit code is 0, also when it is over already and its answer is no: the checks fail, the
+         branches changed the same lines. A run that stopped goes on with `forge handoff resume PLAN_DIR`.
 discard  Removes a plan dir that `forge run plan` made and that never ran, after stopping its planning
          when that still goes on. A plan that ran is kept: `forge runs rm` removes one.
 chat     Talks the run over with a model you choose before planning it (read-only in the repository), then
@@ -93,6 +94,8 @@ WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$
 OWN_FLAGS = ('--repo', '--goal-file', '--plan-dir', '--detach')
 AFTER = ('verify', 'review', 'integrate')   # what ends a run, each a command of forge-parallel.sh
 AT_ONCE = 2.0                     # seconds a command that ends a run is watched for a refusal before it is left to work
+FIRST_SIGN = dict(review='final-review-*', integrate='integrate-*/integrate.result')   # what each makes once it is not refused
+ANSWERS = (5, 6)                  # how one of them ends that did its work and says no: the checks or the review, a conflict
 NAME_MAX = 60                     # characters of a repository's name in its plan dirs' names
 
 
@@ -456,6 +459,17 @@ def cmd_start(argv) -> int:
     return 0
 
 
+def begun(verb: str, plan, stamp: int) -> bool:
+    """True once a command that ends a run left something of its own work: what it is refused for comes before that."""
+    try:
+        if verb == 'verify':
+            holder = json.loads((plan / 'schedule.holder').read_text(encoding='utf-8'))
+            return holder['command'] == verb and holder['at'] >= stamp
+        return any(kept.stat().st_mtime >= stamp for kept in plan.glob(FIRST_SIGN[verb]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def cmd_after(verb: str, argv) -> int:
     """verify, review, integrate: one forge-parallel.sh command on a run that is over, started as start starts a run."""
     if not argv or argv[0].startswith('-'):
@@ -475,12 +489,12 @@ def cmd_after(verb: str, argv) -> int:
     after[verb] = dict(pid=pid, log=str(log), done=str(done), at=stamp, argv=command)
     write_state(plan, state)
     deadline = time.time() + AT_ONCE
-    while (code := exit_code(done)) is None and time.time() < deadline:
+    while (code := exit_code(done)) is None and time.time() < deadline and not begun(verb, plan, stamp):
         time.sleep(0.05)
     if code:
         sys.stderr.write('\n'.join(tail(log, LOG_LINES)) + '\n')
     print_json(describe(plan, 0, 0))
-    return code or 0
+    return code if code not in (None, *ANSWERS) else 0
 
 
 def cmd_discard(argv) -> int:

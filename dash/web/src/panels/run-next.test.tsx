@@ -24,7 +24,7 @@ function prepared(body: { kind: string }): CommandState {
   return { id: 'c1', kind: body.kind, run: 'k1', line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function next(run: RunDetail, landing: unknown = LANDING) {
+async function next(run: RunDetail, landing: unknown = LANDING, routes: Record<string, unknown> = {}) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(<RunNext runKey="k1" />, {
     routes: {
@@ -34,6 +34,7 @@ async function next(run: RunDetail, landing: unknown = LANDING) {
         return prepared(body)
       },
       'POST /app/commands/c1/run': { ...prepared({ kind: 'x' }), state: 'running' },
+      ...routes,
     },
   })
   h.send('run:k1', run)
@@ -70,6 +71,23 @@ describe('what comes next, on the run page', () => {
     await next(done(), { ...LANDING, has: true })
     expect(await screen.findByText('All 2 tasks are in main.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Take it/ })).toBeNull()
+  })
+
+  it('opens a terminal with the merge typed, when the branch changed the same lines', async () => {
+    const at = Date.now() / 1000 - 120
+    const clash = { name: 'integrate-1', at, ended: at, state: 'conflict', branch: 'main', commit: null, conflicts: ['src/cart.py'] }
+    const asked: unknown[] = []
+    await next(done({ integration: { base: null, accepted: null, integrations: [clash] } }), LANDING, {
+      'POST /app/terminals': (body: unknown) => {
+        asked.push(body)
+        return { id: 't1', title: 'Merge by hand', command: ['sh'], dir: '/r', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0 }
+      },
+    })
+    expect(place()).toHaveTextContent('main and this run changed the same lines.tried 2 min ago')
+    expect(place()).toHaveTextContent('In src/cart.py.')
+    await userEvent.click(await key('Open a terminal'))
+    await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: `git merge forge/${runDetail().run_id}-integration`, title: 'Merge by hand' }]))
+    expect(await key('Take it into main')).toBeEnabled()
   })
 
   it('has the whole run reviewed by the model you pick', async () => {

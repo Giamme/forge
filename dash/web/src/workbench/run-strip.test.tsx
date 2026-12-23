@@ -29,7 +29,10 @@ describe('RunStrip', () => {
   it('says Shipped is done once the work is in your branch, for it is the end of the way', async () => {
     const passed = { task_count: 2, counts: { MERGED: 2 }, final_review: 'PASS', final_review_outdated: false, verification_status: 'PASS' } as const
     const before = await stages(passed)
-    expect(before[4]).toHaveAttribute('aria-current', 'step')
+    // Reviewed and well: what is left is to take it in, so the review is behind it.
+    expect(before[4]).toHaveTextContent('Review, done')
+    expect(before[5]).toHaveAttribute('aria-current', 'step')
+    expect(before[5]).toHaveTextContent('to take in')
     expect(before[5]).not.toHaveTextContent('done')
     cleanup()
     const items = await stages({ ...passed, landed: { branch: 'main', at: 1_765_900_600 } })

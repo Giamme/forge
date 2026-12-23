@@ -7,6 +7,7 @@ import { diffURL, FIRST } from '@/lib/diff'
 import type { RunDetail, RunLanding } from '@/lib/forge'
 import type { Act, Next } from '@/lib/next'
 import { useAddress, useCommands, useSelection } from '@/workbench/context'
+import { mergeByHand } from '@/workbench/merge-by-hand'
 
 // ActKeys are the keys of what comes next: the first is the one to press, the others stand beside it.
 export function ActKeys({ run, next, landing, main = 'default' }: { run: RunDetail; next: Next; landing?: RunLanding | null; main?: 'default' | 'outline' }) {
@@ -20,6 +21,7 @@ export function ActKeys({ run, next, landing, main = 'default' }: { run: RunDeta
     const asked = askOfAct(act, run, landing)
     if (asked) ask(asked)
     else if (act.do === 'plan') commands.openPlan(run.key)
+    else if (act.do === 'by-hand') void mergeByHand(commands, run)
     else if (act.do === 'see') {
       // The whole of the changes, also when a task's were looked at last; at the first finding, when it is about those.
       if (act.tab === 'changes') selection.pickDiff({ run: run.key, url: diffURL.run(run.key), finding: next.act === act ? FIRST : null })

@@ -43,7 +43,7 @@ describe('stageOf', () => {
     expect(stageOf(run({ ...done, verification_status: 'RUNNING' }))).toEqual({ stage: 'review', note: 'checking', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'FAIL' }))).toEqual({ stage: 'review', note: 'checks fail', alert: true })
     expect(stageOf(run({ ...done, final_review: 'FAIL' }))).toEqual({ stage: 'review', note: 'asks for changes', alert: true })
-    expect(stageOf(run({ ...done, verification_status: 'PASS', final_review: 'PASS' }))).toEqual({ stage: 'review', note: 'passed', alert: false })
+    expect(stageOf(run({ ...done, verification_status: 'PASS', final_review: 'PASS' }))).toEqual({ stage: 'shipped', note: 'to take in', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'PASS', landed: { branch: 'main', at: 1 } }))).toEqual({ stage: 'shipped', alert: false })
   })
 
@@ -56,6 +56,6 @@ describe('stageOf', () => {
     const done = { task_count: 2, counts: { MERGED: 2 }, verification_status: 'PASS' }
     expect(stageOf(run({ ...done, final_review: 'PASS', final_review_outdated: true }))).toEqual({ stage: 'review', note: 'review outdated', alert: false })
     expect(stageOf(run({ ...done, final_review: 'FAIL', final_review_outdated: true }))).toEqual({ stage: 'review', note: 'review outdated', alert: false })
-    expect(stageOf(run({ ...done, final_review: 'PASS', final_review_outdated: false }))).toEqual({ stage: 'review', note: 'passed', alert: false })
+    expect(stageOf(run({ ...done, final_review: 'PASS', final_review_outdated: false }))).toEqual({ stage: 'shipped', note: 'to take in', alert: false })
   })
 })

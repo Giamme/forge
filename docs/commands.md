@@ -90,7 +90,9 @@ forge run discard PLAN_DIR
   work goes into the branch the repository is on, once it merges and its checks pass there). Each runs detached,
   as `start` does, with its output in `<command>-<epoch>.log` and its exit code in the `.done` file beside it. One
   that is refused at once, because another command works on the plan or the working tree has changes of its own,
-  says why on stderr and exits with its code. A run that stopped goes on with `forge handoff resume PLAN_DIR`.
+  says why on stderr and exits with its code; else it exits 0 as soon as the work began, also when its answer turns
+  out to be no (the checks fail, the branches changed the same lines): `show` has how it ended. A run that stopped
+  goes on with `forge handoff resume PLAN_DIR`.
 - **`discard`** removes a plan dir that `plan` made and that never ran, after stopping its planning when that
   still goes on; a plan that `auto` registered leaves the registry through `forge runs rm --no-archive`. A plan
   that ran is kept: `forge runs rm` removes it, with an archive.
