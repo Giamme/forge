@@ -61,6 +61,14 @@ export async function copyText(studio, entries) {
 }
 
 export const copyFiles = async (studio, entries) => studio.show(await studio.act((at) => studio.acts.copyAll(at, pathsOf(entries), YOU)))
+
+// copyFor makes one of a drawing that is seen on the other ground, light or dark, beside it. In the editor it shows next.
+export async function copyFor(studio, entry, ground) {
+  const editing = studio.place === 'edit'
+  const paths = await studio.act((at) => studio.acts.copyAll(at, [entry.path], YOU, { ground }))
+  if (editing) await studio.open(paths[0])
+  else studio.show(paths)
+}
 export const moveTo = async (studio, paths, folder) => studio.show(await studio.act((at) => studio.acts.moveTo(at, paths, folder, YOU)))
 export const mend = (studio, entries) => studio.act((at) => studio.acts.mend(at, pathsOf(entries), null, YOU))
 

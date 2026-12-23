@@ -8,7 +8,7 @@ import { Drawing } from '../doc/drawing.js'
 import { folderOf, nameOf } from '../doc/library.js'
 import { isShape, viewOf } from '../doc/measure.js'
 import { colorList } from './colors.js'
-import { add, drop, keep, openTake, tidyAll } from './files.js'
+import { add, copyFor, drop, keep, openTake, tidyAll } from './files.js'
 import { chooser } from './bring.js'
 import { BY, WAYS } from './gallery.js'
 import { betterFor } from './ground.js'
@@ -118,7 +118,7 @@ export class Details {
     const many = problems.filter((one) => one.title && one.lamp !== 'info')
     return html`<section class="fd-section">
       <h3>Checks<span class="fd-spacer"></span>${many.length > 1 && !readOnly ? html`<button type="button" class="more" @click=${() => mend(null)}>Mend all</button>` : nothing}</h3>
-      <ul class="problems">${problems.map((one) => html`<li><fd-lamp state=${LAMPS[one.lamp]}></fd-lamp><div><p>${one.say}</p>${one.title && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => mend(one.id)}>${one.title}</button>` : nothing}</div></li>`)}</ul>
+      <ul class="problems">${problems.map((one) => html`<li><fd-lamp state=${LAMPS[one.lamp]}></fd-lamp><div><p>${one.say}</p>${one.title && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => mend(one.id)}>${one.title}</button>` : nothing}${one.ground && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => copyFor(studio, entry, one.ground))}>Make one for it</button>` : nothing}</div></li>`)}</ul>
     </section>`
   }
 

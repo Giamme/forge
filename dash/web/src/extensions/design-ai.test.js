@@ -333,7 +333,7 @@ describe('what the person locked', () => {
 it('says some words another way everywhere, but for what the user locked', async () => {
   expect(await use('replace_words', { words: 'bag', instead: 'basket' })).toBe('2 places say "basket" now: cart 1, home 1. Longer words may stick out: check tells.')
   expect(text('frames/home.html')).toContain('<a href="cart.html">Basket</a>')
-  expect((await steps()).at(-1)).toBe('Claude Code: Say basket instead of bag')
+  expect((await steps()).at(-1)).toBe('Claude Code: Say “basket” instead of “bag”')
   expect(await use('replace_words', { words: 'nowhere', instead: 'x' })).toBe('Nothing on shop says "nowhere".')
   project.put('shop/frames/home.html', text('frames/home.html').replace('<header class="bar">', '<header class="bar" data-locked>'))
   expect(await use('replace_words', { words: 'basket', instead: 'bag', frames: ['home'] })).toBe('Nothing there says "basket". One place is locked by the user and stays.')

@@ -4,11 +4,11 @@
 import * as matrix from '../geo/matrix.js'
 import { number } from '../geo/number.js'
 import { areas, box as extent, flat, transform, write as written } from '../geo/path.js'
-import { contrast, fromLab, read, toLab, write } from './color.js'
+import { contrast, read } from './color.js'
 import { colorKey, colorsOf, INK, recolor } from './colors.js'
 import { Draft, Drawing } from './drawing.js'
 import { add, asPath, group, remove, setView, thicken } from './edit.js'
-import { chroma, colorOf, inksOf, isLost, meanOf, paintsOf, shareOf, TAB, tonesOf } from './inks.js'
+import { chroma, colorOf, inksOf, isLost, meanOf, paintsOf, seenOn, shareOf, TAB, tonesOf } from './inks.js'
 import { boxIn, boxOf, common, CUTS, cutterOf, drawnKids, insideOf, isGroup, isShape, ownMatrix, pathOf, shownIn, strokeOf, viewOf } from './measure.js'
 import { dress, stylesOf } from './style.js'
 import { partsOf } from './parts.js'
@@ -41,11 +41,6 @@ export const LOOKS = {
 }
 
 const isDark = (color) => contrast(read(color), read('#fff')) > contrast(read(color), read('#000'))
-// bright is what a colour too dark for a dark ground becomes there: a light one with something of its hue.
-export function bright(color) {
-  const [L, a, b] = toLab(read(color))
-  return write(fromLab([0.955 - L * 0.25, a * 0.6, b * 0.6]))
-}
 
 const middleOf = (box) => [box.x + box.width / 2, box.y + box.height / 2]
 
@@ -322,7 +317,7 @@ export class Source {
     const draft = new Draft(rest ? this.rest : this.whole)
     const to = (from, color) => draft.do((change, drawing) => void this.with(drawing, from, (one) => recolor(change, one, color)))
     if (dye) to(this.colors[0].key, dye)
-    else if (dark) for (const { key } of this.lost) to(key, bright(key))
+    else if (dark) for (const { key } of this.lost) to(key, seenOn(key, 'dark'))
     if (thick) {
       const px = (thinnest(draft.drawing) / (2 * pageOf(draft.drawing).half)) * SMALL
       if (px < THICK) draft.do((change, drawing) => thicken(change, shownIn(drawing).filter(isShape), THICK / px))
@@ -402,7 +397,7 @@ export class Source {
     if (plan.tab === 'ground' && !bleeds) return this.standing(plan)
     const draft = new Draft(this.look('tab', plan).drawing)
     if (this.takesInk && plan.tint) draft.do((change, drawing) => void this.with(drawing, 'currentcolor', (color) => recolor(change, color, plan.tint)))
-    const turns = this.minds ? [] : [...(this.takesInk && !plan.tint ? [{ key: 'currentcolor', from: INK.light, to: INK.dark }] : []), ...(plan.adapts && !this.dye(plan) ? this.lost.map(({ key }) => ({ key, from: key, to: bright(key) })) : [])]
+    const turns = this.minds ? [] : [...(this.takesInk && !plan.tint ? [{ key: 'currentcolor', from: INK.light, to: INK.dark }] : []), ...(plan.adapts && !this.dye(plan) ? this.lost.map(({ key }) => ({ key, from: key, to: seenOn(key, 'dark') })) : [])]
     const says = (part) => `:root { ${turns.map((one, i) => `${i ? `--ink-${i + 1}` : 'color'}: ${one[part]}`).join('; ')} }`
     for (const [i, { key }] of turns.entries()) if (key !== 'currentcolor') draft.do((change, drawing) => void this.with(drawing, key, (color) => recolor(change, color, i ? `var(--ink-${i + 1})` : 'currentColor')))
     if (turns.length) add(draft, `<style>${says('from')} @media (prefers-color-scheme: dark) { ${says('to')} }</style>`, { index: 0 })

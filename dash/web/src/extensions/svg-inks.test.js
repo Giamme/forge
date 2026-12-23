@@ -1,7 +1,7 @@
 // Which ground, light or dark, a drawing of SVG Studio lies on: that of all drawings, or the other where more of it is seen.
 import { describe, expect, it } from 'vitest'
-import { Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
-import { betterOn } from '../../../internal/extensions/builtin/svg/doc/inks.js'
+import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
+import { betterOn, forGround } from '../../../internal/extensions/builtin/svg/doc/inks.js'
 import { Gallery } from '../../../internal/extensions/builtin/svg/view/gallery.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
@@ -77,5 +77,36 @@ describe('a drawing in the studio', () => {
     expect(ground('brand/logo.svg')).toBe('light')
     expect(ground('brand/cup.svg')).toBeNull()
     expect(gallery.look({ kind: 'take', id: 't', name: 'A word', take: { id: 't', text: svg(WORD) } }).on).toBe('light')
+  })
+})
+
+describe('a drawing for the other ground', () => {
+  const made = (text, ground) => {
+    const draft = new Draft(new Drawing(text))
+    forGround(draft, ground)
+    return draft.drawing.text
+  }
+  const hexes = (text) => [...new Set(text.match(/#[0-9a-f]{3,8}\b/gi))]
+
+  it('has the parts that are lost there in other colours, wherever the drawing says them, and the rest as it was', () => {
+    const dark = made(svg(CUP + WORD), 'dark')
+    expect(betterOn(new Drawing(dark))).toBe('dark')
+    expect(dark.replace(/stroke="#\w+"/, 'stroke="#1d2b26"')).toBe(svg(CUP + WORD))
+    const ruled = svg(`<style>.ink { fill: #1d2b26 }</style><path class="ink" d="M116 26h44v40h-44z"/>${CUP}`)
+    expect(hexes(made(ruled, 'dark'))).toHaveLength(2)
+    expect(made(ruled, 'dark')).not.toContain('#1d2b26')
+    const back = made(svg(CUP + WORD.replace('#1d2b26', '#f7f3ea')), 'light')
+    expect(betterOn(new Drawing(back))).toBe('light')
+    // Black that nobody wrote is written, and a gradient has other stops.
+    expect(made(svg('<path d="M2 2h20v20H2z"/>'), 'dark')).toMatch(/^<svg [^>]*fill="#[a-f]\w+"/)
+    expect(betterOn(new Drawing(made(svg('<linearGradient id="g"><stop stop-color="#111"/><stop offset="1" stop-color="#2a2a30"/></linearGradient><path fill="url(#g)" d="M2 2h20v20H2z"/>'), 'dark')))).toBe('dark')
+  })
+
+  it('leaves alone what lies on a part that is seen, also in the same colour, and what sees to it itself', () => {
+    const badge = '<rect width="96" height="96" fill="#fff"/><path fill="#111" d="M20 20h40v40H20z"/>'
+    const both = made(svg(`${badge}<path fill="#111" d="M120 20h160v40H120z"/>`), 'dark')
+    expect(both).toContain(badge)
+    expect(hexes(both)).toHaveLength(3)
+    for (const same of [svg(badge), svg(CUP), svg('<path fill="currentColor" d="M2 2h20v20H2z"/>')]) expect(made(same, 'dark')).toBe(same)
   })
 })

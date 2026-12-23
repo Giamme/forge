@@ -103,7 +103,7 @@ export class Layers {
     if (!to || from === to) return undefined
     this.find = to
     this.instead = ''
-    return studio.attempt(() => studio.act(`Say ${clip(to)} instead of ${clip(from)}`, (draft) => void replaceWords(draft, from, to)))
+    return studio.attempt(() => studio.act(`Say “${clip(to)}” instead of “${clip(from)}”`, (draft) => void replaceWords(draft, from, to)))
   }
 
   // edit has the name of an item typed in its row.

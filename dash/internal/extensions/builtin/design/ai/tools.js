@@ -169,7 +169,7 @@ export function toolsOf(desk, { picture }) {
         const { n, locked, files } = replaceWords(draft, words, instead, { only })
         const kept = locked ? ` ${locked === 1 ? 'One place is locked by the user and stays' : `${locked} places are locked by the user and stay`}.` : ''
         if (!n) return `Nothing ${only ? 'there' : `on ${sheet.board.name}`} says ${quoted(words)}.${kept}`
-        await sheet.commit(draft, title ?? `Say ${clip(instead, 24)} instead of ${clip(words, 24)}`, [])
+        await sheet.commit(draft, title ?? `Say “${clip(instead, 24)}” instead of “${clip(words, 24)}”`, [])
         const where = files.map(({ file, n: times }) => `${nameIn(file) ? `component:${nameIn(file)}` : sheet.board.frames.filter((one) => one.file === file).map(({ id }) => id).join(' and ') || file} ${times}`)
         return `${count(n, 'place')} ${n === 1 ? 'says' : 'say'} ${quoted(instead)} now: ${where.join(', ')}.${kept} Longer words may stick out: check tells.`
       })

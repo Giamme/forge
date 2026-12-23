@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
 import * as edit from '../../../internal/extensions/builtin/svg/doc/edit.js'
 import { address, android, CODES, idOf, nameOf, own, sprite, svgIn } from '../../../internal/extensions/builtin/svg/doc/export.js'
-import { apart, family, said, traits } from '../../../internal/extensions/builtin/svg/doc/family.js'
+import { apart, differs, family, joined, said, traits } from '../../../internal/extensions/builtin/svg/doc/family.js'
 import { alone } from '../../../internal/extensions/builtin/svg/view/picture.js'
 
 const of = (inside, more = '') => new Drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${more}>${inside}</svg>`)
@@ -174,6 +174,22 @@ describe('a folder as a set', () => {
     }
     expect(mended('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="butt"><path d="M3 4h9"/><path d="M3 9h9"/><g stroke-width=".9"><path d="M3 14h9"/></g></svg>')).toBe('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 4h9"/><path d="M3 9h9"/><g stroke-width="1"><path d="M3 14h9"/></g></svg>')
     expect(mended('<svg viewBox="0 0 24 24"><style>.l { fill: none; stroke: currentColor; stroke-width: 1px }</style><path class="l" d="M3 4h9"/><path class="l" d="M3 9h9"/></svg>')).toBe('<svg viewBox="0 0 24 24" stroke-linecap="round"><style>.l { fill: none; stroke: currentColor; stroke-width: 2 }</style><path class="l" d="M3 4h9"/><path class="l" d="M3 9h9"/></svg>')
+  })
+
+  it('leaves a drawing of another shape alone, unless somebody asks for it', () => {
+    const set = family([line(24, 2), line(24, 2), line(24, 2), line(24, 2)].map(traits))
+    const logo = (width, height) => new Drawing(`<svg viewBox="0 0 ${width} ${height}"><path fill="#1f7a5c" d="M0 0h${width}v${height}H0z"/></svg>`)
+    for (const [width, height] of [[80, 24], [24, 80], [320, 96]]) expect(apart(traits(logo(width, height)), set)).toEqual([])
+    // Nor is one told of the lines of the others where all of them have sizes of their own.
+    const some = family([line(24, 2), line(32, 2), line(48, 2), line(96, 2)].map(traits))
+    expect(some.shared).toMatchObject({ lines: { value: '2' }, ends: { value: 'round' } })
+    expect(apart(traits(logo(40, 40)), some)).toEqual([])
+    // One that is a little wider is an icon that was cut too close.
+    expect(apart(traits(logo(24, 20)), set).map((one) => one.id)).toEqual(['set-size', 'set-lines', 'set-paint'])
+    expect(differs(traits(logo(80, 24)), set).map((one) => one.id)).toEqual(['set-size', 'set-lines', 'set-paint'])
+    const draft = new Draft(logo(80, 24))
+    joined(draft, set)
+    expect(traits(draft.drawing)).toMatchObject({ size: '24 × 24', paint: 'currentcolor' })
   })
 
   it('is none with too few, or with nothing in common', () => {

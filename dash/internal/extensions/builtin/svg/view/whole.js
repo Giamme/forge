@@ -8,6 +8,7 @@ import { folderOf, nameOf } from '../doc/library.js'
 import { drawnKids, isShape, viewOf } from '../doc/measure.js'
 import { plain } from '../geo/number.js'
 import { colorList } from './colors.js'
+import { copyFor } from './files.js'
 import { Later } from './later.js'
 import { tidied } from './tidied.js'
 import { bytes } from './words.js'
@@ -128,6 +129,7 @@ export class Whole {
       <fd-lamp state=${LAMPS[one.lamp]}></fd-lamp>
       <div><p>${one.say}</p><div class="acts">
         ${one.title && !studio.readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => mend(one)}>${one.title}</button>` : nothing}
+        ${one.ground && !studio.readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => copyFor(studio, entry, one.ground))}>Make one for it</button>` : nothing}
         ${seen(one).length ? html`<button type="button" class="more" @click=${() => studio.pick(seen(one))}>Show</button>` : one.at !== undefined ? html`<button type="button" class="more" @click=${() => studio.openCode({ from: one.at, to: one.at })}>Show</button>` : nothing}
       </div></div>
     </li>`)}</ul>`)

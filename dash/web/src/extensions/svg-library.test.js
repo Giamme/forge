@@ -62,6 +62,18 @@ describe('a project’s drawings', () => {
     expect(await ids('web/icons/dark.svg')).toEqual(['ground'])
   })
 
+  it('are told what is lost on one ground, while no other version of it is there', async () => {
+    const logo = (word, leaf = '#1f7a5c') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30"><path fill="${leaf}" d="M0 0h30v30H0z"/><path fill="${word}" d="M36 0h54v30H36z"/></svg>`
+    const { bridge } = fakeBridge({ 'brand/logo.svg': logo('#1d2b26'), 'brand/night.svg': logo('#111', '#1d2b26'), 'brand/pale.svg': logo('#f7f3ea'), 'web/logo.svg': logo('#1d2b26'), 'web/logo-on-dark.svg': logo('#f7f3ea'), 'web/markLight.svg': logo('#f7f3ea') })
+    const library = new Library(bridge)
+    await library.load()
+    const told = async (path) => library.problems(library.entry(path), await library.facts(library.entry(path))).filter((one) => /ground/.test(one.id))
+    expect(await told('brand/logo.svg')).toEqual([{ id: 'other-ground', lamp: 'info', say: 'On a dark ground part of it can hardly be seen.', nodes: [], ground: 'dark' }])
+    expect(await told('brand/pale.svg')).toMatchObject([{ say: 'On a light ground part of it can hardly be seen.', ground: 'light' }])
+    expect(await told('brand/night.svg')).toMatchObject([{ id: 'ground', ground: 'dark' }])
+    for (const path of ['web/logo.svg', 'web/logo-on-dark.svg', 'web/markLight.svg']) expect(await told(path)).toEqual([])
+  })
+
   it('have a home for the next one', async () => {
     const { bridge } = fakeBridge(files)
     const library = new Library(bridge)

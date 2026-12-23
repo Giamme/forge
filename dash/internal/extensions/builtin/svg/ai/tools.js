@@ -8,7 +8,7 @@ import { check, told } from '../doc/check.js'
 import { Draft, Drawing } from '../doc/drawing.js'
 import { rescale, setView } from '../doc/edit.js'
 import { CODES, sprite, svgIn } from '../doc/export.js'
-import { apart, joined, said as familySaid, traits } from '../doc/family.js'
+import { differs, joined, said as familySaid, traits } from '../doc/family.js'
 import { linesFor, styleOf, writtenAs } from '../doc/icon.js'
 import { folderOf, nameOf, spelling } from '../doc/library.js'
 import { boxOf, grown, isShape, viewOf } from '../doc/measure.js'
@@ -458,7 +458,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const shared = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined).map(([name, value]) => [name, { value, n: 1 }]))
         const set = like === undefined && Object.keys(shared).length ? null : await likeOf(bench, like ?? entries[0].folder)
         const wanted = { many: 1, shared: { ...set?.shared, ...shared } }
-        const { changed } = await bench.act(did('Match', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Match', entries), by }, (draft) => void (apart(traits(draft.drawing), wanted).length && joined(draft, wanted))))
+        const { changed } = await bench.act(did('Match', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Match', entries), by }, (draft) => void (differs(traits(draft.drawing), wanted).length && joined(draft, wanted))))
         const say = `To be like: ${familySaid(wanted)}.`
         return changed.length ? tellMany(bench, changed, `${count(changed.length, 'drawing')} matched. ${say}${missing(pathsOf(entries), changed)}`, { look }) : `Nothing changed: ${entries.length === 1 ? 'it is' : 'they are'} so already. ${say}`
       })
@@ -560,13 +560,17 @@ export function toolsOf(desk, { picture, tracing, room }) {
       })
     },
 
-    copy({ drawing: which, name, folder: said }, call) {
+    copy({ drawing: which, name, folder: said, ground, look = true }, call) {
       return desk.on(call, async (bench) => {
         const entry = bench.entry(which)
         const { name: plain, folder } = placed(bench, name, said === undefined ? entry.folder : bench.folder(said))
-        const as = spelling(bench.library.namesIn(folder))
-        const { paths } = await bench.act(`Copy ${entry.name}`, async (at, by) => acts.create(at, folder, [{ name: plain ?? (folder === entry.folder ? as.after(entry.name, 'copy') : entry.name), text: await bench.library.text(entry) }], by, `Copy ${entry.name}`))
-        return `The copy is ${paths[0]}.`
+        const text = await bench.library.text(entry)
+        const copy = acts.copyOf({ name: entry.name, text }, spelling(bench.library.namesIn(folder)), ground)
+        if (ground && copy.text === text) throw new Error(`Nothing of ${entry.name} is lost on a ${ground} ground: it needs no other one there.`)
+        const title = ground ? `Make ${entry.name} for a ${ground} ground` : `Copy ${entry.name}`
+        const { paths } = await bench.act(title, async (at, by) => acts.create(at, folder, [{ name: plain ?? (ground || folder === entry.folder ? copy.name : entry.name), text: copy.text }], by, title))
+        const say = `The copy is ${paths[0]}.`
+        return ground && look ? seen([say], await sheetOf(bench, [bench.library.entry(paths[0])], { ground })) : say
       })
     },
 

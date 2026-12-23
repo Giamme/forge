@@ -60,7 +60,7 @@ it('a person says them where layers are looked for', async () => {
   layers.draw()
   key().click()
   layers.draw()
-  expect(on.board.steps.list.concat(on.board.last?.step ?? []).at(-1).title).toBe('Say coffee instead of tea')
+  expect(on.board.steps.list.concat(on.board.last?.step ?? []).at(-1).title).toBe('Say “coffee” instead of “tea”')
   expect(await on.text('cart')).toContain('<p>Two coffees</p>')
   expect(layers.find).toBe('coffee')
   layers.look('nothing')

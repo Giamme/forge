@@ -1448,7 +1448,7 @@
     },
     "copy": {
       "title": "Copy a drawing",
-      "description": "Puts a copy into the project, to try something on and leave the first as it is.",
+      "description": "Puts a copy into the project, to try something on and leave the first as it is. With a ground the copy is the drawing for it, such as the logo of a dark page: what is lost there gets other colours.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1470,6 +1470,17 @@
             "description": "Its folder. Left out: the same",
             "minLength": 0,
             "maxLength": 300
+          },
+          "ground": {
+            "description": "The ground that the copy is for",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "look": {
+            "type": "boolean",
+            "description": "false leaves the picture out of the answer"
           }
         }
       },

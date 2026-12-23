@@ -1,10 +1,10 @@
 // menu.js: what the menus offer: in the gallery for drawings, results, pictures, a folder, and the wall itself; on the
 // canvas for what is picked; and the ways to have a drawing as something else.
 import { CODES } from '../doc/export.js'
-import { folderOf } from '../doc/library.js'
+import { folderOf, other } from '../doc/library.js'
 import { entry } from './bar.js'
 import { command, paste } from './commands.js'
-import { copyFiles, copyText, drop, keep, mend, moveElsewhere, moveTo, openTake, remove, savePicture, tidyAll } from './files.js'
+import { copyFiles, copyFor, copyText, drop, keep, mend, moveElsewhere, moveTo, openTake, remove, savePicture, tidyAll } from './files.js'
 import { WAYS } from './gallery.js'
 import { sizeAt, sizeWords, upper } from './words.js'
 
@@ -28,12 +28,15 @@ export function drawingsMenu(studio, entries, { rename, ask }) {
   const { readOnly } = studio
   const one = entries.length === 1 ? entries[0] : null
   const paths = entries.map((entry) => entry.path)
+  const better = one && studio.library.known(one)?.better
+  const lost = better && other(better)
   return [
     ...(one ? [{ title: readOnly ? 'Open' : 'Edit', icon: 'square-pen', keys: 'Enter', run: run(studio, () => studio.open(one.path)) }, null] : []),
     { title: one ? 'Copy the SVG' : 'Copy them as SVG', icon: 'copy', keys: 'Ctrl C', run: run(studio, () => copyText(studio, entries)) },
     { title: one ? 'Copy where it is' : 'Copy where they are', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: paths.join('\n') })) },
     null,
     { title: one ? 'Make a copy' : 'Make copies', icon: 'copy-plus', keys: 'Ctrl D', disabled: readOnly, run: run(studio, () => copyFiles(studio, entries)) },
+    ...(lost ? [{ title: `Make one for a ${lost} ground`, icon: lost === 'dark' ? 'moon' : 'sun', disabled: readOnly, run: run(studio, () => copyFor(studio, one, lost)) }] : []),
     ...(one ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: readOnly, run: rename }] : []),
     { title: 'Move to', icon: 'folder-input', disabled: readOnly, items: foldersFor(studio, paths) },
     null,

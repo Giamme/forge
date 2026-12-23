@@ -283,6 +283,18 @@ describe('an AI looks after many', () => {
     expect(opened).toEqual([{ panel: 'studio', context: { file: 'src/icons/check.svg' } }, { panel: 'studio', context: { folder: 'art' } }])
   })
 
+  it('makes one of a drawing for another ground, where something of it is lost there', async () => {
+    const sign = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30"><path fill="#1f7a5c" d="M0 0h30v30H0z"/><path fill="#1d2b26" d="M36 0h54v30H36z"/></svg>'
+    const { call, text } = studio({ ...SET, 'brand/sign.svg': sign, 'brand/logo.svg': LOGO })
+    expect(await call('check', { drawings: ['sign'] })).toContain('On a dark ground part of it can hardly be seen. copy with ground dark makes one that is seen there.')
+    expect(await call('copy', { drawing: 'sign', ground: 'dark' })).toBe('The copy is brand/sign-on-dark.svg.')
+    expect(text('brand/sign-on-dark.svg')).not.toContain('#1d2b26')
+    expect(text('brand/sign.svg')).toBe(sign)
+    expect(await call('check', { drawings: ['sign', 'sign-on-dark'] })).not.toContain('ground')
+    expect(await call('copy', { drawing: 'sign', ground: 'dark', name: 'web/night' })).toBe('The copy is web/night.svg.')
+    await expect(call('copy', { drawing: 'logo', ground: 'dark' })).rejects.toThrow('Nothing of logo is lost on a dark ground: it needs no other one there.')
+  })
+
   it('takes a name with its folder before it', async () => {
     const { call, paths } = studio()
     expect(await call('copy', { drawing: 'logo', name: 'web/marks/sign' })).toBe('The copy is web/marks/sign.svg.')
