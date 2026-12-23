@@ -93,7 +93,8 @@ forge run discard PLAN_DIR
   `plan` kept, then the ones given here (of a flag given twice, the later wins). Its output goes to
   `run-<epoch>.log` in the plan dir and its exit code to `run-<epoch>.done`. The run registers itself as every
   run does, so forge-ui, `forge runs` and the dashboard app list it as they list a run started from a harness.
-  It exits 0 once the run started; a second `start` of the same plan is refused.
+  It exits 0 once the run started; a second `start` of the same plan is refused, and so is one of a plan whose
+  repository is not there any more (exit 3; the plan goes on waiting).
 - **`verify`**, **`review`** and **`integrate`** end a run that is over: `forge-parallel.sh verify` (the checks
   again, on the run's own branch), `review` (one model reads everything the run changed) and `integrate` (the
   work goes into the branch the repository is on, once it merges and its checks pass there). Each runs detached,

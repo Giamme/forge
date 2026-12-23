@@ -138,6 +138,14 @@ describe('what comes next on a run', () => {
     expect(nextOf(run([merged('a'), blocked('b', ['a'])]), NOW)?.why).toBeUndefined()
   })
 
+  it('says why forge would not go on with a run that had begun', () => {
+    const tasks = [merged('a'), task({ id: 'b', status: 'PENDING', merged_at: null })]
+    const launch = { command: 'resume', at: NOW - 60, ended: NOW - 59, exit: 3, said: "forge: the repository '/src/shop' is not there any more." }
+    expect(nextOf(run(tasks, { launch }), NOW)).toMatchObject({ lamp: 'red', text: 'The run could not go on.', words: "The repository '/src/shop' is not there any more.", act: { do: 'go-on', retry: [] } })
+    // One that did its work and left something is no refusal.
+    expect(nextOf(run(tasks, { launch: { ...launch, exit: 5 } }), NOW)).toMatchObject({ lamp: 'hollow-amber', text: 'The run stopped with 1 of 2 tasks to go.' })
+  })
+
   it('says what holds up a live run', () => {
     const waiting = [merged('a'), task({ id: 'b', status: 'PENDING', merged_at: null })]
     const live = (scheduler: Partial<NonNullable<RunDetail['scheduler']>>, tasks = waiting) => nextOf(run(tasks, { at_work: { command: 'run', at: NOW }, scheduler: { ...LIVE, ...scheduler } }), NOW)

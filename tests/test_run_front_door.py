@@ -311,6 +311,20 @@ class StartTests(FrontDoorCase):
         self.assertEqual(self.state(refused)['state'], 'failed')
         self.assertFalse((plan / 'run.start').exists())
 
+    def test_nothing_starts_in_a_repository_that_was_moved(self):
+        plan, _ = self.planned(task('a'))
+        was, self.repo = self.repo, self.repo.rename(self.root / 'moved')
+        refused = self.front('start', plan)
+        self.assertEqual(refused.returncode, 3)
+        self.assertIn(f'its repository {was} is not there any more', self.state(refused)['error'])
+        self.assertFalse((plan / 'run.start').exists())
+        self.assertEqual(self.show(plan)['state'], 'waiting')
+        ran = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual((ran.returncode, 'is not there any more' in ran.stdout), (3, True), ran.stdout)
+        self.repo = self.repo.rename(was)
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        self.assertEqual(self.ended(plan)['run']['exit'], 0)
+
     def test_a_plan_run_some_other_way_shows_as_started(self):
         plan, _ = self.planned(task('a'), task('b'))
         ran = self.run_script('forge-parallel.sh', 'run', plan)

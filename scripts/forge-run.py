@@ -460,6 +460,14 @@ def cmd_plan(argv) -> int:
                               *(['--after', str(after)] if after else []), *auto_args], run_args, own, old, after)
 
 
+def repo_of(plan) -> Path:
+    """The repository of a plan or a run, refused where its folder was moved or deleted since."""
+    repo = Path(first_line(plan / 'repo') or plan)
+    if not repo.is_dir():
+        raise Refused(f'its repository {repo} is not there any more: nothing was started')
+    return repo
+
+
 def cmd_next(argv) -> int:
     if not argv or argv[0].startswith('-'):
         raise Usage('next needs the plan dir of the stage before: forge run next PLAN_DIR [auto flags...]')
@@ -468,9 +476,7 @@ def cmd_next(argv) -> int:
     for name in ('repo', 'goal_file', 'after'):
         if own.get(name):
             raise Usage(f'next takes no --{name.replace("_", "-")}: PLAN_DIR says it')
-    repo = Path(first_line(before / 'repo') or before)
-    if not repo.is_dir():
-        raise Refused(f'its repository {repo} is not there any more')
+    repo = repo_of(before)
     old = to_replace(own)
     plan = empty_plan_dir(own, repo.resolve())
     import forge_decompose
@@ -552,6 +558,7 @@ def cmd_start(argv) -> int:
     now = describe(plan, 0, 0)
     if now['state'] != 'waiting':
         raise Refused(f'the plan is {now["state"]}, not waiting for approval: nothing was started', now)
+    repo_of(plan)
     try:
         fd = os.open(plan / START_MARK, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except FileExistsError:
@@ -591,6 +598,7 @@ def cmd_after(verb: str, argv) -> int:
     now = describe(plan, 0, 0)
     if now['state'] != 'started':
         raise Refused(f'the plan is {now["state"]}, and has no run to {verb}: nothing was started', now)
+    repo_of(plan)
     stamp = int(time.time())
     log, done = plan / f'{verb}-{stamp}.log', plan / f'{verb}-{stamp}.done'
     command = [str(PARALLEL), verb, str(plan), *extra]
