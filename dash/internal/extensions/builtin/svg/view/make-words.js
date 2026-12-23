@@ -143,6 +143,7 @@ export class FromWords {
   async after({ path, name, address }) {
     const from = path ? this.studio.library.pictures.find((one) => one.path === path) : { name, address }
     if (!from) throw new Error(`${path} is no longer in the project`)
+    if (!path && !address) throw new Error(`${name} is not kept for that long: ask anew with the picture`)
     const picture = await read(from)
     const image = await copyOf(picture)
     forget(picture)

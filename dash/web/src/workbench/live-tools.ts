@@ -4,7 +4,7 @@
 import { BridgeError } from '@/lib/bridge-host'
 import { atWork } from '@/lib/extension-activity'
 import { listedExtension } from '@/lib/extensions'
-import { BACKGROUND, frameOf } from './extension-frames'
+import { BACKGROUND, backgroundError, frameOf } from './extension-frames'
 
 // How long a call waits for a background page that is still loading: the app has just opened, or the
 // extension was turned on a moment ago.
@@ -43,7 +43,7 @@ export async function answerCall(call: ToolCallMessage): Promise<ToolReply> {
   const until = Date.now() + call.seconds * 1000
   try {
     const frame = await frameOf(call.key, BACKGROUND, Math.min(LOADING, call.seconds * 1000))
-    if (!frame) throw new BridgeError('unavailable', `the page of ${name} that answers this did not open: its Problems in Extensions › Manage say why`)
+    if (!frame) throw new BridgeError('unavailable', `${name} cannot answer: ${backgroundError(call.key).message}`)
     const answer = (await frame.host.ask(
       'tool.call',
       { tool: call.tool, input: call.input, by: call.by ?? '', changes: !!call.changes },

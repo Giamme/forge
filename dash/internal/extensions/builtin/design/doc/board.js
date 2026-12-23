@@ -6,7 +6,7 @@ import * as css from './css.js'
 import * as json from './json.js'
 import { Page } from './markup.js'
 import { apply } from '../~kit/css.js'
-import { diff, patch } from '../~kit/patch.js'
+import { Changes, diff, merge, patch } from '../~kit/patch.js'
 
 export const FOLDER = 'design/boards'
 
@@ -21,11 +21,18 @@ const PAUSE = 50 // ms between two looks at whether a hand has let go
 
 export const at = (name, path = '') => ({ folder: FOLDER, path: path ? `${name}/${path}` : name })
 
-// slug is a file or folder name for what a person calls something.
-export const slug = (text, most = 48) =>
+// Letters that are no plain ones with an accent, as they are written where there are only plain ones.
+const LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ð: 'd', þ: 'th', ł: 'l', ı: 'i' }
+// latin writes a text without its accents.
+export const latin = (text) =>
   String(text)
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ßæœøđðþłı]/gi, (letter) => LETTERS[letter] ?? LETTERS[letter.toLowerCase()].toUpperCase())
+
+// slug is a file or folder name for what a person calls something.
+export const slug = (text, most = 48) =>
+  latin(text)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, most)
@@ -80,10 +87,14 @@ const taken = (key, value) => (RANGES[key] ? Math.min(RANGES[key].most, Math.max
 const HERE = 'here'
 const LOST = 'lost'
 
-// Draft is a change being made: what files will say, on top of the board as it is.
+// nowhere is what fails when a board's folder is gone, or is no board any more.
+const nowhere = (name) => Object.assign(new Error(`${name} has no board.json`), { kind: 'unavailable' })
+
+// Draft is a change being made: what files will say, on top of the board as it was when the draft was begun.
 export class Draft {
   constructor(board) {
     this.board = board
+    this.base = new Map(board.texts)
     this.texts = new Map()
     this.pages = new Map()
     this.assets = [] // the paths of pictures and fonts written along the way
@@ -91,7 +102,7 @@ export class Draft {
   }
 
   text(path) {
-    return this.texts.has(path) ? this.texts.get(path) : (this.board.texts.get(path) ?? null)
+    return this.texts.has(path) ? this.texts.get(path) : (this.base.get(path) ?? null)
   }
 
   has(path) {
@@ -102,7 +113,7 @@ export class Draft {
     const text = this.text(path)
     if (text === null) return null
     const page = this.pages.get(path) ?? this.board.pageOf(path)
-    return page.text === text ? page : page.follow(text)
+    return page?.text === text ? page : (page?.follow(text) ?? Page.of(text))
   }
 
   // write gives a file its whole text; null takes it away.
@@ -184,7 +195,8 @@ export class Board {
     this.hand = false // whether something of it is held on the canvas
     this.turns = 0 // how often a file of it came to say something else
     this.steps = { list: [], at: 0 }
-    this.last = null // the last step made here, with the texts before it, for the next to join
+    this.changes = new Map() // path -> those that its file does not have yet
+    this.last = null // the last step made here, with its changes, for the next to join
     this.busy = Promise.resolve() // what reads or writes the folder waits its turn
   }
 
@@ -297,21 +309,36 @@ export class Board {
 
   // ---- the folder
 
+  // fetch reads a file as it is now: {text, version}, a text of null where there is none.
   async fetch(path) {
     try {
-      return (await this.bridge.files.read(at(this.name, path))).text ?? null
+      const { text = null, version } = await this.bridge.files.read(at(this.name, path))
+      return { text, version }
     } catch (error) {
-      if (error.kind === 'unavailable') return null
+      if (error.kind === 'unavailable') return { text: null, version: '' }
+      throw error
+    }
+  }
+
+  // put writes a file, unless somebody else wrote it after its version was read: then it answers false.
+  async put(path, text, version) {
+    try {
+      await this.bridge.files.write({ ...at(this.name, path), text, version })
+      this.disk.set(path, text)
+      return true
+    } catch (error) {
+      if (error.kind === 'changed') return false
       throw error
     }
   }
 
   // follow reads what changed in the folder since it was last read, and answers the paths that say something
-  // else now.
+  // else now. When the folder is gone it fails, and the board holds what it held.
   follow = () => this.queue(() => this.load())
 
   async load(wanted = () => true) {
     const { files, base, news } = await this.still(() => this.look(wanted))
+    if (!files.some((file) => file.path === 'board.json')) throw nowhere(this.name)
     if (base) this.base = base
     const changed = new Set()
     const assets = files.filter((file) => !TEXT.test(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
@@ -321,11 +348,10 @@ export class Board {
     this.assets = assets
     for (const { file, text } of news) {
       this.seen.set(file.path, stamp(file))
-      if (this.meet(file.path, text).changed) changed.add(file.path)
+      if (this.meet(file.path, text)) changed.add(file.path)
     }
     const there = new Set(files.map((file) => file.path))
-    for (const path of [...this.disk.keys()]) if (!there.has(path) && this.meet(path, null).changed) changed.add(path)
-    if (!this.texts.has('board.json')) throw Object.assign(new Error(`${this.name} has no board.json`), { kind: 'unavailable' })
+    for (const path of [...this.disk.keys()]) if (!there.has(path) && this.meet(path, null)) changed.add(path)
     return changed
   }
 
@@ -336,25 +362,29 @@ export class Board {
     const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
     const reads = files.filter((file) => TEXT.test(file.path) && wanted(file.path) && this.seen.get(file.path) !== stamp(file))
     const news = []
-    for (let i = 0; i < reads.length; i += AT_ONCE) news.push(...(await Promise.all(reads.slice(i, i + AT_ONCE).map(async (file) => ({ file, text: await this.fetch(file.path) })))))
+    for (let i = 0; i < reads.length; i += AT_ONCE) news.push(...(await Promise.all(reads.slice(i, i + AT_ONCE).map(async (file) => ({ file, text: (await this.fetch(file.path)).text })))))
     // Where they load from is what stands before the parts of a path: an address says each part in its own way.
     const base = known?.href.split('/').slice(0, -known.path.split('/').length).map((part) => `${part}/`).join('')
     return { files, base, news }
   }
 
-  // meet brings into the board what somebody else wrote in a file. What the board changed there meanwhile
-  // stays, unless it is the same place: then theirs does, and clash says so.
+  // meet brings into the board what somebody else wrote in a file, and answers whether the board says something else by
+  // that. What the board changed there meanwhile stays, unless it is the same place: then theirs does.
   meet(path, there) {
     const was = this.disk.get(path) ?? null
+    if (there === was) return false
     const mine = this.texts.get(path) ?? null
-    if (there === was) return { changed: false, clash: false }
+    const text = this.changesOf(path).onto(was, mine, there)
     if (there === null) this.disk.delete(path)
     else this.disk.set(path, there)
-    if (there === mine) return { changed: false, clash: false }
-    const both = mine === was ? there : mine !== null && was !== null && there !== null ? patch(mine, diff(was, there)) : null
-    const clash = both === null && mine !== was
-    this.say(path, clash ? there : both)
-    return { changed: true, clash }
+    if (text === mine) return false
+    this.say(path, text)
+    return true
+  }
+
+  changesOf(path) {
+    if (!this.changes.has(path)) this.changes.set(path, new Changes())
+    return this.changes.get(path)
   }
 
   say(path, text, page = null) {
@@ -368,25 +398,53 @@ export class Board {
     if (page?.text === text) this.turn(path, page)
   }
 
-  // write puts files as the board has them.
-  async write(paths) {
-    const clashes = []
-    for (const path of paths) {
-      let there = await this.fetch(path)
-      if (there !== (this.disk.get(path) ?? null)) there = await this.still(() => this.fetch(path))
-      if (this.meet(path, there).clash) clashes.push(path)
-      const now = this.texts.get(path) ?? null
-      if (now === there) continue
-      this.seen.delete(path)
-      if (now === null) {
-        await this.bridge.files.remove(at(this.name, path))
-        this.disk.delete(path)
-      } else {
-        await this.bridge.files.write({ ...at(this.name, path), text: now })
-        this.disk.set(path, now)
+  // here fails when the folder of the board is gone: part of a board is not to be written where there is none.
+  async here() {
+    if (this.disk.has('board.json') && (await this.fetch('board.json')).text === null) throw nowhere(this.name)
+  }
+
+  // putBack writes the board's pages, sheets and notes again after its folder went, and answers the files that it cannot
+  // write, for it holds only where they were: its pictures and fonts.
+  putBack = () =>
+    this.queue(async () => {
+      if ((await this.fetch('board.json')).text !== null) return []
+      this.disk.clear()
+      this.seen.clear()
+      this.changes.clear()
+      this.last = null
+      for (const [path, text] of [...this.texts].sort(([a], [b]) => (a === 'board.json') - (b === 'board.json'))) {
+        await this.bridge.files.write({ ...at(this.name, path), text })
+        this.disk.set(path, text)
       }
+      const lost = this.assets.map(({ path }) => path)
+      await this.load()
+      return lost.filter((path) => !this.assets.some((asset) => asset.path === path))
+    })
+
+  // write puts the files of changes, a Map(path -> change), as the board has them, and answers what each of them did, for a
+  // step. Where somebody else writes a file at the same moment, theirs is taken in first.
+  async write(changes, done = []) {
+    const lost = []
+    for (const [path, change] of changes) {
+      for (let written = false; !written; ) {
+        let there = await this.fetch(path)
+        if (there.text !== (this.disk.get(path) ?? null)) there = await this.still(() => this.fetch(path))
+        this.meet(path, there.text)
+        const now = this.texts.get(path) ?? null
+        if (now === there.text) break
+        this.seen.delete(path)
+        if (now === null) {
+          await this.bridge.files.remove(at(this.name, path))
+          this.disk.delete(path)
+          break
+        }
+        written = await this.put(path, now, there.version)
+      }
+      this.changesOf(path).written(change)
+      if (change.lost) lost.push(path)
+      else done.push(difference(path, change.before, change.now))
     }
-    if (clashes.length) throw new Error(`Somebody else changed the same place of ${clashes.join(' and ')} meanwhile: what they wrote stays`)
+    if (lost.length) throw new Error(`Somebody else changed the same place of ${lost.join(' and ')} meanwhile: what they wrote stays`)
   }
 
   // ---- changing it
@@ -410,27 +468,40 @@ export class Board {
   }
 
   // commit makes a draft what the board says, at once, and has it written: {step, saved}, or null when it
-  // changes nothing. A change of the same thing (join) soon after another is one step with it.
+  // changes nothing. What came into the board since the draft was begun stays, and fails it where that is the same
+  // place. A change of the same thing (join) soon after another is one step with it.
   commit(draft, { title, by, join = null }) {
     this.over = null
     const before = new Map()
-    for (const [path, text] of draft.texts) if ((this.texts.get(path) ?? null) !== text) before.set(path, this.texts.get(path) ?? null)
+    const said = new Map()
+    for (const [path, text] of draft.texts) {
+      const [was, now] = [draft.base.get(path) ?? null, this.texts.get(path) ?? null]
+      const next = merge(was, text, now)
+      if (next === undefined) throw new Error(`${path} was changed at the same place meanwhile: what is there now stays`)
+      if (next === now) continue
+      before.set(path, now)
+      said.set(path, next)
+    }
     if (!before.size && !draft.assets.length && !draft.gone.length) return null
     const { last } = this
     const joined = join && last && last.step.join === join && last.step.by === by && Date.now() - last.step.when < JOIN && !draft.assets.length && !draft.gone.length ? last : null
-    for (const path of before.keys()) this.say(path, draft.text(path), draft.pages.get(path))
-    const written = [...before.keys()]
-    if (joined) for (const [path, text] of joined.before) before.set(path, text)
-    const files = [...before].map(([path, old]) => difference(path, old, this.texts.get(path) ?? null)).filter(Boolean)
+    for (const [path, text] of said) this.say(path, text, text === draft.text(path) ? draft.pages.get(path) : draft.pages.get(path)?.follow(text))
+    const changes = new Map([...said].map(([path, now]) => [path, { from: before.get(path), now }]))
+    for (const [path, one] of joined?.changes ?? []) changes.set(path, { ...(changes.get(path) ?? { from: this.texts.get(path) ?? null, now: this.texts.get(path) ?? null }), before: one.before })
+    for (const [path, one] of changes) changes.set(path, this.changesOf(path).add(one))
+    const files = [...changes].map(([path, one]) => difference(path, one.before, one.now)).filter(Boolean)
     const assets = [...draft.assets.map((path) => ({ path, asset: HERE })), ...draft.gone.map((path) => ({ path, asset: HERE, gone: true }))]
     const step = { id: joined?.step.id ?? fresh(), title: joined?.step.title ?? title, by, join, when: Date.now(), files: [...files, ...assets] }
-    this.last = { step, before }
+    this.last = { step, changes }
     if (draft.gone.length) this.assets = this.assets.filter(({ path }) => !draft.gone.includes(path))
     const saved = this.queue(async () => {
+      await this.here()
+      const done = []
       try {
-        await this.write(written)
+        await this.write(changes, done)
         for (const file of assets) if (file.gone) await this.toTrash(file)
       } finally {
+        step.files = [...done.filter(Boolean), ...assets]
         await this.keep(step)
       }
     })
@@ -459,33 +530,34 @@ export class Board {
   // ---- steps: what was done, to take it back. The extension's store keeps them, so they outlive the page.
 
   get stepsKey() {
-    return { key: `steps:${this.name}`, scope: 'project' }
+    return stepsKey(this.name)
   }
 
   async loadSteps() {
-    const { found, value } = await this.bridge.store.get(this.stepsKey)
-    const list = found && Array.isArray(value?.list) ? value.list : []
-    this.steps = { list, at: Math.min(value?.at ?? list.length, list.length) }
+    this.steps = stepsIn((await this.bridge.store.get(this.stepsKey)).value)
   }
 
-  async saveSteps() {
-    const { list } = this.steps
-    let from = list.length
-    for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(list[from - 1]).length
-    if (from > 0) this.steps = { list: list.slice(from), at: Math.max(0, this.steps.at - from) }
-    await this.bridge.store.set({ ...this.stepsKey, value: this.steps })
+  // changeSteps has work answer the steps that follow those there are by now: the extension's other pages add to them
+  // too, in this window and in others. When one of them was faster, work is asked again about what that one left.
+  changeSteps(work) {
+    return this.bridge.store.update(this.stepsKey, (value) => {
+      const { list, at } = work(stepsIn(value))
+      let from = list.length
+      for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(list[from - 1]).length
+      return (this.steps = from > 0 ? { list: list.slice(from), at: Math.max(0, at - from) } : { list, at })
+    })
   }
 
-  // keep adds a step after the last one done; what was undone is gone with it. The extension's other page
-  // may have added one since.
-  async keep(step) {
-    await this.loadSteps()
-    const list = this.steps.list.slice(0, this.steps.at)
-    if (list.at(-1)?.id === step.id) list.pop()
-    if (step.files.length) list.push(step)
-    this.steps = { list, at: list.length }
-    await this.saveSteps()
-  }
+  // keep adds a step after the last one done; what was undone is gone with it. One that goes on with a step before it
+  // stands where that one did.
+  keep = (step) =>
+    this.changeSteps(({ list, at }) => {
+      const done = list.slice(0, at)
+      const i = done.findIndex((one) => one.id === step.id)
+      const now = step.files.length ? [step] : []
+      const next = i < 0 ? [...done, ...now] : done.toSpliced(i, 1, ...now)
+      return { list: next, at: next.length }
+    })
 
   get undoes() {
     return this.steps.list[this.steps.at - 1] ?? null
@@ -501,9 +573,10 @@ export class Board {
 
   // stuck takes out a step that is in the way of those behind it, and says why it could not be taken.
   async stuck(step, back, why) {
-    const i = this.steps.list.indexOf(step)
-    this.steps = { list: this.steps.list.toSpliced(i, 1), at: back ? i : this.steps.at }
-    await this.saveSteps()
+    await this.changeSteps(({ list, at }) => {
+      const i = list.findIndex((one) => one.id === step.id)
+      return i < 0 ? { list, at } : { list: list.toSpliced(i, 1), at: i < at ? at - 1 : at }
+    })
     throw new Error(`"${step.title}" cannot be ${back ? 'undone' : 'done again'}: ${why}`)
   }
 
@@ -511,13 +584,16 @@ export class Board {
     await this.still(() => this.loadSteps())
     const step = back ? this.undoes : this.redoes
     if (!step) return null
+    // The step may be another page's, whose files were not read here yet.
+    await this.load()
     const texts = new Map()
     for (const file of step.files) {
       if (file.asset) continue
       const now = this.texts.get(file.path) ?? null
-      const to = file.hunks ? now && patch(now, file.hunks, back) : ((back ? file.old : file.now) ?? null)
-      if (file.hunks && to === null) await this.stuck(step, back, `${file.path} was changed since at the same place`)
-      texts.set(file.path, to)
+      const [had, to] = (back ? [file.now, file.old] : [file.old, file.now]).map((text) => text ?? null)
+      const said = file.hunks ? now && patch(now, file.hunks, back) : to
+      if (file.hunks ? said === null : now !== had) await this.stuck(step, back, `${file.path} was changed since${file.hunks ? ' at the same place' : ''}`)
+      texts.set(file.path, said)
     }
     // What the step took away comes back when it is undone, before the pages speak of it again; what it brought
     // goes once they no longer do.
@@ -531,21 +607,50 @@ export class Board {
         await this.stuck(step, back, error.message)
       }
     }
-    for (const [path, text] of texts) this.say(path, text)
+    const changes = new Map()
+    for (const [path, now] of texts) {
+      changes.set(path, this.changesOf(path).add({ from: this.texts.get(path) ?? null, now }))
+      this.say(path, now)
+    }
     if (goes.length) this.assets = this.assets.filter(({ path }) => !goes.some((file) => file.path === path))
     this.last = null
-    await this.write(texts.keys())
-    this.steps.at += back ? -1 : 1
+    await this.write(changes)
+    // What the step changed is noted anew, with what stands around it by now.
+    const files = [...changes].map(([path, one]) => (back ? difference(path, one.now, one.before) : difference(path, one.before, one.now)))
+    const next = { ...step, files: [...files.filter(Boolean), ...others] }
     try {
       for (const file of goes) await this.toTrash(file)
     } finally {
-      await this.saveSteps()
+      await this.changeSteps((steps) => (back ? withoutStep(steps, next) : withStep(steps, next)))
     }
-    return step
+    return next
   }
 }
 
+// stepsKey is where the store keeps the steps of a board.
+export const stepsKey = (name) => ({ key: `steps:${name}`, scope: 'project' })
+
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+// The steps of a board are {list, at}: those before at are done, the others were taken back and can be done again.
+function stepsIn(value) {
+  const list = Array.isArray(value?.list) ? value.list : []
+  return { list, at: Math.min(value?.at ?? list.length, list.length) }
+}
+
+// withoutStep has a step taken back. Where another page did something on top of it meanwhile, it cannot be done again.
+function withoutStep({ list, at }, step) {
+  const i = list.findIndex((one) => one.id === step.id)
+  if (i < 0 || i >= at) return { list, at }
+  return i === at - 1 ? { list: list.with(i, step), at: i } : { list: list.toSpliced(i, 1), at: at - 1 }
+}
+
+// withStep has it done again: it is the last one done, whatever another page did meanwhile.
+function withStep({ list, at }, step) {
+  const i = list.findIndex((one) => one.id === step.id)
+  if (i >= 0 && i < at) return { list, at }
+  return i === at ? { list: list.with(i, step), at: at + 1 } : { list: [...list.slice(0, at), step], at: at + 1 }
+}
 
 // difference is what a step keeps of one file.
 function difference(path, old, now) {
@@ -555,13 +660,16 @@ function difference(path, old, now) {
   return { path, hunks: diff(old, now) }
 }
 
+// isTorn says that git left both versions of a place in a file, for somebody to settle.
+export const isTorn = (text) => /^<{7} .*\n[\s\S]*^={7}\r?$[\s\S]*^>{7} /m.test(text)
+
 // readBoard reads board.json for the canvas: the frames that can be drawn, and what is wrong with the rest.
 function readBoard(text) {
   let data
   try {
     data = JSON.parse(text)
   } catch (error) {
-    return { data: { name: '', frames: [] }, problem: `board.json does not read: ${error.message}` }
+    return { data: { name: '', frames: [] }, problem: isTorn(text) ? 'board.json has a merge conflict in it: once it is settled, the board shows again' : `board.json does not read: ${error.message}` }
   }
   if (!data || typeof data !== 'object' || !Array.isArray(data.frames)) return { data: { name: '', frames: [] }, problem: 'board.json has no list of frames' }
   const fine = (f) => typeof f?.id === 'string' && FRAME.test(f.file ?? '') && !f.file.split('/').some((part) => !part || part.startsWith('.')) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(f[k]))

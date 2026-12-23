@@ -3,17 +3,18 @@
 // moves, and is one step once it is let go.
 import { html, live, nothing, render, repeat, typing } from '../~kit/html.js'
 import { boxOfAll, move, reshape, resize, topmost, turn } from '../doc/edit.js'
-import { fontOf, insideOf, isShape, kindOf, viewOf } from '../doc/measure.js'
+import { shownBy } from '../doc/held.js'
+import { fontOf, insideOf, isShape, kindOf, targetOf, viewOf } from '../doc/measure.js'
 import { iconOf, kindName, nameOf } from '../doc/names.js'
 import { dress, stylesOf } from '../doc/style.js'
-import { attr, decode, escaped } from '../doc/xml.js'
+import { attr, decode } from '../doc/xml.js'
 import { parts } from '../geo/matrix.js'
 import { digitsFor, plain } from '../geo/number.js'
 import { isWrapper } from './canvas.js'
 import { command } from './commands.js'
 import { frameOf } from './frame.js'
 import { Paint } from './paint.js'
-import { linesOf, partsOf, setLines } from './text.js'
+import { linesOf, partsOf, setLines, setPart } from './text.js'
 import { Whole } from './whole.js'
 
 const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'].map((value) => ({ value, title: value[0].toUpperCase() + value.slice(1).replace('-', ' ') }))
@@ -123,6 +124,7 @@ export class Inspector {
       <div class="fd-scroll">
         ${one ? this.crumbs(one) : nothing}
         ${points ? this.points() : this.place(nodes, one)}
+        ${one ? this.copies(one) : nothing}
         ${paint.leaves.filter(isShape).length > 1 && nodes.length > 1 ? this.part('Together', () => html`<div class="fd-tools wide">${JOINS.map(this.does)}</div>`) : nothing}
         ${words ? this.text(nodes, one) : nothing}
         ${paint.leaves.length ? html`${paint.one('fill')}${paint.one('stroke')}` : nothing}
@@ -191,11 +193,30 @@ export class Inspector {
     </section>`
   }
 
+  // ---- one that shows another, or is shown again
+
+  copies(node) {
+    const { drawing } = this
+    if (kindOf(node) === 'use') {
+      const target = targetOf(drawing, node)
+      return target ? this.part(`A copy of ${nameOf(target)}`, () => this.acts(['original', 'detach'])) : this.part('A copy', () => html`<p class="fd-caption">What it shows is not in this drawing.</p>`)
+    }
+    const all = shownBy(drawing).get(node)?.length
+    return all ? this.part(all === 1 ? 'A copy follows it' : `${all} copies follow it`, () => this.acts(['copies'])) : nothing
+  }
+
+  // acts are the commands that can be done now, each with its words.
+  acts = (ids) =>
+    html`<div class="acts">${ids.filter((id) => command(id).when(this.studio)).map((id) => {
+      const { title, icon, run } = command(id)
+      return html`<button type="button" class="fd-key" data-size="small" @click=${() => this.studio.attempt(() => run(this.studio))}><fd-icon name=${icon} size="13"></fd-icon>${title}</button>`
+    })}</div>`
+
   // ---- how it lies over the rest
 
   look(nodes) {
     const { studio, drawing } = this
-    const styles = stylesOf(drawing, studio.ground)
+    const styles = stylesOf(drawing, studio.under.now)
     const all = (name) => {
       const list = new Set(nodes.map((node) => styles.get(node, name)))
       return list.size === 1 ? [...list][0] : null
@@ -213,12 +234,8 @@ export class Inspector {
 
   path(node) {
     if (!isShape(node) || this.studio.readOnly) return nothing
-    const keys = ['points', 'path', 'simplify', 'apart'].filter((id) => command(id).when(this.studio))
-    if (!keys.length) return nothing
-    return html`<section class="fd-section"><div class="acts">${keys.map((id) => {
-      const { title, icon, run } = command(id)
-      return html`<button type="button" class="fd-key" data-size="small" @click=${() => this.studio.attempt(() => run(this.studio))}><fd-icon name=${icon} size="13"></fd-icon>${title}</button>`
-    })}</div></section>`
+    const ids = ['points', 'path', 'simplify', 'apart']
+    return ids.some((id) => command(id).when(this.studio)) ? html`<section class="fd-section">${this.acts(ids)}</section>` : nothing
   }
 
   points() {
@@ -254,7 +271,7 @@ export class Inspector {
 
   text(nodes, one) {
     const { studio, drawing } = this
-    const styles = stylesOf(drawing, studio.ground)
+    const styles = stylesOf(drawing, studio.under.now)
     const title = `Words of ${studio.called()}`
     const same = (read) => {
       const all = new Set(nodes.map(read))
@@ -269,7 +286,7 @@ export class Inspector {
       ${one && lines
         ? html`<textarea class="source" rows=${Math.min(8, lines.length)} aria-label="Its words" ?readonly=${studio.readOnly} .value=${typing(lines.join('\n'), this.about)} @keydown=${this.commits} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => setLines(draft, one.key, target.value.split('\n'))))}></textarea>`
         : one
-          ? html`<div class="colors">${partsOf(one).map((part) => html`<label class="text"><span>${part === one ? 'Text' : nameOf(part)}</span><input ?readonly=${studio.readOnly} .value=${typing(ownWords(part), part.key)} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => sayIn(draft, part.key, target.value)))} /></label>`)}</div>`
+          ? html`<div class="colors">${partsOf(one).map((part, i) => html`<label class="text"><span>${part.holder === one ? 'Text' : nameOf(part.holder)}</span><input data-part=${i} ?readonly=${studio.readOnly} .value=${typing(part.words, `${this.about} ${i}`)} @keydown=${this.commits} @change=${({ target }) => studio.attempt(() => studio.edit(title, (draft) => setPart(draft, one.key, i, target.value)))} /></label>`)}</div>`
           : nothing}
       <div class="fd-props">
         <label class="text fd-wide"><span>Font</span><input list="fonts" autocomplete="off" ?readonly=${studio.readOnly} placeholder=${family === null ? 'Mixed' : 'The browser’s own'} .value=${typing(family, this.about)} @change=${({ target }) => set('font-family', target.value.trim() || null)} /></label>
@@ -306,16 +323,3 @@ export class Inspector {
 const dresses = (nodes, name, value) => (draft) => draft.do((change, now) => nodes.forEach((node) => dress(change, now.get(node.key), name, value)))
 
 const middle = ({ box, m }) => [m[0] * (box.x + box.width / 2) + m[2] * (box.y + box.height / 2) + m[4], m[1] * (box.x + box.width / 2) + m[3] * (box.y + box.height / 2) + m[5]]
-
-// ownWords are the words that an element says itself, not those of the ones in it.
-const own = (node) => node.kids.filter((kid) => kid.kind === 'text' || kid.kind === 'cdata')
-const ownWords = (node) => own(node).map((kid) => kid.text).join('').replace(/\s+/g, ' ').trim()
-
-// sayIn puts other words where an element says its own.
-const sayIn = (draft, key, words) =>
-  draft.do((change, drawing) => {
-    const [first, ...rest] = own(drawing.get(key)).filter((kid) => kid.text.trim())
-    if (!first) return
-    change.swap(first.from, first.to, escaped(words))
-    for (const kid of rest) change.swap(kid.from, kid.to, '')
-  })

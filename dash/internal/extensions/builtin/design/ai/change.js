@@ -2,8 +2,10 @@
 // page, and the style, words and attributes of elements found by a selector.
 import * as css from '../doc/css.js'
 import { slug } from '../doc/board.js'
-import { linkSheet } from '../doc/components.js'
 import { added, addressOf, clean, does, insertHtml, linkTo, nameOf, rename, replaceWith, setAttribute, setHtml } from '../doc/edit.js'
+import { find, lasting } from '../doc/dress.js'
+import { iconOf } from '../doc/icons.js'
+import { linkSheet } from '../doc/links.js'
 import { cut, elements, escapeText, insert, isText, parse, takes, walk } from '../doc/markup.js'
 import { addCss, addRule, onElement, ownRule, rulesOf, said, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
@@ -61,8 +63,9 @@ export function linkTokens(draft, file) {
 
 const LEFT_ALONE = /^(on.*|style|srcdoc)$/i
 
-// change makes one of the changes an AI lists, of the elements with these keys, which selector found.
-export function change(draft, view, frame, keys, one, board) {
+// change makes one of the changes an AI lists, of the elements with these keys, which selector found. icons is the
+// library, where one of them asks for another icon.
+export function change(draft, view, frame, keys, one, board, icons) {
   const { file } = view
   const { element: selector, style, state = null, text, attributes, name, leads_to: to } = one
   if (style) dress(draft, view, keys, selector, valuesOf(style), state)
@@ -70,6 +73,10 @@ export function change(draft, view, frame, keys, one, board) {
     if (text !== undefined) say(draft, file, key, text)
     for (const [attribute, said] of Object.entries(attributes ?? {})) {
       if (/^data-locked$/i.test(attribute)) throw new Error('Only the user locks and unlocks an element.')
+      if (attribute === 'data-icon' && said) {
+        swapIcon(draft, file, key, String(said), icons)
+        continue
+      }
       if (LEFT_ALONE.test(attribute)) throw new Error(attribute.toLowerCase() === 'style' ? 'Say style in style, not in attributes.' : `A board's page takes no ${attribute}: nothing runs on the canvas.`)
       setAttribute(draft, file, key, attribute, said === null || said === false ? null : said === true ? '' : String(said))
     }
@@ -78,13 +85,23 @@ export function change(draft, view, frame, keys, one, board) {
   }
 }
 
-// valuesOf reads a style as an AI writes one: names as CSS has them, a value that is no CSS refused.
+// swapIcon has an <svg> show another drawing of the library.
+function swapIcon(draft, file, key, name, icons) {
+  const node = draft.page(file).node(key)
+  if (node.tag !== 'svg') throw new Error(`<${node.tag}> shows no icon: data-icon is for an <svg>.`)
+  if (!icons.has(name)) throw new Error(`No icon is called ${name}: icons finds one.`)
+  replaceWith(draft, file, key, iconOf(name, icons.get(name)[1], node.attrs))
+}
+
+// valuesOf reads a style as an AI writes one: names as CSS has them, a number of px where a length is meant, and a value
+// that is no CSS refused.
 export function valuesOf(style) {
   const values = {}
   const wrong = []
   for (const [name, to] of Object.entries(style)) {
     const own = name.startsWith('--') ? name : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
-    const value = to === null ? null : plain(String(to)).replace(/;$/, '').replace(/\s*!important$/, '')
+    let value = to === null ? null : plain(String(to)).replace(/;$/, '').replace(/\s*!important$/, '')
+    if (typeof to === 'number' && !own.startsWith('--') && !CSS.supports(own, value) && CSS.supports(own, `${value}px`)) value += 'px'
     if (value !== null && !own.startsWith('--') && !CSS.supports(own, value)) wrong.push(`${own}: ${value}`)
     values[own] = value
   }
@@ -136,6 +153,23 @@ function say(draft, file, key, text) {
 }
 
 // ---- what an AI is told of what it wrote
+
+// mindRules refuses CSS that says something of nothing.
+export function mindRules(text) {
+  if (!text?.trim()) return
+  const { items } = css.parse(text)
+  const loose = items.find((item) => item.kind === 'decl')
+  if (loose) throw new Error(`${loose.name}: ${loose.value} is said of nothing. css takes rules, such as .total { ${loose.name}: ${loose.value} }.`)
+  if (!items.length && /[^\s]/.test(text.replace(/\/\*[\s\S]*?\*\//g, ''))) throw new Error('There is no rule in css: it takes rules, such as .total { font-weight: 600 }.')
+}
+
+// idleRules are the selectors of some CSS that nothing on a page fits, whatever its state.
+export function idleRules(view, text) {
+  const moving = (item) => !!item && (item.name === 'keyframes' || item.kind === 'rule' || moving(item.parent))
+  const rules = [...css.walk(css.parse(text).items)].filter((item) => item.kind === 'rule' && !moving(item.parent))
+  const all = [...new Set(rules.flatMap((rule) => css.split(rule.selector)).map(plain))]
+  return all.filter((one) => !/^(:root|html|body|\*)/.test(one) && !find(view.root, lasting(one).text).length)
+}
 
 // unknown are the tokens a text uses that no file of the board, nor the text, gives a value.
 export function unknownTokens(board, text) {

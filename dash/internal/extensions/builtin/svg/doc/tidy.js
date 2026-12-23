@@ -350,7 +350,7 @@ function numbers(draft, digits) {
         else if (name === 'points') put(name, pointsOf(value).map((p) => p.map((v) => number(v, fine)).join(',')).join(' '))
         else if (/^(transform|gradientTransform|patternTransform)$/.test(name)) {
           const m = matrix.read(value)
-          if (m) put(name, matrix.write(m, fine))
+          if (m) put(name, matrix.write(m, fine, fit.reach(node, name)))
         } else if (NUMBERS.has(name) && plain && node !== drawing.root) put(name, number(length(value), /^(rx|ry|r|stroke-width|font-size)$/.test(name) ? Math.max(fine, 2) : fine))
         else if (SHARES.has(name)) put(name, number(length(value, 1), 3))
         else if (name === 'stroke-dasharray' && /^[\d.\s,]+$/.test(value)) put(name, value.trim().split(/[\s,]+/).map((v) => number(Number(v), fine)).join(' '))

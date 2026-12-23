@@ -64,17 +64,26 @@ function together(a, b) {
   return gap <= 0 || (low < high * DOT && gap < high * DOT)
 }
 
-// wordy says whether pieces stand as the letters of a name do: some side by side, most of them on one line with another,
-// and not all alike, as the drops under a cloud are.
-function wordy(pieces) {
-  if (pieces.some(({ text }) => text)) return true
+// lettersOf are the boxes of what stands together in some pieces.
+function lettersOf(pieces) {
   const letters = []
   for (const { box: b } of pieces.toSorted((a, b) => a.box.x - b.box.x)) {
     const at = letters.findIndex((a) => together(a, b))
     if (at < 0) letters.push(b)
     else letters[at] = union([letters[at], b])
   }
+  return letters
+}
+
+// wordy says whether pieces stand as the letters of a name do: some side by side, most of them on one line with another,
+// and not all alike, as the drops under a cloud are. One of the mark's size, as it is or turned, is no letter: a leaf
+// under a row of leaves is one of them.
+function wordy(pieces, mark) {
+  if (pieces.some(({ text }) => text)) return true
+  const letters = lettersOf(pieces)
   if (letters.length < LETTERS) return false
+  const alike = (a, b) => Math.abs(a - b) <= Math.max(a, b) * ALIKE
+  if (letters.some((b) => (alike(b.width, mark.width) && alike(b.height, mark.height)) || (alike(b.width, mark.height) && alike(b.height, mark.width)))) return false
   const high = letters.map((b) => b.height).toSorted((a, b) => a - b)[letters.length >> 1]
   const near = (a, b) => Math.abs(a - b) <= high * ON_LINE
   const lined = letters.filter((a) => letters.some((b) => a !== b && (near(a.y, b.y) || near(a.y + a.height, b.y + b.height))))
@@ -95,7 +104,7 @@ function told(parts, beside) {
   const others = all.filter((one) => one !== mark)
   if (!mark || !others.every((one) => one.words || one.pieces.some(({ text }) => text))) return null
   const words = others.flatMap((one) => one.pieces)
-  if (!wordy(words)) return null
+  if (!wordy(words, union(mark.pieces.map((one) => one.box)))) return null
   const inks = new Set(words.map(({ paint }) => paint))
   const alike = mark.pieces.every(({ paint }) => inks.has(paint))
   return beside && alike && mark.high < Math.max(...others.map(({ high }) => high)) * LETTER ? null : { mark: mark.pieces, words }

@@ -10,6 +10,7 @@
 // one, naming it (for), works in that request's scope: the project the AI works in.
 // @ts-expect-error -- plain JavaScript, the kit's own: a page asks the same before it sends
 import { unfit as unfitFor } from '../../../internal/extensions/kit/fit.js'
+import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
 
 export class BridgeError extends Error {
@@ -215,9 +216,7 @@ export class BridgeHost {
       }
       if (method === 'problem' && params && typeof params === 'object' && this.problems < 10) {
         this.problems++
-        const { message: said, where } = params as Params
-        const text = `${typeof where === 'string' && where ? `${where.slice(0, 200)}: ` : ''}${typeof said === 'string' ? said.slice(0, 300) : 'an error'}`
-        this.options.report('script', 'script', text)
+        this.options.report('script', 'script', problemText(params as Params))
       }
       return
     }

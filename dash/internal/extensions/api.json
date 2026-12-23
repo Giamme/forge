@@ -208,13 +208,13 @@
       "name": "store.get",
       "permission": "",
       "answers": "broker",
-      "about": "A stored value: {key, scope}; scope global (the default) or project"
+      "about": "A stored value: {key, scope}; scope global (the default) or project. Answers {found, value, version}"
     },
     {
       "name": "store.set",
       "permission": "",
       "answers": "broker",
-      "about": "Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed"
+      "about": "Stores a value: {key, value, scope}; 5 MB in all. The extension’s other frames hear store.changed. With the version that store.get answered it is refused as changed once another page wrote the value: store.update of the kit does both"
     },
     {
       "name": "store.remove",
@@ -301,13 +301,13 @@
       "name": "files.read",
       "permission": "folders",
       "answers": "broker",
-      "about": "Reads a file of a declared folder, or of its kinds in the folder \".\": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most"
+      "about": "Reads a file of a declared folder, or of its kinds in the folder \".\": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most"
     },
     {
       "name": "files.write",
       "permission": "folders",
       "answers": "broker",
-      "about": "Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder \".\", only the kinds of permissions.files.write, and an .svg that brings a script is refused"
+      "about": "Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder \".\", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or \"\" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both"
     },
     {
       "name": "files.put",
@@ -603,7 +603,8 @@
     "cancelled": -32004,
     "too_large": -32005,
     "timeout": -32006,
-    "busy": -32007
+    "busy": -32007,
+    "changed": -32008
   },
   "limits": {
     "calls": 8,

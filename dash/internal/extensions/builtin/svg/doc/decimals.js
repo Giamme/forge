@@ -1,9 +1,9 @@
 // decimals.js: how many decimals a number of a drawing needs, so that rounding it moves nothing a person sees. That hangs
 // on what the number counts in: the drawing's units, those of a group that is shown larger or smaller, a symbol's own, or
 // shares of the box of what is painted.
-import { evenScale } from '../geo/matrix.js'
-import { digitsFor } from '../geo/number.js'
-import { insideOf, kindOf, readView, viewOf } from './measure.js'
+import { apply, evenScale, invert } from '../geo/matrix.js'
+import { digitsFor, length } from '../geo/number.js'
+import { boxOf, insideOf, kindOf, readView, viewOf } from './measure.js'
 import { attr } from './xml.js'
 
 const REFERS = /url\(\s*["']?#([^"')\s]+)|^#([^\s]+)$/g
@@ -14,6 +14,7 @@ const SHARES = 4 // decimals of a share: 1 is the whole box
 // What says the units of an element's own numbers, and of what stands in it. Its own are shares unless it says so.
 const OWN = { linearGradient: 'gradientUnits', radialGradient: 'gradientUnits', mask: 'maskUnits', pattern: 'patternUnits', filter: 'filterUnits' }
 const INNER = { clipPath: 'clipPathUnits', mask: 'maskContentUnits', pattern: 'patternContentUnits', filter: 'primitiveUnits' }
+const FAR = /^(x|y|width|height|x1|y1|x2|y2|cx|cy|r|fx|fy)$/ // the numbers of a gradient or a pattern that say how far it goes
 
 function build(drawing) {
   const view = viewOf(drawing)
@@ -69,6 +70,15 @@ function build(drawing) {
       if (OWN[kind] && name !== 'patternTransform') return units(node, OWN[kind]) === 'userSpaceOnUse' ? digitsFor(size / factor(node)) : SHARES
       if (kind === 'marker') return Math.max(3, digitsFor(size))
       return around(node, scale(node), by)
+    },
+    // reach is how far from 0 something lies, in the numbers that one of an element's transforms is said of.
+    reach(node, name = 'transform') {
+      if (name !== 'transform') return Math.max(1, ...node.attrs.filter((one) => FAR.test(one.name)).map((one) => Math.abs(length(one.value) ?? 0)))
+      const box = boxOf(drawing, node)
+      const back = box && invert(insideOf(drawing, node))
+      if (!back) return 0
+      const [far, low] = [box.x + box.width, box.y + box.height]
+      return Math.max(...[[box.x, box.y], [far, box.y], [box.x, low], [far, low]].flatMap((p) => apply(back, p).map(Math.abs)))
     },
   }
 }

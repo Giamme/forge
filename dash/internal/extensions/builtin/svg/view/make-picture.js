@@ -2,15 +2,16 @@
 // person's AI. The picture and the drawing lie over each other, and what is made of it goes to one of the project's folders.
 import { html, live, nothing, repeat, typing } from '../~kit/html.js'
 import { colorsOf, recolor } from '../doc/colors.js'
-import { lostOn } from '../doc/check.js'
 import { Draft, Drawing } from '../doc/drawing.js'
+import { betterOn } from '../doc/inks.js'
 import { isShape, viewOf } from '../doc/measure.js'
 import { ByAi } from './by-ai.js'
 import { ByModel } from './by-model.js'
 import { ByTracer } from './by-tracer.js'
 import { colorList } from './colors.js'
 import { Compared } from './compared.js'
-import { add, isPicture } from './files.js'
+import { isPicture } from './bring.js'
+import { add } from './files.js'
 import { both } from './looks.js'
 import { addressOfCopy, forget, read } from './pixels.js'
 import { Where } from './where.js'
@@ -47,7 +48,7 @@ export class FromPicture {
     this.name = ''
     this.seen = null // what was made of it, with the colours a person gave it, over the picture
     this.fitted = null // the same as it goes into the project: {seen, as, text}
-    Object.assign(this.compared, { lost: null, stays: false })
+    this.compared.under.take(null)
     for (const drawer of Object.values(this.drawers)) drawer.clear()
   }
 
@@ -67,12 +68,11 @@ export class FromPicture {
     return this.fitted.text
   }
 
-  // begin takes a picture: a File, one of the project's, or a copy of one. take is a result that was made of it, to go on
-  // from.
+  // begin takes a picture: a File, one of the project's, or that of a result, which is take, to go on from.
   async begin(from, take = null) {
     const { studio, drawers } = this
     if (!from) return
-    const picture = await read(from)
+    const picture = await read(from.take ? { name: from.name, address: await studio.takes.picture(from.take) } : from)
     this.clear()
     Object.assign(this, { picture, name: take?.title ?? stem(picture.name) })
     if (take && drawers[take.engine]) studio.by = take.engine
@@ -93,7 +93,7 @@ export class FromPicture {
         if (color) draft.do((change) => recolor(change, color, to))
       }
       this.seen = draft.drawing.text
-      this.compared.lost = lostOn(draft.drawing)
+      this.compared.under.take(betterOn(draft.drawing), 'drawn')
       where.apart = result.kind === 'photo'
     }
     studio.draw()
@@ -134,7 +134,7 @@ export class FromPicture {
 
   left() {
     const { picture, studio, drawer } = this
-    if (!picture) return html`<p class="fd-caption about">A logo, an icon, a sketch or pixel art becomes shapes that stay sharp at any size. The tracer does it at once, the small model draws it anew in layers, and your AI draws ideas after it.</p>`
+    if (!picture) return html`<p class="fd-caption about" data-first>A logo, an icon, a sketch or pixel art becomes shapes that stay sharp at any size. The tracer does it at once, the small model draws it anew in layers, and your AI draws ideas after it.</p>`
     return html`<div class="from">
         <span class="ground" data-checker data-ground="light"><img src=${picture.address} alt="" /></span>
         <div><b title=${picture.path ?? picture.name}>${picture.name}</b><small>${sizeWords(picture)}, ${bytes(picture.size)}</small></div>

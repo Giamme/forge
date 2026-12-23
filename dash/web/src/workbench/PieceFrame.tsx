@@ -4,7 +4,6 @@
 // project, which need not be the picked one; it hears when the slot is about something else. It shows once it has
 // something to show: when the page said how high it is, or was there for a moment without a word of that.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import type { ContextItem } from '@/lib/chat-desk'
@@ -13,6 +12,7 @@ import { useExtensions } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
 import type { FramePiece } from './extension-methods'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
+import { NotStarted } from './NotStarted'
 
 // About is what a piece's slot is about, for the frame's methods: they are made once, and read it as it is.
 class About {
@@ -35,6 +35,7 @@ class About {
 }
 
 const DRAWN = 600 // ms after a page has loaded
+const STOPPED = 104 // px
 
 export interface PieceFrameProps {
   piece: Piece
@@ -82,7 +83,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
     [id, slot, open, fit, picks, about],
   )
   const src = piece.src ?? ''
-  const { frame, connection, listen, lost, again } = useFrameBridge({
+  const { frame, connection, listen, stopped, again } = useFrameBridge({
     extension,
     key: piece.extensionKey,
     id: piece.extension,
@@ -94,6 +95,11 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
     project: context.project || undefined,
   })
 
+  // A section that says no height of its own has room for the words that say it did not start.
+  useEffect(() => {
+    if (stopped) told.current.onHeight?.(STOPPED)
+  }, [stopped])
+
   const text = JSON.stringify(context)
   useEffect(() => {
     if (text === JSON.stringify(about.get())) return
@@ -103,19 +109,10 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
 
   return (
     <>
-      {lost ? (
-        <p className="absolute inset-x-3 top-1 m-0 text-body text-muted-foreground">
-          {piece.title} did not load.{' '}
-          <Button variant="link" size="sm" onClick={again}>
-            Try again
-          </Button>
+      {!drawn && !stopped && (
+        <p aria-busy="true" className="absolute inset-x-3 top-1 m-0 text-body text-muted-foreground">
+          Loading.
         </p>
-      ) : (
-        !drawn && (
-          <p aria-busy="true" className="absolute inset-x-3 top-1 m-0 text-body text-muted-foreground">
-            Loading.
-          </p>
-        )
       )}
       <iframe
         ref={frame}
@@ -130,8 +127,9 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
           listen()
           setLoaded(true)
         }}
-        className={cn('block w-full border-0 bg-transparent transition-opacity duration-150', UNDRESSED, !drawn && 'opacity-0', className)}
+        className={cn('block w-full border-0 bg-transparent transition-opacity duration-150', UNDRESSED, !drawn && 'opacity-0', stopped && 'invisible', className)}
       />
+      {stopped && <NotStarted compact extension={piece.extensionKey} name={piece.title} stopped={stopped} again={again} />}
     </>
   )
 }
