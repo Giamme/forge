@@ -21,6 +21,8 @@ export interface Hello {
   capabilities: string[]
   /** The app was started with --read-only: nothing can be written or run. */
   read_only: boolean
+  /** Whether the panel shows now, or waits behind another tab; visible.changed says when that changes. */
+  visible?: boolean
   /** The document that the page is open for, in a tab of its own (ui.open with a document). */
   document?: string
   /** What the panel was opened with, by ui.open or one of the pieces; in a section, the row, run or project it is about. */

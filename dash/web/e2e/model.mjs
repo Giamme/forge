@@ -1000,9 +1000,10 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys }) {
   await drawn(crane)
   await picture('model-tabs-beside')
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  await shows('Reset', 'Model,Buoy,crate.obj,Crane*')
+  await shows('Reset', 'Model,Buoy,crate.obj*,Crane')
 
   // The tab goes by the model's name.
+  await tab('Crane').click()
   crane = await its('Crane')
   await crane.locator('#right input.title').fill('Harbour crane')
   await keys('Enter')
