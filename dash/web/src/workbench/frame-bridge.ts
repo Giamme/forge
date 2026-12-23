@@ -34,7 +34,6 @@ import { appKeys, frameMethods, helloParams, openersNow, stateOf, type FrameEnv,
 import { PAGE_HERE } from './frame-tab'
 import { lastMoment } from './last-moment'
 import { PastProjects } from './past-projects'
-import { extensionPanelId } from './registry'
 import { FramePlace, Pulse } from './pulse'
 import { extensionPanelId, registry } from './registry'
 import { useStrayPresses, type PassedPress } from './stray-press'
