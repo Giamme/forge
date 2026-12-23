@@ -420,7 +420,7 @@ log, to filter and to search, with a key that goes from error to error.
 starts), **Stop after the tasks at work**, or **Stop now**, which cuts them off and keeps what they did. Then
 the rules for what is still to come (which findings send a task back, the tasks at once, how often forge
 tries again by itself, when a stronger model takes over, the time limit) and the models of the tasks that
-have not started. Below, **The run itself**: forge's report on how the run went, notes for the next session,
+have not started. They hold for the parts of a split task too. Below, **The run itself**: forge's report on how the run went, notes for the next session,
 where the run lives, **Export** (one HTML file that opens in any browser) and **Delete**, which says first
 what goes, what stays and which work would be lost.
 
@@ -447,9 +447,11 @@ model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
-its files, what it waits for and who reviews it. Plan settings then has **The models of this plan**: change
-them by difficulty before anything runs (`forge control models`). **Approve and run** shows the exact
-`forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
+its files, what it waits for and who reviews it. A task that the planner split has its parts under it in the
+list. Each is read as a task is, and the task itself says why it was split and what the parts together are
+checked against. Plan settings then has **The models of this plan**: change
+them by difficulty before anything runs, those of the parts too (`forge control models`). **Approve and run**
+shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
 goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
 sidebar lists it.
 

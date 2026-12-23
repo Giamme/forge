@@ -1,10 +1,12 @@
 // RunPlan is the plan drawn flat: a column for each wave, a block for each task and a line to each task that
 // waits on it. A block picks its task, as a row of Tasks does. The lines of the picked task are lit: what it
-// waits on and what waits on it. Lines that others imply are left out until then.
+// waits on and what waits on it. Lines that others imply are left out until then. A task that was split says into how
+// many parts where others name the model that does them.
 import { useMemo } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
 import { triesOn, type RunDetail, type Task } from '@/lib/forge'
+import { partsOf } from '@/lib/parts'
 import { planColumns, planLinks } from '@/lib/planmap'
 import { taskLook } from '@/lib/status'
 import { taskTime } from '@/lib/tasknow'
@@ -82,6 +84,7 @@ function Block({ task, now, picked, critical, x, y, onPick }: { task: Task; now:
   const state = taskLook(task)
   const time = taskTime(task, now)
   const [model, effort] = (task.dwarf ?? '').split(':')
+  const parts = partsOf(task).length
   return (
     <button
       type="button"
@@ -102,7 +105,7 @@ function Block({ task, now, picked, critical, x, y, onPick }: { task: Task; now:
       </span>
       <span className="line-clamp-2 text-[12px] leading-[1.3] text-ink-2">{task.title}</span>
       <span className="mt-auto flex w-full items-center gap-2">
-        {model && <ModelPlate model={model} effort={effort} />}
+        {parts ? <span className="mono-meta text-[11px] text-muted-foreground">in {parts} parts</span> : model && <ModelPlate model={model} effort={effort} />}
         <span className="flex-1" />
         {time !== null && <span className="flex-none mono-meta text-[11px] text-muted-foreground">{duration(time)}</span>}
       </span>
