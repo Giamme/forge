@@ -472,6 +472,7 @@ describe('what a composer attaches from an extension', () => {
 
   it('is picked in the extension’s own page, and comes as chips that can be taken off', async () => {
     await draw(<Compose />, [ATTACH])
+    expect(screen.queryByRole('button', { name: 'Attach from an extension' })).toBeNull() // one is a key by itself
     const from = screen.getByRole('button', { name: 'From a deploy' })
     await userEvent.click(from)
     expect(from).toHaveAttribute('aria-expanded', 'true')
@@ -491,6 +492,14 @@ describe('what a composer attaches from an extension', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'From a deploy' })).toBeNull())
     await userEvent.click(within(chips).getByRole('button', { name: 'Leave out Deploy 7' }))
     expect(deskAt('here').attached).toEqual([])
+  })
+
+  it('is behind one key of a narrow composer, where there are several', async () => {
+    await draw(<Compose />, [ATTACH, { ...ATTACH, id: 'look', title: 'From a look' }])
+    // Both forms are in the page: the composer's width says which one shows.
+    await userEvent.click(screen.getByRole('button', { name: 'Attach from an extension' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'From a look' }))
+    expect(await screen.findByRole('dialog', { name: 'From a look' })).toBeInTheDocument()
   })
 
   it('has a key like any other: hidden from its own menu, and off while the composer is', async () => {
