@@ -457,7 +457,11 @@ forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
 // Extensions are turned on and off elsewhere in the app.
-forge.on('visible.changed', ({ visible }) => visible && findDesign(studio))
+forge.on('visible.changed', ({ visible }) => {
+  if (!visible) return
+  findDesign(studio)
+  studio.attempt(() => studio.reload())
+})
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))

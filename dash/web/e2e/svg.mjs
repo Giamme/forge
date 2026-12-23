@@ -333,8 +333,8 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (!signed || nightly.length !== 1 || !/id="word" fill="#[c-f]/.test(nightly[0]) || !opens || !without) fail(`a sign for a dark ground: back ${!!signed}, ${JSON.stringify(nightly)}, open ${!!opens}, taken back ${!!without}`)
   else step('a gradient turned on the drawing, a word that Escape keeps, and one of the drawing for a dark ground: each a step that goes back')
   rmSync(at('art'), { recursive: true })
-  await until(() => frame.evaluate(() => !window.studio.library.entries.some((one) => one.path.startsWith('art/'))))
   await frame.evaluate(() => window.studio.go('gallery'))
+  await until(() => frame.evaluate(() => !window.studio.library.entries.some((one) => one.path.startsWith('art/'))))
   await openOne('kettle')
 
   // ---- An AI with the tools, from a terminal: it draws an icon, changes it, looks at it and checks the folder. Each
@@ -370,14 +370,14 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
 
   // ---- From a picture: the tracer draws it at once, and what it made goes into the project, one step to take back.
   await frame.getByRole('button', { name: 'All drawings', exact: true }).click()
-  await frame.getByRole('navigation', { name: 'Folders' }).getByRole('button', { name: /^icons/ }).click()
+  await pressOn(page, frame.getByRole('navigation', { name: 'Folders' }).getByRole('button', { name: /^icons/ }))
   // anew begins a drawing, from the key in the app's header.
   const anew = async (way) => {
     await page.getByRole('button', { name: 'New drawing', exact: true }).click()
     await pressOn(page, page.getByRole('menuitem', { name: way, exact: true }))
   }
   await anew('From a picture')
-  await frame.locator('#make').getByRole('button', { name: BADGE, exact: true }).click()
+  await pressOn(page, frame.locator('#make').getByRole('button', { name: BADGE, exact: true }))
   const add = right.getByRole('button', { name: 'Add to project', exact: true })
   await add.waitFor({ timeout: 20_000 })
   await drawn(frame)
@@ -385,7 +385,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const made = () => frame.evaluate(() => window.making.now.text)
   await until(async () => /viewBox="0 0 24 24"/.test(await made())) // once it is known what the icons there share
   const traced = await made()
-  await add.click()
+  await pressOn(page, add)
   const badgeAt = await until(() => ['src/icons/badge.svg'].find((path) => existsSync(at(path))))
   const shapes = (badgeAt ? read(badgeAt).match(/<(path|circle|ellipse|rect)\b/g) : null)?.length ?? 0
   if (!badgeAt || read(badgeAt).trim() !== traced.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.slice(0, 600)}`)
@@ -406,24 +406,25 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await anew('From words')
   const words = frame.locator('#ways').getByLabel('What to draw', { exact: true })
   await words.fill('A teapot that is ready')
-  await frame.locator('#ways').getByRole('radio', { name: '2', exact: true }).click()
+  await pressOn(page, frame.locator('#ways').getByRole('radio', { name: '2', exact: true }))
   await words.press('Enter')
   const ideas = await until(() => frame.evaluate(() => window.studio.takes.list.filter((take) => take.request).map((take) => take.title).sort().join()).then((names) => names === 'teapot,teapot-hot' && names), 60)
   const answered = await shown(page.locator('main'), /says best that it is ready/, 60)
   await picture('svg-words')
   const along = await page.getByRole('list', { name: 'Goes with the message' }).count() // what was marked before is not
-  await frame.locator('#make').getByRole('option', { name: /^teapot-hot/ }).click()
-  await right.getByRole('button', { name: 'Add to project', exact: true }).click()
+  await drawn(frame)
+  await pressOn(page, frame.locator('#make').getByRole('option', { name: /^teapot-hot/ }))
+  await pressOn(page, right.getByRole('button', { name: 'Add to project', exact: true }))
   const hot = await until(() => existsSync(at('src/icons/teapot-hot.svg')) && read('src/icons/teapot-hot.svg'))
   if (!ideas || !answered || along || !hot?.includes('id="steam"')) fail(`two ideas from words: ${JSON.stringify(await frame.evaluate(() => ({ takes: window.studio.takes.list.map((take) => take.title), asks: window.studio.asks.list })))}; the app says: ${(await page.locator('main').innerText()).slice(-600)}`)
   else step('words to the studio go to the AI in its chat, which draws two ideas with the tools; one of them goes into the project')
 
   // ---- An app's icons from its mark: every file where it belongs, and one step takes all of them back.
   await frame.getByRole('button', { name: 'All drawings', exact: true }).click()
-  await frame.getByRole('button', { name: /^App icons/ }).click()
-  await frame.locator('#make').getByRole('button', { name: 'brand/logo.svg', exact: true }).click()
-  for (const name of ['An iPhone or iPad app', 'An Android app']) await frame.locator('#ways').getByRole('switch', { name, exact: true }).click()
-  await right.getByRole('button', { name: 'Put them into the project', exact: true }).click()
+  await pressOn(page, frame.getByRole('button', { name: /^App icons/ }))
+  await pressOn(page, frame.locator('#make').getByRole('button', { name: 'brand/logo.svg', exact: true }))
+  for (const name of ['An iPhone or iPad app', 'An Android app']) await pressOn(page, frame.locator('#ways').getByRole('switch', { name, exact: true }))
+  await pressOn(page, right.getByRole('button', { name: 'Put them into the project', exact: true }))
   const put = await shown(right, /They are in the project as they show here/, 30)
   await drawn(frame)
   await picture('svg-app-icons')

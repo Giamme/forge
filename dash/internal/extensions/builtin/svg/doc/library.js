@@ -74,12 +74,18 @@ export class Library {
     this.read = new Map() // path -> {stamp, text: Promise, drawing, facts}
     this.sets = new Map() // folder -> {stamp, set}
     this.chosen = null // the folder that somebody chose for new drawings
+    this.asked = 0 // how often the project was listed, and the listing that is held
+    this.held = 0
   }
 
-  // load lists the project's drawings, and answers whether anything is another than before.
+  // load lists the project's drawings, and answers whether anything is another than before. A listing that comes after
+  // one that was asked for later is out of date.
   async load() {
+    const turn = ++this.asked
     const list = (kinds) => this.bridge.files.list({ folder: '.', kinds })
     const [drawings, pictures, { found, value }] = await Promise.all([list(['svg']), list(PICTURES), this.bridge.store.get(CHOSEN)])
+    if (turn < this.held) return false
+    this.held = turn
     this.chosen = found ? value : null
     const stamps = (entries) => entries.map(stampOf).join('\n')
     const before = stamps(this.entries) + stamps(this.pictures)

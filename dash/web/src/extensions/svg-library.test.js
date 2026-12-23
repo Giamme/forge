@@ -20,6 +20,27 @@ describe('a project’s drawings', () => {
     expect(await library.load()).toBe(true)
   })
 
+  it('are what the last listing found, though one from before it may come later', async () => {
+    const { bridge, put } = fakeBridge(files)
+    const { list } = bridge.files
+    const library = new Library(bridge)
+    let open
+    const gate = new Promise((resolve) => (open = resolve))
+    bridge.files.list = async (what) => {
+      const found = await list(what)
+      await gate
+      return found
+    }
+    const slow = library.load()
+    bridge.files.list = list
+    await Promise.resolve()
+    put('web/icons/new.svg', icon())
+    expect(await library.load()).toBe(true)
+    open()
+    expect(await slow).toBe(false)
+    expect(library.entry('web/icons/new.svg')).not.toBeNull()
+  })
+
   it('are read once, and again when the file changes', async () => {
     const { bridge, put, log } = fakeBridge(files)
     const library = new Library(bridge)
