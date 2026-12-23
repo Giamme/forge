@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppStatus } from '@/lib/api'
-import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
+import { fakeSocket, FakeWebSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { AppMenu } from './AppMenu'
 import { AreaBar } from './AreaBar'
@@ -53,6 +53,15 @@ describe('the area bar', () => {
     expect(names).toEqual(['Forge, home', 'New run', 'Home, 2 waiting', 'Runs', 'Projects', 'Terminals', 'Library', 'Extensions', 'Workspaces', 'Settings'])
     expect(tile('Home, 2 waiting')).toHaveAttribute('aria-current', 'page')
     expect(tile('Runs')).not.toHaveAttribute('aria-current')
+  })
+
+  it('says on Terminals how many of them wait for you', () => {
+    renderShell()
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    const terminal = (id: string, over: object) => ({ id, title: 'claude', command: ['claude'], dir: '/src', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0, ...over })
+    act(() => ws.deliver({ type: 'event', topic: 'terminals', data: { sessions: [terminal('a', { turn: 'asks' }), terminal('b', { turn: 'you', unseen: true }), terminal('c', { turn: 'work' })], max: 16, read_only: false } }))
+    expect(tile('Terminals, 2 waiting')).toBeInTheDocument()
   })
 
   it('goes to an area on a click, and follows one gone to by key', async () => {

@@ -34,6 +34,7 @@ export type Command =
   | { kind: 'next-tab' }
   | { kind: 'previous-tab' }
   | { kind: 'terminal' }
+  | { kind: 'waiting' }
   | { kind: 'split'; to: 'right' | 'below' }
   | { kind: 'undo' }
   | { kind: 'redo' }
@@ -91,6 +92,7 @@ export const KEYMAP: [Chord, Command][] = [
   [{ code: 'KeyZ', letter: 'z', ctrl: true, shift: true }, { kind: 'redo' }],
   [{ code: 'KeyY', alt: true, shift: true }, { kind: 'redo' }],
   [{ code: 'KeyN', alt: true, shift: true }, { kind: 'new-run' }],
+  [{ code: 'KeyA', alt: true, shift: true }, { kind: 'waiting' }],
   [{ code: 'KeyK', ctrl: true }, { kind: 'palette' }],
   [{ code: 'KeyK', alt: true, shift: true }, { kind: 'palette' }],
   [{ code: 'Slash', key: '?' }, { kind: 'keys' }],
@@ -99,13 +101,15 @@ export const KEYMAP: [Chord, Command][] = [
   [{ code: 'Digit0', ctrl: true }, { kind: 'zoom', by: 0 }],
 ]
 
-// macKeys are the keys of a terminal on a Mac, in the app's own window: a browser keeps Cmd T for itself.
+// macKeys are more keys on a Mac, in the app's own window: a browser keeps Cmd T for itself. A terminal has those of
+// other terminals, and what waits is gone to from a field too, where Option writes.
 export const macKeys = (desktop: boolean): [Chord, Command][] =>
   desktop
     ? [
         [{ code: 'KeyT', ctrl: true }, { kind: 'terminal' }],
         [{ code: 'KeyD', ctrl: true }, { kind: 'split', to: 'right' }],
         [{ code: 'KeyD', ctrl: true, shift: true }, { kind: 'split', to: 'below' }],
+        [{ code: 'KeyA', ctrl: true, shift: true }, { kind: 'waiting' }],
       ]
     : []
 
@@ -162,6 +166,8 @@ export function words(command: Command): string {
       return 'Previous tab'
     case 'terminal':
       return 'Open a new terminal'
+    case 'waiting':
+      return 'Go to what waits for you, one after the other'
     case 'split':
       return command.to === 'right' ? 'Split the terminal to the right' : 'Split the terminal down'
     case 'undo':
@@ -184,18 +190,24 @@ export const IN_TERMINAL = 'In a terminal'
 
 // KEY_GROUPS is the keyboard map in the order the keys sheet and Settings show it.
 export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
-  { title: 'The app', kinds: ['palette', 'new-run', 'terminal', 'undo', 'redo', 'keys', 'zoom'] },
+  { title: 'The app', kinds: ['palette', 'new-run', 'terminal', 'waiting', 'undo', 'redo', 'keys', 'zoom'] },
   { title: 'Areas and views', kinds: ['area', 'view'] },
   { title: 'Regions', kinds: ['region'] },
   { title: 'The active panel', kinds: ['focus', 'move', 'maximize', 'float', 'popout', 'close', 'next-tab', 'previous-tab'] },
   { title: IN_TERMINAL, kinds: ['split'] },
 ]
 
+// aboutPanel says whether a command acts on the panel in use, so that it does the same from a window of the panel's own.
+// What any other brings shows in the app's window.
+export function aboutPanel({ kind }: Command): boolean {
+  return ['undo', 'redo', 'zoom', 'split'].includes(kind) || KEY_GROUPS.some((group) => group.title === 'The active panel' && group.kinds.includes(kind))
+}
+
 // IN_PALETTE are the palette's own keys, for the keys sheet.
 export const IN_PALETTE: [string, string][] = [
   ['↑ ↓', 'Move through the results'],
   ['Enter', 'Open the result'],
-  ['Ctrl Enter', 'Open it beside: a panel next to the active one, a run or task without leaving the layout'],
+  ['Ctrl Enter', 'Open it beside what the page shows, or do what the foot of the list says'],
   ['Esc', 'Close the palette'],
 ]
 

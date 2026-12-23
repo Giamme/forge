@@ -9,6 +9,7 @@ import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
 import { DeskClicks } from './DeskClicks'
 import { detailOver, useDetailOver } from './detail-over'
+import { dragPictures } from './drag-picture'
 import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
 import { useNarrow } from './narrow'
@@ -172,6 +173,7 @@ export function Workbench() {
         onReady={({ api }) => {
           dock.current = api
           dropZonesAsSeen(api, root.current)
+          dragPictures(api)
           store.attach(api)
         }}
         popoutUrl="/popout.html"
@@ -180,6 +182,9 @@ export function Workbench() {
         dndEdges={EDGES}
         tabGroupAccent="off"
         singleTabMode="default"
+        // The browser scrolls a row of tabs. dockview's own bar writes the place back that it reads, which WebKit rounds:
+        // the row crept back by up to 9 px, and cut its last tab.
+        scrollbars="native"
         // Not dockview's numbered chevron list of hidden tabs: the tab row scrolls, and every panel's
         // More menu lists the tabs of its group.
         disableTabsOverflowList

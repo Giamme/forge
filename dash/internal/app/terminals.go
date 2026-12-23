@@ -36,6 +36,9 @@ func terminalNews(news term.News) notify.TerminalNews {
 		}
 	case term.NewsSays:
 		out.Title, out.Meta = news.Text, joined(who, folder)
+		if s.Turn == term.TurnYou || s.Turn == term.TurnAsks { // it says what it waits for
+			out.Lamp, out.Waits = "hollow-red", true
+		}
 	case term.NewsRang:
 		out.Title = who + " rang the bell"
 	}

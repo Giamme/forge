@@ -141,7 +141,7 @@ function Ways({ store }: { store: WorkbenchStore }) {
       <Shelf title="New workspace" about="A workspace is a page of your own: any panels, anywhere, kept under a name. Going somewhere else never changes it. Start from one of these, then move, add and close panels as you like.">
         {JOB_TEMPLATES.map(template)}
         <Card picture={<Blank icon="plus" />} name={<Way disabled={off} describedBy="about-blank" onClick={() => setNaming({ kind: 'blank' })} name="Blank" />}>
-          <About id="about-blank">An empty page. Add panel in the page header puts any panel on it.</About>
+          <About id="about-blank">An empty page, for any panels you add.</About>
         </Card>
         <FileCard store={store} disabled={off} onChoose={() => file.current?.click()} />
       </Shelf>

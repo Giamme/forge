@@ -39,7 +39,7 @@
       "id": "gallery",
       "title": "Show the kit gallery",
       "open": "gallery",
-      "keys": "Alt+Shift+K"
+      "keys": "Alt+Shift+G"
     }
   ],
   "layouts": [

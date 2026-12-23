@@ -1,7 +1,7 @@
 // A row of tabs with more of them than it has room for.
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useTabRow } from './tab-row'
+import { bringIntoRow, useTabRow } from './tab-row'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -37,7 +37,22 @@ function laidOut() {
   })
 }
 
+const box = (sizes: object) => Object.assign(Object.create(null) as object, sizes) as HTMLElement
+const after = (row: { clientWidth: number; scrollLeft: number }, tab: { offsetLeft: number; offsetWidth: number }) => {
+  const own = box(row)
+  bringIntoRow(own, box(tab))
+  return own.scrollLeft
+}
+
 describe('a row of tabs', () => {
+  it('scrolls just far enough to show a tab whole and clear of where it fades, or its start when it is wider', () => {
+    expect(after({ clientWidth: 300, scrollLeft: 0 }, { offsetLeft: 100, offsetWidth: 120 })).toBe(0) // in sight already
+    expect(after({ clientWidth: 300, scrollLeft: 0 }, { offsetLeft: 400, offsetWidth: 120 })).toBe(248)
+    expect(after({ clientWidth: 300, scrollLeft: 500 }, { offsetLeft: 400, offsetWidth: 120 })).toBe(372)
+    expect(after({ clientWidth: 300, scrollLeft: 500 }, { offsetLeft: 10, offsetWidth: 120 })).toBe(0)
+    expect(after({ clientWidth: 80, scrollLeft: 0 }, { offsetLeft: 400, offsetWidth: 120 })).toBe(372)
+  })
+
   it('keeps the chosen tab in sight, and says where it goes on', () => {
     laidOut()
     const { rerender } = render(<Row tabs={6} chosen={0} />)
@@ -47,7 +62,7 @@ describe('a row of tabs', () => {
     expect(row.scrollLeft).toBe(178) // the tab ends at 400, clear of the 28 that fade
     expect(row).toHaveAttribute('data-more', 'both')
     rerender(<Row tabs={6} chosen={5} />)
-    expect(row.scrollLeft).toBe(350)
+    expect(row.scrollLeft).toBe(350) // the end
     expect(row).toHaveAttribute('data-more', 'start')
     rerender(<Row tabs={2} chosen={0} />)
     expect(row).toHaveAttribute('data-more', '')

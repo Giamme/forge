@@ -32,6 +32,8 @@ func TestWhatATerminalHasToSay(t *testing.T) {
 		{term.News{Kind: term.NewsEnded, Session: claude}, "claude ended", "payments-api", "green", false},
 		{term.News{Kind: term.NewsSays, Text: "The build is done", Session: term.Info{Title: "zsh", Runs: "make", Dir: "/x"}},
 			"The build is done", "make · x", "off", false},
+		{term.News{Kind: term.NewsSays, Text: "Claude needs your permission", Session: with(claude, func(i *term.Info) { i.Turn = term.TurnYou })},
+			"Claude needs your permission", "claude · payments-api", "hollow-red", true},
 		{term.News{Kind: term.NewsRang, Session: term.Info{Title: "zsh", Dir: "/x/"}}, "zsh rang the bell", "x", "off", false},
 	} {
 		got := terminalNews(c.news)

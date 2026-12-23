@@ -55,7 +55,28 @@ describe('how the page shows a terminal', () => {
     stop()
     const before = told.length
     window.dispatchEvent(new Event('focus'))
+    other.focus()
+    await settled()
     expect(told.length).toBe(before)
+  })
+
+  // Its tile was covered and came back at once: no browser says that what was in it lost the keys.
+  it('says that the keys are gone once another element has them, when it was taken out of the page with them', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const box = document.body.appendChild(document.createElement('div'))
+    const field = box.appendChild(document.createElement('textarea'))
+    const other = document.body.appendChild(document.createElement('button'))
+    let held: boolean | undefined
+    const stop = watchSight(box, (sight) => (held = sight.held))
+    intersect(true)
+    field.focus()
+    await settled()
+    expect(held).toBe(true)
+    box.addEventListener('focusout', (event) => event.stopImmediatePropagation(), true)
+    other.focus()
+    await settled()
+    expect(held).toBe(false)
+    stop()
   })
 })
 

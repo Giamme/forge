@@ -213,18 +213,24 @@ describe('tilings', () => {
     expect(m.api.getPanel(tileId('t3'))!.group.id).toBe(m.api.getPanel(tileId('t2'))!.group.id)
   })
 
-  it('takes a session dropped at the edge of the page along that whole side', () => {
+  it('takes one dropped on an edge of the page along the whole of that edge', () => {
     mounted = mountWorkbench({}, [], '#/terminals')
     const m = mounted
-    const width = (id: string) => m.api.getPanel(tileId(id))!.group.width
-    m.store.openTile(info('t1'))
-    m.store.dropSession(info('t2'), m.api.getPanel(tileId('t1'))!.group, 'right')
-    m.store.dropSession(info('t3'), undefined, 'bottom')
-    expect(shape(m)).toEqual(['t1', 't2', 't3'])
-    expect(width('t3')).toBeGreaterThanOrEqual(width('t1') + width('t2'))
-    // One the view shows moves there.
+    // On an empty page any place is the page's.
+    m.store.dropSession(info('t1'), undefined, 'left')
+    expect(gridOrder(m.api)).toHaveLength(1)
+    m.store.dropSession(info('t2'), m.api.getPanel(tileId('t1'))!.group, 'bottom')
     m.store.dropSession(info('t3'), undefined, 'left')
-    expect(shape(m)).toEqual(['t3', 't1', 't2'])
+    expect(gridOrder(m.api).map((group) => group.activePanel?.id)).toEqual(['t3', 't1', 't2'].map(tileId))
+    const [along, upper, lower] = gridOrder(m.api)
+    expect(along.height).toBeGreaterThan(upper.height + lower.height - 2)
+    // One that shows already goes there too, and one alone on its page is along every edge as it is.
+    m.store.dropSession(info('t2'), undefined, 'top')
+    expect(gridOrder(m.api).map((group) => group.activePanel?.id)).toEqual(['t2', 't3', 't1'].map(tileId))
+    for (const id of ['t1', 't3']) m.api.getPanel(tileId(id))!.api.close()
+    const group = m.api.getPanel(tileId('t2'))!.group.id
+    m.store.dropSession(info('t2'), undefined, 'right')
+    expect(gridOrder(m.api).map(({ id }) => id)).toEqual([group])
   })
 })
 
@@ -356,5 +362,30 @@ describe('the views row', () => {
     const del = await screen.findByRole('alertdialog', { name: 'Delete the view Auth run?' })
     await userEvent.click(within(del).getByRole('button', { name: 'Delete the view' }))
     await waitFor(() => expect(window.location.hash).toBe('#/terminals/deploys'))
+  })
+
+  it('renames a view by a double click on its tab, and has its menu at a right click', async () => {
+    await renderTerminals([], { [VIEWS_KEY]: VIEWS })
+    const names = () => within(screen.getByRole('tablist', { name: 'Views' })).getAllByRole('tab').map((t) => t.textContent)
+    const choose = async (view: string, entry: string) => {
+      fireEvent.contextMenu(screen.getByRole('tab', { name: view }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: entry }))
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    }
+    await choose('Deploys', 'Move left')
+    expect(names()).toEqual(['Deploys', 'Scratch'])
+    expect(window.location.hash).toBe('#/terminals/scratch') // the view shown stays
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Deploys' }))
+    expect(await screen.findByRole('menuitem', { name: 'Move left' })).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await choose('Deploys', 'Move right')
+    expect(names()).toEqual(['Scratch', 'Deploys'])
+
+    await userEvent.dblClick(screen.getByRole('tab', { name: 'Deploys' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Rename Deploys' })
+    await waitFor(() => expect(within(ask).getByLabelText('Name')).toHaveFocus())
+    await userEvent.keyboard('Releases{Enter}')
+    await waitFor(() => expect(names()).toEqual(['Scratch', 'Releases']))
   })
 })

@@ -1,20 +1,21 @@
-// The bell (board 21): how many notes are unread, and the list of what needs the user or ended, newest
-// first, with All or only what still needs you. A note that is new while the page looks comes as a toast;
-// while the page is hidden or another window has the focus, as a system notification, once the user
-// ticked "Also as system notifications" and the browser allowed them. The tab's title counts the unread.
-import { useEffect, useState } from 'react'
+// The bell (board 21): how many notes are unread, and in its list first what waits for the person now, from every run
+// and terminal (lib/waiting.ts), then what else happened, newest first. A press leads to what a note is about. A note
+// that is new while the page looks comes as a toast, which goes once the note is read; while the page is hidden or
+// another window has the focus, as a system notification, once the user ticked "Also as system notifications" and
+// the browser allowed them. The tab's title counts the unread. Alt Shift A goes to what waits, one after the other.
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Kbd } from '@/components/ui/kbd'
 import { toast } from '@/components/ui/toast'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk, type AskFunction } from '@/lib/ask'
 import { askAction } from '@/lib/extension-act'
 import { extensionNotice } from '@/lib/extension-notices'
 import { listedExtension } from '@/lib/extensions'
-import { useSocket } from '@/lib/live'
+import { useRuns, useSocket, useTopic } from '@/lib/live'
 import { openPageWith } from './press-piece'
 import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import {
@@ -25,19 +26,21 @@ import {
   since,
   TOPIC,
   useNotifications,
-  waitsOnYou,
   type Note,
 } from '@/lib/notifications'
 import { usePrefsStore } from '@/lib/prefs'
 import { inFront, tellSystem, useSystemNotes } from '@/lib/system-notes'
+import { sessionOf, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { waitingNow } from '@/lib/waiting'
 import { titleUnread } from '@/lib/window-title'
 import { BAR_TILE } from './bar-tile'
 import { useWorkbench } from './context'
+import { goToNeed } from './go-to-need'
+import { shortcut } from './keys'
 import type { WorkbenchStore } from './store'
-
-type Show = 'all' | 'needs-you'
+import { showWhereItIs } from './terminal-for'
 
 // The notes already told on this page: a handler that subscribes again gets the topic's last event,
 // which may still name them.
@@ -45,28 +48,38 @@ const told = new Set<string>()
 // MOST_TOASTS: a burst shows this many toasts, then one that counts the rest.
 const MOST_TOASTS = 3
 
+// SHOWN is how many of what waits stand in the list before a key shows the others.
+const SHOWN = 5
+
 // Bell sits at the foot of the area bar (bar) or in a header: on the bar it is a 36 px tile whose list
 // opens to its right.
 export function Bell({ bar = false }: { bar?: boolean }) {
   const list = useNotifications()
+  const runs = useRuns().value?.runs
+  const terminals = useTopic<TerminalList>('terminals')
   const store = useWorkbench()
   const ask = useAsk()
   const now = useNow(30_000)
   const [open, setOpen] = useState(false)
-  const [show, setShow] = useState<Show>('all')
+  const [all, setAll] = useState(false)
   // What was unread when the list opened keeps its look while it stays open: opening reads them.
   const [unseen, setUnseen] = useState<Set<string>>(() => new Set())
+  const popup = useRef<HTMLDivElement>(null)
   const unread = list?.unread ?? 0
   const notes = list?.notes ?? []
-  const needsYou = notes.filter(waitsOnYou)
-  const shown = show === 'all' ? notes : needsYou
+  const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], now })
+  const waits = new Set(waiting.map((note) => note.id))
+  const others = notes.filter((note) => !waits.has(note.id))
+  const more = all ? 0 : Math.max(0, waiting.length - SHOWN)
 
   useAnnounce(store, ask)
   useEffect(() => titleUnread(unread), [unread])
+  useNextWaiting(store, waiting, ask)
 
   const readAll = () => void markRead('all').catch(() => {}) // the next list says it again
   const onOpenChange = (next: boolean) => {
     setOpen(next)
+    setAll(false)
     if (next) {
       setUnseen(new Set(notes.filter((note) => !note.read).map((note) => note.id)))
       if (unread > 0) readAll()
@@ -78,6 +91,9 @@ export function Bell({ bar = false }: { bar?: boolean }) {
     setOpen(false)
     openNote(store, note, ask)
   }
+  // Only a data server that stopped and a terminal that is closed have nowhere to go.
+  const leads = (note: Note) => note.kind !== 'data-down' && !(note.terminal && terminals && !sessionOf(terminals, note.terminal))
+  const row = (note: Note) => <Row key={note.id} note={note} fresh={unseen.has(note.id) || !note.read} now={now} onPick={leads(note) ? pick : null} />
   const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
 
   return (
@@ -103,78 +119,157 @@ export function Bell({ bar = false }: { bar?: boolean }) {
           )}
         </PopoverTrigger>
       </Tip>
-      <PopoverContent side={bar ? 'right' : 'bottom'} align="end" aria-label="Notifications" className="w-[400px] overflow-hidden">
-        <div className="flex items-center gap-2 border-b border-rule-2 px-3 py-2">
-          <span className="label-small text-ink-strong">Notifications</span>
-          <span className="flex-1" />
-          {notes.length > 0 && (
-            <Button variant="link" className="font-mono text-[12px]" onClick={() => void clearNotes().catch(() => {})}>
+      <PopoverContent
+        ref={popup}
+        side={bar ? 'right' : 'bottom'}
+        align="end"
+        aria-label="Notifications"
+        className="w-[400px] overflow-hidden"
+        initialFocus={() => popup.current?.querySelector<HTMLElement>('button[data-note]') ?? true}
+      >
+        <div className="flex flex-none items-center gap-1 pt-2.5 pr-2 pb-1 pl-4">
+          <h2 className="m-0 flex-1 text-panel text-ink-strong">Notifications</h2>
+          {others.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => void clearNotes(waiting.map((note) => note.id)).catch(() => {})}>
               Clear
             </Button>
           )}
-          <ToggleGroup aria-label="Show" size="sm" value={[show]} onValueChange={(value) => value[0] && setShow(value[0] as Show)}>
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="needs-you">Needs you {needsYou.length}</ToggleGroupItem>
-          </ToggleGroup>
+          <Tip label="What the bell tells you">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="What the bell tells you"
+              onClick={() => {
+                setOpen(false)
+                store.go('#/settings/notifications')
+              }}
+            >
+              <Icon name="sliders" size={14} />
+            </Button>
+          </Tip>
         </div>
-        <ul aria-label={show === 'all' ? 'All notifications' : 'What needs you'} className="m-0 max-h-[420px] list-none overflow-y-auto p-0">
-          {shown.map((note) => (
-            <Row key={note.id} note={note} fresh={unseen.has(note.id) || !note.read} now={now} onPick={pick} />
-          ))}
-          {shown.length === 0 && (
-            <li className="px-3 py-4 text-[12px] text-muted-foreground">
-              {show === 'all' ? 'Nothing yet. Runs are watched while the app is open.' : 'Nothing waits on you.'}
-            </li>
+        <div className="flex max-h-[460px] min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-1.5 pt-1 pb-2" onKeyDown={throughRows}>
+          {waiting.length > 0 && (
+            <Group
+              name="Needs you"
+              count={waiting.length}
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setOpen(false)
+                    store.run({ kind: 'waiting' })
+                  }}
+                >
+                  Next <Kbd>{shortcut({ kind: 'waiting' })}</Kbd>
+                </Button>
+              }
+            >
+              {waiting.slice(0, waiting.length - more).map(row)}
+              {more > 0 && (
+                <li>
+                  <Button variant="ghost" size="sm" className="ml-6" onClick={() => setAll(true)}>
+                    {more} more
+                  </Button>
+                </li>
+              )}
+            </Group>
           )}
-        </ul>
-        <div className="border-t border-rule-2 bg-panel-head px-3 py-2">
-          <SystemNotifications />
+          {others.length > 0 && (
+            <Group name="What happened" quiet={!waiting.length}>
+              {others.map(row)}
+            </Group>
+          )}
+          {!waiting.length && !others.length && (
+            <p className="m-0 px-2.5 py-3 text-body text-muted-foreground" aria-busy={!list}>
+              {list ? 'Nothing yet. Runs and terminals are watched while the app is open.' : 'Reading the notifications.'}
+            </p>
+          )}
         </div>
+        <SystemNotifications />
       </PopoverContent>
     </Popover>
   )
 }
 
-// SystemNotifications is the choice to show them as the system's too (also in Settings).
-function SystemNotifications() {
-  const { on, off, says, choose } = useSystemNotes()
+// Group is one of the bell's two lists. The one of what happened needs no heading while it stands alone (quiet).
+function Group({ name, count, action, quiet = false, children }: { name: string; count?: number; action?: ReactNode; quiet?: boolean; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
-        <input type="checkbox" className="m-0 accent-route" checked={on} disabled={off} onChange={(event) => void choose(event.target.checked)} />
-        Also as system notifications
-      </label>
-      {says && <p className="m-0 text-[12px] text-muted-foreground">{says}</p>}
-    </div>
+    <section>
+      {!quiet && (
+        <div className="flex min-h-7 items-center gap-1.5 pr-1 pl-2.5">
+          <h3 className="m-0 label-small text-muted-foreground">{name}</h3>
+          {count !== undefined && <span className="mono-meta text-muted-foreground">{count}</span>}
+          <span className="flex-1" />
+          {action}
+        </div>
+      )}
+      <ul aria-label={name} className="m-0 flex list-none flex-col gap-0.5 p-0">
+        {children}
+      </ul>
+    </section>
   )
 }
 
-function Row({ note, fresh, now, onPick }: { note: Note; fresh: boolean; now: number; onPick: (note: Note) => void }) {
+// throughRows: the arrow keys go from row to row.
+function throughRows(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('button')]
+  if (!rows.length) return
+  event.preventDefault()
+  const at = rows.indexOf(document.activeElement as HTMLElement)
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : at + (event.key === 'ArrowDown' ? 1 : -1)
+  rows[Math.max(0, Math.min(rows.length - 1, next))].focus()
+}
+
+// SystemNotifications is the choice to show them as the system's too, where that can be chosen: Settings has it as
+// well, and says why it cannot be.
+function SystemNotifications() {
+  const { on, off, choose } = useSystemNotes()
+  if (off) return null
+  return (
+    <label className="flex min-h-9 flex-none items-center gap-2 border-t border-rule px-4 text-[12px] text-ink-2">
+      <input type="checkbox" className="m-0 accent-route" checked={on} onChange={(event) => void choose(event.target.checked)} />
+      Also as system notifications
+    </label>
+  )
+}
+
+// Row is a note: a press goes to what it is about, where there is something to go to (onPick).
+function Row({ note, fresh, now, onPick }: { note: Note; fresh: boolean; now: number; onPick: ((note: Note) => void) | null }) {
   const answered = note.kind === 'needs-you' && !note.waiting
   const meta = [note.meta, answered ? 'answered' : ''].filter(Boolean).join(' · ')
+  const body = (
+    <>
+      <Lamp state={answered ? 'off' : lampOf(note)} decorative className="mt-[5px]" />
+      <span className="min-w-0 flex-1">
+        {fresh && <span className="sr-only">Unread: </span>}
+        <span className={cn('line-clamp-3 text-row', fresh || note.waiting ? 'text-ink-strong' : 'text-ink-2')}>{note.title}</span>
+        {meta && <span className="block truncate mono-meta text-muted-foreground">{meta}</span>}
+        {note.offer && <span className="block text-[12px] text-ink">Review the command…</span>}
+      </span>
+      {note.at > 0 && <span className="mt-px shrink-0 mono-meta text-muted-foreground">{since(note.at, now)}</span>}
+    </>
+  )
+  const look = 'relative flex w-full items-start gap-2.5 rounded-key border-0 bg-transparent px-2.5 py-1.5 text-left'
   return (
-    <li className="border-b border-rule last:border-b-0">
-      <button
-        type="button"
-        data-note={note.id}
-        onClick={() => onPick(note)}
-        className="flex w-full cursor-pointer items-start gap-2 border-0 bg-transparent px-3 py-2 text-left outline-none hover:bg-key focus-visible:bg-key focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
-      >
-        <Lamp state={lampOf(note)} decorative className="mt-1" />
-        <span className="min-w-0 flex-1">
-          {fresh && <span className="sr-only">Unread: </span>}
-          <span className={cn('block font-semibold', fresh ? 'text-ink-strong' : 'text-ink-2')}>{note.title}</span>
-          {meta && <span className="block truncate mono-meta text-muted-foreground">{meta}</span>}
-          {note.offer && <span className="block text-[12px] text-route">Review the command…</span>}
-        </span>
-        <span className="shrink-0 mono-meta text-muted-foreground">{since(note.at, now)}</span>
-      </button>
+    <li>
+      {onPick ? (
+        <button type="button" data-note={note.id} onClick={() => onPick(note)} className={cn(look, 'cursor-pointer -outline-offset-2 transition-colors hover:bg-key-hover')}>
+          {body}
+        </button>
+      ) : (
+        <div data-note={note.id} className={look}>
+          {body}
+        </div>
+      )}
     </li>
   )
 }
 
-// openNote shows what a note is about: the task that waits (in Needs you), the run, its plan, the
-// harness; an extension's offer opens the confirm dialog with its command. Opening it reads it.
+// openNote shows what a note is about: the task that waits (in Needs you), the run, its plan, the harness, the
+// terminal; an extension's offer opens the confirm dialog with its command. Opening it reads it.
 function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
   if (!note.read) void markRead([note.id]).catch(() => {})
   const run = note.run
@@ -184,6 +279,9 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
       return
     case 'harness-update':
       store.openPanel('harnesses')
+      return
+    case 'terminal':
+      if (note.terminal) showWhereItIs(store, note.terminal)
       return
     case 'data-down':
       return
@@ -201,13 +299,8 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
     }
   }
   if (!run) return
-  // A question waits on Home, in Needs you, picked: once there, so the page left keeps its own run.
-  if (note.kind === 'needs-you' && note.waiting) {
-    store.go('#/home')
-    if (note.task) store.selection.pickTask(note.task, run)
-    else store.selection.pickRun(run)
-    return
-  }
+  // A question waits on Home, in Needs you.
+  if (note.kind === 'needs-you' && note.waiting) return goToNeed(store, run, note.task)
   const tab = note.kind === 'review' ? 'changes' : note.kind === 'verification' ? 'verification' : undefined
   store.openRun(run, tab, note.task)
 }
@@ -228,6 +321,26 @@ function reviewOffer(ask: AskFunction, note: Note, offer: NonNullable<Note['offe
   })
 }
 
+// useNextWaiting: Alt Shift A goes to what waits, one after the other as the list has it. What was done meanwhile is
+// no longer in the list, which then starts at its head again.
+function useNextWaiting(store: WorkbenchStore, waiting: readonly Note[], ask: AskFunction) {
+  const last = useRef<string | null>(null)
+  useEffect(() => {
+    store.goesToWaiting(() => {
+      const next = waiting[(waiting.findIndex((note) => note.id === last.current) + 1) % waiting.length]
+      last.current = next?.id ?? null
+      if (next) openNote(store, next, ask)
+      else toast.add({ id: 'nothing-waits', title: 'Nothing waits for you', data: { lamp: 'off' } })
+    })
+    return () => store.goesToWaiting(null)
+  }, [store, waiting, ask])
+}
+
+// A note's toast: a terminal has one, which says what it has to say now. Those shown (by toast, the note it tells)
+// go once their note is read or gone: the person saw it in the list, or went to what it is about.
+const noticeOf = (note: Note) => (note.terminal ? `terminal:${note.terminal}` : `note:${note.id}`)
+const noticed = new Map<string, string>()
+
 // useAnnounce tells each fresh note once: a toast while the page is in front, a system notification
 // while it is not (when the user chose them and the browser allows them).
 function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
@@ -236,8 +349,14 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
   useEffect(
     () =>
       socket.subscribe(TOPIC, (event) => {
-        if (!isNoteList(event) || !event.fresh?.length) return
+        if (!isNoteList(event)) return
         const fresh = event.notes.filter((note) => event.fresh?.includes(note.id) && !told.has(note.id))
+        for (const [notice, id] of noticed) {
+          const stands = event.notes.some((note) => note.id === id && !note.read) || fresh.some((note) => noticeOf(note) === notice)
+          if (stands) continue
+          noticed.delete(notice)
+          toast.close(notice)
+        }
         if (fresh.length === 0) return
         for (const note of fresh) told.add(note.id)
         if (!inFront()) {
@@ -252,7 +371,10 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
               actionProps: note.kind === 'data-down' ? undefined : { children: note.offer ? 'Review' : 'Show', onClick: () => openNote(store, note, ask) },
             }
             if (note.extension) extensionNotice(note.extension, notice)
-            else toast.add(notice)
+            else {
+              noticed.set(noticeOf(note), note.id)
+              toast.add({ ...notice, id: noticeOf(note) })
+            }
           }
           const more = fresh.length - MOST_TOASTS
           if (more > 0) toast.add({ title: `${more} more in the bell`, data: { lamp: 'off' } })

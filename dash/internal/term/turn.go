@@ -174,7 +174,9 @@ func (s *Session) hear(h heard) bool {
 	}
 	changed = s.takeTurn() || changed
 	if message, _ := readTitle(h.message); message != "" {
-		s.tellNow(News{Kind: NewsSays, Text: message})
+		if s.tellNow(News{Kind: NewsSays, Text: message}) {
+			s.spoke = s.turns
+		}
 	} else if h.bell && !s.noted {
 		s.tellNow(News{Kind: NewsRang})
 	}
@@ -228,12 +230,13 @@ func (s *Session) takeTurn() bool {
 	return true
 }
 
-// tellLater tells news once whose turn it is has stayed as it is for a moment.
+// tellLater tells news once whose turn it is has stayed as it is for a moment, unless its program said itself what
+// it waits for.
 func (s *Session) tellLater(news News) {
 	turn := s.turns
 	time.AfterFunc(newsDelay, func() {
 		s.mu.Lock()
-		if s.turns == turn {
+		if s.turns == turn && s.spoke != turn {
 			s.tellNow(news)
 		}
 		s.mu.Unlock()
@@ -241,14 +244,14 @@ func (s *Session) tellLater(news News) {
 }
 
 // tellNow takes news of the session: the pages mark it for a person who is elsewhere, and one who does not see
-// it at all is told. A program that calls again and again is heard once in a while.
-func (s *Session) tellNow(news News) {
+// it at all is told. A program that calls again and again is heard once in a while. It says whether it took them.
+func (s *Session) tellNow(news News) bool {
 	if s.closing || (news.Kind == NewsRang || news.Kind == NewsSays) && time.Since(s.told) < callsApart {
-		return
+		return false
 	}
 	looked, held := s.looked()
 	if held {
-		return
+		return false
 	}
 	s.unseen, s.told = true, time.Now()
 	tell := !looked && s.m.opts.OnNews != nil
@@ -260,6 +263,7 @@ func (s *Session) tellNow(news News) {
 			s.m.opts.OnNews(news)
 		}
 	}()
+	return true
 }
 
 // steady is how long a command has run before it is told: a tab does not flicker with each ls.

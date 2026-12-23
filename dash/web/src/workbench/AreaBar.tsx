@@ -9,7 +9,9 @@ import { Icon } from '@/components/icons'
 import { Mark } from '@/components/forge/mark'
 import { Tip } from '@/components/tooltip-button'
 import { useExtensions } from '@/lib/extensions'
+import { useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { waitsForYou, type TerminalList } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { AppTiles } from './AppTiles'
 import { BAR_TILE } from './bar-tile'
@@ -18,7 +20,7 @@ import { BarViewTiles } from './BarViews'
 import { Bell } from './Bell'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
-import { AREA_BY_ID, BAR_AREAS, type AreaDef } from './pages'
+import { AREA_BY_ID, BAR_AREAS, type AreaDef, type AreaId } from './pages'
 import { useApps } from './registry'
 
 export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; working?: number }) {
@@ -27,6 +29,9 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
   const area = store.appShown() ? null : store.area() // an extension's app is a place of its own
   const apps = useApps()
   const listed = !!useExtensions() || apps.length > 0 // which apps there are is known, or was at the last start
+  const terminals = useTopic<TerminalList>('terminals')
+  // What waits for the person: on Home the runs' tasks and plans, on Terminals the sessions that do.
+  const waits: Partial<Record<AreaId, number>> = { home: waiting, terminals: terminals?.sessions.filter(waitsForYou).length }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
     const tiles = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="bar-tile"]')]
@@ -38,8 +43,8 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
   }
   const tile = (def: AreaDef, index?: number) => {
     const current = area === def.id
-    const dot = def.id === 'home' && waiting > 0
-    const label = dot ? `${def.title}, ${waiting} waiting` : def.title
+    const dot = !!waits[def.id]
+    const label = dot ? `${def.title}, ${waits[def.id]} waiting` : def.title
     return (
       <Tip key={def.id} side="right" label={def.title} shortcut={index === undefined ? undefined : shortcut({ kind: 'area', index })}>
         <a

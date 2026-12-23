@@ -1,5 +1,5 @@
 // dockview names a tab after its panel's title alone (aria-label). A tab that shows more than that, or
-// something else, takes the words it shows as its name here.
+// something else, takes the words it shows as its name here, and so does the panel's own window, if it is in one.
 import { useEffect, useRef } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 
@@ -10,7 +10,11 @@ export function useTabName<T extends HTMLElement>(words: string | null, api: Pic
   const { title } = api
   useEffect(() => {
     if (words === null) return
-    const name = () => inside.current?.closest('.dv-tab')?.setAttribute('aria-label', words)
+    const name = () => {
+      const tab = inside.current?.closest('.dv-tab')
+      tab?.setAttribute('aria-label', words)
+      if (tab && tab.ownerDocument !== document) tab.ownerDocument.title = `${words} · Forge`
+    }
     name()
     // The new tab is there once dockview is done with the move.
     const moved = api.onDidGroupChange(() => queueMicrotask(name))

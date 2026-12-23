@@ -218,6 +218,25 @@ func TestAHarnessBetweenTwoStepsIsNoNews(t *testing.T) {
 	}
 }
 
+func TestWhatAProgramSaysOfItsTurnStands(t *testing.T) {
+	var told newsOf
+	m := newTestManager(t, told.options())
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sh", "-c",
+		`printf '\033]0;◐ Fix the login\007'; sleep 0.2; printf '\033]0;✳ Fix the login\007\033]9;Claude needs your permission\007'; sleep 2; echo over; read go`}})
+	p, _ := attach(t, s, -1)
+	p.waitFor("over")
+	if kinds := told.kinds(); kinds != "says" {
+		t.Fatalf("told %q: it said itself what it waits for", kinds)
+	}
+	// One that the person ends has nothing left to tell them.
+	m.Close(s.ID())
+	told.mu.Lock()
+	defer told.mu.Unlock()
+	if len(told.seen) != 1 || told.seen[0] != s.ID() || told.news[0].Session.Turn != TurnYou {
+		t.Fatalf("seen %q, told %+v", told.seen, told.news)
+	}
+}
+
 func TestAProgramThatEndsOrCallsIsToldWhenNobodyLooks(t *testing.T) {
 	var told newsOf
 	m := newTestManager(t, told.options())

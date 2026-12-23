@@ -32,6 +32,13 @@ function soon(from = home?.page()) {
   })
 }
 
+// byKey goes to another page by a key: the keys go there too, also from the bar and the sidebar, which stay.
+export function byKey(go: () => void) {
+  const from = home?.page()
+  go()
+  soon(from)
+}
+
 // KeysGoHome is in every menu, popover and dialog: once it has closed, the keys are somewhere.
 export function KeysGoHome() {
   useEffect(() => {

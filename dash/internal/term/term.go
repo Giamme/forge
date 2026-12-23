@@ -22,6 +22,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -49,7 +50,7 @@ const (
 
 var (
 	ErrReadOnly  = errors.New("the app is read-only: it opens no terminal")
-	ErrTooMany   = errors.New("too many terminals are open: close one first")
+	ErrTooMany   = fmt.Errorf("%d terminals are running, the most there can be: end one first", DefaultMax)
 	ErrClosing   = errors.New("the app is stopping")
 	ErrEnded     = errors.New("the terminal's program has ended")
 	ErrInputFull = errors.New("the program is not reading its input: the input was dropped")
@@ -407,8 +408,15 @@ func (m *Manager) Close(id string) bool {
 	if !ok {
 		return false
 	}
+	s.mu.Lock()
+	noted := s.noted
+	s.noted = false
+	s.mu.Unlock()
 	m.sweep(s)
 	m.changed()
+	if noted && m.opts.OnSeen != nil { // whoever ends it knows what it had to say
+		m.opts.OnSeen(id)
+	}
 	return true
 }
 
@@ -517,6 +525,7 @@ type Session struct {
 	turns    int       // how often that changed
 	unseen   bool      // it had something to say since the person was last in it
 	noted    bool      // OnNews was told of it, and OnSeen was not since
+	spoke    int       // the turn in which its program last sent the person a message that was told
 	told     time.Time // when a message or the bell was last told
 	looking  bool      // a look at what runs is on its way
 	front    int       // the process group in front, and since when
@@ -526,7 +535,8 @@ type Session struct {
 	redrawer int    // redraws asked for, so that only the last one sets the size back
 
 	resizing   sync.Mutex
-	cols, rows int // guarded by mu; changed under resizing
+	cols, rows int         // guarded by mu; changed under resizing
+	sizeCheck  *time.Timer // guarded by mu
 
 	input     chan []byte
 	inputSize atomic.Int64
@@ -763,6 +773,9 @@ func (s *Session) Write(p []byte) error {
 	}
 }
 
+// sizeAgain is how long after a resize the terminal's size is looked at again.
+const sizeAgain = 250 * time.Millisecond
+
 // Resize sets the terminal's size; the program is told when it changes.
 func (s *Session) Resize(cols, rows int) error {
 	cols, rows = clampSize(cols, rows)
@@ -772,12 +785,39 @@ func (s *Session) Resize(cols, rows int) error {
 	same := s.closing || (cols == s.cols && rows == s.rows)
 	if !same {
 		s.cols, s.rows = cols, rows
+		if s.sizeCheck == nil {
+			s.sizeCheck = time.AfterFunc(sizeAgain, s.keepSize)
+		} else {
+			s.sizeCheck.Reset(sizeAgain)
+		}
 	}
 	s.mu.Unlock()
 	if same {
 		return nil
 	}
 	return s.prog.Resize(cols, rows)
+}
+
+// keepSize sets the terminal's size again where the program undid it: a shell reads the size and writes it back as it
+// draws its prompt (readline does), and a resize that came between the two was lost.
+func (s *Session) keepSize() {
+	prog, says := s.prog.(interface {
+		size() (cols, rows int, err error)
+	})
+	if !says {
+		return // Windows does not say it
+	}
+	s.resizing.Lock()
+	defer s.resizing.Unlock()
+	s.mu.Lock()
+	cols, rows, gone := s.cols, s.rows, s.exited || s.closing
+	s.mu.Unlock()
+	if gone {
+		return
+	}
+	if hasCols, hasRows, err := prog.size(); err == nil && (hasCols != cols || hasRows != rows) {
+		_ = s.prog.Resize(cols, rows)
+	}
 }
 
 // Attach starts sending the session's output to a page, from offset from when the session still
@@ -821,6 +861,9 @@ func (s *Session) redraw() {
 	full := s.all.fullScreen()
 	s.redrawer++
 	mine := s.redrawer
+	if s.sizeCheck != nil {
+		s.sizeCheck.Reset(sizeAgain) // not while it has the other size
+	}
 	s.mu.Unlock()
 	if !full {
 		s.prog.Redraw()

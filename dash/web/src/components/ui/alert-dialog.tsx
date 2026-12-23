@@ -21,7 +21,7 @@ function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
 
 function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
   const backTo = useFinalFocus(finalFocus)
-  const inside = React.useRef<HTMLDivElement>(null)
+  const inside = React.useRef<HTMLDivElement>(null) // the popup itself may have a ref of the caller's
   const held = useHeld(guarded, () => inside.current?.ownerDocument.defaultView)
   return (
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>

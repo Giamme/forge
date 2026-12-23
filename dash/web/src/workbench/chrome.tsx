@@ -145,7 +145,7 @@ function CloseKey({ panel, label, tip = label }: { panel: IDockviewPanel; label:
 export function Watermark({ group }: IWatermarkPanelProps) {
   const store = useWorkbench()
   const dock = group?.api.location
-  if (dock?.type === 'edge') return dock.position === 'bottom' ? <EmptyDrawer /> : <NothingHere title="Nothing here" />
+  if (dock?.type === 'edge') return dock.position === 'bottom' ? <EmptyDrawer /> : <EmptyPane />
   if (store.resolved?.page.tiles) return <TerminalsHome />
   // Workspaces (Z29): the page of all of them, and one with nothing in it yet.
   if (store.resolved?.page.id === 'workspaces') {
@@ -163,19 +163,40 @@ export function Watermark({ group }: IWatermarkPanelProps) {
       <Empty className="h-full" data-area="workspaces">
         <EmptyIcon name="layout" />
         <EmptyTitle>This workspace is empty</EmptyTitle>
-        <EmptyDescription>Add panel in the page header puts any panel here. What you arrange is kept under its name.</EmptyDescription>
+        <EmptyDescription>What you arrange here is kept under its name.</EmptyDescription>
+        <AddFirst />
       </Empty>
     )
   }
-  return <NothingHere title="Nothing in the main area" />
-}
-
-function NothingHere({ title }: { title: string }) {
   return (
     <Empty className="h-full">
       <EmptyIcon name="layout" />
-      <EmptyTitle>{title}</EmptyTitle>
-      <EmptyDescription>Add a panel from the page header, or drag one here by its tab.</EmptyDescription>
+      <EmptyTitle>Nothing in the main area</EmptyTitle>
+      <EmptyDescription>Add a panel, or drag one here by its tab.</EmptyDescription>
+      <AddFirst />
+    </Empty>
+  )
+}
+
+// AddFirst opens the list of Add panel, which stays at its key in the page header as the page fills.
+function AddFirst() {
+  const store = useWorkbench()
+  return (
+    <EmptyContent>
+      <Button data-main disabled={!store.canAddPanel()} onClick={() => store.setAdding(true)}>
+        <Icon name="plus" size={13} />
+        Add panel
+      </Button>
+    </EmptyContent>
+  )
+}
+
+function EmptyPane() {
+  return (
+    <Empty className="h-full">
+      <EmptyIcon name="layout" />
+      <EmptyTitle>Nothing here</EmptyTitle>
+      <EmptyDescription>Drag a panel here by its tab.</EmptyDescription>
     </Empty>
   )
 }

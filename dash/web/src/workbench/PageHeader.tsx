@@ -539,7 +539,7 @@ function useItemName(store: WorkbenchStore): string | null {
   }
 }
 
-function SaveDialog({ open, store, onClose }: { open: boolean; store: WorkbenchStore; onClose: () => void }) {
+export function SaveDialog({ open, store, onClose }: { open: boolean; store: WorkbenchStore; onClose: () => void }) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent>

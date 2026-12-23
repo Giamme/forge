@@ -31,6 +31,14 @@ export async function tileFor(store: WorkbenchStore, launch: TerminalLaunch) {
   })
 }
 
+// showWhereItIs brings a terminal up where it is: its tile, on whichever view of Terminals has it, else the drawer of
+// the page shown.
+export function showWhereItIs(store: WorkbenchStore, id: string) {
+  if (store.showTile(id)) return
+  showTerminal(id) // before the panel opens: on the Terminals page it becomes a tile (store.ts openPanel)
+  store.openPanel('terminals')
+}
+
 async function starting(open: () => Promise<void>) {
   try {
     await open()
@@ -39,9 +47,10 @@ async function starting(open: () => Promise<void>) {
   }
 }
 
-// didNotStart says why a terminal did not start.
+// didNotStart says why a terminal did not start, once however often one tries.
 export function didNotStart(error: unknown) {
-  toast.add({ title: 'The terminal did not start', description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
+  const why = error instanceof Error ? error.message : String(error)
+  toast.add({ id: 'terminal-did-not-start', title: 'The terminal did not start', description: why.charAt(0).toUpperCase() + why.slice(1), data: { lamp: 'red' } })
 }
 
 // launchFrom is what a choice of the launcher starts: a harness with its model, or a shell, in a folder.

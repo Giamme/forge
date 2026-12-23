@@ -117,11 +117,17 @@ one needs to change it, in `web/src/workbench`.
   page, the detail pane on the right or the drawer at the bottom. A new panel is one file in
   `web/src/panels` and one entry in `panels.ts`.
 - **The arrangement** of a page is dockview's, one for each page and not for each run. A person moves panels
-  freely; each change is kept, marks the page Customized and can be undone, and Reset brings the page's
-  own back. What one saves under a name is a workspace.
+  freely; each change is kept, marks the page Customized and can be undone and done again (`undo-steps.ts`
+  words it), and Reset brings the page's own back. What one saves under a name is a workspace.
 - **Keys** are in one table, `keys.ts`, which the tooltips, the keys sheet and Settings read too. Alt Shift
   is the app's own modifier, since a browser tab keeps Ctrl 1 to 8, W, T and N. On a Mac Ctrl is Cmd and
   Alt is Option. A terminal keeps every Ctrl key, a field every key that writes in it.
+- **Who has the keys** is part of every change. What a key opens has them, what closes gives them back, and an
+  element that goes away or moves in the page loses them without a word: `panel-focus.ts`, `lib/keys-home.ts`
+  and `lib/frame-focus.ts` see to that. A dialog that the palette opens has no `autoFocus`.
+- **What waits for the person** (`lib/waiting.ts`) is read from the runs and the terminals; a note gives it only
+  its words. So it is gone once it is done, and there with its kind switched off too. The bell lists it, and
+  `go-to-need.ts` leads to it.
 - **What ends late** (an install, a new terminal, a plan) takes a person who has gone elsewhere nowhere: it
   asks `fromHere` (`from-here.ts`) and shows a notice with a key that goes there.
 - **Extensions** add panels, pieces of rows and headers, keys and tools: `registry.ts`, `Pieces.tsx`,
@@ -178,6 +184,12 @@ page's type check, lint, tests and licence check, then `go vet` and `go test`.
 | End to end: the binary, forge-ui's demo runs and a real Chrome. It opens a run, a confirm dialog and a terminal, then shows every panel in both themes: a panel that fails to draw, a page error, a critical or serious axe finding, a focus stop with no ring, or an animation that keeps going with less motion fails it | `make -C dash && cd dash/web && npm run e2e` | Linux in both themes; macOS and Windows in one |
 | forge-ui, the data server | `cd ui && python3 -m unittest discover -s tests` | `test.yml` |
 | Dependencies | `cd dash && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...`, and `npm audit --omit=dev` in `dash/web` | Dependencies, Linux |
+
+The app's own window is WebKit on macOS and Linux, and some faults show only there. On Linux, `WebKitWebDriver`
+(package `webkit2gtk-driver`) opens the app's link in GTK's MiniBrowser, for scripts, pictures and keys; `xdotool`
+does the drags, in small steps. Three things that WebKit does otherwise: `mix-blend-mode` over a terminal's text covers
+it; under the interface size's zoom `scrollLeft` is a whole number, so what reads it and writes it back creeps; a drop
+counts only where the pointer moved once more after it came in.
 
 The end-to-end pass needs Google Chrome (or `FORGE_DASH_E2E_CHROME=/path/to/chrome`) and Python 3; it
 keeps its HOME, XDG folders and runs in one temporary folder, and keeps that folder, with a screenshot,

@@ -115,6 +115,11 @@ export function terminalLamp(session: Pick<TerminalInfo, 'running' | 'exit_code'
   return { state: 'off', word: 'open' }
 }
 
+// waitsForYou says whether a terminal waits for the person, as its lamp shows it.
+export function waitsForYou(session: Pick<TerminalInfo, 'running' | 'exit_code' | 'turn' | 'unseen'>): boolean {
+  return terminalLamp(session).state === 'hollow-red'
+}
+
 // turnSeconds is how long it has been whose turn it is, or null when nobody's is told.
 export function turnSeconds(session: Pick<TerminalInfo, 'running' | 'turn' | 'turn_since'>, now: number): number | null {
   const since = session.running && session.turn ? Date.parse(session.turn_since ?? '') : NaN

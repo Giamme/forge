@@ -129,6 +129,29 @@ describe('a tile’s head', () => {
     expect(focus).toHaveBeenCalledTimes(3)
   })
 
+  it('gives its terminal the keys after a drag, dropped or not, and takes them from no field', async () => {
+    const { m, tab, dock } = await desk('#/terminals', [shell('c13'), shell('c14')])
+    const focus = vi.fn()
+    leave.push(onPanelFocus(tileId('c14'), focus))
+    focus.mockClear()
+    m.api.getPanel(tileId('c14'))!.api.setActive()
+    tab(tileId('c14')).focus() // as the press does that begins the drag
+    fireEvent.dragEnd(tab(tileId('c14')))
+    await settled()
+    expect(focus).toHaveBeenCalledTimes(1)
+    m.api.getPanel(tileId('c14'))!.group.api.moveTo({ group: m.api.getPanel(tileId('c13'))!.group, position: 'left' })
+    fireEvent.drop(dock)
+    await settled()
+    expect(focus).toHaveBeenCalledTimes(2)
+    // A text that is dropped in a field has the keys there.
+    const field = dock.appendChild(document.createElement('input'))
+    field.focus()
+    fireEvent.drop(field)
+    await settled()
+    expect(focus).toHaveBeenCalledTimes(2)
+    expect(document.activeElement).toBe(field)
+  })
+
   it('has what one can do with the terminal in its menu', async () => {
     const { tab, menu } = await desk('#/terminals', [shell('c4'), shell('c5')])
     expect((await menu(tab(tileId('c4')))).entries).toEqual([

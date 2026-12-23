@@ -208,6 +208,47 @@ describe('tiles on the Terminals page', () => {
 })
 
 describe('terminals asked for from elsewhere (Z23)', () => {
+  it('undoes a tile that went beside another one, and several that went together', async () => {
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const { store, api } = mounted
+    const names = (group: { panels: { id: string }[] }) => group.panels.map(({ id }) => instanceOf(id)?.key).join('+')
+    // The tiles as they stand: a list for each column of the page, or each row.
+    type Node = { type: 'leaf'; data: { views: string[] } } | { type: 'branch'; data: Node[] }
+    const stand = (node = api.toJSON().grid.root as Node): unknown => (node.type === 'leaf' ? names({ panels: node.data.views.map((id) => ({ id })) }) : node.data.map(stand))
+    const group = (id: string) => api.getPanel(tileId(id))!.group
+    for (const id of ['a', 'b', 'c']) store.openTile(info(id))
+    await settled()
+    const first = stand()
+    expect(first).toEqual(['a', ['b', 'c']])
+    // dockview takes a tile that stands alone to its new place with its group, as it is.
+    group('a').api.moveTo({ group: group('c'), position: 'right' })
+    await settled()
+    const second = stand()
+    expect(second).not.toEqual(first)
+    expect(store.undoLabel()).toBe('Moved shell a beside shell c')
+    group('b').api.moveTo({ group: group('c') })
+    await settled()
+    expect(store.undoLabel()).toBe('Moved shell b into the tabs of shell c')
+    const third = stand()
+    group('c').api.moveTo({ group: group('a'), position: 'right' }) // two at once, by their head
+    await settled()
+    expect(stand()).toEqual(['a', 'c+b'])
+    expect(store.undoLabel()).toBe('Moved 2 terminals beside shell a')
+    store.undo()
+    expect(stand()).toEqual(third)
+    store.undo()
+    expect(stand()).toEqual(second)
+    store.undo()
+    expect(stand()).toEqual(first)
+    store.redo()
+    expect(stand()).toEqual(second)
+    // Back on its own place it has gone nowhere.
+    const label = store.undoLabel()
+    group('b').api.moveTo({ group: group('b'), position: 'right' })
+    await settled()
+    expect(store.undoLabel()).toBe(label)
+  })
+
   it('takes a terminal another panel asks for as a tile, on the Terminals page', () => {
     mounted = mountWorkbench({}, [], '#/terminals')
     const m = mounted
@@ -420,6 +461,24 @@ describe('a tile', () => {
     expect(m.api.getPanel(tileId('g6'))!.group.id).toBe(groups[1])
     expect(m.api.getPanel(tileId('g5'))!.group.activePanel?.id).toBe(tileId('g5'))
     expect(m.api.activePanel?.id).toBe(tileId('g4')) // the one whose key was pressed
+  })
+
+  it('gives no keys to the others that start, nor takes them from who types somewhere else meanwhile', async () => {
+    let n = 3
+    const { m, send } = await renderTile([info('h1', { title: 'zsh' }), info('h2', { title: 'zsh' }), info('h3', { title: 'zsh' })], { 'POST /app/terminals': () => info(`h${++n}`, { title: 'zsh' }) })
+    send(list([]))
+    const active = vi.fn()
+    const said = m.api.onDidActivePanelChange((change) => active(change?.panel?.id))
+    const field = document.body.appendChild(document.createElement('input'))
+    await userEvent.click(screen.getByRole('button', { name: 'Start all 3 again' }))
+    field.focus()
+    await waitFor(() => expect(m.api.getPanel(tileId('h6'))).toBeDefined())
+    await settled()
+    expect(field).toHaveFocus()
+    expect(active.mock.calls.flat()).not.toEqual(expect.arrayContaining([tileId('h5')]))
+    expect(active.mock.calls.flat()).not.toEqual(expect.arrayContaining([tileId('h6')]))
+    said.dispose()
+    field.remove()
   })
 
   it('says why one of them did not start, and starts the others', async () => {

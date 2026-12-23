@@ -6,6 +6,7 @@ import type { TerminalInfo } from '@/lib/terminals'
 import { fakeWindows, mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { registry } from './registry'
 import { working, type Place } from './store'
+import { gridOrder } from './terminal-views'
 import { tileId } from './tiles'
 import { describeChange, UNDO_DEPTH } from './undo-steps'
 
@@ -484,6 +485,48 @@ describe('Undo (Z26)', () => {
     expect(describeChange(before, tabs, title)?.label).toBe('Moved Changes into the tabs of Map')
     expect(describeChange(before, before, title)).toBeNull()
   })
+
+  it('names the tab that went past others, which only made room for it', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const { group } = m.api.getPanel('tasks')!
+    const tabs = group.panels.map(({ id }) => id)
+    expect(tabs.length).toBeGreaterThan(3)
+    m.api.getPanel('run-map')!.api.moveTo({ group, index: tabs.length - 1 })
+    await settled()
+    expect(group.panels.map(({ id }) => id)).toEqual([...tabs.filter((id) => id !== 'run-map'), 'run-map'])
+    expect(m.store.undoLabel()).toBe('Moved Run map')
+  })
+
+  it('takes a tab of the page dropped on an edge of the page along that edge, and back', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const main = () => gridOrder(m.api).map((group) => group.panels.map(({ id }) => id).join(' '))
+    const before = main()
+    expect(before).toHaveLength(1)
+    m.store.dropFromHeader('run-changes', undefined, 'bottom')
+    await settled()
+    expect(main()).toEqual([before[0].replace(' run-changes', ''), 'run-changes'])
+    expect(m.store.undoLabel()).toBe('Moved Changes beside Tasks')
+    m.store.undo()
+    expect(main()).toEqual(before)
+  })
+
+  it('says where several went that were dragged together', () => {
+    const title = (id: string) => ({ map: 'Map', 'terminal:one': 'claude' })[id] ?? id
+    const grid = (group: string, index: number, beside?: string): Place => ({ at: 'grid', group, index, ...(beside && { beside: { panel: beside, direction: 'right' } }) })
+    const before = new Map<string, Place>([['terminal:one', grid('g1', 0)], ['terminal:two', grid('g2', 0)], ['terminal:three', grid('g2', 1)], ['map', grid('g3', 0)]])
+    const with_ = (...places: [string, Place][]) => describeChange(before, new Map([...before, ...places]), title)?.label
+    expect(with_(['terminal:two', grid('g1', 1)], ['terminal:three', grid('g1', 2)])).toBe('Moved 2 terminals into the tabs of claude')
+    expect(with_(['terminal:two', grid('g4', 0, 'map')], ['terminal:three', grid('g4', 1, 'map')])).toBe('Moved 2 terminals beside Map')
+    expect(with_(['terminal:two', { at: 'edge', side: 'bottom', index: 0 }], ['terminal:three', { at: 'edge', side: 'bottom', index: 1 }])).toBe('Moved 2 terminals to the drawer')
+    expect(with_(['terminal:two', { at: 'popout' }], ['terminal:three', { at: 'popout' }])).toBe('Opened 2 terminals in a window of their own')
+    expect(with_(['terminal:two', { at: 'floating' }], ['map', { at: 'floating' }])).toBe('Floated 2 panels')
+    expect(with_(['terminal:two', grid('g1', 1)], ['terminal:three', { at: 'floating' }])).toBe('Moved 2 terminals')
+    expect(describeChange(before, new Map([...before].filter(([id]) => !id.startsWith('terminal:t'))), title)?.label).toBe('Closed 2 terminals')
+  })
 })
 
 describe('a panel the app no longer has (Z26)', () => {
@@ -517,5 +560,27 @@ describe('a locked page (Z26)', () => {
     m.api.getPanel('change-log')!.api.setActive()
     m.store.run({ kind: 'close' })
     expect(m.store.hasPanel('change-log')).toBe(true)
+  })
+
+  it('says why a key does nothing in it, and unlocks it', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.api.getPanel('change-log')!.api.setActive()
+    m.store.setLocked(true)
+    m.store.run({ kind: 'focus', direction: 'left' }) // changes nothing in the page
+    expect(add).not.toHaveBeenCalled()
+    m.api.getPanel('change-log')!.api.setActive()
+    m.store.run({ kind: 'float' })
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'page-locked', title: 'This page is locked' }))
+    expect(where(m.api, 'change-log')).not.toBe('floating')
+    const { actionProps } = add.mock.lastCall![0] as { actionProps: { onClick: () => void } }
+    actionProps.onClick()
+    expect(m.store.locked()).toBe(false)
+    add.mockClear()
+    m.store.run({ kind: 'float' })
+    expect(add).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'page-locked' }))
+    expect(where(m.api, 'change-log')).toBe('floating')
   })
 })

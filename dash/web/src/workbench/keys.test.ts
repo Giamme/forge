@@ -178,11 +178,12 @@ describe('a terminal on a Mac', () => {
     expect(press('KeyJ', { ctrl: true }, inTerminal(), true)).toBeUndefined()
   })
 
-  it('has Cmd T, Cmd D and Cmd Shift D in the app’s own window, where the browser keeps none of them', () => {
+  it('has Cmd T, D, Shift D and Shift A in the app’s own window, where the browser keeps none of them', () => {
     expect(macKeys(true).map(([chord, command]) => [describeChord(chord, true), command])).toEqual([
       ['⌘T', { kind: 'terminal' }],
       ['⌘D', { kind: 'split', to: 'right' }],
       ['⌘⇧D', { kind: 'split', to: 'below' }],
+      ['⌘⇧A', { kind: 'waiting' }], // in a field too, where Option writes
     ])
     expect(macKeys(false)).toEqual([])
     expect(press('KeyT', { meta: true }, null, true)).toBeUndefined() // this is a browser
