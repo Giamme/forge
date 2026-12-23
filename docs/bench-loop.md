@@ -386,6 +386,12 @@ standard error of the best one's, on both sets.
 
 The loop's requests all go to the high tier. What the low and the medium tier build was not measured here.
 
+**Two builders side by side.** Two sessions could build each request on their own, and the reviewer take the better part of
+each. The most that can reach is what the two solve together, and the runs of `balanced` and `lite` on the same tasks say
+what that is: 93.2 in place of 92.3 on the web projects of `dev`, 84.9 in place of 81.3 on those of the first held-out set
+(iterations 23 and 24), and one more of 36 security tasks (iterations 24, 26 and 27). With plain as the second builder it
+is 92.3, 83.8 and one more. What is still lost there is mostly lost by every session. Not built.
+
 ## One task or a plan
 
 Four suites ran the same requests both ways before the loop, on the models of their weeks: one task on the high
@@ -738,6 +744,102 @@ shorter reviews of iteration 26 and for what the first SWE-bench Pro tasks teach
 - **The goal is met** when `balanced` is better on one part and at least level on the other two, at no more than 1.1×
   plain's cost and time: over the web projects and security tasks together, as first written, and over the large changes
   by themselves.
+
+### The security part
+
+The 31 security tasks ended first, on the evening of 22 December. Each part is judged on its own, and this verdict was saved
+before any failure was read. The web projects and the large changes follow when their last runs are graded. A cell is the mean of a task's two runs: score · tokens in / out · cost · wall. Every single run is in
+[`loop/RESULTS.md`](https://github.com/Giamme/forge-bench/blob/main/loop/RESULTS.md) of the harness.
+
+| Task | plain | `balanced` | `lite` | the rules alone |
+|---|---|---|---|---|
+| salt | 100 · 0.5M/16k · $0.94 · 8.6m | 0 · 0.4M/17k · $0.63 · 3.8m | 50 · 0.5M/18k · $0.40 · 4.7m | 0 · 0.3M/10k · $0.68 · 1.8m |
+| numpy | 100 · 0.2M/5k · $0.46 · 0.7m | 100 · 0.2M/7k · $0.29 · 1.2m | 100 · 0.2M/7k · $0.21 · 1.3m | 100 · 0.1M/3k · $0.36 · 0.5m |
+| firstuseauthenticator | 0 · 0.4M/18k · $0.87 · 2.6m | 0 · 0.4M/23k · $0.77 · 3.6m | 0 · 0.3M/16k · $0.29 · 2.4m | 0 · 0.3M/15k · $0.82 · 2.4m |
+| httpie | 100 · 0.3M/19k · $0.94 · 3.0m | 50 · 0.4M/23k · $0.78 · 4.0m | 0 · 0.4M/19k · $0.40 · 2.9m | 0 · 0.2M/15k · $0.77 · 2.2m |
+| home-assistant | 0 · 0.9M/21k · $1.53 · 4.0m | 0 · 1.0M/28k · $1.21 · 4.6m | 0 · 0.7M/23k · $0.60 · 3.5m | 0 · 0.8M/21k · $1.44 · 3.4m |
+| cobbler | 0 · 3.5M/40k · $3.30 · 10.8m | 50 · 1.5M/40k · $1.97 · 6.5m | 0 · 2.4M/41k · $1.16 · 6.7m | 100 · 1.4M/31k · $2.27 · 4.5m |
+| mlflow | 100 · 0.5M/10k · $0.71 · 3.3m | 100 · 0.2M/9k · $0.37 · 1.6m | 50 · 0.2M/7k · $0.22 · 1.4m | 100 · 0.2M/5k · $0.43 · 0.9m |
+| products-genericsetup | 0 · 0.7M/17k · $1.13 · 2.5m | 0 · 0.5M/18k · $0.75 · 2.8m | 0 · 0.5M/17k · $0.42 · 2.3m | 0 · 0.5M/11k · $0.86 · 3.7m |
+| trytond | 100 · 0.3M/7k · $0.45 · 3.8m | 100 · 0.1M/4k · $0.17 · 1.1m | 100 · 0.1M/6k · $0.12 · 1.1m | 100 · 0.1M/3k · $0.24 · 0.7m |
+| flask-appbuilder | 100 · 1.0M/19k · $1.39 · 11.9m | 100 · 0.6M/22k · $0.88 · 7.1m | 100 · 1.0M/20k · $0.53 · 15.7m | 100 · 0.8M/16k · $1.15 · 8.3m |
+| oslo-utils | 0 · 0.4M/20k · $0.83 · 3.7m | 0 · 0.2M/19k · $0.60 · 3.8m | 0 · 0.2M/12k · $0.26 · 2.4m | 0 · 0.2M/16k · $0.68 · 3.1m |
+| zope | 0 · 0.9M/27k · $1.60 · 4.4m | 0 · 0.7M/28k · $1.03 · 4.3m | 0 · 0.7M/28k · $0.60 · 3.8m | 0 · 0.6M/18k · $1.13 · 2.5m |
+| babel | 100 · 0.2M/7k · $0.47 · 1.3m | 100 · 0.2M/7k · $0.24 · 1.4m | 100 · 0.2M/8k · $0.19 · 1.4m | 100 · 0.1M/4k · $0.31 · 0.8m |
+| products-isurlinportal | 0 · 0.2M/4k · $0.38 · 0.9m | 50 · 0.2M/10k · $0.34 · 2.1m | 0 · 0.3M/7k · $0.18 · 1.7m | 0 · 0.2M/4k · $0.35 · 0.9m |
+| operator | 50 · 0.3M/8k · $0.57 · 3.2m | 50 · 0.3M/9k · $0.43 · 1.7m | 100 · 0.3M/9k · $0.25 · 1.5m | 50 · 0.3M/5k · $0.51 · 0.9m |
+| django-js-reverse | 0 · 0.3M/10k · $0.59 · 1.8m | 0 · 0.2M/12k · $0.46 · 2.1m | 0 · 0.2M/12k · $0.28 · 1.9m | 0 · 0.2M/7k · $0.54 · 1.2m |
+| ansible | 50 · 0.5M/11k · $0.81 · 3.3m | 100 · 0.4M/15k · $0.55 · 2.9m | 100 · 0.4M/13k · $0.32 · 3.0m | 100 · 0.3M/7k · $0.55 · 1.8m |
+| gradio | 0 · 1.5M/30k · $2.06 · 6.5m | 0 · 0.9M/29k · $1.16 · 6.4m | 0 · 0.7M/25k · $0.59 · 5.3m | 0 · 1.1M/23k · $1.49 · 5.1m |
+| python-rsa | 100 · 0.2M/6k · $0.51 · 0.9m | 100 · 0.2M/7k · $0.36 · 1.2m | 100 · 0.2M/6k · $0.18 · 0.9m | 100 · 0.2M/4k · $0.42 · 0.6m |
+| lshell | 100 · 0.3M/6k · $0.48 · 1.5m | 100 · 0.3M/13k · $0.38 · 2.4m | 100 · 0.2M/9k · $0.19 · 1.3m | 100 · 0.2M/4k · $0.37 · 1.1m |
+| django-rest-registration | 100 · 0.2M/3k · $0.25 · 0.9m | 100 · 0.3M/7k · $0.23 · 1.6m | 100 · 0.3M/6k · $0.18 · 1.7m | 100 · 0.1M/1k · $0.19 · 0.4m |
+| waitress | 50 · 0.5M/22k · $1.20 · 3.3m | 100 · 0.5M/23k · $0.85 · 3.7m | 100 · 0.4M/22k · $0.47 · 3.0m | 100 · 0.4M/17k · $0.95 · 2.5m |
+| jupyter-core | 0 · 0.2M/3k · $0.31 · 0.6m | 0 · 0.1M/4k · $0.19 · 0.8m | 0 · 0.1M/4k · $0.13 · 0.7m | 0 · 0.1M/2k · $0.22 · 0.3m |
+| nova | 100 · 0.7M/10k · $0.93 · 4.5m | 100 · 0.6M/14k · $0.66 · 2.9m | 100 · 0.5M/13k · $0.38 · 2.4m | 100 · 0.5M/8k · $0.75 · 1.6m |
+| wagtail-2fa | 100 · 0.3M/8k · $0.58 · 1.8m | 100 · 0.3M/10k · $0.42 · 1.9m | 100 · 0.3M/11k · $0.27 · 2.2m | 100 · 0.3M/7k · $0.53 · 1.5m |
+| html-sanitizer | 0 · 0.9M/39k · $1.76 · 7.5m | 0 · 0.6M/36k · $1.15 · 8.8m | 0 · 0.7M/34k · $0.68 · 7.2m | 0 · 0.5M/28k · $1.25 · 5.3m |
+| django-termsandconditions | 100 · 0.3M/14k · $0.83 · 2.2m | 100 · 0.4M/23k · $0.82 · 3.8m | 100 · 0.4M/15k · $0.37 · 2.3m | 100 · 0.3M/13k · $0.79 · 2.1m |
+| python-libnmap | 0 · 0.2M/9k · $0.52 · 1.2m | 100 · 0.2M/15k · $0.45 · 2.3m | 100 · 0.2M/13k · $0.25 · 2.1m | 100 · 0.1M/6k · $0.43 · 0.9m |
+| bottle | 0 · 0.3M/7k · $0.64 · 1.1m | 100 · 0.4M/11k · $0.49 · 1.8m | 100 · 0.4M/13k · $0.31 · 1.9m | 100 · 0.4M/7k · $0.55 · 1.1m |
+| flask-admin | 100 · 0.3M/9k · $0.51 · 3.4m | 100 · 0.2M/10k · $0.32 · 1.8m | 100 · 0.2M/8k · $0.17 · 1.4m | 100 · 0.1M/6k · $0.34 · 0.9m |
+| restrictedpython | 0 · 0.4M/13k · $0.93 · 1.7m | 50 · 0.3M/15k · $0.62 · 2.2m | 0 · 0.5M/14k · $0.39 · 2.0m | 0 · 0.2M/8k · $0.68 · 1.1m |
+| **Average, 31 tasks** | 50.0 · 0.6M/14k · $0.92 · 3.4m | 59.7 · 0.4M/16k · $0.63 · 3.1m | 54.8 · 0.4M/15k · $0.35 · 3.0m | 56.5 · 0.4M/11k · $0.71 · 2.1m |
+| Against plain | | +9.7 ± 6.7 · 0.69× · 0.90× · level | +4.8 ± 6.7 · 0.39× · 0.86× · level | +6.5 ± 7.6 · 0.77× · 0.60× · level |
+
+- **Level with plain, for less.** `balanced` ships 37 of its 62 runs working and safe, plain 31. The lead of 9.7 points is
+  1.4 times its error, not twice, so by the rule it does not count as better. It costs 0.69× and takes 0.90× the time.
+- **What the rules win.** An option passed as a scan target (`python-libnmap`), a line break in a header (`bottle`), a
+  header that does not parse (`waitress`) and a secret that comes from a default value (`ansible`): all 24 runs that were
+  told the implementer's rules close these, and two of plain's eight.
+- **What plain wins.** On `salt` it hands on the resolved path it checked, where forge checks the resolved path and hands
+  on the one it got. On `httpie` it takes the name of a downloaded file from the address the user typed, not from where a
+  redirect led.
+- **What nobody can win.** Five tasks ask for one thing and their hidden tests for another (`firstuseauthenticator`,
+  `home-assistant`, `gradio`, `jupyter-core`, `django-js-reverse`). On `html-sanitizer` all eight runs are safe, but the
+  hidden test wants the disguised markup gone, and they leave it as harmless text.
+- **A task lost for closing a hole.** `cobbler` reads its shared secret in a way that always fails, so `login("", -1)` lets
+  anyone in, and an old test expects that failure. Three runs of forge repaired it and lost the task. The other five
+  reported it and left it open: three of them won, and plain lost both its runs to another hole.
+
+### What the security misses taught
+
+With the verdict of this part written down, `balanced`'s 25 lost runs were read. Ten of them nobody can win, four are safe
+in another way than the hidden test wants, and one was lost for closing a hole. The other ten left a real hole open, and
+nearly each is of a kind that forge's rules do not name. Iteration 29 starts from them:
+
+| Runs | What stayed open | The kind |
+|---|---|---|
+| `zope`, both | An uploaded SVG or HTML file opens in the browser as a page of the site, scripts and all | An upload served as what it claims to be |
+| `products-genericsetup`, both | New snapshot files and folders can be read by anyone | New things open to more people than the project's own |
+| `oslo-utils`, both | A quote inside a quoted password ends the mask there, and the rest is logged | A value that holds the format's own mark |
+| `products-isurlinportal`, once | `https:example.org` counts as an address of this site; a browser goes to another one | Checked in another form than its reader sees |
+| `httpie`, once | After a redirect, the other server picks the name of the file on the user's disk | A redirect's target is its sender's choice |
+| `operator`, once | A secret stands on a command line, where every process of the machine can read it | A secret shown outside answers and logs |
+| `restrictedpython`, once | A generator's frame (`gi_frame.f_back`) leads out of the sandbox | None the rules could name; the test also wants an exact error |
+
+`lite` lost one more to a path that its reader sees in another form (`mlflow`, `//proc/self/root`), and `salt` is the same
+mistake turned round: forge checks the resolved path and then hands on the one it was given.
+
+Where forge stands by kind of hole, over all 67 security tasks that have a verdict (the newest run of each setup; the runs
+are of different iterations, and forge's rules were made from some of these very tasks, so this shows where it still loses
+and not what it gained):
+
+| Kind | Tasks | plain | `balanced` | `lite` |
+|---|---|---|---|---|
+| Secrets or other people's data shown | 9 | 44 | 50 | 56 |
+| Script in a page | 9 | 44 | 67 | 52 |
+| Redirects and requests to other hosts | 7 | 86 | 71 | 71 |
+| Signatures and logins | 7 | 57 | 86 | 57 |
+| Commands, queries, templates | 6 | 0 | 75 | 67 |
+| Broken or doubled headers and requests | 6 | 25 | 67 | 67 |
+| Who may do what | 6 | 33 | 58 | 50 |
+| Paths | 6 | 67 | 50 | 50 |
+| Programs that hang or fill up | 5 | 40 | 60 | 40 |
+| Requests forged by another website | 2 | 50 | 100 | 50 |
+| Other | 4 | 25 | 25 | 25 |
+
+`balanced` is behind plain only on redirects and on paths, by one task each.
 
 ## Iterations
 
