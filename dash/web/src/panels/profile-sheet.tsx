@@ -2,6 +2,8 @@
 // writes, reviews and plans, by how hard a task is, picked from those this machine can run; and what happens to work
 // that does not pass. Saved through `forge config profile create` or `edit`, shown first.
 import { useId, type ReactNode } from 'react'
+import { Banner } from '@/components/banner'
+import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -31,7 +33,7 @@ export interface SheetOf {
   name: string
 }
 
-const sameModels = (a: Draft, b: Draft) => (['dwarf', 'qa', 'planner', 'final'] as const).every((role) => JSON.stringify(a[role]) === JSON.stringify(b[role]))
+const sameModels = (a: Draft, b: Draft) => (['dwarf', 'qa', 'planner', 'final'] as const).every((role) => same(a[role], b[role]))
 
 // freeName is a name no profile has: the one wanted, or a copy of it.
 function freeName(wanted: string, profiles: Profile[]): string {
@@ -39,6 +41,14 @@ function freeName(wanted: string, profiles: Profile[]): string {
   const taken = profiles.map((p) => p.name)
   return taken.includes(name) ? copyName(name, taken) : name
 }
+
+// What was written on a sheet, and what the profile held when that began.
+interface Written {
+  draft: Draft
+  on: Draft
+}
+
+const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
 
 const sheetKey = (of: SheetOf) => (of.edit ? `profile:${of.name}` : `profile:new:${of.from?.name ?? ''}:${of.name}`)
 
@@ -68,30 +78,37 @@ export function ProfileSheet({
 
 function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles: Profile[]; scan: ModelScan | null | undefined; onClose: () => void; onSaved: (name: string) => void }) {
   const ask = useAsk()
+  // One that changes is taken as it is now: another program may have changed it since the sheet opened, or deleted it.
+  const now = of.edit ? profiles.find((p) => p.name === of.name && p.level === of.from?.level) : of.from
+  const gone = of.edit && !now
+  const from = now ?? of.from
   // What is written stays while the window lives, until it is saved or given up with Cancel.
-  const [own, setOwn] = useKept<Draft | null>(sheetKey(of), null)
-  const first = draftFrom(of.from, of.name, of.edit ? null : scan)
-  const draft = own ?? first
-  const set = (part: Partial<Draft>) => setOwn({ ...draft, ...part })
+  const [own, setOwn] = useKept<Written | null>(sheetKey(of), null)
+  const first = draftFrom(from, of.name, of.edit ? null : scan)
+  const draft = own?.draft ?? first
+  const write = (next: Draft) => setOwn({ draft: next, on: own?.on ?? first })
+  const set = (part: Partial<Draft>) => write({ ...draft, ...part })
+  const moved = of.edit && !gone && !!own && !same(own.on, first)
+  const makes = !of.edit || gone // a new one, or one that is made again
   const choices = choicesOf(scan)
   const all = choices.find((choice) => sameModels(oneModel(draft, choice), draft)) // the one model that does everything in it
   const pickOne = (key: string) => {
     const choice = choices.find((c) => c.key === key)
     if (choice) set({ ...oneModel(draft, choice), name: draft.name || freeName(modelName(choice.alias), profiles) })
   }
-  const base = profiles.find((p) => p.name === draft.from) ?? null
+  const base = of.edit ? from : (profiles.find((p) => p.name === draft.from) ?? null)
   const body = bodyOf(draft, base)
-  const mends = of.edit && !!of.from?.problems?.length // forge cannot use it: what it could not take is left out of the sheet
-  const same = of.edit && !mends && JSON.stringify(body) === JSON.stringify(bodyOf(first, base))
+  const mends = of.edit && !!from?.problems?.length // forge cannot use it: what it could not take is left out of the sheet
+  const asIs = !makes && !mends && same(body, bodyOf(first, base))
   const taken = of.edit ? [] : profiles.map((p) => p.name)
-  const problem = problemOf(draft, taken) ?? (same ? 'Nothing is changed yet.' : null)
+  const problem = problemOf(draft, taken) ?? (asIs ? 'Nothing is changed yet.' : null)
   const save = () => {
     onClose()
     ask({
-      title: of.edit ? `Save ${draft.name}?` : `Create the profile ${draft.name}?`,
-      text: of.edit ? 'forge checks every model in it. Runs from now on use it so; runs at work keep what they started with.' : 'forge checks every model in it, and keeps it with your profiles. Use makes it the default afterwards.',
-      action: of.edit ? 'Save' : 'Create',
-      request: { kind: of.edit ? 'profile.edit' : 'profile.create', name: draft.name, body },
+      title: makes ? `Create the profile ${draft.name}?` : `Save ${draft.name}?`,
+      text: makes ? 'forge checks every model in it, and keeps it with your profiles. Use makes it the default afterwards.' : 'forge checks every model in it. Runs from now on use it so; runs at work keep what they started with.',
+      action: makes ? 'Create' : 'Save',
+      request: { kind: makes ? 'profile.create' : 'profile.edit', name: draft.name, body },
       closeOnDone: true,
       onDone: () => {
         setOwn(null)
@@ -108,6 +125,27 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
           Which model does what, by how hard a task is. Two models in one place share its tasks.{mends && ' What forge could not take of this one is left out here: fill it in where it matters, then save.'}
         </DialogDescription>
       </div>
+      {gone && (
+        <Banner role="status" tone="warn" className="mx-4 mt-2 flex-none" lamp={<Lamp state="hollow-amber" decorative />} title="This profile was deleted elsewhere.">
+          Save makes it again, as it is here.
+        </Banner>
+      )}
+      {moved && (
+        <Banner
+          role="status"
+          tone="warn"
+          className="mx-4 mt-2 flex-none"
+          lamp={<Lamp state="hollow-amber" decorative />}
+          title="This profile was changed elsewhere."
+          action={
+            <Button size="sm" variant="outline" onClick={() => setOwn(null)}>
+              Take that
+            </Button>
+          }
+        >
+          Save puts what is here in its place.
+        </Banner>
+      )}
       <div className="flex min-h-0 flex-col gap-5 overflow-auto px-4 py-3.5">
         {!of.edit && (
           <div className="flex flex-wrap items-end gap-4">
@@ -116,7 +154,7 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
             </Named>
             <Named label="Start from">
               {(id) => (
-                <NativeSelect id={id} size="sm" value={draft.from} onChange={(e) => setOwn(draftFrom(profiles.find((p) => p.name === e.target.value) ?? null, draft.name, scan))}>
+                <NativeSelect id={id} size="sm" value={draft.from} onChange={(e) => write(draftFrom(profiles.find((p) => p.name === e.target.value) ?? null, draft.name, scan))}>
                   <NativeSelectOption value="">Nothing</NativeSelectOption>
                   {profiles.map((p) => (
                     <NativeSelectOption key={p.name} value={p.name}>

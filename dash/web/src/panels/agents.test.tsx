@@ -291,6 +291,44 @@ describe('An agent half edited', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
+  it('keeps what you wrote of one that was deleted elsewhere, until you make it again or let it go', async () => {
+    let kept = AGENTS
+    const { h, bodies } = await render(<AgentEditorPanel />, { 'agents.picked': 'user:backend' }, { 'GET /api/agents': () => kept })
+    fireEvent.change(await screen.findByLabelText('Description'), { target: { value: 'Back-end and jobs' } })
+    kept = { ...AGENTS, agents: [] }
+    act(() => lookAgain())
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('This agent was deleted elsewhere. What you wrote is still here: Save makes it again.'))
+    expect(screen.getByLabelText('Description')).toHaveValue('Back-end and jobs')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    expect(bodies[0]).toMatchObject({ kind: 'agents.create', name: 'backend', level: 'user', description: 'Back-end and jobs', instructions: 'Write the failing test first.' })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(await screen.findByText('No agent backend here now')).toBeInTheDocument()
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: 'All agents' }))
+    expect(open).toHaveBeenCalledWith('agents')
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }))
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue(''))
+  })
+
+  it('shows one that you made at once, before forge has read the list again', async () => {
+    let kept: typeof AGENTS | Promise<never> = AGENTS
+    const { h } = await render(<AgentEditorPanel />, { 'agents.picked': '+' }, { 'GET /api/agents': () => kept })
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'frontend' } })
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Pages' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    kept = new Promise<never>(() => {}) // forge takes its time
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Make it' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
+    h.event('command:c1', { ...prepared({ kind: 'agents.create' }), state: 'done', exit: 0 })
+    await waitFor(() => expect(h.saved.get('agents.picked')).toBe('user:frontend'))
+    await waitFor(() => expect(screen.getByLabelText('Name')).toBeDisabled()) // it is one that is kept, not a new one
+    expect(screen.getByLabelText('Name')).toHaveValue('frontend')
+    expect(screen.getByLabelText('Description')).toHaveValue('Pages')
+    expect(screen.queryByText('No agent frontend here now')).toBeNull()
+  })
+
   it('shows a saved change until forge read the agent again, then what forge keeps', async () => {
     let kept = AGENTS
     const { h } = await render(<AgentEditorPanel />, { 'agents.picked': 'user:backend' }, { 'GET /api/agents': () => kept })

@@ -1,8 +1,9 @@
 // Profiles: what can be done to a model profile, from the list and its sheet: made the default or none, copied, and,
 // when it is one of yours, changed or deleted, with Undo. Each asks first, with the `forge config profile` command.
-import { cleanup, fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
+import { lookAgain } from '@/lib/fresh'
 import { forgetSharedScan } from '@/lib/model-scan'
 import type { Profile } from '@/lib/setup'
 import { FakeWebSocket } from '@/test/fakes'
@@ -29,11 +30,12 @@ const setup = (list: Profile[], more: { default?: { name: string; level: string 
 })
 
 const command = (n: number, kind: string, state: string) => ({ id: `c${n}`, kind, state, exit: state === 'done' ? 0 : undefined, line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 })
-async function render(list = profiles(), more?: Parameters<typeof setup>[1]) {
+// render draws the page. now, when given, are the profiles that forge has when it is asked.
+async function render(list = profiles(), more?: Parameters<typeof setup>[1], now?: () => Profile[]) {
   let n = 0
   const m = await renderPanel(<ProfilesPanel />, {
     routes: {
-      '/app/setup': setup(list, more),
+      'GET /app/setup': () => setup(now?.() ?? list, more),
       '/app/models': SCAN,
       'POST /app/commands': (body: { kind: string }) => command(++n, body.kind, 'prepared'),
       'POST /app/commands/c1/run': command(1, 'x', 'running'),
@@ -96,6 +98,50 @@ describe('profiles', () => {
         },
       ]),
     )
+  })
+
+  // edits opens the sheet of mine and changes it, while other programs change what forge has.
+  async function edits() {
+    let kept = profiles()
+    const m = await render(undefined, undefined, () => kept)
+    await menu('mine')
+    choose('Edit')
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit mine' }))
+    fireEvent.click(sheet.getByRole('button', { name: 'Remove opus from Implementer, low tasks' }))
+    const elsewhere = async (list: Profile[], says: string) => {
+      kept = list
+      act(() => lookAgain())
+      await waitFor(() => expect(sheet.getByRole('status')).toHaveTextContent(says))
+    }
+    return { m, sheet, elsewhere }
+  }
+
+  it('makes one again that was deleted elsewhere while you changed it', async () => {
+    const { m, sheet, elsewhere } = await edits()
+    await elsewhere(profiles().slice(0, 1), 'This profile was deleted elsewhere. Save makes it again, as it is here.')
+    fireEvent.click(sheet.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Create the profile mine?')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(posted(m)).toEqual([{ kind: 'profile.create', name: 'mine', body: { routing: { dwarf: { high: ['opus:high'] }, planner: 'opus:high', escalate_after: 2 }, policy: { retry_failed: 2, timeout: 900 } } }]),
+    )
+  })
+
+  it('says that one was changed elsewhere before Save writes over that, and can take it', async () => {
+    const { m, sheet, elsewhere } = await edits()
+    const theirs = { ...OWN, routing: { ...OWN.routing, dwarf: { low: ['opus:low'], high: ['opus:xhigh'] } }, policy: { ...OWN.policy, timeout: 60 } }
+    await elsewhere(profiles({ body: theirs }), 'This profile was changed elsewhere. Save puts what is here in its place.')
+    fireEvent.click(sheet.getByRole('button', { name: 'Save' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    // yours, and theirs in what the sheet does not show
+    expect(posted(m)).toEqual([{ kind: 'profile.edit', name: 'mine', body: { routing: { dwarf: { high: ['opus:high'] }, planner: 'opus:high', escalate_after: 2 }, policy: { retry_failed: 2, timeout: 60 } } }])
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await menu('mine')
+    choose('Edit')
+    const again = within(await screen.findByRole('dialog', { name: 'Edit mine' }))
+    fireEvent.click(again.getByRole('button', { name: 'Take that' }))
+    expect(again.queryByRole('status')).toBeNull()
+    expect(again.getByRole('button', { name: 'Remove opus from Implementer, low tasks' })).toBeInTheDocument()
+    expect(again.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('keeps what is written until it is saved or given up', async () => {
