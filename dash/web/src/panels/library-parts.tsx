@@ -52,7 +52,7 @@ export function Choices<T extends string>({
       {options.map((option) => (
         <ToggleGroupItem key={option.value} value={option.value}>
           {option.label}
-          {option.count !== undefined && <span className="ml-1 font-mono text-[11px] text-muted-foreground">{option.count}</span>}
+          {option.count !== undefined && <span className="ml-1 mono-meta text-muted-foreground">{option.count}</span>}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -81,10 +81,12 @@ export function Setting({ label, htmlFor, children }: { label: string; htmlFor: 
 
 // Copy is a small key that copies a command: its name says what the command does ("Copy prune"), the
 // command itself is its accessible name and its tip.
-export function Copy({ command, children = 'Copy command', title }: { command: string; children?: ReactNode; title?: string }) {
+// Its name begins with the words one sees, and says what is copied: the text itself where that is one line.
+export function Copy({ command, children = 'Copy command', title }: { command: string; children?: string; title?: string }) {
   const { copied, copy } = useCopied()
+  const what = command.includes('\n') ? title : command
   return (
-    <Button variant="ghost" size="sm" onClick={() => copy(command)} aria-label={`Copy: ${command}`} title={title ? `${title}: ${command}` : command}>
+    <Button variant="ghost" size="sm" onClick={() => copy(command)} aria-label={[copied ? 'Copied' : children, what].filter(Boolean).join(': ')} title={title ? `${title}: ${command}` : command}>
       {copied ? 'Copied' : children}
     </Button>
   )

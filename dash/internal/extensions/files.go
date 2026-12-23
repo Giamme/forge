@@ -31,6 +31,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 const (
@@ -450,7 +452,7 @@ func place(target, dir, name string, from io.Reader, most int64) (any, *CallErro
 		return nil, callError(KindTooLarge, "%s is over %d MB", clipText(name, 200), most>>20)
 	}
 	_ = os.Chmod(temp.Name(), 0o644)
-	if err := os.Rename(temp.Name(), target); err != nil {
+	if err := paths.Replace(temp.Name(), target); err != nil {
 		os.Remove(temp.Name())
 		return nil, callError(KindUnavailable, "it could not be written: %v", err)
 	}
@@ -536,7 +538,7 @@ func moveProjectFile(root string, p fileParams) (any, *CallError) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, callError(KindUnavailable, "its folder could not be made: %v", err)
 	}
-	if err := os.Rename(from, to); err != nil {
+	if err := paths.Replace(from, to); err != nil {
 		return nil, callError(KindUnavailable, "it could not be moved: %v", err)
 	}
 	pruneEmpty(root, filepath.Dir(from))
@@ -635,7 +637,7 @@ func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (an
 
 // moveAcross renames a file or a folder, or copies it where the two places are not on one disk.
 func moveAcross(from, to string) error {
-	if os.Rename(from, to) == nil {
+	if paths.Replace(from, to) == nil {
 		return nil
 	}
 	return copyOver(from, to)

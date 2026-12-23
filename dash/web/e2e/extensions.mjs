@@ -25,7 +25,8 @@ import { pageOf } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, onScreen, pressOn, steadyHands } from './hands.mjs'
+import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { local } from './local.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
 const windows = process.platform === 'win32'
@@ -304,6 +305,7 @@ try {
     await field.press('Enter')
   }
   const axeIn = async (selector) => {
+    await still(page)
     await page.evaluate(axe.source)
     return page.evaluate(
       async (where) =>
@@ -601,6 +603,8 @@ try {
     } else step('an AI\'s call of a changing tool shows its exact line in the app, and runs once the person confirms')
     for (const e of added) await app('POST', '/app/extensions/disable', { key: e.key })
   }
+  // ---- Programs of this computer (local.mjs): the skill's example talks to a stand-in for Ollama, and only as its card says.
+  await local({ page, app, step, fail, shots, origin, example: join(examples, 'ask-ollama'), install: installWhole, manageExtension, axeIn, axe })
   // ---- Project files (#378): a frame lists a folder it declares in the picked project, shows a picture
   // of it through ~project, redraws within a second when another program writes a file there, reads a
   // picked file and writes one of its own.
@@ -650,6 +654,16 @@ try {
       .then(() => true, () => false)
     if (!read || !wrote || !relisted) fail(`the notes frame: read ${read}, wrote ${wrote}, listed its own file ${relisted}`)
     else step('the frame reads a picked file and writes one of its own into the folder')
+    // A log with its colours, close to the 2 MB that files.read gives: written as JSON it is far longer than a message.
+    const log = '\u001b[31mnot ok\u001b[0m\n'.repeat(120_000)
+    writeFileSync(join(notesDir, 'log.md'), log)
+    const came = await notesFrame.evaluate(async () => {
+      const { forge } = await import('./~kit/forge-kit.js')
+      return forge.files.read({ folder: 'notes', path: 'log.md' }).then((file) => file.text.length, (error) => error.message)
+    })
+    rmSync(join(notesDir, 'log.md'))
+    if (came !== log.length) fail(`a file of ${log.length} letters reaches the frame: ${came}`)
+    else step('a file of almost 2 MB reaches the frame whole')
     if (shots) await page.screenshot({ path: join(shots, 'project-files.png') })
     await app('POST', '/app/extensions/disable', { key: notes.key })
   }
@@ -899,8 +913,8 @@ try {
   for (const mode of ['dark', 'light']) {
     await put('theme', mode)
     await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
-    await page.waitForTimeout(400) // the keys' colours ease over 100 ms
-    await frameDrawn(galleryFrame) // and the last of them comes with a frame
+    await frameDrawn(galleryFrame)
+    await still(galleryFrame) // the keys' colours ease to those of the theme
     // With a colour's picker open, which is drawn over the rest.
     await galleryFrame.evaluate(() => document.querySelector('.fd-picker') || document.querySelector('fd-color > .fd-chip').click())
     await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).catch(() => fail('the colour picker did not open'))
@@ -1367,7 +1381,8 @@ async function appStarter(page, axeIn, shots) {
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 10_000, polling: 100 })
-    await page.waitForTimeout(300)
+    await frameDrawn(frame)
+    await still(frame)
     await frame.evaluate(axe.source)
     const violations = await frame.evaluate(async () =>
       (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations

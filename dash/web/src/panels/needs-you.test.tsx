@@ -34,7 +34,7 @@ function waitingDetail() {
         status: 'NEEDS_INPUT',
         attempts_total: 1,
         needs_input: 'The implementer asked:\n\nThe bank file has a booking date and a value date. Which date column decides the payout day?',
-        executions: [execution({ ended: Date.now() / 1000 - 720 })],
+        executions: [execution({ ended: Date.now() / 1000 - 740 })],
       }),
       task({
         id: 'retry-backoff',

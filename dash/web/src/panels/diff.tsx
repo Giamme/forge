@@ -11,6 +11,7 @@ import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Said } from '@/components/said'
+import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -300,7 +301,7 @@ function Stepper({ what, at, of, keys, onStep }: { what: string; at: number; of:
 function Counts({ additions, deletions, className }: { additions: number; deletions: number; className?: string }) {
   if (!additions && !deletions) return null
   return (
-    <span className={cn('inline-flex flex-none gap-1.5 font-mono text-[11.5px]', className)}>
+    <span className={cn('inline-flex flex-none gap-1.5 mono-meta', className)}>
       {additions > 0 && <span className="text-add-ink">+{additions.toLocaleString('en')}</span>}
       {deletions > 0 && <span className="text-del-ink">−{deletions.toLocaleString('en')}</span>}
     </span>
@@ -535,7 +536,7 @@ function FileList({ files, model, current, onGo }: { files: DiffFile[]; model: D
       {foldersOf(files).map(({ folder, files: here }) => (
         <div key={folder} className="[&+&]:mt-2">
           {folder && (
-            <p title={folder} className="m-0 truncate px-1.5 pb-0.5 text-left font-mono text-[11.5px] leading-5 text-muted-foreground [direction:rtl]">
+            <p title={folder} className="m-0 truncate px-1.5 pb-0.5 text-left mono-code text-muted-foreground [direction:rtl]">
               <bdi dir="ltr">{folder.slice(0, -1)}</bdi>
             </p>
           )}
@@ -555,7 +556,7 @@ function FileList({ files, model, current, onGo }: { files: DiffFile[]; model: D
                   <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{pathOf(files[i]).slice(folder.length)}</span>
                   {model.count[i] > 0 && (
                     <span
-                      className={cn('flex-none rounded-small border border-rule-2 px-1 font-mono text-[11px]', TONE[model.worst[i] ?? 'P3'])}
+                      className={cn('flex-none rounded-small border border-rule-2 px-1 text-[11px] tabular-nums', TONE[model.worst[i] ?? 'P3'])}
                       aria-label={`${model.count[i]} ${model.count[i] === 1 ? 'finding' : 'findings'}`}
                     >
                       {model.count[i]}
@@ -672,7 +673,7 @@ function FileHead({ file, authors, count, current, first, folded, onFold }: { fi
       className={cn(
         'flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule bg-panel-head py-1.5 pr-3 pl-1.5',
         !first && 'mt-1 border-t',
-        current && 'shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+        current && 'shadow-[inset_0_0_0_1px_var(--fd-tile-line)]',
       )}
     >
       <h3 className="m-0 flex min-w-0 flex-1 font-mono text-[13px] font-semibold text-ink-strong">
@@ -694,20 +695,14 @@ function FileHead({ file, authors, count, current, first, folded, onFold }: { fi
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 mono-meta text-muted-foreground">
           <span className="sr-only">Changed by</span>
           {tasks.map((task) => (
-            <button
-              key={task}
-              type="button"
-              title={`Show only what ${task} changed`}
-              onClick={() => authors?.onOpen(task, path)}
-              className="cursor-pointer rounded-small border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 underline decoration-rule-2 underline-offset-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
-            >
+            <WordKey key={task} title={`Show only what ${task} changed`} onClick={() => authors?.onOpen(task, path)} className="mono-code">
               {task}
-            </button>
+            </WordKey>
           ))}
         </span>
       )}
-      {words && <span className="text-[12px] text-muted-foreground">{words}</span>}
-      {count > 0 && <span className="text-[12px] text-muted-foreground">{count === 1 ? '1 finding' : `${count} findings`}</span>}
+      {words && <span className="mono-meta text-muted-foreground">{words}</span>}
+      {count > 0 && <span className="mono-meta text-muted-foreground">{count === 1 ? '1 finding' : `${count} findings`}</span>}
       <Counts additions={file.additions} deletions={file.deletions} />
     </div>
   )

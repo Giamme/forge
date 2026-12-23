@@ -101,7 +101,7 @@ function Install({
         <section className="border-t border-rule px-3 py-2.5">
           <h3 className="m-0 mb-1 label-small text-muted-foreground">Installed here</h3>
           {copies.map((c) => (
-            <div key={c.folder} className="mono-meta text-ink">
+            <div key={c.folder} className="mono-code text-ink">
               {view.short(c.folder, home)}: {c.version ?? c.commit?.slice(0, 12)}
               {c.readers?.length ? ` for ${c.readers.join(', ')}` : ''}
             </div>

@@ -1,5 +1,5 @@
 // An extension's page under Manage (X7, Z17): what it is and its state, with the key to turn it on or off;
-// while it waits for you, its consent card; where each of its pieces shows; and its models, settings,
+// while it waits for you, its consent card; where each of its pieces shows; its models, local programs, settings,
 // secrets and triggers. Nothing it asks for runs before you accept its card here: the card names every
 // permission, each program by its full path and each action by its command line. Read-only mode changes nothing.
 import { useId, useState } from 'react'
@@ -25,6 +25,7 @@ import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { useApps } from '@/workbench/registry'
 import { AskGroups, ChangedLines } from './extension-asks'
+import { ExtensionLocal } from './extension-local'
 import { ExtensionModels } from './extension-models'
 import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extension-options'
 import { ExtensionPlate, Failure, NoExtension, Section } from './extension-parts'
@@ -90,6 +91,7 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
         )}
         <WhereItShows extension={e} />
         {allowed && <ExtensionModels extension={e} off={off} />}
+        {allowed && <ExtensionLocal extension={e} off={off} />}
         {/* Keyed by the values in effect: saved here or elsewhere, the form shows them. */}
         {allowed && has(e.manifest?.settings) && <ExtensionSettings key={JSON.stringify(e.settings ?? {})} extension={e} scope={scope} off={off} />}
         {allowed && has(e.manifest?.secrets) && <ExtensionSecrets extension={e} scope={scope} off={off} />}
@@ -136,7 +138,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
           </p>
         )}
         {e.origin && <Origin extension={e} off={off} />}
-        {e.dir && <p className="m-0 mono-meta wrap-anywhere text-muted-foreground">{e.dir}</p>}
+        {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground">{e.dir}</p>}
         <Failure>{failure}</Failure>
       </div>
       {(e.state === 'on' || e.state === 'off') && (
@@ -250,18 +252,18 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
     <div data-slot="extension-origin" className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
       <p className="m-0 text-body text-ink-2">
         From{' '}
-        <span className="mono-meta wrap-anywhere text-ink">
+        <span className="mono-code wrap-anywhere text-ink">
           {origin.repo}
           {origin.path ? `/${origin.path}` : ''}
         </span>
         {origin.ref && !pinned(origin.ref) ? (
           <>
             {' '}
-            at <span className="mono-meta text-ink">{origin.ref}</span>
+            at <span className="mono-code text-ink">{origin.ref}</span>
           </>
         ) : null}
         {origin.index ? ', as the index pins it' : ''}, commit{' '}
-        <span className="mono-meta text-ink" title={origin.commit}>
+        <span className="mono-code text-ink" title={origin.commit}>
           {short(origin.commit)}
         </span>
         .
@@ -304,7 +306,7 @@ function Remove({ extension: e, busy, off, onRemove }: { extension: Extension; b
                 ? 'Its folder is deleted, with everything the AI wrote there, and so is your OK.'
                 : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays in the app’s state folder.'}
             </AlertDialogDescription>
-            {e.dir && <code className="wrap-anywhere mono-meta text-ink-2">{e.dir}</code>}
+            {e.dir && <code className="wrap-anywhere mono-code text-ink-2">{e.dir}</code>}
           </AlertDialogBody>
           <AlertDialogFooter>
             <Button

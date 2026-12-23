@@ -99,7 +99,8 @@
 .forge-stage .icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .forge-stage .icon-btn { position: relative; display: inline-grid; place-items: center; width: 32px; min-width: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--r-key); background: none; color: var(--ink-2); cursor: pointer; transition: background-color var(--relay), color var(--relay); }
 .forge-stage .icon-btn:hover:not(:disabled) { background: var(--key); color: var(--ink); }
-.forge-stage .icon-btn:focus-visible { outline: 2px solid var(--route); outline-offset: 1px; }
+/* the ring is the app's own (index.css) */
+.forge-stage .icon-btn:focus-visible { outline-offset: 1px; }
 .forge-stage .icon-btn::after { content: ''; position: absolute; inset: -2px -4px; }
 
 /* the canvas and the colour probe */

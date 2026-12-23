@@ -109,7 +109,7 @@ function Moves({ title, rows, go, note }: { title: string; rows: { was: string; 
                 >
                   {row.now}
                 </a>
-                <span className="ml-2 mono-meta text-muted-foreground">{row.address}</span>
+                <span className="ml-2 mono-code text-muted-foreground">{row.address}</span>
               </td>
             </tr>
           ))}

@@ -39,7 +39,7 @@ describe('what happened to a task', () => {
     expect(storyOf(task({ status: 'PENDING', waiting: { kind: 'slot', running: 4, max_parallel: 4 } }), NOW).text).toBe('Waits for room: 4 of 4 at work.')
     const call = { kind: 'command', command: 'pytest -q', tool: null, started: NOW - 5, check: 'test' }
     const now = { role: 'dwarf', execution: 'e', attempt: 1, phase: 'model', phase_started: NOW, started: NOW, last_output_at: NOW - 600, call }
-    expect(storyOf(task({ status: 'RUNNING', now }), NOW).text).toBe('Runs the tests: pytest -q · 5s. Its log is quiet for 10 min.')
+    expect(storyOf(task({ status: 'RUNNING', now }), NOW)).toEqual({ text: 'Runs the tests (5s). Its log is quiet for 10 min.', words: 'pytest -q' })
   })
 })
 

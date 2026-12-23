@@ -30,11 +30,11 @@ export function TaskAsk({ small, ...props }: AskProps & { small: ReactNode }) {
       <Lamp state="hollow-red" decorative className="mt-[6px]" />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="m-0 text-[15px] leading-5 font-semibold text-pretty text-ink-strong">{title}</p>
+          <p className="m-0 text-panel text-ink-strong">{title}</p>
           {small}
         </div>
         {body && (
-          <Clamp className="max-w-[84ch] text-[13px]">
+          <Clamp className="max-w-[84ch] text-body">
             <Markdown text={body} className="gap-1.5 leading-[1.55] text-ink-2" />
           </Clamp>
         )}

@@ -31,7 +31,7 @@ import { TaskAsk } from './task-asks'
 // How many runs that stopped the list has: each is read whole. All runs has the others.
 const STOPPED = 3
 const ITEM = 'flex flex-col gap-2 border-b border-rule px-3 py-3'
-const SMALL = 'min-w-0 truncate text-[12px] text-muted-foreground'
+const SMALL = 'min-w-0 truncate mono-meta text-muted-foreground'
 
 // NeedKinds picks the kind of thing to show, while more than one kind waits.
 export function NeedKinds({ counts, value, onChange }: { counts: Record<Need, number>; value: Need | null; onChange: (need: Need | null) => void }) {
@@ -42,7 +42,7 @@ export function NeedKinds({ counts, value, onChange }: { counts: Record<Need, nu
       <ToggleGroupItem value="all">All</ToggleGroupItem>
       {there.map(({ need, many }) => (
         <ToggleGroupItem key={need} value={need}>
-          {many} <span className="font-mono text-[11px] text-muted-foreground">{counts[need]}</span>
+          {many} <span className="mono-meta text-muted-foreground">{counts[need]}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -105,7 +105,7 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
         <StoppedItem key={run.key} run={run} onAside={() => putAside(run, list)} />
       ))}
       {stopped.length > STOPPED && (
-        <li className="border-b border-rule px-3 py-2 text-[12px] text-muted-foreground">
+        <li className="border-b border-rule px-3 py-2 mono-meta text-muted-foreground">
           {stopped.length - STOPPED} more {stopped.length - STOPPED === 1 ? 'run' : 'runs'} stopped. <More href="#/runs/all">All runs</More>
         </li>
       )}
@@ -131,7 +131,7 @@ function ApprovalItem({ run, discard }: { run: RunSummary; discard: boolean }) {
       <div className="flex min-w-0 items-start gap-2.5">
         <Lamp state="hollow-red" decorative className="mt-[6px]" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="m-0 text-[15px] leading-5 font-semibold text-pretty text-ink-strong">Plan ready: {runTitle(run)}</p>
+          <p className="m-0 text-panel text-ink-strong">Plan ready: {runTitle(run)}</p>
           <From kind="Plan to approve" since={run.updated} about={aboutItem(run, '', 'APPROVAL')}>
             {tasks} {tasks === 1 ? 'task' : 'tasks'} · {repoName(repoOf(run))}
           </From>
@@ -209,7 +209,7 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
           <div className="flex min-w-0 items-start gap-2.5">
             <Lamp state="hollow-red" decorative className="mt-[6px]" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <p className="m-0 text-[15px] leading-5 font-semibold text-ink-strong">{t.title}</p>
+              <p className="m-0 text-panel text-ink-strong">{t.title}</p>
               <From kind={KINDS[t.status] ?? t.status} about={null}>
                 {t.id} · {runTitle(summary)}
               </From>
@@ -252,7 +252,7 @@ function From({ kind, since, about, children }: { kind: string; since?: number |
   const now = useNow(30_000)
   const placed = usePlaced('needs-you.item', about)
   return (
-    <div className="flex min-w-0 items-center gap-2 text-[12px] text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-2 mono-meta text-muted-foreground">
       <span className="flex-none text-ink-2">{kind}</span>
       <span className={SMALL}>{children}</span>
       {since ? (

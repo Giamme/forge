@@ -74,7 +74,7 @@ export function ProblemList({ problems: { files, refused, notGiven }, limit = In
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="text-body text-pretty text-ink">{p.problem}</span>
             {p.fix && <span className="text-body text-pretty text-ink-2">To fix it: {p.fix}</span>}
-            <span className="mono-meta wrap-anywhere text-muted-foreground">
+            <span className="mono-code wrap-anywhere text-muted-foreground">
               {p.at}
               {p.times && ` · ${p.times}`}
             </span>

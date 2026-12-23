@@ -18,7 +18,8 @@ describe('nowText', () => {
     const call = { kind: 'exec', command: 'pytest -q tests/test_tokens.py\n  --maxfail 1', tool: null, started: NOW - 75, check: 'test' }
     expect(nowText(running({ ...agent, call }), NOW)).toEqual({
       text: 'Runs the tests',
-      detail: 'pytest -q tests/test_tokens.py · 1m15s',
+      code: 'pytest -q tests/test_tokens.py',
+      detail: '1m15s',
       quiet: undefined,
       tone: 'live',
     })
@@ -33,6 +34,8 @@ describe('nowText', () => {
 
   it('says of a review that it is one, and of a merge that it settles a conflict', () => {
     const call = { kind: 'tool', command: null, tool: 'Grep', started: null, check: null }
+    const test = { kind: 'exec', command: 'pytest -q', tool: null, started: NOW - 75, check: 'test' }
+    expect(nowText(running({ ...agent, role: 'qa', call: test }), NOW)).toMatchObject({ text: 'In review', code: 'pytest -q', detail: 'runs the tests · 1m15s' })
     expect(nowText(running({ ...agent, role: 'qa', call }), NOW)).toMatchObject({ text: 'In review', detail: 'reads the code' })
     expect(nowText(running({ ...agent, purpose: 'merge' }), NOW)).toMatchObject({ text: 'Settles a conflict', detail: '1m01s' })
     expect(nowText(running({ ...agent, role: 'qa', purpose: 'merge' }), NOW).text).toBe('In review')

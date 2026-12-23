@@ -6,7 +6,7 @@ import { CommandLine } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { LAMP_STATES, LAMP_WORDS } from '@/components/forge/states'
 import { ModelPlate, Plate } from '@/components/forge/plate'
-import { Glass, Readout, ReadoutValue } from '@/components/forge/readout'
+import { Clock, Stat, Stats } from '@/components/forge/readout'
 import { Severity } from '@/components/forge/severity'
 import { Strip } from '@/components/forge/strip'
 import { ICON_NAMES } from '@/components/icon-paths'
@@ -81,26 +81,14 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
         </Row>
       </Section>
 
-      <Section title="Readout and glass">
+      <Section title="Clock and numbers">
         <Row>
-          <Readout>
-            <ReadoutValue value={6} unit="tasks" />
-            <ReadoutValue value={3} unit="waves" />
-            <ReadoutValue value={0} unit="dispatched" />
-          </Readout>
-          <Readout>
-            <ReadoutValue value={5}>
-              <Lamp state="green" decorative />
-            </ReadoutValue>
-            <ReadoutValue value={2}>
-              <Lamp state="amber" decorative />
-            </ReadoutValue>
-            <ReadoutValue value={1}>
-              <Lamp state="off" decorative />
-            </ReadoutValue>
-            <ReadoutValue value="54m45s" unit="wall" />
-          </Readout>
-          <Glass>1h31m</Glass>
+          <Clock>1h31m</Clock>
+          <Stats>
+            <Stat label="tasks" value={8} />
+            <Stat label="findings" value={0} />
+            <Stat label="wall" value="54m45s" />
+          </Stats>
         </Row>
       </Section>
 

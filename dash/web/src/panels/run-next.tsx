@@ -34,7 +34,7 @@ export function RunNext({ runKey }: { runKey: string }) {
           run={run}
           task={asking}
           onSent={() => setSent(`${run.key}:${askKey(asking)}`)}
-          small={<p className="m-0 text-[12px] text-muted-foreground">{[next.text, next.why].filter(Boolean).join(' ')}</p>}
+          small={<p className="m-0 mono-meta text-muted-foreground">{[next.text, next.why].filter(Boolean).join(' ')}</p>}
         />
       </Place>
     )
@@ -66,14 +66,14 @@ export function NextWords({ next, now, small, className }: { next: Next; now: nu
     <div className={cn('flex min-w-0 items-start gap-2.5', className)}>
       <Lamp state={next.lamp} decorative className="mt-[6px]" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="m-0 text-[15px] leading-5 font-semibold text-pretty text-ink-strong">
+        <p className="m-0 text-panel text-ink-strong">
           {next.text}
-          {next.since ? <span className="ml-2 font-mono text-[12px] font-normal text-muted-foreground">{duration(now - next.since)}</span> : null}
-          {next.tried ? <span className="ml-2 text-[12px] font-normal text-muted-foreground">tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</span> : null}
+          {next.since ? <span className="ml-2 mono-meta text-muted-foreground">{duration(now - next.since)}</span> : null}
+          {next.tried ? <span className="ml-2 mono-meta text-muted-foreground">tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</span> : null}
         </p>
         {small}
-        {next.why && <p className="m-0 max-w-[84ch] text-[13px] leading-[18px] text-pretty text-ink-2">{next.why}</p>}
-        {next.words && <p className="m-0 max-w-[84ch] font-mono text-[12px] leading-[17px] break-words whitespace-pre-wrap text-ink-2">{next.words}</p>}
+        {next.why && <p className="m-0 max-w-[84ch] text-body text-ink-2">{next.why}</p>}
+        {next.words && <p className="m-0 max-w-[84ch] mono-code break-words whitespace-pre-wrap text-ink-2">{next.words}</p>}
       </div>
     </div>
   )

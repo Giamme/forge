@@ -96,12 +96,12 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
   const words = nowText(task, now, all)
   const { lamp } = taskLook(task)
   const names = words.tasks?.map((t) => t.id).join(', ')
-  const whole = [[words.text, names].filter(Boolean).join(' '), words.detail, words.quiet].filter(Boolean).join('. ')
+  const whole = [[words.text, names].filter(Boolean).join(' '), words.code, words.detail, words.quiet].filter(Boolean).join('. ')
   return (
     <span className="flex min-w-0 items-baseline gap-1.5 text-[13px] leading-5" title={whole}>
       <span className={cn('flex-none', lamp === 'red' ? 'text-alert-ink' : TONE[words.tone])}>{words.text}</span>{' '}
       {words.tasks && (
-        <span className="min-w-0 truncate font-mono text-[12.5px] text-ink">
+        <span className="min-w-0 truncate mono-code text-ink">
           {words.tasks.map((t, i) => (
             <span key={t.id} className={cn(t.stopped && 'text-alert-ink')}>
               {i > 0 && ', '}
@@ -112,9 +112,12 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
         </span>
       )}{' '}
       {words.quiet ? (
-        <span className="min-w-0 truncate text-[12px] text-warn-ink">{words.quiet}</span>
+        <span className="min-w-0 truncate mono-meta text-warn-ink">{words.quiet}</span>
       ) : (
-        words.detail && <span className="min-w-0 truncate text-[12px] text-muted-foreground">{words.detail}</span>
+        <>
+          {words.code && <span className="min-w-0 truncate mono-code text-muted-foreground">{words.code}</span>}{' '}
+          {words.detail && <span className={cn('mono-meta text-muted-foreground', words.code ? 'flex-none' : 'min-w-0 truncate')}>{words.detail}</span>}
+        </>
       )}
     </span>
   )
@@ -172,7 +175,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
       id: 'wave',
       header: 'Wave',
       accessorFn: (row) => row.task?.wave ?? null,
-      cell: ({ getValue }) => <span className="mono-value text-ink">{(getValue() as number | null) ?? ''}</span>,
+      cell: ({ getValue }) => <span className="text-[13px] tabular-nums text-ink">{(getValue() as number | null) ?? ''}</span>,
       size: 58,
       sortFn: 'basic',
       sortDescFirst: false,
@@ -203,7 +206,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
         const task = row.original.task
         const tries = task?.attempts_total ?? row.original.node?.attempts ?? 0
         return (
-          <span className="mono-value text-ink" title={task?.attempt_cap ? `${tries} of ${task.attempt_cap} at most` : undefined}>
+          <span className="text-[13px] tabular-nums text-ink" title={task?.attempt_cap ? `${tries} of ${task.attempt_cap} at most` : undefined}>
             {tries || ''}
           </span>
         )
@@ -283,7 +286,7 @@ function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onC
   )
 }
 
-const Count = ({ n }: { n: number }) => <span className="font-mono text-[11px] text-muted-foreground">{n}</span>
+const Count = ({ n }: { n: number }) => <span className="mono-meta text-muted-foreground">{n}</span>
 
 export default function TasksPanel() {
   const [picked, selection] = usePickToDraw()

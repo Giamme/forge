@@ -12,7 +12,8 @@ const QUIET = 300 // seconds of silence before a log is flagged
 
 export interface NowText {
   text: string // what it does, what it waits for, or how it ended
-  detail?: string // what is behind that: the command and its time, the question, why it failed
+  code?: string // the command it runs
+  detail?: string // what is behind that: for how long, the question, why it failed
   quiet?: string // "quiet for 6 min": the agent may be stuck
   tasks?: { id: string; stopped: boolean }[] // the tasks it waits for
   tone: 'live' | 'wait' | 'stop' | 'done'
@@ -35,14 +36,13 @@ const PHASES: Record<string, string> = {
   complete: 'Finishes',
 }
 
-// doing is what an agent does now, and the command behind it with its time.
-function doing(n: TaskNow, now: number): { text: string; detail?: string } {
+// doing is what an agent does now, for how long, and the command behind it.
+function doing(n: TaskNow, now: number): { text: string; code?: string; detail?: string } {
   const call = n.call
   if (call) {
     const what = firstLine(call.command)
-    const time = call.started ? duration(now - call.started) : ''
     const text = call.check ? (CHECKS[call.check] ?? 'Runs a check') : what ? 'Runs a command' : READS.test(call.tool ?? '') ? 'Reads the code' : EDITS.test(call.tool ?? '') ? 'Edits a file' : call.tool ? `Uses ${call.tool}` : 'Works'
-    return { text, detail: [what, time].filter(Boolean).join(' · ') || undefined }
+    return { text, code: what || undefined, detail: call.started ? duration(now - call.started) : undefined }
   }
   return { text: PHASES[n.phase ?? ''] ?? 'Thinks', detail: n.phase_started ? duration(now - n.phase_started) : undefined }
 }
@@ -71,8 +71,8 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
     const quiet = silent !== null && silent > QUIET ? `quiet for ${silent < 3600 ? `${Math.floor(silent / 60)} min` : span(silent)}` : undefined
     const what = doing(n, now)
     // What a reviewer runs is behind the word that matters: the work is done, and somebody reads it.
-    if (n.role === 'qa') return { text: 'In review', detail: [small(what.text), what.detail].filter(Boolean).join(' · '), quiet, tone: 'live' }
-    if (n.purpose === 'merge') return { text: 'Settles a conflict', detail: what.detail, quiet, tone: 'live' }
+    if (n.role === 'qa') return { text: 'In review', code: what.code, detail: [small(what.text), what.detail].filter(Boolean).join(' · '), quiet, tone: 'live' }
+    if (n.purpose === 'merge') return { text: 'Settles a conflict', code: what.code, detail: what.detail, quiet, tone: 'live' }
     return { ...what, quiet, tone: 'live' }
   }
   const w = task.waiting

@@ -76,7 +76,7 @@ export default function DiskPanel() {
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-0.5">
             <p className="m-0 flex items-baseline gap-2 text-ink-strong">
-              <span className="font-mono text-[26px] leading-8 font-semibold">{data ? view.humanBytes(view.summary(data).total) : '—'}</span>
+              <span className="text-[26px] tracking-[-0.02em] tabular-nums leading-8 font-semibold">{data ? view.humanBytes(view.summary(data).total) : '—'}</span>
               <span className="text-[13px] text-ink-2">on disk</span>
             </p>
             <p role="status" className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">
@@ -153,7 +153,7 @@ function Line({ name, note, title, of, size, end }: { name: ReactNode; note?: Re
       <span aria-hidden="true" className="h-2 w-[clamp(48px,22cqw,190px)] flex-none overflow-hidden rounded-[2px] bg-rule">
         <span className="block h-full min-w-0.5 rounded-[2px] bg-muted-foreground" style={{ width: `${100 * of}%` }} />
       </span>
-      <span className="w-[62px] flex-none text-right mono-value text-ink-strong">{size}</span>
+      <span className="w-[62px] flex-none text-right text-[13px] tabular-nums text-ink-strong">{size}</span>
       {end !== undefined && <span className="flex w-[84px] flex-none justify-end text-right mono-meta text-muted-foreground">{end}</span>}
     </li>
   )
@@ -275,7 +275,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
           {view.homeParts(home).map((part) => (
             <li key={part.key} className={cn('flex min-h-9 items-center gap-3 border-b border-rule px-4 py-1 last:border-b-0')}>
               <span className="min-w-0 flex-1 text-[13px] text-ink">{sentence(part.label)}</span>
-              <span className="mono-value text-ink-strong">{view.humanBytes(part.bytes)}</span>
+              <span className="text-[13px] tabular-nums text-ink-strong">{view.humanBytes(part.bytes)}</span>
             </li>
           ))}
         </ul>

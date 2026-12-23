@@ -2,6 +2,7 @@
 // cut, and what takes the focus in the cut part opens it.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { WordKey } from './word-key'
 
 export function Clamp({ children, lines = 4, className }: { children: ReactNode; lines?: number; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
@@ -30,14 +31,9 @@ export function Clamp({ children, lines = 4, className }: { children: ReactNode;
         <div ref={inner}>{children}</div>
       </div>
       {(cut || open) && (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="cursor-pointer rounded-small text-[12px] text-ink-2 underline decoration-rule-2 underline-offset-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
-        >
+        <WordKey aria-expanded={open} onClick={() => setOpen(!open)} className="mono-meta">
           {open ? 'Show less' : 'Show all'}
-        </button>
+        </WordKey>
       )}
     </div>
   )

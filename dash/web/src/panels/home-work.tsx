@@ -104,18 +104,17 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
 function Agent({ run, task }: { run: string; task: Task }) {
   const now = useNow(1000) / 1000
   const words = nowText(task, now)
-  const command = !!task.now?.call // a command has a line of its own
   return (
     <AddressLink href={runHref(run, task.id)} className={cn(ROW, 'flex min-h-7 flex-col justify-center px-2 py-1')} title={task.title}>
       <span className="flex min-w-0 items-baseline gap-2">
-        <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong">{task.id}</span>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">
+        <span className="min-w-0 truncate mono-code text-ink-strong">{task.id}</span>
+        <span className="min-w-0 flex-1 truncate mono-meta text-ink-2">
           {words.text}
-          {!command && words.detail && <span className="text-muted-foreground"> {words.detail}</span>}
+          {words.detail && <span className="text-muted-foreground"> {words.detail}</span>}
         </span>
         {words.quiet && <span className="flex-none label-small text-warn-ink">{words.quiet}</span>}
       </span>
-      {command && words.detail && <span className="truncate font-mono text-[11.5px] leading-4 text-muted-foreground">{words.detail}</span>}
+      {words.code && <span className="truncate mono-code text-muted-foreground">{words.code}</span>}
     </AddressLink>
   )
 }

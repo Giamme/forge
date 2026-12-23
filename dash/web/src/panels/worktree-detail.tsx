@@ -131,7 +131,7 @@ function States({ view, rows }: { view: WorktreesView; rows: WorktreeRow[] }) {
                 <WorktreeState view={view} row={{ status }} />
               </span>
               <span className="mono-meta text-muted-foreground">{view.humanBytes(held.reduce((sum, row) => sum + (row.size ?? 0), 0))}</span>
-              <span className="w-6 text-right font-mono text-[12.5px] text-ink-strong">{held.length}</span>
+              <span className="w-6 text-right tabular-nums text-ink-strong">{held.length}</span>
             </li>
           ))}
         </ul>

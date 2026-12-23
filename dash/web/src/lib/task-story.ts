@@ -37,13 +37,14 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = []): Sto
     if (task.status === 'PASS') return { text: 'It passed its review, and forge merges it next.' }
     return { text: tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.' }
   }
-  const { text, detail, quiet, tasks } = nowText(task, now, all)
+  const { text, code, detail, quiet, tasks, tone } = nowText(task, now, all)
   if (tasks?.length) {
     const broken = tasks.filter((t) => t.stopped).map((t) => t.id)
     const names = listed(tasks.map((t) => t.id))
     return { text: `It waits for ${names}${detail ? ', for they change the same files' : ''}.${broken.length ? ` ${listed(broken)} stopped.` : ''}` }
   }
-  return { text: `${[text, detail].filter(Boolean).join(': ')}.${quiet ? ` Its log is ${quiet}.` : ''}` }
+  const line = tone === 'live' ? `${text}${detail ? ` (${detail})` : ''}` : [text, detail].filter(Boolean).join(': ')
+  return { text: `${line}.${quiet ? ` Its log is ${quiet}.` : ''}`, words: code }
 }
 
 export interface Try {

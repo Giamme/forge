@@ -87,6 +87,7 @@ type Manifest struct {
 	Chats        []Chat             `json:"chats,omitempty"`
 	Pieces       []Piece            `json:"pieces,omitempty"`
 	Models       []Model            `json:"models,omitempty"`
+	Local        []Local            `json:"local,omitempty"`
 	Skills       []string           `json:"skills,omitempty"`
 }
 
@@ -190,6 +191,7 @@ type Secret struct {
 	Header string   `json:"header"`
 	Prefix string   `json:"prefix,omitempty"`
 	Hosts  []string `json:"hosts"`
+	Local  string   `json:"local,omitempty"` // the local program it goes to, in place of hosts
 }
 
 // Setting is one entry of the extension's settings form.
@@ -475,6 +477,7 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 	agentProblems(m, fsys, root, panels, add, file)
 	pieceProblems(m, panels, add, file)
 	modelProblems(m, fsys, root, add)
+	localProblems(m, add)
 	if len(m.On) > 0 && m.Permissions.Runs == "" {
 		add("/on", "triggers hear run events, which need the runs permission", `set permissions.runs to "read"`)
 	}

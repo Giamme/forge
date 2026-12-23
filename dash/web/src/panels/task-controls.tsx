@@ -11,6 +11,7 @@ import { Markdown } from '@/components/forge/markdown'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { Said } from '@/components/said'
+import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -82,7 +83,7 @@ export default function TaskControlsPanel() {
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
-      <h4 className="m-0 text-[13px] leading-5 font-medium text-ink">{title}</h4>
+      <h4 className="m-0 text-row text-ink">{title}</h4>
       {children}
     </section>
   )
@@ -97,7 +98,7 @@ function RunPage({ run }: { run: RunDetail }) {
   return (
     <div data-slot="details-run" className="flex flex-col gap-3 p-3">
       {more && (
-        <Clamp lines={8} className="text-[13px]">
+        <Clamp lines={8} className="text-body">
           <Markdown text={more} className="gap-1.5 leading-[1.55] text-ink-2" />
         </Clamp>
       )}
@@ -107,7 +108,7 @@ function RunPage({ run }: { run: RunDetail }) {
         <FindingCounts totals={totals} />
         <RunModels run={run} />
       </div>
-      <p className="m-0 text-[12px] text-muted-foreground">Pick a task to see what happened to it.</p>
+      <p className="m-0 mono-meta text-muted-foreground">Pick a task to see what happened to it.</p>
     </div>
   )
 }
@@ -145,9 +146,9 @@ function TaskPage({ run, task, controls, again }: Props) {
         <div className="flex flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
             <Lamp state={state.lamp} label={state.word} />
-            <h3 className="m-0 min-w-0 flex-1 truncate font-mono text-[15px] leading-5 font-semibold text-ink-strong">{task.id}</h3>
+            <h3 className="m-0 min-w-0 flex-1 truncate font-mono text-panel text-ink-strong">{task.id}</h3>
             {time !== null && (
-              <span title="How long agents worked on it" className="flex-none font-mono text-[12px] text-muted-foreground">
+              <span title="How long agents worked on it" className="flex-none mono-meta text-muted-foreground">
                 {duration(time)}
               </span>
             )}
@@ -156,13 +157,7 @@ function TaskPage({ run, task, controls, again }: Props) {
         </div>
         <Told run={run} task={task} story={story} now={now}>
           {!done && tries.length > 0 && !(busy && tries.length === 1) && (
-            <button
-              type="button"
-              onClick={() => see()}
-              className="cursor-pointer rounded-small border-0 bg-transparent p-0 text-ink-2 underline decoration-rule-2 underline-offset-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
-            >
-              See its changes
-            </button>
+            <WordKey onClick={() => see()}>See its changes</WordKey>
           )}
         </Told>
         <TaskWays run={run} task={task} models={run.models} onDone={again} />
@@ -229,7 +224,7 @@ function Told({ run, task, story, now, children }: { run: RunDetail; task: Task;
       <p className="m-0 text-body text-pretty text-ink-2">
         {story.text} {children}
       </p>
-      {story.words && <p className="m-0 font-mono text-[12px] leading-[17px] break-words whitespace-pre-wrap text-ink-2">{story.words}</p>}
+      {story.words && <p className="m-0 mono-code break-words whitespace-pre-wrap text-ink-2">{story.words}</p>}
     </div>
   )
 }
@@ -250,14 +245,14 @@ function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: n
               type="button"
               onClick={() => onOpen(i)}
               title="Show it in the diff"
-              className="flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-small border-0 bg-transparent px-1 py-1 text-left outline-none hover:bg-module-2 focus-visible:ring-2 focus-visible:ring-route"
+              className="flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-small border-0 bg-transparent px-1 py-1 text-left hover:bg-module-2 focus-visible:-outline-offset-2"
             >
               {finding.severity ? <Severity p={RANK[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="line-clamp-3 text-[13px] leading-[18px] text-ink">
+                <span className="line-clamp-3 text-body text-ink">
                   <Said text={said(finding)} />
                 </span>
-                {finding.location && <span className="truncate font-mono text-[12px] text-muted-foreground">{finding.location}</span>}
+                {finding.location && <span className="truncate mono-code text-muted-foreground">{finding.location}</span>}
               </span>
             </button>
           </li>
@@ -276,14 +271,9 @@ function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }
   const open = useOpenConversation(run)
   const read = (name: string, id: string | null, label: string) =>
     id && (
-      <button
-        type="button"
-        aria-label={label}
-        onClick={() => open(task, id)}
-        className="cursor-pointer rounded-small border-0 bg-transparent p-0 text-[12px] text-ink-2 underline decoration-rule-2 underline-offset-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
-      >
+      <WordKey aria-label={label} onClick={() => open(task, id)} className="mono-meta">
         {name}
-      </button>
+      </WordKey>
     )
   return (
     <ol className="m-0 flex list-none flex-col gap-2 p-0">
@@ -298,7 +288,7 @@ function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }
                   {one.n === null ? 'The merge' : `Try ${one.n}`} {one.words}
                   {one.findings > 0 && <span className="text-muted-foreground">, {one.findings === 1 ? '1 finding' : `${one.findings} findings`}</span>}
                 </span>
-                <span className="ml-auto flex-none font-mono text-[12px] text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
+                <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 {one.spec && <Spec spec={one.spec} />}
@@ -318,28 +308,28 @@ function Asked({ task }: { task: Task }) {
   const { goal, criteria } = task.header
   return (
     <div className="flex flex-col gap-2.5">
-      {goal && goal.trim() !== task.title && <Markdown text={goal} className="gap-1.5 text-[13px] leading-[1.55] text-ink-2" />}
+      {goal && goal.trim() !== task.title && <Markdown text={goal} className="gap-1.5 text-body text-ink-2" />}
       {criteria && (
         <div className="flex flex-col gap-1">
-          <span className="text-[12px] text-muted-foreground">It is done when</span>
-          <Markdown text={criteria} className="gap-1.5 text-[13px] leading-[1.55] text-ink-2" />
+          <span className="mono-meta text-muted-foreground">It is done when</span>
+          <Markdown text={criteria} className="gap-1.5 text-body text-ink-2" />
         </div>
       )}
       <div>
         {task.files.length > 0 && (
           <KeyValue name="Files">
-            <span className="font-mono text-[12px] leading-[17px] wrap-anywhere text-ink-2">{task.files.join(', ')}</span>
+            <span className="mono-code wrap-anywhere text-ink-2">{task.files.join(', ')}</span>
           </KeyValue>
         )}
         {task.deps.length > 0 && (
           <KeyValue name="Comes after">
-            <span className="font-mono text-[12px] wrap-anywhere text-ink-2">{task.deps.join(', ')}</span>
+            <span className="mono-code wrap-anywhere text-ink-2">{task.deps.join(', ')}</span>
           </KeyValue>
         )}
         {task.difficulty && <KeyValue name="Difficulty">{task.difficulty}</KeyValue>}
         {task.branch && (
           <KeyValue name="Branch">
-            <span className="font-mono text-[12px] wrap-anywhere text-ink-2">{task.branch}</span>
+            <span className="mono-code wrap-anywhere text-ink-2">{task.branch}</span>
           </KeyValue>
         )}
         {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}
@@ -401,7 +391,7 @@ function Threshold({ controls, run, task, change }: PartProps) {
           onPick={pick}
           choices={[{ value: 'inherit', text: "The run's", title: `${ofRun} and worse` }, ...LEVELS.map((l) => ({ value: l, text: l, title: l === 'P0' ? 'Only P0' : `${l} and worse` }))]}
         />
-        <span className="text-[12px] text-muted-foreground">{level === 'P0' ? 'only P0' : `${level} and worse`}</span>
+        <span className="mono-meta text-muted-foreground">{level === 'P0' ? 'only P0' : `${level} and worse`}</span>
       </div>
     </Labelled>
   )
@@ -623,7 +613,7 @@ function Skills({ controls, run, task, change }: PartProps) {
         {lines.map((line) => (
           <li
             key={line.text}
-            className={`inline-flex items-center gap-1 rounded-small border border-rule-2 bg-module-2 py-px pr-0.5 pl-1.5 font-mono text-[12px] ${line.sign === '+' ? 'text-add-ink' : 'text-del-ink'}`}
+            className={`inline-flex items-center gap-1 rounded-small border border-rule-2 bg-module-2 py-px pr-0.5 pl-1.5 mono-code ${line.sign === '+' ? 'text-add-ink' : 'text-del-ink'}`}
           >
             <span>
               {line.sign === '+' ? '+' : '−'} {line.name}

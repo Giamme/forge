@@ -103,7 +103,9 @@ export class FromWords {
 
   // ---- asking
 
-  get asked() {
+  // asked is a request as the page has it, once it is known what the drawings of the folder share.
+  async asked() {
+    await this.where.learn()
     const { where, words, studio } = this
     return { words: words.trim(), many: studio.many, folder: where.folder, like: where.join, size: where.join || typeof where.size !== 'number' ? null : where.size }
   }
@@ -164,7 +166,8 @@ export class FromWords {
 
   ask = () =>
     this.studio.attempt(async () => {
-      const { studio, asked } = this
+      const { studio } = this
+      const asked = await this.asked()
       if (!asked.words) return
       studio.mark([])
       await this.give(asked)
@@ -176,6 +179,7 @@ export class FromWords {
   async again(take, words) {
     const { studio } = this
     const folder = take.folder ?? studio.home
+    await studio.library.learn(folder)
     const { like, size, after } = studio.asks.list.find((ask) => ask.id === take.request) ?? { like: !!studio.library.set(folder), size: null }
     await this.give({ words, many: 1, folder, like, size, ...(after && { after }), of: { id: take.id, title: take.title } })
   }
