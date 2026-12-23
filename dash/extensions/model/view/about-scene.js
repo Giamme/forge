@@ -43,8 +43,9 @@ export class AboutScene {
     const { studio } = this
     const list = studio.doc.problems.map(({ where, message }) => ({ where, message }))
     walk(studio.scene, (object) => {
-      const error = object.shape || object.join ? studio.builder.of(object, studio.scene)?.error : null
-      if (error) list.push({ where: object.name, message: error.replace(`${object.name}: `, '') })
+      const made = object.shape || object.join ? studio.builder.of(object, studio.scene) : null
+      const message = made?.error ?? made?.note
+      if (message) list.push({ where: object.name, message: message.replace(`${object.name}: `, '') })
     })
     if (!list.length) return nothing
     const there = (name) => studio.stage.world.nodes.has(name)

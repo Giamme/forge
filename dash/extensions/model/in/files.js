@@ -3,17 +3,21 @@
 import { hexOf } from '../doc/fields.js'
 import { MATERIAL } from '../doc/looks.js'
 import { determinant, round } from '../geo/vec.js'
-import { GLTFLoader, MeshoptDecoder, OBJLoader, Vector3 } from '../vendor/three.js'
+import { GLTFLoader, MeshoptDecoder, Vector3 } from '../vendor/three.js'
+import { readObj } from './obj.js'
+import { whole } from './whole.js'
 
 export const KINDS = ['glb', 'gltf', 'obj']
 export const kindOfFile = (path) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 
 const MOST = 3_000_000 // corners one file may have
 
-// Shelf keeps the files that were read. bytesOf(path) gives a file's bytes, or throws what is wrong.
+// Shelf keeps the files that were read. bytesOf(path) gives a file's bytes, or throws what is wrong; start gives a worker
+// that runs worker.js, which reads what is large.
 export class Shelf {
-  constructor(bytesOf) {
+  constructor(bytesOf, start = null) {
     this.bytesOf = bytesOf
+    this.start = start
     this.files = new Map()
     this.there = new Map() // those that were read
   }
@@ -21,7 +25,7 @@ export class Shelf {
   // open reads a file, once: see readFile.
   open(path) {
     if (!this.files.has(path)) {
-      const file = this.bytesOf(path).then((bytes) => readFile(bytes, path, this.bytesOf))
+      const file = this.bytesOf(path).then((bytes) => readFile(bytes, path, this.bytesOf, this.start))
       this.files.set(path, file)
       file.then(
         (made) => this.files.get(path) === file && this.there.set(path, made),
@@ -55,17 +59,17 @@ export const isThing = (size) => size > 0.005 && size < 200
 
 // readFile reads the bytes of a file: { three, images, clips, shares }: what is in it as three.js has it, the pictures of
 // its materials, its movements, and the bodies in it that are no parts by themselves. beside(path) gives the bytes of a
-// file that it names.
-export async function readFile(bytes, path, beside) {
+// file that it names; start is as in Shelf.
+export async function readFile(bytes, path, beside, start) {
   const kind = kindOfFile(path)
   if (!KINDS.includes(kind)) throw new Error(`${path} is no 3D file: Model reads .glb, .gltf and .obj`)
-  if (kind === 'obj') return { three: new OBJLoader().parse(new TextDecoder().decode(bytes)), images: new Map(), clips: [], shares: new Set() }
+  if (kind === 'obj') return { three: whole(await readObj(bytes, start)), images: new Map(), clips: [], shares: new Set() }
   const loader = new GLTFLoader()
   loader.setMeshoptDecoder(MeshoptDecoder)
   let gltf
   try {
-    const whole = kind === 'gltf' ? await together(new TextDecoder().decode(bytes), path, beside) : bytes
-    gltf = await loader.parseAsync(whole.slice().buffer, '')
+    const all = kind === 'gltf' ? await together(new TextDecoder().decode(bytes), path, beside) : bytes
+    gltf = await loader.parseAsync(all.slice().buffer, '')
   } catch (error) {
     throw unread(path, error)
   }
@@ -79,7 +83,7 @@ export async function readFile(bytes, path, beside) {
     // A node without a name goes by that of its mesh.
     else one.userData.name ??= json.meshes?.[meshes]?.name ?? ''
   }
-  return { three: gltf.scene, images: await imagesOf(gltf.parser), clips: gltf.animations, shares }
+  return { three: whole(gltf.scene), images: await imagesOf(gltf.parser), clips: gltf.animations, shares }
 }
 
 // unread is why a file does not read. What a browser says of bytes that are none of the format, or not all of them, tells
@@ -222,7 +226,7 @@ export const partsOf = (file) =>
   })
 
 // meshOf makes one mesh of a file, or of a part of it, in its own place: { positions, normals, uvs, index, runs, looks,
-// open, parts }. alone leaves out the parts that lie in it. looks are its materials by name, as doc/looks.js has them;
+// open, parts, note }. alone leaves out the parts that lie in it. looks are its materials by name, as doc/looks.js has them;
 // `three` in one is how three.js draws it. parts are the names of all parts of the file.
 export function meshOf(file, part = null, alone = false) {
   file.parts ??= partsOf(file)
@@ -236,6 +240,7 @@ export function meshOf(file, part = null, alone = false) {
   const back = root === file.three ? null : root.matrixWorld.clone().invert()
   const found = []
   let count = 0
+  let lost = 0
   const go = (one) => {
     if (others.has(one)) return
     if (one.isMesh && one.geometry.attributes.position) {
@@ -246,6 +251,7 @@ export function meshOf(file, part = null, alone = false) {
         geometry.computeVertexNormals()
       }
       count += geometry.attributes.position.count
+      lost += one.geometry.userData.lost ?? 0
       found.push({ geometry, matrix: back ? one.matrixWorld.clone().premultiply(back) : one.matrixWorld, materials: [one.material].flat() })
     }
     one.children.forEach(go)
@@ -277,13 +283,19 @@ export function meshOf(file, part = null, alone = false) {
   for (const { geometry, matrix, materials } of found) {
     const { position, normal, uv, color } = geometry.attributes
     const own = materials[0]?.color?.toArray() ?? [1, 1, 1]
-    for (let i = 0; i < position.count; i++) {
-      if (colours) for (let k = 0; k < 3; k++) colours[(base + i) * 3 + k] = own[k] * (color ? color.getComponent(i, k) : 1)
-      at.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(positions, (base + i) * 3)
-      at.fromBufferAttribute(normal, i).transformDirection(matrix).toArray(normals, (base + i) * 3)
+    for (let i = 0, to = base * 3; i < position.count; i++, to += 3) {
+      if (colours) for (let k = 0; k < 3; k++) colours[to + k] = own[k] * (color ? color.getComponent(i, k) : 1)
+      at.fromBufferAttribute(position, i).applyMatrix4(matrix)
+      positions[to] = at.x
+      positions[to + 1] = at.y
+      positions[to + 2] = at.z
+      at.fromBufferAttribute(normal, i).transformDirection(matrix)
+      normals[to] = at.x || 0
+      normals[to + 1] = at.y || 0
+      normals[to + 2] = at.z || 0
       if (uv) {
-        uvs[(base + i) * 2] = uv.getX(i)
-        uvs[(base + i) * 2 + 1] = 1 - uv.getY(i)
+        uvs[(base + i) * 2] = uv.getX(i) || 0
+        uvs[(base + i) * 2 + 1] = 1 - (uv.getY(i) || 0)
       }
     }
     // A mirrored part has its corners the other way round.
@@ -299,6 +311,7 @@ export function meshOf(file, part = null, alone = false) {
     base += position.count
   }
   const index = new Uint32Array([...byLook.values()].flat().reduce((sum, list) => sum + list.length, 0))
+  if (lost && !index.length) throw new Error('its corners are no numbers: there is nothing to draw')
   const runs = []
   let start = 0
   for (const [material, lists] of byLook) {
@@ -309,7 +322,7 @@ export function meshOf(file, part = null, alone = false) {
     }
     runs.push({ start: from, count: start - from, material })
   }
-  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name) }
+  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
 }
 
 // paintOf is what bodies of a file are made of, as a material of a scene: { name, look }. Or null: for several, for colours

@@ -11,6 +11,8 @@ import { World } from './world.js'
 
 export const WIDE = 480
 export const HIGH = 330
+const MANY = 200_000 // triangles from which on a slow machine draws no more pictures for the mean than it has time for
+const SOON = 300 // ms
 
 // staged has a scene stand before the eye: { world, eye, builder }. tools is { painter, pictures, join, load }: what draws,
 // its pictures for materials, and what a Builder needs. shape is that of the picture, its width by its height.
@@ -30,8 +32,8 @@ export async function staged({ painter, pictures, join, load }, scene, shape = W
 export async function small(tools, scene, { width = WIDE, height = HIGH, samples = tools.painter.soft ? 6 : 32 } = {}) {
   const { world, eye, builder } = await staged(tools, scene, width / height)
   try {
-    const { objects } = world.count()
-    const canvas = tools.painter.picture(world, eye, { width, height, samples })
+    const { objects, triangles } = world.count()
+    const canvas = tools.painter.picture(world, eye, { width, height, samples, within: triangles > MANY ? SOON : Infinity })
     const wrong = scene.objects.map((object) => (object.shape ? builder.of(object, scene)?.error : null)).find(Boolean)
     return { canvas, count: objects, clips: Object.keys(scene.clips).length, wrong: wrong && !world.pointsOf().length ? wrong : null }
   } finally {
@@ -44,6 +46,7 @@ export class Brush {
   // worker starts a worker of the extension's (forge.worker); library is where the project's files are read.
   constructor(library, { worker }) {
     this.library = library
+    this.worker = worker
     this.painter = new Painter()
     this.joins = new Bench(() => worker('./geo/worker.js', { name: 'joins' }))
     this.forget()
@@ -58,6 +61,6 @@ export class Brush {
   forget() {
     this.pictures?.forget()
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
-    this.shelf = new Shelf((path) => this.library.bytes(path))
+    this.shelf = new Shelf((path) => this.library.bytes(path), () => this.worker('./in/worker.js', { name: 'files' }))
   }
 }

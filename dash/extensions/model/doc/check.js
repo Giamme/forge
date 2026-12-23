@@ -106,7 +106,8 @@ export function check(scene, builder) {
 
   walk(scene, (object) => {
     const made = object.hidden ? null : builder.of(object, scene)
-    if (made?.error) say('broken', [object.name], made.error.startsWith(object.name) ? made.error : `${object.name}: ${made.error}`)
+    const words = made?.error ?? made?.note
+    if (words) say('broken', [object.name], words.startsWith(object.name) ? words : `${object.name}: ${words}`)
     if (['group', 'join'].includes(kindOf(object)) && !object.children?.length) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
     return !object.join
   })

@@ -10,6 +10,7 @@ import { modelOf, sized } from './files.js'
 import { ago } from './wall.js'
 
 const LISTED = 60 // materials in the pane
+const LATE = 300 // ms after which a card says that its file is on its way
 
 // A Viewed has what the page asks of a Doc (doc/doc.js), and nothing that changes one.
 export class Viewed {
@@ -119,6 +120,17 @@ export async function viewFile(studio, path) {
   const went = ++studio.went
   const file = studio.library.file(path)
   if (!file) throw new Error(`${path} is not in the project’s folder`)
-  const made = await sceneOf(studio.shelf, path)
-  return went === studio.went ? studio.enter(new Viewed(studio, file, made)) : null
+  // A large one takes a while: its card says that it is on its way.
+  const say = (coming) => {
+    studio.coming = coming
+    studio.draw()
+  }
+  const late = setTimeout(() => say(path), LATE)
+  try {
+    const made = await sceneOf(studio.shelf, path)
+    return went === studio.went ? studio.enter(new Viewed(studio, file, made)) : null
+  } finally {
+    clearTimeout(late)
+    if (studio.coming === path) say(null)
+  }
 }

@@ -90,6 +90,15 @@ const LAMP = [
   { say: 'It nods, and the .glb of it is beside its scene.' },
 ]
 
+// groundOf is a hilly ground as an .obj, with so many corners a side. The one in the middle is no number.
+function groundOf(side) {
+  const middle = (side / 2) * side + side / 2
+  const lines = ['o Ground']
+  for (let i = 0; i < side * side; i++) lines.push(i === middle ? 'v nan nan nan' : `v ${((i % side) / 10).toFixed(6)} ${Math.sin(i / 40).toFixed(6)} ${(Math.floor(i / side) / 10).toFixed(6)}`)
+  for (let i = 1; i <= side * (side - 1); i++) if (i % side) lines.push(`f ${i} ${i + side} ${i + 1}`, `f ${i + 1} ${i + side} ${i + side + 1}`)
+  return `${lines.join('\n')}\n`
+}
+
 // inViewer opens a .glb in a page that has nothing in it but three.js as npm has it, of another version than the one that
 // Model draws with. It answers the names in it, its clips, its size, how many degrees the object called `name` has turned
 // at each of the times, and how much of a picture of it is not the ground.
@@ -653,8 +662,9 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
 }
 
 // thatDoesNotRead opens the model whose file is broken: the page says where and why, the model is there as soon as
-// anybody mends the file, and one that breaks while it is open is a press away from how it was.
-async function thatDoesNotRead({ page, step, fail, picture, write, read, frame, studio, card, wall }) {
+// anybody mends the file, and one that breaks while it is open is a press away from how it was. And a large 3D file with a
+// corner nowhere.
+async function thatDoesNotRead({ page, step, fail, picture, at, write, read, frame, studio, card, wall }) {
   await studio(() => window.model.studio.go('wall'))
   await wall.waitFor()
   await card('Broken').dblclick()
@@ -674,6 +684,22 @@ async function thatDoesNotRead({ page, step, fail, picture, write, read, frame, 
   write('models/broken/scene.json', FILES['models/broken/scene.json'])
   if (!said || !asks || !mended || !gone || !same) fail(`a model that does not read: ${JSON.stringify({ said, asks, mended: !!mended, gone: !!gone, same: !!same })}`)
   else step('a model whose file does not read shows the line where it stops, offers it to the AI, is there once the file is mended by whomever, and a press brings back how it was')
+
+  // An .obj of more than a megabyte is read in a thread of its own. One of its corners is no number.
+  const ground = 'assets/ground.obj'
+  write(ground, groundOf(150))
+  await studio(() => window.model.studio.go('wall'))
+  const its = wall.locator(`[data-path="${ground}"]`)
+  await its.locator('img').waitFor({ timeout: 30_000 })
+  await pressOn(page, its)
+  const pane = frame.locator('#right')
+  const lost = await until(async () => /What is wrong[\s\S]*6 of its triangles are left out: they have corners that are no numbers/.test(await pane.innerText()), 20)
+  const size = await until(() => studio(() => !window.model.stage.fresh && window.model.stage.world.count().triangles), 20)
+  await picture('model-large')
+  if (!lost || size !== 44_396) fail(`a large .obj with a corner that is no number: ${JSON.stringify({ lost: !!lost, size, pane: await pane.innerText() })}`)
+  else step('a large .obj shows without what has no place in it, and its pane says so')
+  await studio(() => window.model.studio.go('wall'))
+  rmSync(at(ground))
 }
 
 // looks has axe read every page, dark and light, and goes through the studio with Tab. Nothing may move while axe reads.

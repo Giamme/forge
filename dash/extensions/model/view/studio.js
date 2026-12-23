@@ -38,7 +38,7 @@ export class Studio {
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
     this.ready = null // { name, data }: a file that was made and waits for a press to be saved (files.js)
     this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
-    this.shelf = new Shelf((path) => this.library.bytes(path))
+    this.shelf = new Shelf((path) => this.library.bytes(path), () => bridge.worker('./in/worker.js', { name: 'files' }))
     this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many), () => this.draw())
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
@@ -54,6 +54,7 @@ export class Studio {
     this.pane = 'objects' // or materials: what the left pane shows
     this.follows = true // whether the view goes along with an AI
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
+    this.coming = null // the path of a 3D file that takes a while to open
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.clear()
   }

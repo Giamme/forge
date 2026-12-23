@@ -35,7 +35,7 @@ export class Bench {
     this.library = new Library(null)
     this.steps = new Steps(null)
     this.joins = new Joins(() => worker('./geo/worker.js', { name: 'joins' }))
-    this.shelf = new Shelf((path) => this.library.bytes(path))
+    this.shelf = new Shelf((path) => this.library.bytes(path), () => worker('./in/worker.js', { name: 'files' }))
     this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of) })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
     this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many))

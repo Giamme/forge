@@ -223,7 +223,7 @@ export class Stage {
         this.draw()
         this.calm = now
       } else {
-        if (this.done > 1 && (painter.soft ? took : painter.pace.each) > SLOW) this.heavy = true
+        if (this.done > 1 && Math.max(painter.soft ? took : 0, painter.pace.each) > SLOW) this.heavy = true
         if (this.heavy || this.done >= most) return
         this.done = painter.settle(this.world, this.eye, this.options(), 10, most)
         if (this.done >= most) return

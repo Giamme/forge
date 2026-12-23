@@ -191,8 +191,8 @@ What holds it together:
 - **It is there at once.** The small pictures of the first page are kept (`album.js`), those of the starters for all
   projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`). The
   programs that it made for one picture stay for the next (`programs.js`), and it makes them beside the page where it can.
-- **Joining runs beside the page** (`worker.js`), so that a hand is never held up. Of several orders for one object only
-  the last counts.
+- **Joining runs beside the page** (`geo/worker.js`), so that a hand is never held up. Of several orders for one object
+  only the last counts. A large `.obj` is read beside the page as well (`in/worker.js`).
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were
   (`studio.went`).
 

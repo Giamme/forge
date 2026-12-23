@@ -68,7 +68,8 @@ export class Builder {
     return made
   }
 
-  // of is what an object is made of: { mesh, box, open, error, key, waiting }. A group, a light and a camera have none.
+  // of is what an object is made of: { mesh, box, open, error, note, key, waiting }; error says why it has no body, note what
+  // of a file is left out. A group, a light and a camera have none.
   of(object, scene) {
     const kind = kindOf(object)
     if (kind === 'shape') return this.shape(object)
@@ -107,7 +108,7 @@ export class Builder {
       const promise = Promise.resolve()
         .then(() => work(what))
         .then(
-          (mesh) => this.keep(key, { ...settled(mesh, object.origin), open: mesh.open ?? false, looks: mesh.looks, parts: mesh.parts, key }),
+          (mesh) => this.keep(key, { ...settled(mesh, object.origin), open: mesh.open ?? false, looks: mesh.looks, parts: mesh.parts, note: mesh.note, key }),
           (error) => (error?.name === 'AbortError' ? null : this.keep(key, { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}` })),
         )
         .then(() => {

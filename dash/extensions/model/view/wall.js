@@ -148,7 +148,8 @@ export class Wall {
   }
 
   file(one) {
-    return html`<button type="button" class="card" data-path=${one.path} title=${one.path} @click=${() => this.on.file(one)}>${this.look(one)}<b>${one.name}</b> <small>${sized(one.size)}</small></button>`
+    const comes = this.studio.coming === one.path
+    return html`<button type="button" class="card" data-path=${one.path} title=${one.path} aria-busy=${comes ? 'true' : nothing} @click=${() => this.on.file(one)}>${this.look(one)}<b>${one.name}</b> <small>${comes ? 'Opens in a moment' : sized(one.size)}</small></button>`
   }
 
   // ---- a person's hand

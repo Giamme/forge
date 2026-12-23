@@ -122,6 +122,24 @@ describe('a 3D file of the project', () => {
     expect(toasts).toEqual(['assets/cut.glb does not read: it is no 3D file', 'There is no body in the file'])
   })
 
+  it('says on its card that it is on its way when it takes a while, and no more once it is there or somebody went elsewhere', async () => {
+    const { studio } = await opened()
+    const { bytesOf } = studio.shelf
+    for (const [goes, open] of [[() => {}, CART], [() => fresh(studio, 'Untitled'), 'models/untitled']]) { // prettier-ignore
+      studio.go('wall')
+      studio.shelf.forget(CART)
+      let come
+      studio.shelf.bytesOf = (path) => new Promise((done) => (come = () => done(bytesOf(path))))
+      const shown = viewFile(studio, CART)
+      expect(studio.coming).toBeNull()
+      await vi.waitFor(() => expect(studio.coming).toBe(CART))
+      await goes()
+      come()
+      await shown
+      expect([studio.coming, studio.doc.folder]).toEqual([null, open])
+    }
+  })
+
   it('becomes a model of its parts, on the ground and of a size that a thing has', async () => {
     const { studio, scene, steps, boxed } = await opened({ 'assets/deep.glb': await file(cart().map((one) => ({ ...one, position: [0, -400, 0], scale: [1000, 1000, 1000] }))) })
     await modelOf(studio, CART)
