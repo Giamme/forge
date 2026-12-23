@@ -41,6 +41,13 @@ The board's fonts are files in `assets/` with an `@font-face` in the sheet of th
 shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
 once more in the page's own sheet, with the addresses of the files.
 
+The project's own pictures and typefaces (`doc/library.js`: every file of those kinds outside of `design/boards`) are
+offered among the assets (`view/library.js`), and an AI names one by its path in the HTML, the CSS or the attribute that
+it writes. Because a page shows only what is in its board's folder, `takeIn` in `view/files.js` copies the file there
+first, once; it goes again with the step that brought it. A tool that fails after it copied one takes it away
+(`ai/desk.js`, `come`). Another extension has one put on the open board with
+`ui.open({ extension: 'design', panel: 'design', context: { put: ['brand/logo.svg'] } })`.
+
 An icon is said by its name, `<svg data-icon="truck">`: the tools draw its lines when an AI writes one
 (`doc/icons.js`) and leave them out when it reads the page again. What is built alike on a page, such as the rows of a
 list (`doc/alike.js`), is picked together with Ctrl Alt A, and becomes copies of one component together.

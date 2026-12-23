@@ -426,16 +426,19 @@ const eventAt = (canvas, p) => {
 }
 
 // bring has a thing from a pane follow the pointer to a page. A line says where in the flow it goes; with Ctrl
-// or Cmd, and in a box with nothing in its flow, it stands where it is let go.
+// or Cmd, and in a box with nothing in its flow, it stands where it is let go. One that has to be fetched first (late)
+// goes there by itself.
 export function bring(canvas, event, thing, click) {
   const { studio } = canvas
   let spot = null
   let end = null
+  let last = null
   canvas.drag(event, {
     click,
     pans: false,
     cursor: 'grabbing',
     move: ({ to, free, event: now }) => {
+      last = now
       const found = canvas.covers(now) ? placeAt(canvas, now) : null
       spot = found && (thing.fits?.(found.file) ?? true) ? found : null
       end = { to, loose: !!spot && (free || (isBare(spot) && !filled(spot, thing))) }
@@ -445,6 +448,7 @@ export function bring(canvas, event, thing, click) {
       studio.gesture = { carries: true, into: spot?.into, line: end.loose ? null : spot?.line, tag: { at: to, words, off: !spot && !end.alone } }
     },
     drop: () => {
+      if (thing.late) return spot || end?.alone ? thing.late(last) : undefined
       if (spot) return letGo(canvas, spot, end, thing, `Add ${thing.title.toLowerCase()}`)
       return end?.alone ? thing.alone(end.to) : undefined
     },

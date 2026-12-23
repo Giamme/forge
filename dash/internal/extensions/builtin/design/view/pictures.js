@@ -1,10 +1,10 @@
 // pictures.js: the pictures of a board: files that a person brings, put on a page, in the place of another picture, or
 // beside the pages in frames of their own.
-import { SIDE, slug } from '../doc/board.js'
-import { addFrame, insertHtml, setAttribute } from '../doc/edit.js'
+import { SIDE } from '../doc/board.js'
+import { addFrame, clean, insertHtml, setAttribute } from '../doc/edit.js'
 import { add, spotOf, target } from './adding.js'
 import { extensionOf } from './clipboard.js'
-import { askFiles, keepFiles } from './files.js'
+import { askFiles, keepFiles, pictureName, takeIn } from './files.js'
 import { placeAt } from './gestures.js'
 
 // addressFrom is how a page of the board, one folder down, says where a picture is.
@@ -34,7 +34,7 @@ async function keepPictures(studio, files) {
   if (studio.board !== board) return []
   const paths = await keepFiles(studio, files, (file) => {
     const ending = extensionOf(file) ?? /\.(\w+)$/.exec(file.name)?.[1].toLowerCase()
-    return ending && `${slug(file.name.replace(/\.\w+$/, '')) || 'picture'}.${ending}`
+    return ending && pictureName(`${file.name.replace(/\.\w+$/, '')}.${ending}`)
   })
   return studio.board === board ? paths : []
 }
@@ -62,32 +62,73 @@ async function sizeOf(address) {
 // placePictures keeps picture files and puts them on a page: at the pointer, or where the next thing goes. Beside the
 // pages, each gets a frame of its own.
 export async function placePictures(studio, files, event = null) {
-  const { board, canvas } = studio
-  // Where the pointer was: the page may have moved on by the time they are written.
-  const spot = event && { clientX: event.clientX, clientY: event.clientY }
-  const at = event && canvas.stage.world(event)
+  const where = whereOf(studio, event)
   const paths = await keepPictures(studio, files)
-  if (!paths.length) return undefined
+  return paths.length ? putPictures(studio, paths, where, { added: paths }) : undefined
+}
+
+// placeTheirs does so with pictures of the project (doc/library.js). A small drawing that takes the colour of the words
+// around it, as an icon does, stands on the page itself, where it can.
+export async function placeTheirs(studio, entries, event = null) {
+  const { board } = studio
+  const where = whereOf(studio, event)
+  const drawn = new Map() // a path in the project -> the HTML of the drawing
+  for (const { path, href, modified, size } of entries) {
+    if (!/\.svg$/i.test(path) || size > SMALL) continue
+    const answer = await fetch(`${href}?v=${modified}`)
+    const html = answer.ok ? inkOf(await answer.text(), titleOf(path)) : null
+    if (html) drawn.set(path, html)
+  }
+  const { names, added } = await takeIn(studio, entries.filter(({ path }) => !drawn.has(path)))
+  if (studio.board !== board) return undefined
+  const lost = entries.find(({ path }) => !drawn.has(path) && !names.has(path))
+  if (lost) throw new Error(`${lost.path} is not there any more`)
+  return putPictures(studio, entries.map(({ path }) => names.get(path) ?? path), where, { added, drawn })
+}
+
+const SMALL = 16_000 // bytes of a drawing that stands on the page itself
+const titleOf = (path) => path.split('/').at(-1).replace(/\.\w+$/, '')
+// inkOf is a drawing's SVG as a page holds it, under its name, when it takes the colour of the words around it; else null.
+function inkOf(text, name) {
+  const [svg] = /<svg\b[\s\S]*<\/svg>/i.exec(text) ?? []
+  if (!svg || !/currentcolor/i.test(svg)) return null
+  const root = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement
+  if (root.localName !== 'svg') return null
+  const [, , width, height] = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
+  // Without a size of its own it would be as large as the page lets it.
+  const size = root.hasAttribute('width') || !(width > 0 && height > 0) ? '' : ` width="${width}" height="${height}"`
+  return clean(svg).replace(/^<svg\b/i, `<svg data-name="${name.replace(/[&"<]/g, '')}"${size}`)
+}
+
+// whereOf is where the pointer is: the page may have moved on by the time the files are written.
+const whereOf = ({ canvas }, event) => ({ spot: event && { clientX: event.clientX, clientY: event.clientY }, at: event && canvas.stage.world(event) })
+
+// putPictures puts pictures of the board, by their paths, where whereOf said, in one step with the files that were added
+// for it. drawn has the HTML of those that stand on the page themselves.
+async function putPictures(studio, paths, { spot, at }, { added, drawn = new Map() }) {
+  const { board, canvas } = studio
   const title = adding(paths)
-  const dress = (draft) => draft.assets.push(...paths)
-  if (!(spot ? placeAt(canvas, spot) : target(studio))) return ownFrames(studio, paths, { title, at, dress })
+  const dress = (draft) => draft.assets.push(...added)
+  if (!(spot ? placeAt(canvas, spot) : target(studio))) return ownFrames(studio, paths, { title, at, dress, drawn })
   const html = []
-  for (const path of paths) html.push(pictureHtml(path, (await sizeOf(board.address(path))) ?? {}))
-  const fill = paths.length === 1 ? fillHtml(paths[0]) : null
+  for (const path of paths) html.push(drawn.get(path) ?? pictureHtml(path, (await sizeOf(board.address(path))) ?? {}))
+  if (studio.board !== board) return undefined
+  const fill = paths.length === 1 && !drawn.size ? fillHtml(paths[0]) : null
   return add(studio, { title, html: html.join('\n'), fill, dress }, { title, event: spot })
 }
 
 const WIDE = 1440 // px: a frame of a picture is no wider
+const SEEN = 96 // px: a drawing is no smaller, for an icon would be a speck beside the pages
 const APART = 80 // px between two of them
 
 // ownFrames gives pictures frames of their own, as large as they are, to look at beside the pages: in a row from a point
 // of the board, where the first has its middle, or in what a person sees.
-async function ownFrames(studio, paths, { title, at = null, dress = () => {} }) {
+async function ownFrames(studio, paths, { title, at = null, dress = () => {}, drawn = new Map() }) {
   const { board, canvas } = studio
   const frames = []
   for (const path of paths) {
-    const { width, height } = (await sizeOf(board.address(path))) ?? { width: 800, height: 600 }
-    const scale = Math.min(1, WIDE / width)
+    const { width, height } = (await sizeOf(drawn.has(path) ? `data:image/svg+xml,${encodeURIComponent(drawn.get(path))}` : board.address(path))) ?? { width: 800, height: 600 }
+    const scale = /\.svg$/i.test(path) ? Math.min(Math.max(1, Math.ceil(SEEN / Math.max(width, height))), WIDE / width) : Math.min(1, WIDE / width)
     const side = (length) => Math.min(SIDE.most, Math.max(SIDE.least, Math.round(length * scale)))
     frames.push({ path, width: side(width), height: side(height) })
   }
@@ -100,10 +141,10 @@ async function ownFrames(studio, paths, { title, at = null, dress = () => {} }) 
     (draft) => {
       dress(draft)
       return frames.map(({ path, width, height }) => {
-        const id = addFrame(draft, { title: path.split('/').at(-1).replace(/\.\w+$/, ''), width, height, ...(x === undefined ? {} : { x, y: from.y }) })
+        const id = addFrame(draft, { title: titleOf(path), width, height, ...(x === undefined ? {} : { x, y: from.y }) })
         if (x !== undefined) x += width + APART
         const { file } = draft.data.frames.find((frame) => frame.id === id)
-        insertHtml(draft, file, null, 0, wholeHtml(path))
+        insertHtml(draft, file, null, 0, drawn.has(path) ? drawn.get(path).replace(/^<svg\b/i, '<svg style="position: absolute; inset: 0; width: 100%; height: 100%"') : wholeHtml(path))
         return id
       })
     },

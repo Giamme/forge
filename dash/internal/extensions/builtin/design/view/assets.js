@@ -14,30 +14,38 @@ import { bring } from './gestures.js'
 import { iconOf } from '../doc/icons.js'
 import { findIcons, icons } from '../~kit/lucide.js'
 import { partsOf } from './parts.js'
+import { Library } from './library.js'
 import { bringPictures, pictureOf } from './pictures.js'
 import './preview.js'
 
 const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif)$/i
 const MOST = 240 // icons shown at once
+const AGAIN = 10_000 // ms after which icons that did not load are asked for again
 
 export class Assets {
   constructor(studio, el) {
     this.studio = studio
     this.el = el
     this.find = ''
-    this.library = null
+    this.library = null // the icons, once they are read
+    this.asks = false // whether they are being read
+    this.theirs = new Library(studio) // the project's own pictures and typefaces
     this.widths = new Map() // a component's name -> its text, and how wide its picture is drawn
   }
 
   draw() {
     const { studio } = this
-    if (!this.library) {
+    if (!this.library && !this.asks) {
+      this.asks = true
       icons().then(
         (all) => {
           this.library = all
           if (studio.tab === 'assets') studio.draw()
         },
-        (error) => studio.fail(error),
+        (error) => {
+          setTimeout(() => (this.asks = false), AGAIN)
+          studio.fail(error)
+        },
       )
     }
     const { board, scheme, readOnly } = studio
@@ -47,6 +55,8 @@ export class Assets {
     const pictures = board.assets.filter(({ path }) => PICTURE.test(path) && !path.startsWith('.') && says(path))
     const fonts = fontRows(studio, says)
     const drawings = this.library ? findIcons(this.library, this.find) : []
+    const theirs = this.theirs.pictures(says, { take: (event, thing) => this.take(event, thing), put: (thing) => this.put(thing) })
+    const faces = this.theirs.fonts(says)
     const part = (title, body, keys = nothing) => html`<section class="fd-section"><h3>${title}<span class="fd-spacer"></span>${keys}</h3>${body}</section>`
     render(
       html`<div class="find"><fd-search placeholder="Find something to put in" @input=${({ detail }) => ((this.find = detail.value), studio.draw())}></fd-search></div>
@@ -72,10 +82,11 @@ export class Assets {
                 html`<button type="button" class="fd-tool" aria-label="Add pictures" data-tip="Add pictures" ?disabled=${readOnly} @click=${() => askFiles('image/*', (files) => studio.attempt(() => bringPictures(studio, files)))}><fd-icon name="image-plus" size="15"></fd-icon></button>`,
               )
             : nothing}
-          ${fonts || !this.find
+          ${theirs ? part('From the project', theirs) : nothing}
+          ${fonts || faces || !this.find
             ? part(
                 'Fonts',
-                fonts ?? html`<p class="fd-caption">Drop font files on the canvas, or add them here: every page can then use them.</p>`,
+                fonts || faces ? html`${fonts}${faces}` : html`<p class="fd-caption">Drop font files on the canvas, or add them here: every page can then use them.</p>`,
                 html`<button type="button" class="fd-tool" aria-label="Add fonts" data-tip="Add fonts: woff2, woff, ttf or otf" ?disabled=${readOnly} @click=${() => askFiles(FONTS, (files) => studio.attempt(() => bringFonts(studio, files)))}><fd-icon name="plus" size="15"></fd-icon></button>`,
               )
             : nothing}
@@ -86,7 +97,7 @@ export class Assets {
                   <p class="fd-caption">${this.find ? (drawings.length > MOST ? `${drawings.length - MOST} more fit.` : nothing) : `${this.library.size} in all: find one by what it shows.`}</p>`,
               )
             : nothing}
-          ${this.library && this.find && !components.length && !parts.length && !pictures.length && !fonts && !drawings.length ? html`<fd-empty heading="Nothing is called that" description="Draw it on the canvas, or ask the Designer for it."></fd-empty>` : nothing}
+          ${this.library && this.find && !components.length && !parts.length && !pictures.length && !theirs && !fonts && !faces && !drawings.length ? html`<fd-empty heading="Nothing is called that" description="Draw it on the canvas, or ask the Designer for it."></fd-empty>` : nothing}
         </div>`,
       this.el,
     )
@@ -132,7 +143,7 @@ export class Assets {
     const { board } = this.studio
     const name = one.path.split('/').at(-1)
     const thing = pictureOf(this.studio, one.path)
-    return html`<button type="button" class="fd-card" aria-label=${name} data-tip=${name} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.pictureMenu(event, one, thing))}><img class="fd-checker" src=${board.address(one.path)} alt="" draggable="false" /></button>`
+    return html`<button type="button" class="fd-card" aria-label=${name} data-tip=${name} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.pictureMenu(event, one, thing))}><img src=${board.address(one.path)} alt="" draggable="false" /></button>`
   }
 
   pictureMenu(event, one, thing) {
@@ -160,9 +171,9 @@ export class Assets {
 
   put(thing) {
     const { studio } = this
-    return studio.attempt(() => {
-      add(studio, thing)
-      studio.canvas.show(studio.picked[0])
+    return studio.attempt(async () => {
+      await (thing.late ? thing.late() : add(studio, thing))
+      if (studio.picked[0]) studio.canvas.show(studio.picked[0])
     })
   }
 }

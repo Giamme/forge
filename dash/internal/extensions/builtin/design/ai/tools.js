@@ -1,6 +1,7 @@
 // tools.js: what an AI can do with the project's boards. Each tool is in forge-extension.json under its name,
 // with what it takes; here is what it does. A tool that changes something makes one step of it, in the AI's
 // name, which the person sees at once and can take back.
+import { inCss, inHtml, led } from '../doc/addresses.js'
 import { alike } from '../doc/alike.js'
 import { contentHeight } from '../doc/box.js'
 import { looksOf, newBoard } from '../doc/begin.js'
@@ -11,6 +12,7 @@ import { addFrame, copyFrame, copyOf, GAP, inOrder, lockIn, locksOf, moveTo, nam
 import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
 import { guidesOf, setGuides } from '../doc/guides.js'
 import { asksIcons, drawIcons, shortIcons } from '../doc/icons.js'
+import { libraryOf } from '../doc/library.js'
 import { linkSheet, SHEET, tokensFile } from '../doc/links.js'
 import { makeComponent } from '../doc/making.js'
 import { elements, inside, texts, walk } from '../doc/markup.js'
@@ -26,6 +28,7 @@ import { boardShot, frameShot, lightBlob } from './look.js'
 import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
+const NEW = 'frames/new.html' // a page that has no file yet stands with the others
 const SIZES = { phone: [390, 844], tablet: [834, 1194], laptop: [1280, 800], desktop: [1440, 1024] }
 
 const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
@@ -72,6 +75,12 @@ export function toolsOf(desk, { picture }) {
     ]
   }
 
+  // brought is what an AI wrote for a page, with the project's pictures and typefaces that it names copied into the board.
+  async function brought(sheet, file, parts) {
+    const { said, says } = await sheet.bring(file, (lead) => ({ html: inHtml(parts.html, lead), css: inCss(parts.css, lead) }))
+    return { parts: { ...parts, ...said }, says }
+  }
+
   // drawn is HTML with the icons that it only names.
   const drawn = async (html = '') => (asksIcons(html) ? drawIcons(html, await icons()) : { html, lost: [] })
   // sourceOf is an element's HTML for an AI, without the lines of icons that have a name.
@@ -93,7 +102,7 @@ export function toolsOf(desk, { picture }) {
 
     read({ board, frame, element, as = 'outline', depth }, call) {
       return desk.on(call, board, async (sheet) => {
-        if (!frame) return overview(sheet.board, { open: (await desk.picked(call))?.board === sheet.board.name })
+        if (!frame) return overview(sheet.board, { open: (await desk.picked(call))?.board === sheet.board.name, library: await libraryOf(call) })
         const one = sheet.frame(frame)
         const view = await sheet.draw(one)
         const { page } = view
@@ -169,7 +178,7 @@ export function toolsOf(desk, { picture }) {
     add_frame({ board, title, html = '', css, size = 'laptop', width, height, below, beside, note, start }, call) {
       return desk.on(call, board, async (sheet) => {
         const { html: whole, lost } = await drawn(html)
-        const parts = partsOf(whole, css)
+        const { parts, says } = await brought(sheet, NEW, partsOf(whole, css))
         mindRules(parts.css)
         const [wide, high] = SIZES[size]
         const draft = sheet.board.draft()
@@ -188,7 +197,7 @@ export function toolsOf(desk, { picture }) {
         const made = sheet.frame(id)
         const view = await sheet.draw(made)
         const found = checkFrame(sheet.board, made, view)
-        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}: ${made.file}`, outline(view, view.page.body, { board: sheet.board, depth: 3, most: 40 }), found.length ? `The check says:\n${problemsSay(found, new Map([[id, view]]), { most: 12 })}` : '', ...(await warnings(sheet, made, { text: `${html} ${css ?? ''}`, html: parts.whole ? '' : html, css: parts.css, lost }))].filter(Boolean).join('\n')
+        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}: ${made.file}`, outline(view, view.page.body, { board: sheet.board, depth: 3, most: 40 }), found.length ? `The check says:\n${problemsSay(found, new Map([[id, view]]), { most: 12 })}` : '', ...(await warnings(sheet, made, { text: `${html} ${css ?? ''}`, html: parts.whole ? '' : html, css: parts.css, lost })), ...says].filter(Boolean).join('\n')
       })
     },
 
@@ -205,7 +214,7 @@ export function toolsOf(desk, { picture }) {
           html = markupOf(made)
         }
         const { html: whole, lost } = await drawn(html)
-        const parts = partsOf(whole, css)
+        const { parts, says } = await brought(sheet, one.file, partsOf(whole, css))
         mindRules(parts.css)
         const words = title ?? (component ? `Add ${component}` : `${where === 'replace' ? 'Write' : 'Add to'} ${one.title || one.id}`)
         let keys
@@ -230,7 +239,7 @@ export function toolsOf(desk, { picture }) {
         linkTokens(draft, one.file)
         const done = await sheet.commit(draft, words, [{ frame: one, keys }])
         if (!done) return 'Nothing changed: the frame said this already.'
-        return tell(sheet, one, keys, done, { more: await warnings(sheet, one, { text: `${parts.html} ${parts.css}`, html: parts.whole ? '' : html, css: parts.css, lost }) })
+        return tell(sheet, one, keys, done, { more: [...says, ...(await warnings(sheet, one, { text: `${parts.html} ${parts.css}`, html: parts.whole ? '' : html, css: parts.css, lost }))] })
       })
     },
 
@@ -240,23 +249,24 @@ export function toolsOf(desk, { picture }) {
         mindRules(css)
         const library = changes.some((item) => item.attributes?.['data-icon']) ? await icons() : null
         const one = sheet.frame(frame)
+        const { said, says } = await sheet.bring(one.file, (lead) => ({ changes: changes.map((item) => led(item, lead)), css: css && inCss(css, lead) }))
         const view = await sheet.draw(one)
         const draft = sheet.board.draft()
         const touched = []
-        for (const item of changes) {
+        for (const item of said.changes) {
           if (item.leads_to) sheet.frame(item.leads_to)
           const keys = sheet.keys(view, one, item.element)
           sheet.mind(view.page, keys, { whole: item.text !== undefined })
           change(draft, view, one, keys, item.leads_to ? { ...item, leads_to: sheet.frame(item.leads_to).id } : item, sheet.board, library)
           touched.push(...keys)
         }
-        if (css) addCss(draft, one.file, css)
+        if (css) addCss(draft, one.file, said.css)
         linkTokens(draft, one.file)
         const keys = [...new Set(touched)]
         const words = title ?? (keys.length ? `Change ${called(view.page, keys)}` : `Style ${one.title || one.id}`)
         const done = await sheet.commit(draft, words, [{ frame: one, keys }])
         if (!done) return 'Nothing changed: it was so already.'
-        return (await tell(sheet, one, keys, done, { each: true, more: await warnings(sheet, one, { text: JSON.stringify(changes) + (css ?? ''), css }) })) || 'Done.'
+        return (await tell(sheet, one, keys, done, { each: true, more: [...says, ...(await warnings(sheet, one, { text: JSON.stringify(changes) + (css ?? ''), css }))] })) || 'Done.'
       })
     },
 
@@ -398,7 +408,7 @@ export function toolsOf(desk, { picture }) {
 
     tokens: ({ board }, call) => desk.on(call, board, (sheet) => tokensSay(sheet.board)),
 
-    set_tokens({ board, set = {}, rename = {}, remove = [], name_colors: colors = {}, fonts = [], title }, call) {
+    set_tokens({ board, set = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], title }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const { list } = tokensOf(sheet.board)
@@ -406,9 +416,13 @@ export function toolsOf(desk, { picture }) {
         const has = (word) => list.some((token) => token.name === name(word))
         for (const word of [...Object.keys(rename), ...remove]) if (!has(word)) throw new Error(`There is no token ${name(word)}.`)
         const n = [set, rename, colors].reduce((sum, one) => sum + Object.keys(one).length, 0) + remove.length
-        if (!n && !fonts.length) throw new Error('Say what to do: set, rename, remove, name_colors or fonts.')
-        const lost = fonts.find((file) => !FONT.test(file) || !sheet.board.assets.some((asset) => asset.path === file))
-        if (lost) throw new Error(`There is no font file ${lost} in ${FOLDER}/${sheet.board.name}: put a woff2, woff, ttf or otf file into its assets/ first, and say "assets/<the file>".`)
+        if (!n && !asked.length) throw new Error('Say what to do: set, rename, remove, name_colors or fonts.')
+        const here = (file) => sheet.board.assets.some((asset) => asset.path === file)
+        // One of the project is copied into the board first.
+        const { paths, says } = await sheet.take(asked.filter((file) => FONT.test(file) && !here(file)))
+        const fonts = asked.map((file) => paths.get(file) ?? file)
+        const lost = fonts.find((file) => !FONT.test(file) || !here(file))
+        if (lost) throw new Error(says.length ? says.join(' ') : `There is no font file ${lost}, neither in ${FOLDER}/${sheet.board.name} nor elsewhere in the project: a woff2, woff, ttf or otf file has to be there first.`)
         // One that a stylesheet speaks of already stays as it is said there.
         const loose = looseFonts(sheet.board).flatMap(({ faces }) => faces.map((face) => face.path)).filter((file) => fonts.includes(file))
         if (!n && !loose.length) return 'Nothing changed: every page can use these already.'

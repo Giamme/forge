@@ -194,7 +194,21 @@ function fontsSay(board) {
   ].filter(Boolean)
 }
 
-export function overview(board, { open = false } = {}) {
+// librarySay tells the pictures and typefaces that the project has beside its boards: those that a design most often
+// needs by their paths, the rest by their folders.
+const FIRST = /(^|[^a-z])(logo|logotype|wordmark|mark|brand|hero|cover)/i
+function librarySay({ pictures, fonts }) {
+  const most = 24
+  const some = pictures.length > most ? pictures.filter(({ path }) => FIRST.test(path)).slice(0, most) : pictures
+  const folders = Map.groupBy(pictures.filter((one) => !some.includes(one)), ({ path }) => path.slice(0, path.lastIndexOf('/') + 1) || './')
+  const rest = [...folders].sort(([, a], [, b]) => b.length - a.length).slice(0, 12).map(([folder, all]) => `${all.length} in ${folder}`)
+  return [
+    pictures.length ? `The project's own pictures, which are not on the board: ${[...some.map((one) => one.path), ...rest].join(', ')}. Say one's path where an address goes, as in <img src="${(some[0] ?? pictures[0]).path}" alt="">, and it is copied to the board.` : '',
+    fonts.length ? `The project's own font files: ${fonts.slice(0, 24).map((one) => one.path).join(', ')}. set_tokens, with fonts, makes typefaces of them.` : '',
+  ].filter(Boolean)
+}
+
+export function overview(board, { open = false, library = null } = {}) {
   const { frames, data } = board
   const lines = [`${board.title} (${FOLDER}/${board.name})${open ? ', which the user has open in the app' : ''}`]
   if (data.about) lines.push(String(data.about))
@@ -223,6 +237,7 @@ export function overview(board, { open = false } = {}) {
   lines.push(...fontsSay(board))
   const pictures = board.assets.filter(({ path }) => /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(path) && !path.split('/').some((part) => part.startsWith('.')))
   if (pictures.length) lines.push(`Pictures in its folder: ${pictures.slice(0, 40).map((one) => one.path).join(', ')}. From a frame: ../${pictures[0].path}`)
+  if (library) lines.push(...librarySay(library))
   const notes = notesOf(board).filter((note) => !note.done)
   if (notes.length) lines.push(`${count(notes.length, 'open note')}: the tool notes reads them.`)
   lines.push('', HOW)

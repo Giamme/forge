@@ -88,7 +88,22 @@
     "runs": "read",
     "folders": [
       "design/boards"
-    ]
+    ],
+    "files": {
+      "read": [
+        "svg",
+        "png",
+        "jpg",
+        "jpeg",
+        "webp",
+        "gif",
+        "avif",
+        "woff2",
+        "woff",
+        "ttf",
+        "otf"
+      ]
+    }
   },
   "capabilities": [
     "large-files"
@@ -897,7 +912,7 @@
           },
           "fonts": {
             "type": "array",
-            "description": "Font files that you put into the board's folder, such as \"assets/Fraunces-Bold.woff2\": their names say the weight and the style",
+            "description": "Font files to make typefaces of, by their paths: of the board's folder, such as \"assets/Fraunces-Bold.woff2\", or of the project, which are copied to the board. Their names say the weight and the style",
             "items": {
               "type": "string",
               "minLength": 1,

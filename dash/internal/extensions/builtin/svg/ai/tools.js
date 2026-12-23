@@ -46,6 +46,8 @@ const pathsOf = (entries) => entries.map((entry) => entry.path)
 // titleOf is what the drawing of a picture is called: as somebody said, or as the picture.
 const titleOf = (from, said) => (said ?? from.name.replace(/\.\w+$/, '')).split('/').at(-1).replace(/\.svg$/i, '')
 const what = (drawings) => listed(drawings.map(({ name }) => name), 1)
+// keptAs is the file that a result was made into, while there is one.
+const keptAs = (library, { kept }) => (kept && library.entry(kept) ? kept : null)
 // did is what a step is called that does the same to many drawings: it names those that it changed.
 const did = (word, drawings) => (paths) => `${word} ${what(drawings.filter(({ path }) => paths.includes(path)))}`
 // colorIn is the colour that a field of a tool says.
@@ -120,12 +122,10 @@ export function toolsOf(desk, { picture, tracing, room }) {
     return draft.drawing.text
   }
 
-  // placeIn is a name, and the folder that goes with it: a name may say its folder before it, as a path does.
-  function placeIn(bench, name, said) {
-    const folder = said === undefined ? undefined : bench.folder(said)
-    if (!name?.includes('/')) return [name, folder]
-    const path = bench.inside(name)
-    return [path.split('/').at(-1), folder ?? folderOf(path)]
+  // placed is a drawing's name and its folder: a name that is a path says its own.
+  function placed(bench, said, folder) {
+    const path = said?.includes('/') ? bench.inside(said) : null
+    return { name: (path ?? said)?.split('/').at(-1).replace(/\.svg$/i, ''), folder: path === null ? folder : folderOf(path) }
   }
 
   const setOf = async ({ library }, folder) => {
@@ -159,9 +159,8 @@ export function toolsOf(desk, { picture, tracing, room }) {
 
   // redrawn is what becomes of a drawing that was made from a picture: {text, head, more}. The answer shows both.
   async function redrawn(bench, from, { name, folder: said, as = 'files', match = false, look = true }, { text: own, head, more, type }) {
-    const folder = bench.folder(said)
+    const { name: title, folder } = placed(bench, name ?? from.name.replace(/\.\w+$/, ''), bench.folder(said))
     const text = match ? asOthers(own, await setFor(bench, folder)) : own
-    const title = titleOf(from, name)
     const answer = await put(bench, folder, [{ name: title, text: ended(text) }], { as, title: `Draw ${title} as an SVG`, look: false, more: { from: from.path, ...more }, head })
     return look ? { content: [answer, await picture(await beside(from, new Drawing(text)), type)] } : answer
   }
@@ -209,7 +208,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
           await library.survey(library.entries.filter((entry) => folders.has(entry.folder)))
           lines.push(`${count(entries.length, 'drawing')}${folder === undefined && !find ? ' in the project' : ''}. A new one goes to ${homeOf(library.home)} unless you say a folder.`, ...foldersSay(library, entries))
         }
-        const waiting = takes.list.filter((take) => !take.kept)
+        const waiting = takes.list.filter((take) => !keptAs(library, take))
         if (waiting.length) lines.push(`${count(waiting.length, 'result waits', 'results wait')} to be kept: the tool results lists them.`)
         if (pictures.length) lines.push(`${count(pictures.length, 'picture')} that trace can draw from${all ? '' : ', such as'}: ${listed(pathsOf(pictures), all ? 400 : 6)}`)
         return cut(lines.join('\n'), 'Say a folder.')
@@ -279,7 +278,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
     },
 
     results(_input, call) {
-      return desk.on(call, async ({ takes }) => (takes.list.length ? takes.list.map(takeSay).join('\n') : 'There are no results. draw and trace make them with as "results".'))
+      return desk.on(call, async ({ takes, library }) => (takes.list.length ? takes.list.map((take) => takeSay({ ...take, kept: keptAs(library, take) })).join('\n') : 'There are no results. draw and trace make them with as "results".'))
     },
 
     check({ drawings, folder }, call) {
@@ -303,8 +302,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const folder = bench.folder(said ?? asked?.folder)
         const files = []
         for (const { name, svg } of drawings) {
-          const own = name.includes('/') ? folderOf(`${bench.inside(name)}`) : folder
-          const plain = name.split('/').at(-1).replace(/\.svg$/i, '')
+          const { name: plain, folder: own } = placed(bench, name, folder)
           let text = asFile(bench, plain, svg)
           if (match) {
             text = asOthers(text, await setFor(bench, own))
@@ -360,7 +358,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const files = asked.map((each) => {
           const { icon, name = icon } = typeof each === 'string' ? { icon: each } : each
           if (!all.has(icon)) throw new Error(`The set has no icon ${icon}. ${near(all, icon).length ? `Near it: ${listed(near(all, icon), 8)}.` : 'find_icons finds one by what it stands for.'}`)
-          return { name, text: writtenAs(all.get(icon)[1], style, LICENCE) }
+          return { ...placed(bench, name, folder), text: writtenAs(all.get(icon)[1], style, LICENCE) }
         })
         return put(bench, folder, files, { as, title: null, look, more: {}, head: '' })
       })
@@ -369,7 +367,8 @@ export function toolsOf(desk, { picture, tracing, room }) {
     keep({ results, folder: said, names = [] }, call) {
       return desk.on(call, async (bench) => {
         const takes = results.map((id) => bench.take(id))
-        const { paths } = await bench.act(`Keep ${takes.length === 1 ? takes[0].title : `${takes.length} results`}`, (at, by) => acts.create(at, bench.folder(said), takes.map((take, i) => ({ name: names[i] ?? take.title, text: ended(take.text) })), by))
+        const folder = bench.folder(said)
+        const { paths } = await bench.act(`Keep ${takes.length === 1 ? takes[0].title : `${takes.length} results`}`, (at, by) => acts.create(at, folder, takes.map((take, i) => ({ ...placed(bench, names[i] ?? take.title.replaceAll('/', ' '), folder), text: ended(take.text) })), by))
         for (const [i, take] of takes.entries()) await bench.takes.set(take.id, { kept: paths[i] })
         return `In the project now: ${listed(paths, 60)}`
       })
@@ -553,7 +552,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const entries = bench.entries({ drawings })
         if (said === undefined && name === undefined) throw new Error('Say a folder to move to, or a name.')
         if (name !== undefined && entries.length > 1) throw new Error('A name is for one drawing.')
-        const [plain, folder] = placeIn(bench, name, said)
+        const { name: plain, folder } = placed(bench, name, said === undefined ? undefined : bench.folder(said))
         let paths = pathsOf(entries)
         if (folder !== undefined) ({ paths } = await bench.act(`Move ${what(entries)}`, async (at, by) => ({ paths: await acts.moveTo(at, paths, folder, by) })))
         if (plain !== undefined) ({ paths } = await bench.act(`Rename ${what(entries)}`, async (at, by) => ({ paths: [await acts.rename(at, paths[0], plain, by)] })))
@@ -564,7 +563,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
     copy({ drawing: which, name, folder: said }, call) {
       return desk.on(call, async (bench) => {
         const entry = bench.entry(which)
-        const [plain, folder = entry.folder] = placeIn(bench, name, said)
+        const { name: plain, folder } = placed(bench, name, said === undefined ? entry.folder : bench.folder(said))
         const as = spelling(bench.library.namesIn(folder))
         const { paths } = await bench.act(`Copy ${entry.name}`, async (at, by) => acts.create(at, folder, [{ name: plain ?? (folder === entry.folder ? as.after(entry.name, 'copy') : entry.name), text: await bench.library.text(entry) }], by, `Copy ${entry.name}`))
         return `The copy is ${paths[0]}.`

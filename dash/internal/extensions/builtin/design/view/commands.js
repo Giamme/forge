@@ -334,8 +334,10 @@ function faint(studio, digit) {
 // The browser's own copy, cut and paste come as events of the page (main.js).
 const byKeys = new Map(COMMANDS.filter((c) => !c.native).flatMap((c) => [c.keys, c.also].filter(Boolean).map((keys) => [keys, c])))
 
+const HELD = /^(Ctrl|Alt) /
 // press runs the command of a key press, and says whether there was one. The keys of undo and redo count while a step
-// is still being written, which no list has yet: the board does one after the other.
+// is still being written, which no list has yet: the board does one after the other. A key with Ctrl or Alt is the
+// board's also while it can do nothing: it would open a terminal in the app then, or a bookmark in the browser.
 export function press(studio, event) {
   const keys = chord(event)
   const found = byKeys.get(keys)
@@ -343,6 +345,7 @@ export function press(studio, event) {
     studio.attempt(() => (undoes(event) ? steady(event, () => found.run(studio)) : found.run(studio)))
     return true
   }
+  if (found && HELD.test(keys)) return true
   const tool = TOOLS.find((t) => t.keys === keys)
   if (tool && (!studio.readOnly || /^(move|hand)$/.test(tool.id))) {
     studio.tool = tool.id

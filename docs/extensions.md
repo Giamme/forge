@@ -711,9 +711,10 @@ opacity of 45 %.
   follow it, and keep the words, icons, pictures and links that are their own. Ctrl Alt A picks everything built like
   what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of one component. A new
   board can begin with the colours and the type of another.
-- **Assets**: the board's pictures and fonts, and 2,199 icons to drag in. Drop a picture or a font file on the
-  board, and every page can use it, also with no network. **Open in SVG Studio** leads from a drawing of the board
-  to the place where it is drawn.
+- **Assets**: the board's pictures and fonts, those the project keeps elsewhere, such as its logo, its icons and its
+  photos, and 2,199 line icons, to press or to drag in. What the project has is copied to the board when you use it, and
+  an icon in the colour of the text has it on the page too. Drop a picture or a font file on the board, and every page
+  can use it, also with no network. **Open in SVG Studio** leads from a drawing to the place where it is drawn.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.
@@ -729,9 +730,9 @@ opacity of 45 %.
 picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
 changes shows on your canvas as it happens, with its name, as one step you can take back. The view goes along
 to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
-zoom, turns that off. Any AI you run in a terminal can have the same tools (see
-[Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill tells it how to work with them, or
-on the files when the app is closed.
+zoom, turns that off. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
+in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill
+tells it how to work with them, or on the files when the app is closed.
 
 **In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
 tokens and its open notes. The page of a run whose goal names a board shows the frames it builds, and **Open in
@@ -764,8 +765,9 @@ tidy, move or copy them at once, as one step. The pane beside the wall gives a d
 React, Vue or Svelte component, a CSS class, a data address, an Android drawable, or a sprite of many.
 
 **The editor** opens with a press on **Edit it**: shapes, pen, pencil and text, points and curves, groups and layers,
-fills, gradients and lines, join, subtract, intersect and exclude, on a grid with an icon's keylines. A hand edit
-changes the few characters it is about and leaves the rest of the file as it was. The code of the drawing stands
+fills, gradients and lines, join, subtract, intersect and exclude, on a grid with an icon's keylines. A gradient is
+pulled and its colours are set on the drawing itself (`G`). A hand edit changes the few characters it is about and
+leaves the rest of the file as it was. The code of the drawing stands
 beside it when you ask, and either can be changed. Every step can be taken back, over many files too, and also after a
 restart of the app. `?` lists the keys: they are the ones design tools share.
 
@@ -774,7 +776,9 @@ or deleting it leaves the copies where they are. The pane beside the canvas says
 original, and detaches it, so that it follows that no more.
 
 **New drawings** come from a picture, from words, from a set of 2,199 line icons ([Lucide](https://lucide.dev)) in the
-style of the folder they go to, or from an empty page. Three can draw, and **What can draw** says what each is good for:
+style of the folder they go to, or from an empty page. **Bring in files** takes drawings you have elsewhere, many at
+once, and **A folder** a whole one with its folders. What could run code is taken out of them. Three can draw, and
+**What can draw** says what each is good for:
 
 | | From | How |
 |---|---|---|
@@ -782,8 +786,10 @@ style of the folder they go to, or from an empty page. Three can draw, and **Wha
 | **Small model** | a picture | [Unlimited-SVG](https://huggingface.co/linoyts/Unlimited-SVG-ONNX) (MIT) draws what it sees as whole shapes in named layers, in a minute or some. It runs on your graphics card, and nothing leaves your computer. You fetch it once, 2.5 GB, under **What can draw**; it needs a card with WebGPU and 16-bit floats, and 4 GB of memory |
 | **Your AI** | words | The Illustrator draws several ideas side by side in the chat, and changes them as you say |
 
-What they draw waits among the results, beside what it was made from, until you put it into the project. What you throw
-away can be had back for a day.
+Several pictures let go of at once are drawn one after the other. What they draw waits among the results, beside what it
+was made from, until you put it into the project. What you throw away can be had back for a day.
+
+**Put it on a board in Design**, in the menu of a drawing or a picture, sets it on the board that is open there.
 
 **What is wrong with a drawing** stands beside it: what does not read, parts that are cut off, what loads something from
 elsewhere, words in a font that others lack, what vanishes on a dark ground, what sets it apart from its folder.

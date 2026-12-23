@@ -9,6 +9,7 @@ import { FOLDER, slug } from './doc/board.js'
 import { nameOf, outerOf, refOf } from './doc/edit.js'
 import { FONT } from './doc/fonts.js'
 import { boardIn } from './doc/goal.js'
+import { libraryOf } from './doc/library.js'
 import { Assets } from './view/assets.js'
 import { Boards } from './view/boards.js'
 import { Canvas } from './view/canvas.js'
@@ -23,7 +24,7 @@ import { Layers } from './view/layers.js'
 import { entryOf, menuOf } from './view/menu.js'
 import { Notes } from './view/notes.js'
 import { Pane } from './view/pane.js'
-import { bringPictures, placePictures, swapPicture } from './view/pictures.js'
+import { bringPictures, placePictures, placeTheirs, swapPicture } from './view/pictures.js'
 import { Play } from './view/play.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
@@ -314,6 +315,7 @@ const keepSoon = soon(() => {
   const { board, project, tab, scheme, rulers, follows } = studio
   if (!project || beginning) return
   kept.boards[project.id] = board?.name ?? null
+  if (board) kept.picks = { board: `${project.id}/${board.name}`, items: studio.words().slice(0, 20).map(({ frame, element }) => ({ frame, element })) }
   if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.at], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
   once('state', { state: { ...kept, tab, scheme, rulers, follows } }, forge.state.set)
 }, 500)
@@ -339,7 +341,9 @@ Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kep
 async function openBoard(name, { frame: id = null, file = null, element = null } = {}) {
   play.close()
   return studio.attempt(async () => {
+    let back = [] // what was picked when the page was left
     if (studio.board?.name !== name) {
+      if (kept.picks?.board === `${studio.project.id}/${name}`) back = kept.picks.items
       if (!(await studio.open(name))) return
       layers.fresh()
       studio.now()
@@ -348,13 +352,36 @@ async function openBoard(name, { frame: id = null, file = null, element = null }
       else canvas.fit(undefined, { smooth: false })
       canvas.el.focus({ preventScroll: true })
     }
+    const keyOf = (frame, element) => (element && canvas.viewOf(frame).find(element)[0]) || null
     const frame = studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file))
-    if (frame) studio.pick([{ frame: frame.id, key: (element && canvas.viewOf(frame.id).find(element)[0]) || null }], { show: true })
+    if (frame) studio.pick([{ frame: frame.id, key: keyOf(frame.id, element) }], { show: true })
+    else if (back.length) studio.pick(back.filter((one) => studio.board.frame(one.frame) && (!one.element || keyOf(one.frame, one.element))).map((one) => ({ frame: one.frame, key: keyOf(one.frame, one.element) })))
+    await grant()
   })
 }
 
+// wish are pictures of the project that somebody wants on a board, {project, paths}: another page of the app sent them
+// here. They go on the one that is open, or on the next that is opened.
+let wish = null
+async function grant() {
+  if (!wish?.paths.length || wish.project !== studio.project?.id) return
+  const { paths } = wish
+  if (!studio.board) {
+    await forge.ui.toast({ title: `Open the board that ${paths.length === 1 ? paths[0].split('/').at(-1) : `the ${paths.length} pictures`} should be on` })
+    return
+  }
+  wish = null
+  if (studio.readOnly) throw new Error('The app only reads here')
+  const library = await libraryOf(forge)
+  const found = paths.map((path) => library.pictures.find((one) => one.path === path)).filter(Boolean)
+  if (!found.length) throw new Error(`${paths[0]} is not in the project`)
+  await placeTheirs(studio, found)
+  if (studio.picked[0]) canvas.show(studio.picked[0])
+}
+
 // asked is what the page was opened to show: {board}, with a frame or an element of it; the board that a run's
-// {goal} names; or the project's boards ({home}), with the form of a new one ({fresh}).
+// {goal} names; the project's boards ({home}), with the form of a new one ({fresh}); or pictures of the project that go on
+// the open board ({put}, their paths).
 function asked(context) {
   if (!context || !('goal' in context)) return context ?? {}
   const found = boardIn(context.goal)
@@ -362,8 +389,9 @@ function asked(context) {
 }
 
 async function begin(project, context = null) {
-  const { board: wanted, home = false, fresh = false, ...where } = asked(context)
-  if (project?.id === studio.project?.id && studio.boards && !wanted && !home) return
+  const { board: wanted, home = false, fresh = false, put = null, ...where } = asked(context)
+  if (Array.isArray(put)) wish = { project: project?.id, paths: put.filter((path) => typeof path === 'string').slice(0, 40) }
+  if (project?.id === studio.project?.id && studio.boards && !wanted && !home) return grant()
   if (project?.id !== studio.project?.id) {
     studio.close()
     studio.boards = null
@@ -392,6 +420,7 @@ async function begin(project, context = null) {
     beginning--
   }
   keepSoon()
+  if (stayed) await grant()
   if (stayed && fresh) boards.ask()
   if (stayed && wanted && !there) throw new Error(`There is no board ${wanted}`)
 }

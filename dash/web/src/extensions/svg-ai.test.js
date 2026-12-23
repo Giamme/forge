@@ -133,6 +133,11 @@ describe('an AI draws', () => {
     expect(done()).toMatchObject([{ marks: [], takes: value.map((take) => take.id) }])
     expect(await call('keep', { results: [value[1].id], names: ['Still line'] })).toBe('In the project now: src/icons/still-line.svg')
     expect(await call('results')).toContain('Kept as src/icons/still-line.svg')
+    // Once that is taken back it waits again.
+    await call('undo', {})
+    expect(await call('results')).not.toContain('Kept as')
+    expect(await call('drawings')).toContain('wait to be kept')
+    expect(await call('keep', { results: [value[1].id], names: ['web/ways/line'] })).toBe('In the project now: web/ways/line.svg')
     expect(await call('remove', { results: [value[0].id] })).toBe('1 result is gone.')
     await expect(call('look', { results: ['no such'] })).rejects.toThrow('There is no result no such. They are')
   })
@@ -284,8 +289,9 @@ describe('an AI looks after many', () => {
     expect(await call('move', { drawings: ['sign'], name: 'brand/seal.svg' })).toBe('Now brand/seal.svg. Code that names the old file is not changed.')
     await expect(call('move', { drawings: ['seal'], name: '../../elsewhere' })).rejects.toThrow('../../elsewhere is not in the project')
     expect(paths()).toContain('brand/seal.svg')
-    // The folder that is said by itself counts.
-    expect(await call('copy', { drawing: 'seal', name: 'web/other', folder: 'art' })).toBe('The copy is art/other.svg.')
+    // As in every tool, the folder in the name counts before the one beside it.
+    expect(await call('copy', { drawing: 'seal', name: 'web/other', folder: 'art' })).toBe('The copy is web/other.svg.')
+    expect(await call('add_icons', { icons: [{ icon: 'truck', name: 'web/shop/van' }, 'sun'], folder: 'art', look: false })).toContain('Now in the project: web/shop/van.svg, art/sun.svg')
   })
 
   it('takes back its own steps, never the user’s or another’s', async () => {

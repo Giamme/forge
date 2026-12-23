@@ -344,7 +344,7 @@ describe('fonts and guides', () => {
   it('sets a font file up for every page, and says which there are', async () => {
     project.put('shop/assets/Fraunces-Bold.woff2', new Uint8Array(4))
     expect(await use('read')).toContain('Font files that no page can use yet: assets/Fraunces-Bold.woff2.')
-    await expect(use('set_tokens', { fonts: ['assets/Inter.woff2'] })).rejects.toThrow('There is no font file assets/Inter.woff2 in design/boards/shop')
+    await expect(use('set_tokens', { fonts: ['assets/Inter.woff2'] })).rejects.toThrow('There is no font file assets/Inter.woff2, neither in design/boards/shop nor elsewhere in the project')
     const said = await use('set_tokens', { fonts: ['assets/Fraunces-Bold.woff2'], set: { '--font-display': '"Fraunces", serif' } })
     expect(said).toContain('Its own typefaces: Fraunces (700)')
     expect(text('tokens.css')).toContain('  --font-display: "Fraunces", serif;\n}\n@font-face {\n  font-family: "Fraunces";\n  src: url("assets/Fraunces-Bold.woff2") format("woff2");\n  font-weight: 700;')

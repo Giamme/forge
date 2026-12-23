@@ -50,6 +50,7 @@ export class Studio {
     this.ring = { many: 5, inner: 0.5 } // of the last polygon or star: its corners, and how deep they are cut
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
     this.follows = true // whether the view goes along with that
+    this.design = null // the app's extension for boards, {title, icon}, while it is on
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.clear()

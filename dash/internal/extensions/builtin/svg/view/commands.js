@@ -278,7 +278,9 @@ export const TOOLS = [
 const byKeys = new Map(COMMANDS.flatMap((one) => (one.native ? [] : [one.keys, one.also].filter(Boolean).map((keys) => [keys, one]))))
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
-// press does what a key says, and answers whether it said anything.
+const HELD = /^(Ctrl|Alt) /
+// press does what a key says, and answers whether it said anything. A key with Ctrl or Alt is the studio's also while it
+// can do nothing: it would split a terminal in the app then, or show the page's source in the browser.
 export function press(studio, event) {
   const keys = chord(event)
   const { canvas } = studio
@@ -302,6 +304,7 @@ export function press(studio, event) {
   if (keys === 'Escape' && studio.tool !== 'select') return run(() => studio.use('select'))
   const found = byKeys.get(keys)
   if (found?.when(studio)) return run(() => found.run(studio))
+  if (found && HELD.test(keys)) return true
   const tool = TOOLS.find((one) => one.keys === keys)
   if (tool && (!studio.readOnly || LOOKS.includes(tool.id))) return run(() => studio.use(tool.id))
   if (!arrow) return false

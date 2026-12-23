@@ -25,6 +25,12 @@ export const inCss = (text, lead) =>
     return to === address ? whole : `url("${to}")`
   })
 
+// led does it with a change of an element that is said as {attributes, style}.
+export function led(change, lead) {
+  const each = (values, say) => values && Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'string' ? say(name, value) : value]))
+  return { ...change, attributes: each(change.attributes, (name, value) => (LEADS.test(name) ? lead(value) : value)), style: each(change.style, (_, value) => inCss(value, lead)) }
+}
+
 // inHtml does the same with HTML: what its elements show and where they lead, and what they say of their looks.
 export function inHtml(text, lead) {
   const edits = []

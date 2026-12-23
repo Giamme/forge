@@ -930,6 +930,10 @@ design-view {
   display: block;
   width: 100%;
   height: 52px;
+  padding: 5px;
+  /* A grey on which dark ink shows as well as light ink does, in both themes. */
+  background: color-mix(in oklab, Canvas 74%, CanvasText);
+  color-scheme: light;
   object-fit: contain;
 }
 .fd-card > .fd-caption {

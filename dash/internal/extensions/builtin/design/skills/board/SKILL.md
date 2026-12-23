@@ -37,10 +37,13 @@ description: How a Design board is made and changed with its tools. Its frames, 
 - An icon is `<svg data-icon="truck" width="20" height="20"></svg>`, by its name in Lucide: its lines are drawn for
   you, in the colour of the words around it. Use the names you know, and `icons` for the others. `change` with the
   attribute `data-icon` shows another. No emoji and no letters in their place.
-- Pictures load only from the board's folder; `read` lists what is there, with the address. Where a photograph
-  belongs and none is there, draw a calm box of the right shape in a token's colour, with an icon in it.
+- Use the project's own logo, icons and photos: `read` lists them. Say one's path in the project where its address
+  goes (`<img src="public/logo.svg" alt="Harbour">`, or `url("public/hero.jpg")` in CSS). It is copied into the
+  board's folder, from which alone a page loads, and the answer says so. Where a photograph belongs and the project
+  has none, draw a calm box of the right shape in a token's colour, with an icon in it.
 - Fonts too load only from the board's folder. `tokens` lists the board's own: those that are set up, and the
-  files that are not yet. `set_tokens` with `fonts: ["assets/Fraunces.woff2"]` sets a file up for every page.
+  files that are not yet. `set_tokens` with `fonts: ["assets/Fraunces.woff2"]` sets a file up for every page, and
+  one of the project (`fonts: ["src/fonts/Inter-Variable.woff2"]`) is copied to the board first.
   Without one, use what the system has: `check` tells of a typeface that nobody has, whose words then show in
   another. You cannot fetch a font: name the one you would take and let the user drop its file on the canvas.
 - Nothing runs: no scripts. What moves or opens is another frame, or a state (`:hover`, `:focus-visible`).

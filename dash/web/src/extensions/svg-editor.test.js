@@ -37,6 +37,14 @@ const key = (key, { ctrl = false, shift = false, alt = false } = {}) => press(st
 describe('the open drawing', () => {
   beforeEach(() => open(page(shapes)))
 
+  it('keeps its keys with Ctrl or Alt from the app also while they can do nothing', () => {
+    studio.pick([])
+    const { text } = studio.doc
+    expect([key('E', { alt: true, shift: true }), key('g', { ctrl: true })]).toEqual([true, true])
+    expect(key('q')).toBe(false)
+    expect(studio.doc.text).toBe(text)
+  })
+
   it('loses, groups and orders what is picked by their keys', () => {
     pick('a', 'b')
     expect(key('g', { ctrl: true })).toBe(true)

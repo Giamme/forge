@@ -271,6 +271,11 @@ describe('the keys', () => {
     expect(on.studio.tool).toBe('text')
     expect(press(on.studio, event('c', { ctrlKey: true }))).toBe(false)
     expect(press(on.studio, event('q'))).toBe(false)
+    // With one thing picked there is nothing to space evenly, and the key is still not the app's.
+    on.studio.pick(on.studio.picked.slice(0, 1))
+    const steps = on.board.steps?.list.length
+    expect(press(on.studio, event('T', { altKey: true, shiftKey: true, code: 'KeyT' }))).toBe(true)
+    expect(on.board.steps?.list.length).toBe(steps)
   })
 })
 

@@ -20,7 +20,7 @@ import { Inspector } from './view/inspector.js'
 import { Layers } from './view/layers.js'
 import './view/letters.js'
 import { Make } from './view/make.js'
-import { canvasMenu, drawingsMenu, exportMenu, folderMenu, pictureMenu, takesMenu, wallMenu } from './view/menu.js'
+import { canvasMenu, drawingsMenu, exportMenu, findDesign, folderMenu, pictureMenu, takesMenu, wallMenu } from './view/menu.js'
 import { Model } from './view/model.js'
 import { Shelves } from './view/shelves.js'
 import { soon } from './view/soon.js'
@@ -439,6 +439,8 @@ async function begin(project, context = null) {
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
+// Extensions are turned on and off elsewhere in the app.
+forge.on('visible.changed', ({ visible }) => visible && findDesign(studio))
 forge.on('bus.message', ({ topic, data }) => studio.attempt(() => (topic === 'done' ? theirs.take(data) : studio.model.heard(topic, data))))
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
@@ -448,6 +450,7 @@ forge.on('store.changed', ({ key }) => {
   if (list) list.load().then(() => studio.draw(), () => {}) // the panel is closing
 })
 studio.draw()
+findDesign(studio)
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))
 await studio.attempt(() => studio.model.load())
 Object.assign(window, { studio, gallery, making }) // for the pass that drives the app in a browser

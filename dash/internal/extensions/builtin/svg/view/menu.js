@@ -13,6 +13,17 @@ const run = (studio, work) => () => studio.attempt(() => work())
 // waysMenu are the ways to a new drawing.
 export const waysMenu = (studio, make) => Object.entries(WAYS).map(([id, { title, icon }]) => ({ title, icon, disabled: studio.readOnly, run: () => make(id) }))
 
+// toBoard puts files of the project on a board, while the app has an extension for them.
+const DESIGN = { extension: 'design', panel: 'design' }
+const toBoard = (studio, paths) => (studio.design ? [{ title: `Put ${paths.length === 1 ? 'it' : 'them'} on a board in ${studio.design.title}`, icon: studio.design.icon, run: run(studio, () => studio.bridge.ui.open({ ...DESIGN, context: { put: paths } })) }] : [])
+
+// findDesign learns whether it has.
+export const findDesign = (studio) =>
+  studio.bridge.ui.openers(DESIGN).then(
+    ({ openers }) => (studio.design = openers[0] ?? null),
+    () => (studio.design = null),
+  )
+
 export function drawingsMenu(studio, entries, { rename, ask }) {
   const { readOnly } = studio
   const one = entries.length === 1 ? entries[0] : null
@@ -29,6 +40,7 @@ export function drawingsMenu(studio, entries, { rename, ask }) {
     { title: 'Tidy up', icon: 'wand-sparkles', disabled: readOnly, run: run(studio, () => tidyAll(studio, entries)) },
     { title: 'Mend what is wrong', icon: 'wrench', disabled: readOnly, run: run(studio, () => mend(studio, entries)) },
     ...(one ? [{ title: 'Make an app’s icons', icon: 'app-window', run: () => studio.make('pack', { path: one.path }) }] : []),
+    ...toBoard(studio, paths),
     { title: `Ask your AI to change ${one ? 'it' : 'them'}`, icon: 'sparkles', disabled: readOnly, run: ask },
     null,
     { title: 'Delete', icon: 'trash', keys: 'Del', danger: true, disabled: readOnly, run: run(studio, () => remove(studio, entries)) },
@@ -88,6 +100,7 @@ export const takesMenu = (studio, takes, { work }) => [
 
 export const pictureMenu = (studio, entry, { trace }) => [
   { title: 'Draw it as an SVG', icon: 'pen-tool', keys: 'Enter', run: () => trace(entry) },
+  ...toBoard(studio, [entry.path]),
   { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: entry.path })) },
 ]
 

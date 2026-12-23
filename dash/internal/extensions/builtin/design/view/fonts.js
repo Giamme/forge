@@ -2,7 +2,7 @@
 import { html, repeat } from '../~kit/html.js'
 import { addFonts, askedFor, dropFont, facesSay, firstOf, fontsOf, isFontUsed, looseFonts, valueOf } from '../doc/fonts.js'
 import { setToken } from '../doc/tokens.js'
-import { askFiles, keepFiles } from './files.js'
+import { askFiles, fontName, keepFiles, takeIn } from './files.js'
 
 export const FONTS = '.woff2,.woff,.ttf,.otf'
 
@@ -52,17 +52,17 @@ const valueFor = ({ tokens }, family) => {
   return token ? `var(${token.name})` : valueOf(family)
 }
 
-// nameFor is what a font file is called in the board's folder: as it was, for its name says which weight and style
-// it holds.
-function nameFor(file) {
-  const [, name, ending] = /^(.*)(\.\w+)$/.exec(file.name)
-  return `${name.replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'font'}${ending.toLowerCase()}`
-}
-
 // bringFonts keeps font files, makes typefaces of the board of them, and answers their names.
 export async function bringFonts(studio, files) {
-  const paths = await keepFiles(studio, files, nameFor)
+  const paths = await keepFiles(studio, files, (file) => fontName(file.name))
   return setUp(studio, paths, (draft) => draft.assets.push(...paths))
+}
+
+// takeFonts does so with font files of the project.
+export async function takeFonts(studio, files) {
+  const { board } = studio
+  const { names, added } = await takeIn(studio, files)
+  return studio.board === board ? setUp(studio, [...names.values()], (draft) => draft.assets.push(...added)) : []
 }
 
 // setUp has the board's pages know font files of its folder.
