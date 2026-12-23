@@ -47,7 +47,8 @@ export function RunStrip({ runKey }: { runKey: string }) {
       </StripToCome>
     )
   }
-  const look = RUN_STATES[runState(summary)]
+  const state = runState(summary)
+  const look = RUN_STATES[state]
   // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
   const at = stageOf(landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary)
   const branch = summary.repo_branch
@@ -73,12 +74,15 @@ export function RunStrip({ runKey }: { runKey: string }) {
         </div>
         {atWork ? <Clock className="px-2 py-0.5">{age}</Clock> : <span className="mono-meta text-muted-foreground">{age}</span>}
         <PieceKeys placed={placed} look="words" />
-        <Tip label="A Terminals view whose tiles are this run's tasks at work">
-          <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
-            <Icon name="term" size={14} />
-            Follow in Terminals
-          </Button>
-        </Tip>
+        {/* In a run that has finished no task will work again: there is nothing to follow. */}
+        {state !== 'finished' && (
+          <Tip label="A Terminals view whose tiles are this run's tasks at work">
+            <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
+              <Icon name="term" size={14} />
+              Follow in Terminals
+            </Button>
+          </Tip>
+        )}
       </div>
       <Stages at={at} atWork={atWork} />
       <RunNext runKey={runKey} />
