@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pressOn, tabThrough } from './hands.mjs'
+import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const PANEL = 'iframe[data-extension=model][title="Model"]'
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
@@ -726,7 +726,7 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
   }
   const key = ((await app('GET', '/api/runs')).body?.runs ?? []).find((one) => resolve(one.path) === resolve(runDir))?.key
   await goTo(`#/runs/${encodeURIComponent(key)}`)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const ofRun = await sectionOf('changed')
   await picture('model-run-section')
   await pressOn(page, ofRun.inner.getByRole('button', { name: 'Crane Changed', exact: true }))
