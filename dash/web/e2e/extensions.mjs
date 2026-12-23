@@ -182,10 +182,12 @@ const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
   proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost,*.localhost' },
 })
+// A browser that left a program behind is never told to be closed, since that one holds its output open. A minute is enough.
+const closeBrowser = () => Promise.race([browser.close(), new Promise((done) => setTimeout(done, 60_000).unref())])
 standsStill = async () => {
   fail('no step for three minutes: the pass stands still')
   await Promise.all(pictures)
-  await browser.close()
+  await closeBrowser()
 }
 try {
   // Nothing is on before its card is accepted: its address answers nothing.
@@ -1392,7 +1394,7 @@ try {
   fail([`the pass stopped: ${error.stack ?? error}`, ...told].join('\n    '))
 } finally {
   await Promise.all(pictures)
-  await browser.close()
+  await closeBrowser()
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 
@@ -1410,6 +1412,8 @@ try {
 } catch {
   // Windows can hold a file of a process that just ended
 }
+// Nor does what the browser left behind keep the pass from its end.
+setTimeout(() => process.exit(), 5_000).unref()
 
 // appStarter runs forge dash ext new --template app as it is written: a page of its own whose notes are files
 // of the project, an AI's tool that writes one, each change taken back and done again from the header's keys,
