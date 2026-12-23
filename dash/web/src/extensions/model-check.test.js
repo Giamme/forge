@@ -28,6 +28,10 @@ describe('how bodies stand to one another', () => {
     expect([corner.from, corner.to]).toEqual([[0.5, 0.5, 0.5], [1.5, 1.5, 1.5]])
     expect(gapOf(s.A, s.Edge).far).toBeCloseTo(Math.SQRT1_2, 9)
     expect(gapOf(s.A, s.Ball).far).toBeCloseTo(2, 2)
+    // Of what is round and far apart it is good enough to know it about.
+    const [far, about] = [gapOf(s.Ball, s.Corner), gapOf(s.Ball, s.Corner, { looks: 100 })].map((gap) => gap.far)
+    expect(about).toBeGreaterThanOrEqual(far)
+    expect(about).toBeLessThan(far * 1.031)
     // The lowest corner of a cube that is turned about two of its sides.
     expect(gapOf(s.A, s.Tip).far).toBeCloseTo(3 - 0.5 * (Math.SQRT1_2 + 1) - 0.5, 9)
   })
