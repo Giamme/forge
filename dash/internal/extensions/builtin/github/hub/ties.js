@@ -1,6 +1,8 @@
 // ties.js: which of forge's runs belong to which pull request and issue. Nothing is kept for it: a run's work is
 // on a branch of its own name, and a run from an issue says so in its goal.
-import { firstLine } from './words.js'
+import { bare } from './hidden.js'
+import { asShown } from './shown.js'
+import { cutTo, firstLine } from './words.js'
 
 const DONE = new Set(['MERGED', 'PASS', 'ACCEPTED', 'NOCHANGES'])
 const BAD = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'BLOCKED', 'BOUNCED', 'INCOMPLETE', 'CUTOFF'])
@@ -32,11 +34,13 @@ export function pullOfRun(branches, pulls) {
 }
 
 // branchesFor are what a pull request can be made of, those of this computer first: [{name, at, title, state}], where
-// state is here (only on this computer), behind (GitHub has an older one) or there.
-export function branchesFor({ local, remote, base, pulls }) {
+// state is here (only on this computer), behind (GitHub has an older one), there, or unsure: GitHub gave none or
+// only a part of its branches, this is not among them, and it was not asked for by its name.
+export function branchesFor({ local, remote, part = false, asked = new Set(), base, pulls }) {
   const open = new Set(pulls.filter(({ state }) => state === 'open' || state === 'draft').map(({ head }) => head))
   const there = new Map((remote ?? []).map((one) => [one.name, one]))
-  const own = (local ?? []).map((one) => ({ ...one, state: !there.has(one.name) ? 'here' : there.get(one.name).sha === one.sha ? 'there' : 'behind' }))
+  const missing = (name) => (!remote || (part && !asked.has(name)) ? 'unsure' : 'here')
+  const own = (local ?? []).map((one) => ({ ...one, state: !there.has(one.name) ? missing(one.name) : there.get(one.name).sha === one.sha ? 'there' : 'behind' }))
   const names = new Set(own.map(({ name }) => name))
   return [...own, ...(remote ?? []).filter(({ name }) => !names.has(name)).map((one) => ({ ...one, state: 'there' }))].filter(({ name }) => name !== base && !open.has(name))
 }
@@ -66,8 +70,14 @@ export function loneRuns(runs, { pulls, base, since = 0, local = null }, now = D
   })
 }
 
-// goalOf is what a run from an issue is asked for: its title and number, its text, its address.
-export const goalOf = ({ title, number, body, url }) => [`${title} (#${number})`, (body ?? '').trim(), url ? `The GitHub issue: ${url}` : ''].filter(Boolean).join('\n\n').slice(0, 10_000)
+const GOAL = 10_000 // letters that the app takes of a goal
+
+// goalOf is what a run from an issue is asked for: its title and number, its text as far as there is room, its address.
+// Whoever wrote the issue can be a stranger, so a run gets what the person saw of it, and no more.
+export function goalOf({ title, number, body, url }) {
+  const [head, foot] = [`${bare(title)} (#${number})`, url ? `The GitHub issue: ${url}` : '']
+  return [head, cutTo(bare(asShown(body ?? '')).trim(), GOAL - head.length - foot.length - 4), foot].filter(Boolean).join('\n\n')
+}
 
 // findingLine is how forge's own list of findings knows an issue again: its script puts the same line in.
 export const findingLine = (finding) => `<!-- forge:finding fp=${finding} source=forge:dashboard -->`

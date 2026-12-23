@@ -1,9 +1,11 @@
 // carry.js: a pull request or an issue as it goes with a message of the person's: what it is, its description, then
-// what was said about it, as far as there is room.
+// what was said about it, as far as there is room. What the page does not show of it stays behind.
+import { bare } from './hidden.js'
 import { stateWord } from './shapes.js'
-import { listed } from './words.js'
+import { asShown } from './shown.js'
+import { cutTo, listed } from './words.js'
 
-const CUT = '\n… (cut here: the rest is on GitHub)'
+const LEAST = 250 // letters of a part that are worth to be cut out of it
 
 export function carried(item, room = 8000) {
   const noun = item.kind === 'pr' ? 'pull request' : 'issue'
@@ -14,11 +16,12 @@ export function carried(item, room = 8000) {
     item.milestone && `Milestone: ${item.milestone.title}.`,
     item.url,
   ].filter(Boolean).join(' ')
-  const parts = [`GitHub ${noun} #${item.number}: ${item.title}`, facts, item.body.trim() || 'It has no description.', ...(item.comments ?? []).filter(({ hidden }) => !hidden).map(({ who, body }) => `${who} said:\n${body.trim()}`)]
+  const seen = (body) => bare(asShown(body)).trim()
+  const parts = [`GitHub ${noun} #${item.number}: ${bare(item.title)}`, bare(facts), seen(item.body) || 'It has no description.', ...(item.comments ?? []).filter(({ hidden }) => !hidden).map(({ who, body }) => `${who} said:\n${seen(body)}`)]
   let text = ''
   for (const part of parts) {
     const next = text ? `${text}\n\n${part}` : part
-    if (next.length > room) return text.length + CUT.length + 200 < room ? next.slice(0, room - CUT.length) + CUT : text
+    if (next.length > room) return text.length + LEAST < room ? cutTo(next, room) : text
     text = next
   }
   return text

@@ -7,6 +7,7 @@ import { toolsOf } from '../../../internal/extensions/builtin/ci/ai/tools.js'
 import { Bell, IDLE } from '../../../internal/extensions/builtin/ci/hub/bell.js'
 import { causesOf } from '../../../internal/extensions/builtin/ci/hub/kept.js'
 import { checksOf, mainOf, markOf } from '../../../internal/extensions/builtin/ci/hub/marks.js'
+import { add, ago, around, bad, crowd, flows, good, hex, many, own, RED, step } from './ci-runs.js'
 import { manifestOf, NOW, shopBridge } from './github-world.js'
 
 vi.setSystemTime(NOW)
@@ -111,6 +112,86 @@ describe('reading', () => {
     const one = await call('workflow', { workflow: 'release' })
     for (const part of ['# Release', 'version', 'stable', 'start_workflow takes workflow 102', 'run-name: Release']) expect(one).toContain(part)
     expect(await call('workflow', { workflow: 'browser.yml' })).toMatch(/- browser \(firefox\), 3 times of late: Browser #/)
+  })
+
+  it('names the environments a workflow may go to', async () => {
+    shop.world.data.environments = ['staging', 'production']
+    shop.world.data.flows.prices = 'name: Prices\non:\n  workflow_dispatch:\n    inputs:\n      where:\n        type: environment\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps: [{run: "true"}]\n'
+    expect(await call('workflow', { workflow: 'prices' })).toContain('- where: environment, one of staging, production')
+  })
+})
+
+describe('reading a repository of any size', () => {
+  it('says how the main branch stands by its own runs, and what waits or runs since long', async () => {
+    const { data } = shop.world
+    crowd(data)
+    flows(data, 3)
+    add(data, ...many(3, (i) => ({ flow: `Part ${i}`, at: ago(20 + i), jobs: i ? RED : own(['build', 1, good]) })))
+    add(data, { title: 'Runs since yesterday', branch: 'feat/b', sha: hex(2), at: ago(30), jobs: own(['build', 1, around(step(90 * 3600, ['It is slow.']))]) })
+    const text = await call('overview')
+    const part = (title) => text.split('\n## ').find((one) => one.startsWith(title))
+    expect(part('The main branch')).toMatch(/- Part 1 #1 .*failed.*no member named dusk in Sky(.*\n)+- Part 0 #1 \(run \d+\): passed/)
+    expect(part('The main branch')).toContain('Prices #421 (run 9009): failed')
+    expect(part('Waits for somebody')).toContain('Release #23')
+    expect(part('Runs now')).toContain('Runs since yesterday')
+    expect(part('Workflows')).toMatch(/How they went is from \d+ of the \d+ runs, the newest\./)
+  })
+
+  it('says of dozens of workflows which fail, first, and only names those that are well', async () => {
+    const { data } = shop.world
+    flows(data, 40)
+    add(data, ...many(40, (i) => ({ flow: `Part ${i}`, at: ago(2 + i), jobs: i === 30 ? RED : own(['build', 1, good]) })))
+    add(data, { flow: 'Tests', at: ago(1), ended: 'startup_failure', jobs: own() })
+    const text = await call('overview')
+    const part = (title) => text.split('\n## ').find((one) => one.startsWith(title))
+    expect(part('The main branch').split('\n').slice(2, 5).every((row) => /: (failed|could not start), on main/.test(row))).toBe(true)
+    expect(part('The main branch')).toMatch(/- Part 30 #1 .*failed.*no member named dusk in Sky/)
+    expect(part('The main branch')).toMatch(/- \d\d others passed: .*Part 0 #1 \(run \d+\).*\.$/m)
+    expect(part('The main branch')).toMatch(/: could not start, on main at \w+, "[^"]*", by \w+, 1 h ago\.$/m)
+    expect(part('Workflows')).toMatch(/- Part 30 \(workflow \d+\): 0 of the last 1 passed\./)
+    expect(part('Workflows')).toMatch(/- \d\d more, of which none failed of late: workflows lists them\./)
+    expect(part('Workflows')).not.toContain('Part 1 (')
+  })
+
+  it.each([['cancelled', 'was cancelled'], ['timed_out', 'ran out of time'], ['startup_failure', 'could not start'], ['action_required', 'is waiting to be let in'], ['success', 'has passed']])('says in plain words that a run ended as %s', async (ended, says) => {
+    const [id] = add(shop.world.data, { ended, jobs: own() })
+    expect(await call('run', { run: id })).toContain(`Run ${id} ${says}.`)
+  })
+
+  it('finds runs of a kind however far back they are', async () => {
+    const { data } = shop.world
+    crowd(data)
+    const [id] = add(data, { title: 'Red since long', branch: 'feat/long', sha: hex(5), at: ago(1000), jobs: RED })
+    expect(await call('runs', { state: 'failed' })).toContain(`(run ${id}): failed, on feat/long`)
+    expect(await call('runs', { state: 'waiting' })).toContain('Release #23')
+  })
+
+  it('says of hundreds of jobs how many there are of a kind, and names those that failed', async () => {
+    const [id] = add(shop.world.data, { title: 'A large matrix', jobs: own(['lint', 1, good], ...many(200, (i) => [`test (${i})`, 1, i % 50 === 7 ? bad('It is wrong') : good])) })
+    const text = await call('run', { run: id })
+    expect(text).toContain('201 of them, by kind:\n- lint: 1 job, 1 passed\n- test: 200 jobs, 196 passed, 4 failed')
+    expect(text.match(/^- test \(\d+\) \(job \d+\): failed in step 2, "Run make"/gm)).toHaveLength(4)
+    expect(await call('why', { run: id })).toMatch(/## It is wrong\n\ntest \(7\) \(job \d+\), test \(57\).* and test \(157\)/)
+  })
+
+  it('names the mistake in the file of a run that could not start', async () => {
+    const path = '.github/workflows/broken.yml'
+    shop.world.data.workflows.push({ id: 2002, name: 'Broken', path, state: 'active' })
+    shop.world.data.flows.broken = 'name: Broken\non:\n  push\njobs:\n  build:\n    runs-on: ubuntu-latest\n   steps:\n      - run: npm ci\n'
+    const [id] = add(shop.world.data, { flow: 'Broken', title: path, ended: 'startup_failure', jobs: undefined })
+    const text = await call('why', { run: id })
+    expect(text).toContain(`GitHub found a mistake in ${path}`)
+    expect(text).toContain('- line 7: its indent fits nothing above it')
+    expect(text).toContain('      - run: npm ci')
+  })
+
+  it('says what is missing of a log that is far too long, and where all of it is', async () => {
+    const [id] = add(shop.world.data, { jobs: own(['build', 1, around(step(60, [{ line: 'It goes on and on and says nothing. ', wide: 28, times: 20_000 }]), step(5, ['no member named dusk', '##[error]Process completed with exit code 2.'], { out: 'failure' }))]) })
+    const job = id * 10
+    const text = await call('log', { job, lines: 5 })
+    expect(text).toMatch(/The log is too long to be read whole here: \d+(\.\d)? MB of its 2\d(\.\d)? MB are left out in the middle, where line \d+ says so/)
+    expect(text).toContain(`gh api repos/lantern/shop/actions/jobs/${job}/logs`)
+    expect(text).toContain('no member named dusk')
   })
 })
 
@@ -228,6 +309,11 @@ describe('the marks on the app’s own panels', () => {
     expect(shop.ran.slice(before).filter((line) => line.includes('never/pushed') || line.includes('never%2Fpushed'))).toHaveLength(1)
   })
 
+  it('know the main branch by its own runs where hundreds of others are newer', async () => {
+    crowd(shop.world.data)
+    expect((await mainOf(await readers.of(shop.bridge))).last.map(({ name, state }) => [name, state.word])).toContainEqual(['Prices', 'failed'])
+  })
+
   it('know the main branch by the newest of each workflow, and nothing where GitHub does not answer', async () => {
     const main = await mainOf(await readers.of(shop.bridge))
     expect(main.last.map(({ name, state }) => [name, state.word])).toEqual([['Browser', 'passed'], ['Prices', 'failed'], ['Release', 'waiting for approval'], ['Tests', 'passed']])
@@ -258,7 +344,7 @@ describe('the bell', () => {
 
   it('takes what was there before it looked first as known, but for what waits for the person', async () => {
     expect(await look()).toBe(IDLE)
-    expect(told).toEqual([{ key: 'waits 9013 1', title: 'Release #23 waits for your approval', meta: 'Release 1.4.0-beta.1 · goes to production', panel: 'ci', context: { run: '9013' } }])
+    expect(told).toEqual([{ key: 'waits 9013 1 1', title: 'Release #23 waits for your approval', meta: 'Release 1.4.0-beta.1 · goes to production', panel: 'ci', context: { run: '9013' } }])
     await look()
     expect(told).toHaveLength(1)
     expect(changed).not.toHaveBeenCalled()
@@ -307,6 +393,62 @@ describe('the bell', () => {
     at(NOW + 30 * MIN)
     await look('all of mine')
     expect(told).toMatchObject([{ title: 'Prices and Tests passed on feat/9910', meta: 'Change 9910', panel: 'ci', context: { branch: 'feat/9910' } }])
+  })
+
+  it('tells of a commit that passed also where the last of its workflows was cancelled, but not where nothing passed', async () => {
+    await look('all of mine')
+    told.length = 0
+    const slow = (id, more) => shop.world.data.runs.unshift({ id, flow: 'Browser', title: `Change ${id}`, branch: `feat/${id}`, sha: '0'.repeat(40), event: 'push', by: 'mira', at: shop.world.now(), jobs: own(['all', 1, around(step(3600, ['It is slow.']))]), ...more })
+    pushed(9910, 'mira', {})
+    slow(9911, { branch: 'feat/9910' })
+    slow(9912)
+    at(NOW + 10 * MIN)
+    await look('all of mine')
+    expect(told).toEqual([]) // it goes on
+    gh('run', 'cancel', 9911)
+    gh('run', 'cancel', 9912)
+    at(NOW + 20 * MIN)
+    await look('all of mine')
+    expect(told).toMatchObject([{ title: 'Tests passed on feat/9910', panel: 'ci', context: { branch: 'feat/9910' } }])
+    await look('all of mine')
+    expect(told).toHaveLength(1)
+  })
+
+  it('asks once more for whom a run waits where GitHub did not say', async () => {
+    const { act } = shop.bridge
+    const does = act.getMockImplementation()
+    act.mockImplementation(async (action, fields) => (action === 'waits' ? { code: 1, stdout: '', stderr: 'gh: HTTP 502', truncated: false } : does(action, fields)))
+    await look()
+    expect(told).toEqual([])
+    act.mockImplementation(does)
+    await look()
+    expect(told.map(({ title }) => title)).toEqual(['Release #23 waits for your approval'])
+  })
+
+  it('tells of the next environment too, once a run was let into the first', async () => {
+    await look()
+    told.length = 0
+    const gates = { staging: { who: ['mira'] }, production: { who: ['mira'] } }
+    shop.world.data.runs.unshift({ id: 9921, flow: 'Release', title: 'Release 1.5.0', branch: 'main', sha: '7'.repeat(40), event: 'workflow_dispatch', by: 'tobias', at: shop.world.now(), gates, jobs: own(['build', 1, good], ['to staging', 1, good, { after: ['build'], gate: 'staging' }], ['to production', 1, good, { after: ['to staging'], gate: 'production' }]) })
+    at(NOW + 2 * MIN)
+    await look()
+    expect(told.map(({ meta }) => meta)).toEqual(['Release 1.5.0 · goes to staging'])
+    gates.staging.let = shop.world.now()
+    at(NOW + 7 * MIN)
+    await look()
+    await look()
+    expect(told.map(({ meta }) => meta)).toEqual(['Release 1.5.0 · goes to staging', 'Release 1.5.0 · goes to production'])
+  })
+
+  it('reads why for as many as it tells of in one go, and not for a crowd', async () => {
+    await look()
+    told.length = 0
+    many(12, (i) => pushed(9940 + i, 'mira'))
+    at(NOW + 30 * MIN)
+    const before = shop.ran.length
+    await look()
+    expect(told).toHaveLength(5)
+    expect(new Set(shop.ran.slice(before).map((line) => /runs\/(\d+)\/attempts\/1\/jobs/.exec(line)?.[1]).filter(Boolean)).size).toBe(5)
   })
 
   it('tells how a run ended that somebody follows, whoever began it, and then forgets it', async () => {

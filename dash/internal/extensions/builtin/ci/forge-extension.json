@@ -56,7 +56,8 @@
       "default": "mine that fail"
     },
     "every": {
-      "title": "Look for news while the page is open",
+      "title": "Look for news",
+      "help": "While the page is open.",
       "type": "choice",
       "options": ["every minute", "every 5 minutes", "only when I refresh"],
       "default": "every minute"
@@ -127,11 +128,44 @@
     },
     "heads": {
       "title": "List the branches on GitHub",
-      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { refs(refPrefix: \"refs/heads/\", first: 100, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) { totalCount nodes { name target { ... on Commit { oid messageHeadline committedDate author { name user { login } } } } associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } } } } }", "-f", "owner={owner}", "-f", "name={name}"],
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { refs(refPrefix: \"refs/heads/\", first: 100) { totalCount nodes { ...branch } } } } fragment branch on Ref { name target { ... on Commit { oid messageHeadline committedDate author { name user { login } } } } associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } }", "-f", "owner={owner}", "-f", "name={name}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
         "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" }
+      },
+      "cwd": "project"
+    },
+    "heads-named": {
+      "title": "Look up branches on GitHub",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $a: String!, $b: String!, $c: String!, $d: String!, $e: String!, $f: String!, $g: String!, $h: String!, $i: String!, $j: String!, $k: String!, $l: String!) { repository(owner: $owner, name: $name) { a: ref(qualifiedName: $a) { ...branch } b: ref(qualifiedName: $b) { ...branch } c: ref(qualifiedName: $c) { ...branch } d: ref(qualifiedName: $d) { ...branch } e: ref(qualifiedName: $e) { ...branch } f: ref(qualifiedName: $f) { ...branch } g: ref(qualifiedName: $g) { ...branch } h: ref(qualifiedName: $h) { ...branch } i: ref(qualifiedName: $i) { ...branch } j: ref(qualifiedName: $j) { ...branch } k: ref(qualifiedName: $k) { ...branch } l: ref(qualifiedName: $l) { ...branch } } } fragment branch on Ref { name target { ... on Commit { oid messageHeadline committedDate author { name user { login } } } } associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } }", "-f", "owner={owner}", "-f", "name={name}", "-f", "a={a}", "-f", "b={b}", "-f", "c={c}", "-f", "d={d}", "-f", "e={e}", "-f", "f={f}", "-f", "g={g}", "-f", "h={h}", "-f", "i={i}", "-f", "j={j}", "-f", "k={k}", "-f", "l={l}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "a": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "b": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "c": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "d": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "e": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "f": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "g": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "h": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "i": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "j": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "k": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "l": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" }
+      },
+      "cwd": "project"
+    },
+    "heads-find": {
+      "title": "Find branches on GitHub",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $words: String!) { repository(owner: $owner, name: $name) { refs(refPrefix: \"refs/heads/\", first: 50, query: $words) { nodes { ...branch } } } } fragment branch on Ref { name target { ... on Commit { oid messageHeadline committedDate author { name user { login } } } } associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } }", "-f", "owner={owner}", "-f", "name={name}", "-f", "words={words}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "words": { "pattern": "^[^\\n\\r]{1,100}$" }
       },
       "cwd": "project"
     },
@@ -142,7 +176,7 @@
     },
     "runs": {
       "title": "List the workflow runs",
-      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs?per_page=100&page={page}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs?per_page=100&page={page}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
@@ -152,7 +186,7 @@
     },
     "runs-branch": {
       "title": "List a branch's workflow runs",
-      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs?per_page=50&page={page}&branch={branch}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs?per_page=100&page={page}&branch={branch}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
@@ -163,7 +197,7 @@
     },
     "runs-workflow": {
       "title": "List a workflow's runs",
-      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/workflows/{workflow}/runs?per_page=100&page={page}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/workflows/{workflow}/runs?per_page=100&page={page}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
@@ -172,9 +206,32 @@
       },
       "cwd": "project"
     },
+    "runs-before": {
+      "title": "List what a workflow ran on a branch before a time",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/workflows/{workflow}/runs?per_page=100&page=1&branch={branch}&created=%3C{before}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "workflow": { "pattern": "^[0-9]{1,20}$" },
+        "branch": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}){1,400}$" },
+        "before": { "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
+      },
+      "cwd": "project"
+    },
+    "runs-narrow": {
+      "title": "List the workflow runs of a kind",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs?per_page=100&page={page}&{kind}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "kind": { "pattern": "^(?:actor|status)=[A-Za-z0-9_%.-]{1,100}(?:&(?:actor|status)=[A-Za-z0-9_%.-]{1,100})?$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
     "run": {
       "title": "Read a workflow run",
-      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}", "--jq", "{id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}"],
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}", "--jq", "{id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
@@ -184,7 +241,7 @@
     },
     "run-attempt": {
       "title": "Read an earlier attempt of a run",
-      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/attempts/{attempt}", "--jq", "{id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}"],
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/attempts/{attempt}", "--jq", "{id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
@@ -226,6 +283,19 @@
       "cwd": "project",
       "timeout": 60
     },
+    "log-part": {
+      "title": "Read a part of the log of a job",
+      "run": ["gh", "api", "--hostname", "{host}", "--include", "-H", "Range: bytes={from}-{to}", "repos/{repo}/actions/jobs/{job}/logs"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" },
+        "from": { "pattern": "^[0-9]{1,12}$" },
+        "to": { "pattern": "^[0-9]{1,12}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
     "log-step": {
       "title": "Read the log of one step",
       "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/jobs/{job}/steps/{step}/logs"],
@@ -255,13 +325,24 @@
       },
       "cwd": "project"
     },
+    "notes-all": {
+      "title": "Read what the jobs of a run noted",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($suite: ID!, $after: String) { node(id: $suite) { ... on CheckSuite { checkRuns(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { name detailsUrl annotations(first: 20) { totalCount nodes { path title message annotationLevel location { start { line } } } } } } } } }", "-f", "suite={suite}", "-F", "after={after}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "suite": { "pattern": "^[A-Za-z0-9+/=_-]{1,250}$" },
+        "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
+      },
+      "cwd": "project"
+    },
     "artifacts": {
       "title": "List what a run left behind",
-      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/artifacts?per_page=100", "--jq", "[.artifacts[] | {id, name, size: .size_in_bytes, gone: .expired, until: .expires_at}]"],
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/artifacts?per_page=100&page={page}", "--jq", "{total: .total_count, artifacts: [.artifacts[] | {id, name, size: .size_in_bytes, gone: .expired, until: .expires_at}]}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
-        "run": { "pattern": "^[0-9]{1,20}$" }
+        "run": { "pattern": "^[0-9]{1,20}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
       },
       "cwd": "project"
     },
@@ -272,6 +353,15 @@
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
         "run": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project"
+    },
+    "environments": {
+      "title": "List the environments",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/environments?per_page=100", "--jq", "[.environments[].name]"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" }
       },
       "cwd": "project"
     },
@@ -287,10 +377,11 @@
     },
     "workflows": {
       "title": "List the workflows",
-      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/workflows?per_page=100", "--jq", "[.workflows[] | {id, name, path, state, url: .html_url}]"],
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/workflows?per_page=100&page={page}", "--jq", "{total: .total_count, workflows: [.workflows[] | {id, name, path, state, url: .html_url}]}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
-        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" }
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
       },
       "cwd": "project"
     },
@@ -318,7 +409,17 @@
     },
     "caches": {
       "title": "List the caches",
-      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/caches?per_page=100&sort=size_in_bytes", "--jq", "{total: .total_count, caches: [.actions_caches[] | {id, key, ref, size: .size_in_bytes, used: .last_accessed_at}]}"],
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/caches?per_page=100&page={page}&sort=size_in_bytes", "--jq", "{total: .total_count, caches: [.actions_caches[] | {id, key, ref, size: .size_in_bytes, used: .last_accessed_at}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "caches-size": {
+      "title": "Read how much room the caches take",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/cache/usage", "--jq", "{size: .active_caches_size_in_bytes, n: .active_caches_count}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" }
@@ -363,16 +464,24 @@
     },
     "cancel-force": {
       "title": "Cancel the run without waiting for its steps",
-      "run": ["gh", "run", "cancel", "{run}", "--force"],
-      "fields": { "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" } },
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/actions/runs/{run}/force-cancel"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" }
+      },
       "changes": true,
       "cwd": "project",
       "destructive": true
     },
     "delete": {
       "title": "Delete the run and its logs",
-      "run": ["gh", "run", "delete", "{run}"],
-      "fields": { "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" } },
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "DELETE", "repos/{repo}/actions/runs/{run}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" }
+      },
       "changes": true,
       "cwd": "project",
       "destructive": true
@@ -415,7 +524,7 @@
     },
     "review-wait": {
       "title": "Answer for the environment",
-      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/actions/runs/{run}/pending_deployments", "--input", "-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/actions/runs/{run}/pending_deployments", "--input", "-", "--jq", ".[].environment"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
@@ -439,8 +548,12 @@
     },
     "cache-delete": {
       "title": "Delete the cache",
-      "run": ["gh", "cache", "delete", "{cache}"],
-      "fields": { "cache": { "pattern": "^[0-9]{1,20}$", "title": "Cache" } },
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "DELETE", "repos/{repo}/actions/caches/{cache}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "cache": { "pattern": "^[0-9]{1,20}$", "title": "Cache" }
+      },
       "changes": true,
       "cwd": "project",
       "destructive": true

@@ -161,6 +161,63 @@ describe('Alt Shift and an arrow on a run’s page', () => {
     side.remove()
   })
 
+  it('leaves them with the panel that comes to the front, by its address or by a key of the page, when it covers the one that had them', async () => {
+    open()
+    const { api, store } = m!
+    const press = async (id: string, go: () => void) => {
+      const panel = api.getPanel(id)!
+      panel.api.setActive()
+      const key = document.createElement('button')
+      panel.view.content.element.append(key)
+      key.focus()
+      expect(key).toHaveFocus()
+      go()
+      expect(key.isConnected).toBe(false)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    await press('tasks', () => store.go('#/runs/k1/changes'))
+    expect(api.activePanel?.id).toBe('run-changes')
+    expect(api.activeGroup!.element).toContainElement(document.activeElement as HTMLElement)
+    await press('run-changes', () => store.openPanel('tasks'))
+    expect(api.activePanel?.id).toBe('tasks')
+    expect(api.activeGroup!.element).toContainElement(document.activeElement as HTMLElement)
+  })
+
+  it('leaves them with what is next when a panel goes by its own cross, and takes them out of a dock that goes with its last', async () => {
+    open()
+    const { api } = m!
+    const keyIn = (id: string) => {
+      const panel = api.getPanel(id)!
+      panel.api.setActive()
+      const key = document.createElement('button')
+      panel.view.content.element.append(key)
+      key.focus()
+      return key
+    }
+    const close = async (id: string) => {
+      keyIn(id)
+      api.getPanel(id)!.api.close()
+      expect(document.body).toHaveFocus()
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    await close('run-changes')
+    expect(api.activeGroup!.element).toContainElement(document.activeElement as HTMLElement)
+    const before = keyIn('tasks')
+    await close('session')
+    expect(api.getPanel('terminals')!.group.element).toContainElement(document.activeElement as HTMLElement)
+    await close('terminals')
+    expect(api.isEdgeGroupVisible('bottom')).toBe(false)
+    expect(before).toHaveFocus()
+
+    // A cross in the dock's head is only out of sight with the dock: a browser takes the keys from it a frame later.
+    const cross = document.createElement('button')
+    api.getPanel('inspector')!.group.element.append(cross)
+    for (const id of ['inspector', 'task-controls']) api.getPanel(id)!.api.close()
+    cross.focus()
+    api.getPanel('change-log')!.api.close()
+    expect(before).toHaveFocus()
+  })
+
   it('leaves the keys with a panel that a key floats, and with the next one once it is closed', () => {
     open()
     const tasks = m!.api.getPanel('tasks')!
