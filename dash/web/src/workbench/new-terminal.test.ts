@@ -136,6 +136,22 @@ describe('the drawer', () => {
     expect(field).toHaveFocus()
   })
 
+  it('takes them to its New terminal key while nothing is in it', async () => {
+    const { m } = mount('#/terminals')
+    const field = document.body.appendChild(document.createElement('input'))
+    field.focus()
+    m.store.run({ kind: 'region', region: 'drawer' })
+    // What an empty drawer says is drawn a moment after it opens.
+    const drawer = m.api.groups.find((group) => group.api.location.type === 'edge')!
+    const drawn = drawer.element.appendChild(document.createElement('div'))
+    drawn.dataset.slot = 'empty'
+    const key = drawn.appendChild(document.createElement('button'))
+    await vi.waitFor(() => expect(key).toHaveFocus())
+    m.store.run({ kind: 'region', region: 'drawer' })
+    expect(m.api.isEdgeGroupVisible('bottom')).toBe(false)
+    expect(field).toHaveFocus()
+  })
+
   it('gives them back as well when a new terminal took them', async () => {
     const { m } = mount('#/runs/k1/tasks')
     const field = document.body.appendChild(document.createElement('input'))

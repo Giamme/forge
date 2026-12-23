@@ -77,6 +77,15 @@ export function focusEmptyView() {
   main?.focus({ preventScroll: true })
 }
 
+// focusEmptyGroup gives the keys to the first key of a group that holds no panel, once it is drawn.
+export function focusEmptyGroup(group: HTMLElement) {
+  give(() => {
+    const key = group.querySelector<HTMLElement>('[data-slot="empty"] button')
+    key?.focus({ preventScroll: true })
+    return !!key && document.activeElement === key
+  })
+}
+
 const sidebar = () => document.querySelector<HTMLElement>('[data-slot="sidebar"]')
 
 export const inSidebar = (): boolean => !!sidebar()?.contains(document.activeElement)

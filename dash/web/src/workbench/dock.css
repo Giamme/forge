@@ -41,8 +41,6 @@
   --dv-floating-titlebar-background-color: var(--fd-panel-head-fill);
   --dv-floating-titlebar-border-bottom: 1px solid var(--fd-panel-head-line);
   --dv-icon-hover-background-color: var(--fd-key);
-  --dv-scrollbar-background-color: var(--fd-rule-2);
-  --dv-tabs-container-scrollbar-color: var(--fd-rule-2);
   --dv-context-menu-background-color: var(--fd-module-2);
   --dv-context-menu-color: var(--fd-ink-strong);
   --dv-border-radius: var(--fd-radius-panel);
@@ -116,6 +114,26 @@
 
 .dockview-theme-forge .dv-tab {
   padding: 0 2px;
+}
+
+/* A row of tabs with more of them than it has room for scrolls without a bar, and fades out where it goes on
+   (tab-in-sight.ts). */
+.dockview-theme-forge .dv-tabs-container {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.dockview-theme-forge .dv-tabs-container::-webkit-scrollbar {
+  display: none;
+}
+.dockview-theme-forge .dv-tabs-container[data-more='start'] {
+  mask-image: linear-gradient(to left, black calc(100% - 28px), transparent);
+}
+.dockview-theme-forge .dv-tabs-container[data-more='end'] {
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+.dockview-theme-forge .dv-tabs-container[data-more='both'] {
+  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
 }
 
 .dockview-theme-forge .dv-tab:focus-visible {

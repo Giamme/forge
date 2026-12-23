@@ -175,6 +175,9 @@ export function Workbench() {
         floatingGroupDragHandle="tabbar"
         tabGroupAccent="off"
         singleTabMode="default"
+        // The browser scrolls a row of tabs. dockview's own bar writes the place back that it reads, which WebKit rounds:
+        // the row crept back by up to 9 px, and cut its last tab.
+        scrollbars="native"
         // Not dockview's numbered chevron list of hidden tabs: the tab row scrolls, and every panel's
         // More menu lists the tabs of its group.
         disableTabsOverflowList

@@ -1,7 +1,7 @@
 // What the Terminals panel and its views share that is not a component: the colours from the tokens,
 // what a key does in a terminal, links, and which terminal a window's drawer shows.
 import type { ISearchDecorationOptions } from '@xterm/addon-search'
-import type { IDisposable, IParser, ITheme } from '@xterm/xterm'
+import type { IDisposable, IParser, ITheme, Terminal } from '@xterm/xterm'
 import { useMemo } from 'react'
 import { repoOf } from '@/lib/forge'
 import { useLaunchDir } from '@/lib/launch'
@@ -148,6 +148,13 @@ export function holdAnswers(parser: IParser, answering: () => boolean): IDisposa
     parser.registerDcsHandler({ intermediates: '$', final: 'q' }, hold),
     ...[4, 10, 11, 12].map((id) => parser.registerOscHandler(id, (data) => hold() && data.includes('?'))),
   ]
+}
+
+// letGo has a terminal know that its keys are gone. As an element that has them is taken out of the page (a tile covered
+// by another one), no browser says so: its cursor went on blinking, and its program was told of no change.
+export function letGo({ element, textarea }: Pick<Terminal, 'element' | 'textarea'>) {
+  if (!textarea || !element?.classList.contains('focus') || textarea.ownerDocument.activeElement === textarea) return
+  textarea.dispatchEvent(new FocusEvent('blur'))
 }
 
 export function binaryBytes(data: string): Bytes {

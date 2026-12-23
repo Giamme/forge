@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import tokens from '@/theme/tokens.json'
 import type { IParser } from '@xterm/xterm'
 import { DEFAULT_FONT_SIZE } from '@/lib/terminals'
-import { binaryBytes, copiedText, countOf, folderNames, holdAnswers, keyAction, loadShown, openLink, readTheme, searchDecorations, SHOWN_KEY, textSize, wordIn } from './terminal-parts'
+import { binaryBytes, copiedText, countOf, folderNames, holdAnswers, keyAction, letGo, loadShown, openLink, readTheme, searchDecorations, SHOWN_KEY, textSize, wordIn } from './terminal-parts'
 
 function key(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean } = {}) {
   return new KeyboardEvent('keydown', { code, altKey: !!mods.alt, shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta })
@@ -207,6 +207,26 @@ describe("the program's questions", () => {
     for (const name of ['CSI c', 'CSI >c', 'CSI n', 'CSI ?n', 'CSI $p', 'CSI ?$p']) expect(call(name, [0]), name).toBe(false)
     expect(call('OSC 10', '?')).toBe(false)
     expect(call('CSI t', [18])).toBe(false)
+  })
+})
+
+describe('a terminal that loses the keys', () => {
+  it('is told so when the page does not say it: its tile was covered by another one', () => {
+    const element = document.body.appendChild(document.createElement('div'))
+    const textarea = element.appendChild(document.createElement('textarea'))
+    const lost = vi.fn(() => element.classList.remove('focus'))
+    textarea.addEventListener('focus', () => element.classList.add('focus'))
+    textarea.addEventListener('blur', lost)
+    textarea.focus()
+    letGo({ element, textarea })
+    expect(lost).not.toHaveBeenCalled() // it has them
+    // What a browser does as the element is taken out: another one has the keys, and no event says so.
+    vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body)
+    letGo({ element, textarea })
+    letGo({ element, textarea })
+    expect(lost).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
+    element.remove()
   })
 })
 

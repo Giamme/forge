@@ -79,7 +79,7 @@ import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
-import { focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, leaveGroup, takesFocus } from './panel-focus'
+import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, leaveGroup, takesFocus } from './panel-focus'
 import { didNotStart, terminalFor } from './terminal-for'
 import {
   draggedSession,
@@ -980,8 +980,9 @@ export class WorkbenchStore {
     this.scheduleSave()
   }
 
-  // The drawer is opened to type in its terminal: it takes the keys as it opens. As a dock closes that has them, they
-  // go back to what had them last outside it: what is typed must never go to a terminal that is out of sight.
+  // The drawer is opened to type in its terminal: it takes the keys as it opens, an empty one on its key that makes a
+  // terminal. As a dock closes that has them, they go back to what had them last outside it: what is typed must never go
+  // to a terminal that is out of sight.
   private readonly keysWere = new Map<DockSide, HTMLElement>()
 
   private noteKeys(at: EventTarget | null) {
@@ -1000,8 +1001,9 @@ export class WorkbenchStore {
 
   private takeKeys(side: DockSide) {
     const group = this.dockGroup(side)
-    const panel = group?.activePanel
-    if (!group || !panel) return
+    if (!group) return
+    const panel = group.activePanel
+    if (!panel) return focusEmptyGroup(group.element)
     panel.api.setActive()
     if (!focusPanel(panel.id) && panel.id !== 'terminals') focusGroup(group.element, null)
   }

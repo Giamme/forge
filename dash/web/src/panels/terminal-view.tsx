@@ -28,6 +28,7 @@ import {
   copiedText,
   holdAnswers,
   keyAction,
+  letGo,
   KEYS_HERE,
   monoFont,
   MOST_MATCHES,
@@ -242,6 +243,7 @@ export function TerminalView({
     const leaveSight = watchSight(element, (sight) => {
       held = sight.held
       stream.see(sight)
+      if (!held) letGo(term)
     })
 
     // A right press is for the terminal's menu, not for a program that listens to the mouse.
