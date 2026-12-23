@@ -19,23 +19,23 @@
     {
       "name": "Sea", "shape": "cylinder", "radius": 1.15, "height": 0.12, "sides": 48, "bevel": 0.03, "bevelSteps": 1,
       "flat": true,
-      "position": [0, -0.065, 0], "modifiers": [{ "kind": "noise", "amount": 0.012, "size": 0.2, "seed": 3 }],
+      "position": [0, -0.065, 0], "modifiers": [{ "kind": "noise", "amount": 0.014, "size": 0.3, "seed": 3 }],
       "material": "sea"
     },
     {
-      "name": "Shallows", "shape": "cylinder", "radius": 0.68, "height": 0.02, "sides": 14, "flat": true,
-      "scale": [1, 0.4, 0.9],
-      "modifiers": [{ "kind": "noise", "size": 0.35, "seed": 5 }], "material": "shallows"
+      "name": "Shallows", "shape": "cylinder", "radius": 0.68, "height": 0.02, "sides": 14, "position": [0, 0.006, 0],
+      "flat": true,
+      "scale": [1, 0.4, 0.9], "modifiers": [{ "kind": "noise", "size": 0.35, "seed": 5 }], "material": "shallows"
     },
     {
       "name": "Beach", "shape": "icosphere", "radius": 0.58, "steps": 3, "flat": true, "position": [0, -0.02, 0],
       "scale": [1, 0.26, 0.86],
-      "modifiers": [{ "kind": "noise", "amount": 0.06, "seed": 7 }], "material": "sand"
+      "modifiers": [{ "kind": "noise", "amount": 0.06, "size": 0.38, "seed": 7 }], "material": "sand"
     },
     {
       "name": "Hill", "shape": "icosphere", "radius": 0.4, "steps": 3, "flat": true, "position": [-0.05, 0.04, -0.03],
       "scale": [1, 0.42, 0.88],
-      "modifiers": [{ "kind": "noise", "size": 0.24, "seed": 11 }], "material": "grass"
+      "modifiers": [{ "kind": "noise", "size": 0.27, "seed": 11 }], "material": "grass"
     },
     {
       "name": "Rocks", "shape": "icosphere", "radius": 0.075, "steps": 1, "flat": true, "position": [0.36, 0.09, 0.2],
@@ -58,9 +58,9 @@
             {
               "name": "Tall palm leaf", "shape": "extrude",
               "path": "M0 -0.006 C0.05 -0.05 0.16 -0.045 0.27 0 C0.16 0.045 0.05 0.05 0 0.006 Z",
-              "depth": 0.006, "flat": true, "rotation": [-68, 0, 0], "repeat": { "count": 7, "around": "y" },
-              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }],
-              "material": "leaf"
+              "depth": 0.006, "detail": 0.25, "flat": true, "rotation": [-68, 0, 0],
+              "repeat": { "count": 7, "around": "y" },
+              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }], "material": "leaf"
             },
             {
               "name": "Tall palm nut", "shape": "icosphere", "radius": 0.019, "steps": 1, "flat": true,
@@ -85,9 +85,9 @@
             {
               "name": "Leaning palm leaf", "shape": "extrude",
               "path": "M0 -0.006 C0.05 -0.05 0.16 -0.045 0.27 0 C0.16 0.045 0.05 0.05 0 0.006 Z",
-              "depth": 0.006, "flat": true, "rotation": [-68, 0, 0], "repeat": { "count": 7, "around": "y" },
-              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }],
-              "material": "leaf"
+              "depth": 0.006, "detail": 0.25, "flat": true, "rotation": [-68, 0, 0],
+              "repeat": { "count": 7, "around": "y" },
+              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }], "material": "leaf"
             },
             {
               "name": "Leaning palm nut", "shape": "icosphere", "radius": 0.019, "steps": 1, "flat": true,
@@ -112,9 +112,9 @@
             {
               "name": "Small palm leaf", "shape": "extrude",
               "path": "M0 -0.006 C0.05 -0.05 0.16 -0.045 0.27 0 C0.16 0.045 0.05 0.05 0 0.006 Z",
-              "depth": 0.006, "flat": true, "rotation": [-68, 0, 0], "repeat": { "count": 7, "around": "y" },
-              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }],
-              "material": "leaf"
+              "depth": 0.006, "detail": 0.25, "flat": true, "rotation": [-68, 0, 0],
+              "repeat": { "count": 7, "around": "y" },
+              "modifiers": [{ "kind": "bend", "angle": -78, "along": "x", "to": "z" }], "material": "leaf"
             },
             {
               "name": "Small palm nut", "shape": "icosphere", "radius": 0.019, "steps": 1, "flat": true,

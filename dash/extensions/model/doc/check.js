@@ -13,6 +13,7 @@ const MOST = 60_000 // triangles of a body that are looked at closely; of a larg
 const MANY = 1500 // bodies that are set against one another
 const PICTURE = 1 / 20 // seconds between two pictures of a film, at the most
 const HEAVY = 400_000 // triangles
+const FULL = 40_000 // triangles: more than a model for a web page or a game needs (skills/build)
 const TOLD = 4 // findings of one kind that are told by themselves
 const ROUND = ['sphere', 'icosphere', 'capsule', 'torus'] // shapes that lie well when they are sunk in a little
 
@@ -163,10 +164,15 @@ export function check(scene, builder) {
     if (over) say('dark', [object.name, over.name], `${object.name} stands inside ${over.name}, which lets no light out: move it out, or give ${over.name} a material that glows or lets light through.`)
   }
   out.push(...clipsOf(scene))
-  const triangles = all.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0)
+  const weights = new Map()
+  for (const { name, made } of all) weights.set(name, (weights.get(name) ?? 0) + made.mesh.index.length / 3)
+  const most = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 3)
+  const triangles = [...weights.values()].reduce((sum, n) => sum + n, 0)
+  const thousands = (n) => Math.round(n / 1000)
   if (triangles > HEAVY) {
-    const most = [...new Map(all.map((one) => [one.name, all.filter((other) => other.name === one.name).reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0)]))].sort((a, b) => b[1] - a[1]).slice(0, 3)
-    say('heavy', most.map(([name]) => name), `It has ${Math.round(triangles / 1000)} thousand triangles, which is much for a web page or a phone. Most are in ${most.map(([name, n]) => `${name} (${Math.round(n / 1000)} thousand)`).join(', ')}: detail makes them fewer.`)
+    say('heavy', most.map(([name]) => name), `It has ${thousands(triangles)} thousand triangles, which is much for a web page or a phone. Most are in ${most.map(([name, n]) => `${name} (${thousands(n)} thousand)`).join(', ')}: detail makes them fewer.`)
+  } else if (triangles > FULL && weights.size > 1 && most[0][1] > triangles / 2) {
+    say('heavy', [most[0][0]], `${most[0][0]} alone has ${thousands(most[0][1])} thousand triangles, ${Math.floor((most[0][1] / triangles) * 100)} % of all. Where that does not show, detail "low", fewer sides or steps, or wider bumps make them fewer.`)
   }
   const spare = unused(scene)
   if (spare.length) say('unused', [], `Nothing is made of ${listed(spare)}.`)

@@ -28,10 +28,14 @@
           "smooth": true, "material": "red"
         },
         {
-          "name": "Collar", "shape": "torus", "radius": 0.0655, "tube": 0.0042, "position": [0, 0.272, 0],
+          "name": "Collar", "shape": "torus", "radius": 0.0655, "tube": 0.0042, "detail": "low",
+          "position": [0, 0.272, 0],
           "material": "brass"
         },
-        { "name": "Tip", "shape": "sphere", "radius": 0.0085, "position": [0, 0.39, 0], "material": "brass" },
+        {
+          "name": "Tip", "shape": "sphere", "radius": 0.0085, "detail": "low", "position": [0, 0.39, 0],
+          "material": "brass"
+        },
         {
           "name": "Band", "shape": "cylinder", "radius": 0.0772, "height": 0.017, "top": 0.0828,
           "position": [0, 0.0515, 0],
@@ -41,21 +45,27 @@
           "name": "Window", "position": [0, 0.178, 0.083], "rotation": [-6, 0, 0],
           "children": [
             {
-              "name": "Window rim", "shape": "torus", "radius": 0.0285, "tube": 0.0062, "rotation": [90, 0, 0],
+              "name": "Window rim", "shape": "torus", "radius": 0.0285, "tube": 0.0062, "detail": "low",
+              "rotation": [90, 0, 0],
               "material": "brass"
             },
-            { "name": "Pane", "shape": "sphere", "radius": 0.027, "scale": [1, 1, 0.34], "material": "window" }
+            {
+              "name": "Pane", "shape": "sphere", "radius": 0.027, "detail": "low", "scale": [1, 1, 0.34],
+              "material": "window"
+            }
           ]
         },
         {
           "name": "Porthole", "position": [0, 0.106, 0.0845], "rotation": [3, 0, 0],
           "children": [
             {
-              "name": "Porthole rim", "shape": "torus", "radius": 0.0145, "tube": 0.004, "rotation": [90, 0, 0],
+              "name": "Porthole rim", "shape": "torus", "radius": 0.0145, "tube": 0.004, "detail": "low",
+              "rotation": [90, 0, 0],
               "material": "brass"
             },
             {
-              "name": "Porthole pane", "shape": "sphere", "radius": 0.0135, "scale": [1, 1, 0.4], "material": "window"
+              "name": "Porthole pane", "shape": "sphere", "radius": 0.0135, "detail": "low", "scale": [1, 1, 0.4],
+              "material": "window"
             }
           ]
         },
@@ -76,12 +86,12 @@
             {
               "name": "Fire", "shape": "lathe",
               "profile": [[0, -0.135], [0.012, -0.108], [0.027, -0.06], [0.034, -0.022], [0.026, 0]],
-              "smooth": true, "material": "flame"
+              "smooth": true, "detail": "low", "material": "flame"
             },
             {
               "name": "Core", "shape": "lathe",
               "profile": [[0, -0.088], [0.009, -0.066], [0.0175, -0.034], [0.0185, -0.012], [0.012, 0.002]],
-              "smooth": true, "scale": [1.05, 1, 1.05], "material": "core"
+              "smooth": true, "detail": "low", "scale": [1.05, 1, 1.05], "material": "core"
             },
             {
               "name": "Firelight", "light": "point", "color": "#ff9a4a", "intensity": 0.35, "distance": 1.2,
@@ -95,14 +105,14 @@
       "name": "Smoke",
       "children": [
         {
-          "name": "Puff", "shape": "icosphere", "radius": 0.05, "steps": 3, "position": [0.115, 0.034, 0],
+          "name": "Puff", "shape": "icosphere", "radius": 0.05, "steps": 2, "position": [0.115, 0.034, 0],
           "scale": [1, 0.86, 1],
           "repeat": { "count": 7, "around": "y" },
           "modifiers": [{ "kind": "noise", "amount": 0.009, "size": 0.07, "seed": 4 }],
           "material": "smoke"
         },
         {
-          "name": "Low puff", "shape": "icosphere", "radius": 0.034, "steps": 3, "position": [0.19, 0.02, 0.02],
+          "name": "Low puff", "shape": "icosphere", "radius": 0.034, "steps": 2, "position": [0.19, 0.02, 0.02],
           "scale": [1, 0.8, 1],
           "repeat": { "count": 9, "around": "y" },
           "modifiers": [{ "kind": "noise", "amount": 0.006, "size": 0.05, "seed": 9 }],

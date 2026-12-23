@@ -40,9 +40,9 @@
           "material": "coffee"
         },
         {
-          "name": "Crema", "shape": "torus", "radius": 0.0362, "tube": 0.0019, "position": [0, 0.0528, 0],
-          "scale": [1, 0.4, 1],
-          "material": "crema"
+          "name": "Crema", "shape": "torus", "radius": 0.0362, "tube": 0.0019, "detail": "low",
+          "position": [0, 0.0528, 0],
+          "scale": [1, 0.4, 1], "material": "crema"
         }
       ]
     },
@@ -52,7 +52,7 @@
         {
           "name": "Spoon bowl", "shape": "lathe", "profile": [[0, 0], [0.0085, 0.0014], [0.0118, 0.0046]],
           "smooth": true,
-          "wall": 0.0009, "position": [-0.034, -0.0012, 0], "scale": [1.5, 1, 1], "material": "steel"
+          "wall": 0.0009, "detail": "low", "position": [-0.034, -0.0012, 0], "scale": [1.5, 1, 1], "material": "steel"
         },
         {
           "name": "Spoon handle", "shape": "tube",

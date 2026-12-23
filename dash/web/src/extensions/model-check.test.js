@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { check, fresh } from '../../../extensions/model/doc/check.js'
+import { bodies, check, fresh } from '../../../extensions/model/doc/check.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { placed } from '../../../extensions/model/geo/build.js'
 import { Skin, gapOf, until } from '../../../extensions/model/geo/near.js'
@@ -101,6 +101,18 @@ describe('the check', () => {
     expect((await says([box('Moon', [0, 2000, 0], [4000, 4000, 4000])])).map((one) => one.kind)).toEqual(['size'])
   })
 
+  it('finds what is drawn far more finely than it needs', async () => {
+    const spring = (more) => [box('Table', [0, -0.5, 0]), { name: 'Spring', shape: 'torus', radius: 0.0062, tube: 0.0014, ...more }]
+    const heavy = async (more) => (await says(spring(more), { world: { ground: 'none' } })).filter((one) => one.kind === 'heavy')
+    const [one, ...others] = await heavy({ repeat: { count: 16, offset: [0, 0.0028, 0] } })
+    expect(one).toEqual({ kind: 'heavy', names: ['Spring'], say: 'Spring alone has 49 thousand triangles, 99 % of all. Where that does not show, detail "low", fewer sides or steps, or wider bumps make them fewer.' })
+    expect(others).toEqual([])
+    expect(await heavy({ repeat: { count: 16, offset: [0, 0.0028, 0] }, detail: 'low' })).toEqual([])
+    const [much] = await heavy({ repeat: { count: 160, offset: [0, 0.0028, 0] } })
+    expect(much.names).toEqual(['Spring', 'Table'])
+    expect(much.say).toContain('It has 492 thousand triangles')
+  })
+
   it('finds what cannot be made, a group with nothing in it, and a material that nothing has', async () => {
     const found = await says([box('Fine', [0, 0.5, 0]), { name: 'Bad', shape: 'extrude', path: 'M0 0L1 0' }, { name: 'Nothing', children: [] }], { materials: { Spare: { color: '#00ff00' } } })
     expect(found.map((one) => [one.kind, one.names])).toEqual([['broken', ['Bad']], ['empty', ['Nothing']], ['unused', []]])
@@ -153,10 +165,13 @@ describe('the check', () => {
 
 const STARTERS = join(import.meta.dirname, '../../../extensions/model/starter')
 describe('the starters', () => {
-  it.each(readdirSync(STARTERS).filter((name) => name.endsWith('.json')))('%s reads without a fault, and the check has nothing to say of it', async (name) => {
+  it.each(readdirSync(STARTERS).filter((name) => name.endsWith('.json')))('%s reads without a fault, the check has nothing to say of it, and it is light', async (name) => {
     const { scene, problems } = readScene(readFileSync(join(STARTERS, name), 'utf8'))
     expect(problems).toEqual([])
     expect(Object.keys(scene.clips).length).toBeGreaterThan(0)
-    expect(check(scene, await built(scene))).toEqual([])
+    const builder = await built(scene)
+    expect(check(scene, builder)).toEqual([])
+    // As light as the skill tells an AI to keep a model.
+    expect(bodies(scene, builder).reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0)).toBeLessThan(35_000)
   })
 })

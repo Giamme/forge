@@ -26,7 +26,7 @@
           "material": "rubber"
         },
         {
-          "name": "Switch", "shape": "cylinder", "radius": 0.009, "height": 0.008, "bevel": 0.002,
+          "name": "Switch", "shape": "cylinder", "radius": 0.009, "height": 0.008, "bevel": 0.002, "detail": "low",
           "position": [0.052, 0.022, 0.03],
           "origin": "bottom", "material": "brass"
         },
@@ -44,14 +44,14 @@
               "material": "brass"
             },
             {
-              "name": "Lower rods", "shape": "capsule", "radius": 0.0042, "height": 0.21, "position": [0, 0, -0.011],
-              "origin": "bottom",
-              "repeat": { "count": 2, "offset": [0, 0, 0.022] }, "material": "steel"
+              "name": "Lower rods", "shape": "capsule", "radius": 0.0042, "height": 0.21, "detail": "low",
+              "position": [0, 0, -0.011],
+              "origin": "bottom", "repeat": { "count": 2, "offset": [0, 0, 0.022] }, "material": "steel"
             },
             {
-              "name": "Spring", "shape": "torus", "radius": 0.0062, "tube": 0.0014, "position": [0, 0.035, 0],
-              "repeat": { "count": 16, "offset": [0, 0.0042, 0] },
-              "material": "steel"
+              "name": "Spring", "shape": "torus", "radius": 0.0062, "tube": 0.0014, "detail": 0.35,
+              "position": [0, 0.035, 0],
+              "repeat": { "count": 16, "offset": [0, 0.0042, 0] }, "material": "steel"
             },
             {
               "name": "Upper arm", "position": [0, 0.205, 0], "rotation": [0, 0, -88],
@@ -62,9 +62,9 @@
                   "material": "brass"
                 },
                 {
-                  "name": "Upper rods", "shape": "capsule", "radius": 0.0042, "height": 0.2, "position": [0, 0, -0.011],
-                  "origin": "bottom",
-                  "repeat": { "count": 2, "offset": [0, 0, 0.022] }, "material": "steel"
+                  "name": "Upper rods", "shape": "capsule", "radius": 0.0042, "height": 0.2, "detail": "low",
+                  "position": [0, 0, -0.011],
+                  "origin": "bottom", "repeat": { "count": 2, "offset": [0, 0, 0.022] }, "material": "steel"
                 },
                 {
                   "name": "Head", "position": [0, 0.196, 0], "rotation": [0, 0, 92],
@@ -82,8 +82,8 @@
                     },
                     {
                       "name": "Socket", "shape": "cylinder", "radius": 0.0105, "height": 0.054, "bevel": 0.0015,
-                      "position": [0, -0.007, 0],
-                      "origin": "top", "material": "rubber"
+                      "detail": "low",
+                      "position": [0, -0.007, 0], "origin": "top", "material": "rubber"
                     },
                     {
                       "name": "Bulb", "shape": "sphere", "radius": 0.021, "position": [0, -0.078, 0],

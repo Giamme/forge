@@ -604,6 +604,7 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
   }
   const theme = (await app('GET', '/app/prefs/theme')).body?.value
   const wrong = []
+  await page.mouse.move(800, 990) // on nothing: a page may come up with a key under the pointer, whose tip then fades in
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((mode) => document.documentElement.dataset.theme === mode, mode, { polling: 50 })

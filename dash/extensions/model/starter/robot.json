@@ -15,30 +15,30 @@
       "name": "Robot",
       "children": [
         {
-          "name": "Body", "shape": "box", "size": [0.15, 0.142, 0.112], "bevel": 0.046, "bevelSteps": 8,
+          "name": "Body", "shape": "box", "size": [0.15, 0.142, 0.112], "bevel": 0.046, "bevelSteps": 6,
           "position": [0, 0.13, 0],
           "material": "shell"
         },
         {
-          "name": "Button", "shape": "cylinder", "radius": 0.0115, "height": 0.006, "bevel": 0.002,
+          "name": "Button", "shape": "cylinder", "radius": 0.0115, "height": 0.006, "bevel": 0.002, "detail": "low",
           "position": [0, 0.142, 0.0565],
           "rotation": [90, 0, 0], "material": "light"
         },
         {
-          "name": "Button rim", "shape": "torus", "radius": 0.0145, "tube": 0.0028, "position": [0, 0.142, 0.056],
-          "rotation": [90, 0, 0],
-          "material": "accent"
+          "name": "Button rim", "shape": "torus", "radius": 0.0145, "tube": 0.0028, "detail": "low",
+          "position": [0, 0.142, 0.056],
+          "rotation": [90, 0, 0], "material": "accent"
         },
         {
           "name": "Leg", "position": [0.036, 0, 0], "mirror": "x",
           "children": [
             {
-              "name": "Shin", "shape": "capsule", "radius": 0.015, "height": 0.07, "position": [0, 0.012, 0],
-              "origin": "bottom",
-              "material": "joint"
+              "name": "Shin", "shape": "capsule", "radius": 0.015, "height": 0.07, "detail": "low",
+              "position": [0, 0.012, 0],
+              "origin": "bottom", "material": "joint"
             },
             {
-              "name": "Foot", "shape": "box", "size": [0.05, 0.028, 0.072], "bevel": 0.0135, "bevelSteps": 6,
+              "name": "Foot", "shape": "box", "size": [0.05, 0.028, 0.072], "bevel": 0.0135, "bevelSteps": 3,
               "position": [0, 0, 0.009],
               "origin": "bottom", "material": "accent"
             }
@@ -52,19 +52,19 @@
               "material": "joint"
             },
             {
-              "name": "Skull", "shape": "box", "size": [0.178, 0.122, 0.122], "bevel": 0.05, "bevelSteps": 8,
+              "name": "Skull", "shape": "box", "size": [0.178, 0.122, 0.122], "bevel": 0.05, "bevelSteps": 6,
               "position": [0, 0.07, 0],
               "material": "shell"
             },
             {
-              "name": "Face", "shape": "box", "size": [0.136, 0.08, 0.03], "bevel": 0.0145, "bevelSteps": 6,
+              "name": "Face", "shape": "box", "size": [0.136, 0.08, 0.03], "bevel": 0.0145, "bevelSteps": 4,
               "position": [0, 0.07, 0.0505],
               "material": "screen"
             },
             {
-              "name": "Eyes", "shape": "capsule", "radius": 0.0085, "height": 0.026, "position": [-0.03, 0.074, 0.063],
-              "scale": [1, 1, 0.55],
-              "repeat": { "count": 2, "offset": [0.06, 0, 0] }, "material": "light"
+              "name": "Eyes", "shape": "capsule", "radius": 0.0085, "height": 0.026, "detail": "low",
+              "position": [-0.03, 0.074, 0.063],
+              "scale": [1, 1, 0.55], "repeat": { "count": 2, "offset": [0.06, 0, 0] }, "material": "light"
             },
             {
               "name": "Smile", "shape": "tube",
@@ -72,7 +72,7 @@
                 [-0.014, 0.0535, 0.0655], [-0.008, 0.0492, 0.0658], [0, 0.0476, 0.066], [0.008, 0.0492, 0.0658],
                 [0.014, 0.0535, 0.0655]
               ],
-              "radius": 0.0022, "material": "light"
+              "radius": 0.0022, "detail": "low", "material": "light"
             },
             {
               "name": "Ear", "shape": "cylinder", "radius": 0.022, "height": 0.014, "bevel": 0.004,
@@ -82,10 +82,10 @@
             {
               "name": "Antenna", "shape": "tube", "points": [[0, 0.128, 0], [0.004, 0.15, 0], [0, 0.172, 0]],
               "radius": 0.0026,
-              "material": "joint"
+              "detail": "low", "material": "joint"
             },
             {
-              "name": "Antenna tip", "shape": "sphere", "radius": 0.0095, "position": [0, 0.178, 0],
+              "name": "Antenna tip", "shape": "sphere", "radius": 0.0095, "detail": "low", "position": [0, 0.178, 0],
               "material": "light"
             }
           ]
@@ -93,23 +93,23 @@
         {
           "name": "Right arm", "position": [0.079, 0.168, 0], "rotation": [0, 0, 16],
           "children": [
-            { "name": "Right shoulder", "shape": "sphere", "radius": 0.018, "material": "joint" },
+            { "name": "Right shoulder", "shape": "sphere", "radius": 0.018, "detail": "low", "material": "joint" },
             {
-              "name": "Right upper arm", "shape": "capsule", "radius": 0.0125, "height": 0.058,
+              "name": "Right upper arm", "shape": "capsule", "radius": 0.0125, "height": 0.058, "detail": "low",
               "position": [0, 0.006, 0],
               "origin": "top", "material": "shell"
             },
             {
               "name": "Right forearm", "position": [0, -0.05, 0], "rotation": [0, 0, 8],
               "children": [
-                { "name": "Right elbow", "shape": "sphere", "radius": 0.0135, "material": "joint" },
+                { "name": "Right elbow", "shape": "sphere", "radius": 0.0135, "detail": "low", "material": "joint" },
                 {
-                  "name": "Right lower arm", "shape": "capsule", "radius": 0.0145, "height": 0.05,
+                  "name": "Right lower arm", "shape": "capsule", "radius": 0.0145, "height": 0.05, "detail": "low",
                   "position": [0, -0.002, 0],
                   "origin": "top", "material": "shell"
                 },
                 {
-                  "name": "Right hand", "shape": "torus", "radius": 0.0125, "tube": 0.0056, "arc": 270,
+                  "name": "Right hand", "shape": "torus", "radius": 0.0125, "tube": 0.0056, "arc": 270, "detail": "low",
                   "position": [0, -0.0655, 0],
                   "rotation": [-90, 0, 0], "material": "accent"
                 }
@@ -120,23 +120,23 @@
         {
           "name": "Left arm", "position": [-0.079, 0.168, 0], "rotation": [0, 0, -16],
           "children": [
-            { "name": "Left shoulder", "shape": "sphere", "radius": 0.018, "material": "joint" },
+            { "name": "Left shoulder", "shape": "sphere", "radius": 0.018, "detail": "low", "material": "joint" },
             {
-              "name": "Left upper arm", "shape": "capsule", "radius": 0.0125, "height": 0.058,
+              "name": "Left upper arm", "shape": "capsule", "radius": 0.0125, "height": 0.058, "detail": "low",
               "position": [0, 0.006, 0],
               "origin": "top", "material": "shell"
             },
             {
               "name": "Left forearm", "position": [0, -0.05, 0], "rotation": [0, 0, -8],
               "children": [
-                { "name": "Left elbow", "shape": "sphere", "radius": 0.0135, "material": "joint" },
+                { "name": "Left elbow", "shape": "sphere", "radius": 0.0135, "detail": "low", "material": "joint" },
                 {
-                  "name": "Left lower arm", "shape": "capsule", "radius": 0.0145, "height": 0.05,
+                  "name": "Left lower arm", "shape": "capsule", "radius": 0.0145, "height": 0.05, "detail": "low",
                   "position": [0, -0.002, 0],
                   "origin": "top", "material": "shell"
                 },
                 {
-                  "name": "Left hand", "shape": "torus", "radius": 0.0125, "tube": 0.0056, "arc": 270,
+                  "name": "Left hand", "shape": "torus", "radius": 0.0125, "tube": 0.0056, "arc": 270, "detail": "low",
                   "position": [0, -0.0655, 0],
                   "rotation": [-90, 0, 0], "material": "accent"
                 }
