@@ -18,6 +18,7 @@ import type { SocketState } from '@/lib/socket'
 import { ago, useNow } from '@/lib/time'
 import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
+import { cn } from '@/lib/utils'
 import { format } from './address'
 import { useAddress, useWorkbench } from './context'
 
@@ -78,7 +79,7 @@ export function StatusBar({ connection, status, working, waiting, address = true
       <ComingItems />
       <ExtensionItems />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
-      {address && <AddressItem />}
+      {address && <AddressItem settled={!!status} />}
       {forge && (
         <span title={forge.root}>
           {forge.state === 'found'
@@ -93,11 +94,11 @@ export function StatusBar({ connection, status, working, waiting, address = true
 }
 
 // AddressItem is the address shown: every view has one, and a click copies it. It is cut before the bar takes a
-// second line.
-function AddressItem() {
+// second line. settled: forge's version, which stands after it, is known or will not come.
+function AddressItem({ settled }: { settled: boolean }) {
   const here = format(useAddress())
   return (
-    <span className="flex max-w-[40ch] min-w-0 flex-[1000_1_14ch] justify-end">
+    <span className={cn('flex max-w-[40ch] min-w-0 flex-[1000_1_14ch] justify-end', !settled && 'stands-by')}>
       <button
         type="button"
         data-slot="status-address"

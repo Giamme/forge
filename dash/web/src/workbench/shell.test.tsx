@@ -266,6 +266,19 @@ describe('the page header', () => {
   })
 })
 
+describe('names that are still being read', () => {
+  it('are left out of the way to a run, and the extensions’ tabs have the names they were kept with', async () => {
+    const m = renderShell({}, undefined, '#/runs/k1')
+    const way = () => within(screen.getByRole('navigation', { name: 'Where you are' }))
+    expect(way().queryByText('k1')).toBeNull()
+    expect(document.title).toBe('Runs · Forge')
+    act(() => void m.api.addPanel({ id: 'ext.ci.runs', component: 'extension', title: 'CI runs', position: { referenceGroup: m.store.tabsGroup! } }))
+    const row = within(screen.getByRole('tablist', { name: 'Tabs of this page' }))
+    expect(row.getByRole('tab', { name: 'CI runs' })).toBeInTheDocument()
+    expect(row.getAllByRole('tab').at(-1)).toHaveTextContent('CI runs')
+  })
+})
+
 describe('Back and Forward', () => {
   // The browser's own keys, which are others on a Mac.
   const keysOf = async (platform: string) => {

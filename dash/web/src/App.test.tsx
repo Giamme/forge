@@ -58,6 +58,26 @@ describe('App', () => {
     expect(window.location.hash).toBe('#/home')
   })
 
+  it('comes in whole, at the place where it was left', async () => {
+    const states = new Set<string>()
+    const look = new MutationObserver(() => {
+      const bar = document.querySelector('[data-slot=area-bar]')
+      if (!bar) return
+      const parts = ['sidebar', 'page-header'].filter((slot) => document.querySelector(`[data-slot=${slot}]`))
+      states.add([bar.querySelector('[aria-current=page]')?.getAttribute('aria-label'), ...parts].join(', '))
+    })
+    look.observe(document.body, { subtree: true, childList: true, attributes: true })
+    await renderApp({ 'nav.last': { address: '#/library/skills' } })
+    await waitFor(() => expect(document.title).toBe('Skills · Library · Forge'))
+    look.disconnect()
+    expect([...states]).toEqual(['Library, sidebar, page-header'])
+  })
+
+  it('goes on without the layouts when their answer holds none', async () => {
+    await renderApp({}, '#/runs', { '/app/layouts': { nothing: 'of use' } })
+    expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page')
+  })
+
   it('opens Projects at the newest one while none is picked', async () => {
     const project = (id: string, last: number) => ({ id, name: id, root: `/src/${id}`, exists: true, runs: 1, live: 0, last })
     await renderApp({}, '#/projects', { '/api/projects': { projects: [project('aaaaaaaa', 1797000000), project('bbbbbbbb', 1797500000)] } })

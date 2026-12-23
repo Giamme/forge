@@ -1,4 +1,5 @@
-// The run page's strip: which stages are done, which one is current, and what it says of the run.
+// The run page's strip: which stages are done, which one is current, and what it says of the run. It has its place, and a
+// project's too, before the run or the project is read.
 import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunSummary } from '@/lib/forge'
@@ -30,5 +31,12 @@ describe('RunStrip', () => {
     const items = await stages({ task_count: 2, counts: { MERGED: 2 }, final_review: 'PASS', final_review_outdated: false, verification_status: 'PASS' })
     expect(items[5]).toHaveTextContent('Shipped, done')
     expect(items[5]).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('has its place while the run is read, with no stage said', async () => {
+    await renderPanel(<RunStrip runKey="k1" />)
+    expect(await screen.findByText('Reading the run.')).toHaveAttribute('aria-busy', 'true')
+    expect(document.querySelectorAll('[data-slot=run-strip] li')).toHaveLength(6)
+    expect(screen.queryByRole('list', { name: 'Stages of this run' })).toBeNull()
   })
 })

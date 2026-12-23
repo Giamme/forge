@@ -8,6 +8,7 @@ import type { KeyboardEvent } from 'react'
 import { Icon } from '@/components/icons'
 import { Mark } from '@/components/forge/mark'
 import { Tip } from '@/components/tooltip-button'
+import { useExtensions } from '@/lib/extensions'
 import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { AppTiles } from './AppTiles'
@@ -23,6 +24,7 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
   const store = useWorkbench()
   const labels = usePref<unknown>(BAR_LABELS_KEY, false)[0] === true
   const area = store.appShown() ? null : store.area() // an extension's app is a place of its own
+  const listed = !!useExtensions() // which apps there are is known
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
     const tiles = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="bar-tile"]')]
@@ -100,8 +102,10 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
       </Tip>
       {BAR_AREAS.map((def, index) => tile(def, index))}
       <AppTiles labels={labels} />
-      <span aria-hidden="true" className="my-1.5 h-px w-5 flex-none bg-rule-2" />
-      <BarViewTiles labels={labels} />
+      <div className={cn('flex flex-none flex-col items-center gap-0.5', !listed && 'stands-by')}>
+        <span aria-hidden="true" className="my-1.5 h-px w-5 flex-none bg-rule-2" />
+        <BarViewTiles labels={labels} />
+      </div>
       <span className="flex-1" />
       <Bell bar />
       {tile(settings)}

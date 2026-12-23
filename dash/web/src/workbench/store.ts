@@ -332,10 +332,12 @@ export class WorkbenchStore {
     })
     history.subscribe(() => this.show(history.current()))
     this.selection.subscribe(() => this.selectionChanged())
+    // Where the window opens: the address it was opened at, else the last one the user saw. It is settled before the
+    // dock is there, so that the bar and the sidebar have its area from their first frame on.
+    if (!history.hasHash()) history.go(parse(this.navLast().address ?? '') ?? { path: ['home'], query: {} }, { replace: true })
   }
 
-  // attach takes the dock once it is ready and shows the address: the one the page was opened at, else
-  // the last one the user saw.
+  // attach takes the dock once it is ready and shows the address.
   attach(api: DockviewApi) {
     this.detach()
     this.api = api
@@ -414,8 +416,6 @@ export class WorkbenchStore {
     this.lockApplied = null
     this.key = ''
     this.resolved = null
-    const start = this.history.hasHash() ? this.history.current() : (parse(this.navLast().address ?? '') ?? { path: ['home'], query: {} })
-    this.history.go(start, { replace: true })
     this.show(this.history.current())
     const wanted = this.wanted
     this.wanted = null

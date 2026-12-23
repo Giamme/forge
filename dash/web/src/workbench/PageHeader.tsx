@@ -54,7 +54,7 @@ import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
 import { available, historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
-import { extensionPanelId, isExtensionPanel, registry, type ExtensionApp } from './registry'
+import { extensionOf, extensionPanelId, isExtensionPanel, registry, type ExtensionApp } from './registry'
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
@@ -357,8 +357,8 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
   // A page of one panel shows no tabs while it holds only that: Home, a list of all there is, an app's page.
   if (((r.page.build && !r.tabs.length) || r.page.tabs.length === 1 || r.app) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
   const defs = new Map(r.tabs.map((t) => [t.panel, t]))
-  const own = panels.filter((p) => !registry.get(p.id) || !('extension' in (registry.get(p.id) ?? {})))
-  const extension = panels.filter((p) => !own.includes(p))
+  const own = panels.filter((p) => !extensionOf(p.id))
+  const extension = panels.filter((p) => extensionOf(p.id))
   const tab = (panelId: string) => {
     const def = defs.get(panelId)
     return <PageTabKey key={panelId} store={store} panelId={panelId} def={def} current={panelId === active} />
@@ -421,10 +421,11 @@ function openTab(store: WorkbenchStore, panelId: string, def: PageTab | undefine
 }
 
 function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; panelId: string; def: PageTab | undefined; current: boolean }) {
-  const title = def?.title ?? registry.get(panelId)?.title ?? panelId
-  const to = def ? store.tabAddress(def.id) : null
-  const ext = !!def?.extension || panelId.startsWith('ext.')
   const found = registry.get(panelId)
+  // Before the extensions are listed the tab of one has the name it was kept with, and no icon.
+  const title = def?.title ?? found?.title ?? store.api?.getPanel(panelId)?.title ?? panelId
+  const to = def ? store.tabAddress(def.id) : null
+  const ext = !!def?.extension || !!extensionOf(panelId)
   const own = isExtensionPanel(found) ? found : undefined
   const count = useTabCount(panelId)
   const [carried, setCarried] = useState(false)
@@ -475,7 +476,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
         carried && 'opacity-45',
       )}
     >
-      {ext && <Icon name={own?.icon ?? 'blocks'} size={12} />}
+      {ext && <Icon name={own?.icon ?? 'blocks'} size={12} className={cn(!own && !registry.complete && 'invisible')} />}
       {title}
       {!!count && (
         <>
@@ -488,7 +489,8 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
   )
 }
 
-// useItemName is the name of the item the address names: a run's goal, a project's, a workspace's...
+// useItemName is the name of the item the address names: a run's goal, a project's, a workspace's... While the list that
+// names it is being read it has none; what the list does not hold has its id.
 function useItemName(store: WorkbenchStore): string | null {
   const r = store.resolved
   const runs = useRuns()
@@ -503,10 +505,10 @@ function useItemName(store: WorkbenchStore): string | null {
   switch (r.page.id) {
     case 'runs/run': {
       const run = runs.value?.runs.find((x) => x.key === r.params.run)
-      return run ? runTitle(run) : (r.params.run ?? null)
+      return run ? runTitle(run) : runs.loading ? null : (r.params.run ?? null)
     }
     case 'projects/project':
-      return projects.value?.projects.find((p) => p.id === r.params.project)?.name ?? r.params.project ?? null
+      return projects.value?.projects.find((p) => p.id === r.params.project)?.name ?? (projects.loading ? null : (r.params.project ?? null))
     case 'workspaces':
       return r.params.workspace ? store.workspaceName(r.params.workspace) : null
     case 'terminals':
@@ -514,9 +516,9 @@ function useItemName(store: WorkbenchStore): string | null {
     case 'extensions':
       return a.query.get === 'index' ? 'From the index' : a.query.get === 'new' ? 'New extension' : null
     case 'extensions/extension':
-      return extensionBySlug(extensions?.extensions ?? [], r.params.extension)?.name ?? r.params.extension
+      return extensions ? (extensionBySlug(extensions.extensions, r.params.extension)?.name ?? r.params.extension) : null
     case 'extensions/panel':
-      return extensions?.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null
+      return extensions ? (extensions.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null) : null
     case 'new': {
       if (a.query.plan) return planned ? runTitle(planned) : plan ? planTitle(plan) : 'A plan'
       if (a.query.chat) {

@@ -213,10 +213,10 @@
 
 /* Words that say something is being read show only when that takes a moment: most answers come sooner, and words
    that come and go at once are a flicker. Three blocks before them light in turn for as long as it takes. */
-:is(p, [data-slot='run-strip'], [data-slot='tiles-empty'])[aria-busy='true'] {
+:is(p, [data-slot='tiles-empty'])[aria-busy='true'] {
   animation: fd-late 120ms linear 250ms backwards;
 }
-:is(p, [data-slot='run-strip'])[aria-busy='true']::before {
+p[aria-busy='true']::before {
   content: '';
   display: inline-block;
   width: 18px;
@@ -245,6 +245,19 @@
 @keyframes fd-late {
   from {
     opacity: 0;
+  }
+}
+
+/* What has its place after something still on its way waits out of sight until that is there, a second at most: shown at
+   once, it would jump a moment later. */
+@utility stands-by {
+  animation: fd-stand-by 1s;
+}
+
+@keyframes fd-stand-by {
+  from,
+  to {
+    visibility: hidden;
   }
 }
 
