@@ -77,7 +77,8 @@ body.fd-app {
   border-top: 1px solid var(--fd-rule);
   background: var(--fd-panel-head);
   color: var(--fd-muted);
-  font: var(--fd-mono-meta-size) / 1 var(--fd-font-mono);
+  font: var(--fd-mono-meta-size) / 1 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .fd-pane {
@@ -189,7 +190,12 @@ body.fd-app {
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
-  transition: background-color 0.1s;
+  transition: color, background-color, border-color, scale;
+  transition-duration: var(--fd-motion-fast);
+}
+/* A key answers the hand: it gives a little while it is pressed. */
+:where(.fd-tool, .fd-key):active:not(:disabled) {
+  scale: 0.98;
 }
 .fd-tool {
   min-width: 28px;
@@ -198,12 +204,12 @@ body.fd-app {
   border-radius: var(--fd-radius-small);
 }
 .fd-tool:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 /* What is on is a filled tile with a ring of one pixel, as everywhere in the app. */
 .fd-tool:is([aria-pressed="true"], [aria-checked="true"], [aria-expanded="true"], [data-on]) {
-  border-color: var(--fd-rule-2);
+  border-color: var(--fd-tile-line);
   background: var(--fd-key);
   color: var(--fd-ink-strong);
 }
@@ -290,6 +296,12 @@ fd-icon > svg,
 }
 .fd-tip:popover-open {
   display: flex;
+  transition: opacity var(--fd-motion-fast);
+}
+@starting-style {
+  .fd-tip:popover-open {
+    opacity: 0;
+  }
 }
 .fd-tip kbd {
   min-width: 18px;
@@ -315,6 +327,8 @@ fd-color {
   border-radius: var(--fd-radius-small);
   background: var(--fd-field);
   color: var(--fd-ink);
+  transition: border-color, box-shadow;
+  transition-duration: var(--fd-motion-fast);
 }
 :is(fd-number, fd-select, fd-search, fd-color):hover {
   border-color: var(--fd-rule-2);
@@ -322,9 +336,9 @@ fd-color {
 :is(fd-number, fd-select, fd-search, fd-color):focus-within {
   border-color: var(--fd-route);
 }
-/* The ring goes around the whole, not a second time around the field in it. */
+/* The soft ring goes around the whole, not a second time around the field in it. */
 :is(fd-number, fd-select, fd-search, fd-color):has(> :is(input, select):focus-visible) {
-  box-shadow: 0 0 0 1px var(--fd-route);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fd-route) 20%, transparent);
 }
 :is(fd-number, fd-select, fd-search, fd-color) > :is(input, select):focus-visible {
   outline: 0;
@@ -340,8 +354,12 @@ fd-color {
   background: transparent;
   color: inherit;
   caret-color: var(--fd-lamp-amber);
-  font: 12px / 1 var(--fd-font-mono);
+  font: 12px / 1 var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
+}
+/* A colour is code: ff5f53. */
+fd-color > input {
+  font-family: var(--fd-font-mono);
 }
 :is(fd-number, fd-search, fd-color) > input::placeholder {
   color: var(--fd-muted);
@@ -365,7 +383,7 @@ fd-number > .fd-grip:hover {
 fd-number > .fd-unit {
   padding-right: 7px;
   color: var(--fd-muted);
-  font: 11px / 1 var(--fd-font-mono);
+  font: 11px / 1 var(--fd-font-sans);
 }
 fd-number > .fd-unit:empty {
   display: none;
@@ -403,9 +421,6 @@ fd-search > svg {
   margin-left: 7px;
   color: var(--fd-muted);
   flex: none;
-}
-fd-search > input {
-  font-family: var(--fd-font-sans);
 }
 fd-search > button {
   display: inline-flex;
@@ -464,7 +479,8 @@ fd-switch > button {
   border-radius: 8px;
   background: var(--fd-field);
   cursor: pointer;
-  transition: background-color 0.12s;
+  transition: background-color, border-color;
+  transition-duration: var(--fd-motion-base);
 }
 fd-switch > button > i {
   position: absolute;
@@ -474,7 +490,9 @@ fd-switch > button > i {
   height: 10px;
   border-radius: 50%;
   background: var(--fd-muted);
-  transition: transform 0.12s;
+  transition: transform, background-color;
+  transition-duration: var(--fd-motion-base);
+  transition-timing-function: var(--fd-ease-out);
 }
 fd-switch > button[aria-checked="true"] {
   border-color: var(--fd-route);
@@ -490,14 +508,14 @@ fd-switch > span {
 fd-switch > span:empty {
   display: none;
 }
+/* A bank: a groove cut into the page, and in it a tile that stands under the choice that is on. */
 fd-segmented {
   display: inline-flex;
   gap: 2px;
   height: 28px;
   padding: 2px;
-  border: 1px solid var(--fd-rule);
-  border-radius: var(--fd-radius-small);
-  background: var(--fd-field);
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-groove);
 }
 fd-segmented > button {
   display: inline-flex;
@@ -507,12 +525,13 @@ fd-segmented > button {
   min-width: 24px;
   padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--fd-radius-small);
   background: transparent;
-  color: var(--fd-muted);
+  color: var(--fd-ink-2);
   font: 12px / 1 var(--fd-font-sans);
   white-space: nowrap;
   cursor: pointer;
+  transition: color var(--fd-motion-fast);
 }
 fd-segmented > button:has(> svg) {
   padding: 0 4px;
@@ -521,9 +540,22 @@ fd-segmented > button:hover {
   color: var(--fd-ink-strong);
 }
 fd-segmented > button[aria-checked="true"] {
-  border-color: var(--fd-rule-2);
+  border-color: var(--fd-tile-line);
   background: var(--fd-key);
   color: var(--fd-ink-strong);
+  box-shadow: var(--fd-shadow-key);
+}
+/* The same tile, gliding from choice to choice (glide.js, and forge-kit.css where it is placed). */
+fd-segmented[data-glide]::before {
+  background: var(--fd-key);
+  box-shadow:
+    inset 0 0 0 1px var(--fd-tile-line),
+    var(--fd-shadow-key);
+}
+fd-segmented[data-glide] > button[aria-checked="true"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
 }
 fd-segmented[disabled] {
   opacity: 0.55;
@@ -533,14 +565,14 @@ fd-progress {
   height: 4px;
   overflow: hidden;
   border-radius: 2px;
-  background: var(--fd-lamp-off);
+  background: var(--fd-rule-2);
 }
 fd-progress > i {
   display: block;
   height: 100%;
   border-radius: 2px;
   background: var(--fd-lamp-amber);
-  transition: width 0.2s;
+  transition: width var(--fd-motion-slow) var(--fd-ease-out);
 }
 fd-progress[data-unknown] > i {
   width: 34%;
@@ -566,6 +598,18 @@ fd-popover {
 }
 fd-popover:not(:popover-open) {
   display: none;
+}
+/* What opens comes a few pixels from where it was asked for, as the app's own menus do. */
+:where(fd-popover:popover-open) {
+  transition: opacity, translate;
+  transition-duration: var(--fd-motion-base);
+  transition-timing-function: var(--fd-ease-out);
+}
+@starting-style {
+  :where(fd-popover:popover-open) {
+    opacity: 0;
+    translate: 0 -4px;
+  }
 }
 /* A chip takes a press on 24 px and draws 18 of them. */
 fd-color > .fd-chip,
@@ -812,8 +856,8 @@ fd-tree > .fd-tree-space {
   background: var(--fd-module-2);
 }
 .fd-row[aria-selected="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
   color: var(--fd-ink-strong);
 }
 fd-tree:focus-visible .fd-row[aria-selected="true"] {
@@ -843,7 +887,8 @@ fd-tree:focus-visible .fd-row[aria-selected="true"] {
   min-width: 0;
   overflow: hidden;
   color: var(--fd-muted);
-  font: 11px / 1 var(--fd-font-mono);
+  font: 11px / 1 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -898,7 +943,7 @@ fd-tree:focus-visible .fd-row[aria-selected="true"] {
 
 /* ---- over a canvas, and in a gallery */
 .fd-float {
-  border: 1px solid var(--fd-rule-2);
+  border: 1px solid var(--fd-tile-line);
   border-radius: var(--fd-radius-panel);
   background: var(--fd-panel-head);
   color: var(--fd-ink-2);
@@ -923,6 +968,7 @@ fd-tree:focus-visible .fd-row[aria-selected="true"] {
   color: var(--fd-ink-2);
   font: inherit;
   text-align: left;
+  transition: border-color var(--fd-motion-fast);
 }
 .fd-card:hover {
   border-color: var(--fd-rule-2);
