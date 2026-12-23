@@ -21,7 +21,7 @@
 #            `timeout=` and `timeout_source=` in <role>.resolved.
 #            Commented examples (not enabled; write the real number for your model):
 #              # sol	codex	gpt-6.2-sol	<=ultra	1800
-#              # opus	claude	claude-opus-5-5	<=max	-
+#              # opus	claude	claude-opus-5-6	<=max	-
 #
 # FORGE_REGISTRY=<file> points dispatch at a different registry (useful for trying a
 # row without editing this one); the capability cache keys on the file actually used.
@@ -72,17 +72,25 @@ luna	opencode	opencode-go/gpt-6-luna	-
 # Claude models by exact id, not the claude CLI's moving `opus`/`sonnet` names, so the
 # approval table, statistics and forge-ui show the version that runs. A new Claude release is
 # a registry edit: move the alias and keep the old model under `<alias>-<version>`.
-opus	claude	claude-opus-5-5	<=max
-opus	openclaude	claude-opus-5-5	<=ultracode
-opus	opencode	github-copilot/claude-opus-5.5	-
-sonnet	claude	claude-sonnet-5-5	<=max
-sonnet	openclaude	claude-sonnet-5-5	<=ultracode
-sonnet	opencode	github-copilot/claude-sonnet-5.5	-
+opus	claude	claude-opus-5-6	<=max
+opus	openclaude	claude-opus-5-6	<=ultracode
+opus	opencode	github-copilot/claude-opus-5.6	-
+sonnet	claude	claude-sonnet-5-6	<=max
+sonnet	openclaude	claude-sonnet-5-6	<=ultracode
+sonnet	opencode	github-copilot/claude-sonnet-5.6	-
 fable	claude	claude-fable-5-2	<=max
 fable	openclaude	claude-fable-5-2	<=ultracode
 haiku	claude	claude-haiku-5-5	<=max
 haiku	openclaude	claude-haiku-5-5	<=ultracode
 haiku	opencode	github-copilot/claude-haiku-5.5	-
+# The opus and sonnet before 5.6, kept the same way as sol-6.1. On a Claude plan and the Claude
+# API only opus-5.5 has a fast mode (references/harnesses.md, Fast service tier).
+opus-5.5	claude	claude-opus-5-5	<=max
+opus-5.5	openclaude	claude-opus-5-5	<=ultracode
+opus-5.5	opencode	github-copilot/claude-opus-5.5	-
+sonnet-5.5	claude	claude-sonnet-5-5	<=max
+sonnet-5.5	openclaude	claude-sonnet-5-5	<=ultracode
+sonnet-5.5	opencode	github-copilot/claude-sonnet-5.5	-
 # Older Claude models some harnesses still serve. An alias names one model on every harness
 # (tests/test_model_registry.py checks it), so these have aliases of their own.
 opus-4.6	antigravity	claude-opus-4-6-thinking	none
