@@ -5,7 +5,7 @@
 // Only the first thing that holds the run back is said: a task that asks, then what broke, then what is left to do,
 // then the checks, the final review and the way into the user's branch.
 import type { LampState } from '@/components/forge/states'
-import { finalVerdict, working, type RunDetail, type RunLanding, type Task } from './forge'
+import { finalVerdict, triesOn, working, type RunDetail, type RunLanding, type Task } from './forge'
 import { foundIn } from './results'
 import { allDone, asksForChanges, countTasks } from './status'
 import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
@@ -84,7 +84,7 @@ export function whatBroke(task: Task): { what: string; why?: string; words?: str
     case 'STALE':
       return { what: 'was changed while it was at work, and starts over' }
   }
-  const tries = Math.max(task.attempts_total, task.attempt ?? 0)
+  const tries = triesOn(task)
   if (task.stopped?.why === 'empty') return { what: tries > 1 ? `changed nothing new on the last of its ${tries} tries` : 'ended without changing anything' }
   const found = foundIn(task)
   const failed = task.trail.filter((entry) => entry.verdict === 'FAIL').length

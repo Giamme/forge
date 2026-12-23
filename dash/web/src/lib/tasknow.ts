@@ -3,7 +3,7 @@
 // stopped. forge-ui says the same in its own words (checksview.js), closer to the scheduler's.
 import type { LampState } from '@/components/forge/states'
 import { decisionOf, questionOf } from './asks'
-import type { Task, TaskNow } from './forge'
+import { triesOn, type Task, type TaskNow } from './forge'
 import { whatBroke } from './next'
 import { INFRA_CAUSES, isBroken, isDone, taskLook } from './status'
 import { duration, span } from './time'
@@ -129,7 +129,8 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
     case 'BLOCKED':
     case 'PENDING': {
       const on = waitsOn(task, all)
-      return on.length ? { text: 'Waits for', tasks: on, tone: 'wait' } : { text: 'Not started', tone: 'wait' }
+      if (on.length) return { text: 'Waits for', tasks: on, tone: 'wait' }
+      return { text: triesOn(task) ? 'Waits for its next try' : 'Not started', tone: 'wait' }
     }
   }
   const { word } = taskLook(task)

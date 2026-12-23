@@ -2,7 +2,7 @@
 // did, a label in the left column (as a terminal session would read) and the text beside it. Also which
 // step the panel shows (lib/say.ts: what one can say to its task).
 import { relPath } from './conversation'
-import type { Execution, RunDetail, Task, Transcript, TranscriptEvent } from './forge'
+import { triesOn, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
 import { taskThatStopped } from './status'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
@@ -131,12 +131,15 @@ export function atWork(task: Pick<Task, 'status' | 'executions'>): boolean {
   return task.status === 'RUNNING' || task.executions.some((step) => step.state === 'running')
 }
 
+// startsAgain is a task that was tried and waits for its next try, as in the seconds after Try again.
+export const startsAgain = (task: Pick<Task, 'status' | 'attempts_total' | 'attempt'>) => task.status === 'PENDING' && triesOn(task) > 0
+
 const endOf = (step: Pick<Execution, 'ended' | 'started'>) => step.ended ?? step.started ?? 0
 
 // taskToRead is the task whose agent a panel reads while the user has picked none: the first at work, in the plan's order
-// so that it does not jump about, else the one the run stopped on, else the one whose agent ended last.
+// so that it does not jump about, else the one the run stopped on or starts again, else the one whose agent ended last.
 export function taskToRead(run: Pick<RunDetail, 'tasks'>): Task | null {
-  const first = run.tasks.find(atWork) ?? taskThatStopped(run.tasks)
+  const first = run.tasks.find(atWork) ?? taskThatStopped(run.tasks) ?? run.tasks.find(startsAgain)
   return first && sessionSteps(first).length ? first : lastToEnd(run.tasks)
 }
 

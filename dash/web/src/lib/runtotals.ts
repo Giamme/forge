@@ -1,6 +1,6 @@
 // What a run adds up to: its tasks, the tries they took, their confirmed findings by severity, and how long forge has
 // worked on it.
-import { working, type RunDetail } from './forge'
+import { triesOn, working, type RunDetail } from './forge'
 import { foundIn } from './results'
 import { tookOf } from './runview'
 
@@ -31,7 +31,7 @@ export function totalsOf(run: RunDetail, now: number): Totals {
   const findings: Totals['findings'] = [0, 0, 0, 0]
   let attempts = 0
   for (const task of run.tasks) {
-    attempts += task.attempts_total
+    attempts += triesOn(task)
     const found = foundIn(task)
     if (!found) continue
     findings[0] += found.P0

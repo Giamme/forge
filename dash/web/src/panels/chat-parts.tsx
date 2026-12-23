@@ -333,7 +333,8 @@ export function ModelChip({ model, models, reading, onPick, disabled }: { model:
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className={chip} disabled={disabled} title={model ? `The model you talk with: ${model}` : undefined}>
+      {/* While the profiles are read it is as wide as with a model's name in it, so that the keys beside it stay. */}
+      <PopoverTrigger className={cn(chip, reading && !model && 'w-[117px]')} disabled={disabled} title={model ? `The model you talk with: ${model}` : undefined}>
         <Icon name="sparkle" size={12} />
         {model ? (
           <>
@@ -343,7 +344,7 @@ export function ModelChip({ model, models, reading, onPick, disabled }: { model:
         ) : (
           <span>{reading ? 'Model' : 'Pick a model'}</span>
         )}
-        <Icon name="chev-d" size={11} />
+        <Icon name="chev-d" size={11} className={cn(reading && !model && 'ml-auto')} />
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-64 gap-1 p-2">
         <PopoverTitle className="px-1 pb-1">Talk with</PopoverTitle>

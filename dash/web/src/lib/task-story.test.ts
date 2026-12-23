@@ -13,12 +13,13 @@ const step = (role: string, attempt: number, from: number, over: Partial<Task['e
 describe('the task a run is about', () => {
   const of = (...tasks: Task[]) => taskToShow(runDetail({ tasks }))?.id ?? null
 
-  it('is the one that asks, then the one that broke, then the one at work', () => {
+  it('is the one that asks, then the one that broke, then the one at work, then the one that starts again', () => {
     const [done, works, broke, asks] = [task({ id: 'done' }), task({ id: 'works', status: 'RUNNING' }), task({ id: 'broke', status: 'ERROR' }), task({ id: 'asks', status: 'NEEDS_DECISION' })]
     expect(of(done, works, broke, asks)).toBe('asks')
     expect(of(done, works, broke)).toBe('broke')
     expect(of(done, works)).toBe('works')
-    expect(of(done, task({ id: 'waits', status: 'PENDING' }))).toBeNull()
+    expect(of(done, task({ id: 'again', status: 'PENDING', attempts_total: 1 }))).toBe('again')
+    expect(of(done, task({ id: 'waits', status: 'PENDING', attempt: null, attempts_total: 0 }))).toBeNull()
   })
 })
 

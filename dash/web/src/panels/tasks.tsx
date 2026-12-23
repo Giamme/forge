@@ -15,7 +15,7 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { aboutTask } from '@/lib/extension-pieces'
-import { repoOf, type DecompositionNode, type RunDetail, type Task } from '@/lib/forge'
+import { repoOf, triesOn, type DecompositionNode, type RunDetail, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { foundIn } from '@/lib/results'
@@ -202,10 +202,10 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
     says.tries && {
       id: 'tries',
       header: 'Tries',
-      accessorFn: (row) => row.task?.attempts_total ?? row.node?.attempts ?? 0,
-      cell: ({ row }) => {
+      accessorFn: (row) => (row.task ? triesOn(row.task) : (row.node?.attempts ?? 0)),
+      cell: ({ row, getValue }) => {
         const task = row.original.task
-        const tries = task?.attempts_total ?? row.original.node?.attempts ?? 0
+        const tries = getValue() as number
         return (
           <span className="text-[13px] tabular-nums text-ink" title={task?.attempt_cap ? `${tries} of ${task.attempt_cap} at most` : undefined}>
             {tries || ''}
@@ -301,7 +301,7 @@ export default function TasksPanel() {
   const rows = useMemo(() => taskRows((tasks ?? []).filter((task) => which === 'all' || taskGroup(task) === which), tasks ?? []), [tasks, which])
   const key = run?.key ?? ''
   const project = (run && repoOf(run)) ?? ''
-  const tries = tasks?.some((task) => task.attempts_total > 1) ?? false
+  const tries = tasks?.some((task) => triesOn(task) > 1) ?? false
   const findings = tasks?.some((task) => foundIn(task)?.confirmed) ?? false
   const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
   const table = useDataGrid({ id: 'tasks', columns, data: rows, getRowId, getSubRows, hidden: HIDDEN })

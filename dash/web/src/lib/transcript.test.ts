@@ -113,6 +113,8 @@ describe('the task whose agent is read while none is picked', () => {
     expect(taskToRead({ tasks: [done('one', 900), failed] })?.id).toBe('two')
     expect(taskToRead({ tasks: [done('one', 900), failed, { ...done('three', 300), status: 'NEEDS_INPUT' }] })?.id).toBe('three')
     expect(taskToRead({ tasks: [done('one', 900), { ...failed, executions: [] }] })?.id).toBe('one')
+    // And stays on it in the seconds before its next try starts.
+    expect(taskToRead({ tasks: [done('one', 900), { ...failed, status: 'PENDING', attempts_total: 1 }] })?.id).toBe('two')
   })
 
   it('is none before any agent ran', () => {

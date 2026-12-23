@@ -44,6 +44,7 @@ import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import { nextOf } from '@/lib/next'
 import { totalsOf } from '@/lib/runtotals'
+import { useSettled } from '@/lib/settled'
 import { isDone, taskLook } from '@/lib/status'
 import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-story'
 import { taskTime } from '@/lib/tasknow'
@@ -128,7 +129,10 @@ function TaskPage({ run, task, controls, again }: Props) {
   const commands = useCommands()
   const [, selection] = useSelection()
   const placed = usePlaced('task.actions', aboutTask(repoOf(run) ?? '', run.key, task))
-  const detail = useRead(`/api/runs/${enc(run.key)}/tasks/${enc(task.id)}`, TaskDetail, task)[0].value
+  const [read] = useRead(`/api/runs/${enc(run.key)}/tasks/${enc(task.id)}`, TaskDetail, task)
+  const detail = read.value
+  // What its review found stands over its tries: the two come together, so that neither moves the other.
+  const settled = useSettled(!task.trail.some((entry) => entry.verdict) || !!detail || !!read.error)
   const state = taskLook(task)
   const story = storyOf(task, now, run.tasks)
   const tries = triesOf(task, now)
@@ -176,29 +180,33 @@ function TaskPage({ run, task, controls, again }: Props) {
         </div>
       </div>
       {task.summary?.text && <p className="m-0 text-body text-ink-2">{task.summary.text}</p>}
-      {found && (
-        <Part title={found.title}>
-          <Findings
-            findings={found.review.findings ?? []}
-            onOpen={(i) => see(`${found.review.execution ?? found.review.kind}:${i}`, found.review.execution ? diffURL.execution(run.key, found.review.execution) : undefined)}
-          />
-        </Part>
+      {settled && (
+        <>
+          {found && (
+            <Part title={found.title}>
+              <Findings
+                findings={found.review.findings ?? []}
+                onOpen={(i) => see(`${found.review.execution ?? found.review.kind}:${i}`, found.review.execution ? diffURL.execution(run.key, found.review.execution) : undefined)}
+              />
+            </Part>
+          )}
+          {tries.length > 0 && (
+            <Part title={tries.filter((t) => t.n !== null).length === 1 ? 'Its one try' : 'Its tries'}>
+              <Tries run={run.key} task={task.id} tries={tries} />
+            </Part>
+          )}
+          <div className="flex flex-col gap-1">
+            <Fold name="task-asked" title="What it was asked to do" first={!tries.length}>
+              <Asked task={task} />
+            </Fold>
+            {controls?.tasks[task.id] && !removed && !done && (
+              <Fold name="task-runs" title="How forge runs it">
+                <Settings controls={controls} run={run} task={task} again={again} />
+              </Fold>
+            )}
+          </div>
+        </>
       )}
-      {tries.length > 0 && (
-        <Part title={tries.filter((t) => t.n !== null).length === 1 ? 'Its one try' : 'Its tries'}>
-          <Tries run={run.key} task={task.id} tries={tries} />
-        </Part>
-      )}
-      <div className="flex flex-col gap-1">
-        <Fold name="task-asked" title="What it was asked to do" first={!tries.length}>
-          <Asked task={task} />
-        </Fold>
-        {controls?.tasks[task.id] && !removed && !done && (
-          <Fold name="task-runs" title="How forge runs it">
-            <Settings controls={controls} run={run} task={task} again={again} />
-          </Fold>
-        )}
-      </div>
     </div>
   )
 }

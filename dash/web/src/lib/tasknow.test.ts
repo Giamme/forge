@@ -67,7 +67,9 @@ describe('nowText', () => {
       { id: 'b', stopped: true },
       { id: 'c', stopped: false },
     ])
-    expect(nowText(task({ id: 'd', status: 'PENDING', deps: ['a'] }), NOW, all)).toEqual({ text: 'Not started', tone: 'wait' })
+    expect(nowText(task({ id: 'd', status: 'PENDING', deps: ['a'], attempt: null, attempts_total: 0 }), NOW, all)).toEqual({ text: 'Not started', tone: 'wait' })
+    // Tried once and about to start again.
+    expect(nowText(task({ id: 'd', status: 'PENDING', deps: ['a'], attempts_total: 1 }), NOW, all)).toEqual({ text: 'Waits for its next try', tone: 'wait' })
   })
 
   it('says why a task is held: room, the run, its questions, its turn', () => {

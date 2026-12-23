@@ -1,17 +1,17 @@
 // What a task's page tells first: which task to show while none is picked, what happened to it in a sentence, each of
 // its tries, and the ways on that forge takes for one that stopped.
 import type { LampState } from '@/components/forge/states'
-import type { Execution, Review, RunDetail, Task, TaskDetail } from './forge'
+import { triesOn, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
 import { whatBroke } from './next'
 import { isBroken, isDone, taskThatStopped } from './status'
 import { nowText, taskTime } from './tasknow'
-import { atWork, sessionSteps } from './transcript'
+import { atWork, sessionSteps, startsAgain } from './transcript'
 import { listed } from './words'
 
 // taskToShow is the task a run's page is about while the user has picked none: one that asks something, one that broke,
-// else the first at work. A run that simply waits or is done is about itself.
+// else the first at work or about to start again. A run that simply waits or is done is about itself.
 export function taskToShow(run: Pick<RunDetail, 'tasks'>): Task | null {
-  return taskThatStopped(run.tasks) ?? run.tasks.find(atWork) ?? null
+  return taskThatStopped(run.tasks) ?? run.tasks.find(atWork) ?? run.tasks.find(startsAgain) ?? null
 }
 
 export interface Story {
@@ -26,7 +26,7 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = []): Sto
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
   }
   if (isDone(task.status)) {
-    const tries = Math.max(task.attempts_total, task.attempt ?? 0)
+    const tries = triesOn(task)
     if (task.accepted) return { text: 'It is merged as it was, over what its review found.' }
     if (task.status === 'NOCHANGES') return { text: 'It found nothing to change.' }
     if (task.status === 'PASS') return { text: 'It passed its review, and forge merges it next.' }
@@ -144,7 +144,7 @@ export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped' | 'atte
   if (task.status === 'CONFLICT') return ['retry']
   // forge takes the work over a reviewer's verdict, and only when there is some.
   const judged = task.status === 'FAIL' || task.status === 'UNKNOWN'
-  const nothing = task.stopped?.why === 'empty' && Math.max(task.attempts_total, task.attempt ?? 0) < 2
+  const nothing = task.stopped?.why === 'empty' && triesOn(task) < 2
   return ['retry', 'dwarf', ...(judged && !nothing ? (['accept'] as const) : [])]
 }
 
