@@ -225,7 +225,7 @@ export interface Forge {
     remove(params?: Params, options?: CallOptions): Promise<any>
     /** Puts back what files.remove took: {folder, path, trash}. Needs the permission folders. */
     restore(params?: Params, options?: CallOptions): Promise<any>
-    /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files. Needs the permission folders. */
+    /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, which a very large project tells of after ten seconds or so, and "~own" for its own files. Needs the permission folders. */
     watch(params?: Params, options?: CallOptions): Promise<any>
     /** Changes a text file as it is at that moment, as store.update does a value: change gets its text, undefined where there is no file yet. */
     update(place: { folder: string; path: string }, change: (text: string | undefined) => string | undefined | Promise<string | undefined>): Promise<string | undefined>

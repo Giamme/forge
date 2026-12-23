@@ -341,7 +341,7 @@
       "events": [
         "files.changed"
       ],
-      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}; \".\" for the files of its kinds, looked at less often, and \"~own\" for its own files"
+      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}; \".\" for the files of its kinds, which a very large project tells of after ten seconds or so, and \"~own\" for its own files"
     },
     {
       "name": "terminal.open",

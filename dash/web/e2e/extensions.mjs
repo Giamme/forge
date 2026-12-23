@@ -1295,7 +1295,7 @@ try {
   }
 
   // The same run has a note of GitHub's, for its work has no pull request: a press leads to the form that opens one.
-  const [pulls] = await notesOf('github', (n) => n.opens?.context?.branch === work)
+  const pulls = await until(async () => (await notesOf('github', (n) => n.opens?.context?.branch === work))[0])
   if (githubPanels !== 0 || !pulls) fail(`GitHub on a run that is finished: ${githubPanels} panels open, the bell has ${JSON.stringify((await notesOf('github')).map((n) => n.title))}`)
   else {
     await page.getByRole('button', { name: /^Notifications/ }).click()
