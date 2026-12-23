@@ -405,10 +405,11 @@ def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
         out['state'] = 'drafting' if turn.get('kind') == 'goal' else 'replying'
         log = folder / 'turns' / str(turn.get('n')) / 'side.log'
         seen = transcript(log) if events > 0 else []
+        text = writing(log, seen) if events > 0 else ''
         out['turn'] = dict(n=turn.get('n'), kind=turn.get('kind'), model=turn.get('model'),
                            started=turn.get('started'), events=seen[-events:] if events > 0 else [],
-                           steps=steps_of(seen, setup, chat.get('repo'), folder) if events > 0 else [],
-                           text=writing(log, seen) if events > 0 else '')
+                           steps=steps_of(seen, setup, chat.get('repo'), folder, text) if events > 0 else [],
+                           text=text)
     return out
 
 
@@ -484,8 +485,9 @@ _QUIET = frozenset(('todowrite', 'todo', 'todo_write', 'update_plan', 'toolsearc
 _SHELL_CALL = re.compile(r'\bext call ([A-Za-z0-9_.-]+)')
 
 
-def steps_of(events: list, setup: dict, repo, folder, answer=None) -> list:
-    """What the model did on the way to an answer, one short line each, whatever the harness calls it."""
+def steps_of(events: list, setup: dict, repo, folder, answer='') -> list:
+    """What the model did on the way to an answer, one short line each, whatever the harness calls it. What it said
+    last is no step when it is the answer, which stands below them."""
     own = {t['name']: t for server in setup.get('servers') or [] for t in server.get('tools') or []}
     out = []
 
@@ -502,7 +504,7 @@ def steps_of(events: list, setup: dict, repo, folder, answer=None) -> list:
         out.append(step)
 
     says = [e for e in events if e.get('kind') == 'message' and (e.get('text') or '').strip()]
-    last = says[-1] if says and (answer is None or says[-1]['text'].strip() == answer.strip()) else None
+    last = says[-1] if says and says[-1]['text'].strip()[:MAX_ANSWER] == answer.strip()[:MAX_ANSWER] else None
     for event in events:
         kind, name = event.get('kind'), str(event.get('tool') or '')
         if kind == 'message' and event is not last and (event.get('text') or '').strip():
@@ -680,7 +682,7 @@ def asked_of(turn: dict) -> str | None:
     return 'goal' if turn.get('kind') == 'goal' else None
 
 
-def work_of(turn_dir: Path, turn: dict, chat: dict, folder: Path, answer=None) -> dict:
+def work_of(turn_dir: Path, turn: dict, chat: dict, folder: Path, answer='') -> dict:
     """What the model did in a turn, and how long it took."""
     return dict(steps=steps_of(transcript(turn_dir / 'side.log'), chat.get('setup') or {}, chat.get('repo'), folder, answer),
                 seconds=max(0, int(time.time()) - int(turn.get('started') or time.time())))
@@ -716,7 +718,7 @@ def run_turn(folder: Path, n: int) -> int:
         code = dispatch(turn_dir, spec, repo, limit, None, agent_spec(setup, False), every.values())
     answer = (read_text(turn_dir / 'side.last', MAX_ANSWER * 4) or '').strip()
     sid = (read_text(turn_dir / 'side.session', 256) or '').strip()
-    did = work_of(turn_dir, turn, chat, folder, answer or None)
+    did = work_of(turn_dir, turn, chat, folder, answer)
     with locked(folder):
         chat = read_chat(folder)
         now = chat.get('turn')
@@ -860,7 +862,7 @@ def stop_turn(folder: Path) -> dict:
             turn_dir = folder / 'turns' / str(turn.get('n'))
             wrote = '' if turn.get('kind') == 'goal' else writing(turn_dir / 'side.log', transcript(turn_dir / 'side.log')).strip()
             add_message(chat, 'assistant', 'stopped', 'Stopped before it answered.', turn.get('model'), wrote=wrote,
-                        asked=asked_of(turn), **work_of(turn_dir, turn, chat, folder, wrote or None))
+                        asked=asked_of(turn), **work_of(turn_dir, turn, chat, folder, wrote))
             chat['turn'] = None
             write_chat(folder, chat)
     return chat

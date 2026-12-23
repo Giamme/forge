@@ -6,6 +6,7 @@ No real model is ever called.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
+import os
 import subprocess
 import sys
 import time
@@ -284,6 +285,39 @@ class ChatTests(ChatCase):
         self.assertNotIn('seconds', last)                  # nobody knows when it ended
         self.answers('limits.toml')
         self.assertEqual(self.state(self.chat('retry', folder))['messages'][-1]['text'], 'limits.toml')
+
+    def test_all_the_model_said_shows_while_it_answers_and_after_it_was_cut_off(self):
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import forge_chat
+        folder, _ = self.new()
+
+        def said(n, text):
+            return json.dumps({'type': 'assistant', 'message': {'id': f'm{n}', 'role': 'assistant', 'content': [{'type': 'text', 'text': text}]}})
+
+        def writes(text):
+            return [json.dumps({'type': 'stream_event', 'event': e}) for e in (
+                dict(type='content_block_start', index=0, content_block={'type': 'text', 'text': ''}),
+                dict(type='content_block_delta', index=0, delta={'type': 'text_delta', 'text': text}))]
+        lines = [json.dumps({'type': 'system', 'subtype': 'init', 'session_id': 'abcdefgh-1'}), said(1, 'First.'), said(2, 'Second.')]
+        log = folder / 'turns' / '1' / 'side.log'
+        log.parent.mkdir(parents=True)
+        log.write_text('\n'.join(lines) + '\n')
+        chat = json.loads((folder / 'chat.json').read_text())
+        chat['messages'] = [dict(n=1, role='user', kind='message', text='Which file?', at=1)]
+        chat['turn'] = dict(n=1, kind='reply', model='opus:high', started=1, pid=os.getpid())
+        # A harness that shows whole messages: the last one is what it writes now, the others are steps.
+        turn = forge_chat.describe(folder, chat)['turn']
+        self.assertEqual(([s['text'] for s in turn['steps']], turn['text']), (['First.'], 'Second.'))
+        # One that streams: the message before the one it writes is not lost.
+        log.write_text('\n'.join(lines + writes('Thi')) + '\n')
+        turn = forge_chat.describe(folder, chat)['turn']
+        self.assertEqual(([s['text'] for s in turn['steps']], turn['text']), (['First.', 'Second.'], 'Thi'))
+        # Its process went: there is no answer, so all it said are steps.
+        gone = subprocess.Popen([sys.executable, '-c', ''])
+        gone.wait()
+        chat['turn']['pid'] = gone.pid
+        last = forge_chat.settle(folder, chat)['messages'][-1]
+        self.assertEqual((last['kind'], [s['text'] for s in last['steps']]), ('error', ['First.', 'Second.']))
 
     def test_a_never_send_repository_sends_nothing(self):
         (self.repo / '.forge').mkdir()
