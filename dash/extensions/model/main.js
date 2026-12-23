@@ -4,6 +4,7 @@
 import { chord, isTyping, pressOnce } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
+import { shows } from './~kit/show.js'
 import { cameLast } from './~kit/tabs.js'
 import { rename as renameModel } from './doc/acts.js'
 import { wordsOf } from './doc/library.js'
@@ -47,8 +48,7 @@ if (hello.document) studio.tab = tabOf(studio, hello.document)
 const stage = new Stage(studio, $('view'))
 stage.scale = hello.theme?.scale || 1
 studio.stage = stage
-let visible = hello.visible ?? true
-const theirs = new Theirs(studio, { seen: (ask) => forge.bus.send({ topic: 'seen', data: { ask } }), visible: () => visible })
+const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
@@ -453,8 +453,13 @@ forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context, from }) => studio.attempt(async () => begin(await forge.project.get(), context, from)))
 forge.on('files.changed', ({ folder, paths = [] }) => studio.attempt(() => studio.reload(folder === '.' ? paths : paths.map((path) => `${folder}/${path}`))))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
+const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy
+shows(forge, hello, {
+  has: (what) => mayShow(what) && studio.doc?.folder === what.path,
+  takes: (what) => mayShow(what) && !studio.tab,
+  show: (what) => studio.attempt(() => theirs.show(what)),
+})
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
-forge.on('visible.changed', (now) => void ({ visible } = now))
 cameLast(forge, hello, (last) => studio.here(last))
 forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
 studio.draw()

@@ -5,6 +5,7 @@ import { chord, isTyping, keysBack, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
 import { pictureOf, toBlob } from './~kit/picture.js'
+import { shows } from './~kit/show.js'
 import { cameLast } from './~kit/tabs.js'
 import { FOLDER, slug } from './doc/board.js'
 import { nameOf, outerOf, refOf } from './doc/edit.js'
@@ -58,7 +59,7 @@ const inspector = new Inspector(studio, $('right'), { components: ofComponent(st
 const swap = new Swap(studio)
 const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name) })
 const play = new Play(studio, $('play'), $('app'))
-const theirs = new Theirs(studio) // what an AI does while the board is open
+const theirs = new Theirs(studio, { open: (name) => toBoard(name) }) // what an AI does while the board is open
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
 if (!studio.alone) studio.onback = (name) => openBoard(name) // a tab looks for its own itself
@@ -252,6 +253,12 @@ forge.on('panel.action', ({ id }) => run(id))
 forge.on('command.run', ({ id }) => run(id))
 
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && !waits() && studio.attempt(() => theirs.take(data)))
+const mayShow = ({ project }) => project === studio.project?.id && !!studio.boards && !play.at && !theirs.busy
+shows(forge, hello, {
+  has: (what) => mayShow(what) && studio.board?.name === what.board,
+  takes: (what) => mayShow(what) && !studio.alone,
+  show: (what) => studio.attempt(() => theirs.show(what)),
+})
 forge.on('store.changed', ({ key }) => {
   if (studio.board && key === studio.board.stepsKey.key) studio.board.loadSteps().then(() => studio.draw(), () => {})
 })

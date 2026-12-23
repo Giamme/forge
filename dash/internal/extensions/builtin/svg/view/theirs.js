@@ -1,7 +1,7 @@
 // theirs.js: what an AI does to the project's drawings while a person looks on (ai/desk.js says it on the bus). A line
 // tells it. In the open drawing marks show where, in the gallery the drawings and results that are new or changed wear a
 // sign for a while. The view goes along to them, unless the person is at work here: what they have open, marked or
-// looked for stays as it is.
+// looked for stays as it is. What an AI asks to have shown comes before them at once.
 import { isWriting } from '../~kit/controls.js'
 import { html, nothing } from '../~kit/html.js'
 import { find } from '../doc/style.js'
@@ -29,8 +29,31 @@ export class Theirs {
     this.turn += 1
     this.told = { by, title, takes, keys, icons, paths: marks.map((mark) => mark.path).filter((path) => library.entry(path)) }
     studio.marks = keys.length ? [{ id: this.turn, keys, by }] : []
-    if (studio.follows && !studio.gesture && !studio.editing && !isWriting() && performance.now() - this.touched > HANDS) this.go()
-    studio.draw()
+    if (studio.follows && !this.busy && performance.now() - this.touched > HANDS) this.go()
+    this.stay()
+  }
+
+  // busy says that the person is in the middle of something.
+  get busy() {
+    const { gesture, editing } = this.studio
+    return !!(gesture || editing || isWriting() || document.querySelector('dialog[open]'))
+  }
+
+  // show brings before the person what an AI wants them to see: a drawing, or a folder in the gallery.
+  async show({ by, title, file, folder }) {
+    const { studio } = this
+    await studio.reload()
+    if (!file) studio.lookIn(folder)
+    else if (studio.place === 'edit' && studio.doc?.path === file) studio.canvas.fit()
+    else await studio.open(file)
+    this.told = { by, title, paths: [], takes: [], keys: [], icons: null }
+    studio.marks = []
+    this.stay()
+  }
+
+  // stay has the line and the signs be there for a while.
+  stay() {
+    this.studio.draw()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.done(), STAYS)
   }

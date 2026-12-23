@@ -4,6 +4,7 @@
 import { chord, isTyping, keysBack, steady, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, render } from './~kit/html.js'
+import { shows } from './~kit/show.js'
 import { cameLast } from './~kit/tabs.js'
 import { nameOf } from './doc/library.js'
 import { selectorOf } from './doc/names.js'
@@ -478,11 +479,8 @@ async function begin(project, context = null) {
     else if (context?.file) await studio.open(context.file)
     else if (context?.make && studio.loaded) await make(context.make, context.with)
     else if (context?.home || context?.files || context?.takes) await fromTab(context)
-    else if (context?.folder !== undefined && studio.loaded) {
-      studio.go('gallery')
-      studio.shelf = context.folder ? { kind: 'folder', path: context.folder } : { kind: 'all' }
-      studio.draw()
-    } else if (fresh && studio.loaded) await goBack(studio, kept.at?.[project.id])
+    else if (context?.folder !== undefined && studio.loaded) studio.lookIn(context.folder)
+    else if (fresh && studio.loaded) await goBack(studio, kept.at?.[project.id])
   } finally {
     beginning--
   }
@@ -503,6 +501,12 @@ forge.on('visible.changed', (now) => {
 cameLast(forge, hello, (last) => studio.here(last))
 forge.on('openers.changed', () => findDesign(studio)) // the user turned an extension on or off
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && !waits() && studio.attempt(() => theirs.take(data)))
+const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy
+shows(forge, hello, {
+  has: (what) => mayShow(what) && studio.place === 'edit' && studio.doc?.path === what.file,
+  takes: (what) => mayShow(what) && !studio.tab,
+  show: (what) => studio.attempt(() => theirs.show(what)),
+})
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
 forge.on('runs.changed', () => making.ways.run.follow())

@@ -189,6 +189,30 @@ it('says what is before the person from the page alone that they came to last', 
   expect(await picked()).toMatchObject({ board: 'tea' })
 })
 
+it('goes at once to what an AI shows, and a tab only to what is on its own board', async () => {
+  const sent = vi.spyOn(lab.bridge.bus, 'send')
+  const answers = () => sent.mock.calls.filter(([{ topic }]) => topic === 'kit.shown').length
+  const shows = (what) => lab.emit('bus.message', { topic: 'kit.show', data: { ask: 'a', what: { project: 'shop', by: 'Designer', title: 'shows Coffee', board: 'coffee', ...what } } })
+  const tab = await page({ document: 'tea' })
+  await shows({})
+  expect([open(tab), answers()]).toEqual(['tea', 0])
+  await shows({ board: 'tea', frame: 'home' })
+  await until(() => expect([tab.studio.picked, words($('#strip'))]).toEqual([[{ frame: 'home', key: null }], expect.stringContaining('Designer shows Coffee')]))
+  expect([answers(), lab.opened]).toEqual([1, []])
+  // What is on another board comes up in the page that has them all, and in the project that it is about.
+  tab.studio.project = { id: 'elsewhere' }
+  const main = await page({ context: { board: 'tea' } })
+  await shows({ project: 'another' })
+  expect(answers()).toBe(1)
+  await shows({})
+  await until(() => expect([open(main), answers()]).toEqual(['coffee', 2]))
+  // Who plays the prototype, or writes, is left there.
+  main.studio.editing = { end() {} }
+  await shows({ board: 'tea' })
+  expect([open(main), answers()]).toEqual(['coffee', 2])
+  main.studio.editing = null
+})
+
 it('takes along the pictures that wait for a board to be opened', async () => {
   lab.put('brand/logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
   const home = await page({ context: { put: ['brand/logo.svg'], home: true } })

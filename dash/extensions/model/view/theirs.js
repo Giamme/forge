@@ -1,6 +1,6 @@
 // theirs.js: what an AI does to the project's models while a person looks on (ai/desk.js says it on the bus). A line
 // tells it, what it changed is marked in the view for a while, and the view goes along to it, unless the person is at
-// work here: what they have open and picked stays as it is.
+// work here: what they have open and picked stays as it is. What an AI asks to have shown comes before them at once.
 import { isWriting } from '../~kit/controls.js'
 import { html, nothing } from '../~kit/html.js'
 import { find } from '../doc/scene.js'
@@ -11,49 +11,47 @@ const STAYS = 9000 // ms that the line and the marks are there
 const HANDS = 4000 // ms after a person last did something in the page in which the view is theirs
 
 export class Theirs {
-  // seen(ask) answers an AI that asked to have something shown: it is. visible() says whether the page is before the person.
-  constructor(studio, { seen, visible }) {
+  constructor(studio) {
     this.studio = studio
-    this.seen = seen
-    this.visible = visible
     this.told = null // { by, title, path, names, clip }: what was done last
     this.touched = -Infinity
     for (const type of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(type, () => (this.touched = performance.now()), { capture: true, passive: true })
   }
 
-  get free() {
-    const { studio } = this
-    return studio.follows && !studio.gesture && !isWriting() && performance.now() - this.touched > HANDS
+  // busy says that the person is in the middle of something.
+  get busy() {
+    return !!(this.studio.gesture || isWriting() || document.querySelector('dialog[open]'))
   }
 
-  async take({ project, by, title, path = null, names = [], clip = null, view = null, show = false, ask = null }) {
+  async take({ project, by, title, path = null, names = [], clip = null, show = false }) {
     const { studio } = this
     if (project !== studio.project?.id || !studio.loaded) return
-    // Only a page that the person looks at shows what is to be shown, and the tab of a model only that one. Where there is
-    // none, the app offers to open one.
-    const shows = this.visible() && (!studio.tab || studio.tab.is(path))
-    if (ask && shows) this.seen(ask)
     await studio.reload()
-    if (ask && !shows) return
     this.told = { by, title, path, names, clip }
     const here = !!path && studio.doc?.folder === path
     studio.marks = here ? names.filter((name) => find(studio.scene, name)) : (studio.doc?.marks ?? [])
-    if (ask) await this.show(view)
-    else if (this.free || show) await this.go()
-    studio.stage.changed('picked')
-    studio.draw()
-    clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.done(), STAYS)
+    if (show || (studio.follows && !this.busy && performance.now() - this.touched > HANDS)) await this.go()
+    this.stay()
   }
 
-  // show brings something before the person that the AI wants them to see.
-  async show(view) {
-    const { studio, told } = this
-    const { path, names, clip } = told
+  // show brings before the person what an AI wants them to see: a model or a 3D file, with some of its objects picked, a
+  // movement that plays, or from a side.
+  async show({ by, title, path, names = [], clip = null, view = null }) {
+    const { studio } = this
+    await studio.reload()
     if (studio.doc?.folder !== path && !(await (studio.library.model(path) ? studio.open(path) : viewFile(studio, path)))) return
     studio.marks = []
     studio.show({ objects: names, clip, view })
-    this.told = { ...told, names: [], clip: null } // it is there: nothing more to press for
+    this.told = { by, title, path, names: [], clip: null } // it is there: nothing more to press for
+    this.stay()
+  }
+
+  // stay has the line and the marks be there for a while.
+  stay() {
+    this.studio.stage.changed('picked')
+    this.studio.draw()
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.done(), STAYS)
   }
 
   // go brings what was done before the person, where that takes nothing from them.

@@ -224,6 +224,16 @@ export class Studio {
     this.draw()
   }
 
+  // lookIn shows what the gallery has in a folder, or all of it.
+  lookIn(folder) {
+    if (this.tab) return void this.attempt(() => this.tab.home({ folder }))
+    this.go('gallery')
+    this.shelf = folder ? { kind: 'folder', path: folder } : { kind: 'all' }
+    this.find = ''
+    this.filter = null
+    this.draw()
+  }
+
   // showTakes brings results into view, marked.
   showTakes(ids, { mark = true } = {}) {
     if (this.tab) return void this.attempt(() => this.tab.home({ takes: ids }))

@@ -119,20 +119,16 @@ it('says why its file does not open, until it does', async () => {
   expect([studio.doc.path, studio.tab.empty]).toEqual([CRATE, null])
 })
 
-it('shows what an AI wants seen where it is the one and in sight, and tells of the rest', async () => {
+it('shows what an AI wants seen of its model at once, and tells of the rest', async () => {
   const lab = shop()
   const studio = await page(lab, LAMP)
-  let visible = true
-  const seen = vi.fn()
-  const theirs = (studio.theirs = new Theirs(studio, { seen, visible: () => visible }))
-  const ask = (path) => theirs.take({ project: 'shop', by: 'Modeller', title: 'has something to show', path, names: ['Foot'], show: true, ask: `ask ${path}` })
-  await ask(ROBOT)
-  expect([seen.mock.calls, theirs.told, studio.picked]).toEqual([[], null, []])
-  await ask(LAMP)
-  expect([seen.mock.calls, studio.picked]).toEqual([[[`ask ${LAMP}`]], ['Foot']])
-  visible = false
-  await ask(LAMP)
-  expect(seen).toHaveBeenCalledTimes(1)
+  const theirs = (studio.theirs = new Theirs(studio))
+  await theirs.show({ by: 'Modeller', title: 'shows Foot', path: LAMP, names: ['Foot'] })
+  expect([studio.picked, studio.marks, theirs.told.title, theirs.more()]).toEqual([['Foot'], [], 'shows Foot', null])
+  expect(theirs.busy).toBe(false)
+  studio.gesture = {}
+  expect(theirs.busy).toBe(true)
+  studio.gesture = null
   // Another model that is made meanwhile stays out of here: the line offers a tab for it.
   await theirs.take({ project: 'shop', by: 'Modeller', title: 'made Robot', path: ROBOT, show: true })
   expect([studio.doc.folder, theirs.more().title, lab.opened]).toEqual([LAMP, 'Open', []])

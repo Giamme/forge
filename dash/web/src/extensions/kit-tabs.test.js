@@ -1,6 +1,6 @@
 // The kit's tabs.js: a page that is open for one document alone, and which of an extension's pages the person came to last.
 import { beforeEach, expect, it, vi } from 'vitest'
-import { render } from '../../../internal/extensions/kit/html.js'
+import { html, render } from '../../../internal/extensions/kit/html.js'
 import { cameLast, openTab, Tab } from '../../../internal/extensions/kit/tabs.js'
 import { fakeBridge } from './fake-bridge.js'
 
@@ -18,9 +18,9 @@ beforeEach(() => {
     title,
     all: 'All boards',
     find: (name) => there.has(name),
-    open: async (name) => {
+    open: async (name, more) => {
       if (name === 'boards/broken') throw new Error('Its file does not read')
-      shown.push(name)
+      shown.push(more ? [name, more] : name)
     },
     names: (name) => names(name),
     draw: () => render(tab.page(), document.body),
@@ -34,14 +34,19 @@ it('shows what it is for, and opens any other in a tab of its own', async () => 
   expect([shown, tab.empty, tab.is('boards/landing'), tab.is('boards/pricing')]).toEqual([['boards/landing'], null, true, false])
   expect(await tab.other('boards/pricing')).toBeNull()
   await openTab(lab.bridge, { panel: 'design', title }, 'boards/landing')
+  await openTab(lab.bridge, { panel: 'design', title }, 'boards/pricing', { left: 300 }, { put: ['logo.svg'] })
   await tab.home()
   await tab.home({ make: 'words' })
   expect(lab.opened).toEqual([
     { panel: 'design', document: 'boards/pricing', title: 'pricing' },
     { panel: 'design', document: 'boards/landing', title: 'landing' },
+    { panel: 'design', document: 'boards/pricing', title: 'pricing', context: { look: { left: 300 }, put: ['logo.svg'] } },
     { panel: 'design', context: { home: true } },
     { panel: 'design', context: { make: 'words' } },
   ])
+  // What the page is opened to show of it goes along.
+  await tab.show({ frame: 'hero' })
+  expect(shown.at(-1)).toEqual(['boards/landing', { frame: 'hero' }])
 })
 
 it('goes along with a new name, says when there is none any more, and has it again', async () => {
@@ -61,6 +66,8 @@ it('goes along with a new name, says when there is none any more, and has it aga
   tab.on.why = () => 'The project’s folder is not there'
   tab.lost()
   expect(said()[1]).toBe('The project’s folder is not there')
+  render(tab.page(false, html`<button type="button">Put it back</button>`), document.body)
+  expect([...document.querySelectorAll('fd-empty button')].map((one) => one.textContent)).toEqual(['Put it back', 'All boards'])
 })
 
 it('says why something does not open, and that it is being read', async () => {

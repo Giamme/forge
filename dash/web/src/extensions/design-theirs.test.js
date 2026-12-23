@@ -102,3 +102,42 @@ describe('the view', () => {
     expect(show()).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('what an AI wants the person to see', () => {
+  const see = (what) => theirs.show({ board: 'shop', by: 'Designer', title: 'shows Bag', ...what })
+  beforeEach(() => (studio.canvas.look = vi.fn()))
+  it('is before them at once, picked, also where they just were', async () => {
+    studio.canvas.el.dispatchEvent(new Event('wheel'))
+    await done()
+    await see({ frame: 'home', element: '#bag' })
+    expect(studio.picked).toEqual([{ frame: 'home', key: key('bag') }])
+    expect(studio.canvas.look).toHaveBeenCalledWith({ frame: 'home', key: key('bag') })
+    expect([line().querySelector('span').textContent, line().querySelector('.fd-key'), studio.marks]).toEqual(['Designer shows Bag', null, []])
+    await see({ frame: 'cart' })
+    expect(studio.picked).toEqual([{ frame: 'cart', key: null }])
+    await see({})
+    expect(studio.canvas.fit).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(9000)
+    expect(theirs.told).toBeNull()
+  })
+  it('is on another board, which is opened, unless that does not open', async () => {
+    const other = { name: 'cafe', frame: () => null }
+    theirs = new Theirs(studio, { open: vi.fn(async (name) => name === 'cafe' && (studio.board = other)) })
+    await see({ board: 'nowhere' })
+    expect([studio.board.name, theirs.told]).toEqual(['shop', null])
+    studio.draw = vi.fn()
+    await see({ board: 'cafe', frame: 'gone' })
+    expect([studio.board.name, studio.canvas.fit.mock.calls.length, theirs.told.by]).toEqual(['cafe', 1, 'Designer'])
+  })
+  it('has to wait while they are in the middle of something', () => {
+    expect(theirs.busy).toBe(false)
+    const dialog = document.body.appendChild(document.createElement('dialog'))
+    dialog.setAttribute('open', '')
+    expect(theirs.busy).toBe(true)
+    dialog.remove()
+    studio.gesture = {}
+    expect(theirs.busy).toBe(true)
+    Object.assign(studio, { gesture: null, editing: {} })
+    expect(theirs.busy).toBe(true)
+  })
+})
