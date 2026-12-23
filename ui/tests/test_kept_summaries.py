@@ -160,6 +160,17 @@ class KeptTests(Case):
                 known = {name for name, _sign in kept.there} | set(kept.missing)
                 self.assertEqual({name for name in looked if name.startswith(str(self.runs))} - known, set())
 
+    def test_a_path_and_its_open_file_have_one_signature(self):
+        # Two for one file read as a file that changed meanwhile, and the summary was never kept: Python on Windows
+        # answers when a file was made to who asks by its path, and when it was last changed to who has it open.
+        path = self.base / 'file'
+        put(path, 'one')
+        time.sleep(0.1)
+        with open(path, 'a', encoding='utf-8') as stream:
+            stream.write(' and two')
+        with open(path, 'rb') as stream:
+            self.assertEqual(reader._sign(os.stat(path)), reader._sign(os.fstat(stream.fileno())))
+
     def test_a_run_dir_that_goes_leaves_the_list(self):
         catalog = self.catalog()
         with self.settle:
@@ -171,6 +182,8 @@ class KeptTests(Case):
 
     def test_a_file_written_just_now_is_read_again(self):
         catalog = self.catalog()
+        for path in self.runs.rglob('*'):       # a copied file has the time of the one it was copied from
+            os.utime(path)
         catalog.runs()
         self.assertEqual(reader._SUMMARIES.items, {})
         later = time.time() + 60

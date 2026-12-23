@@ -174,7 +174,10 @@ func link(t *testing.T, to, at string) {
 
 // A settings file is often a link into a folder of dotfiles that is kept in git.
 func TestALinkedFileStaysLinked(t *testing.T) {
-	home := t.TempDir()
+	home, err := filepath.EvalSymlinks(t.TempDir()) // the temp folder has another name of its own on macOS and Windows
+	if err != nil {
+		t.Fatal(err)
+	}
 	config, dotfiles := filepath.Join(home, ".config"), filepath.Join(home, "dotfiles")
 	for _, dir := range []string{filepath.Join(dotfiles, "config", "dash"), config} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
