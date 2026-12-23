@@ -70,7 +70,9 @@ export function keepWhole({ board, canvas }, draft) {
 export const TURNS = 8 // how often a page is looked over at most
 export function giveWay(draft, board, frame, view, wide, keeps = () => false) {
   const found = checkFrame(board, frame, view, ['size', 'tight']).flatMap(({ keys }) => keys)
-  const all = new Map([...roomFor(view, found, wide), ...narrowed(view, wide)].map((one) => [one.key, { ...one, node: view.page.node(one.key) }]))
+  // Edges come before all else that is found of a thing: it may have room then.
+  const each = [...roomFor(view, found, wide), ...narrowed(view, wide)].sort((a, b) => (a.how === 'edges') - (b.how === 'edges'))
+  const all = new Map(each.map((one) => [one.key, { ...one, node: view.page.node(one.key) }]))
   const list = outermost(view, [...all.values()].filter(({ node }) => !isInCopy(node) && !keeps(node)))
   for (const one of list) makeRoom(draft, view, one, wide)
   return list

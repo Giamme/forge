@@ -10,7 +10,7 @@ import { stepsOf, tokensOf } from './tokens.js'
 const MOST = 32 // px between things that stood side by side: more was the room between two columns
 const LEAST = 24 // px between them where nothing but the room that a wide page has to spare kept them apart
 const SMALL = 0.55 // of the room: what is no wider, as links and buttons are, goes on in the next line
-const CLOSE = 12 // px between links and buttons are enough, where that keeps them in one line
+const CLOSE = 12 // px between links and buttons are enough, where that keeps them in one line, and between lines of them
 const MINOR = 0.2 // of the room: where all the others take no more, as an icon beside words does, the row is not what lacks it
 const ENOUGH = 320 // px in which anything finds room: a row that leaves so many to one of its things is not what lacks it
 const COLUMN = 240 // px that are enough for a column, as three quarters of what it has on the wide page are, and
@@ -142,6 +142,7 @@ function turned(view, key, wide) {
   const room = windowIn(view, key)
   const n = columnsIn(view, key, wide, room)
   if (flowOf(view, key).kind === 'grid') return n > 1 ? { how: 'columns', n } : { how: 'stack' }
+  if (between(view, key, wide).length) return { how: 'wrap' }
   const isSmall = ({ key: kid }) => num(view.style(kid).flexGrow) === 0 && (widthOf(view, kid) ?? wide?.box(kid)?.width ?? view.box(kid).width) <= room * SMALL
   // Links that happen to be all as wide are no cards.
   if (kids.every(isSmall) && (n < 2 || kids.some(({ key: kid }) => widthOf(view, kid) === null))) {
@@ -152,6 +153,32 @@ function turned(view, key, wide) {
 }
 // sizeIn is how much of a row a thing takes that has all of its room, with its margins.
 const sizeIn = (view, key, wide) => (widthOf(view, key) ?? (wide?.box(key) ?? view.box(key)).width) + edgesIn(view, key, ['marginLeft', 'marginRight'])
+
+// between is what stands between the name of a page and what is at its other end, a button or so: its links. Where these two
+// have room beside each other they stay in one line on a phone, and the links go below, unless that takes a line more than one
+// after the other does. Nothing for any other row.
+function between(view, key, wide) {
+  const kids = inFlow(view, key)
+  const [first, last, links] = [kids[0], kids.at(-1), kids.slice(1, -1)]
+  const isPress = ({ key: kid, tag }) => tag === 'button' || hasGround(view, kid)
+  const isNav = ({ key: kid, tag }) => tag === 'nav' || isRow(view, kid)
+  const isHead = links.length && !isPress(first) && ((links.length === 1 && isNav(links[0])) || (isPress(last) && !links.some(isPress)))
+  if (!isHead) return []
+  const [room, gap] = [windowIn(view, key), num(view.style(key).columnGap)]
+  const widths = kids.map((kid) => sizeIn(view, kid.key, wide))
+  const isSmall = (i) => widths.at(i) <= room * SMALL && num(view.style(kids.at(i).key).flexGrow) === 0
+  if (!isSmall(0) || !isSmall(-1) || widths[0] + gap + widths.at(-1) > room || !links.every((one, i) => isNav(one) || isSmall(i + 1))) return []
+  return 1 + linesIn(widths.slice(1, -1), room, gap) <= linesIn(widths, room, gap) ? links.map((one) => one.key) : []
+}
+// linesIn is how many lines things of some widths take that go on in the next one.
+function linesIn(widths, room, gap) {
+  let [n, left] = [0, 0]
+  for (const width of widths) {
+    if (n && width <= left) left -= width + gap
+    else [n, left] = [n + 1, room - width - gap]
+  }
+  return n
+}
 
 // columnsIn is how many columns there is room for of things that are all as wide on the wide page: 1 where they are not. The last
 // line is to be as full as can be: four things go two by two, and not three and one. Where nothing but the width that three say
@@ -280,7 +307,7 @@ export const waySaid = ({ how, n }) => ({ wrap: 'Let them go on in the next line
 
 // makeRoom has a row, a grid, or a box give way, as roomFor and narrowed say.
 export function makeRoom(draft, view, { key, how, n }, wide = null) {
-  if (how === 'wrap') goOn(draft, view, key)
+  if (how === 'wrap') goOn(draft, view, key, wide)
   else if (how === 'closer') setStyle(draft, view, key, { gap: `${n}px`, ...(widthOf(view, key) !== null && { width: unsaid(hold(view, key), 'width', 'auto') }) }, null, hold(view, key).rules)
   else if (how === 'fill') fill(draft, view, key)
   else if (how === 'edges') setStyle(draft, view, key, edgesOf(view, key))
@@ -337,12 +364,25 @@ export function fitIn(draft, view, key, most = roomIn(view, key), room = most) {
 const isAuto = (view, key, side) => saysOf(view, key, `margin-${side}`).value === 'auto'
 
 // goOn has a row go on in the next line. What it pushed to the far end begins one of its own, below what stood alone before it.
-function goOn(draft, view, key) {
-  setStyle(draft, view, key, { 'flex-wrap': 'wrap' }, null, hold(view, key).rules)
-  const [one, next] = inFlow(view, key).map((kid) => kid.key)
+function goOn(draft, view, key, wide) {
+  setStyle(draft, view, key, { 'flex-wrap': 'wrap', ...(num(view.style(key).rowGap) < CLOSE && { 'row-gap': `${CLOSE}px` }) }, null, hold(view, key).rules)
+  const kids = inFlow(view, key).map((kid) => kid.key)
+  const [one, next] = kids
+  const below = between(view, key, wide)
+  if (below.length) return endsFirst(draft, view, kids, below)
   if (!isAuto(view, next, 'left') && !isAuto(view, one, 'right')) return
   setStyle(draft, view, one, { width: '100%', ...(isAuto(view, one, 'right') && { 'margin-right': '0' }) })
   if (isAuto(view, next, 'left')) setStyle(draft, view, next, { 'margin-left': '0' })
+}
+
+// endsFirst has the ends of a row stand in one line, and what is between them below, as between has it.
+function endsFirst(draft, view, kids, below) {
+  const grows = (kid) => num(view.style(kid).flexGrow) > 0
+  const auto = (kid, side) => isAuto(view, kid, side) && { [`margin-${side}`]: '0' }
+  for (const kid of below) setStyle(draft, view, kid, { order: '1', ...(grows(kid) && { 'flex-basis': '100%' }), ...auto(kid, 'left'), ...auto(kid, 'right') })
+  // What pushed the last thing to the far end is not beside it any more.
+  const isPushed = below.some((kid) => grows(kid) || isAuto(view, kid, 'left') || isAuto(view, kid, 'right'))
+  if (isPushed && !isAuto(view, kids[0], 'right')) setStyle(draft, view, kids.at(-1), { 'margin-left': 'auto' })
 }
 
 // stack puts what stands side by side in a box one under another, or in n columns. The box is as high as that is then.

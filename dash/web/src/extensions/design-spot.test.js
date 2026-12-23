@@ -21,6 +21,14 @@ describe('a spot in a container', () => {
     expect(spotIn(wide, grid, 'x', false, { x: 5, y: 90 })).toMatchObject({ index: 3, line: { y: 60 } })
     expect(spotIn(wide, grid, 'x', false, { x: 300, y: 90 })).toMatchObject({ index: 5 })
   })
+  it('is beside what stands in a line, whatever stands below it', () => {
+    // The name of a page and its button, with the links under both.
+    const head = [box(0, 0), box(0, 60, 300), box(200, 0)]
+    const wide = box(0, 0, 300, 110)
+    expect(spotIn(wide, head, 'x', false, { x: 120, y: 20 })).toMatchObject({ index: 2, line: { x: 150, y: 0 } })
+    expect(spotIn(wide, head, 'x', false, { x: 290, y: 20 })).toMatchObject({ index: 3 })
+    expect(spotIn(wide, head, 'x', false, { x: 10, y: 80 })).toMatchObject({ index: 1, line: { y: 60 } })
+  })
   it('runs the other way where the container does', () => {
     const row = [box(220, 0), box(110, 0), box(0, 0)]
     expect(spotIn(box(0, 0, 320, 50), row, 'x', true, { x: 310, y: 20 })).toMatchObject({ index: 0 })

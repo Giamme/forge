@@ -12,11 +12,12 @@ export function spotIn(box, kids, along, back, p) {
   const { from, size, cross, far } = AXES[along]
   const line = (at, start, length) => (along === 'x' ? { x: at, y: start, width: 0, height: length } : { x: start, y: at, width: length, height: 0 })
   if (!kids.length) return { index: 0, line: null }
-  // Children that wrapped stand in lines: the one the point is in, or nearest to.
+  // Children that wrapped stand in lines: the one the point is in, or nearest to. A page may have the last of them stand in the
+  // first line (order).
   const rows = []
   kids.forEach((kid, i) => {
-    const row = rows.at(-1)
-    if (row && kid[cross] < row.end && kid[cross] + kid[far] > row.start) {
+    const row = rows.findLast((one) => kid[cross] < one.end && kid[cross] + kid[far] > one.start)
+    if (row) {
       row.kids.push(i)
       row.start = Math.min(row.start, kid[cross])
       row.end = Math.max(row.end, kid[cross] + kid[far])

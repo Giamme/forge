@@ -122,7 +122,7 @@ it('a grid that goes past a phone gets one column', async () => {
 describe('what else has too little room on a phone', () => {
   const line = (y, ...boxes) => Object.fromEntries(boxes.map(([id, x, width, height = 24]) => [id, [x, y, width, height]]))
   const LINKS = '<header id="top"><b id="name">Harbour Tea</b><a id="a" href="#">Boxes</a><a id="b" href="#">Growers</a><a id="c" href="#">Bag</a></header>'
-  const top = { styles: { top: { display: 'flex', columnGap: '24px' } }, boxes: { top: [24, 0, 342, 40], ...line(8, ['name', 24, 140], ['a', 188, 90], ['b', 302, 90], ['c', 416, 90]) } }
+  const top = { styles: { top: { display: 'flex', columnGap: '24px', rowGap: '24px' } }, boxes: { top: [24, 0, 342, 40], ...line(8, ['name', 24, 140], ['a', 188, 90], ['b', 302, 90], ['c', 416, 90]) } }
 
   it('links and buttons go on in the next line', async () => {
     const it = await phone(top, { body: LINKS, css: '      #top { display: flex; gap: 24px; }\n' })
@@ -135,6 +135,31 @@ describe('what else has too little room on a phone', () => {
   it('and the name that they were pushed away from keeps a line of its own', async () => {
     const it = await phone(top, { body: LINKS.replace('id="a"', 'id="a" class="far"'), css: '      #top { display: flex; gap: 24px; }\n      .far { margin-left: auto; }\n' })
     expect(await it.mend(it.find()[0])).toContain('  #top {\n    flex-wrap: wrap;\n  }\n  .harbour-tea {\n    width: 100%;\n  }\n  .far {\n    margin-left: 0;\n  }\n')
+  })
+
+  it('and a button stays beside the name of the page, with the links below both, where that takes a line less', async () => {
+    const body = '<header id="top"><b id="name">Harbour Tea</b><nav id="nav"><a href="#">Boxes</a><a href="#">Growers</a></nav><button id="order">Order a box</button></header>'
+    const css = '      #top { display: flex; justify-content: space-between; gap: 24px; }\n'
+    const drawn = (nav, order = 120, style = {}) => ({ styles: { top: { display: 'flex', columnGap: '24px', rowGap: '24px' }, ...style }, boxes: { top: [24, 0, 342, 40], ...line(8, ['name', 24, 100], ['nav', 148, nav], ['order', 172 + nav, order]) } })
+    const said = async (drawing, page = body, rules = css) => {
+      const it = await phone(drawing, { body: page, css: rules })
+      return it.mend(it.find()[0])
+    }
+    expect(await said(drawn(300))).toContain('  #top {\n    flex-wrap: wrap;\n  }\n  .nav {\n    order: 1;\n  }\n}\n')
+    // What pushed the button to the far end does so no more: it goes there by itself.
+    const far = await said(drawn(300), body.replace('id="nav"', 'id="nav" class="far"'), '      #top { display: flex; gap: 24px; }\n      .far { margin-left: auto; }\n')
+    expect(far).toMatch(/\.far \{\n {4}order: 1;\n {4}margin-left: 0;\n {2}\}\n {2}\.order-a-box \{\n {4}margin-left: auto;\n {2}\}/)
+    const grows = await said(drawn(300, 120, { nav: { flexGrow: '1' }, top: { display: 'flex', columnGap: '24px', rowGap: '0px' } }))
+    expect(grows).toMatch(/#top \{\n {4}flex-wrap: wrap;\n {4}row-gap: 12px;\n {2}\}\n {2}\.nav \{\n {4}order: 1;\n {4}flex-basis: 100%;\n {2}\}\n {2}\.order-a-box \{\n {4}margin-left: auto;/)
+    // Without a nav it is a button that tells the ends from the links. A row of links, or of buttons, stays in its order.
+    const few = '<header id="top"><b id="name">Harbour Tea</b><a id="a" href="#">Boxes</a><a id="b" href="#">Growers</a><button id="order">Order</button></header>'
+    const four = { styles: { top: { display: 'flex', columnGap: '24px', rowGap: '24px' } }, boxes: { top: [24, 0, 342, 40], ...line(8, ['name', 24, 100], ['a', 148, 90], ['b', 262, 90], ['order', 376, 120]) } }
+    expect(await said(four, few)).toMatch(/\.boxes, \.growers \{|\.boxes \{\n {4}order: 1;\n {2}\}\n {2}\.growers \{\n {4}order: 1;/)
+    expect(await said(four, few.replace(/button/g, 'a'))).not.toContain('order: 1')
+    expect(await said(four, few.replace(/<(b|a) id/g, '<button id').replace(/<\/(b|a)>/g, '</button>'))).not.toContain('order: 1')
+    // A wide button has no room beside the name, and words are no links.
+    expect(await said(drawn(300, 240))).not.toContain('order: 1')
+    expect(await said(drawn(300), body.replace(/<nav.*nav>/, '<p id="nav">Three small tins</p>'))).not.toContain('order: 1')
   })
 
   it('cards that are all as wide stand in as many columns as there is room for, in full lines', async () => {
