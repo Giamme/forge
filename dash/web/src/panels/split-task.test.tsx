@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunDetail, Task } from '@/lib/forge'
+import { LATE } from '@/lib/settled'
 import { diffDetail } from '@/test/diffs'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
@@ -227,7 +228,8 @@ describe('what a part asks', () => {
     const detail = run([asks(), tests({ status: 'MERGED' })])
     const statuses = detail.tasks.map(({ id, status, title }) => ({ id, status, title, difficulty: null, accepted: false }))
     h.send('runs', { runs: [runSummary({ counts: detail.counts, task_statuses: statuses, decomposition: partsIn({ 'cart/cart-code': 'NEEDS_INPUT', 'cart/cart-tests': 'MERGED' }) })] })
-    expect(await screen.findByText('The cart/cart-code')).toBeInTheDocument()
+    // The page holds its place for its parts for LATE ms, and shows then what there is.
+    expect(await screen.findByText('The cart/cart-code', undefined, { timeout: 4 * LATE })).toBeInTheDocument()
     h.send('run:k1', detail)
     expect(await screen.findByText(/Keep the items sorted\?/)).toBeInTheDocument()
     expect(document.querySelectorAll('[data-task]')).toHaveLength(1)
