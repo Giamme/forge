@@ -27,7 +27,7 @@ import { pageOf } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { lostOnTheWay } from './lost.mjs'
@@ -224,6 +224,11 @@ try {
   await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
   if ((await frameElement.getAttribute('sandbox')) !== 'allow-scripts allow-forms') fail('the frame is not sandboxed as Contract 2 says')
   const frame = await frameElement.contentFrame()
+  // Its last word is in the status bar. Playwright looking into the frame counts as a press there, so not before that.
+  await page.waitForSelector('[data-slot=extension-status]:has-text("probe ran")', { timeout: 60_000 }).then(
+    () => step('its status item shows'),
+    () => fail('its status item is not in the status bar'),
+  )
   await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
   const probe = await frame.evaluate(() => window.probe)
   for (const [name, outcome] of Object.entries(probe)) {
@@ -245,11 +250,6 @@ try {
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
   if (copied !== 'open') fail(`a copy after a click: ${copied}`)
   else step('a copy after a click in the frame: open')
-  // Its status item is in the status bar.
-  await page.waitForSelector('[data-slot=extension-status]:has-text("probe ran")', { timeout: 5_000 }).then(
-    () => step('its status item shows'),
-    () => fail('its status item is not in the status bar'),
-  )
 
   // The app is unharmed: still at its address, still running, no window opened.
   if (page.url() !== appAddress) fail(`the app's page moved to ${page.url()}`)
@@ -883,6 +883,10 @@ try {
     else step(`the starter in ${theme}, ${mode}`)
     if (shots) await page.screenshot({ path: join(shots, `starter-${theme}-${mode}.png`) })
   })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const behind = await oneStepBehind(starterFrame)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  if (behind) fail(`with less motion what an extension sets shows one step late, in ${behind} parts of its page`)
 
   // Floating, then in a window of its own: the runs are there each time.
   await tabOf('Starter runs').click()
@@ -917,12 +921,12 @@ try {
   const command = page.getByRole('option', { name: /Show the kit gallery/ })
   const commandText = await command.textContent({ timeout: 5_000 }).catch(() => '')
   // macOS names the keys by their signs.
-  const chordText = process.platform === 'darwin' ? '⌥⇧K' : 'Alt Shift K'
+  const chordText = process.platform === 'darwin' ? '⌥⇧G' : 'Alt Shift G'
   if (!commandText.includes('Starter') || !commandText.includes(chordText)) fail(`the starter's command in Ctrl K: "${commandText}"`)
   else step('its command shows in Ctrl K, with its key')
   await page.keyboard.press('Escape')
   await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => {})
-  await page.keyboard.press('Alt+Shift+KeyK')
+  await page.keyboard.press('Alt+Shift+KeyG')
   const galleryFrame = await (await page.waitForSelector('iframe[title="Kit gallery, Starter"]')).contentFrame()
   await galleryFrame.waitForFunction(() => window.galleryReady && document.querySelector('fd-diff > div'), null, { timeout: 30_000 })
   const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff', 'fd-icon', 'fd-number', 'fd-slider', 'fd-select', 'fd-segmented', 'fd-color', 'fd-search', 'fd-switch', 'fd-progress', 'fd-tree', 'fd-handle']
@@ -1360,9 +1364,13 @@ async function appStarter(page, axeIn, shots) {
   }
   if (entry?.state !== 'consent' || entry.problems?.length) return fail(`the app starter: ${JSON.stringify(entry)}`)
   await app('POST', '/app/extensions/allow', { key: entry.key, digest: entry.digest })
-  await goTo('#/extensions/team-notes/notes')
+  // A click on its tile, and its page has the keyboard, as an app of its own would.
+  await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Team notes' }).click({ timeout: 15_000 })
   const element = page.locator('iframe[title="Notes, Team notes"]')
   await element.waitFor({ timeout: 15_000 })
+  const typing = await page.waitForFunction(() => document.activeElement?.getAttribute('title'), null, { timeout: 10_000, polling: 100 }).then((h) => h.jsonValue(), () => 'nothing')
+  if (typing !== 'Notes, Team notes') fail(`after a click on its tile the keyboard is with ${typing}, not with its page`)
+  else step('a click on an extension’s tile gives its page the keyboard')
   const frame = await (await element.elementHandle()).contentFrame()
   const rows = () => frame.evaluate(() => [...document.querySelectorAll('.fd-tree-row, fd-tree [role=treeitem]')].map((row) => row.textContent.trim()))
   const file = (name) => join(projectDir, 'notes', `${name}.md`)

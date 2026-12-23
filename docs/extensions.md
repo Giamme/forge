@@ -57,7 +57,8 @@ These hold for every extension, built in or not:
   permission, program, host, folder or action, or for a new call to a program on your computer, the
   extension stays off until you accept a card that shows only the difference.
 - **An extension a repository carries** (in its `.forge/extensions` folder) is offered when that
-  project is picked, never turned on: cloning a repository never runs its code.
+  project is picked, never turned on: cloning a repository never runs its code. What it keeps, and a
+  token you type for it, is for that clone alone: another repository's extension with the same id has none of it.
 
 ## The built-in extensions
 
@@ -432,7 +433,9 @@ also be the only one that can look the host up, as in many a company.
 **Project files.** `files.list`, `files.read`, `files.write` and `files.watch` work inside the folders
 listed in `permissions.folders`, in the picked project, never in a dot folder and never through a link
 out of it. A page can show those files as `~project/<folder>/<path>`, in a sandbox of their own, and as
-`~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them.
+`~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them. A listed
+file's `href` is that address, ready to load. One you make yourself takes each part of the path through
+`encodeURIComponent`: a name may hold a `#`, a `?` or a `%`.
 
 An extension that is for a kind of file, whatever folder it is in, names the kind instead:
 
@@ -627,6 +630,10 @@ html`<input .value=${typing(note.title, note.id)} @change=${({ target }) => rena
 ```
 
 Enter keeps the words, Escape takes them back, and leaving the field keeps them too.
+
+A page has the keyboard as soon as somebody opens it with a click, from Ctrl K or from the bell, so your keys
+work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
+field of yours there, and what is typed next lands in it.
 
 Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab goes through
 a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
@@ -1104,7 +1111,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 ### The bridge's methods
 
-`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before.
+`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet.
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
@@ -1130,7 +1137,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.confirm` | none | the page | Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed} |
 | `ui.prompt` | none | the page | Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled |
 | `ui.save` | none, after a click | the page | Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it |
-| `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
+| `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
 | `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's |
 | `panel.actions` | none | the page | The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action |
 | `commands.set` | none | the page | What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run |
@@ -1158,7 +1165,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `files.restore` | folders | the app's server | Puts back what files.remove took: {folder, path, trash} |
 | `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files |
 | `terminal.open` | terminal, after a click | the page | Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id} |
-| `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
+| `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}], memory}. memory is how many GB the computer has, where the app knows it; hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
 | `models.get` | none | the page | Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again |
 | `models.pause` | none | the page | Stops a model's download and keeps what came: {model} |
 | `jobs.start` | none | the page | Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id} |

@@ -75,7 +75,7 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
     const element = frame.current
     if (!element) return
     let stop: (() => void) | undefined
-    const here = () => void (stop ??= onPanelFocus(api.id, (then) => intoFrame(element, then)))
+    const here = () => void (stop ??= onPanelFocus(api.id, () => intoFrame(element)))
     for (const name of [PAGE_HERE, 'load']) element.addEventListener(name, here)
     return () => {
       for (const name of [PAGE_HERE, 'load']) element.removeEventListener(name, here)

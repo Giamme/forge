@@ -4,12 +4,11 @@ import { focusPanel } from './panel-focus'
 import { isExtensionPanelId } from './registry'
 import type { WorkbenchStore } from './store'
 
-// goInto opens a panel and gives it the keys. tell is what its page hears then, once it has them: it may put the focus
-// on a field of its own.
-export function goInto(store: WorkbenchStore, panel: string, tell?: () => void, beside = false) {
+// goInto opens a panel and gives it the keys.
+export function goInto(store: WorkbenchStore, panel: string, beside = false) {
   if (beside) store.openPanelBeside(panel)
   else store.openPanel(panel)
-  focusPanel(panel, tell)
+  focusPanel(panel)
 }
 
 // intoFront gives the keys to the extension's page that the user has just gone to, if one is in front.

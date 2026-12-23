@@ -30,8 +30,8 @@ export async function pressPiece(store: WorkbenchStore, piece: Piece, context: S
     setAbout(piece.extension, piece.open, [{ id: `piece:${piece.piece}`, title: nameOf(context), icon: 'target', text: words(context) }])
     return store.openPanel(panel)
   }
-  const { extensionKey, open } = piece
-  goInto(store, panel, () => openedWith(extensionKey, open, context, piece.piece))
+  openedWith(piece.extensionKey, piece.open, context, piece.piece)
+  goInto(store, panel)
 }
 
 // FileContext is what the page of an extension that opens a file is told: the file's path in the project, and the
@@ -52,7 +52,8 @@ export function openFileWith(store: WorkbenchStore, opener: Opener, { project, .
 // it is opened with and by whom.
 export async function openPageWith(store: WorkbenchStore, at: Pick<Opener, 'key' | 'page' | 'panel'>, context: unknown, from: string, project?: string): Promise<void> {
   if (project) await pickProjectAt(store, project)
-  goInto(store, at.panel, context === undefined ? undefined : () => openedWith(at.key, at.page, context, from))
+  if (context !== undefined) openedWith(at.key, at.page, context, from)
+  goInto(store, at.panel)
 }
 
 // pickProjectAt picks the project with that root folder; one forge does not list leaves the pick as it is.

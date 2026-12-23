@@ -20,16 +20,18 @@ export interface CommandPlace {
   project: string // the picked project's root, or ''
 }
 
-// offered says whether a command can do its work in the project that is picked, or with none.
-export const offered = (command: ExtensionCommand, project: string) => command.needs !== 'project' || !!project
+// worksIn says whether a command can do its work in the project that is picked, or with none.
+export const worksIn = (command: ExtensionCommand, project: string) => command.needs !== 'project' || !!project
 
 export function runExtensionCommand(store: WorkbenchStore, command: ExtensionCommand, place: CommandPlace, beside = false) {
-  if (!offered(command, place.project)) {
+  if (!worksIn(command, place.project)) {
     toast.add({ title: `${command.title}: pick a project first`, description: `${command.extension} does it in the picked project.`, data: { lamp: 'amber' } })
     return
   }
-  const { open, begin } = command
-  if (open) return goInto(store, open, begin && (() => openedWith(command.extensionKey, begin.panel, begin.context, 'command')), beside)
+  if (command.open) {
+    if (command.begin) openedWith(command.extensionKey, command.begin.panel, command.begin.context, 'command')
+    return goInto(store, command.open, beside)
+  }
   if (!command.act) return
   void runAction({ title: command.title, extension: command.extension, extensionKey: command.extensionKey, ...command.act }, place)
 }

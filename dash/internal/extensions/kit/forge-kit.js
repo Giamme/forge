@@ -120,14 +120,36 @@ function receive(message) {
   }
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
-    if (message.method === 'focus.entered') enterFocus(message.params?.from)
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
     if (message.method === 'context.changed' && !listeners.get('context.changed')?.size) location.reload()
     heard.get(message.params?.call)?.(message.method, message.params)
-    emit(message.method, message.params)
+    if (BEGINS.has(message.method)) inHand(() => begin(message.method, message.params))
+    else emit(message.method, message.params)
   }
+}
+
+// What the user begins from outside may have the page put the focus on a field of its own. Chrome lets it do that only
+// while it has the keys. The app gives them to it first, but the browser can bring this message sooner: so it waits for
+// them, a moment at most. A page that nobody sees never has them.
+const BEGINS = new Set(['opened', 'command.run', 'focus.entered'])
+let unseen = false
+
+function begin(event, params) {
+  if (event === 'focus.entered') enterFocus(params?.from)
+  emit(event, params)
+}
+
+function inHand(then) {
+  if (unseen || document.hasFocus()) return then()
+  const on = () => {
+    clearTimeout(late)
+    window.removeEventListener('focus', on)
+    then()
+  }
+  const late = setTimeout(on, 200)
+  window.addEventListener('focus', on)
 }
 
 // leaveField ends the typing in a field, whose value counts from then on: a press on a key of the page's
@@ -259,6 +281,7 @@ const ready = connect().then(({ hello, port: given }) => {
   port = given
   port.onmessage = (event) => receive(event.data)
   applyTheme(hello.theme)
+  unseen = hello.panel === 'background'
   pump()
   flushProblems()
   if (hello.piece?.fit) fitSection()
@@ -509,7 +532,8 @@ import(${JSON.stringify(url)}).then(
 }
 
 // forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
-// reads it, with ranges. forge.models.device() says what this frame can run one on.
+// reads it, with ranges. forge.models.device() says what this frame can run one on, and how many GB of memory the
+// computer has: a page cannot ask how much its graphics card has.
 forge.models.open = async (id) => {
   const { models } = await forge.models.list()
   const model = models.find((m) => m.id === id)
@@ -524,6 +548,7 @@ forge.models.device = async () => {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
   const { vendor, architecture, description } = adapter.info ?? {}
+  const { memory } = await forge.models.list().catch(() => ({})) // an extension with no model of its own may not ask
   return {
     gpu: true,
     wasm: true,
@@ -532,6 +557,7 @@ forge.models.device = async () => {
     half: adapter.features.has('shader-f16'),
     buffer: adapter.limits.maxBufferSize,
     binding: adapter.limits.maxStorageBufferBindingSize,
+    ...(memory && { memory }),
   }
 }
 
@@ -548,13 +574,15 @@ window.addEventListener('keydown', (event) => {
   const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
   if (!event.altKey && (editing ? EDITING : CLIPBOARD).has(event.key.toLowerCase())) return
   event.preventDefault()
-  call('ui.key', { key: event.key, code: event.code, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }).catch(() => {})
+  const { key, code, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta, repeat } = event
+  call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
 })
 
-// A press in this page lets the app's own page be heard as well, which plays what a background page says (sound.play). For
-// Safari it is a press in this page alone, and only a message to the window hands it on.
+// The app hears of each press in this page, and only by a message to the window: Chrome says with it whether there was
+// one, for what needs a click or a key (ui.copy). And Safari, for which it is a press in this page alone, hands it on
+// with the message, so that the app's own page may be heard, which plays what a background page says (sound.play).
 for (const name of ['click', 'keydown']) {
-  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed' }, '*'), true)
+  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true }), true)
 }
 
 // ---- files

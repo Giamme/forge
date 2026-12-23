@@ -1,20 +1,27 @@
 // shadcn's Dialog (Base UI build), as Forge's sheet over the desk: the raised module ground and the pop
 // shadow over a scrim, near the top (the palette, the keys sheet) or in the middle. Escape and a click
 // on the scrim close it; focus stays inside while it is open and returns to what opened it.
-import type * as React from 'react'
+import * as React from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { Opener, useFrameSafeFinalFocus } from '@/lib/frame-focus'
+import { DialogOpen, useDialogKeys } from '@/lib/dialog-keys'
+import { KeysGoHome } from '@/lib/keys-home'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
 function Dialog(props: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  return (
+    <DialogOpen value={!!props.open}>
+      <DialogPrimitive.Root data-slot="dialog" {...props} />
+    </DialogOpen>
+  )
 }
 
-function DialogContent({ className, children, top, finalFocus, ...props }: DialogPrimitive.Popup.Props & { top?: boolean }) {
-  const [backTo, setOpener] = useFrameSafeFinalFocus(finalFocus)
+function DialogContent({ className, children, top, initialFocus, finalFocus, ...props }: DialogPrimitive.Popup.Props & { top?: boolean }) {
+  const popup = React.useRef<HTMLDivElement>(null)
+  const keys = useDialogKeys(popup, initialFocus, finalFocus)
   return (
     <DialogPrimitive.Portal data-slot="dialog-portal" container={usePopupHome()}>
+      <KeysGoHome />
       <DialogPrimitive.Backdrop
         data-slot="dialog-overlay"
         className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--fd-motion-base) data-ending-style:opacity-0 data-starting-style:opacity-0"
@@ -26,10 +33,10 @@ function DialogContent({ className, children, top, finalFocus, ...props }: Dialo
             'relative flex max-h-full w-[min(640px,100%)] flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none opens',
             className,
           )}
-          finalFocus={backTo}
+          ref={popup}
+          {...keys}
           {...props}
         >
-          <Opener found={setOpener} />
           {children}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Viewport>

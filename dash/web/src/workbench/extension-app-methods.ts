@@ -103,7 +103,7 @@ export function appMethods(env: FrameEnv): PageMethods {
   // inputHere says whether the person's last click or key went to this frame.
   const inputHere = () => {
     const frame = env.frame()
-    return !!frame && lastInputIn(frame)
+    return !!frame && lastInputIn(frame) === true
   }
 
   // The panel's face, made when the frame first says something of it. It goes when the frame closes.
@@ -122,7 +122,7 @@ export function appMethods(env: FrameEnv): PageMethods {
         inputFor(env.frame())
         call.emit('command.run', { id })
       },
-      focus: (then) => intoFrame(env.frame(), then),
+      focus: () => intoFrame(env.frame()),
     }
     setFace(panelId, face)
   }
@@ -335,9 +335,9 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'models.list': async (_params, call) => {
-      const { models } = await listModels()
+      const { models, memory } = await listModels()
       call.keep('models', env.socket?.subscribe(MODELS_TOPIC, (message) => call.emit('models.changed', { models: mine((message as { models?: ModelState[] } | null)?.models) })) ?? null)
-      return { models: mine(models) }
+      return { models: mine(models), ...(memory && { memory }) }
     },
 
     'models.get': async (params, call) => {

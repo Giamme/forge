@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppStatus } from '@/lib/api'
-import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
+import { fakeSocket, FakeWebSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { AppMenu } from './AppMenu'
 import { AreaBar } from './AreaBar'
@@ -53,6 +53,15 @@ describe('the area bar', () => {
     expect(names).toEqual(['Forge, home', 'New run', 'Home, 2 waiting', 'Runs', 'Projects', 'Terminals', 'Library', 'Extensions', 'Workspaces', 'Settings'])
     expect(tile('Home, 2 waiting')).toHaveAttribute('aria-current', 'page')
     expect(tile('Runs')).not.toHaveAttribute('aria-current')
+  })
+
+  it('says on Terminals how many of them wait for you', () => {
+    renderShell()
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    const terminal = (id: string, over: object) => ({ id, title: 'claude', command: ['claude'], dir: '/src', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0, ...over })
+    act(() => ws.deliver({ type: 'event', topic: 'terminals', data: { sessions: [terminal('a', { turn: 'asks' }), terminal('b', { turn: 'you', unseen: true }), terminal('c', { turn: 'work' })], max: 16, read_only: false } }))
+    expect(tile('Terminals, 2 waiting')).toBeInTheDocument()
   })
 
   it('goes to an area on a click, and follows one gone to by key', async () => {
@@ -160,6 +169,11 @@ describe('the sidebar', () => {
     fireEvent.pointerDown(edge, { clientX: 400 })
     fireEvent.pointerUp(edge, { clientX: 400 })
     expect(widths()).toEqual([{ runs: 220, settings: 314 }, { runs: 220, settings: 420 }, { runs: 220, settings: 404 }])
+    // Its usual width at a double click; no press on it takes the keys from where one types.
+    expect(fireEvent.mouseDown(edge)).toBe(false)
+    fireEvent.doubleClick(edge)
+    expect(widths().at(-1)).toEqual({ runs: 220, settings: 264 })
+    expect(side).toHaveStyle({ width: '264px' })
   })
 })
 
@@ -173,6 +187,20 @@ describe('the page header', () => {
     await userEvent.click(within(tabs).getByRole('tab', { name: 'Cloud' }))
     expect(window.location.hash).toBe('#/runs/all/cloud')
     expect(within(tabs).getByRole('tab', { name: 'Cloud' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('gives the keys on from a tab to the one that comes to the front, and takes them from nobody else', () => {
+    const m = renderShell({}, undefined, '#/runs/all')
+    const tab = (name: string) => screen.getByRole('tab', { name })
+    const page = m.store.pageKey()
+    act(() => tab('Table').focus())
+    act(() => m.store.go('#/runs/all/cloud'))
+    expect(tab('Cloud')).toHaveFocus()
+    expect(m.store.pageKey()).not.toBe(page) // so a palette that goes there does not give the keys back to where it opened
+    act(() => tile('Library').focus())
+    act(() => m.store.go('#/runs/all/table'))
+    expect(tab('Table')).toHaveAttribute('aria-selected', 'true')
+    expect(tile('Library')).toHaveFocus()
   })
 
   it('shows New run as three steps in place of tabs, and Describe as the form or the chat', async () => {

@@ -7,9 +7,8 @@
 // control, and Shift+Tab from what follows the group goes into it at its last control. The kit hands a
 // Tab at either end of the frame back (ui.key), and leaveFrame puts the focus where the page goes on.
 
-// TABBABLE is what Tab stops on in the app's own page.
-const TABBABLE =
-  'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]'
+import { intoFrame } from '@/lib/frame-focus'
+import { tabbables } from '@/lib/tabbables'
 
 // FOCUS_ENTER is the event an extension's frame element is sent to pass the focus on to its page:
 // detail {from: 'start' | 'end'}. The frame's component forwards it to the page as focus.entered.
@@ -31,16 +30,6 @@ interface GroupLike {
 }
 export interface DockLike {
   groups: GroupLike[]
-}
-
-// tabbables lists what Tab stops on under root, in the page's order: shown, enabled, not taken out.
-export function tabbables(root: ParentNode): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => {
-    if (el.tabIndex < 0 || (el as HTMLButtonElement).disabled) return false
-    if (el.closest('[inert], [aria-hidden="true"], [hidden]')) return false
-    if (el.tagName === 'SUMMARY' && el.parentElement?.tagName !== 'DETAILS') return false
-    return el.getClientRects().length > 0
-  })
 }
 
 // A Seat is a frame in the Tab order: after the last stop of its group (its tab, its buttons).
@@ -82,7 +71,7 @@ function after(doc: Document, el: HTMLElement, skip?: Element): HTMLElement | nu
 
 // enterFrame puts the focus in a frame and asks its page to take it at one end.
 export function enterFrame(frame: HTMLIFrameElement, from: FocusFrom) {
-  frame.contentWindow?.focus()
+  intoFrame(frame)
   frame.dispatchEvent(new CustomEvent(FOCUS_ENTER, { detail: { from } }))
 }
 

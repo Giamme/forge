@@ -322,11 +322,14 @@ async function webkit() {
 
 async function chrome(draw) {
   const { chromium } = createRequire(join(root, 'dash/web/package.json'))('playwright-core')
-  const browser = await chromium.launch(mac ? { channel: 'chrome', headless: false } : { executablePath: '/usr/bin/google-chrome', args: ['--no-proxy-server', ...(process.env.CHROME_ARGS?.split(' ') ?? [])] })
+  const browser = await chromium.launch(mac ? { channel: 'chrome', headless: false, args: ['--enable-logging=stderr'] } : { executablePath: '/usr/bin/google-chrome', args: ['--no-proxy-server', ...(process.env.CHROME_ARGS?.split(' ') ?? [])] })
   try {
     const tab = await browser.newPage({ viewport: { width: 1400, height: 860 } })
     const errors = []
-    tab.on('console', (message) => message.type() === 'error' && errors.push(message.text().slice(0, 300)))
+    tab.on('console', (message) => {
+      if (message.text().startsWith('PROBE')) say(message.text().slice(0, 500))
+      else if (message.type() === 'error') errors.push(message.text().slice(0, 300))
+    })
     const since = Date.now()
     await tab.goto(`${link}${page}`)
     tell('Chrome', await seen(since), since)
@@ -358,18 +361,21 @@ async function paint(where, seconds) {
   const memory = () => (mac ? run('sh', ['-c', 'sysctl -n vm.swapusage; memory_pressure -Q 2>/dev/null | tail -1; ps -axo rss,comm | sort -rn | head -4']).replace(/\s*\n\s*/g, ' | ').slice(0, 600) : '')
   say(`${where}: what can draw:`, (await tool('imagine__engines', {}, 60).catch(String)).toString().trim().slice(0, 700))
   say('memory before:', memory())
-  for (const [width, height, words] of [[512, 512, 'A red enamel kettle on a wooden table, morning light, plain wall'], [768, 512, 'A lighthouse on a cliff above a calm sea, flat illustration, three colours'], [1024, 768, 'Paper lanterns over a quiet canal at dusk, wide view, room above for a headline']]) {
+  const kettle = 'A red enamel kettle on a wooden table, morning light, plain wall'
+  const lighthouse = 'A lighthouse on a cliff above a calm sea, flat illustration, three colours'
+  const canal = 'Paper lanterns over a quiet canal at dusk, wide view, room above for a headline'
+  for (const [width, height, words, seed] of [[512, 512, kettle, 7], [768, 512, lighthouse, 7], [768, 512, lighthouse, 8], [1024, 768, canal, 7], [1024, 1024, canal, 7]]) {
     const since = Date.now()
     try {
-      const answer = await tool('imagine__draw', { words, width, height, count: 1, seed: 7 }, seconds)
+      const answer = await tool('imagine__draw', { words, width, height, count: 1, seed }, seconds)
       say(`${where}: Imagine drew ${width} × ${height} in ${((Date.now() - since) / 1000).toFixed(1)} s:`, answer.trim().slice(0, 900))
       const file = answer.match(/\S*forge-dash-picture-\S+\.(?:jpg|png)/)?.[0]
-      if (file) picture(`${where.replace(' ', '-')}-${width}x${height}`, file, 900)
+      if (file) picture(`${where.replace(' ', '-')}-${width}x${height}-${seed}`, file, 900)
     } catch (error) {
       say(`${where}: Imagine, ${width} × ${height}, after ${((Date.now() - since) / 1000).toFixed(1)} s: ${error.message}`)
     }
     say('memory after:', memory())
-    if (Date.now() - since > 200_000) break
+    if (Date.now() - since > 400_000) break
   }
 }
 

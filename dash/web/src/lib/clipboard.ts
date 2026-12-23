@@ -4,6 +4,7 @@
 // goes first. It resolves when the text is on the clipboard, and rejects when nothing could put it there.
 import { api } from './api'
 import { inDesktop } from './desktop'
+import { returnFocus } from './frame-focus'
 
 async function browserClipboard(text: string) {
   if (!navigator.clipboard?.writeText) throw new Error('no clipboard')
@@ -17,7 +18,7 @@ function copyCommand(text: string) {
   area.style.position = 'fixed'
   area.style.opacity = '0'
   area.style.inset = '0'
-  const focused = document.activeElement as HTMLElement | null
+  const focused = document.activeElement
   document.body.append(area)
   area.select()
   let done: boolean
@@ -25,7 +26,7 @@ function copyCommand(text: string) {
     done = document.execCommand('copy')
   } finally {
     area.remove()
-    focused?.focus?.()
+    if (returnFocus(focused)) (focused as HTMLElement | null)?.focus?.()
   }
   if (!done) throw new Error('the copy command was refused')
 }
@@ -34,8 +35,17 @@ async function appClipboard(text: string) {
   await api.post('/app/clipboard', { text })
 }
 
-export async function copyText(text: string): Promise<void> {
-  const ways = inDesktop() ? [appClipboard, browserClipboard, copyCommand] : [browserClipboard, copyCommand, appClipboard]
+export function copyText(text: string): Promise<void> {
+  return tryEach(text, inDesktop() ? [appClipboard, browserClipboard, copyCommand] : [browserClipboard, copyCommand, appClipboard])
+}
+
+// copyFromProgram puts there what a program in a terminal copied for the user. The copy command takes the keys
+// for a moment, which that program would see: it is left out.
+export function copyFromProgram(text: string): Promise<void> {
+  return tryEach(text, inDesktop() ? [appClipboard, browserClipboard] : [browserClipboard, appClipboard])
+}
+
+async function tryEach(text: string, ways: ((text: string) => Promise<void> | void)[]): Promise<void> {
   let last: unknown = null
   for (const way of ways) {
     try {

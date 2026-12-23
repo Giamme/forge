@@ -16,6 +16,7 @@ import { WorkbenchProvider } from './context'
 import { PageHeader } from './PageHeader'
 import { crumbs, resolve } from './pages'
 import { Palette } from './Palette'
+import { onPanelFocus } from './panel-focus'
 import { registry } from './registry'
 
 let mounted: Mounted | undefined
@@ -193,6 +194,26 @@ describe('an extension that is an app of its own', () => {
     expect(m.store.shows('ext.design.inspect')).toBe(true)
   })
 
+  it('has the keys once one went to it with the pointer, as soon as its page can take them; from the keyboard they stay on the bar', async () => {
+    const m = renderShell('#/home')
+    act(() => syncPanels([extension(), extension({}, SVG)]))
+    const bar = within(screen.getByRole('navigation', { name: 'Areas' }))
+    await userEvent.click(bar.getByRole('link', { name: 'Design' }))
+    const [design, svg] = [vi.fn(), vi.fn()]
+    const leave = [onPanelFocus('ext.design.canvas', design), onPanelFocus('ext.svg.gallery', svg)]
+    await waitFor(() => expect(design).toHaveBeenCalledOnce())
+    act(() => m.store.go('#/home'))
+    const tile = bar.getByRole('link', { name: 'SVG studio' })
+    tile.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(window.location.hash).toBe('#/extensions/svg/gallery')
+    expect(svg).not.toHaveBeenCalled()
+    expect(tile).toHaveFocus()
+    await userEvent.click(tile) // it is in front already
+    expect(svg).toHaveBeenCalledOnce()
+    leave.forEach((undo) => undo())
+  })
+
   it('has its tile where the user puts it, or not at all', () => {
     const m = renderShell('#/home')
     act(() => syncPanels([extension(), extension({}, SVG)]))
@@ -257,7 +278,7 @@ describe('an extension that is an app of its own', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Search or run a command' })
     expect(within(dialog).getAllByRole('group')[0]).toHaveAccessibleName('On this page')
     await userEvent.click(within(dialog).getByRole('option', { name: /Tidy the frames/ }))
-    expect(f.focus).toHaveBeenCalled() // it has the keys before it hears the command
+    expect(f.focus).toHaveBeenCalled()
     expect(f.run).toHaveBeenCalledWith('tidy')
     await waitFor(() => expect(m.store.paletteOpen).toBe(false))
   })

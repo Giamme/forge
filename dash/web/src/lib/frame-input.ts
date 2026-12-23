@@ -11,18 +11,40 @@
 //
 // A press on the page can be the frame's all the same: the user picked an entry of the frame's menu, its
 // key in the page's header or its command in the palette, all of which the page draws for it (inputFor).
+//
+// And the app gives a frame the focus itself: who goes to an extension's page has its keys at once
+// (frame-focus.ts). That is no press in it (givenTo), and one that follows moves no focus any more. The kit
+// tells of each press (pressedIn), but so could a page that nobody touched. Chrome says of a message whether
+// somebody pressed in the page that sent it. Where the browser does not, an extension is believed once the
+// user has pressed in a page of it for certain; and that shows by the time at the latest: a press in a frame
+// makes the app's page active too, for five seconds, so once those of any press from before are over, it was
+// one in the frame.
 
-const PICKED_FOR = 5000 // ms that a pick counts, as long as a press activates a page
+const LASTS = 5000 // ms that a press keeps a page active, in every browser
 
 let counter = 0
 let frameInput: { frame: HTMLIFrameElement; at: number } | null = null
 let picked: { frame: HTMLIFrameElement; at: number; until: number } | null = null
+let giving: HTMLIFrameElement | null = null // gets the focus from the app
+let givenTime = -LASTS
+const unpressed = new WeakSet<HTMLIFrameElement>() // was given the keys, and no press in it is known since
+const pressed = new Set<string>() // the extensions in whose pages one is
 let pageInput = 0
+let pageInputTime = -LASTS
 const watched = new WeakSet<Window>()
+
+// inChrome says that the browser says of a message whether somebody pressed in the page that sent it: Chrome and Edge.
+export const inChrome = () => 'userActivation' in MessageEvent.prototype
+
+function pressNoted(frame: HTMLIFrameElement) {
+  frameInput = { frame, at: ++counter }
+  unpressed.delete(frame)
+  if (frame.dataset.extension) pressed.add(frame.dataset.extension)
+}
 
 function noteFrame(doc: Document) {
   const active = doc.activeElement
-  if (active instanceof HTMLIFrameElement) frameInput = { frame: active, at: ++counter }
+  if (active instanceof HTMLIFrameElement && active !== giving) pressNoted(active)
 }
 
 // watchInput starts watching win: once per window.
@@ -32,24 +54,48 @@ export function watchInput(win: Window = window) {
   const doc = win.document
   // The focus leaves the page for a frame; activeElement says which once the event is over.
   win.addEventListener('blur', () => win.setTimeout(() => noteFrame(doc), 0))
+  win.addEventListener('focus', () => (giving = null)) // the page has it again
   doc.addEventListener('focusin', (event) => event.target instanceof HTMLIFrameElement && noteFrame(doc), true)
   const page = () => {
     pageInput = ++counter
+    pageInputTime = performance.now()
   }
   win.addEventListener('pointerdown', page, true)
   win.addEventListener('keydown', page, true)
+  win.addEventListener('pointerup', () => (pageInputTime = performance.now()), true) // a finger's press counts as it ends
 }
 
 // inputFor says that the user just picked something of a frame's on the page.
 export function inputFor(frame: HTMLIFrameElement | null | undefined) {
-  if (frame) picked = { frame, at: ++counter, until: performance.now() + PICKED_FOR }
+  if (frame) picked = { frame, at: ++counter, until: performance.now() + LASTS }
 }
 
-// lastInputIn says whether the user's last click or key went to frame.
-export function lastInputIn(frame: HTMLIFrameElement): boolean {
+// givenTo says that the app is about to give a frame the focus. back: it had it before something of the app's took it,
+// so whether the user had pressed in it stays as it was.
+export function givenTo(frame: HTMLIFrameElement, back = false) {
+  if (!back) unpressed.add(frame)
+  giving = unpressed.has(frame) ? frame : null
+  givenTime = performance.now()
+}
+
+// pressedIn hears a page say that the user pressed something in it.
+export function pressedIn(frame: HTMLIFrameElement, event: MessageEvent & { userActivation?: UserActivation | null }) {
+  if (!unpressed.has(frame) || frame.ownerDocument.activeElement !== frame) return
+  if (inChrome() ? event.userActivation?.isActive : pressed.has(frame.dataset.extension ?? '')) pressNoted(frame)
+}
+
+// activated says whether the user just pressed something in the frame's window, or in a frame there.
+export const activated = (frame: HTMLIFrameElement) => !!frame.ownerDocument.defaultView?.navigator.userActivation?.isActive
+
+// lastInputIn says whether the user's last click or key went to frame; 'soon': it is not known yet, and will be soon.
+export function lastInputIn(frame: HTMLIFrameElement): boolean | 'soon' {
   if (picked?.frame === frame && picked.at > pageInput && performance.now() < picked.until) return true
   const active = frame.ownerDocument.activeElement
-  if (active === frame) return true
-  if (active instanceof HTMLIFrameElement) return false // another frame has the focus
-  return frameInput?.frame === frame && frameInput.at > pageInput
+  if (active instanceof HTMLIFrameElement && active !== frame) return false // another frame has the focus
+  if (active === frame && unpressed.has(frame)) {
+    if (!activated(frame)) return false
+    if (performance.now() - Math.max(givenTime, pageInputTime) <= LASTS) return !inChrome() && 'soon'
+    pressNoted(frame)
+  }
+  return active === frame || (frameInput?.frame === frame && frameInput.at > pageInput)
 }
