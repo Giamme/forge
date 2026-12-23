@@ -162,7 +162,7 @@ export class Painter {
     tell({ stage: 'words' })
     for (let step = 0; step < this.steps; step++) {
       tell({ stage: 'draws', step, steps: this.steps, ...(step && { picture: { data: colored(seed, 4, 4), width: 4, height: 4 } }) })
-      await this.hold?.(words, step)
+      await this.hold?.(words, step, signal)
       if (signal.aborted) throw signal.reason
     }
     if (this.wrong) throw new Error(this.wrong)

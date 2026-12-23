@@ -527,6 +527,38 @@ func (c *extCmd) addFromIndex(ctx context.Context, id string) int {
 	return launcher.ExitOK
 }
 
+// indexFacts are what one needs to know before an install beside what the extension is for: what its models weigh and
+// under which license, the programs it talks to, and its tools for AIs.
+func indexFacts(e extensions.IndexEntry) []string {
+	var out []string
+	for _, m := range e.Models {
+		line := fmt.Sprintf("Model: %s, %s", m.Title, m.License)
+		if m.Size > 0 {
+			line += fmt.Sprintf(", %s from %s once you ask for it", extensions.SizeText(m.Size), strings.Join(m.Hosts, ", "))
+		} else {
+			line += ", in its folder"
+		}
+		if slices.Contains(m.Needs, "gpu") {
+			line += "; needs a graphics card"
+		}
+		out = append(out, line)
+	}
+	for _, p := range e.Local {
+		line := fmt.Sprintf("Talks to %s on this computer, port %d, while you run it", p.Title, p.Port)
+		if p.Optional {
+			line += "; works without it, too"
+		}
+		out = append(out, line)
+	}
+	switch {
+	case e.Tools == 1:
+		out = append(out, "1 tool for your AI")
+	case e.Tools > 1:
+		out = append(out, fmt.Sprintf("%d tools for your AI", e.Tools))
+	}
+	return out
+}
+
 // index lists the index of known extensions.
 func (c *extCmd) index(ctx context.Context, refresh bool) int {
 	m, err := local()
@@ -556,6 +588,9 @@ func (c *extCmd) index(ctx context.Context, refresh bool) int {
 		fmt.Fprintf(c.stdout, "%-20s %s/%s at %s\n", "", e.Repo, e.Path, extensions.Short(e.Commit))
 		if e.About != "" {
 			fmt.Fprintf(c.stdout, "%-20s %s\n", "", e.About)
+		}
+		for _, line := range indexFacts(e) {
+			fmt.Fprintf(c.stdout, "%-20s %s\n", "", line)
 		}
 	}
 	if len(x.Extensions) == 0 {

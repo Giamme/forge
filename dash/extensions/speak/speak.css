@@ -492,10 +492,10 @@ speak-wave > .heard {
 .gutter > span {
   opacity: 0.7;
 }
-.item:has(> .text:focus) > .gutter {
+.item:focus-within > .gutter {
   color: var(--fd-ink-strong);
 }
-.item:has(> .text:focus) > .gutter > span {
+.item:focus-within > .gutter > span {
   opacity: 1;
 }
 .gutter > fd-icon,
@@ -560,7 +560,7 @@ speak-wave > .heard {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-.item[data-is~="picked"]:has(+ .item[data-is~="picked"]) {
+.item[data-is~="joined"] {
   border-bottom-color: transparent;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
