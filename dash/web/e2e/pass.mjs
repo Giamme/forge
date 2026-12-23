@@ -279,6 +279,7 @@ async function walkRings(where, scope, most) {
     if (!stop || seen.has(stop.name)) break
     if (!stop.visible) {
       await pause(200) // a ring that comes with the key's own movement
+      await still(page) // and one that fades in, which on a slow computer takes many times its 150 ms
       stop = (await atFocus(scope)) ?? stop
     }
     seen.add(stop.name)
