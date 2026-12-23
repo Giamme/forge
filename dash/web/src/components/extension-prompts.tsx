@@ -169,11 +169,11 @@ function FetchBody({ prompt }: { prompt: Prompt & { kind: 'fetch' } }) {
         <AlertDialogDescription>
           {prompt.extension} asks to send it{prompt.secret ? `, with your secret ${prompt.secret}` : ''}. Nothing is sent until you confirm.
         </AlertDialogDescription>
-        <code data-slot="request-line" className="block rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta wrap-anywhere whitespace-pre-wrap text-ink">
+        <code data-slot="request-line" className="block rounded-key bg-field px-2.5 py-1.5 mono-code wrap-anywhere whitespace-pre-wrap text-ink">
           {prompt.method} {prompt.url}
         </code>
         {body && (
-          <ScrollPre label="What it sends" className="m-0 max-h-48 overflow-auto rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta whitespace-pre-wrap text-ink-2">
+          <ScrollPre label="What it sends" className="m-0 max-h-48 overflow-auto rounded-key bg-field px-2.5 py-1.5 mono-code whitespace-pre-wrap text-ink-2">
             {body.length > BODY_SHOWN ? `${body.slice(0, BODY_SHOWN)}\n… and ${body.length - BODY_SHOWN} more characters` : body}
           </ScrollPre>
         )}
