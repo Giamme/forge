@@ -243,7 +243,7 @@ function Earlier({ chat, current, when, readOnly, onOpen, onGone }: { chat: Chat
       setSure(false)
     })
   return (
-    <div className={cn('group flex flex-col rounded-small', current && 'bg-key-hover')}>
+    <div className={cn('group flex flex-col rounded-small', current && 'tile-on')}>
       <div className="flex items-center">
         <button type="button" aria-current={current || undefined} onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-small px-1.5 py-1.5 text-left hover:bg-key-hover">
           {chat.state !== 'idle' && <Lamp state="amber" label="Answering" />}

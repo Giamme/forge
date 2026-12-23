@@ -779,7 +779,7 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
             .filter((w) => w.extension === e.name)
             .map((w) => <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" meta="workspace" indent />),
         ])}
-        {!installed.length && <Say>{filter ? 'No extension is named so.' : 'None yet: get one from the index, or make one.'}</Say>}
+        {!installed.length && <Say>{filter ? 'No extension is named so.' : 'None yet.'}</Say>}
       </SideGroup>
       {building.length > 0 && (
         <SideGroup id="extensions.building" title="Being built" count={building.length}>
@@ -808,7 +808,7 @@ function WorkspacesList({ store, filter }: { store: WorkbenchStore; filter: stri
         {mine.map((w) => (
           <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" meta={pinned.has(`#/workspaces/${w.id}`) ? 'on the bar' : undefined} current={w.id === current} />
         ))}
-        {!mine.length && <Say>{filter ? 'None of yours is named so.' : "None yet. New workspace above makes one, and Save as a workspace in any page's menu keeps that page as one."}</Say>}
+        {!mine.length && <Say>{filter ? 'None of yours is named so.' : 'None yet.'}</Say>}
       </SideGroup>
       {theirs.length > 0 && (
         <SideGroup id="workspaces.extensions" title="From extensions" count={theirs.length}>

@@ -389,6 +389,14 @@ p[aria-busy='true']::before {
   @apply on-in-contrast;
 }
 
+/* The heading of a group in a list. Room above it sets the group apart, and a line under it holds it to its rows: a grey
+   strip would say more than the rows do. It has the sheet's colour, for one that stays in view while its rows go by. */
+@utility group-head {
+  padding: 14px 12px 5px;
+  border-bottom: 1px solid var(--fd-rule);
+  background-color: var(--fd-module);
+}
+
 /* The page's tab that shows: the same tile, or what the theme chose instead (emphasis: Shown tab). */
 @utility tab-shown {
   background: var(--fd-tab-active-fill);

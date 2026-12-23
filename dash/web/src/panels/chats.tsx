@@ -58,7 +58,7 @@ function Row({ chat, picked }: { chat: ChatSummary; picked: boolean }) {
     }
   }
   return (
-    <li className={cn('group flex flex-col rounded-small', picked && 'bg-key-hover')}>
+    <li className={cn('group flex flex-col rounded-small', picked && 'tile-on')}>
       <div className="flex items-center gap-1">
         <button
           type="button"

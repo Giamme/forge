@@ -6,6 +6,7 @@ import { useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import {
   effortsOf,
   pct,
@@ -34,6 +35,14 @@ export default function ReviewersPanel() {
   const table = useDataGrid({ id: 'reviewers', columns, data: rows, getRowId: (row) => row.alias })
 
   if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  if (!board.facts.reviews.length)
+    return (
+      <Empty data-slot="reviewers" className="h-full">
+        <EmptyIcon name="check" />
+        <EmptyTitle>No review yet</EmptyTitle>
+        <EmptyDescription>A second model reads what each task changed. How each reviewer judged, how much it found and whether its word held up shows here.</EmptyDescription>
+      </Empty>
+    )
   const reviewed = rows.reduce((n, r) => n + r.reviews.total, 0)
   const filtered = saved.project !== '' || saved.difficulty !== '' || saved.days !== 0 || saved.exploratoryOnly
 
@@ -49,7 +58,7 @@ export default function ReviewersPanel() {
             setPicked(row.alias)
             commands.openPanel('model')
           }}
-          empty={<Say>{board.facts.reviews.length ? 'No review with a recorded model matches these filters.' : 'No review to count yet.'}</Say>}
+          empty={<Say>No review with a recorded model matches these filters.</Say>}
         />
       </div>
       <Foot>

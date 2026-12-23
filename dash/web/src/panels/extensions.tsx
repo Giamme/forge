@@ -48,7 +48,7 @@ export default function ExtensionsPanel() {
         )}
       </div>
       <Foot>
-        <span className="min-w-0 flex-1 truncate" title={list.dir}>
+        <span className="min-w-0 flex-1 truncate mono-code" title={list.dir}>
           {list.dir}
         </span>
         <code>forge dash ext new NAME</code>

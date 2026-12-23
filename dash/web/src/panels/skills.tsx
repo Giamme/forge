@@ -8,7 +8,8 @@ import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, t
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useAsk } from '@/lib/ask'
@@ -70,6 +71,38 @@ export default function SkillsPanel() {
   const docs = here.filter((h) => c.evidence?.[h] === 'docs')
   const age = doctorLines(c, view, now)[0]
   const broken = brokenLinks(c, view)
+
+  const foot = (
+    <Foot>
+      <span className="inline-flex items-center gap-1.5">
+        <Lamp state={age?.ok ? 'green' : 'amber'} decorative />
+        {age?.text}
+      </span>
+      {broken.length > 0 && <BrokenLinks links={broken} />}
+      {missing.length > 0 && <span>Not on PATH here: {missing.join(', ')}.</span>}
+      {docs.length > 0 && <span>{listed(docs)}: from their docs, not checked against the CLI yet.</span>}
+    </Foot>
+  )
+  // With no skill there is nothing to filter: what a skill is, and where to get one.
+  if (!c.skills.length)
+    return (
+      <div data-slot="skills" className="flex h-full min-h-0 flex-col">
+        <Empty>
+          <EmptyIcon name="book" />
+          <EmptyTitle>No skills yet</EmptyTitle>
+          <EmptyDescription>A skill is a folder of instructions that a harness reads when its work calls for them. None is in the folders your harnesses read.</EmptyDescription>
+          <EmptyContent>
+            <a href="#/library/skills/marketplace" className={buttonVariants({ size: 'sm' })}>
+              See the marketplace
+            </a>
+            <Button size="sm" variant="outline" onClick={() => ask(rescan(again))}>
+              Look again
+            </Button>
+          </EmptyContent>
+        </Empty>
+        {foot}
+      </div>
+    )
 
   return (
     <div data-slot="skills" className="@container flex h-full min-h-0 flex-col">
@@ -141,18 +174,10 @@ export default function SkillsPanel() {
         />
       ) : (
         <div className="min-h-0 flex-1">
-          <Say>{c.skills.length ? 'No skill matches these filters.' : 'No skills in the folders the harnesses read. The marketplace installs some.'}</Say>
+          <Say>No skill matches these filters.</Say>
         </div>
       )}
-      <Foot>
-        <span className="inline-flex items-center gap-1.5">
-          <Lamp state={age?.ok ? 'green' : 'amber'} decorative />
-          {age?.text}
-        </span>
-        {broken.length > 0 && <BrokenLinks links={broken} />}
-        {missing.length > 0 && <span>Not on PATH here: {missing.join(', ')}.</span>}
-        {docs.length > 0 && <span>{listed(docs)}: from their docs, not checked against the CLI yet.</span>}
-      </Foot>
+      {foot}
     </div>
   )
 }
@@ -231,7 +256,7 @@ function SkillList({
       style={{ '--harnesses': harnesses.length } as CSSProperties}
       className="min-h-0 flex-1 overflow-auto outline-offset-[-2px]"
     >
-      <div aria-hidden="true" className={cn('sticky top-0 z-[2] h-7 border-b border-rule bg-panel px-3 label-small text-muted-foreground', wide.head)}>
+      <div aria-hidden="true" className={cn('sticky top-0 z-[2] h-7 border-b border-rule bg-module px-3 label-small text-muted-foreground', wide.head)}>
         <span>Skill</span>
         {harnesses.map((h) => (
           <span key={h} className="font-mono text-[11px]">
@@ -243,7 +268,7 @@ function SkillList({
         <div key={group.key} role="group" aria-labelledby={`${base}-group-${n}`}>
           <div
             id={`${base}-group-${n}`}
-            className={cn('sticky top-0 z-[1] flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5', wide.group)}
+            className={cn('group-head sticky top-0 z-[1] flex items-baseline gap-2', wide.group)}
           >
             <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong" title={group.key}>
               {group.label}
@@ -264,7 +289,7 @@ function SkillList({
                 aria-selected={selected}
                 onClick={() => onPick(entry)}
                 onDoubleClick={() => onOpen(entry)}
-                className={cn('grid cursor-default grid-cols-1 items-center gap-y-0.5 border-b border-rule/60 px-3 py-1.5', wide.row, selected ? 'bg-key-hover' : 'hover:bg-ink/[0.03]')}
+                className={cn('grid cursor-default grid-cols-1 items-center gap-y-0.5 border-b border-rule/60 px-3 py-1.5', wide.row, selected ? 'tile-on' : 'hover:bg-ink/[0.03]')}
               >
                 <span className="min-w-0 pr-3">
                   <span className="flex items-center gap-2">

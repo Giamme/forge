@@ -135,8 +135,8 @@ function Group({
 }) {
   return (
     <section aria-label={title}>
-      <div className={cn('grid grid-cols-1 items-center gap-x-3 border-b border-rule bg-module-2 px-3 py-1.5', GRID)}>
-        <h2 className="m-0 flex items-baseline gap-2 text-[12px] font-semibold text-ink-strong">
+      <div className={cn('group-head grid grid-cols-1 items-baseline gap-x-3', GRID)}>
+        <h2 className="m-0 flex items-baseline gap-2 text-body font-semibold text-ink-strong">
           {title}
           <span className="mono-meta text-muted-foreground">{agents.length}</span>
         </h2>
@@ -170,7 +170,7 @@ function Group({
                 className={cn(
                   'grid w-full cursor-pointer grid-cols-1 items-center gap-x-3 gap-y-1 border-b border-rule/60 px-3 py-2 text-left disabled:cursor-default',
                   GRID,
-                  on ? 'bg-key-hover' : !muted && 'hover:bg-ink/[0.03]',
+                  on ? 'tile-on' : !muted && 'hover:bg-ink/[0.03]',
                   muted && 'opacity-60',
                 )}
               >

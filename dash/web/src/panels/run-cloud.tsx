@@ -22,6 +22,7 @@ import { RUN_STATES, runState } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
 import { CloudView, POSITIONS } from '@/stage/CloudView'
 import { webglMissing, type Cloud } from '@/stage/load'
+import { AreaEmpty } from '@/workbench/AreaEmpty'
 import { useSelection, useWorkbench } from '@/workbench/context'
 import { Bar, Choices, Say } from './library-parts'
 import { RunModels } from './run-facts'
@@ -102,6 +103,7 @@ export default function RunCloudPanel() {
     })
   }
 
+  if (all && !all.length) return <AreaEmpty area="runs" className="h-full" />
   return (
     <div data-slot="run-cloud" className="flex h-full min-h-0 flex-col">
       <Bar>

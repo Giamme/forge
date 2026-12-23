@@ -191,7 +191,7 @@ function Browser({
             onDoubleClick={() => go(folder.path)}
             className={cn(
               'flex cursor-default items-center gap-2 px-4 py-1 text-[13px] text-ink',
-              folder.path === selected ? 'bg-key-hover' : 'hover:bg-ink/[0.03]',
+              folder.path === selected ? 'tile-on' : 'hover:bg-ink/[0.03]',
             )}
           >
             <Icon name={folder.repo ? 'branch' : 'folder'} size={13} className={folder.repo ? 'text-route' : 'text-muted-foreground'} />
