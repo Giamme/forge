@@ -14,12 +14,12 @@ starts it and opens it in a window of its own. forge works the same without it, 
 <td width="50%" valign="top"><img src="../dash/docs/media/plan.webp" alt="A plan that waits for approval, in the light theme: its six tasks in four waves on the left, the picked task in full in the middle with its approach, prompt and acceptance criteria, the plan's models and settings on the right, and the keys Discard and Approve and run below."><br><b>A plan.</b> Read each task as its dwarf will, change the models, then approve it.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="../dash/docs/media/run.webp" alt="A run's page in the dark theme: the area bar and the Runs sidebar on the left, the run's stages and its eight tasks in the middle, the picked task's tries, checks and files in the inspector on the right, and its reviewer's session below with a line to steer it."><br><b>A run.</b> Its stages, each task with where it is now, the picked one in full and its session below.</td>
+<td width="50%" valign="top"><img src="../dash/docs/media/run.webp" alt="A run's page in the dark theme: the area bar and the Runs sidebar on the left, the run's stages and its eight tasks in the middle, the picked task on the right with what it does now and its one try, and its reviewer's session below with a line to steer it."><br><b>A run.</b> Its stages, each task with where it is now, the picked one in full and its session below.</td>
 <td width="50%" valign="top"><img src="../dash/docs/media/terminals.webp" alt="A Terminals view that follows a run, in the dark theme: the sessions of its two tasks at work and a shell in the same repository as three tiles, and the sidebar with what each of them is doing."><br><b>Terminals.</b> A view that follows a run: a tile for each task at work, and a shell of your own beside them.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="../dash/docs/media/project.webp" alt="A project's page in the light theme: how its runs ended in the last four weeks, its open findings, memory and models, the table of its runs, and the picked run in the detail pane on the right."><br><b>A project.</b> How its runs go, what is open in it, and the picked run beside the list.</td>
-<td width="50%" valign="top"><img src="../dash/docs/media/workspace.webp" alt="A workspace named Review desk in the light theme: a task's diff with a finding under the line it names, the run's verification, its files and findings on the right, and the terminals below."><br><b>A workspace.</b> Panels of your own choice, showing the run picked in <b>Shows</b>.</td>
+<td width="50%" valign="top"><img src="../dash/docs/media/workspace.webp" alt="A workspace named Review desk in the light theme: a task's diff with a finding under the line it names, the run's verification, its files and findings on the right, and a terminal below."><br><b>A workspace.</b> Panels of your own choice, showing the run picked in <b>Shows</b>.</td>
 </tr>
 </table>
 
