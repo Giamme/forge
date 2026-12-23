@@ -255,6 +255,16 @@ try {
   const runs = problems.find((p) => p.method === 'runs.list')
   if (!runs || runs.field !== '/permissions/runs' || !runs.fix) fail(`the refused runs.list is not among its problems: ${JSON.stringify(problems)}`)
   else step(`refusals listed: ${problems.map((p) => p.method).join(', ')}`)
+  // What is typed in a window goes into its panel, with no click in it first.
+  const typed = async (win, frame, where) => {
+    const heard = await until(async () => {
+      await win.keyboard.press('j')
+      return frame.evaluate(() => window.heard.includes('j'))
+    })
+    if (heard) step(`${where}, the panel gets what is typed, with no click in it first`)
+    else fail(`${where}, the panel does not get what is typed: ${await win.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
+  }
+  await typed(page, frame, 'opened from the palette')
   // A click in the frame lets it copy.
   await frame.click('#copy')
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
@@ -304,12 +314,13 @@ try {
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
-    const heard = await until(async () => {
-      await window2.keyboard.press('j')
-      return innerFrame.evaluate(() => window.heard.includes('j'))
-    })
-    if (!heard) fail(`popped out, the panel does not get what is typed: ${await window2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
-    else step('what is typed in a window of its own goes into the panel, with no click in it first')
+    if (innerFrame) {
+      await typed(window2, innerFrame, 'popped out')
+      // As a slow browser has it now and then: the window gets the keyboard once its page has it already.
+      await window2.evaluate(() => window.focus())
+      await innerFrame.evaluate(() => (window.heard = []))
+      await typed(window2, innerFrame, 'popped out, and its window given the keyboard')
+    }
     if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 

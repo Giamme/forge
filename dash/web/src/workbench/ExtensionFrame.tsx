@@ -70,18 +70,35 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
   }, [frame, connection])
 
   // The keys go into its page: at the page's first word, or once it has loaded where it says none. In a window of its
-  // own, where it loads anew, it has them at once.
+  // own, where it loads anew, it has them at once, and again when they come to that window with nothing chosen in it:
+  // a browser may give a new window the keys only after its page got them, and dockview gives them to the window alone.
   useEffect(() => {
     const element = frame.current
     if (!element) return
     let stop: (() => void) | undefined
+    let own: Window | null = null
+    // Once the window has told everybody of them: until then Chrome does not pass them on.
+    const pass = () =>
+      own?.setTimeout(() => {
+        const doc = element.ownerDocument
+        if (api.isActive && doc.activeElement === doc.body) intoFrame(element)
+      })
+    const follow = (next: Window | null) => {
+      if (next === own) return
+      own?.removeEventListener('focus', pass)
+      own = next
+      own?.addEventListener('focus', pass)
+    }
     const here = () => {
       stop ??= onPanelFocus(api.id, () => intoFrame(element))
-      if (element.ownerDocument !== document) intoFrame(element)
+      const away = element.ownerDocument !== document
+      follow(away ? element.ownerDocument.defaultView : null)
+      if (away) intoFrame(element)
     }
     for (const name of [PAGE_HERE, 'load']) element.addEventListener(name, here)
     return () => {
       for (const name of [PAGE_HERE, 'load']) element.removeEventListener(name, here)
+      follow(null)
       stop?.()
     }
   }, [api, frame])
