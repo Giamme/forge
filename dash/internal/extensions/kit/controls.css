@@ -164,6 +164,41 @@ body.fd-app {
   color: var(--fd-muted);
   font-size: 12px;
 }
+/* What is being read, in words, as the app says it: after a moment, for most answers come sooner, with three blocks before
+   the words that light in turn. */
+.fd-reading {
+  color: var(--fd-muted);
+  animation: fd-late var(--fd-motion-fast) linear 250ms backwards;
+}
+.fd-reading::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  margin-right: 8px;
+  vertical-align: 0.16em;
+  background:
+    linear-gradient(currentColor 0 0) 0 0 / 4px 4px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in oklab, currentColor 32%, transparent) 0 4px, transparent 4px 7px);
+  animation: fd-read calc(var(--fd-motion-slow) * 4.4) steps(1) infinite;
+}
+@keyframes fd-late {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fd-read {
+  33.3% {
+    background-position:
+      7px 0,
+      0 0;
+  }
+  66.6% {
+    background-position:
+      14px 0,
+      0 0;
+  }
+}
 .fd-line {
   display: flex;
   align-items: center;

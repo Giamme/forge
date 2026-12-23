@@ -1184,6 +1184,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `.fd-tool` | A square key with an icon, for a &lt;button>; aria-pressed="true" when it is on. .fd-tools is a group of them. |
 | `.fd-key` | A key with words, for a &lt;button> written by a template; data-variant primary, ghost or danger, data-size small. |
 | `.fd-status` | The thin line of facts along the bottom. |
+| `.fd-reading` | A line that says what is being read, such as a &lt;p>. It shows after a moment, with three blocks before it that light in turn. |
 | `.fd-float` | A small panel over a canvas. |
 | `.fd-card` | A thing in a gallery, often a &lt;button>; aria-pressed="true" (or aria-selected in a listbox) when it is picked. .fd-checker is the ground under a picture that lets something through. |
 

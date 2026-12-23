@@ -274,9 +274,9 @@ function CommandDialog({
               />
             ))}
           {!dryState && !realState && !refusal && (
-            <div className="text-[12px] text-muted-foreground" aria-busy="true">
-              Preparing the command…
-            </div>
+            <p className="m-0 text-[12px] text-muted-foreground" aria-busy="true">
+              Preparing the command.
+            </p>
           )}
           {refusal && (
             <p role="alert" className="m-0 text-[13px] text-alert-ink">

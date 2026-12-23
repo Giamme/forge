@@ -212,9 +212,34 @@
 }
 
 /* Words that say something is being read show only when that takes a moment: most answers come sooner, and words
-   that come and go at once are a flicker. */
+   that come and go at once are a flicker. Three blocks before them light in turn for as long as it takes. */
 :is(p, [data-slot='run-strip'], [data-slot='tiles-empty'])[aria-busy='true'] {
   animation: fd-late 120ms linear 250ms backwards;
+}
+:is(p, [data-slot='run-strip'])[aria-busy='true']::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  margin-right: 8px;
+  vertical-align: 0.16em;
+  background:
+    linear-gradient(currentColor 0 0) 0 0 / 4px 4px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in oklab, currentColor 32%, transparent) 0 4px, transparent 4px 7px);
+  animation: fd-read 1050ms steps(1) infinite;
+}
+
+@keyframes fd-read {
+  33.3% {
+    background-position:
+      7px 0,
+      0 0;
+  }
+  66.6% {
+    background-position:
+      14px 0,
+      0 0;
+  }
 }
 
 @keyframes fd-late {
@@ -224,8 +249,8 @@
 }
 
 /* Light stands where work goes on: the lamp of what is running sends out a halo that grows and fades, and a light
-   passes along the bar of the stage at work. Nothing else on a page moves by itself. Only transform and opacity change,
-   so the browser draws neither again. */
+   passes along the bar of the stage at work. Nothing else on a page that is there moves by itself. Only transform and
+   opacity change, so the browser draws neither again. */
 @keyframes fd-halo {
   0% {
     opacity: 0.6;

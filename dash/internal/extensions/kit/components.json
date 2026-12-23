@@ -377,6 +377,7 @@
     { "class": "fd-tool", "about": "A square key with an icon, for a <button>; aria-pressed=\"true\" when it is on. .fd-tools is a group of them." },
     { "class": "fd-key", "about": "A key with words, for a <button> written by a template; data-variant primary, ghost or danger, data-size small." },
     { "class": "fd-status", "about": "The thin line of facts along the bottom." },
+    { "class": "fd-reading", "about": "A line that says what is being read, such as a <p>. It shows after a moment, with three blocks before it that light in turn." },
     { "class": "fd-float", "about": "A small panel over a canvas." },
     { "class": "fd-card", "about": "A thing in a gallery, often a <button>; aria-pressed=\"true\" (or aria-selected in a listbox) when it is picked. .fd-checker is the ground under a picture that lets something through." }
   ],
