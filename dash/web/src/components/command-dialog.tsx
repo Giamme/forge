@@ -303,6 +303,19 @@ function CommandDialog({
     onClose()
   }
 
+  // Back and Forward lead away from what it asked about: it goes too, as with Escape. One that nobody asked for stays, as it
+  // is about no page.
+  const leave = useRef(onOpenChange)
+  useEffect(() => {
+    leave.current = onOpenChange
+  })
+  useEffect(() => {
+    if (ask.unasked) return
+    const left = () => leave.current(false)
+    window.addEventListener('popstate', left)
+    return () => window.removeEventListener('popstate', left)
+  }, [ask.unasked])
+
   // What has the focus as it opens: Cancel for what removes something, else the key that does what was asked, once its
   // command is there. Somebody who sent a message with Enter confirms it with Enter, and closes the dialog with it once
   // the change has run, nothing more can, or what comes next removes something. While a command runs no key has it, and
