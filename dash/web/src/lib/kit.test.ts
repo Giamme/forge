@@ -402,7 +402,8 @@ describe('the keyboard in a page', () => {
       <fd-popover id="panel" style="display: block"><input id="one"><button id="two"></button><fd-popover id="inner" style="display: block"><button id="deep"></button></fd-popover></fd-popover>`)
     const shown = vi.fn()
     for (const [panel, key] of [['panel', 'key'], ['inner', 'one']]) {
-      const popover = Object.assign(el(panel), { showPopover: shown }) as HTMLElement & { open: (from: Element) => void }
+      const popover = el(panel) as HTMLElement & { open: (from: Element) => void }
+      popover.showPopover = shown
       popover.open(el(key))
       expect(shown).toHaveBeenLastCalledWith({ source: el(key) })
     }
@@ -413,7 +414,7 @@ describe('the keyboard in a page', () => {
   it('goes round in a dialog that has the page to itself, and not in another', async () => {
     page('<button id="under"></button><dialog id="asks" tabindex="-1" open><button id="yes"></button><button id="no"></button></dialog><button id="after"></button>')
     expect(await tab('no')).toBe('the browser')
-    el('asks').matches = () => true
+    Object.assign(el('asks'), { matches: () => true })
     expect([await tab('yes'), await tab('no'), await back('yes'), await back('asks')]).toEqual(['the browser', 'yes', 'no', 'no'])
   })
 
