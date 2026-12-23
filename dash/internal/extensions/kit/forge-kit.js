@@ -16,6 +16,7 @@ import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
 import { comeIn } from './come-in.js'
+import { mendDrags } from './drags.js'
 import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
@@ -740,6 +741,8 @@ window.addEventListener('keydown', (event) => {
   had = null
   call('ui.key', { key: 'Tab', code: event.code, ctrl: false, alt: false, shift: event.shiftKey, meta: false }).catch(() => {})
 })
+
+mendDrags(window)
 
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.
 // That one has it again once the page does, unless the person let go of it: with Tab, or with a press beside it, which
