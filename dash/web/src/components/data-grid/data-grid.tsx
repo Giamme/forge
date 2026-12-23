@@ -19,7 +19,7 @@ import {
   type RefObject,
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { flexRender, type Column, type ColumnSizingState, type Header, type Row } from '@tanstack/react-table'
+import { flexRender, type Cell, type Column, type ColumnSizingState, type Header, type Row } from '@tanstack/react-table'
 import { Icon } from '@/components/icons'
 import {
   DropdownMenu,
@@ -31,9 +31,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { cn } from '@/lib/utils'
 import { zoomNow } from '@/theme/theme'
-import { columnHint, columnName, noRoom, type GridFeatures, type GridTable } from './grid'
+import { columnHint, columnName, narrowed, noRoom, type GridFeatures, type GridTable } from './grid'
 
 // GridGroups puts the rows under headings, in the order the rows come, unless it names one.
 export interface GridGroups<T extends object> {
@@ -63,34 +66,34 @@ export interface DataGridProps<T extends object> {
 
 const domId = (value: string) => value.replace(/[^A-Za-z0-9_-]/g, '_')
 const MIN = 48 // a column's narrowest, when it names no minSize
+const UNNAMED = 20 // the minSize that the library gives such a column
 const GROW_MIN = 160 // a grow column's
 const GUTTER = 12 // what a scroll bar may take of the grid's width
 
 type GridColumnOf<T extends object> = Column<GridFeatures, T, unknown>
 
-// The library gives every column a minSize of 20: a smaller one than MIN is that default. A fixed column is
-// as narrow as it says.
+// A fixed column is as narrow as it says.
 function minOf<T extends object>(column: GridColumnOf<T>): number {
   if (column.columnDef.meta?.fixed) return column.columnDef.size ?? MIN
   const min = column.columnDef.minSize ?? 0
   return Math.max(min, column.columnDef.meta?.grow && min < MIN ? GROW_MIN : MIN)
 }
 
-// useWidth is an element's width in the page's own pixels, 0 while it has none. It is read before the
+// useExtent is an element's width or height in the page's own pixels, 0 while it has none. It is read before the
 // first paint, so a grid does not draw once with every column and then again with fewer.
-function useWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(0)
+function useExtent(ref: RefObject<HTMLElement | null>, extent: 'clientWidth' | 'offsetHeight'): number {
+  const [size, setSize] = useState(0)
   useLayoutEffect(() => {
     const element = ref.current
     if (!element) return
-    const read = () => setWidth(element.clientWidth)
+    const read = () => setSize(element[extent])
     read()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(read)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [ref])
-  return width
+  }, [ref, extent])
+  return size
 }
 
 // A line of a grid in groups: a group's heading, or a row.
@@ -112,6 +115,12 @@ function linesOf<T extends object>(rows: Row<GridFeatures, T>[], groups: GridGro
   })
 }
 
+// The heads are one stop of the Tab key, on one column's order, menu and edge at a time, and so are the keys that fold a
+// group: Left and Right go from head to head, Up and Down from group to group.
+const HEADS = 'th'
+const headsAsOneStop = oneStop(HEADS)
+const groupsAsOneStop = oneStop('tr[data-group]')
+
 export function DataGrid<T extends object>({
   table,
   label,
@@ -130,7 +139,10 @@ export function DataGrid<T extends object>({
   const base = useId().replace(/:/g, '')
   const box = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const width = useWidth(box)
+  const heads = useRef<HTMLTableSectionElement>(null)
+  const width = useExtent(box, 'clientWidth')
+  // The heads stay over the rows as these scroll: a row the keyboard goes to stops below them, not under them.
+  const under = useExtent(heads, 'offsetHeight')
   const all = table.getRowModel().rows
   // The lines the grid draws. rows are the ones among them: a folded group's are out of reach.
   const lines = groups ? linesOf(all, groups) : null
@@ -148,9 +160,22 @@ export function DataGrid<T extends object>({
     width - GUTTER,
   )
   const columns = showable.filter((column) => !out.includes(column.id))
+  // What stays may still be too wide for a narrow panel. Then the columns that say how narrow they can be give way, but
+  // for a width that the person set.
+  const given = grow
+    ? narrowed(
+        columns.map((column) => {
+          const least = column.columnDef.minSize ?? UNNAMED
+          const gives = column !== grow && least > UNNAMED && !(column.id in table.state.columnSizing)
+          return { id: column.id, width: sizeOf(column), least: gives ? minOf(column) : undefined }
+        }),
+        width - GUTTER,
+      )
+    : {}
+  const widthOf = (column: GridColumnOf<T>) => given[column.id] ?? sizeOf(column)
   const fit = table.options.meta?.fit
   useEffect(() => fit?.set(out)) // the Columns menu says which have no room
-  const widths = columns.map((column) => edge?.[column.id] ?? sizeOf(column))
+  const widths = columns.map((column) => edge?.[column.id] ?? widthOf(column))
 
   const tree = table.getCoreRowModel().flatRows.some((row) => row.subRows.length > 0)
   const virtual = count > virtualizeOver
@@ -162,6 +187,8 @@ export function DataGrid<T extends object>({
     getScrollElement: () => scroller.current,
     estimateSize: () => rowHeight,
     overscan: 12,
+    // It counts from where the rows begin, which is below the heads, and in heights that are rounded.
+    scrollPaddingEnd: under + 4,
   })
   const items = virtual ? virtualizer.getVirtualItems() : []
   const padTop = virtual && items.length ? items[0].start : 0
@@ -192,7 +219,7 @@ export function DataGrid<T extends object>({
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.target !== event.currentTarget) return // a field in the filter row, a head's menu
-    const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? rowHeight * 10) / rowHeight) - 1)
+    const page = Math.max(1, Math.floor(((scroller.current?.clientHeight ?? rowHeight * 10) - under) / rowHeight) - 1)
     const row = index >= 0 ? rows[index] : undefined
     switch (event.key) {
       case 'ArrowDown':
@@ -239,16 +266,38 @@ export function DataGrid<T extends object>({
     event.preventDefault()
   }
 
+  // The group whose fold is to have the keys. In a long list it may have to be drawn first, so it is wanted for a moment.
+  const [wanted, setWanted] = useState<string | null>(null)
+  useEffect(() => {
+    if (wanted === null) return
+    const timer = setTimeout(() => setWanted(null), 500)
+    return () => clearTimeout(timer)
+  }, [wanted])
+  const onGroupKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const from = (event.target as Element).closest<HTMLElement>('tr[data-group]')?.dataset.group
+    if (!lines || from === undefined || !plain(event)) return
+    const heads = lines.flatMap((line, at) => ('group' in line ? [{ ...line, at }] : []))
+    const here = heads.findIndex((head) => head.group === from)
+    const to = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: heads.length - 1 }[event.key]
+    if (to !== undefined) {
+      const next = heads[Math.max(0, Math.min(heads.length - 1, to))]
+      if (virtual) virtualizer.scrollToIndex(next.at, { align: 'auto' })
+      setWanted(next.group)
+    } else if (event.key === (heads[here]?.closed ? 'ArrowRight' : 'ArrowLeft')) groups?.onFold?.(from, !heads[here].closed)
+    else return
+    event.preventDefault()
+  }
+
   // What moving a column's right edge changes. Where a growing column stands after the edge, it gives or
   // takes the room. Where it stands before, the next column does, so the edge stays under the pointer and
   // the grid keeps its width.
   const moved = (column: GridColumnOf<T>, by: number, growNow: number): ColumnSizingState => {
     const at = columns.indexOf(column)
     const next = columns[at + 1]
-    if (!grow || !next || columns.indexOf(grow) > at) return { [column.id]: Math.max(minOf(column), sizeOf(column) + by) }
-    const least = column === grow ? minOf(grow) - growNow : minOf(column) - sizeOf(column)
-    const step = Math.max(Math.min(by, sizeOf(next) - minOf(next)), Math.min(0, least))
-    return { ...(column !== grow && { [column.id]: sizeOf(column) + step }), [next.id]: sizeOf(next) - step }
+    if (!grow || !next || columns.indexOf(grow) > at) return { [column.id]: Math.max(minOf(column), widthOf(column) + by) }
+    const least = column === grow ? minOf(grow) - growNow : minOf(column) - widthOf(column)
+    const step = Math.max(Math.min(by, widthOf(next) - minOf(next)), Math.min(0, least))
+    return { ...(column !== grow && { [column.id]: widthOf(column) + step }), [next.id]: widthOf(next) - step }
   }
   const resize = (column: GridColumnOf<T>, by: number, growNow: number, end: boolean) => {
     const next = moved(column, by, growNow)
@@ -260,7 +309,7 @@ export function DataGrid<T extends object>({
   const span = columns.length + (grow ? 0 : 1) // a whole line
   return (
     <div ref={box} data-slot="data-grid" className={cn('relative flex h-full min-h-0 flex-col', className)}>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-auto" style={{ scrollPaddingTop: under }}>
         <table
           role={tree ? 'treegrid' : 'grid'}
           aria-label={label}
@@ -271,7 +320,7 @@ export function DataGrid<T extends object>({
           tabIndex={0}
           onKeyDown={onKeyDown}
           onContextMenu={onContextMenu}
-          className="group/grid w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink outline-offset-[-2px]"
+          className="group/grid w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink"
           style={{ minWidth: widths.reduce((sum, size) => sum + size, 0) }}
         >
           <colgroup>
@@ -280,8 +329,9 @@ export function DataGrid<T extends object>({
             ))}
             {!grow && <col />}
           </colgroup>
-          <thead className="sticky top-0 z-10 bg-module">
-            <tr role="row" aria-rowindex={1}>
+          {/* The heads and the fields under them are one block: the rule stands below both. */}
+          <thead ref={heads} className={cn('sticky top-0 z-10 bg-module', filters && '[&>tr:first-child>*]:border-transparent')}>
+            <tr ref={headsAsOneStop} role="row" aria-rowindex={1} onKeyDown={(event) => arrowsGo(event, HEADS, { across: true })}>
               {columns.map((column, i) => (
                 <HeadCell
                   key={column.id}
@@ -300,7 +350,7 @@ export function DataGrid<T extends object>({
             </tr>
             {filters && <FilterRow table={table} columns={columns} rest={!grow} />}
           </thead>
-          <tbody>
+          <tbody ref={groupsAsOneStop} onKeyDown={onGroupKeyDown}>
             {padTop > 0 && <Gap height={padTop} span={span} />}
             {shown.map((at) => {
               const line = lines?.[at]
@@ -322,6 +372,7 @@ export function DataGrid<T extends object>({
                     span={span}
                     rowIndex={at + 2}
                     onFold={groups?.onFold}
+                    wanted={line.group === wanted}
                     measure={virtual ? virtualizer.measureElement : undefined}
                     virtualIndex={virtual ? at : undefined}
                   />
@@ -398,16 +449,23 @@ interface GroupRowProps {
   span: number
   rowIndex: number
   onFold?: (group: string, closed: boolean) => void
+  wanted: boolean // its fold takes the keys now
   measure?: (element: Element | null) => void
   virtualIndex?: number
 }
 
-// GroupRow is a group's heading: a key that folds it, what it says, and how many rows it holds.
-function GroupRow({ group, closed, count, head, note, span, rowIndex, onFold, measure, virtualIndex }: GroupRowProps) {
+// GroupRow is a group's heading: a key that folds it, what it says, and how many rows it holds. The room above it parts it
+// from the group before, not a fill.
+function GroupRow({ group, closed, count, head, note, span, rowIndex, onFold, wanted, measure, virtualIndex }: GroupRowProps) {
+  const fold = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (wanted) fold.current?.focus()
+  }, [wanted])
   return (
     <tr ref={measure} role="row" data-index={virtualIndex} data-group={group} aria-rowindex={rowIndex}>
-      <td role="gridcell" colSpan={span} aria-colspan={span} className="border-b border-rule bg-panel-head px-1.5 py-1">
+      <td role="gridcell" colSpan={span} aria-colspan={span} className={cn('border-b border-rule px-1.5 pb-1', rowIndex > 2 ? 'pt-3' : 'pt-1')}>
         <button
+          ref={fold}
           type="button"
           aria-expanded={!closed}
           onClick={() => onFold?.(group, !closed)}
@@ -462,6 +520,14 @@ function sameRow<T extends object>(a: GridRowProps<T>, b: GridRowProps<T>): bool
     a.virtualIndex === b.virtualIndex &&
     a.defs === b.defs
   )
+}
+
+// drawn is what a column says of a row: its function is called as one. As a component (flexRender) every cell would be put
+// up anew when the columns are made again, which a tick in a row or a run that goes on does, and the keys would be lost
+// with the box that had them. So a column's function uses no hooks: what needs one is a component that it returns.
+function drawn<T extends object>(cell: Cell<GridFeatures, T, unknown>): ReactNode {
+  const { cell: says } = cell.column.columnDef
+  return typeof says === 'function' ? (says(cell.getContext()) as ReactNode) : says
 }
 
 const GridRow = memo(function GridRow<T extends object>({
@@ -525,10 +591,10 @@ const GridRow = memo(function GridRow<T extends object>({
                 ) : (
                   <span className="size-4 flex-none" />
                 )}
-                <span className="min-w-0 flex-1">{flexRender(cell.column.columnDef.cell, cell.getContext())}</span>
+                <span className="min-w-0 flex-1">{drawn(cell)}</span>
               </span>
             ) : (
-              flexRender(cell.column.columnDef.cell, cell.getContext())
+              drawn(cell)
             )}
           </td>
         )
@@ -701,32 +767,28 @@ function FilterRow<T extends object>({ table, columns, rest }: { table: GridTabl
         return (
           <td key={column.id} className="border-b border-rule px-1.5 pb-1.5">
             {kind === 'text' && (
-              <input
+              <Input
+                size="sm"
                 type="search"
                 aria-label={label}
                 placeholder="Filter"
                 value={value}
                 onChange={(event) => column.setFilterValue(event.target.value || undefined)}
-                className="h-6 w-full rounded-small border border-rule-2 bg-field px-1.5 text-[12px] text-ink placeholder:text-muted-foreground"
+                className="w-full"
               />
             )}
             {kind === 'select' && (
-              <select
-                aria-label={label}
-                value={value}
-                onChange={(event) => column.setFilterValue(event.target.value || undefined)}
-                className="h-6 w-full rounded-small border border-rule-2 bg-field px-1 text-[12px] text-ink"
-              >
-                <option value="">Any</option>
+              <NativeSelect wide size="sm" aria-label={label} value={value} onChange={(event) => column.setFilterValue(event.target.value || undefined)}>
+                <NativeSelectOption value="">Any</NativeSelectOption>
                 {[...new Set(table.getCoreRowModel().flatRows.map((row) => String(row.getValue(column.id) ?? '')))]
                   .filter(Boolean)
                   .sort()
                   .map((option) => (
-                    <option key={option} value={option}>
+                    <NativeSelectOption key={option} value={option}>
                       {option}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-              </select>
+              </NativeSelect>
             )}
           </td>
         )

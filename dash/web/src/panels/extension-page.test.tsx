@@ -7,6 +7,7 @@ import type { CommandEntry } from '@/lib/commands'
 import { syncContributions } from '@/lib/extension-contributions'
 import { syncPanels } from '@/lib/extensions'
 import { extension, MANIFEST, showManage } from '@/test/extensions'
+import { inFull } from '@/test/in-full'
 import { renderPanel } from '@/test/panel'
 import { extensionPanelId } from '@/workbench/registry'
 import ExtensionPermissionsPanel from './extension-permissions'
@@ -25,7 +26,7 @@ describe('the consent card', () => {
     const card = screen.getByRole('region', { name: 'GitHub asks to' })
     expect(card).toHaveTextContent('See forge’s runs, their tasks and the picked project')
     expect(within(card).getByText('/usr/bin/gh')).toBeInTheDocument()
-    expect(within(card).getByText('gh pr view {number}')).toBeVisible() // nothing to unfold before an OK
+    expect(within(card).getByText(inFull('gh pr view {number}'))).toBeVisible() // nothing to unfold before an OK
     expect(screen.getByRole('complementary', { name: 'Permissions' })).toHaveTextContent('Nothing is allowed yet.')
     fireEvent.click(within(card).getByRole('button', { name: 'Allow and turn on' }))
     // The app is told which card the user read.
@@ -38,7 +39,7 @@ describe('the consent card', () => {
       { at },
     )
     const card = screen.getByRole('region', { name: 'GitHub now asks for something else' })
-    expect(within(card).getAllByText('new')).toHaveLength(2)
+    expect(within(card).getAllByText('New')).toHaveLength(2)
     expect(within(card).getByText(/What stays as you allowed it/).closest('details')).not.toHaveAttribute('open')
     expect(within(card).getByRole('button', { name: 'Allow the change' })).toBeEnabled()
   })
@@ -107,8 +108,8 @@ describe('the page of an extension', () => {
 
   it('says so when the address names no extension', async () => {
     const h = await showManage([extension()], { at: '#/extensions/manage/nope' })
-    expect(screen.getAllByText(/No extension is named/)[0]).toHaveTextContent('No extension is named nope here.')
-    fireEvent.click(screen.getAllByRole('link', { name: 'All extensions' })[0])
+    expect(screen.getByText(/No extension is named/)).toHaveTextContent('No extension is named nope here')
+    fireEvent.click(screen.getByRole('link', { name: 'All extensions' }))
     expect(h.store.address().path).toEqual(['extensions', 'manage'])
   })
 
@@ -171,13 +172,13 @@ describe('the page of an extension', () => {
     const h = await showManage([e], { at, beside: <ExtensionPrompts />, routes: { 'POST /app/extensions/secret': { key: 'user:github', secrets_set: ['token'] } } })
     const section = screen.getByRole('region', { name: 'Secrets' })
     expect(section).toHaveTextContent('API token')
-    expect(section).toHaveTextContent('not set · sent in Authorization to api.github.com')
+    expect(section).toHaveTextContent('Not set · sent in Authorization to api.github.com')
     fireEvent.click(within(section).getByRole('button', { name: 'Type in…' }))
     fireEvent.change(await screen.findByLabelText('API token'), { target: { value: 'ghp_abc' } })
     fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
     await waitFor(() => expect(h.posted('/app/extensions/secret')).toEqual([{ key: 'user:github', project: '', name: 'token', value: 'ghp_abc' }]))
     h.list([{ ...e, secrets_set: ['token'] }])
-    expect(await within(section).findByText(/kept · sent in/)).toBeInTheDocument()
+    expect(await within(section).findByText(/Kept · sent in/)).toBeInTheDocument()
     fireEvent.click(within(section).getByRole('button', { name: 'Forget' }))
     await waitFor(() => expect(h.posted('/app/extensions/secret')[1]).toEqual({ key: 'user:github', project: '', name: 'token', value: '' }))
   })
@@ -320,7 +321,7 @@ describe('its permissions, beside', () => {
     const pane = screen.getByRole('complementary', { name: 'Permissions' })
     expect(pane).toHaveTextContent('What you allowed. If it ever asks for more, it stops until you allow that too.')
     expect(within(pane).getByText(/Ask you first, each time/).closest('details')).not.toHaveAttribute('open')
-    expect(within(pane).getByText('gh pr close {number}')).toBeInTheDocument()
+    expect(within(pane).getByText(inFull('gh pr close {number}'))).toBeInTheDocument()
     expect(pane).toHaveTextContent('Its pages run in a sandbox')
   })
 

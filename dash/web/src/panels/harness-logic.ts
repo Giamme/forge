@@ -20,7 +20,7 @@ import {
 } from '@/lib/harnesses'
 import { useKept } from '@/lib/kept'
 import { usePref } from '@/lib/prefs'
-import { ago } from '@/lib/time'
+import { agoSaid } from '@/lib/time'
 
 // harnessLamp is a harness's one state: green found, red does not start, hollow amber found but not
 // ready for forge (not on PATH, forge not linked, no version), unlit not installed.
@@ -120,7 +120,7 @@ export function linkAsk(): Ask {
 export function checkedText(report: Report, now: number): string {
   if (report.checking) return 'Checking for new versions'
   if (!report.last_check) return report.checks === 'off' ? 'New versions are looked for only on Check now' : 'Not checked for new versions yet'
-  return `Checked for new versions ${ago(now - report.last_check)}`
+  return `Checked for new versions ${agoSaid(now - report.last_check)}`
 }
 
 // whatText is one line on a record: "2.1.312 → 2.1.315, forge doctor finds it".

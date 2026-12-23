@@ -1,8 +1,8 @@
 // The tools that Imagine gives an AI: what each does in the project and in the library, and what its answer says.
 import { readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { headOf } from '../../../extensions/imagine/pictures/head.js'
-import { drawing, imagineWorld, Painter, until, written } from './imagine-world.js'
+import { browser, drawing, imagineWorld, Painter, until, written } from './imagine-world.js'
 
 const manifest = JSON.parse(readFileSync('../extensions/imagine/forge-extension.json', 'utf8'))
 
@@ -169,6 +169,16 @@ describe('what there is', () => {
     expect(await call('pictures', { limit: 1 })).toContain('\nand 6 lighter ones')
   })
 
+  it('is said to be not all, where it may not be', async () => {
+    const { list } = world.bridge.files
+    const listed = (more) => (world.bridge.files.list = async (what) => ({ ...(await list(what)), ...more }))
+    onTestFinished(() => (world.bridge.files.list = list))
+    listed({ truncated: true })
+    expect(await call('pictures')).toMatch(/\nThe project has more pictures than can be listed: these are 7 of them\.$/)
+    listed({ truncated: true, late: true })
+    expect(await call('pictures', { folder: 'src' })).toMatch(/^There is no picture in src\. .*\nThis project takes long to look through: some of its pictures may be missing here\.$/)
+  })
+
   it('can be looked at, both kinds together', async () => {
     const { ref } = await draws({ width: 640, height: 400 })
     const answer = await call('see', { pictures: [ref, 'public/img/hero.png'] })
@@ -220,6 +230,14 @@ describe('fit', () => {
     // It is one step, whatever it changed.
     await call('undo')
     expect([world.has('public/img/hero.png'), world.has('public/img/hero.webp'), world.has('tests/shots/a.png')]).toEqual([true, false, true])
+  })
+
+  it('writes what the browser can where nobody names a kind', async () => {
+    browser.writes = ['image/png', 'image/jpeg'] // WebKit, in the app's own window
+    expect(await call('fit', { pictures: ['public/img/hero.png'], width: 800 })).toContain(', as public/img/hero-800.jpg')
+    const { ref } = await draws()
+    expect(await call('keep', { picture: ref, path: 'public/img/kettle' })).toMatch(/^public\/img\/kettle\.jpg: /)
+    await expect(call('keep', { picture: ref, path: 'public/img/kettle.webp' })).rejects.toThrow('This browser cannot write WebP: take JPEG or PNG.')
   })
 
   it('makes others beside the old ones, whose names say how wide they are', async () => {

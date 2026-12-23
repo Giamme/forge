@@ -74,15 +74,23 @@ let tipOf = null
 let tipTimer = 0
 let tipGone = 0
 
+// saysIt tells that an element, such as a card with its name under a picture, has the words of its tip to read already, in full.
+function saysIt(target, text) {
+  if (target.dataset.keys) return false
+  const words = [target, ...target.querySelectorAll('*')].find((el) => !el.childElementCount && el.textContent.trim() === text)
+  const box = words?.clientWidth ? words : words?.parentElement
+  return !!box && box.scrollWidth <= box.clientWidth
+}
+
 function showTip(target) {
   const text = target.dataset.tip
-  if (!text || !target.isConnected) return
+  if (!text || !target.isConnected || saysIt(target, text)) return
   if (!tip) {
     tip = make('div', 'fd-tip', { role: 'tooltip', popover: 'manual' })
     document.body.append(tip)
   }
   tip.replaceChildren(document.createTextNode(text))
-  for (const key of (target.dataset.keys ?? '').split(' ').filter(Boolean)) {
+  for (const key of caps(target.dataset.keys ?? '')) {
     const cap = make('kbd')
     cap.textContent = key
     tip.append(cap)
@@ -512,6 +520,7 @@ define(
       if (!this.options.some((o) => String(o.value) === value)) {
         const none = make('option', '', { value })
         none.textContent = value || (this.getAttribute('placeholder') ?? 'Mixed')
+        if (!value) none.disabled = none.hidden = true // it says how things are, and is nothing to choose
         nodes.push(none)
       }
       for (const { value: id, title, group: name } of this.options) {
@@ -688,8 +697,17 @@ define(
       if (!this.hasAttribute('popover')) this.setAttribute('popover', 'auto')
       if (this.wired) return
       this.wired = true
+      // The browser closes it with Escape. Where the focus is not in it, the page behind does not hear of the key, which
+      // would do something of its own with it.
+      const quiet = (event) => {
+        // One that is taken away while it is open closes without a word.
+        if (!this.opened) window.removeEventListener('keydown', quiet, true)
+        else if (event.key === 'Escape' && !this.contains(event.target)) event.stopPropagation()
+      }
       this.addEventListener('toggle', (event) => {
-        if (event.newState !== 'closed') return
+        if (event.target !== this) return
+        if (event.newState !== 'closed') return window.addEventListener('keydown', quiet, true)
+        window.removeEventListener('keydown', quiet, true)
         this.anchor?.setAttribute('aria-expanded', 'false')
         this.dispatchEvent(new CustomEvent('close'))
       })
@@ -700,7 +718,8 @@ define(
     // open shows it beside an element, or at {x, y}; a second time, it moves there.
     open(anchor, { side = 'bottom', align = 'start', gap = 6 } = {}) {
       this.anchor = anchor instanceof Element ? anchor : null
-      if (!this.opened) this.showPopover()
+      // Told whose it is, the browser has Tab go from that key into it, and leaves open what the key itself stands in.
+      if (!this.opened) this.showPopover(this.anchor ? { source: this.anchor } : undefined)
       this.anchor?.setAttribute('aria-expanded', 'true')
       const box = this.anchor ? this.anchor.getBoundingClientRect() : new DOMRect(anchor.x, anchor.y, 0, 0)
       const own = this.getBoundingClientRect()
@@ -747,23 +766,47 @@ export const hex = ([r, g, b, a = 1]) => `#${two(r)}${two(g)}${two(b)}${a < 1 ? 
 
 // ---- keys
 
+const isMac = () => /^(Mac|iP)/.test(navigator.platform)
+
+// The signs of an English keyboard whose keys write a letter on others, by their place.
+const SIGNS = { BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Minus: '-', Equal: '=' }
+
 // chord writes a key press as data-keys and the app's menus do: 'Ctrl Shift G'. Cmd counts as Ctrl.
+//
+// What the key writes is what counts, on every keyboard: many need Shift for / and, on a Mac, Option for [, which belong
+// to the sign then.
 export function chord(event) {
+  const { key, code, altKey, shiftKey } = event
+  const bracket = { '[': '[', '{': '[', ']': ']', '}': ']' }[key]
+  const sign = bracket ?? (/^[/?]$/.test(key) || (key === '-' && !shiftKey) || (key === '+' && !/^Digit/.test(code)) ? key : undefined)
+  const shift = bracket ? /^[{}]$/.test(key) || (shiftKey && /^Bracket/.test(code)) : shiftKey && !sign
   const parts = []
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl')
-  if (event.altKey) parts.push('Alt')
-  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1]
-  const bracket = /^[[\]{}]$/.test(event.key) ? { BracketLeft: '[', BracketRight: ']' }[event.code] : null
-  // With Alt a Mac writes another letter: the key itself says which it was.
-  const letter = event.altKey ? /^Key([A-Z])$/.exec(event.code)?.[1] : null
-  const key = digit ?? bracket ?? letter ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key)
-  if (event.shiftKey && !/^[?+]$/.test(key)) parts.push('Shift')
-  return [...parts, key].join(' ')
+  if (altKey && !(bracket && isMac())) parts.push('Alt')
+  if (shift) parts.push('Shift')
+  return [...parts, sign ?? nameOf(event)].join(' ')
 }
+
+// nameOf is a key's letter, digit or name. A digit goes by its place, since with Shift its key writes a sign, on a
+// French keyboard without. So does what writes no letter of ours: on a Greek, a Russian or an Arabic keyboard, and with
+// Option on a Mac.
+function nameOf({ key, code, altKey }) {
+  const foreign = !/^[ -~]+$/.test(key) || /^(Dead|Process|Unidentified)$/.test(key)
+  if (key.length > 1 && !foreign) return key // Enter, F2
+  const [, letter, digit] = /^(?:Key([A-Z])|(?:Digit|Numpad)(\d))$/.exec(code) ?? []
+  const place = foreign || (altKey && isMac()) ? (letter ?? SIGNS[code]) : undefined
+  return digit ?? place ?? key.toUpperCase()
+}
+
+// caps are the keys of a chord as this computer's keyboard has them: 'Ctrl Shift G' is ⌘ ⇧ G on a Mac, where chord takes
+// Cmd for Ctrl. The app writes its own keys in the same way.
+export const onMac = isMac()
+const MAC_CAPS = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
+export const caps = (keys, mac = onMac) => keys.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
 
 // On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
 // event.button hears so as well, and does not take it for a press with Ctrl on top of the menu.
-if (/^(Mac|iP)/.test(navigator.platform)) {
+if (onMac) {
   for (const type of ['pointerdown', 'mousedown']) {
     window.addEventListener(type, (event) => event.button === 0 && event.ctrlKey && Object.defineProperty(event, 'button', { value: 2 }), { capture: true })
   }
@@ -779,6 +822,56 @@ export const isWriting = () => !!field?.isConnected
 // undoes says that a key press takes a step back or puts it back, and is the page's though a field has the focus: nobody
 // is in the middle of a word there.
 export const undoes = (event) => /^Ctrl (Z|Y|Shift Z)$/.test(chord(event)) && !isWriting()
+
+// keysBack gives the keys back to the view of a page, such as a canvas, once a control in one of its panes has done what
+// it is for: after a press on a key or a choice from a list, when Enter took what a field says, when Escape leaves one to
+// look for something, and as a small panel closes. So the next letter is a tool, as in other programs to draw with.
+// Whoever comes into the panes by the keyboard stays where they are. when says that the view is there to have them.
+export function keysBack(view, panes, { when = () => true } = {}) {
+  const inside = (el) => panes.some((pane) => pane.contains(el))
+  let byHand = false // what was used last is the pointer, not a key
+  let came = false // and so somebody came into the panes
+  let led = false // and so to the small panel that is open
+  let enters = false // the Enter that gave the keys back is still held down
+  const back = () => when() && view.focus({ preventScroll: true })
+  // What a press opened, or a field that it led to, has the keys itself.
+  const later = () =>
+    setTimeout(() => {
+      const el = document.activeElement
+      const opened = document.querySelector('dialog[open]') || [...document.querySelectorAll('fd-popover')].some((one) => one.opened)
+      if (inside(el) && el.matches('button:not([role="slider"]), a, summary, select') && !opened) back()
+    })
+  window.addEventListener('pointerdown', ({ target }) => ((byHand = true), (came ||= inside(target))), { capture: true })
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      byHand = false
+      enters &&= event.repeat && event.key === 'Enter'
+      if (!enters) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },
+    { capture: true },
+  )
+  document.addEventListener('beforetoggle', ({ newState }) => newState === 'open' && (led = came), { capture: true })
+  document.addEventListener('toggle', ({ newState }) => newState === 'closed' && (came ||= led) && later(), { capture: true })
+  for (const pane of panes) {
+    pane.addEventListener('focusin', ({ target, relatedTarget }) => {
+      if (!inside(relatedTarget) || (!byHand && !isTyping(target))) came = byHand
+    })
+    pane.addEventListener('click', () => byHand && later())
+    pane.addEventListener('change', ({ target }) => byHand && target.matches('select') && later())
+    pane.addEventListener('keydown', (event) => {
+      const { key, target } = event
+      if (event.defaultPrevented || event.isComposing || !target.matches('input') || target.closest('fd-popover')) return
+      // Escape in a field to look for something takes the words away first, and then it leaves.
+      if (key === 'Escape' && target.closest('fd-search')) back()
+      if (key !== 'Enter' || !came || target.closest('fd-search, form')) return
+      enters = true
+      back()
+    })
+  }
+}
 
 // steady runs what a key does, and leaves out what a key that is held asks for while the last is still at work: it goes on
 // as fast as that gets done, and ends when the key is let go.
@@ -994,7 +1087,8 @@ define(
         this.draw()
         if (this.picker === picker) this.picker = null
       })
-      document.body.append(picker)
+      // A popover that stands in another one leaves that open.
+      ;(this.closest('[popover]') ?? document.body).append(picker)
       paint()
       picker.open(this.chip, { side: 'left', gap: 10 })
       const current = list?.querySelector('[aria-current]')
@@ -1206,7 +1300,8 @@ const STEP = 14 // px that a row stands in for each depth
 // fd-tree draws rows given flat, in order: {id, depth, title, icon, open (true or false for one with
 // rows below it), dim, note, actions: [{id, icon, title, on}], locked}. Only the rows in view are in the
 // page, so a document of ten thousand parts scrolls as one of ten. It tells:
-//   select {id, add, range}    a click, with Ctrl or Cmd, with Shift; also the arrows
+//   select {id, add, range, from}  a click, with Ctrl or Cmd, with Shift; also the arrows. A range goes from the row
+//                              from to id, and its beginning stays while Shift and the arrows move its end
 //   toggle {id}                its arrow, or Left and Right
 //   rename {id, title}         F2 or a double click, with the attribute renames
 //   action {id, action}        one of the row's own keys
@@ -1243,6 +1338,9 @@ define(
     }
     set selected(ids) {
       this._selected = new Set(ids ?? [])
+      // The keyboard is on the row that was picked last, and a range begins at another, as long as both are picked.
+      if (!this._selected.has(this._at)) this._at = null
+      if (!this._selected.has(this._from)) this._from = null
       this.draw()
     }
     get selected() {
@@ -1255,6 +1353,13 @@ define(
     }
     tell(name, detail) {
       this.dispatchEvent(new CustomEvent(name, { detail }))
+    }
+    // pick tells that a row is picked. The next key goes on from it, though the app has not drawn it as picked yet.
+    pick(id, { add = false, range = false } = {}) {
+      this._at = id
+      if (range) this._from ??= [...this.selected][0] ?? id
+      else this._from = id
+      this.tell('select', { id, add, range, from: this._from })
     }
     // show scrolls the row into view when it is out of it.
     show(id) {
@@ -1306,7 +1411,7 @@ define(
         else this.space.insertBefore(node, next)
       }
       this._drawing = false
-      const active = rows.find((row) => this.selected.has(row.id))
+      const active = rows.find((row) => row.id === this._at) ?? rows.find((row) => this.selected.has(row.id))
       if (active) this.setAttribute('aria-activedescendant', this.idOf(active.id))
       else this.removeAttribute('aria-activedescendant')
     }
@@ -1397,7 +1502,7 @@ define(
         if (event.button !== 0 || this._renaming === row.id) return
         this.focus({ preventScroll: true })
         const add = event.ctrlKey || event.metaKey
-        if (!chosen || add || event.shiftKey) this.tell('select', { id: row.id, add, range: event.shiftKey })
+        if (!chosen || add || event.shiftKey) this.pick(row.id, { add, range: event.shiftKey })
         if (this.hasAttribute('moves')) this.drag(event, row, chosen && !add && !event.shiftKey)
       })
       node.addEventListener('dblclick', (event) => {
@@ -1407,7 +1512,7 @@ define(
       })
       node.addEventListener('contextmenu', (event) => {
         event.preventDefault()
-        if (!this.selected.has(row.id)) this.tell('select', { id: row.id })
+        if (!this.selected.has(row.id)) this.pick(row.id)
         this.tell('menu', { id: row.id, x: event.clientX, y: event.clientY })
       })
       return node
@@ -1476,7 +1581,7 @@ define(
         end()
         const ids = this.selected.has(row.id) ? this.rows.filter((r) => this.selected.has(r.id)).map((r) => r.id) : [row.id]
         if (drop && !ids.includes(drop.to)) this.tell('move', { ids, ...drop })
-        else if (!drop && wasChosen && this.selected.size > 1) this.tell('select', { id: row.id })
+        else if (!drop && wasChosen && this.selected.size > 1) this.pick(row.id)
       }
       const stop = (event) => {
         if (event.key !== 'Escape' || !this._line) return
@@ -1492,13 +1597,14 @@ define(
     key(event) {
       if (event.target !== this || event.ctrlKey || event.metaKey || event.altKey) return
       const rows = this.rows
-      const at = rows.findLastIndex((row) => this.selected.has(row.id))
+      const here = rows.findIndex((row) => row.id === this._at)
+      const at = here < 0 ? rows.findLastIndex((row) => this.selected.has(row.id)) : here
       const row = rows[at]
       const page = Math.max(1, Math.floor(this.clientHeight / ROW) - 1)
       const go = (i) => {
         const next = rows[clamp(i, 0, rows.length - 1)]
         if (!next) return
-        this.tell('select', { id: next.id, range: event.shiftKey })
+        this.pick(next.id, { range: event.shiftKey })
         this.show(next.id)
       }
       if (event.key === 'ArrowDown') go(at + 1)

@@ -64,7 +64,7 @@ export function NewRunSteps({ store, added }: { store: WorkbenchStore; added?: R
       {states[0] === 'now' && (
         <div role="group" aria-label="How to describe it" className="ml-auto flex items-center gap-0.5">
           <DescribeKey store={store} on={!aside && tab !== 'chat'} tab="describe" label="Write the goal" />
-          <DescribeKey store={store} on={!aside && tab === 'chat'} tab="chat" label="Talk it through" />
+          <DescribeKey store={store} on={!aside && tab === 'chat'} tab="chat" label="Talk it over" />
         </div>
       )}
     </div>

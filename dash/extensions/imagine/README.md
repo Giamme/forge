@@ -8,9 +8,10 @@ heavy ones light. Your AI does the same work through fourteen tools.
 - **Nothing you write leaves the computer.** The model is [Bonsai Image 4B](https://huggingface.co/prism-ml/bonsai-image-ternary-4B-mlx-2bit)
   by Prism ML (3.9 GB, Apache-2.0). The app fetches it from Hugging Face once, when you press **Get the model**, and
   checks each file. After that Imagine draws with the network off.
-- **It runs on your graphics card**, through WebGPU, in the window of the app. It takes about 4 GB of the card's memory,
-  and gives them back five minutes after the last picture. On a computer with 8 GB of memory or less, 2.4 GB are enough:
-  the half that reads the words and the half that paints take turns, which costs some seconds for new words.
+- **It runs on your graphics card**, through WebGPU, in the window of the app. It takes 4 GB of the card's memory for a
+  small picture and 6 GB for one of a million pixels, and gives them back five minutes after the last one. On a computer
+  with 8 GB of memory or less it takes 2 to 4 GB: the half that reads the words and the half that paints take turns,
+  which costs some seconds for new words.
 - **ComfyUI, if you have it.** While [ComfyUI](https://github.com/Comfy-Org/ComfyUI) runs on this computer, Imagine
   draws with it: with the workflows you ran there last, or with any checkpoint it has.
 
@@ -64,7 +65,8 @@ there when the run ends.
 - It draws from words only. It changes no photograph, and copies nobody's face.
 - It needs a graphics card that the window can use. Where there is none, it says so, and draws with ComfyUI.
 - Pictures have no transparent parts. For logos, icons and diagrams there is SVG Studio.
-- Safari writes no WebP. There Imagine offers JPEG and PNG.
+- Safari writes no WebP, and neither does forge's own window on a Mac and on Linux. There Imagine offers JPEG and PNG, to
+  you and to an AI.
 
 Every file says in its metadata that a model made it (`trainedAlgorithmicMedia`, the term of the IPTC). Please do not pass
 one off as a photograph of something real.

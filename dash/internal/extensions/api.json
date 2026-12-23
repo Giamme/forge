@@ -5,7 +5,7 @@
       "name": "hello",
       "permission": "",
       "answers": "page",
-      "about": "The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted"
+      "about": "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted"
     },
     {
       "name": "runs.list",
@@ -50,7 +50,7 @@
       "name": "selection.pick",
       "permission": "runs",
       "answers": "page",
-      "about": "Picks a run, and a task in it: {run, task}"
+      "about": "Picks a run, and a task in it, for the user who just did in the extension: {run, task}"
     },
     {
       "name": "scope.get",
@@ -78,7 +78,7 @@
       "name": "ui.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it"
+      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI"
     },
     {
       "name": "ui.openers",
@@ -90,7 +90,7 @@
       "name": "ui.toast",
       "permission": "",
       "answers": "page",
-      "about": "A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them"
+      "about": "A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them"
     },
     {
       "name": "ui.status",
@@ -108,7 +108,7 @@
       "name": "ui.start_run",
       "permission": "",
       "answers": "page",
-      "about": "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it"
+      "about": "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is"
     },
     {
       "name": "ui.open_url",
@@ -129,14 +129,14 @@
       "permission": "",
       "answers": "page",
       "long": true,
-      "about": "The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it"
+      "about": "The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds"
     },
     {
       "name": "ui.confirm",
       "permission": "",
       "answers": "page",
       "long": true,
-      "about": "Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}"
+      "about": "Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. After three noes in a row the extension’s questions are busy for a minute, or until the user presses something in its page"
     },
     {
       "name": "ui.prompt",
@@ -151,7 +151,7 @@
       "answers": "page",
       "click": true,
       "long": true,
-      "about": "Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it"
+      "about": "Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it"
     },
     {
       "name": "ui.key",
@@ -295,7 +295,7 @@
       "name": "files.list",
       "permission": "folders",
       "answers": "broker",
-      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most"
+      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most"
     },
     {
       "name": "files.read",
@@ -307,12 +307,14 @@
       "name": "files.write",
       "permission": "folders",
       "answers": "broker",
+      "changes": true,
       "about": "Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder \".\", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or \"\" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both"
     },
     {
       "name": "files.put",
       "permission": "folders",
       "answers": "page",
+      "changes": true,
       "long": true,
       "about": "Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files"
     },
@@ -320,18 +322,21 @@
       "name": "files.move",
       "permission": "folders",
       "answers": "broker",
+      "changes": true,
       "about": "Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go"
     },
     {
       "name": "files.remove",
       "permission": "folders",
       "answers": "broker",
+      "changes": true,
       "about": "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good"
     },
     {
       "name": "files.restore",
       "permission": "folders",
       "answers": "broker",
+      "changes": true,
       "about": "Puts back what files.remove took: {folder, path, trash}"
     },
     {
@@ -341,7 +346,7 @@
       "events": [
         "files.changed"
       ],
-      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}; \".\" for the files of its kinds, looked at less often, and \"~own\" for its own files"
+      "about": "files.changed when a file of a declared folder comes, changes or goes: {folder}; \".\" for the files of its kinds, which a very large project tells of after ten seconds or so, and \"~own\" for its own files"
     },
     {
       "name": "terminal.open",
@@ -412,7 +417,7 @@
       "name": "chat.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}"
+      "about": "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask"
     },
     {
       "name": "chat.send",
@@ -456,14 +461,34 @@
       "about": "The theme again, after the user changed it or the system went dark or light"
     },
     {
+      "name": "keys.changed",
+      "permission": "",
+      "about": "The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser"
+    },
+    {
+      "name": "openers.changed",
+      "permission": "",
+      "about": "Another extension was turned on or off, or one of its pages came or went: ask ui.openers again"
+    },
+    {
       "name": "visible.changed",
       "permission": "",
       "about": "The panel was shown or hidden: {visible}"
     },
     {
+      "name": "page.left",
+      "permission": "",
+      "about": "Nobody sees the page any more: its panel was closed, or another page of the app came in its place. It lives on until it has written what the person did last, a few seconds at most, and can only call files.*, store.* and ui.toast. The kit does what that takes: it leaves the field in use, and waits for what was typed. So this is for what has to stop, such as a sound"
+    },
+    {
       "name": "focus.entered",
       "permission": "",
       "about": "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control"
+    },
+    {
+      "name": "press.passed",
+      "permission": "",
+      "about": "The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there"
     },
     {
       "name": "runs.changed",
@@ -513,7 +538,7 @@
     {
       "name": "panel.action",
       "permission": "",
-      "about": "A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu"
+      "about": "A key of panel.actions was pressed: {id, item, text}; item is the picked entry of its menu, text what an entry with paste gives"
     },
     {
       "name": "action.ended",
@@ -624,6 +649,7 @@
   "limits": {
     "calls": 8,
     "message": 1048576,
+    "depth": 200,
     "storage": 5242880,
     "state": 65536
   }

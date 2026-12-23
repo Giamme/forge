@@ -1,6 +1,7 @@
 // wrap.js: a new box around elements that stand side by side on a page, for none of them to move by it: how it
 // stands where they stood, and how it lays them out. A drawn frame (view/frame.js) says how that is now.
-import { flowOf, holderOf, isFree } from './box.js'
+import { flowOf, holderOf, isFree, isTag } from './box.js'
+import { ownOf } from './lean.js'
 import { rulesOf, said } from './style.js'
 
 const SIDES = { x: { size: 'width', near: 'left', far: 'right', gap: 'column-gap' }, y: { size: 'height', near: 'top', far: 'bottom', gap: 'row-gap' } }
@@ -17,8 +18,16 @@ const words = (style) => Object.fromEntries(Object.entries(style).filter(([, to]
 
 // These hold words, and no box of a page: one in them is a span.
 const WORDS = /^(p|h[1-6]|b|strong|em|i|small|span|button|label|summary|legend|dt|pre|q|cite|code|time|mark)$/
-// What a table is made of stands in a table, and in nothing else.
-export const isPart = (node) => /^(tr|td|th|thead|tbody|tfoot|caption|colgroup|col)$/.test(node.tag)
+export const tagIn = (parent) => (WORDS.test(parent.tag) ? 'span' : 'div')
+// What some things are made of stands in them and in nothing else.
+const PARTS = [
+  [/^(tr|td|th|thead|tbody|tfoot|caption|colgroup|col)$/, 'Rows and cells stand in a table only: pick the table'],
+  [/^(option|optgroup)$/, 'Choices stand in their field only: pick the field'],
+  [/^legend$/, 'The name of a group of fields stands on its edge only: pick the group'],
+  [/^summary$/, 'What opens a box stands in it only: pick the box'],
+]
+// heldIn says why an element cannot leave what it is a part of, null for one that is no such part.
+export const heldIn = (node) => PARTS.find(([tags]) => tags.test(node.tag))?.[1] ?? null
 
 // ---- boxes in a line
 
@@ -29,16 +38,21 @@ function gapsOf(boxes, axis) {
 }
 
 // strung says how boxes stand in a line: along which axis, how far apart, and which part of them is level across
-// it, as align-items has it: null when a box that lays them out has them so by itself, and loose when none is.
-export function strung(boxes, { along = null, loose = 'center' } = {}) {
+// it, as align-items has it: null when a box that lays them out has them so by itself, and loose when none is. axis
+// has them stand along that one; along is for one box alone.
+export function strung(boxes, { axis: given = null, along = null, loose = 'center' } = {}) {
   const reach = (axis) => Math.max(...boxes.map((box) => box[axis] + box[SIDES[axis].size])) - Math.min(...boxes.map((box) => box[axis]))
   const [x, y] = ['x', 'y'].map((axis) => gapsOf(boxes, axis).every((gap) => gap > -1))
-  const axis = boxes.length === 1 && along ? along : x === y ? (reach('x') >= reach('y') ? 'x' : 'y') : x ? 'x' : 'y'
+  const axis = given ?? (boxes.length === 1 && along ? along : x === y ? (reach('x') >= reach('y') ? 'x' : 'y') : x ? 'x' : 'y')
   const to = ACROSS[axis]
-  const level = (part) => boxes.every((box) => near(box[to] + box[SIDES[to].size] * part, boxes[0][to] + boxes[0][SIDES[to].size] * part, 1))
-  const [start, middle, end] = [level(0), level(0.5), level(1)]
+  const at = (box, part) => box[to] + box[SIDES[to].size] * part
+  const off = (part) => Math.max(...boxes.map((box) => Math.abs(at(box, part) - at(boxes[0], part))))
+  const [start, middle, end] = [off(0), off(0.5), off(1)]
+  // Which part of them is level the most, the middle before the others.
+  const least = Math.min(start, middle, end)
+  const align = start <= 1 && end <= 1 ? null : least > 1 ? loose : least === middle ? 'center' : least === start ? 'flex-start' : 'flex-end'
   const gaps = gapsOf(boxes, axis)
-  return { axis, gap: Math.max(0, Math.round(sum(gaps) / (gaps.length || 1))), align: start && end ? null : middle ? 'center' : start ? 'flex-start' : end ? 'flex-end' : loose }
+  return { axis, gap: Math.max(0, Math.round(sum(gaps) / (gaps.length || 1))), align }
 }
 
 // rowOf is the style of a box that lays out what is strung so.
@@ -51,7 +65,7 @@ export const rowOf = ({ axis, gap, align }, display = 'flex') => words({ display
 // row has the box lay them out in a line, by which a grid it was in lets go of them; apart says that others stand
 // between them, which the box does not take in.
 export function around(view, keys, { row = false, apart = false } = {}) {
-  const things = keys.map((key) => ({ key, style: view.style(key), rules: rulesOf(view, key), box: view.box(key) }))
+  const things = keys.map((key) => ({ key, style: view.style(key), rules: rulesOf(view, key), box: ownOf(view, key) }))
   const { parent } = view.page.node(keys[0])
   const holder = holderOf(view, keys[0])
   const flow = flowOf(view, holder)
@@ -60,7 +74,7 @@ export function around(view, keys, { row = false, apart = false } = {}) {
   const own = { style: view.style(holder), rules: holder ? rulesOf(view, holder) : [] }
   const of = { things, own, flow, inline, whole: !parent.children.some(beside), row, apart }
   const { stands = {}, lays = {}, kids = new Map() } = (flow.kind === 'flex' ? inFlex : flow.kind === 'grid' ? inGrid : inWords)(of)
-  return { tag: inline || WORDS.test(parent.tag) ? 'span' : 'div', style: words({ ...stands, ...lays }), kids }
+  return { tag: inline ? 'span' : tagIn(parent), style: words({ ...stands, ...lays }), kids }
 }
 
 const isAuto = ({ rules }, side) => said(rules, `margin-${side}`)?.value === 'auto'
@@ -79,11 +93,16 @@ function inWords({ things, flow, inline, whole, row }) {
   const line = strung(things.map(({ box }) => box), { along: flow.along, loose: inline ? 'baseline' : 'center' })
   const sides = [`margin-${SIDES[line.axis].near}`, `margin-${SIDES[line.axis].far}`]
   const far = (thing, side) => num(thing.style, side) > 0 && !isAuto(thing, side.slice(7)) && px(num(thing.style, side))
-  const moved = things.filter(({ style }) => sides.some((side) => num(style, side)))
+  const among = inline && !whole
+  const [level, ...others] = new Set(things.map(({ style }) => style.verticalAlign))
+  const says = (thing) => ({
+    ...(sides.some((side) => num(thing.style, side)) && Object.fromEntries(sides.map((side) => [side, '0']))),
+    ...(among && isTag(thing) && { 'line-height': 'normal' }),
+  })
   return {
-    stands: { [sides[0]]: far(things[0], sides[0]), [sides[1]]: far(things.at(-1), sides[1]) },
-    lays: rowOf(line, inline && !whole ? 'inline-flex' : 'flex'),
-    kids: new Map(moved.map(({ key }) => [key, Object.fromEntries(sides.map((side) => [side, '0']))])),
+    stands: { [sides[0]]: far(things[0], sides[0]), [sides[1]]: far(things.at(-1), sides[1]), 'vertical-align': among && !others.length && level !== 'baseline' && level },
+    lays: rowOf(line, among ? 'inline-flex' : 'flex'),
+    kids: new Map(things.map((thing) => [thing.key, says(thing)]).filter(([, values]) => Object.keys(values).length)),
   }
 }
 

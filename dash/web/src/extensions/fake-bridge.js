@@ -11,8 +11,9 @@ const addressed = (path) => path.split('/').map(encodeURIComponent).join('/')
 // A project's folder and an extension's store in memory, answering as the bridge does (lib/bridge-api.ts), for
 // the tests of the built-in extensions' own modules. With rooted, a declared folder is where it is in the project: the
 // file a.md of the folder notes is notes/a.md among all files; without it, the folder's paths are the only ones there are.
-// now is the time that a file which is written gets: 1001, 1002 and so on, unless a test has it otherwise.
-export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
+// now is the time that a file which is written gets: 1001, 1002 and so on, unless a test has it otherwise. A test reads
+// the very bytes that were put; with base64 they come as the app hands them over.
+export function fakeBridge(files = {}, { rooted = false, now = null, base64 = false } = {}) {
   const disk = new Map() // path -> {text | data, modified}
   const store = new Map()
   const trash = new Map()
@@ -30,6 +31,20 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
   const versionOf = (said) => (said === undefined ? '' : `=${said}`)
   const refuse = (what, there, version) => {
     if (version !== undefined && version !== versionOf(there)) throw Object.assign(new Error(`somebody else changed ${what} meanwhile: read it again`), { kind: 'changed' })
+  }
+  // updating is what the kit's update does with a read and a write of this bridge.
+  const updating = (read, write) => async (place, change) => {
+    for (;;) {
+      const [there, version] = await read(place)
+      const next = await change(there)
+      if (next === undefined || (next === there && typeof next === 'string')) return there
+      try {
+        await write(place, next, version)
+        return next
+      } catch (error) {
+        if (error.kind !== 'changed') throw error
+      }
+    }
   }
   const bridge = {
     files: {
@@ -57,7 +72,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
         log.push(`read ${path}`)
         const file = disk.get(root(folder) + path)
         if (!file) throw gone(path)
-        return { path, ...file, version: versionOf(file.text ?? file.data) }
+        return { path, ...file, version: versionOf(file.text ?? file.data), ...(base64 && file.data && { data: Buffer.from(file.data).toString('base64') }) }
       },
       write: async ({ folder, path, text, data, version }) => {
         const there = disk.get(root(folder) + path)
@@ -66,6 +81,14 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
         put(root(folder) + path, text ?? data)
         return { path, version: versionOf(text ?? data) }
       },
+      update: updating(
+        async (place) => {
+          if (!disk.has(root(place.folder) + place.path)) return [undefined, '']
+          const { text, version } = await bridge.files.read(place)
+          return [text, version]
+        },
+        (place, text, version) => bridge.files.write({ ...place, text, version }),
+      ),
       put: async ({ folder, path, data }) => {
         log.push(`put ${path}`)
         put(root(folder) + path, data)
@@ -74,13 +97,16 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
       move: async ({ folder, path, to }) => {
         log.push(`move ${path} ${to}`)
         const [from, there] = [root(folder) + path, root(folder) + to]
-        if (!disk.has(from)) throw gone(path)
-        if (disk.has(there)) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
-        disk.set(there, disk.get(from))
-        disk.delete(from)
+        const goes = [...disk].filter(([name]) => name === from || name.startsWith(`${from}/`))
+        if (goes.length === 0) throw gone(path)
+        if ([...disk.keys()].some((name) => name === there || name.startsWith(`${there}/`))) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
+        for (const [name, file] of goes) {
+          disk.delete(name)
+          disk.set(there + name.slice(from.length), file)
+        }
         return { path: to }
       },
-      // A folder goes and comes back with all that is in it, unless it is to be gone for good.
+      // A folder goes, comes back and gets another name with all that is in it, unless it is to be gone for good.
       remove: async ({ folder, path, gone: forever = false }) => {
         log.push(`remove ${path}`)
         const whole = root(folder) + path
@@ -111,26 +137,23 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
         store.set(`${scope} ${key}`, JSON.stringify(value))
         return { version: versionOf(JSON.stringify(value)) }
       },
-      // As the kit does it.
-      update: async (place, change) => {
-        for (;;) {
+      update: updating(
+        async (place) => {
           const { value, version } = await bridge.store.get(place)
-          const next = await change(value)
-          if (next === undefined) return value
-          try {
-            await bridge.store.set({ ...place, value: next, version })
-            return next
-          } catch (error) {
-            if (error.kind !== 'changed') throw error
-          }
-        }
-      },
+          return [value, version]
+        },
+        (place, value, version) => bridge.store.set({ ...place, value, version }),
+      ),
       remove: async ({ key, scope = 'global' }) => void store.delete(`${scope} ${key}`),
       keys: async ({ scope = 'global', prefix = '' }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(`${scope} ${prefix}`)).map((k) => k.slice(scope.length + 1)) }),
     },
     project: { get: async () => ({ id: 'shop', name: 'Shop', root: '/home/ada/shop' }) },
     bus: { send: async (message) => void told.push(message) },
     ui: { open: async (what) => (opened.push(what), { offered: true }), openers: async () => ({ openers: [] }) },
+    // There is one project. A test may have made this bridge another one.
+    for() {
+      return this
+    },
     on: (event, listener) => {
       if (!listeners.has(event)) listeners.set(event, new Set())
       listeners.get(event).add(listener)

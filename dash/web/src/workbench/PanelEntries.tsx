@@ -6,7 +6,7 @@ import { TerminalEntries } from '@/panels/terminal-entries'
 import { useWorkbench } from './context'
 import { available, shortcut } from './keys'
 import { REGION_SIDE } from './pages'
-import { nameOfPanel, terminalOf } from './tiles'
+import { terminalOf } from './tiles'
 import { useNoTerminal, useTileSession } from './use-tile'
 
 const PLACES = [
@@ -40,8 +40,10 @@ export function PanelEntries({ panel, tabs = [] }: { panel: IDockviewPanel; tabs
             <DropdownMenuLabel>Tabs here</DropdownMenuLabel>
             {tabs.map((tab) => (
               <DropdownMenuItem key={tab.id} onClick={() => tab.api.setActive()}>
-                <span className="w-3.5 flex-none">{tab.id === panel.id && <Icon name="check" size={13} />}</span>
-                {nameOfPanel(tab)}
+                <span data-slot="menu-tick" className="w-3.5 flex-none">
+                  {tab.id === panel.id && <Icon name="check" size={14} />}
+                </span>
+                {store.nameOf(tab.id)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuGroup>
@@ -49,7 +51,7 @@ export function PanelEntries({ panel, tabs = [] }: { panel: IDockviewPanel; tabs
         </>
       )}
       <DropdownMenuGroup>
-        <DropdownMenuLabel>{locked ? `${nameOfPanel(panel)} (this page is locked)` : nameOfPanel(panel)}</DropdownMenuLabel>
+        <DropdownMenuLabel>{locked ? `${store.nameOf(panel.id)} (this page is locked)` : store.nameOf(panel.id)}</DropdownMenuLabel>
         {terminal && <SplitEntries panel={panel.id} />}
         {type === 'grid' && (
           <DropdownMenuItem onClick={() => store.toggleMaximize(panel)}>

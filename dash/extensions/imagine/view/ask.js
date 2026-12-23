@@ -1,6 +1,7 @@
 // ask.js: what should be on the picture, in words, and beside them how it is drawn, its shape, how many of it, and what
 // draws it. It stands above everything that was made.
 import { html, nothing, render } from '../~kit/html.js'
+import { memoryFor } from '../engine/about.js'
 import { sampleOf } from '../looks/looks.js'
 import { LEAST, MOST, ratioOf, SHAPES, shapeById, sized } from '../pictures/shapes.js'
 import { outline } from './outline.js'
@@ -195,9 +196,17 @@ export class Ask {
       html`<div class="shapes" role="radiogroup" aria-label="The shape of the picture" @keydown=${this.arrows}>
           ${SHAPES.map((one) => html`<button type="button" class="shape" role="radio" aria-checked=${String(draft.shape === one.id)} tabindex=${draft.shape === one.id ? 0 : -1} @click=${() => (this.studio.shaped(one.id), this.shapes.close(), this.focus())}>${outline(one, 20)}<b>${one.title}</b><span>${one.for}</span><small>${ratioOf(one)}</small></button>`)}
         </div>
-        <div class="row foot"><span>Exact size</span><span class="exact"><fd-number label="W" min=${LEAST} max=${MOST} step="16" .value=${draft.width} @change=${exact('width')}></fd-number><fd-number label="H" min=${LEAST} max=${MOST} step="16" .value=${draft.height} @change=${exact('height')}></fd-number></span></div>`,
+        <div class="row foot"><span>Exact size</span><span class="exact"><fd-number label="W" min=${LEAST} max=${MOST} step="16" .value=${draft.width} @change=${exact('width')}></fd-number><fd-number label="H" min=${LEAST} max=${MOST} step="16" .value=${draft.height} @change=${exact('height')}></fd-number></span></div>
+        ${this.heavy()}`,
       this.shapes,
     )
+  }
+
+  // heavy says what a picture needs that is larger than any of the shapes, while Imagine's own model draws it.
+  heavy() {
+    const { draft, engine, model } = this.studio
+    if (engine !== 'bonsai' || draft.width * draft.height <= 1.1e6) return nothing
+    return html`<p class="fd-caption">So large, it needs about ${Math.round(memoryFor(draft, model.device))} GB of the graphics card’s memory.</p>`
   }
 
   // arrows go from one choice to the next, as in every group of them.

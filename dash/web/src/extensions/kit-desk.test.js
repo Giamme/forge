@@ -44,6 +44,19 @@ describe('a project that tools work on', () => {
     expect(await calls()).toBe(2)
     await expect(desk.on(call(null), () => {})).rejects.toThrow('no project')
   })
+
+  it('says what it puts away, for one that holds a worker or a model', async () => {
+    const close = vi.fn()
+    const desk = new Desk(async (_call, { root }, before) => before ?? { root }, { idle: 1000, close })
+    await desk.on(call('/a'), () => {})
+    await desk.on(call('/b'), () => {})
+    await vi.advanceTimersByTimeAsync(500)
+    await desk.on(call('/a'), () => {})
+    await vi.advanceTimersByTimeAsync(700)
+    expect(close.mock.calls).toEqual([[{ root: '/b' }]])
+    await vi.advanceTimersByTimeAsync(400)
+    expect(close.mock.lastCall).toEqual([{ root: '/a' }])
+  })
 })
 
 describe('a path as an AI says it', () => {

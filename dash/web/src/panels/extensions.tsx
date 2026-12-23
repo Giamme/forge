@@ -5,19 +5,22 @@
 // place of the list.
 import { useState } from 'react'
 import { Icon, type IconName } from '@/components/icons'
+import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
+import { upper } from '@/lib/words'
 import { useAddress, useWorkbench } from '@/workbench/context'
 import { useApps, usePanels } from '@/workbench/registry'
 import { FromRepository } from './extension-from'
 import { IndexBrowser } from './extension-index'
 import { UnusedModels } from './extension-models'
-import { ExtensionPlate, Failure, StateWord } from './extension-parts'
+import { ExtensionPlate, StateWord } from './extension-parts'
 import { addsLine, opensOn, SOURCES, trustOf, waitsForOk } from './extension-words'
 import { AddressLink } from './home-parts'
-import { Copy, Foot, Say } from './library-parts'
+import { Copy, Foot } from './library-parts'
 import { NewExtension } from './new-extension'
 import { change, message } from './use-extension'
 
@@ -30,7 +33,7 @@ export default function ExtensionsPanel() {
   const { path, query } = useAddress()
   const get = path[0] === 'extensions' && path[1] === 'manage' ? query.get : undefined
 
-  if (!list) return <Say busy>Reading the extensions.</Say>
+  if (!list) return <Reading what="the extensions" />
   const { extensions } = list
   const close = () => store.go(LIST, { replace: true })
   // The page of the extension just added takes the form's place in the history, while the form is still shown.
@@ -52,7 +55,7 @@ export default function ExtensionsPanel() {
         )}
       </div>
       <Foot>
-        <span className="min-w-0 flex-1 truncate" title={list.dir}>
+        <span className="min-w-0 flex-1 truncate mono-code" title={list.dir}>
           {list.dir}
         </span>
         <code>forge dash ext new NAME</code>
@@ -67,7 +70,7 @@ export default function ExtensionsPanel() {
 function Installed({ extensions, readOnly }: { extensions: Extension[]; readOnly: boolean }) {
   const waiting = extensions.filter(waitsForOk).length
   return (
-    <div className="@container flex flex-1 flex-col gap-6 px-4 pt-3.5 pb-6">
+    <div className="@container mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-6 px-4 pt-3.5 pb-6">
       {extensions.length === 0 ? (
         <Empty className="flex-none">
           <EmptyIcon name="blocks" />
@@ -126,7 +129,7 @@ function Way({ href, icon, title, text }: { href: string; icon: IconName; title:
 
 // Row is one extension. The whole row goes to its page; its keys, on top of it, act here.
 function Row({ extension: e, href, readOnly }: { extension: Extension; href: string; readOnly: boolean }) {
-  const adds = addsLine(e)
+  const adds = upper(addsLine(e))
   return (
     <li className="relative flex items-start gap-3.5 border-b border-rule px-1.5 py-3 last:border-b-0 hover:bg-module-2">
       <ExtensionPlate extension={e} />
@@ -198,7 +201,7 @@ function Keys({ extension: e, href, readOnly }: { extension: Extension; href: st
           </Button>
         )}
       </span>
-      <Failure>{failure}</Failure>
+      <Problem text={failure} />
     </div>
   )
 }

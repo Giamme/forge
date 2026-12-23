@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { givenTo, inputFor, lastInputIn, pressedIn, watchInput } from './frame-input'
+import { givenTo, inputFor, isWith, lastInputIn, pressedIn, watchInput } from './frame-input'
 
 // The focus as the browser moves it, which jsdom does not do for frames, and the page's activation.
 let active: Element | null = null
@@ -35,6 +35,20 @@ async function clickInto(f: HTMLIFrameElement) {
 }
 
 describe('where the last input went', () => {
+  it('is no page that is out of sight, though it can take the focus by itself', async () => {
+    const hidden = frame()
+    let seen = false
+    hidden.checkVisibility = () => seen
+    await clickInto(hidden)
+    expect(lastInputIn(hidden)).toBe(false)
+    // What was pressed in it before counts on: a link may open once its page is behind another one.
+    seen = true
+    await clickInto(hidden)
+    seen = false
+    active = null
+    expect(lastInputIn(hidden)).toBe(true)
+  })
+
   it('stays in the frame clicked when the app gives the focus back to the page', async () => {
     const a = frame()
     const field = document.createElement('input')
@@ -77,6 +91,48 @@ describe('where the last input went', () => {
     inputFor(a)
     vi.advanceTimersByTime(5000)
     expect(lastInputIn(a)).toBe(false)
+  })
+})
+
+describe('the extension the person is at', () => {
+  it('is that of the page they pressed in last, for each of its pages, however long ago', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    const [canvas, layers, other] = [frame('draw'), frame('draw'), frame('notes')]
+    expect(isWith(canvas)).toBe(false)
+    await clickInto(canvas)
+    vi.advanceTimersByTime(60_000)
+    expect([canvas, layers, other].map(isWith)).toEqual([true, true, false])
+    // A dialog of the app's has the focus for a moment.
+    active = null
+    expect(isWith(layers)).toBe(true)
+    await clickInto(other)
+    expect([canvas, layers, other].map(isWith)).toEqual([false, false, true])
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    active = null
+    expect([canvas, layers, other].map(isWith)).toEqual([false, false, false])
+  })
+
+  it('is the one whose entry they picked on the app’s page, until they press something elsewhere', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    const [canvas, layers, other] = [frame('draw'), frame('draw'), frame('notes')]
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    inputFor(canvas)
+    vi.advanceTimersByTime(60_000)
+    expect([canvas, layers, other].map(isWith)).toEqual([true, true, false])
+    await clickInto(other)
+    expect([canvas, layers, other].map(isWith)).toEqual([false, false, true])
+  })
+
+  it('is not one whose page the app only showed them', () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout'] })
+    const canvas = frame('draw')
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    activated = true
+    givenTo(canvas)
+    active = canvas
+    window.dispatchEvent(new FocusEvent('blur'))
+    vi.advanceTimersByTime(1)
+    expect(isWith(canvas)).toBe(false)
   })
 })
 
@@ -142,6 +198,51 @@ describe('a frame that the app gave the keys', () => {
     g.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
     expect(lastInputIn(g)).toBe('soon')
     expect(lastInputIn(f)).toBe(false)
+  })
+
+  // through is the browser passing the focus through the window, as that opens or comes to the front: it says at first
+  // that nothing there has it, or that the frame does.
+  const through = (f: HTMLIFrameElement, first: Element | null = null) => {
+    active = first
+    window.dispatchEvent(new FocusEvent('focus'))
+    active = f
+    window.dispatchEvent(new FocusEvent('blur'))
+    vi.advanceTimersByTime(1)
+  }
+
+  it('was not pressed in when its window opens or comes to the front', () => {
+    const f = opened('seven')
+    through(f)
+    through(f, f)
+    through(f)
+    expect(lastInputIn(f)).toBe(false)
+    // In another window of the app meanwhile, and back.
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    through(f, f)
+    expect(lastInputIn(f)).toBe(false)
+    pressedIn(f, says({ isActive: true })) // the press that brought it there may be one in the frame
+    through(f, f)
+    expect(lastInputIn(f)).toBe(true)
+  })
+
+  it('was pressed in once the focus goes there again from something on the page', async () => {
+    const f = opened('eight')
+    vi.advanceTimersByTime(10)
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    through(f)
+    expect(lastInputIn(f)).toBe(true)
+
+    // The same after the keys went from the frame to a field of the page, which has no press then.
+    const g = opened('nine')
+    const field = document.body.appendChild(document.createElement('input'))
+    active = null
+    window.dispatchEvent(new FocusEvent('focus'))
+    active = field
+    field.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    active = g
+    window.dispatchEvent(new FocusEvent('blur'))
+    vi.advanceTimersByTime(1)
+    expect(lastInputIn(g)).toBe(true)
   })
 
   it('has them back from a menu as it had them before', () => {

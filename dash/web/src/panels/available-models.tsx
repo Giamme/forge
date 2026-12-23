@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -44,15 +45,9 @@ export function AvailableModels({ models, compact, picked, onPick }: { models: M
     return counts
   }, [catalog, filter])
 
-  if (!scan) {
-    return (
-      <p className="m-0 px-3.5 py-3 text-body text-muted-foreground" aria-busy={!error || undefined}>
-        {error ? `forge could not list the models: ${error}` : 'Reading the models.'}
-      </p>
-    )
-  }
+  if (!scan) return <Reading what="the models" error={error} />
   if (!scan.catalog) {
-    return <p className="m-0 px-3.5 py-3 text-body text-muted-foreground">This forge cannot list the models its harnesses offer: update it (forge update).</p>
+    return <Say>This forge cannot list the models its harnesses offer: update it (forge update).</Say>
   }
   const here = HARNESS_ORDER.filter((h) => scan.harnesses[h]?.path)
   const live = catalog.filter((r) => r.live)
@@ -102,13 +97,13 @@ export function AvailableModels({ models, compact, picked, onPick }: { models: M
       </Bar>
       <div ref={scroller} role="region" aria-label="The models" className={cn('min-h-0 overflow-auto', compact ? 'max-h-[340px]' : 'flex-1')}>
         {shown.length === 0 ? (
-          <p className="m-0 px-3.5 py-3 text-body text-muted-foreground">
+          <Say>
             {here.length === 0
               ? 'No harness is on this machine yet: install one first (Harnesses, Marketplace).'
               : catalog.length && (filter.text || filter.harness)
                 ? 'No model matches the filter.'
                 : 'No model runs here yet.'}
-          </p>
+          </Say>
         ) : (
           <Table aria-label="Available models" className="text-[13px]">
             <TableHeader>
@@ -126,7 +121,7 @@ export function AvailableModels({ models, compact, picked, onPick }: { models: M
                 {/* A family of one row needs no heading: the model's id says it. */}
                 {f.rows.length > 1 && (
                   <TableRow className="hover:bg-transparent">
-                    <TableHead scope="rowgroup" colSpan={compact ? 4 : 6} className="h-7 bg-module-2 text-[12px] text-ink-2">
+                    <TableHead scope="rowgroup" colSpan={compact ? 4 : 6} className="pt-3.5 pb-[5px] text-body font-semibold text-ink-strong">
                       {f.family}
                     </TableHead>
                   </TableRow>

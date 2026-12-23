@@ -3,9 +3,11 @@
 //
 // manifestOf(path, text) answers null for a file that is not one, or some of
 //   { kind, name, about, needs: {package: version}, dev: [package] }   and by kind
-//   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at · php: roots
-//   cs: uses · swift: targets · compose: services · readme, paper: parts, {path: [line, what it says of it]}
+//   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at, lib, bins, away
+//   php: roots · cs: uses, usings · swift: targets · compose: services · bundler: ways, folders (lang/bundler.js)
+//   readme, paper: parts, {path: [line, what it says of it]}
 import { bare } from './bare.js'
+import { bundler } from './lang/bundler.js'
 import { listed, readme } from './papers.js'
 
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1)
@@ -24,7 +26,8 @@ export function json(text) {
   return null
 }
 
-// toml answers {section: {key: value}}, values as strings, arrays of strings and flat inline tables.
+// toml answers {section: {key: value}}, values as strings, arrays of strings and flat inline tables: git.workspace = true
+// is one of those too, written in another way.
 export function toml(text) {
   const out = { '': {} }
   let section = out['']
@@ -38,7 +41,11 @@ export function toml(text) {
   const pattern = /^[ \t]*\[\[?\s*([^\]\n]+?)\s*\]\]?|^[ \t]*("[^"\n]+"|'[^'\n]+'|[\w.-]+)[ \t]*=[ \t]*(\{[^\n]*|\[(?:"[^"\n]*"|'[^'\n]*'|[^\]"'])*\]|[^\n]*)/gm
   for (const [, head, key, raw] of clean.matchAll(pattern)) {
     if (head) section = out[head.replace(/["']/g, '')] ??= {}
-    else section[key.replace(/^["']|["']$/g, '')] = value(raw)
+    else {
+      const [, own, inner] = /^([\w-]+)\.([\w-]+)$/.exec(key) ?? []
+      if (inner && typeof (section[own] ?? {}) === 'object') (section[own] ??= {})[inner] = value(raw)
+      else section[key.replace(/^["']|["']$/g, '')] = value(raw)
+    }
   }
   return out
 }
@@ -125,12 +132,15 @@ function cargo(text) {
   const said = toml(text)
   const needs = {}
   const dev = []
+  const away = []
   for (const [section, map] of Object.entries(said)) {
+    const [, own] = /(?:^|[.-])dependencies(?:\.(.+))?$/.exec(section) ?? [null, null]
+    if (own !== null) for (const [name, from] of Object.entries(own ? { [own]: map } : map)) if (from?.git && !from.path) away.push(name.replaceAll('-', '_'))
     if (/(^|\.)(dev|build)-dependencies$/.test(section)) dev.push(...Object.keys(map))
     else if (/(^|\.)dependencies$/.test(section)) Object.assign(needs, versions(map))
     else if (/(^|\.)dependencies\./.test(section)) needs[section.split('dependencies.')[1]] = versions({ it: map }).it
   }
-  return { kind: 'cargo', name: words(said.package?.name), about: words(said.package?.description), needs, dev, ...(said.lib?.path && { at: said.lib.path }) }
+  return { kind: 'cargo', name: words(said.package?.name), about: words(said.package?.description), needs, dev, ...(said.lib?.path && { at: said.lib.path }), ...(said.lib?.name && { lib: said.lib.name }), ...(said.bin?.path && { bins: [said.bin.path] }), ...(away.length && { away }) }
 }
 
 const pyName = (line) => /^\s*([\w][\w.-]*)(?:\[[^\]]*\])?\s*([^;#]*)/.exec(line)
@@ -172,12 +182,14 @@ function pubspec(text) {
 
 function csproj(text) {
   const many = (pattern) => [...text.matchAll(pattern)].map((m) => m[1])
+  const usings = many(/<Using\s+[^>]*Include="([^"]+)"/g)
   return {
     kind: 'cs',
     name: '',
     about: words(/<Description>([^<]*)/.exec(text)?.[1]),
     needs: Object.fromEntries([...text.matchAll(/<PackageReference\s+[^>]*Include="([^"]+)"(?:[^>]*Version="([^"]+)")?/g)].map(([, name, version]) => [name, version ?? '*'])),
     uses: many(/<ProjectReference\s+[^>]*Include="([^"]+)"/g).map((path) => path.replaceAll('\\', '/')),
+    ...(usings.length && { usings }),
   }
 }
 
@@ -234,6 +246,7 @@ function parts(text) {
 const KINDS = [
   [/^package\.json$/, npm],
   [/^(tsconfig|jsconfig)([.-][\w.-]+)?\.json$/, ts],
+  [/^(?:(?:vite|vitest|vue|webpack|rspack|rsbuild|rollup|svelte|astro|nuxt|next|quasar|craco|metro|babel)(?:\.[\w-]+)+\.[cm]?[jt]s|\.babelrc(?:\.\w+)?|config-overrides\.js)$/, bundler],
   [/^go\.mod$/, gomod],
   [/^Cargo\.toml$/, cargo],
   [/^pyproject\.toml$/, pyproject],

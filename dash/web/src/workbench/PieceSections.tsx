@@ -15,6 +15,7 @@ import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { PieceFrame } from './PieceFrame'
 import { OwnEntries } from './PieceMenu'
 import { usePieces } from './registry'
+import { Renewed } from './Renewed'
 import { keepLast, lastOf } from './section-last'
 import { titleOf, useSeen, type Shown } from './use-pieces'
 
@@ -117,7 +118,11 @@ function Section({ shown, context, open, onOpen }: { shown: Shown; context: Slot
       </div>
       {open && (
         <div id={id} style={{ height }} className="relative overflow-hidden">
-          {came && <PieceFrame piece={piece} context={context} face={face} onHeight={piece.height ? undefined : fitted} className="h-full" />}
+          {came && (
+            <Renewed>
+              <PieceFrame piece={piece} context={context} face={face} onHeight={piece.height ? undefined : fitted} />
+            </Renewed>
+          )}
         </div>
       )}
     </section>

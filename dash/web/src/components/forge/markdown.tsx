@@ -209,8 +209,8 @@ function render(block: Block, key: string): ReactNode {
       return (
         <List start={block.ordered && block.start !== 1 ? block.start : undefined} className={cn('m-0 flex flex-col gap-1 pl-5', block.ordered ? 'list-decimal' : 'list-disc')}>
           {block.items.map((item, i) => (
-            <li key={i} style={item.depth ? { marginLeft: `${item.depth * 1.1}rem` } : undefined} className="pl-0.5 marker:text-muted-foreground">
-              {inline(item.text, `${key}.${i}`)}
+            <li key={i} style={item.depth ? { marginLeft: `${item.depth * 1.1}rem` } : undefined} className="bullet-apart pl-0.5 marker:text-muted-foreground">
+              <span>{inline(item.text, `${key}.${i}`)}</span>
             </li>
           ))}
         </List>

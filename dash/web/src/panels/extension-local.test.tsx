@@ -90,7 +90,7 @@ describe('the local programs of an extension', () => {
     const port = screen.getByRole('spinbutton', { name: 'Port' })
     fireEvent.change(port, { target: { value: '5432' } })
     fireEvent.submit(port)
-    expect(await screen.findByText(/port 5432 is a database’s/)).toBeInTheDocument()
+    expect(await screen.findByText('Port 5432 is a database’s.')).toBeInTheDocument()
   })
 
   it('list the last calls, newest first, with how much went and came', async () => {

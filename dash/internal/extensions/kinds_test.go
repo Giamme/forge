@@ -3,7 +3,6 @@ package extensions
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/url"
 	"os"
 	"os/exec"
@@ -396,10 +395,51 @@ func TestAListingGoesOnWithNoGit(t *testing.T) {
 	put(t, filepath.Join(root, "a.svg"), square)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if names, err := gitFiles(ctx, root, []string{"svg"}); err == nil {
+	if names, err := gitFiles(ctx, root, []string{"svg"}, "--cached"); err == nil {
 		t.Fatalf("git answered %v", names)
 	}
-	if entries, _ := listKinds(context.Background(), root, "~project/", "", []string{"svg"}); len(entries) != 1 || errors.Is(ctx.Err(), nil) {
-		t.Fatalf("listed %+v", entries)
+	if found := listKinds(context.Background(), root, "~project/", "", []string{"svg"}); len(found.entries) != 1 || found.late {
+		t.Fatalf("listed %+v", found)
+	}
+}
+
+// In a project that takes too long to look through, what git has is listed, and the page is told that there may be more.
+// Of a watched one, nothing is said to be gone that is there.
+func TestAListingThatTakesTooLongIsNoEmptyOne(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("drawing", drawing, "index.html")
+	put(t, filepath.Join(l.project, "icons", "known.svg"), square)
+	tracked(t, l.project)
+	put(t, filepath.Join(l.project, "icons", "new.svg"), square)
+	list := func(want string, late bool) {
+		t.Helper()
+		answer, cerr := l.call(e.Key, "files.list", `{"folder": "."}`)
+		if cerr != nil {
+			t.Fatal(cerr)
+		}
+		got := resultOf[struct {
+			Truncated bool `json:"truncated"`
+			Late      bool `json:"late"`
+		}](t, answer)
+		if paths := pathsOf(t, answer); paths != want || got.Truncated != late || got.Late != late {
+			t.Fatalf("listed %s: %+v", paths, got)
+		}
+	}
+	list("icons/known.svg,icons/new.svg", false)
+	w := &folderWatch{root: l.project, kinds: []string{"svg"}}
+	w.look(t.Context())
+
+	before := lookFor
+	lookFor = 0 // over from the start, also where the clock moves in steps (Windows)
+	t.Cleanup(func() { lookFor = before })
+	list("icons/known.svg", true)
+	if paths := w.look(t.Context()); len(paths) > 0 {
+		t.Fatalf("told of %v, where nothing changed", paths)
+	}
+	if err := os.Remove(filepath.Join(l.project, "icons", "new.svg")); err != nil {
+		t.Fatal(err)
+	}
+	if paths := w.look(t.Context()); strings.Join(paths, ",") != "icons/new.svg" {
+		t.Fatalf("told of %v, not of the one that went", paths)
 	}
 }

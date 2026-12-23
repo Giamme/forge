@@ -9,9 +9,11 @@ import { allowOf, sandboxOf } from '@/lib/bridge'
 import type { ContextItem } from '@/lib/chat-desk'
 import type { Piece, SlotContext } from '@/lib/extension-pieces'
 import { useExtensions } from '@/lib/extensions'
+import { usePageAddress } from '@/lib/frame-names'
 import { cn } from '@/lib/utils'
 import type { FramePiece } from './extension-methods'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
+import { frameThatFills } from './frame-size'
 import { NotStarted } from './NotStarted'
 
 // About is what a piece's slot is about, for the frame's methods: they are made once, and read it as it is.
@@ -43,10 +45,10 @@ export interface PieceFrameProps {
   face: string // what the page's title, badge and keys are kept under (lib/panel-face.ts)
   onHeight?: (height: number) => void // a section with no height of its own
   onPick?: (items: ContextItem[]) => void // a composer's
-  className?: string
 }
 
-export function PieceFrame({ piece, context, face, onHeight, onPick, className }: PieceFrameProps) {
+// It fills the box it is in, which has a height, stands where it is (relative) and cuts off what sticks out.
+export function PieceFrame({ piece, context, face, onHeight, onPick }: PieceFrameProps) {
   const extension = useExtensions()?.extensions?.find((e) => e.key === piece.extensionKey)
   const [about] = useState(() => new About(context))
   const told = useRef({ onHeight, onPick })
@@ -82,7 +84,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
     }),
     [id, slot, open, fit, picks, about],
   )
-  const src = piece.src ?? ''
+  const src = usePageAddress(piece.host, piece.src ?? '')
   const { frame, connection, listen, stopped, again } = useFrameBridge({
     extension,
     key: piece.extensionKey,
@@ -127,7 +129,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
           listen()
           setLoaded(true)
         }}
-        className={cn('block w-full border-0 bg-transparent transition-opacity duration-150', UNDRESSED, !drawn && 'opacity-0', stopped && 'invisible', className)}
+        className={cn('block border-0 bg-transparent transition-opacity duration-150', frameThatFills(), UNDRESSED, !drawn && 'opacity-0', stopped && 'invisible')}
       />
       {stopped && <NotStarted compact extension={piece.extensionKey} name={piece.title} stopped={stopped} again={again} />}
     </>

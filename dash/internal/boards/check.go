@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -257,6 +258,51 @@ func (c *checker) checkCopy(file, name string, line int) {
 	}
 }
 
+// componentsSheet dresses the components, and their copies on every page that links it.
+const componentsSheet = "components.css"
+
+var (
+	// What a copy most likely says of a variant of its component: a quiet button, a small one.
+	copyVariant = regexp.MustCompile(`^data-(?:kind|variant|size|tone|look)$`)
+	// An attribute that a selector asks for, with how and which value it says.
+	cssAsked = regexp.MustCompile(`\[\s*([\w-]+)\s*(?:([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*[is]?\s*)?\]`)
+)
+
+// checkVariant checks what a copy says of a variant of its component: a rule of components.css answers it, or one that
+// the page has itself, or it says what the component does. own is what the page has in its <style>.
+func (c *checker) checkVariant(file, name, attr, value, own string, line int) {
+	if !copyVariant.MatchString(attr) || !componentName.MatchString(name) || c.boardFile(componentsDir+"/"+name+".html") != "" {
+		return
+	}
+	read := func(file string) string {
+		data, _ := os.ReadFile(filepath.Join(c.dir, filepath.FromSlash(file)))
+		return string(data)
+	}
+	var known []string
+	for _, m := range cssAsked.FindAllStringSubmatch(blank(read(componentsSheet)+own, cssComment), -1) {
+		if m[1] != attr {
+			continue
+		}
+		says := m[3] + m[4] + m[5]
+		if m[2] != "=" || says == value {
+			return
+		}
+		if !slices.Contains(known, says) {
+			known = append(known, says)
+		}
+	}
+	for _, a := range htmlAttr.FindAllStringSubmatch(read(componentsDir+"/"+name+".html"), -1) {
+		if a[1] == attr && strings.Trim(a[2], `"'`) == value {
+			return
+		}
+	}
+	fix := fmt.Sprintf("add a rule for it there, [%s=%q], or take the attribute away", attr, clip(value))
+	if len(known) > 0 {
+		fix = fmt.Sprintf("say one that it has (%s), or add a rule for this one", clip(strings.Join(known, ", ")))
+	}
+	c.warning(file, "", line, fmt.Sprintf("a copy of the component %q says %s=%q, which no rule of %s answers", clip(name), attr, clip(value), componentsSheet), fix)
+}
+
 func overlap(a, b Frame) bool {
 	return a.X < b.X+float64(b.Width) && b.X < a.X+float64(a.Width) && a.Y < b.Y+float64(b.Height) && b.Y < a.Y+float64(a.Height)
 }
@@ -298,6 +344,10 @@ func (c *checker) checkPage(file string) {
 		return
 	}
 	text := blank(string(data), htmlComment)
+	own := ""
+	for _, block := range styleBlock.FindAllStringSubmatch(text, -1) {
+		own += "\n" + block[1]
+	}
 	linksTokens := false
 	for _, tag := range htmlTag.FindAllStringSubmatchIndex(text, -1) {
 		name := strings.ToLower(text[tag[2]:tag[3]])
@@ -305,6 +355,12 @@ func (c *checker) checkPage(file string) {
 			continue
 		}
 		attrs := text[tag[4]:tag[5]]
+		copied := ""
+		for _, a := range htmlAttr.FindAllStringSubmatch(attrs, -1) {
+			if strings.EqualFold(a[1], "data-component") {
+				copied = strings.Trim(a[2], `"'`)
+			}
+		}
 		for _, a := range htmlAttr.FindAllStringSubmatchIndex(attrs, -1) {
 			attr := strings.ToLower(attrs[a[2]:a[3]])
 			value := strings.Trim(attrs[a[4]:a[5]], `"'`)
@@ -314,6 +370,8 @@ func (c *checker) checkPage(file string) {
 				c.checkCSS(file, value, line)
 			case attr == "data-component":
 				c.checkCopy(file, value, line)
+			case copied != "" && strings.HasPrefix(attr, "data-"):
+				c.checkVariant(file, copied, attr, value, own, line)
 			case !loads[attr]:
 				continue
 			case (name == "a" || name == "area") && attr == "href":
@@ -337,6 +395,7 @@ func (c *checker) checkPage(file string) {
 	}
 	for _, block := range styleBlock.FindAllStringSubmatchIndex(text, -1) {
 		c.checkCSS(file, text[block[2]:block[3]], lineAt(text, block[2]))
+		c.checkApart(file, text[block[2]:block[3]], lineAt(text, block[2]))
 	}
 	if c.board.Tokens != "" && !linksTokens {
 		rel := strings.Repeat("../", strings.Count(file, "/")) + c.board.Tokens
@@ -356,6 +415,36 @@ func (c *checker) checkCSSFile(name string) {
 		return
 	}
 	c.checkCSS(name, string(data), 1)
+}
+
+var (
+	cssHead = regexp.MustCompile(`([^{};]+)\{`)
+	// What a rule may say of a page itself, and the steps of a movement.
+	cssGround = regexp.MustCompile(`^(?:(?:html|body|:root)(?:[.:\[][^\s>+~]*)?|from|to|[\d.]+%)$`)
+)
+
+// checkApart checks the <style> of a component's page: a rule there dresses the component on that page alone, and
+// none of its copies.
+func (c *checker) checkApart(file, css string, first int) {
+	if path.Dir(file) != componentsDir {
+		return
+	}
+	css = blank(css, cssComment)
+	for _, m := range cssHead.FindAllStringSubmatchIndex(css, -1) {
+		head := strings.TrimSpace(css[m[2]:m[3]])
+		if strings.HasPrefix(head, "@") {
+			continue
+		}
+		for _, part := range strings.Split(head, ",") {
+			if cssGround.MatchString(strings.TrimSpace(part)) {
+				continue
+			}
+			at := m[2] + strings.Index(css[m[2]:m[3]], head)
+			c.warning(file, "", first+strings.Count(css[:at], "\n"), fmt.Sprintf("it dresses the component in a <style> of its own (%s), which its copies do not read", clip(head)),
+				"say it in components.css, which every page with a copy links")
+			return
+		}
+	}
 }
 
 func (c *checker) checkCSS(file, css string, first int) {

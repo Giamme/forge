@@ -161,13 +161,13 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
         {!draft && (
           <Field>
             <FieldLabel htmlFor={`${id}-who`}>Built by</FieldLabel>
-            <NativeSelect id={`${id}-who`} value={builder} onChange={(event) => setForm({ ...form, chosen: event.target.value })} className="max-w-80 font-mono">
+            <NativeSelect id={`${id}-who`} value={builder} onChange={(event) => setForm({ ...form, chosen: event.target.value })} className={cn('max-w-80', builder !== ELSEWHERE && 'font-mono')}>
               {installed.map((h) => (
                 <NativeSelectOption key={h.id} value={h.id}>
                   {h.id}
                 </NativeSelectOption>
               ))}
-              <NativeSelectOption value={ELSEWHERE}>an AI elsewhere (copy a prompt)</NativeSelectOption>
+              <NativeSelectOption value={ELSEWHERE}>An AI elsewhere (copy a prompt)</NativeSelectOption>
             </NativeSelect>
             <FieldDescription>
               {builder === ELSEWHERE
@@ -189,7 +189,7 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
               {builder === ELSEWHERE ? 'Make the folder and copy the prompt' : `Start with ${builder}`}
             </Button>
           )}
-          <Button type="button" variant={draft ? 'outline' : 'ghost'} onClick={close}>
+          <Button type="button" variant="outline" onClick={close}>
             {draft ? 'Go to its page' : 'Cancel'}
           </Button>
         </div>

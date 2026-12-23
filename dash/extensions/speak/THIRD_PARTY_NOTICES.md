@@ -13,8 +13,8 @@ Speak is forge's, under forge's MIT licence. It is built on the works below, whi
     (github.com/google-research-datasets/WikipediaHomographData, Apache-2.0; Gorman, Mazovetskiy and Nikolaev,
     LREC 2018). It holds words and weights, and no text of Wikipedia.
   - `frontend/ettin.js`: the tokenizer of the **Ettin** encoder, written anew by Kale's authors.
-- `vendor/ort.wasm.bundle.min.mjs`: **ONNX Runtime Web** 1.31.1, as its npm package has it
-  (github.com/microsoft/onnxruntime, MIT).
+- `vendor/ort.wasm.bundle.min.mjs` and `vendor/ort-wasm-simd-threaded.mjs`: **ONNX Runtime Web** 1.31.1, as its npm
+  package has them (github.com/microsoft/onnxruntime, MIT).
 - `samples/`: the ten voices saying their names, made with that model.
 
 ## In the model
@@ -37,7 +37,7 @@ has these works in it, or comes from them:
   what guesses the other words (`g2p.bin`) are made from it.
 - **Britfone** 3.0.1 (github.com/JoseLlarena/Britfone, MIT): the British word list uses it.
 
-`ort-wasm-simd-threaded.wasm` comes with it, from the same version of ONNX Runtime Web as the module above.
+`ort-wasm-simd-threaded.wasm` comes with it, from the same version of ONNX Runtime Web as the modules above.
 
 ## Their texts
 

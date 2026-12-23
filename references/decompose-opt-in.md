@@ -91,6 +91,8 @@ and freezes the groups again, under the control lock and logged in `control.log`
 It refuses (exit 3) when `groups.tsv` or a member's deps or files already differ from what `plan`
 froze, since freezing again would accept those edits too. It works on a live run: a title or a
 goal changes no membership, and the next group review or brief prompt uses the new text.
+`forge group set PLAN GID --review task` writes the `review` column the same way, and only while
+no run is live: see [A review each](#a-review-each-the-way-out-of-a-stuck-group).
 
 ### Rules for `review=group`
 
@@ -131,7 +133,9 @@ does not count), so that stop spends nothing. The `attempt` counter may already 
 
 `retry` and `accept` of an `IMPLEMENTED` task exit 3: `<id> is implemented and waits for
 group <gid>'s review`. The scheduler does not dispatch that member again. A dependent waits
-for `MERGED`, so it does not start.
+for `MERGED`, so it does not start. An `IMPLEMENTED` task that is in no `review=group` group any
+more is reviewed alone by the next run:
+[A review each](#a-review-each-the-way-out-of-a-stuck-group).
 
 ### When a group is reviewed
 
@@ -163,8 +167,8 @@ The fingerprint is the sha256 of the sorted `task=commit` lines plus a final
 base, excluding `.forge`. Over `group_max_diff_kb` times 1024 bytes (default 256 when the
 plan file is absent), the group is `NEEDS_DECISION` with reason `oversized`. Nothing is
 dispatched, truncated, or sent to another reviewer. `decision.md` starts `reasons: oversized`
-and offers two edits, then `plan` again: smaller groups in `groups.tsv`, or this group's
-`review` set to `task`. `forge group retry` refuses an oversized group.
+and offers `forge group set PLAN GID --review task`, or `plan` again with smaller groups in
+`groups.tsv` or a higher `--group-max-diff-kb`. `forge group retry` refuses an oversized group.
 `--group-max-diff-kb N` is a positive integer, written only when given, so a re-plan keeps it.
 The same is true of `--group-max-tasks`.
 
@@ -245,10 +249,11 @@ implicated tasks or `-`, QA spec. Status writes are atomic.
   `decision.md` to `decision.<round>.md`, and sets the group to `FAIL`. The next `run
   --retry-failed` retries those tasks. A live scheduler picks them up on its sweep when
   they have budget left. Do this only when the user says so.
-- **`NEEDS_DECISION`, oversized.** Refused by `forge group retry`. Split `groups.tsv` and
-  run `plan` again, or set that group's `review` to `task` and run `plan` again. The reason
-  word is the first token after `reasons:`. Only `oversized` and `ambiguous` are handled.
-  Any other reason is refused; read `decision.md`.
+- **`NEEDS_DECISION`, oversized.** Refused by `forge group retry`. `forge group set --review
+  task`, or split `groups.tsv` or raise the limit and run `plan` again. The next `run` builds
+  the candidate again, so a group that fits now is reviewed and one that does not stops the
+  same way, with nothing dispatched. The reason word is the first token after `reasons:`. Only
+  `oversized` and `ambiguous` are handled. Any other reason is refused; read `decision.md`.
 - **`UNKNOWN`.** No verdict. Members stay `IMPLEMENTED`. The scheduler reviews the group
   again within `--retry-failed`, counted in `groups/<gid>/retries.used`. No member attempt
   is spent. With the budget spent, the group stays `UNKNOWN`.
@@ -265,14 +270,31 @@ implicated tasks or `-`, QA spec. Status writes are atomic.
   above. The next `run` reviews it again, unless `invalidated.reason` is
   `integration-moved` or `integration-dirty`. `forge group retry` says the same and does
   not rearm it.
-- **`CONFLICT`.** `forge group retry` refuses. Two paths differ. A conflict while building
-  the candidate leaves the members `IMPLEMENTED`, and `retry` of an `IMPLEMENTED` task
-  exits 3, so the printed `forge-parallel.sh retry` line does not apply until a member is
-  no longer `IMPLEMENTED`. A conflict merging onto integration sets every member to
-  `CONFLICT`, and a `CONFLICT` task can be retried. A group member takes the ordinary full
-  retry, not the re-merge of a lone task's reviewed commit.
+- **`CONFLICT`.** `forge group retry` refuses and names `forge group set --review task`. Two
+  paths lead here. A conflict while building the candidate leaves the members `IMPLEMENTED`; the
+  next `run` builds it again, since its members or the integration branch may have changed. A
+  conflict merging onto integration sets every member to `CONFLICT`. While the group is
+  `review=group`, a `retry` of such a member is the ordinary full retry, not the re-merge of a
+  lone task's reviewed commit.
 - **`WAITING`.** A member is not `IMPLEMENTED`. **`REVIEWING`.** A review is running.
   Neither is retried with `forge group retry`.
+
+### A review each: the way out of a stuck group
+
+`forge group set PLAN GID --review task` writes `task` into the group's `review` column and
+freezes the groups again, under the control lock, logged as `group-set` (`<gid>.review`). A member
+that the group's own merge left `CONFLICT` is `IMPLEMENTED` again; no other member file changes.
+It is refused (exit 3) while a run is live, while the group is `REVIEWING`, when it is `PASS` (the
+next run merges it) and once it merged. The other direction is `plan --groups waves
+--group-review`: only `plan` makes a group reviewed as one.
+
+The next `run` takes every `IMPLEMENTED` task that is in no `review=group` group, however it came
+out of one (this command, or `groups.tsv` edited and planned again), and gives it a review of its
+own: `_prepare_retry PLAN ID --review` writes the `resume` marker of a QA-only resume and clears
+the status. The implementer does not run and no attempt is spent, unless its worktree changed
+since, which runs the full task. Each task then merges by itself. Of two that changed the same
+lines, the second is `CONFLICT` after its own `PASS`, and its `retry` re-bases the reviewed commit
+as for any task (#271).
 
 ### Attempt accounting
 
@@ -292,8 +314,9 @@ with no new QA dispatch; a stale member branch is not merged. An unsettled `FAIL
 settled, then those members are requeued. `INTERRUPTED`, `INFRA` and `TIMEOUT` are reviewed
 again. `INVALIDATED` is reviewed again unless the reason is `integration-moved` or
 `integration-dirty`. `UNKNOWN` is reviewed again while the group's `--retry-failed` budget
-remains; otherwise the status line is printed. `NEEDS_DECISION`, `CONFLICT` and `ERROR` wait
-for a person. The summary says `forge: <id> is implemented, waiting for group <gid>
+remains; otherwise the status line is printed. An ambiguous `NEEDS_DECISION` and `ERROR` wait
+for a person. An oversized group and a `CONFLICT` among the members are built again, with no
+dispatch unless they fit now. The summary says `forge: <id> is implemented, waiting for group <gid>
 (<status>)` for a member still `IMPLEMENTED`. An empty group status is printed as
 `not reviewed`. A dependent of an unmerged group stays `BLOCKED`.
 

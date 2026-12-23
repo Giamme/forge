@@ -398,9 +398,7 @@ class PrepareTests(SkillHome):
         self.assertTrue(shown.stdout.startswith('agent ui (isolated) on claude'), shown.stdout)
 
 
-class ServerTests(SkillHome):
-    """The tools servers of one attempt (forge run chat --setup), as each harness takes them."""
-
+class ServersHome(SkillHome):
     def with_servers(self, **more):
         server = {'name': 'forge', 'command': ['/opt/forge dash', 'mcp', '--project', str(self.repo)],
                   'env': {'XDG_STATE_HOME': '/state'}, 'call': ['/opt/forge dash', 'ext', 'call', '{tool}', '--fields', '-'],
@@ -408,6 +406,10 @@ class ServerTests(SkillHome):
                              'input': {'type': 'object', 'properties': {'name': {'type': 'string'}}}},
                             {'name': 'design__look', 'title': 'Look'}]}
         return dict(self.spec(skills=['loose'], fallback='additive', instructions='You design.'), servers=[server], **more)
+
+
+class ServerTests(ServersHome):
+    """The tools servers of one attempt (forge run chat --setup), as each harness takes them."""
 
     def test_claude_gets_a_server_file_always_loaded_and_allowed_and_no_other_server(self):
         record = self.prepare(self.with_servers(), 'claude')
@@ -452,7 +454,9 @@ class ServerTests(SkillHome):
         record = self.prepare(self.with_servers(), 'grok')
         self.assertEqual(record['args'], [])
         prompt = self.prompt.read_text()
-        self.assertIn("Command: XDG_STATE_HOME=/state '/opt/forge dash' ext call design__add --fields -\n", prompt)
+        command = (f'{self.stage() / "call-forge"} design__add' if not ss.WINDOWS else
+                   "XDG_STATE_HOME=/state '/opt/forge dash' ext call design__add --fields -")
+        self.assertIn(f'Command: {command}\n', prompt)
         self.assertIn('Input: {"type": "object", "properties": {"name": {"type": "string"}}}\n', prompt)
         self.assertIn('<tool name="design__look">\nLook\n', prompt)
         self.assertIn('from the shell', ss.summary(record))
@@ -460,6 +464,24 @@ class ServerTests(SkillHome):
         del spec['servers'][0]['call']
         with self.assertRaises(ss.Refused):
             self.prepare(spec, 'grok')
+
+    @unittest.skipIf(ss.WINDOWS, 'grok has the whole command line there')
+    def test_a_call_from_the_shell_is_one_plain_word_and_reaches_no_other_tool(self):
+        # grok asks before a command that sets a variable or quotes its program, and a run without a person
+        # then ends: so both are inside a small program (seen with grok 1.0.116).
+        program = self.root / 'forge dash'
+        program.write_text('#!/bin/sh\nfor a in "$@"; do printf "%s|" "$a"; done; printf "%s|" "$XDG_STATE_HOME"; cat\n')
+        program.chmod(0o755)
+        spec = self.with_servers()
+        spec['servers'][0].update(call=[str(program), 'ext', 'call', '{tool}', '--fields', '-', '--by', "The Designer's"],
+                                  env={'XDG_STATE_HOME': '/a state/$HOME'})
+        self.prepare(spec, 'grok')
+        call = self.stage() / 'call-forge'
+        done = subprocess.run([str(call), 'design__look'], input='{"a": 1}', capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout, "ext|call|design__look|--fields|-|--by|The Designer's|/a state/$HOME|{\"a\": 1}", done.stderr)
+        for other in ('design__remove', '', 'design__look design__add'):
+            done = subprocess.run([str(call), other], input='', capture_output=True, text=True, timeout=60)
+            self.assertEqual((done.returncode, done.stdout), (2, ''), other)
 
     def test_antigravity_is_refused_with_the_reason(self):
         with self.assertRaises(ss.Refused) as caught:
@@ -481,6 +503,70 @@ class ServerTests(SkillHome):
             with self.assertRaises(ss.Refused):
                 self.prepare(dict(self.with_servers(), servers=[dict(good, **change)]), 'claude')
         self.assertIsNone(ss.server_problem(good))
+
+
+class ReadsTests(ServersHome):
+    """An agent held to reading (`"commands": "read"`): what each harness is told beside its tools."""
+
+    def held(self, harness, env=None, **more):
+        return self.prepare(self.with_servers(commands='read', **more), harness, env=env)
+
+    def test_claude_runs_no_command_of_a_skill_and_reads_no_file_a_prompt_names(self):
+        record = self.held('claude')
+        settings = json.loads((self.stage() / 'claude-settings.json').read_text())
+        self.assertIs(settings['disableSkillShellExecution'], True)
+        self.assertIs(settings['disableBundledSkills'], True)       # still an isolated agent
+        self.assertEqual(record['env_values'], {'CLAUDE_CODE_DISABLE_FILE_MENTIONS': '1'})
+        self.assertEqual(record['commands'], 'read')
+        self.assertTrue((self.stage() / 'reads').is_file())
+
+    def test_an_additive_agent_is_held_as_well(self):
+        spec = dict(self.spec(skills=['loose'], mode='additive'), commands='read')
+        record = self.prepare(spec, 'claude')
+        self.assertEqual(json.loads((self.stage() / 'claude-settings.json').read_text()), {'disableSkillShellExecution': True})
+        self.assertIn('--settings', record['args'])
+
+    def test_an_agent_that_is_not_held_is_told_nothing_of_it(self):
+        for harness in ('claude', 'opencode', 'grok', 'codex'):
+            with self.subTest(harness=harness):
+                record = self.prepare(self.with_servers(), harness)
+                self.assertEqual(record['commands'], 'any')
+                self.assertFalse((self.stage() / 'reads').exists())
+                self.assertNotIn('disableSkillShellExecution', (self.stage() / 'claude-settings.json').read_text()
+                                 if harness == 'claude' else '')
+                self.assertNotIn('"bash"', json.dumps(record['env_values']))
+                self.assertNotIn('CLAUDE_CODE_DISABLE_FILE_MENTIONS', record['env_values'])
+                self.assertNotIn('--deny', record['args'])
+
+    def test_opencode_has_no_shell_no_web_and_nothing_outside(self):
+        env = dict(self.env, OPENCODE_CONFIG_CONTENT=json.dumps(
+            {'permission': {'bash': 'allow', 'lsp': 'allow'}, 'agent': {'plan': {'permission': 'allow', 'model': 'a/b'}}}))
+        config = json.loads(self.held('opencode', env=env)['env_values']['OPENCODE_CONFIG_CONTENT'])
+        plan = config['agent']['plan']
+        self.assertEqual(plan['model'], 'a/b')
+        for told in (config['permission'], plan['permission']):
+            self.assertEqual({k: told[k] for k in ('bash', 'edit', 'webfetch', 'websearch')},
+                             dict.fromkeys(('bash', 'edit', 'webfetch', 'websearch'), 'deny'))
+            # The last rule that fits counts, so what is allowed comes after what is not.
+            self.assertEqual(list(told['external_directory'].values()), ['deny', 'allow'])
+        self.assertEqual(config['permission']['lsp'], 'allow')
+        self.assertIn('forge', config['mcp'])
+
+    def test_grok_runs_its_tools_and_what_reads(self):
+        record = self.held('grok')
+        if ss.WINDOWS:
+            self.assertEqual((record['commands'], record['args']), ('any', []))
+            self.assertIn('not held', ' '.join(record['notes']))
+            return
+        args = record['args']
+        rules = {flag: [args[i + 1] for i, a in enumerate(args) if a == flag] for flag in ('--allow', '--deny')}
+        self.assertEqual(sorted(rules['--allow']), [f'Bash({self.stage() / "call-forge"} *)', 'Bash(echo *)', 'Bash(printf *)'])
+        for rule in ('Bash(node:*)', 'Bash(curl:*)', 'Bash(git push:*)', 'Bash(./:*)'):
+            self.assertIn(rule, rules['--deny'])
+        self.assertIn('only commands that read run here', self.prompt.read_text())
+
+    def test_codex_has_its_sandbox(self):
+        self.assertEqual(self.held('codex')['args'], self.prepare(self.with_servers(), 'codex')['args'])
 
 
 if __name__ == '__main__':

@@ -110,7 +110,7 @@ describe('another size', () => {
     await change((d) => setSizing(d, held('all'), 'x', 'hug'))
     expect(tagOf('all')).toContain('style="width: fit-content"')
     await change((d) => setSizing(d, held('both'), 'x', 'fill'))
-    expect(text()).toMatch(/\.both \{[^}]*width: 100%/)
+    expect(text()).toContain('.both { position: absolute; left: 0; right: 0; top: 4px; }')
   })
 })
 
@@ -129,7 +129,7 @@ describe('another place', () => {
   it('goes with a size drawn from the left or the top', async () => {
     draw({}, { both: [10, 4, 200, 50] })
     await change((d) => resize(d, held('both'), { x: 30, y: 4, width: 180, height: 50 }))
-    expect(text()).toMatch(/\.both \{ position: absolute; left: 30px; top: 4px; width: 180px;? \}/)
+    expect(text()).toContain('.both { position: absolute; left: 30px; right: 20px; top: 4px; }')
   })
   it('leaves the flow and stands where it stood, and goes back into it', async () => {
     draw({}, { plain: [16, 80, 200, 30] })

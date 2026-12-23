@@ -1,5 +1,6 @@
 // make-icons.js: drawings from the icon set: found by what they are called and what they stand for, in the style of the
 // folder that they go to or in one's own, one or many at a time.
+import { caps } from '../~kit/controls.js'
 import { html, live, nothing, typing } from '../~kit/html.js'
 import { findIcons, icons, LICENCE } from '../~kit/lucide.js'
 import { Drawing } from '../doc/drawing.js'
@@ -225,7 +226,7 @@ export class FromIcons {
     const { studio, all, marked, where } = this
     if (!all) return nothing
     const { ground, locked } = studio
-    if (!marked.length) return html`<div class="fd-pane-head"><h2>Icons</h2></div><div class="fd-scroll"><p class="fd-caption about">Press one to see it, or press it twice to add it to the project. With Ctrl held you mark several.</p><p class="fd-caption about">They are Lucide’s, free to use, and every file says so.</p></div>`
+    if (!marked.length) return html`<div class="fd-pane-head"><h2>Icons</h2></div><div class="fd-scroll"><p class="fd-caption about">Press one to see it, or press it twice to add it to the project. With ${caps('Ctrl')} held you mark several.</p><p class="fd-caption about">They are Lucide’s, free to use, and every file says so.</p></div>`
     const keys = html`<button type="button" class="fd-key" data-variant="primary" data-tip=${`Put ${marked.length > 1 ? 'them' : 'it'} into ${where.folder || 'the project’s own folder'}`} data-keys="Enter" ?disabled=${locked} @click=${() => this.put(false)}><fd-icon name="folder-input" size="14"></fd-icon>${marked.length > 1 ? `Add ${marked.length}` : 'Add to project'}</button>`
     if (marked.length > 1) {
       return html`<div class="fd-pane-head"><h2>${marked.length} icons</h2></div>

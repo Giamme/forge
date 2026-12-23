@@ -378,13 +378,13 @@
     const tasks = list(run && run.tasks), solo = run && run.kind === 'solo';
     const { col, inferred } = columns(tasks);
     const used = [...new Set(tasks.map(t => col.get(t.id)))].sort((a, b) => a - b);
-    const layers = used.map(c => ({ id: 'w' + c, name: solo ? 'SOLO RUN' : 'WAVE ' + c + (tasks.some(t => col.get(t.id) === c && inferred.has(t.id)) && !list(run.waves).length ? ' · inferred' : ''), wave: c }));
+    const layers = used.map(c => ({ id: 'w' + c, name: solo ? 'Solo run' : 'Wave ' + c + (tasks.some(t => col.get(t.id) === c && inferred.has(t.id)) && !list(run.waves).length ? ' · inferred' : ''), wave: c }));
     const modules = tasks.map(t => ({ id: 't:' + t.id, kind: 'task', layer: 'w' + col.get(t.id), task: t }));
     const flows = [];
     const ids = new Set(tasks.map(t => t.id));
     for (const t of tasks) for (const d of new Set(list(t.deps))) if (ids.has(d) && d !== t.id) flows.push({ from: 't:' + d, to: 't:' + t.id, kind: 'dep' });
     if (!solo && tasks.length) {
-      layers.push({ id: 'finish', name: 'FINISH', finish: true });
+      layers.push({ id: 'finish', name: 'Finish', finish: true });
       for (const [id, name] of [['f:integration', 'Integration'], ['f:verification', 'Verification'], ['f:final', 'Final review']]) modules.push({ id, kind: 'finish', layer: 'finish', name });
       const needed = new Set(tasks.flatMap(t => list(t.deps)));
       for (const t of tasks) if (!needed.has(t.id)) flows.push({ from: 't:' + t.id, to: 'f:integration', kind: 'finish' });
@@ -420,7 +420,7 @@
     const zones = [], parts = [], links = [];
     for (const k of keys) {
       const ps = byAttempt.get(k).sort((a, b) => order[a.kind] - order[b.kind] || (num(a.exec && a.exec.started) || 0) - (num(b.exec && b.exec.started) || 0));
-      zones.push({ name: k === 'other' ? 'OTHER' : 'ATTEMPT ' + k, attempt: k === 'other' ? null : Number(k), parts: ps.map(p => p.id) });
+      zones.push({ name: k === 'other' ? 'Other' : 'Attempt ' + k, attempt: k === 'other' ? null : Number(k), parts: ps.map(p => p.id) });
       parts.push(...ps);
       const dw = ps.filter(p => p.kind === 'dwarf').pop(), qa = ps.filter(p => p.kind === 'qa').pop();
       if (dw && qa) links.push({ from: dw.id, to: qa.id, kind: 'flow' });

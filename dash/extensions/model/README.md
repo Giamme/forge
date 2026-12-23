@@ -1,0 +1,221 @@
+# Model
+
+An extension of forge's dashboard app for building 3D models, by hand and with your AI: a lamp, a robot, a game's
+props, a logo as a sign. You put them together from shapes, give them materials and light, have them move, and take
+them out as a `.glb` that browsers, game engines and Blender open.
+
+<p align="center">
+  <img src="../../docs/media/model.webp" width="880" alt="Model with a small robot open: its parts on the left, the robot in the middle with the handles on the arm that is picked, the arm's place, turn and size on the right, and the keys of its wave below.">
+</p>
+
+- **A model is a file you can read.** `models/<name>/scene.json` says "a cylinder, 7.5 cm wide, red" and not a million
+  numbers. A cylinder stays one: change its radius next week, see the change in a diff, take it back.
+- **You and your AI work on the same thing.** It has your means, in 25 tools. What it does shows before your eyes, in
+  its name, as one step that you can take back. It also looks at its work: it takes pictures from any side, and is
+  told what hangs in the air.
+- **It is all on your computer.** Model needs no account and no download, and works with the network off.
+
+```bash
+forge dash ext add model        # from the index, or from a clone: forge dash ext add dash/extensions/model
+```
+
+## What you can do with it
+
+**Begin.** Say on the first page what to build, open a starter (a desk lamp, a robot, a rocket, a cup, an island), or
+bring a file.
+
+**Build.** Boxes, cylinders and cones, spheres, capsules, rings, tubes along a line, a profile turned round its axis, an
+outline with a thickness. Round their edges, make them hollow, bend, twist, taper, smooth or roughen them. Join
+bodies, cut one out of another, or have them run into one another like clay. Each keeps its parts, so that you can
+still move the hole. Copies in a row, round a circle or in a mirror stay one object.
+
+**Give it a look.** 44 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
+how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
+is on. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
+turn soft.
+
+**Have it move.** Ten ready movements: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. Or set keys in
+the timeline, or record: move the time, move the part. A model can have many clips, each with a name. On the first page
+it plays them while the pointer rests on its picture.
+
+**Bring something.** Drop a `.glb`, `.gltf` or `.obj` on it, a drawing (`.svg`), which gets a thickness, or a picture.
+Many downloads are several files, a `.gltf` with its `.bin` or an `.obj` with its `.mtl`, and pictures beside them: open
+the folder that they lie in, or drop them all together. A 3D file comes in one piece. Take it apart, and each of its
+parts is an object that you can move, recolour or leave out; its paint is a material of the model, and a change of it is
+on all that has it; and the movements it has are clips in your timeline, mostly in the few keys that somebody drew them
+with.
+
+**Look at any 3D file of the project.** The first page shows them all. A press opens one as it is, with its parts, its
+materials and its movements, and writes nothing. "Make a model of it" makes one of its parts, for you to go on with.
+Save a file or a picture again in another program, and Model shows it as it is now. What of it is missing, it says.
+
+**Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
+millimetres for a printer; as a picture of the view, also without a background. When a model has changed since its
+`.glb` was written, the page says so.
+
+**Show it.** "Picture that moves" writes one turn of a movement, or once round the model, as a `.gif` for a README, a chat
+or a mail, or as a `.png` that moves with nothing behind the model. You see it play before you save it. This is one:
+
+<p align="center">
+  <img src="../../docs/media/model-robot.gif" width="400" alt="The robot leans its head to one side and waves.">
+</p>
+
+**In the rest of the app** a project's page shows its models, a run's page the models that it changed, before and
+after, and a message can take a picture of one along. From a run you open the change itself: what is new, what is gone,
+what is another, in the view and line by line.
+
+| | |
+|---|---|
+| Drag, right drag, wheel | turn the view, slide it, come nearer |
+| Click, double click, Escape | pick a thing or its group, go into it, come out |
+| G, R, S, then X, Y or Z, then a number | move, turn, size, along one direction, by just so much |
+| Shift A | add something |
+| Ctrl D, Alt drag | a copy |
+| Ctrl G | a group |
+| Alt Shift U, S, I | join, cut out, keep what they share |
+| End | put it on the ground |
+| F, Home | see what is picked, see everything |
+| 1, 3, 7, 2 | from the front, the right, above, a corner |
+| Space, K, Shift K | play, set a key, record |
+| Ctrl E | export |
+| Ctrl Z | take the last step back, your AI's too |
+| ? | every key |
+
+On a Mac it is Cmd in place of Ctrl, and the page says so.
+
+## Your AI
+
+**Model with AI** opens a chat with the Modeller beside the view. It knows what you have picked: "make this one of brass"
+is enough. Any other AI that works in the project can use the same tools: `forge dash ext tools` lists them, and
+`forge dash ext call model__look model=desk-lamp` runs one. For an AI in a terminal there is a skill,
+[`skills/forge-model`](skills/forge-model/SKILL.md), that tells it how to work with the tools, or on the files when the
+app is closed: copy its folder to where your harness has its skills.
+
+Every answer to a change says where things stand now, shows a picture, and tells what the check newly finds: a part that
+touches nothing, two faces in the same place, a lamp shut in a body, a clip that jumps. A task of a run may say "a
+low-poly tree as `assets/tree.glb`", and the file is there when the run ends.
+
+## The file
+
+A model is JSON in a folder of `models/`. Lengths are metres, angles are degrees, y goes up, and the front looks along z.
+This is a whole one, a lamp that nods:
+
+```json
+{
+  "forge_model": 1,
+  "title": "Small lamp",
+  "materials": {
+    "red": { "color": "#d4512a", "roughness": 0.36, "clearcoat": 0.7 },
+    "steel": { "color": "#c4c9cf", "metalness": 1, "roughness": 0.28 },
+    "bulb": { "color": "#fff1d6", "emissive": "#ffc98a", "emissiveIntensity": 5 }
+  },
+  "objects": [
+    {
+      "name": "Foot", "shape": "cylinder", "radius": 0.075, "height": 0.018, "bevel": 0.006, "origin": "bottom",
+      "material": "red"
+    },
+    {
+      "name": "Post", "shape": "cylinder", "radius": 0.005, "height": 0.285, "position": [0, 0.018, 0],
+      "origin": "bottom", "material": "steel"
+    },
+    {
+      "name": "Head", "position": [0, 0.288, 0], "rotation": [0, 0, 25],
+      "children": [
+        {
+          "name": "Shade", "shape": "cylinder", "radius": 0.055, "height": 0.085, "top": 0.006, "wall": 0.002,
+          "position": [0, 0.012, 0], "origin": "top", "material": "red"
+        },
+        { "name": "Bulb", "shape": "sphere", "radius": 0.018, "position": [0, -0.03, 0], "material": "bulb" },
+        { "name": "Light", "light": "spot", "intensity": 0.6, "position": [0, -0.04, 0] }
+      ]
+    }
+  ],
+  "clips": {
+    "nod": {
+      "length": 2,
+      "tracks": {
+        "Head": { "rotation": [[0, [0, 0, 25]], [0.4, [0, 0, 3]], [0.8, [0, 0, 32]], [1.4, [0, 0, 25]], [2, [0, 0, 25]]] }
+      }
+    }
+  }
+}
+```
+
+What is left out is as it usually is. An object that has nothing but `children` is a group, and turns about its own
+place: that is the joint. [The whole format](skills/forge-model/references/format.md) is in the skill. When a file does
+not read, the page shows the line where it stops, and goes back to the last text that read if you like.
+
+## What it does not do
+
+- It has no brush to sculpt with, and it does not move single corners of a mesh. Those are for Blender, which opens the
+  `.glb`.
+- No bones and no skin that bends with them: groups turn about their joints, as a toy's do.
+- Its films are short and silent: one turn of a movement, or once round the model. For a longer one, with cuts and sound,
+  open the `.glb` in Blender.
+- Of a 3D file it takes the bodies, their materials, the lights and cameras, and how the parts move. Bones, bodies that
+  change their form, points and lines stay behind, and it says so. So do pictures in the form of a graphics card (KTX2).
+- It does not make a mesh out of a photo, and no model guesses a shape: your AI builds it from parts, as you would.
+- It needs WebGL 2, which every browser of today has. Without it, it says so, and the files stay as they are.
+
+## How it is built
+
+Plain ES modules without a build step, on the kit of the app (`~kit/`). Each folder knows those above it, not those
+below:
+
+| Folder | What it is |
+|---|---|
+| `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
+| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
+| `anim/` | Where everything is at a moment of a clip, and the ready movements |
+| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
+| `ai/` | The 25 tools, what they say, and the pictures they take |
+| `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |
+| `starter/` | The five starters, models as any other |
+| `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
+
+`index.html` is the page and `background.html` runs unseen: it answers the tools, and says on which runs and projects a
+piece shows (`pieces.html`).
+
+What holds it together:
+
+- **The file is the truth.** Whatever is drawn, measured, checked or exported comes from the scene in the file. A hand
+  and an AI can both be in one model: a change writes the lines it is about, and what others wrote meanwhile stays.
+- **A scene never changes.** Each function of `edit.js` gives a new one, in which all that was not touched is the same
+  object as before. So only what is another is built and drawn anew, and a step back is a text.
+- **What a field takes is said once** (`fields.js`, and the lists in `scene.js`, `shapes.js`, `change.js`, `looks.js`).
+  The reader, the controls of the page, the AI's guide and the skill's references all come from there: a new shape is a
+  new entry.
+- **One mesh for everybody** (`build.js`). What you see is what the check measures and what the `.glb` holds.
+- **It draws when something is another**, and then not again. While something moves it draws plainly; when all is still
+  it takes many pictures, each with the light from another part of the sky, and shows their mean (`painter.js`). What is
+  pointed at or picked is an outline over the picture that is there. The graphics card is asked for more pictures only once
+  it has drawn the last ones (`pace.js`), so a hand never waits for a heap of them. A slow one, or a computer that has
+  none, gets the same view: `stage.js` sees that it is slow and draws what moves at half the size.
+- **It is there at once.** The small pictures of the first page are kept (`album.js`), those of the starters for all
+  projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`). The
+  programs that it made for one picture stay for the next (`programs.js`), and it makes them beside the page where it can.
+- **Joining runs beside the page** (`geo/worker.js`), so that a hand is never held up. Of several orders for one object
+  only the last counts. What takes long with a file that comes in is done beside the page as well (`in/worker.js`): the
+  text of a large `.obj`, and bodies that are packed with Draco.
+- **What was read is let go of again.** Files that others made can be large, and a project can have hundreds: those that
+  nobody asked for the longest go once they take more than some 200 MB (`Shelf` in `files.js`), and are read again when
+  somebody does. What the open model is made of stays.
+- **What comes late never moves a person.** After every wait the page asks whether they are still where they were
+  (`studio.went`).
+
+`vendor/` is written by `npm run kit` in `dash/web`, out of the packages its `package.json` pins; `kit.mjs --check` fails
+when a file is not what they give. `skills/forge-model/references/` is written by
+`UPDATE_SKILLS=1 npx vitest run src/extensions/model-ai`.
+
+### Trying it
+
+- `forge dash ext dev dash/extensions/model` loads this folder in the running app and reloads it at every save.
+- `npx vitest run src/extensions/model` in `dash/web`: the format, the shapes, the joins, the check, the movements, the
+  tools, the page's parts, and every `.glb` before the Khronos Group's own validator.
+- `npm run e2e:extensions` in `dash/web`: Model in a real browser with the other extensions, by hand and through its
+  tools. One step has a lamp that nods built from one sentence and opens its `.glb` in another viewer.
+- In the page's console, `model.studio` is what is open, and `model.stage` the view.
+
+## Licence
+
+MIT, as forge. The libraries it uses have their own licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

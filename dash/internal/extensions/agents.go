@@ -152,7 +152,8 @@ func (c ChatAgent) Brief(project string) string {
 			"and look at the result before you say it is done.")
 	}
 	lines = append(lines,
-		"- You may read the project and run read-only commands when it helps. You cannot change its files any other way.",
+		"- You may read the project's files, and run commands that only read, such as a search or git log. Any other command "+
+			"is refused, so do not try one, and you cannot change the project's files any other way.",
 		"- A message can come with what the person has selected, under <context>, and with pictures: \"this\" and \"here\" in "+
 			"their words usually mean those.",
 		"- Be brief. Say what you did in a sentence or two, since they see the result, and ask only when you cannot "+

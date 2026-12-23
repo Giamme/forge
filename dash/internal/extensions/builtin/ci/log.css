@@ -8,7 +8,7 @@
 }
 .jobs {
   flex: none;
-  width: 212px;
+  width: clamp(212px, 28%, 320px);
   padding: 8px;
   border-right: 1px solid var(--fd-rule);
 }
@@ -20,8 +20,30 @@
 .jobs > [role="group"] {
   padding-bottom: 6px;
 }
-.jobs > [role="group"] > .job {
+.jobs > [role="group"] > .job:not([data-family]) {
   padding-left: 16px;
+}
+.jobs > [role="group"] > .job[data-family] {
+  gap: 7px;
+  font-weight: 500;
+}
+.jobs > [role="group"]:has(> [data-family]) > .job:not([data-family]) {
+  padding-left: 27px;
+}
+.jobs > [role="group"] > .fd-key {
+  margin: 2px 0 0 19px;
+}
+.job[data-family] > fd-icon {
+  flex: none;
+  margin: 0 -2px;
+  color: var(--fd-muted);
+}
+.jobs > fd-search {
+  display: flex;
+  margin-bottom: 6px;
+}
+.jobs > .fd-caption {
+  margin: 6px 9px;
 }
 button.job {
   display: flex;
@@ -42,7 +64,7 @@ button.job[aria-current] {
   background: var(--fd-key);
   color: var(--fd-ink-strong);
 }
-.job > span:nth-child(2) {
+.job > span:not(.took) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -75,7 +97,16 @@ button.job[aria-current] {
   display: none;
 }
 .log-count {
+  flex: none;
   min-width: 52px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.log-part {
+  flex: none;
+  margin-right: 4px;
   color: var(--fd-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -99,14 +130,32 @@ button.job[aria-current] {
     display: inline-flex;
   }
 }
+@container pane (max-width: 480px) {
+  .log-tools {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 6px 8px;
+    row-gap: 6px;
+  }
+  .job-pick {
+    flex: 1 0 100%;
+    max-width: none;
+    margin: 0;
+  }
+  .log-tools > fd-search {
+    flex: 1 1 110px;
+    min-width: 0;
+  }
+}
 .log-pane > .notice {
-  margin: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--fd-rule);
 }
 .log-pane > fd-empty,
 .log-pane > .trouble {
   margin: auto;
 }
-.log-pane:has(> :is(fd-empty, .trouble)) {
+.log-pane:has(> :is(fd-empty, .trouble, .unread)) {
   background: transparent;
 }
 .log-wait {
@@ -137,7 +186,8 @@ ci-log {
   scrollbar-color: var(--fd-glass-off) transparent;
 }
 .log-scroll:focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--fd-route);
+  outline: 2px solid var(--fd-route);
+  outline-offset: -2px;
 }
 .log-sheet {
   position: relative;
@@ -183,6 +233,7 @@ ci-log .log-line[data-picked] > .log-no {
   width: 56px;
   color: var(--fd-glass-dim);
   font-size: 11px;
+  -webkit-user-select: none;
   user-select: none;
 }
 ci-log .log-line > code {
@@ -201,6 +252,39 @@ ci-log:not([wrap]) .log-line > code {
 }
 .log-line[data-hit] mark {
   outline: 1px solid var(--fd-glass-amber);
+}
+button.log-rest {
+  border: 0;
+  cursor: pointer;
+}
+button.log-rest:hover {
+  color: var(--fd-glass-ink);
+}
+.log-rest[data-lit] {
+  background: color-mix(in srgb, var(--fd-glass-amber) 42%, transparent);
+  color: var(--fd-glass-ink);
+}
+/* Where a part of the log is missing. */
+.log-hole {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 52px;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--fd-glass-off) 34%, transparent) 6px 7px);
+  color: var(--fd-glass-ink);
+  font: 13px / 1.4 var(--fd-font-sans);
+}
+.log-hole > .fd-key {
+  border-color: var(--fd-glass-off);
+  background: var(--fd-glass);
+  color: var(--fd-glass-ink);
+}
+.log-hole > .fd-key:hover {
+  background: color-mix(in srgb, var(--fd-glass-off) 60%, var(--fd-glass));
 }
 .log-group {
   display: inline-flex;
@@ -252,6 +336,9 @@ button.log-head {
 }
 button.log-head:disabled {
   cursor: default;
+}
+.log-head:focus-visible {
+  outline-offset: -2px;
 }
 button.log-head:not(:disabled):hover {
   background: color-mix(in srgb, var(--fd-glass-off) 40%, transparent);
@@ -320,18 +407,13 @@ button.log-head:not(:disabled):hover {
 
 /* ---- the file of a workflow */
 .file {
-  overflow: hidden;
-  border: 1px solid var(--fd-rule);
-  border-radius: var(--fd-radius-panel);
+  min-width: 0;
 }
 .file > header {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--fd-rule);
-  background: var(--fd-module-2);
+  min-height: 32px;
   color: var(--fd-muted);
 }
 .file > header > b {
@@ -342,10 +424,23 @@ button.log-head:not(:disabled):hover {
   white-space: nowrap;
 }
 .file > .wait {
-  padding: 16px;
+  padding: 16px 0;
 }
-.file > .notice {
-  margin: 8px;
+.faults {
+  margin: 10px 0 14px;
+}
+.faults > p {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+.faults > p > b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.faults > .fault-rows {
+  margin: 4px 0 0;
 }
 .code {
   padding: 8px 0;
@@ -368,7 +463,10 @@ button.log-head:not(:disabled):hover {
   color: var(--fd-muted);
 }
 .code-line[data-mark] {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
+}
+.code-line[data-wrong] {
+  background: var(--fd-del);
 }
 .code-line i {
   font-style: normal;
@@ -388,4 +486,32 @@ button.log-head:not(:disabled):hover {
 }
 .code-line i[data-tone="held"] {
   color: var(--fd-sev-p1);
+}
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  button.job[aria-current],
+  ci-log .log-line[data-picked],
+  .code-line:is([data-mark], [data-wrong]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .log-now {
+    border-bottom: 1px solid CanvasText;
+  }
+  .log-map > i {
+    forced-color-adjust: none;
+  }
+  /* What was found, and among it the one that is looked at. */
+  .log-line mark,
+  .log-rest[data-lit] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .log-line[data-hit] mark {
+    outline: 2px solid CanvasText;
+    outline-offset: 1px;
+  }
 }

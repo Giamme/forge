@@ -201,8 +201,6 @@ function DeleteView({ store, view, onDone }: { store: WorkbenchStore; view: Term
         <AlertDialogDescription>Its tiles go with it. Its terminals keep running: the sidebar lists them.</AlertDialogDescription>
       </AlertDialogBody>
       <AlertDialogFooter>
-        <span className="flex-1" />
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
         <Button
           variant="destructive"
           onClick={() => {
@@ -213,6 +211,7 @@ function DeleteView({ store, view, onDone }: { store: WorkbenchStore; view: Term
         >
           Delete the view
         </Button>
+        <AlertDialogCancel>Cancel</AlertDialogCancel>
       </AlertDialogFooter>
     </>
   )

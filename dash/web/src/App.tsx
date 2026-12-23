@@ -7,14 +7,17 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
+import { mendDrags } from '@/lib/drags'
 import { working as isWorking } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { inAll, needsOf, useAside, useFailedPlans } from '@/lib/needs'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
+import { heedPresses } from '@/lib/pressed'
 import { newestFirst, useProjects } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { runState } from '@/lib/status'
+import { nameTab } from '@/lib/tab-key'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
@@ -24,6 +27,7 @@ import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
 import { AppGone } from '@/workbench/AppGone'
+import { AppUpdated } from '@/workbench/AppUpdated'
 import { AppBoundary } from '@/workbench/AppStopped'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
@@ -44,14 +48,16 @@ import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
-import { aboutPanel, goesOn, heldByDialog, match } from '@/workbench/keys'
+import { aboutPanel, goesOn, heldByDialog, match, toNoPanel } from '@/workbench/keys'
 import { markHere } from '@/workbench/mark-here'
+import { markWithin } from '@/workbench/mark-within'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
 import { TerminalAsks } from '@/panels/terminal-asks'
 import { Palette } from '@/workbench/Palette'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
+import { LayoutsStore } from '@/workbench/saved-layouts'
 import { WorkbenchStore } from '@/workbench/store'
 import { extensionCommandFor, runExtensionCommand, type CommandPlace } from '@/workbench/extension-commands'
 import { Workbench } from '@/workbench/Workbench'
@@ -81,6 +87,8 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
                 )}
               </CommandDialogProvider>
             </Toaster>
+            <QuitDialog />
+            <WindowControls />
           </TooltipProvider>
         </PrefsProvider>
       </LiveProvider>
@@ -88,18 +96,22 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
   )
 }
 
+// The settings and the user's own layouts are asked for together, and the desk shows once both are here: whole, at the
+// place where it was left, and nothing on it moves for what comes a moment later.
 function Desk() {
-  const loaded = usePrefsLoaded()
+  const [layouts] = useState(() => new LayoutsStore())
+  const layoutsLoaded = useFeedLayouts(layouts)
+  const loaded = usePrefsLoaded() && layoutsLoaded
   useTheme() // applies light or dark
   usePalettes({ apply: true }) // applies the chosen theme's palette
   useAppearance() // and the text size and motion
   const connection = useSocketState()
-  if (!loaded) return <div className="h-full bg-desk" aria-busy="true" />
+  if (!loaded) return <div className="h-full bg-desk" data-window-drag aria-busy="true" />
   return (
     <>
-      <LoadedDesk />
-      <QuitDialog />
+      <LoadedDesk layouts={layouts} />
       <AppGone connection={connection} />
+      <AppUpdated />
     </>
   )
 }
@@ -112,9 +124,9 @@ function comeForward(from: Window) {
   if (found && found !== window) found.close()
 }
 
-function LoadedDesk() {
+function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
   const prefs = usePrefsStore()
-  const [store] = useState(() => new WorkbenchStore(prefs))
+  const [store] = useState(() => new WorkbenchStore(prefs, layouts))
   const status = useAppStatus()
   const connection = useSocketState()
   const runs = useRuns()
@@ -156,33 +168,38 @@ function LoadedDesk() {
       // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
       // the palette).
       if (heldByDialog(event.target) && command.kind !== 'palette') return
-      // With nothing of the page's to undo, the key is the browser's.
+      // With nothing of the page's to undo, and no page of the app's to go back to, the key is the browser's.
       if ((command.kind === 'undo' && !store.canUndo()) || (command.kind === 'redo' && !store.canRedo())) return
+      if ((command.kind === 'back' && !store.history.canBack()) || (command.kind === 'forward' && !store.history.canForward())) return
       event.preventDefault()
       if (event.repeat && !goesOn(command)) return
-      root.dataset.keyboard = 'on'
+      if (!toNoPanel(command)) root.dataset.keyboard = 'on'
       store.run(command)
       if (event.view && event.view !== window && !aboutPanel(command)) comeForward(event.view)
     }
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
+      const stops = [mendDrags(win), nameTab(win), heedPresses(win), markWithin(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
+      return () => {
+        for (const stop of stops) stop()
+        win.removeEventListener('keydown', onKey)
+        win.removeEventListener('pointerdown', onPointer, true)
+      }
     }
-    hear(window)
+    const stopHearing = hear(window)
     store.hearsKeys(hear)
     return () => {
       store.hearsKeys(null)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('pointerdown', onPointer, true)
+      stopHearing()
       delete root.dataset.keyboard
     }
   }, [store])
 
   useEffect(() => () => store.detach(), [store])
 
-  const layoutsLoaded = useFeedLayouts(store)
   // A narrow window lays the sidebar and the detail pane over the page (Z28): the app's width decides.
   const narrow = useNarrow()
   const stopMeasure = useRef<(() => void) | null>(null)
@@ -213,12 +230,15 @@ function LoadedDesk() {
     <WorkbenchProvider store={store}>
       {blocker && status ? (
         <div className="flex h-full flex-col">
-          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
+          <header
+            data-slot="header"
+            data-window-drag
+            className="flex min-h-11 items-center gap-2.5 bg-desk pr-[max(14px,var(--window-keys))] pl-[max(14px,var(--corner))] box-border"
+          >
             <Brand />
             <span className="flex-1" />
             <Bell />
             <AppMenu />
-            <WindowControls />
           </header>
           <main className="min-h-0 min-w-0 flex-1" aria-label="forge">
             <BlockedPage status={status} blocker={blocker} />
@@ -228,20 +248,22 @@ function LoadedDesk() {
       ) : (
         <div
           ref={measured}
-          className="relative flex h-full min-w-[720px] overflow-hidden"
+          className="relative flex h-full min-w-[480px] overflow-hidden select-none"
           data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
         >
           <AreaBar waiting={waiting} working={working} />
-          {layoutsLoaded && <Sidebar />}
+          <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
-            {layoutsLoaded && <PageHeader />}
+            <PageHeader />
             <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
               <DataBanner status={status} />
               <ReadOnlyBanner status={status} />
               <NoExtensionsBanner />
               {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
                   than Normal, and a section brought into view must not move the docks. */}
-              <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
+              <div className="min-h-0 flex-1 overflow-clip">
+                <Workbench />
+              </div>
             </main>
             <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
           </div>
@@ -251,8 +273,8 @@ function LoadedDesk() {
       <KeysSheet />
       <WhatMoved />
       {blocker ? null : <Tour />}
-      {blocker || extensionsOff() ? null : <ExtensionsAtWork />}
       <TerminalAsks />
+      {blocker || extensionsOff() ? null : <ExtensionsAtWork />}
       <ExtensionPrompts />
       <ExtensionMenu />
       {blocker ? null : <ToolAsks />}
@@ -274,14 +296,17 @@ function ExtensionsAtWork() {
 }
 
 // useFeedLayouts keeps the user's own layouts in step with the app's (/app/layouts and the "layouts"
-// topic); the workbench waits for them, so a layout of the user's that was on opens again.
-function useFeedLayouts(store: WorkbenchStore): boolean {
+// topic), and says once they are here, or cannot be read.
+function useFeedLayouts(saved: LayoutsStore): boolean {
   const socket = useSocket()
-  const saved = store.saved
   useEffect(() => {
     let live = true
     api.get<unknown>('/app/layouts').then(
-      (body) => live && saved.replace(body),
+      (body) => {
+        if (!live) return
+        saved.replace(body)
+        saved.giveUp() // where the answer held no layouts to take
+      },
       (error: unknown) => {
         console.warn('Your layouts did not load:', error)
         if (live) saved.giveUp()

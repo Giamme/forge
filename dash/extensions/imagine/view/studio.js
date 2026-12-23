@@ -71,6 +71,7 @@ export class Studio {
     // The app tells a page that ComfyUI has started or ended once that page has asked whether it runs.
     const heard = this.bridge.local('comfyui').status().catch(() => null) // the engine says what is wrong with it
     await Promise.all([this.library.load(), this.bridge.files.watch({ folder: OWN }), heard])
+    if (this.library.left) this.say('Not all of your pictures show here', 'What Imagine noted about them does not read any more. Their files are there still, and so is the note.', 'red')
     this.loaded = true
     this.draw()
     await this.ask()
@@ -93,7 +94,8 @@ export class Studio {
     if (this.place === 'files') Object.assign(this, { place: 'made', folder: null, heavy: false })
     this.picked.clear()
     this.draw()
-    const files = project && !project.missing ? new Project(this.bridge) : null
+    // What is still on its way when another project is picked goes to this one.
+    const files = project && !project.missing ? new Project(this.bridge.for(project)) : null
     await Promise.all([files?.load(), this.looks.load({ project: !!project })])
     if (this.project !== project) return
     this.files = files
@@ -244,8 +246,9 @@ export class Studio {
       by: YOU,
       project: this.project ? { id: this.project.id, name: this.project.name } : null,
     }
+    const { went } = this
     const id = await this.background.ask('draw', wanted)
-    if (this.place !== 'made' || this.one) this.go('made')
+    if (went === this.went && (this.place !== 'made' || this.one)) this.go('made')
     return id
   }
 

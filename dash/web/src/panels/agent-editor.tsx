@@ -1,12 +1,14 @@
 // Agent editor (H4, #343, board 17 centre): the agent picked in Agents, or a new one. Its name, what it
 // is for, the roles it works as, its skills (each with what it is for and the harnesses here that load it) and
 // how it loads them (only its own, or its own and the harness's; and on a harness that cannot hide its own
-// skills, refuse or run with both), the instructions put at the top of each attempt, and where it is kept. Save replaces the agent with exactly these fields
+// skills, refuse or run with both), the instructions put at the top of each try, and where it is kept. Save replaces the agent with exactly these fields
 // (`forge agents create NAME --force`, as forge-ui saves one); Delete removes it. Each asks first.
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
@@ -22,7 +24,7 @@ import { typedName } from '@/lib/typed-name'
 import { cn } from '@/lib/utils'
 import { listed } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
-import { Choices, Say } from './library-parts'
+import { Choices } from './library-parts'
 
 export default function AgentEditorPanel() {
   const { view, failure } = useAgentsView()
@@ -37,12 +39,11 @@ export default function AgentEditorPanel() {
   const skills = useSkillsView()
   const [projects] = useProjects()
 
-  if (failure) return <Say alert>{`forge-ui's agents helpers did not load: ${failure}.`}</Say>
-  if (!view || !listing.value) return <Say busy={listing.loading}>Reading the agents.</Say>
+  if (!view || !listing.value) return <Reading what="the agents" error={listing.error} failure={failure} />
   const left = shown ? null : leftOf(written, view)
   if (!shown && !left) return <NoAgent name={picked.replace(/^(user|repo):/, '')} onNew={() => setPicked('+')} />
   const agent = shown === 'new' ? null : (shown ?? left)
-  if (agent?.error) return <Say alert>{`forge cannot read the file of ${agent.name}, so there is nothing to edit here. The Agent pane says what is wrong with it.`}</Say>
+  if (agent?.error) return <Problem text={`forge cannot read the file of ${agent.name}, so there is nothing to edit here. The Agent pane says what is wrong with it.`} className="px-3 py-3" />
   const repoName = (projects.value?.projects ?? []).find((p) => p.id === project)?.name ?? null
   const key = agent ? agentKey(agent) : '+'
   return (
@@ -101,11 +102,7 @@ function Field({ label, hint, htmlFor, error, className, children }: { label: st
       )}
       {hint && <span className="-mt-1 text-[12px] text-muted-foreground">{hint}</span>}
       {children}
-      {error && (
-        <span role="alert" className="mono-meta text-alert-ink">
-          {error}
-        </span>
-      )}
+      <Problem small text={error} />
     </div>
   )
 }
@@ -277,7 +274,7 @@ function Editor({
                           {entry && here.map((h) => {
                             const why = entry.skipped?.[h]
                             return (
-                              <span key={h} title={typeof why === 'string' ? why : `${h} loads it`} className={cn('inline-flex items-center gap-1.5 font-mono text-[11px]', typeof why === 'string' ? 'text-warn-ink' : 'text-ink-2')}>
+                              <span key={h} title={typeof why === 'string' ? why : `${h} loads it`} className={cn('inline-flex items-center gap-1.5 text-[12px]', typeof why === 'string' ? 'text-warn-ink' : 'text-ink-2')}>
                                 <Lamp state={typeof why === 'string' ? 'hollow-amber' : 'green'} decorative />
                                 {h}
                                 {typeof why === 'string' && ' skips it'}
@@ -357,7 +354,7 @@ function Editor({
               </Field>
             )}
           </div>
-          <Field label="Instructions, put at the top of each attempt" htmlFor="agent-instructions" error={check.errors.instructions} className="min-h-48 flex-1">
+          <Field label="Instructions, put at the top of each try" htmlFor="agent-instructions" error={check.errors.instructions} className="min-h-48 flex-1">
             <textarea
               id="agent-instructions"
               value={draft.instructions}

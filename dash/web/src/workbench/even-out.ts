@@ -5,8 +5,8 @@ import { REGION_SIDE, REGION_SIZE } from './pages'
 
 const viewsIn = (split: Element) => [...split.querySelectorAll<HTMLElement>(':scope > .dv-view-container > .dv-view')]
 
-// evenOut takes the gap: dockview's sash.
-export function evenOut(api: DockviewApi, sash: Element) {
+// evenOut takes the gap: dockview's sash. The page's drawer has a usual height of its own, where it says one.
+export function evenOut(api: DockviewApi, sash: Element, drawer: number = REGION_SIZE.drawer) {
   const split = sash.closest<HTMLElement>('.dv-split-view-container')
   if (!split) return
   const along = split.classList.contains('dv-horizontal') ? 'width' : 'height'
@@ -16,7 +16,7 @@ export function evenOut(api: DockviewApi, sash: Element) {
     for (const region of ['detail', 'drawer'] as const) {
       const dock = api.getEdgeGroup(REGION_SIDE[region])
       const group = dock && (api.getGroup(dock.id) as DockviewGroupPanel | undefined)
-      if (group && beside.some((view) => view.contains(group.element) && !view.querySelector('.dv-grid-view'))) group.api.setSize({ [along]: REGION_SIZE[region] })
+      if (group && beside.some((view) => view.contains(group.element) && !view.querySelector('.dv-grid-view'))) group.api.setSize({ [along]: region === 'drawer' ? drawer : REGION_SIZE.detail })
     }
     return
   }

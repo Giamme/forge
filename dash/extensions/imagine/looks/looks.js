@@ -23,6 +23,9 @@ const OWN = { key: 'looks', scope: 'global' }
 const HERE = { key: 'look', scope: 'project' }
 const LONG = 300 // characters of a look's words
 
+const listIn = (value) => (Array.isArray(value) ? value.filter((one) => ['id', 'title', 'words'].every((field) => typeof one?.[field] === 'string')) : [])
+const fresh = () => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+
 export const sampleOf = ({ id }) => new URL(`./${id}.webp`, import.meta.url).href
 
 // told is what the engine gets to read: what is on the picture, then how it is drawn.
@@ -37,7 +40,7 @@ export class Looks {
 
   async load({ project = true } = {}) {
     const [own, here] = await Promise.all([this.bridge.store.get(OWN), project ? this.bridge.store.get(HERE) : { value: null }])
-    this.own = Array.isArray(own.value) ? own.value : []
+    this.own = listIn(own.value)
     this.here = this.find(here.value)?.id ?? null
     return this
   }
@@ -52,21 +55,30 @@ export class Looks {
     return this.all.find((one) => one.id === name) ?? this.all.find((one) => one.title.toLowerCase() === name) ?? null
   }
 
-  async save({ title, words }) {
+  // save keeps a look: the one of that id with what it is called and says by now, or else the one of that name, or a new one.
+  async save({ id = null, title, words }) {
     const [name, line] = [title.trim().slice(0, 40), words.replace(/\s+/g, ' ').trim().slice(0, LONG)]
     if (!name || !line) throw new Error('A look needs a name, and the words that say how a picture is drawn.')
-    const before = this.own.find((one) => one.title.toLowerCase() === name.toLowerCase())
-    const id = before?.id ?? `own-${Date.now().toString(36)}`
-    const look = { id, title: name, words: line }
-    this.own = before ? this.own.map((one) => (one === before ? look : one)) : [look, ...this.own]
-    await this.bridge.store.set({ ...OWN, value: this.own })
+    const look = { id: id ?? fresh(), title: name, words: line }
+    await this.change((own) => {
+      const named = own.find((one) => one.title.toLowerCase() === name.toLowerCase())
+      if (id && named && named.id !== id) throw new Error(`${named.title} is another look of yours. Give this one a name of its own.`)
+      const before = own.find((one) => one.id === (id ?? named?.id))
+      if (!before) return [look, ...own]
+      look.id = before.id
+      return own.map((one) => (one === before ? look : one))
+    })
     return look
   }
 
   async remove(id) {
-    this.own = this.own.filter((one) => one.id !== id)
+    await this.change((own) => own.filter((one) => one.id !== id))
     if (this.here === id) this.here = null
-    await this.bridge.store.set({ ...OWN, value: this.own })
+  }
+
+  // change has the person's looks as they are kept by now, for another window or an AI may have added one since.
+  async change(work) {
+    this.own = await this.bridge.store.update(OWN, (value) => work(listIn(value)))
   }
 
   async use(id) {

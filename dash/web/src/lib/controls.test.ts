@@ -6,7 +6,6 @@ import type { ControlChange } from './forge'
 import {
   agentNameOf,
   blocking,
-  canRetry,
   changesOf,
   countOf,
   finished,
@@ -81,22 +80,11 @@ describe("forge's controls answer", () => {
     expect(taskLevel(controls, 'c')).toEqual({ level: 'P2', own: false })
   })
 
-  it('knows a finished run, and which task Retry now applies to', () => {
+  it('knows a finished run', () => {
     expect(finished(controlsAnswer())).toBe(false)
     const merged = { a: controlTask({ status: 'MERGED' }), b: controlTask({ status: 'MERGED' }) }
     expect(finished(controlsAnswer({ live: false, tasks: merged }))).toBe(true)
     expect(finished(controlsAnswer({ live: true, tasks: merged }))).toBe(false)
-    const tasks = {
-      failed: controlTask({ status: 'FAIL' }),
-      stopped: controlTask({ status: 'RUNNING', escalation_stop: true }),
-      running: controlTask({ status: 'RUNNING' }),
-      asks: controlTask({ status: 'NEEDS_INPUT' }),
-      merged: controlTask({ status: 'MERGED' }),
-    }
-    const live = controlsAnswer({ tasks })
-    expect(Object.keys(tasks).filter((id) => canRetry(live, id))).toEqual(['failed', 'stopped'])
-    expect(canRetry(controlsAnswer({ tasks, live: false }), 'failed')).toBe(false)
-    expect(canRetry(live, 'nope')).toBe(false)
   })
 
   it("reads a task's agents and skills, and the plan's agent it would inherit", () => {

@@ -71,7 +71,8 @@ export function WhatMoved() {
           <Moves title="The rail" rows={RAIL} go={go} />
           <Moves title="The layouts" rows={LAYOUTS} go={go} note="Their arrangements are templates under New workspace, in Workspaces." />
         </div>
-        <div className="flex justify-end gap-2 border-t border-rule-2 px-4 py-3">
+        <div className="flex flex-wrap gap-1.5 border-t border-rule-2 px-4 py-3">
+          <Button onClick={close}>Got it</Button>
           {/* Someone who comes from the old app never sees Setup, which leaves the tour due: it is here. */}
           <Button
             variant="outline"
@@ -82,7 +83,6 @@ export function WhatMoved() {
           >
             Take the tour
           </Button>
-          <Button onClick={close}>Got it</Button>
         </div>
       </DialogContent>
     </Dialog>

@@ -54,11 +54,10 @@ function EndTerminal({ session, onEnd }: { session: TerminalInfo; onEnd(): void 
         </AlertDialogDescription>
       </AlertDialogBody>
       <AlertDialogFooter>
-        <span className="flex-1" />
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
         <Button variant="destructive" onClick={onEnd}>
           End it
         </Button>
+        <AlertDialogCancel>Cancel</AlertDialogCancel>
       </AlertDialogFooter>
     </>
   )

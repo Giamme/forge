@@ -4,17 +4,20 @@
 // talk is done, "Draft the goal" has the model write the goal for forge's planner from it; the goal shows
 // as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit on Describe.
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/lib/chat-desk'
 import { chatApi, chatTitle, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
+import { useLookedAt } from '@/lib/looked-at'
 import { ago, useNow } from '@/lib/time'
 import { useChatPick, useCommands } from '@/workbench/context'
 import { ChatComposer } from './chat-composer'
-import { Messages, Problem } from './chat-messages'
+import { Messages } from './chat-messages'
 import { ModelChip, RepoChip } from './chat-parts'
-import { Note } from './controls-parts'
 import { useNextRun } from './use-next-run'
 
 export default function ChatPanel() {
@@ -58,7 +61,7 @@ function NewChat() {
             </>
           }
         />
-        <Problem text={desk.problem} />
+        <Problem small text={desk.problem} className="px-1" />
         <p className="m-0 -mt-2 px-1 text-[12px] text-muted-foreground">
           Read-only: the model may read the repository and changes nothing. Enter sends, Shift+Enter starts a new line.
         </p>
@@ -89,8 +92,9 @@ function NewChat() {
 
 function ChatView({ chatKey }: { chatKey: string }) {
   const { live, chat } = useDeskChat(useDesk(placeOf(chatKey)), chatKey)
+  useLookedAt(`chat:${chatKey}`) // internal/chats Looked
   if (live.error === 'not found') return <Gone />
-  if (!chat) return <Note busy={live.loading}>{live.error ? `forge could not read the chat: ${live.error}.` : 'Reading the chat.'}</Note>
+  if (!chat) return <Reading what="the chat" error={live.error} />
   return <Talk chat={chat} />
 }
 
@@ -99,12 +103,16 @@ const placeOf = (chat: string) => `talk\n${chat}`
 function Gone() {
   const store = useCommands()
   return (
-    <div className="flex flex-col items-start gap-2 px-3 py-3">
-      <Note>This chat is gone: it was removed, or forge&apos;s data folder moved.</Note>
-      <Button variant="outline" size="sm" className="ml-3" onClick={() => store.openChat(null)}>
-        New chat
-      </Button>
-    </div>
+    <Empty className="h-full">
+      <EmptyIcon name="chat" />
+      <EmptyTitle>This chat is gone</EmptyTitle>
+      <EmptyDescription>It was removed, or forge&apos;s data folder moved.</EmptyDescription>
+      <EmptyContent>
+        <Button variant="outline" onClick={() => store.openChat(null)}>
+          New chat
+        </Button>
+      </EmptyContent>
+    </Empty>
   )
 }
 
@@ -148,7 +156,7 @@ function Talk({ chat }: { chat: Chat }) {
       </div>
       <Messages chat={chat} sending={desk.sending} doing={desk.doing} onRetry={readOnly ? undefined : retry} />
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-1.5 px-4 pt-1 pb-3">
-        <Problem text={desk.problem} />
+        <Problem small text={desk.problem} className="px-1" />
         <ChatComposer
           place={place}
           project={chat.repo ?? ''}

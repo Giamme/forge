@@ -41,6 +41,24 @@ describe('a project’s drawings', () => {
     expect(library.entry('web/icons/new.svg')).not.toBeNull()
   })
 
+  it('may not be all of them, and then it says why', async () => {
+    const { bridge } = fakeBridge(files)
+    const { list } = bridge.files
+    const library = new Library(bridge)
+    const listed = (more) => (bridge.files.list = async (what) => ({ ...(await list(what)), ...more }))
+    await library.load()
+    expect(library.missing).toBe('')
+    listed({ truncated: true })
+    await library.load()
+    expect(library.missing).toBe('The project has more drawings than can be listed: these are the first 6.')
+    listed({ truncated: true, late: true })
+    await library.load()
+    expect(library.missing).toBe('This project takes long to look through: some of its files may be missing here.')
+    listed({})
+    await library.load()
+    expect(library.missing).toBe('')
+  })
+
   it('are read once, and again when the file changes', async () => {
     const { bridge, put, log } = fakeBridge(files)
     const library = new Library(bridge)
@@ -145,6 +163,17 @@ describe('takes', () => {
     for (let i = 0; i < 4; i++) await here.add(...Array.from({ length: 20 }, (_, n) => ({ text: '<svg/>', title: `${i}.${n}` })))
     expect(here.list.length).toBe(60)
     expect(here.get(one.id)).toBeNull()
+  })
+
+  it('are those that read, whatever else the store has among them', async () => {
+    const { bridge } = fakeBridge()
+    const takes = new Takes(bridge)
+    await takes.add({ text: icon(), title: 'Fox', engine: 'tracer' })
+    await bridge.store.update({ key: 'takes', scope: 'project' }, (list) => [null, 5, { title: 'nobody' }, ...list])
+    await takes.load()
+    expect(takes.list.map((take) => take.title)).toEqual(['Fox'])
+    await takes.add({ text: icon(), title: 'Owl', engine: 'ai' })
+    expect(takes.list.map((take) => take.title)).toEqual(['Owl', 'Fox'])
   })
 
   it('have a value of the store each, so that large ones find room, and take it along when they go', async () => {

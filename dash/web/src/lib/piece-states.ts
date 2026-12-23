@@ -3,8 +3,8 @@
 // it draws (usePieceStates); the rows of a project are asked for together, as they come on screen, and again
 // every half minute while they stay there, or when the extension says something changed (pieces.changed). A
 // row keeps what was said of it until the new answer comes, and nothing waits for one: a slow extension's
-// mark comes late. While no such row is on screen nothing hears what the extensions say, so the rows that
-// come back are asked for again.
+// mark comes late. A question that failed is asked again soon, a few times: the page may only be starting. While
+// no such row is on screen nothing hears what the extensions say, so the rows that come back are asked for again.
 import { useEffect, useSyncExternalStore } from 'react'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { appHears, askBackground } from '@/workbench/extension-frames'
@@ -20,6 +20,7 @@ export interface PieceState {
 
 const ROWS = 50 // in one question
 const FRESH = 30_000 // ms an answer is kept
+const SOON = [1000, 3000, 9000] // ms after which a question that failed is asked again, the first times in a row
 const TOGETHER = 30 // ms in which the rows that come on screen are asked for together
 const TIMEOUT = 25_000
 const WORDS = 24 // characters of a mark's text
@@ -31,7 +32,8 @@ interface Row {
   watched: number // how many places show it
   left: number // when the last of them went
   state: PieceState | null | undefined // undefined until the first answer
-  asked: number // when the last question about it went out; 0 to ask again now
+  asked: number // when the last question about it went out, or failed; 0 to ask again now
+  failed: number // how many questions in a row did
   asking: boolean
 }
 
@@ -87,7 +89,7 @@ function askDue() {
       continue
     }
     if (row.asking) continue
-    const left = row.asked ? row.asked + FRESH - now : 0
+    const left = row.asked ? row.asked + (SOON[row.failed - 1] ?? FRESH) - now : 0
     if (left > 0) {
       next = Math.min(next, left)
       continue
@@ -107,17 +109,19 @@ async function ask(list: Row[]) {
     row.asking = true
     row.asked = at
   }
-  let states: unknown[] = []
+  let states: unknown[] | undefined
   try {
     const answer = (await askBackground(piece.extensionKey, 'piece.state', { piece: piece.piece, rows: list.map((row) => row.context) }, { project: context.project ?? '', timeout: TIMEOUT })) as { states?: unknown } | null
-    if (Array.isArray(answer?.states)) states = answer.states
+    states = Array.isArray(answer?.states) ? answer.states : []
   } catch {
-    // The page is not there, or said no: its own error is in the extension's Problems. Asked again later.
-    states = []
+    // The page is not there, or said no: its own error is in the extension's Problems.
   }
   for (const [i, row] of list.entries()) {
     row.asking = false
-    row.state = stateOf(states[i])
+    row.failed = states ? 0 : row.failed + 1
+    if (!states && row.asked) row.asked = Date.now()
+    if (!states && row.state && row.failed <= SOON.length) continue // what it said last stays until it had its tries
+    row.state = stateOf(states?.[i])
     latest.set(thing(row.piece, row.context), row.state)
   }
   changed()
@@ -175,7 +179,7 @@ let watching = 0
 // watch keeps a row's state current until the function it answers is called.
 function watch(key: string, piece: Piece, context: SlotContext): () => void {
   if (watching++ === 0) start()
-  const row = rows.get(key) ?? { piece, context, watched: 0, left: 0, state: undefined, asked: 0, asking: false }
+  const row = rows.get(key) ?? { piece, context, watched: 0, left: 0, state: undefined, asked: 0, failed: 0, asking: false }
   row.piece = piece
   row.watched++
   rows.set(key, row)

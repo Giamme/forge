@@ -32,7 +32,11 @@ export class Page {
     el.addEventListener('keydown', to(this.keys))
     el.addEventListener('paste', to(this.pasted))
     el.addEventListener('focusin', (event) => this.focused(text(event)))
-    el.addEventListener('focusout', (event) => event.target.closest?.('.title') && this.titled())
+    el.addEventListener('focusout', (event) => {
+      if (event.target.closest?.('.title')) this.titled()
+      // Whoever goes elsewhere may close the page with it, or pick another project: what they typed is written at once.
+      studio.doc?.rest()
+    })
     el.addEventListener('pointerdown', (event) => this.press(event))
     el.addEventListener('contextmenu', (event) => this.menu(event))
     el.addEventListener('scroll', this.look, { passive: true })

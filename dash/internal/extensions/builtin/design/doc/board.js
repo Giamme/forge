@@ -7,6 +7,7 @@ import * as json from './json.js'
 import { Page } from './markup.js'
 import { apply } from '../~kit/css.js'
 import { Changes, diff, merge, patch } from '../~kit/patch.js'
+import { noted } from '../~kit/steps.js'
 
 export const FOLDER = 'design/boards'
 
@@ -113,12 +114,12 @@ export class Draft {
     const text = this.text(path)
     if (text === null) return null
     const page = this.pages.get(path) ?? this.board.pageOf(path)
-    return page?.text === text ? page : (page?.follow(text) ?? Page.of(text))
+    return page?.text === text ? page : (page?.follow(text) ?? Page.of(text, path))
   }
 
   // write gives a file its whole text; null takes it away.
   write(path, text) {
-    if (text !== null && /\.html$/.test(path)) this.pages.set(path, this.text(path) === null ? Page.of(text) : this.page(path).follow(text))
+    if (text !== null && /\.html$/.test(path)) this.pages.set(path, this.text(path) === null ? Page.of(text, path) : this.page(path).follow(text))
     this.texts.set(path, text)
   }
 
@@ -174,8 +175,9 @@ export class Draft {
     if (i < 0) return
     this.edit('board.json', json.remove(this.text('board.json'), ['frames', i]))
     if (start === id) this.edit('board.json', json.remove(this.text('board.json'), ['start']))
-    // Another size of the same page keeps the file.
-    if (!frames.some((f, j) => j !== i && f.file === frames[i].file)) this.write(frames[i].file, null)
+    // Another size of the same page keeps the file, and a component is there without a frame.
+    const { file } = frames[i]
+    if (!file.startsWith('components/') && !frames.some((f, j) => j !== i && f.file === file)) this.write(file, null)
   }
 }
 
@@ -245,7 +247,7 @@ export class Board {
     if (page?.text === text) return page
     // A page that comes back, as by an undo, is the one it was: its elements keep their keys.
     const was = this.past.find((one) => one.path === path && one.page.text === text)
-    return this.turn(path, was?.page ?? page?.follow(text) ?? Page.of(text))
+    return this.turn(path, was?.page ?? page?.follow(text) ?? Page.of(text, path))
   }
 
   // turn puts another page, or none, in the place of a file's.
@@ -441,10 +443,25 @@ export class Board {
         written = await this.put(path, now, there.version)
       }
       this.changesOf(path).written(change)
+      if (change.failed) throw change.failed
       if (change.lost) lost.push(path)
       else done.push(difference(path, change.before, change.now))
     }
     if (lost.length) throw new Error(`Somebody else changed the same place of ${lost.join(' and ')} meanwhile: what they wrote stays`)
+  }
+
+  // takeBack has the board say again what its files say, where they did not get what was changed. What was made on top of that
+  // at the same place fails with it, for the same reason.
+  takeBack(changes, error) {
+    for (const [path, change] of changes) {
+      const behind = this.changesOf(path)
+      if (!behind.list.includes(change)) continue // the file has it
+      const were = behind.list.filter(({ lost }) => !lost)
+      const mine = this.texts.get(path) ?? null
+      const text = behind.dropped(change, mine)
+      for (const one of were) if (one.lost) one.failed = error
+      if (text !== mine) this.say(path, text)
+    }
   }
 
   // ---- changing it
@@ -469,7 +486,8 @@ export class Board {
 
   // commit makes a draft what the board says, at once, and has it written: {step, saved}, or null when it
   // changes nothing. What came into the board since the draft was begun stays, and fails it where that is the same
-  // place. A change of the same thing (join) soon after another is one step with it.
+  // place. A change of the same thing (join) soon after another is one step with it. Where a file cannot be written,
+  // saved fails and the board says what its files say: a change that nobody finds there later would be lost unseen.
   commit(draft, { title, by, join = null }) {
     this.over = null
     const before = new Map()
@@ -490,20 +508,28 @@ export class Board {
     for (const [path, one] of joined?.changes ?? []) changes.set(path, { ...(changes.get(path) ?? { from: this.texts.get(path) ?? null, now: this.texts.get(path) ?? null }), before: one.before })
     for (const [path, one] of changes) changes.set(path, this.changesOf(path).add(one))
     const files = [...changes].map(([path, one]) => difference(path, one.before, one.now)).filter(Boolean)
-    const assets = [...draft.assets.map((path) => ({ path, asset: HERE })), ...draft.gone.map((path) => ({ path, asset: HERE, gone: true }))]
+    let assets = [...draft.assets.map((path) => ({ path, asset: HERE })), ...draft.gone.map((path) => ({ path, asset: HERE, gone: true }))]
     const step = { id: joined?.step.id ?? fresh(), title: joined?.step.title ?? title, by, join, when: Date.now(), files: [...files, ...assets] }
     this.last = { step, changes }
-    if (draft.gone.length) this.assets = this.assets.filter(({ path }) => !draft.gone.includes(path))
+    const goes = this.assets.filter(({ path }) => draft.gone.includes(path))
+    if (goes.length) this.assets = this.assets.filter((one) => !goes.includes(one))
     const saved = this.queue(async () => {
       await this.here()
       const done = []
+      let wrong = null
       try {
         await this.write(changes, done)
         for (const file of assets) if (file.gone) await this.toTrash(file)
-      } finally {
-        step.files = [...done.filter(Boolean), ...assets]
-        await this.keep(step)
+      } catch (error) {
+        wrong = error
+        this.takeBack(changes, error)
+        if (this.last?.step === step) this.last = null
+        const stay = assets.filter(({ gone, asset }) => gone && asset === HERE)
+        assets = assets.filter((file) => !stay.includes(file))
+        this.assets = [...this.assets, ...goes.filter(({ path }) => stay.some((file) => file.path === path))]
       }
+      step.files = [...done.filter(Boolean), ...assets]
+      await noted(() => this.keep(step), wrong)
     })
     return { step, saved }
   }
@@ -570,6 +596,16 @@ export class Board {
   // undo takes the last step back and redo does it again: each answers the step, or null when there is none.
   undo = () => this.queue(() => this.go(true))
   redo = () => this.queue(() => this.go(false))
+  // goTo takes steps back, or does them again, until so many are done, and tells of each. A change made meanwhile comes after it.
+  goTo = (n, tell) =>
+    this.queue(async () => {
+      while (this.steps.at !== n) {
+        const back = this.steps.at > n
+        const step = await this.go(back)
+        if (!step) return
+        tell(step, back)
+      }
+    })
 
   // stuck takes out a step that is in the way of those behind it, and says why it could not be taken.
   async stuck(step, back, why) {
@@ -614,7 +650,12 @@ export class Board {
     }
     if (goes.length) this.assets = this.assets.filter(({ path }) => !goes.some((file) => file.path === path))
     this.last = null
-    await this.write(changes)
+    try {
+      await this.write(changes)
+    } catch (error) {
+      this.takeBack(changes, error)
+      throw error
+    }
     // What the step changed is noted anew, with what stands around it by now.
     const files = [...changes].map(([path, one]) => (back ? difference(path, one.now, one.before) : difference(path, one.before, one.now)))
     const next = { ...step, files: [...files.filter(Boolean), ...others] }

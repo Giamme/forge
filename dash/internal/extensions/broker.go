@@ -423,10 +423,11 @@ func noticeOf(e Extension, c Call) (Notice, *CallError) {
 	if err := params(c.Params, &p); err != nil {
 		return Notice{}, err
 	}
-	if !storeKey(p.Key) || strings.TrimSpace(p.Title) == "" {
+	title := steady(p.Title)
+	if !storeKey(p.Key) || strings.TrimSpace(title) == "" {
 		return Notice{}, callError(KindInvalid, "ui.notify takes {key, title, meta, panel, context}: a key of 1 to 256 characters and a title")
 	}
-	n := Notice{Key: p.Key, Title: clipText(p.Title, 200), Meta: clipText(p.Meta, 200)}
+	n := Notice{Key: p.Key, Title: clipText(title, 200), Meta: clipText(steady(p.Meta), 200)}
 	if string(p.Context) == "null" {
 		p.Context = nil
 	}
@@ -468,8 +469,13 @@ func dataName(e Extension) string {
 	if e.Source != SourceProject {
 		return e.ID
 	}
-	sum := sha256.Sum256([]byte(e.Key))
-	return e.ID + "." + hex.EncodeToString(sum[:8])
+	return e.ID + "." + keyMark(e.Key)
+}
+
+// keyMark is an extension's key in 16 characters that a folder and a host may have.
+func keyMark(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:8])
 }
 
 func storeKey(key string) bool {
@@ -577,7 +583,7 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 		return nil, callError(KindTooLarge, "the extension's storage is 5 MB at most: remove something first")
 	}
 	if err := file.Replace(data); err != nil {
-		return nil, callError(KindUnavailable, "the store was not saved: %v", err)
+		return nil, callError(KindUnavailable, "%v", err)
 	}
 	if method == "store.remove" {
 		return map[string]any{"removed": true}, nil

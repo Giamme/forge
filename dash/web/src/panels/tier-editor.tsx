@@ -134,9 +134,9 @@ export function TierEditor({
           <label key={role} className="flex items-center gap-2" htmlFor={id(`${role}-agent`)}>
             <span className="w-[104px] flex-none text-[12.5px] text-muted-foreground">{label}</span>
             <NativeSelect id={id(`${role}-agent`)} size="sm" value={value} onChange={(e) => setValue(e.target.value)}>
-              <NativeSelectOption value="">as it is</NativeSelectOption>
-              <NativeSelectOption value="inherit">the plan's</NativeSelectOption>
-              <NativeSelectOption value="none">none</NativeSelectOption>
+              <NativeSelectOption value="">As it is</NativeSelectOption>
+              <NativeSelectOption value="inherit">The plan's</NativeSelectOption>
+              <NativeSelectOption value="none">None</NativeSelectOption>
               {names.map((name) => (
                 <NativeSelectOption key={name} value={name}>
                   {name}

@@ -156,6 +156,7 @@ const RECIPES = {
     ['online', 3, [SETUP, FETCH, PUBLISH, TIDY, DONE], { after: ['build'], gate: 'production' }],
   ],
   rust: () => [['build', 5, [SETUP, CHECKOUT, RUST, TIDY, DONE]]],
+  own: ({ jobs }) => jobs, // a run that brings its jobs written out, for what no recipe has
 }
 
 // What a machine with macOS writes in place of what Ubuntu does.

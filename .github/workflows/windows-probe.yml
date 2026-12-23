@@ -9,9 +9,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: The keyboard in a window of its own on a Mac
-    runs-on: macos-latest
-    timeout-minutes: 20
+    name: Paste in a menu over an extension's page
+    runs-on: windows-latest
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
@@ -39,12 +39,7 @@ jobs:
         run: npm run build
       - name: Build the binary
         working-directory: dash
-        run: go build -trimpath -o bin/forge-dash .
-      - name: Without a screen, as the pass
+        run: go build -trimpath -o bin/forge-dash.exe .
+      - name: The probe
         working-directory: dash/web
-        run: |
-          ROUNDS=5 node e2e/pop-probe.mjs 2>&1 | grep -v "LEAK\|: blocked\|: open$" || true
-      - name: On the screen, as a person
-        working-directory: dash/web
-        run: |
-          HEADED=1 ROUNDS=4 node e2e/pop-probe.mjs 2>&1 | grep -v "LEAK\|: blocked\|: open$" || true
+        run: PICTURES=1 node e2e/paste-probe.mjs 2>&1 | grep -v ": blocked\|: open$" || true

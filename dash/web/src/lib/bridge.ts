@@ -16,11 +16,13 @@ export function sandboxOf(capabilities: readonly string[] | undefined): string {
 const SOUND = 'autoplay *'
 
 // allowOf is the frame's permissions policy: nothing, but what a capability gives it. The frame's origin
-// is opaque, which only * names; the address is the extension's own, and it cannot navigate away.
+// is opaque, which only * names; the address is the extension's own, and it cannot navigate away. None may read the
+// clipboard: what the browser once allowed the app, it would let each of them do at any time. A page has what the person
+// pastes, with the keys or with the app's own Paste (lib/extension-menu.ts).
 export function allowOf(capabilities: readonly string[] | undefined): string {
   const allow: string[] = []
   if (capabilities?.includes('fullscreen')) allow.push('fullscreen *')
-  if (capabilities?.includes('clipboard')) allow.push('clipboard-read *', 'clipboard-write *')
+  if (capabilities?.includes('clipboard')) allow.push('clipboard-write *')
   if (capabilities?.includes('sound')) allow.push(SOUND)
   return allow.join('; ')
 }
@@ -44,6 +46,9 @@ export function helloFor<P extends object>(params: P, nonce: string): FrameHello
 
 // isPress says that a message on the window is the kit's word of a press in its page (lib/sounds.ts).
 export const isPress = (data: unknown): boolean => !!data && typeof data === 'object' && (data as { forge?: unknown }).forge === 'pressed'
+
+// isKey says that it was a key.
+export const isKey = (data: unknown): boolean => isPress(data) && (data as { key?: unknown }).key === true
 
 // readyNonce is the request's name when a message a frame posted on the window is the kit's request
 // for the hello ({forge: 'ready', nonce}), or null.

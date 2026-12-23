@@ -5,6 +5,7 @@
 import { useCallback, useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { Icon } from '@/components/icons'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
@@ -110,17 +111,16 @@ export default function EveryRunPanel() {
           <div className="flex flex-wrap items-center gap-1.5">
             <StateBank runs={all} now={now} filter={filter} onChange={setFilter} />
             <FilterChips filter={filter} onChange={setFilter} />
+            <Button variant="ghost" size="sm" className="ml-auto" title="By repository, model, day and more" onClick={() => commands.openPanel('run-filters')}>
+              Filters
+            </Button>
           </div>
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col">
-        {runs.loading ? (
-          <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy="true">
-            Reading forge's runs.
-          </p>
-        ) : runs.error && !all ? (
-          <p className="m-0 px-3 py-3 text-body text-alert-ink">forge could not list the runs: {runs.error}.</p>
-        ) : !all?.length ? (
+        {!all ? (
+          <Reading what="the runs" error={runs.error} />
+        ) : !all.length ? (
           <AreaEmpty area="runs" />
         ) : view === 'blocks' ? (
           <RunBlocks runs={ordered} faded={faded} {...views} />

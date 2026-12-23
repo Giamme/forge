@@ -4,9 +4,13 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'r
 import type { DockviewPanelApi } from 'dockview-react'
 import { allowUnseen, brokenOf, sandboxOf } from '@/lib/bridge'
 import { useExtensions, type Extension } from '@/lib/extensions'
+import { usePageAddress } from '@/lib/frame-names'
 import { useSocket, useTopic } from '@/lib/live'
+import { cn } from '@/lib/utils'
 import { BACKGROUND } from './extension-frames'
 import { reportStopped, useFrameBridge } from './frame-bridge'
+import { frameOfItsSize } from './frame-size'
+import { Renewed } from './Renewed'
 
 function Unseen({ entry, ...frame }: { entry: Extension } & ComponentProps<'iframe'>) {
   return (
@@ -16,7 +20,7 @@ function Unseen({ entry, ...frame }: { entry: Extension } & ComponentProps<'ifra
       allow={allowUnseen(entry.manifest?.capabilities)}
       referrerPolicy="no-referrer"
       tabIndex={-1}
-      className="absolute top-0 left-0 block h-[900px] w-[1440px] border-0"
+      className={cn('absolute top-0 left-0 block h-[900px] w-[1440px] border-0', frameOfItsSize())}
       {...frame}
     />
   )
@@ -27,7 +31,7 @@ function Unseen({ entry, ...frame }: { entry: Extension } & ComponentProps<'ifra
 // live tools (LiveTools.tsx) and what its pieces show (lib/piece-states.ts). It runs while the extension is
 // on.
 function BackgroundFrame({ entry }: { entry: Extension }) {
-  const src = `${entry.frame}${entry.manifest?.background ?? ''}`
+  const src = usePageAddress(entry.host, `${entry.frame}${entry.manifest?.background ?? ''}`)
   const { frame, listen } = useFrameBridge({ extension: entry, key: entry.key, id: entry.id, panel: BACKGROUND, src })
   return <Unseen ref={frame} entry={entry} data-slot="extension-background" title={`${entry.name}, background`} src={src} onLoad={listen} />
 }
@@ -40,7 +44,7 @@ function ProbeFrame({ entry, page, panel }: { entry: Extension; page: string; pa
     const updateParameters = (next: Record<string, unknown>) => void (kept = next)
     return { api: { isVisible: false, updateParameters } as unknown as DockviewPanelApi, params: () => kept }
   })
-  const src = `${entry.frame}${page}`
+  const src = usePageAddress(entry.host, `${entry.frame}${page}`)
   const { frame, listen } = useFrameBridge({ extension: entry, key: entry.key, id: entry.id, panel, src, api, params, face: `probe ${entry.key} ${panel}` })
   return <Unseen ref={frame} entry={entry} data-slot="extension-probe" title={`${entry.name}, ${panel} (a check)`} src={src} onLoad={listen} />
 }
@@ -50,7 +54,7 @@ function ProbeFrame({ entry, page, panel }: { entry: Extension; page: string; pa
 function PieceProbe({ entry, page }: { entry: Extension; page: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const { key } = entry
-  const src = `${entry.frame}${page}`
+  const src = usePageAddress(entry.host, `${entry.frame}${page}`)
   useEffect(() => {
     const hear = ({ source, data }: MessageEvent) => {
       const problem = source === frame.current?.contentWindow ? brokenOf(data) : null
@@ -83,7 +87,9 @@ export function BackgroundFrames() {
   return (
     <div inert aria-hidden data-slot="extension-backgrounds" className={UNSEEN}>
       {pages.map((e) => (
-        <BackgroundFrame key={`${e.key} ${checked[e.key] ?? ''}`} entry={e} />
+        <Renewed key={`${e.key} ${checked[e.key] ?? ''}`}>
+          <BackgroundFrame entry={e} />
+        </Renewed>
       ))}
     </div>
   )
@@ -129,10 +135,14 @@ export function ProbeFrames() {
   return (
     <div inert aria-hidden data-slot="extension-probes" className={UNSEEN}>
       {panels.map((p) => (
-        <ProbeFrame key={`${probe.at}:${p.id}`} entry={entry} page={p.page} panel={p.id} />
+        <Renewed key={`${probe.at}:${p.id}`}>
+          <ProbeFrame entry={entry} page={p.page} panel={p.id} />
+        </Renewed>
       ))}
       {[...pieces].map((page) => (
-        <PieceProbe key={`${probe.at}:${page}`} entry={entry} page={page} />
+        <Renewed key={`${probe.at}:${page}`}>
+          <PieceProbe entry={entry} page={page} />
+        </Renewed>
       ))}
     </div>
   )

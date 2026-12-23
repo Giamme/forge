@@ -4,6 +4,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SocketState } from '@/lib/socket'
 import { ASK_EVERY_MS, GRACE_MS, whyGone } from '@/lib/app-gone'
+import { inFull } from '@/test/in-full'
 import { AppGone } from './AppGone'
 
 beforeEach(() => vi.useFakeTimers())
@@ -30,10 +31,12 @@ describe('the app gone', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
     await act(async () => vi.advanceTimersByTimeAsync(200))
     expect(screen.getByRole('alertdialog', { name: 'The app stopped' })).toBeInTheDocument()
-    expect(screen.getByText('forge dash open')).toBeInTheDocument()
+    expect(screen.getByText(inFull('forge dash open'))).toBeInTheDocument()
+    expect(screen.getByText('This notice goes by itself when the app answers again.')).toBeInTheDocument()
     fetcher.mockResolvedValue(new Response('{}', { status: 401 }))
     await act(async () => vi.advanceTimersByTimeAsync(ASK_EVERY_MS + 10))
     expect(screen.getByRole('alertdialog', { name: 'The app started again' })).toBeInTheDocument()
+    expect(screen.queryByText(/goes by itself/)).toBeNull() // since that sign-in is not taken again
     rerender(page('open'))
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })

@@ -143,6 +143,95 @@ func TestListKeysEachChatAndActsFindTheirFolder(t *testing.T) {
 	}
 }
 
+func TestAListComesToItsEndAndServesWhoeverAsksNext(t *testing.T) {
+	reads, goOn := make(chan context.Context, 4), make(chan struct{})
+	now := time.Now()
+	m := New(Options{Now: func() time.Time { return now }, Forge: func(ctx context.Context, _ time.Duration, _ string, _ ...string) (string, string, int, error) {
+		reads <- ctx
+		<-goOn
+		return `{"chats":[{"chat_dir":"` + dir + `"}]}`, "", 0, ctx.Err()
+	}})
+	ask := func() (func(), <-chan error) {
+		ctx, leave := context.WithCancel(context.Background())
+		over := make(chan error, 1)
+		go func() {
+			list, err := m.List(ctx)
+			if err == nil && len(list) != 1 {
+				err = errors.New("the list is empty")
+			}
+			over <- err
+		}()
+		return leave, over
+	}
+	// The page asks again, and gives the first request up: forge goes on.
+	leave, first := ask()
+	reading := <-reads
+	leave()
+	if reading.Err() != nil {
+		t.Error("forge was ended in the middle of a list")
+	}
+	// Nor does one who waits for that list and goes stay in the line.
+	leave, second := ask()
+	leave()
+	select {
+	case err := <-second:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("one who went away: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("one who went away still waits for the list")
+	}
+	leave, third := ask()
+	defer leave()
+	close(goOn)
+	for name, over := range map[string]<-chan error{"the first": first, "the third": third} {
+		if err := <-over; err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(reads) != 0 {
+		t.Error("forge read the list twice for people who asked at once")
+	}
+}
+
+func TestAListReadWhileAChatChangedIsNotKept(t *testing.T) {
+	state, lists := "idle", 0
+	reading, goOn := make(chan struct{}), make(chan struct{})
+	now := time.Now()
+	m := New(Options{Now: func() time.Time { return now }, Forge: func(_ context.Context, _ time.Duration, _ string, args ...string) (string, string, int, error) {
+		if args[2] != "list" {
+			state = "replying"
+			return chatJSON(state), "", 0, nil
+		}
+		out := `{"chats":[` + chatJSON(state) + `]}`
+		if lists++; lists == 2 {
+			close(reading)
+			<-goOn
+		}
+		return out, "", 0, nil
+	}})
+	ctx := context.Background()
+	if _, err := m.List(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * Fresh)
+	over := make(chan struct{})
+	go func() {
+		_, _ = m.List(ctx)
+		close(over)
+	}()
+	<-reading // the state is read, and the answer on its way
+	if _, err := m.Say(ctx, Key(dir), Message{Text: "Draw a kettle."}); err != nil {
+		t.Fatal(err)
+	}
+	close(goOn)
+	<-over
+	list, err := m.List(ctx)
+	if err != nil || len(list) != 1 || !strings.Contains(string(list[0]), "replying") {
+		t.Errorf("after the message: %s, %v", list, err)
+	}
+}
+
 func TestForgesRefusalCarriesItsWordsAndTheChat(t *testing.T) {
 	m, _, _ := newFake(func(args []string) (string, string, int) {
 		switch args[0] {

@@ -134,7 +134,7 @@ describe("a workspace's own entries of the page's menu", () => {
 
   it('says so when the app cannot keep the workspace, delete it, or bring it back', async () => {
     const add = vi.spyOn(toast, 'add')
-    const said = (title: string) => waitFor(() => expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title, description: 'the disk is full' })))
+    const said = (title: string) => waitFor(() => expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title, description: 'The disk is full.' })))
     const user = userEvent.setup()
     const m = renderShell()
     const id = await act(() => m.store.newWorkspace('Desk', { template: 'run' }))

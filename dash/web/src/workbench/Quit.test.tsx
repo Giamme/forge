@@ -22,9 +22,24 @@ describe('quit', () => {
     act(() => askQuit())
     const dialog = await screen.findByRole('alertdialog', { name: 'Quit the app?' })
     expect(dialog).toHaveTextContent('It ends 2 terminals (claude, bash) and whatever runs in them.')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()) // one Enter too many ends no terminal
     fireEvent.click(screen.getByRole('button', { name: 'Quit and end them' }))
     await waitFor(() => expect(m.fetch.mock.calls.some(([p, init]) => p === '/app/shutdown' && init?.method === 'POST')).toBe(true))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('speaks of one terminal as of one, and of none, where Enter quits', async () => {
+    const m = await renderPanel(<QuitDialog />)
+    m.event('terminals', { sessions: [term('zsh')] })
+    act(() => askQuit())
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('It ends 1 terminal (zsh) and whatever runs in it.')
+    expect(screen.getByRole('button', { name: 'Quit and end it' })).toBeInTheDocument()
+    act(() => setAsked(null))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    m.event('terminals', { sessions: [] })
+    act(() => askQuit())
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('No terminal runs in it now.')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Quit' })).toHaveFocus())
   })
 
   it('says the app keeps running on the first close, and remembers it said so', async () => {

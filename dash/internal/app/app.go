@@ -167,11 +167,14 @@ func Run(ctx context.Context, cfg Config) error {
 		models = filepath.Join(dir, "models")
 	}
 	var listens atomic.Int64 // the app's own port, known further down
+	var names atomic.Value   // and the word for the names of extensions' pages (internal/server/names.go)
+	names.Store("")
 	installed, note := extensions.Open(extensions.Options{
 		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
 		BuiltIn: extensions.BuiltInFS(),
 		Drafts:  extensions.DraftsDir(settings.Path()), Skill: skills.Extension(),
 		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
+		Names:   func() string { return names.Load().(string) },
 		Models:  models,
 		ModelsChanged: func(states []extensions.ModelState) {
 			hub.Publish(server.ModelsTopic, map[string]any{"models": states})
@@ -271,10 +274,10 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 
 	// New run: the plans the app started, which forge plans in the background.
-	planned := planManager(found, stateDir, hub, fetch, logger)
+	planned := planManager(found, stateDir, hub, fetch, center, logger)
 
 	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
-	talks := chatManager(found, hub)
+	talks := chatManager(found, hub, center)
 
 	// Every change the app makes is a command the user saw first.
 	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed}, poller.Again)
@@ -286,6 +289,8 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
 	listens.Store(int64(port))
+	named, word := server.ListenNames(port)
+	names.Store(word)
 	srv := server.New(server.Options{
 		Token:       cfg.Token,
 		Port:        port,
@@ -343,6 +348,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Clipboard:  copyToClipboard,
 		ThemesDir:  themes.Dir(settings.Path()),
 		Extensions: installed,
+		Names:      word,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -351,7 +357,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(6)
+	running.Add(8)
 	go func() {
 		defer running.Done()
 		installed.Watch(ctx, 2*time.Second) // the folders, for a dropped or edited extension
@@ -363,6 +369,14 @@ func Run(ctx context.Context, cfg Config) error {
 	go func() {
 		defer running.Done()
 		center.Run(ctx) // looks at each run list the poller reads
+	}()
+	go func() {
+		defer running.Done()
+		planned.Follow(ctx) // until each planning ended
+	}()
+	go func() {
+		defer running.Done()
+		talks.Follow(ctx) // until each answer came
 	}()
 	go func() {
 		defer running.Done()
@@ -378,6 +392,13 @@ func Run(ctx context.Context, cfg Config) error {
 	}()
 	served := make(chan error, 1)
 	go func() { served <- httpServer.Serve(listener) }()
+	if named != nil {
+		go func() {
+			if err := httpServer.Serve(named); !errors.Is(err, http.ErrServerClosed) {
+				logger.Printf("the pages of extensions lost their names: %v", err)
+			}
+		}()
+	}
 
 	address := "http://" + server.Host + ":" + strconv.Itoa(port) + "/"
 	// The launcher waits for this line; it never carries the token.
@@ -652,15 +673,20 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	errs := &tailBuffer{max: 4 << 10}
 	cmd.Stdout = &out
 	cmd.Stderr = errs
+	// A program that keeps the output open after the command is over does not hold the app up. On Windows Git Bash runs
+	// forge, and leaves one behind now and then when it is ended while it starts.
+	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return "", "", err
 	}
 	done := make(chan struct{})
 	var err error
 	go func() {
-		err = cmd.Wait()
+		if err = proc.Wait(cmd); errors.Is(err, exec.ErrWaitDelay) {
+			err = nil // it ended well, and all it said is there
+		}
 		close(done)
 	}()
 	timer := time.NewTimer(timeout)

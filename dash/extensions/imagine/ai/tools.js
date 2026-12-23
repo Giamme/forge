@@ -5,6 +5,7 @@ import { engineNames } from '../engine/about.js'
 import { keptIn } from '../engine/door.js'
 import { fileName, made, titleOf } from '../library/names.js'
 import { told } from '../looks/looks.js'
+import { canvasOf, usual } from '../pictures/canvas.js'
 import { fit, gains } from '../pictures/fit.js'
 import { HEAVY, nameOf } from '../pictures/project.js'
 import { shapeById, sized } from '../pictures/shapes.js'
@@ -41,7 +42,7 @@ export function toolsOf(desk, { forge, room, library }) {
     const { file, width, height } = await fit(await blobOf({ src, name: ref }), { ...howOf(input, place.kind), tool: drawing.model })
     await files.write([{ path: place.path, file, old: place.old }], { by, title: `Keep ${nameOf(place.path)}` })
     await library.set([ref], (one) => keptIn(one, { project: project.id, path: place.path }))
-    return `${place.path}: ${pixels({ width, height })}, ${bytes(file.size)}${file.size > HEAVY ? '. That is heavy for a page: format webp, a lower quality or a smaller width make it lighter' : ''}`
+    return `${place.path}: ${pixels({ width, height })}, ${bytes(file.size)}${file.size > HEAVY ? `. That is heavy for a page: format ${bench.usual}, a lower quality or a smaller width make it lighter` : ''}`
   }
 
   return {
@@ -103,9 +104,10 @@ export function toolsOf(desk, { forge, room, library }) {
         const at = folder === undefined ? '' : inside(folder)
         const some = files.files.filter((one) => (!at || one.path.startsWith(`${at}/`)) && (!heavy || one.size >= HEAVY)).toSorted((a, b) => b.size - a.size)
         const goes = `New ones go to ${files.goes || 'the project’s own folder'}.`
-        if (!some.length) return `${heavy ? 'No picture there is heavy.' : `There is no picture${at ? ` in ${at}` : ' in the project'}.`} ${goes}`
+        const missing = files.missing ? [files.missing] : []
+        if (!some.length) return [`${heavy ? 'No picture there is heavy.' : `There is no picture${at ? ` in ${at}` : ' in the project'}.`} ${goes}`, ...missing].join('\n')
         await files.measure(some.slice(0, limit))
-        return [`${many(some.length, 'picture')}, ${bytes(some.reduce((sum, { size }) => sum + size, 0))} together. ${goes}`, ...some.slice(0, limit).map(fileSay), ...(some.length > limit ? [`and ${some.length - limit} lighter ones`] : []), ...(files.cut ? ['The project has more than the app lists.'] : [])].join('\n')
+        return [`${many(some.length, 'picture')}, ${bytes(some.reduce((sum, { size }) => sum + size, 0))} together. ${goes}`, ...some.slice(0, limit).map(fileSay), ...(some.length > limit ? [`and ${some.length - limit} lighter ones`] : []), ...missing].join('\n')
       })
     },
 
@@ -122,8 +124,9 @@ export function toolsOf(desk, { forge, room, library }) {
             lines.push(`${key}: ${file.moves ? 'it moves, and' : `a ${file.kind}`} stays as it is`)
             continue
           }
-          const kind = format ?? 'webp'
-          const { file: other, width, height } = await fit(await blobOf({ src, name }), howOf(input, kind))
+          const own = await canvasOf({ blob: await blobOf({ src, name }) })
+          const kind = format ?? (await usual(own))
+          const { file: other, width, height } = await fit(own, howOf(input, kind))
           const path = made(key, { kind, width, was: file.width, instead: replace }, (one) => taken.has(one.toLowerCase()))
           const cut = input.shape || input.width || input.height
           const how = `${fileSay({ ...file, path: key })} → ${pixels({ width, height })}, ${bytes(other.size)}`

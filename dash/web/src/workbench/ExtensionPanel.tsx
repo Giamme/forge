@@ -11,6 +11,7 @@ import { ExtensionChat } from './ExtensionChat'
 import { ExtensionFrame } from './ExtensionFrame'
 import { PanelBoundary } from './PanelFrame'
 import { extensionOf, isExtensionPanel, useComplete, usePanel } from './registry'
+import { Renewed } from './Renewed'
 
 // GONE is why an extension that is here shows no such panel, by its state, and what its page is opened for.
 const GONE: Record<Extension['state'], { is: string; why: string; go: string }> = {
@@ -57,7 +58,9 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
   const def = usePanel(api.id)
   const complete = useComplete()
   const named = extensionOf(api.id)
-  if (!def && !complete) return <div data-slot="extension-waits" className="h-full" aria-busy="true" />
+  // Before the extensions are read, its name may be here from the last start, not its page (kept-extensions.ts).
+  const here = isExtensionPanel(def) && (def.src || def.chat)
+  if (!here && !complete) return <div data-slot="extension-waits" className="h-full" aria-busy="true" />
   if (!def) return <Missing id={named?.extension ?? api.id} />
   if (isExtensionPanel(def) && def.chat) {
     return (
@@ -66,12 +69,14 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
       </PanelBoundary>
     )
   }
-  const src = isExtensionPanel(def) ? def.src : undefined
+  const page = isExtensionPanel(def) ? def.src : undefined
   return (
     <PanelBoundary def={def}>
       <div data-slot="extension-panel" data-extension={named?.extension} className="relative h-full overflow-hidden">
-        {isExtensionPanel(def) && src ? (
-          <ExtensionFrame def={def} src={src} api={api} dock={containerApi} />
+        {isExtensionPanel(def) && page ? (
+          <Renewed>
+            <ExtensionFrame def={def} page={page} api={api} dock={containerApi} />
+          </Renewed>
         ) : (
           <Empty className="min-h-full">
             <EmptyIcon name="blocks" />

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -129,10 +130,15 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		fix   string
 	}{
 		{"misspelt field", func(m map[string]any) { m["permisions"] = m["permissions"] }, "/permisions", "not a field of the manifest", `did you mean "permissions"`},
+		{"a kind of file that is only read", func(m map[string]any) {
+			m["permissions"].(map[string]any)["files"] = map[string]any{"read": []any{"bin", "mtl"}, "write": []any{"glb", "bin"}}
+		}, "/permissions/files/write/1", "it must be one of", ""},
 		{"unknown nested field", func(m map[string]any) { panel(m, 0)["onclick"] = "x" }, "/panels/0/onclick", "not a field", "remove it"},
 		{"bad id", func(m map[string]any) { m["id"] = "GitHub" }, "/id", "does not match", "lower-case"},
 		{"the app's own address", func(m map[string]any) { m["id"] = "manage" }, "/id", "the app's own page of extensions", "another id"},
 		{"missing name", func(m map[string]any) { delete(m, "name") }, "/name", "missing", `add "name"`},
+		{"a name that turns what follows it", func(m map[string]any) { m["name"] = "GitHub\u202e" }, "/name", "it has the letter U+202E", "take it out"},
+		{"a title that steers a terminal", func(m map[string]any) { action(m, "comment")["title"] = "Comment\x1b[2K" }, "/actions/comment/title", "it has the letter U+001B", "take it out"},
 		{"page not there", func(m map[string]any) { panel(m, 0)["page"] = "gone.html" }, "/panels/0/page", `"gone.html" is not in the folder`, ""},
 		{"page leaves the folder", func(m map[string]any) { panel(m, 0)["page"] = "../x.html" }, "/panels/0/page", "is not a path inside the folder", ""},
 		{"same panel id", func(m map[string]any) { panel(m, 1)["id"] = "prs" }, "/panels/1/id", "another panel", ""},
@@ -320,6 +326,7 @@ func newLab(t *testing.T, builtIn fstest.MapFS) *lab {
 	if note != "" {
 		t.Fatal(note)
 	}
+	t.Cleanup(m.Close)
 	l.m = m
 	return l
 }
@@ -448,6 +455,34 @@ func TestAProjectsConsentIsForThatClone(t *testing.T) {
 		if e.State != StateConsent {
 			t.Fatalf("another clone is %s", e.State)
 		}
+	}
+}
+
+// A host of its own keeps an extension's pages apart from those of every other, one with the same id in another project
+// too, whatever a valid id is.
+func TestEachExtensionHasAHostOfItsOwn(t *testing.T) {
+	l := newLab(t, nil)
+	const id = "xn--an-id-as-long-as-one-may-be0"
+	label := regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$`)
+	hosts := map[string]bool{}
+	for _, root := range []string{l.project, t.TempDir()} {
+		dir := filepath.Join(root, ProjectFolder, id)
+		writeExtension(t, dir, `{"forge_dash_extension": 1, "id": "`+id+`", "name": "Long"}`)
+		e := l.one("project:"+dir, root)
+		if e.Host != "" || len(e.Problems) != 0 {
+			t.Fatalf("before it is on: %q %v", e.Host, e.Problems)
+		}
+		e, err := l.m.Allow(e.Key, root, e.Digest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !label.MatchString(e.Host) || e.Host[2:4] == "--" {
+			t.Errorf("%q is no name of a host", e.Host)
+		}
+		hosts[e.Host] = true
+	}
+	if len(hosts) != 2 {
+		t.Errorf("two extensions share a host: %v", hosts)
 	}
 }
 

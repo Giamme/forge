@@ -25,15 +25,23 @@ export class Project {
     this.files = [] // {path, name, folder, kind, size, modified, href, and once measured: width, height, moves}
     this.place = null // the folder that was picked for new pictures
     this.cut = false // whether there are more than the app lists
+    this.late = false // whether the project took too long to look through
     this.known = new Map() // what the files' first bytes said, by path, size and time
   }
 
   async load() {
-    const [{ entries, truncated }, { value }] = await Promise.all([this.bridge.files.list({ folder: '.', kinds: SHOWN }), this.bridge.store.get(PLACE), this.steps.load()])
+    const [{ entries, truncated, late }, { value }] = await Promise.all([this.bridge.files.list({ folder: '.', kinds: SHOWN }), this.bridge.store.get(PLACE), this.steps.load()])
     this.files = entries.map(({ path, size, modified, href }) => ({ path, name: nameOf(path), folder: folderOf(path), kind: kindOf(path), size, modified, href, ...this.known.get(`${path} ${size} ${modified}`) }))
     this.cut = truncated
+    this.late = !!late
     this.place = value ?? null
     return this
+  }
+
+  // missing says why these may not be all of the project's pictures, where that is so.
+  get missing() {
+    if (this.late) return 'This project takes long to look through: some of its pictures may be missing here.'
+    return this.cut ? `The project has more pictures than can be listed: these are ${this.files.length} of them.` : ''
   }
 
   find = (path) => this.files.find((one) => one.path === path) ?? null

@@ -6,6 +6,10 @@ import { YOU } from './studio.js'
 
 const TRY = 'try'
 
+// keyOf is the word that the project says its own way where a script has word, or null. A script may well have the word
+// constructor, which every object knows something about.
+const keyOf = (words, word) => [word, word.toLowerCase()].find((one) => Object.hasOwn(words, one)) ?? null
+
 // saidAs keeps how a word is said, or forgets it where that is as it is written.
 const saidAs = (studio, changes) =>
   studio.attempt(async () => {
@@ -24,20 +28,21 @@ function hear(studio, said, voice = studio.draft.voice) {
 export class Saying {
   constructor(studio, el) {
     Object.assign(this, { studio, el })
-    this.guessed = null // {word: how often}, of all the scripts; null until they were looked through
+    this.guessed = null // a Set of the words, of all the scripts; null until they were looked through
   }
 
   draw() {
     const { studio } = this
     if (!studio.loaded) return render(nothing, this.el)
-    const { words } = studio.library
+    const { words, unread } = studio.library
     const all = Object.entries(words)
     this.look()
-    const guessed = Object.keys(this.guessed ?? {}).filter((word) => !(word in words) && !(word.toLowerCase() in words))
+    const guessed = [...(this.guessed ?? new Set())].filter((word) => keyOf(words, word) === null)
     return render(
       html`<div class="sheet">
         <h1>Pronunciations</h1>
         <p class="lead">Names and short forms that the voices would get wrong. Write them as they sound: everybody who works on this project hears them so.</p>
+        ${unread ? html`<p class="wrong"><fd-lamp state="red" label="It failed"></fd-lamp>${unread}</p>` : nothing}
         <form class="saying new" @submit=${this.add}>
           <input class="fd-input" name="word" aria-label="As it is written" placeholder="Supabase" autocomplete="off" spellcheck="false" ?disabled=${studio.locked}>
           <fd-icon name="arrow-right" size="14"></fd-icon>
@@ -94,12 +99,12 @@ export class Saying {
     const now = scripts.map(({ path, modified }) => `${path} ${modified}`).join()
     if (this.looked === now) return
     this.looked = now
-    const all = {}
+    const all = new Set()
     try {
       for (const { script } of scripts) {
         for (const item of lines(script)) {
           const { guessed } = await studio.engine.reads(item.text, voiceOfName(script, item.who).id, { words: {} })
-          for (const word of guessed) all[word] = (all[word] ?? 0) + 1
+          for (const word of guessed) all.add(word)
         }
       }
     } catch {
@@ -122,16 +127,17 @@ export class Another {
   open(at, word, who) {
     const { studio } = this
     const { words } = studio.library
-    const known = word in words ? word : word.toLowerCase() in words ? word.toLowerCase() : null
+    const known = keyOf(words, word)
+    const before = known === null ? '' : words[known]
     const voice = (studio.script ? voiceOfName(studio.script, who) : voiceById(studio.draft.voice)).id
     render(
       html`<form @submit=${(event) => {
         event.preventDefault()
         const said = event.target.said.value.trim()
         this.el.close()
-        if (said !== (words[known] ?? '')) saidAs(studio, { [known ?? word]: said || null })
+        if (said !== before) saidAs(studio, { [known ?? word]: said || null })
       }}>
-        <fd-field label=${`Say “${word}” as`}><input name="said" .value=${words[known] ?? ''} placeholder=${word} autocomplete="off" spellcheck="false"></fd-field>
+        <fd-field label=${`Say “${word}” as`}><input name="said" .value=${before} placeholder=${word} autocomplete="off" spellcheck="false"></fd-field>
         <div class="row">
           <button type="button" class="fd-key" ?disabled=${!studio.model.ready} @click=${({ target }) => hear(studio, target.closest('form').said.value || word, voice)}><fd-icon name="play" size="14"></fd-icon>Hear it</button>
           <button type="submit" class="fd-key" data-variant="primary">Keep</button>

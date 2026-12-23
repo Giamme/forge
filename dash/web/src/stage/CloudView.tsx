@@ -7,11 +7,27 @@
 // can change (another port when the usual one is taken), so the panel also keeps them in the app's
 // settings: they go into the storage before the cloud first reads it, and back after each change.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import type { RunSummary } from '@/lib/forge'
+import { RUN_STATES, runState, type RunState } from '@/lib/status'
 import { hostStage } from './host'
 import type { Cloud, CloudInsets, CloudLayout, CloudShape, Stage } from './load'
 import './stage.css'
 
 export const POSITIONS = 'forge-ui-cloud-layout-v1' // cloud3d.js STORE_KEY
+
+// A run is in the cloud what it is in every list beside it. Its colour is that of a task that stands so.
+const TASK_LIKE: Record<RunState, string> = {
+  running: 'RUNNING',
+  'needs-you': 'NEEDS_INPUT',
+  planned: 'WAITING',
+  finished: 'MERGED',
+  failed: 'FAIL',
+  stopped: 'INTERRUPTED',
+}
+const standing = (run: unknown): [string, string] => {
+  const state = runState(run as RunSummary)
+  return [TASK_LIKE[state], RUN_STATES[state].word.toLowerCase()]
+}
 
 export interface CloudViewProps {
   runs: unknown[] // the RunSummary of each run to show
@@ -19,7 +35,7 @@ export interface CloudViewProps {
   shape: CloudShape
   sel: string | null // the picked run
   focus: string | null // the project in focus
-  inset: CloudInsets | null
+  inset: CloudInsets[] | null
   positions: unknown // the positions kept in the settings, put in the storage before the cloud starts
   onReady: (cloud: Cloud | null) => void
   onSelect: (key: string | null) => void
@@ -53,6 +69,7 @@ export function CloudView(props: CloudViewProps) {
       panel,
       {
         cloud: {
+          standing,
           onSelect: (key) => call('onSelect', key),
           onFocus: (project) => call('onFocus', project),
           onOpenRun: (key) => call('onOpen', key),

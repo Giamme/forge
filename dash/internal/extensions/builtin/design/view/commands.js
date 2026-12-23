@@ -1,24 +1,24 @@
 // commands.js: what a person can do to what is picked, by a key, the menu under the right button, the
 // palette or a control: each command once, with the words, the key and when it is there.
-import { chord, steady, undoes } from '../~kit/controls.js'
+import { caps, chord, steady, undoes } from '../~kit/controls.js'
 import { union } from '../~kit/snap.js'
-import { contentHeight, flowOf, holderOf, isFree, setSizing, shift } from '../doc/box.js'
-import { copyFrame, copyFrames, copyOf, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked } from '../doc/edit.js'
+import { contentHeight, flowOf, holderOf, isFree, resize, setSizing, shift } from '../doc/box.js'
+import { addFrame, copyFrame, copyFrames, copyOf, isLocked, isRoot, locksOf, moveTo, removeAll, setAttribute, setLocked, spotFor } from '../doc/edit.js'
+import { isHome, ownSize } from '../doc/framing.js'
+import { nameIn } from '../doc/home.js'
+import { leaned } from '../doc/lean.js'
+import { linkTo } from '../doc/linking.js'
 import { elements, value } from '../doc/markup.js'
-import { onElement, rulesOf, said } from '../doc/style.js'
-import { boxed, free, shown, unboxed } from './boxes.js'
-import { copy, hasCopied, isForeign, paste } from './clipboard.js'
+import { isMine, onElement, rulesOf, said, sets, setStyle } from '../doc/style.js'
+import { boxed, canLay, canUnbox, free, laid, shown, unboxed } from './boxes.js'
+import { copy, hasCopied, hasThings, isForeign, paste, pasteOver } from './clipboard.js'
+import { toggle } from './columns.js'
 import { canMake, edit, hasAlike, make, pickAlike } from './copies.js'
+import { flip } from './flip.js'
+import { showAll, sizer } from './framing.js'
 import { editable, tops } from './studio.js'
-
-export const PRESETS = [
-  { title: 'Phone', width: 390, height: 844, icon: 'smartphone' },
-  { title: 'Large phone', width: 412, height: 915, icon: 'smartphone' },
-  { title: 'Tablet', width: 834, height: 1194, icon: 'tablet' },
-  { title: 'Laptop', width: 1280, height: 800, icon: 'laptop' },
-  { title: 'Desktop', width: 1440, height: 1024, icon: 'monitor' },
-  { title: 'Large desktop', width: 1920, height: 1080, icon: 'monitor' },
-]
+import { swaps } from './swap.js'
+import { aligned, face, hasWords, resized } from './type.js'
 
 const named = (studio, items, more = 'things') => (items.length === 1 ? studio.called(items[0]) : `${items.length} ${more}`)
 const picks = (frame, keys) => keys.map((key) => ({ frame: frame.id, key }))
@@ -27,7 +27,9 @@ const picks = (frame, keys) => keys.map((key) => ({ frame: frame.id, key }))
 
 export function remove(studio) {
   const { items, frames } = studio
-  if (frames.length) return studio.act(`Delete ${frames.length === 1 ? frames[0].title || frames[0].id : `${frames.length} frames`}`, (draft) => frames.forEach((frame) => draft.dropFrame(frame.id)), { pick: () => [] })
+  const [one, more] = frames
+  // The frame of a component is a look at it: that is put away, and the component stays with the assets.
+  if (one) return studio.act(more ? `Delete ${frames.length} frames` : isHome(one) ? `Put the frame of ${nameIn(one.file)} away` : `Delete ${one.title || one.id}`, (draft) => frames.forEach((frame) => draft.dropFrame(frame.id)), { pick: () => [] })
   const files = Map.groupBy(items, (item) => item.file)
   // What stood beside it is picked next, so that the keys go on.
   const [first] = tops(items)
@@ -63,14 +65,20 @@ export function duplicate(studio) {
   )
 }
 
-// order moves what is picked among its neighbours: 1 to come later, which is in front, -1 to come before.
+// order moves what is picked among its neighbours, each in the box it stands in: 1 to come later, which is in front, -1 to
+// come before.
 export function order(studio, by, { far = false } = {}) {
   const items = tops(studio.items)
-  const [{ file, frame, node }] = items
-  const kids = elements(node.parent)
-  const at = items.map((item) => kids.indexOf(item.node))
-  const index = by > 0 ? (far ? kids.length : Math.min(kids.length, Math.max(...at) + 2)) : far ? 0 : Math.max(0, Math.min(...at) - 1)
-  return studio.act(`Move ${named(studio, items)} ${by > 0 ? 'forward' : 'back'}`, (draft) => moveTo(draft, file, items.map((item) => item.key), node.parent.key, index), { pick: () => picks(frame, items.map((item) => item.key)) })
+  const [{ file, frame }] = items
+  const goes = (draft) => {
+    for (const [parent, mine] of Map.groupBy(items, ({ node }) => node.parent)) {
+      const kids = elements(parent)
+      const at = mine.map(({ node }) => kids.indexOf(node))
+      const index = by > 0 ? (far ? kids.length : Math.min(kids.length, Math.max(...at) + 2)) : far ? 0 : Math.max(0, Math.min(...at) - 1)
+      moveTo(draft, file, mine.map(({ key }) => key), parent.key, index)
+    }
+  }
+  return studio.act(`Move ${named(studio, items)} ${by > 0 ? 'forward' : 'back'}`, goes, { pick: () => picks(frame, items.map(({ key }) => key)) })
 }
 
 // nudge moves what is picked with the arrows: a free thing or a frame by pixels, one in the flow past its
@@ -144,18 +152,29 @@ export function tidy(studio, axis = null) {
 
 export const isHidden = ({ view, key }) => view.style(key)?.display === 'none'
 
-// hide has an element not shown, or shown again as it was.
+// hide has an element not shown, or shown again as it was: on a frame for one width, only there.
 export function hide(studio, items = studio.items) {
   const hidden = items.every(isHidden)
   return studio.act(`${hidden ? 'Show' : 'Hide'} ${named(studio, items)}`, (draft) => {
-    for (const { file, key, node } of items) {
+    for (const { file, key, node, view } of items) {
       const own = /(?:^|;)\s*display:\s*([^;]+)/.exec(value(node, 'style') ?? '')?.[1].trim()
       const kept = value(node, 'data-shown')
+      if (view.reach && !view.reach.wide) {
+        setStyle(draft, view, key, { display: hidden ? shownAs(view, key, kept) : 'none' })
+        continue
+      }
       if (!hidden && own && own !== 'none') setAttribute(draft, file, key, 'data-shown', own)
+      if (view.reach) setStyle(draft, view, key, { display: null }) // what is said only here would win over it
       onElement(draft, file, key, { display: hidden ? kept : 'none' })
       if (hidden && kept) setAttribute(draft, file, key, 'data-shown', null)
     }
   })
+}
+// shownAs is what an element says to be there on one frame: nothing where only that one hides it, else what it is on others.
+function shownAs(view, key, kept) {
+  const rest = rulesOf(view, key).filter((entry) => !isMine(entry, 'display'))
+  if (said(rest, 'display')?.value !== 'none') return null
+  return kept ?? said(rest.filter((entry) => sets(entry.rule, 'display')?.value !== 'none'), 'display')?.value ?? 'revert'
 }
 
 // lock has the pointer go past an element and what is in it, and an AI leave it alone; or takes that back.
@@ -170,26 +189,67 @@ export function lock(studio, items = studio.items) {
   })
 }
 
-// atSize shows the page of a frame at another size too, in a frame beside it.
+// atSize shows the page of a frame at another size too, all of it, in a frame beside it.
 export function atSize(studio, frame, { title, width, height }) {
   const name = frame.title || frame.id
-  return studio.act(`${name} as ${title.toLowerCase()}`, (draft) => copyFrame(draft, frame.id, { same: true, width, height, title: `${name}, ${title.toLowerCase()}`.slice(0, 80) }), { pick: (id) => [{ frame: id }] })
+  return studio.act(
+    `${name} as ${title.toLowerCase()}`,
+    (draft) => {
+      const id = copyFrame(draft, frame.id, { same: true, width, height, title: `${name}, ${title.toLowerCase()}`.slice(0, 80) })
+      showAll(studio, draft, id, frame)
+      return id
+    },
+    { pick: (id) => [{ frame: id }] },
+  )
 }
 
-// fitHeight makes a frame as high as what its page holds.
+// named frames: "Slide", and "Slide 2" once there is one.
+const unused = (title, frames) => {
+  const taken = new Set(frames.map((frame) => frame.title))
+  for (let n = 1; ; n++) if (!taken.has(n === 1 ? title : `${title} ${n}`)) return n === 1 ? title : `${title} ${n}`
+}
+
+// sized puts an empty frame of a size that has a name on the board, right of the frame one is at, and shows it.
+export function sized(studio, { title, width, height }) {
+  const { board, picked } = studio
+  const beside = board.frame(picked.at(-1)?.frame)
+  const name = unused(title, board.frames)
+  studio.tool = 'move'
+  const done = studio.act(`New frame ${name}`, (draft) => addFrame(draft, { title: name, width, height, ...(beside && spotFor(draft, { width, height }, beside)) }), { pick: (id) => [{ frame: id }] })
+  studio.canvas.show(studio.picked[0])
+  return done
+}
+
+// fitHeight makes a frame as high as what its page holds, and that of a component as large as the component.
 export function fitHeight(studio, frames = studio.frames) {
-  return studio.act(`Fit ${frames.length === 1 ? frames[0].title || frames[0].id : 'frames'} to what is in it`, (draft) => {
-    for (const frame of frames) draft.set(frame.id, { height: contentHeight(studio.canvas.viewOf(frame.id)) })
+  const { canvas } = studio
+  const sizeOf = (frame) => (isHome(frame) && ownSize(frame, canvas.viewOf(frame.id, null))) || { height: contentHeight(canvas.viewOf(frame.id)) }
+  return studio.act(`Fit ${frames.length === 1 ? frames[0].title || frames[0].id : 'frames'} to what is in it`, (draft) => frames.forEach((frame) => draft.set(frame.id, sizeOf(frame))))
+}
+
+// hug has what is picked take the size of what is in it, along the ways a side of it stands for: "e", "se". The frame of a
+// component stands for the component.
+export function hug(studio, side) {
+  const [frame] = studio.frames
+  const items = frame && isHome(frame) ? studio.styled : tops(studio.items)
+  if (!items.length) return frame && /[ns]/.test(side) ? fitHeight(studio) : undefined
+  const axes = [/[ew]/.test(side) && 'x', /[ns]/.test(side) && 'y'].filter(Boolean)
+  return studio.act(`Fit ${named(studio, items)} to what is in it`, (draft) => {
+    for (const held of items.map(studio.hold)) for (const axis of axes) setSizing(draft, held, axis, 'hug', null, studio.entry(held.rules))
   })
 }
 
-// hug has what is picked take the size of what is in it, along the ways a side of it stands for: "e", "se".
-export function hug(studio, side) {
-  const { one, frames } = studio
-  if (!one) return frames.length && /[ns]/.test(side) ? fitHeight(studio) : undefined
-  const held = studio.hold(one)
-  const axes = [/[ew]/.test(side) && 'x', /[ns]/.test(side) && 'y'].filter(Boolean)
-  return studio.act(`Fit ${studio.called(one)} to what is in it`, (draft) => axes.forEach((axis) => setSizing(draft, held, axis, 'hug', null, studio.entry(held.rules))))
+// grow makes what is picked larger or smaller with the arrows, by pixels: to the right and down is more.
+export function grow(studio, x, y) {
+  const { frames } = studio
+  const to = (box) => ({ width: Math.max(1, Math.round(box.width) + x), height: Math.max(1, Math.round(box.height) + y) })
+  const only = ({ width, height }) => (x ? { width } : { height })
+  if (frames.length) return studio.act('Resize frames', (draft) => frames.forEach((frame) => sizer(studio, frame)(draft, only(to(frame)))), { join: `grow ${frames.map((f) => f.id)}` })
+  const items = shown(studio, tops(studio.items.filter(({ node }) => !isLocked(node))))
+  if (!items.length) return undefined
+  return studio.act(`Resize ${named(studio, items)}`, (draft) => {
+    for (const held of items.map(studio.hold)) resize(draft, held, leaned(held.box, { ...held.box, ...only(to(held.box)) }), studio.entry(held.rules))
+  }, { join: `grow ${items.map((item) => item.key)}` })
 }
 
 // ---- going about
@@ -213,7 +273,7 @@ const up = (studio) => {
 }
 const down = (studio) => {
   const { one, frames, board, canvas } = studio
-  if (one && editable(one)) return isLocked(one.node) ? undefined : canvas.words(one, null, { all: true })
+  if (one && (editable(one) || /^(img|svg)$/.test(one.node.tag))) return studio.readOnly || isLocked(one.node) ? undefined : canvas.into(one, null, { all: true })
   const kid = one ? loose(one.node)[0] : frames[0] && loose(board.page(frames[0].file).body)[0]
   return kid && studio.pick([{ frame: (one?.frame ?? frames[0]).id, key: kid.key }], { show: true })
 }
@@ -226,6 +286,15 @@ const next = (studio, by) => {
   const at = board.frames.indexOf(frames[0])
   return studio.pick([{ frame: board.frames[(at + by + board.frames.length) % board.frames.length].id }], { show: true })
 }
+// around goes to the next frame, or the one before, as large as it goes.
+const around = (studio, by) => {
+  const { items, frames, board, canvas } = studio
+  const here = (items[0]?.frame ?? frames[0])?.id
+  const at = here ? board.frames.findIndex(({ id }) => id === here) : by > 0 ? -1 : 0
+  const to = board.frames.at((at + by) % board.frames.length)
+  studio.pick([{ frame: to.id, key: null }])
+  canvas.fit([to])
+}
 
 // ---- a style to take along
 
@@ -235,7 +304,7 @@ const takeStyle = (studio) => {
   const { view, key } = studio.one
   const rules = rulesOf(view, key)
   worn = Object.fromEntries(STYLES.map((name) => [name, said(rules, name)?.value]).filter(([, to]) => to))
-  studio.bridge.ui.toast({ title: 'Its style is copied', description: 'Pick something and paste it with Ctrl Alt V.' })
+  studio.bridge.ui.toast({ title: 'Its style is copied', description: `Pick something and paste it with ${caps('Ctrl Alt V').join(' ')}.` })
 }
 
 // ---- the commands
@@ -259,6 +328,7 @@ export const COMMANDS = [
   { id: 'cut', title: 'Cut', icon: 'scissors', keys: 'Ctrl X', native: true, when: writes(on.any), run: (s) => copy(s) && remove(s) },
   { id: 'paste', title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', native: true, when: writes(hasCopied), run: (s) => paste(s) },
   { id: 'paste-match', title: 'Paste to match this board', icon: 'clipboard-paste', keys: 'Ctrl Shift V', native: true, when: writes(isForeign), run: (s) => paste(s, null, null, { match: true }) },
+  { id: 'paste-over', title: 'Paste in its place', icon: 'replace', keys: 'Ctrl Shift R', when: writes((s) => hasThings() && s.items.length > 0 && s.items.every(({ page, node }) => node.parent && !isRoot(page, node))), run: pasteOver },
   { id: 'duplicate', title: 'Duplicate', icon: 'copy-plus', keys: 'Ctrl D', when: writes(on.any), run: duplicate },
   { id: 'delete', title: 'Delete', icon: 'trash', keys: 'Delete', also: 'Backspace', danger: true, when: writes(on.any), run: remove },
   { id: 'all', title: 'Pick everything beside it', keys: 'Ctrl A', when: () => true, run: selectAll },
@@ -267,16 +337,17 @@ export const COMMANDS = [
   { id: 'next', title: 'Pick the next one', keys: 'Tab', when: on.any, run: (s) => next(s, 1) },
   { id: 'alike', title: 'Pick all like it', icon: 'square-stack', keys: 'Ctrl Alt A', when: hasAlike, run: pickAlike },
   { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.any, run: (s) => next(s, -1) },
-  { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', when: writes(on.movable), run: (s) => boxed(s) },
-  { id: 'ungroup', title: 'Ungroup', icon: 'ungroup', keys: 'Ctrl Shift G', when: writes((s) => s.items.length > 0 && s.items.every((item) => elements(item.node).length)), run: unboxed },
-  { id: 'layout', title: 'Lay it out as a row or a column', icon: 'layout-list', keys: 'Shift A', when: writes(on.movable), run: (s) => boxed(s, { row: true }) },
+  { id: 'swap', title: 'Put another in its place', icon: 'replace', when: writes((s) => !!swaps(s)), run: (s) => s.canvas.onswap() },
+  { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', also: 'Ctrl Alt G', when: writes(on.movable), run: (s) => boxed(s) },
+  { id: 'ungroup', title: 'Ungroup', icon: 'ungroup', keys: 'Ctrl Shift G', when: writes(canUnbox), run: unboxed },
+  { id: 'layout', title: 'Lay it out as it stands', icon: 'layout-list', keys: 'Shift A', when: writes((s) => on.movable(s) || canLay(s)), run: laid },
   { id: 'free', title: 'Lift out of the flow, or put back', icon: 'move', keys: 'Shift F', when: writes(on.movable), run: free },
-  { id: 'forward', title: 'Bring forward', icon: 'bring-to-front', keys: 'Ctrl ]', also: ']', when: writes(on.movable), run: (s) => order(s, 1) },
-  { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', also: '[', when: writes(on.movable), run: (s) => order(s, -1) },
-  { id: 'front', title: 'Bring to the front', keys: 'Ctrl Shift ]', when: writes(on.movable), run: (s) => order(s, 1, { far: true }) },
-  { id: 'bottom', title: 'Send to the back', keys: 'Ctrl Shift [', when: writes(on.movable), run: (s) => order(s, -1, { far: true }) },
+  { id: 'forward', title: 'Bring forward', icon: 'bring-to-front', keys: 'Ctrl ]', when: writes(on.movable), run: (s) => order(s, 1) },
+  { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', when: writes(on.movable), run: (s) => order(s, -1) },
+  { id: 'front', title: 'Bring to the front', keys: 'Ctrl Shift ]', also: ']', when: writes(on.movable), run: (s) => order(s, 1, { far: true }) },
+  { id: 'bottom', title: 'Send to the back', keys: 'Ctrl Shift [', also: '[', when: writes(on.movable), run: (s) => order(s, -1, { far: true }) },
   { id: 'component', title: 'Make it a component', icon: 'diamond-plus', keys: 'Ctrl Alt K', when: writes(canMake), run: make },
-  { id: 'original', title: 'Edit the component', icon: 'component', when: writes((s) => !!s.one && !!value(s.one.node, 'data-component')), run: (s) => edit(s, value(s.one.node, 'data-component')) },
+  { id: 'original', title: 'Edit the component', icon: 'component', when: writes((s) => !!s.one && !!value(s.one.node, 'data-component')), run: (s) => edit(s, value(s.one.node, 'data-component'), s.one) },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'Ctrl Shift H', when: writes(on.items), run: (s) => hide(s) },
   { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Ctrl Shift L', when: writes(on.items), run: (s) => lock(s) },
   { id: 'left', title: 'Align left', icon: 'align-start-vertical', keys: 'Alt A', when: writes(on.aligned), run: (s) => align(s, 'x', 'start') },
@@ -285,20 +356,36 @@ export const COMMANDS = [
   { id: 'top', title: 'Align top', icon: 'align-start-horizontal', keys: 'Alt W', when: writes(on.aligned), run: (s) => align(s, 'y', 'start') },
   { id: 'middle', title: 'Align middle', icon: 'align-center-horizontal', keys: 'Alt V', when: writes(on.aligned), run: (s) => align(s, 'y', 'center') },
   { id: 'low', title: 'Align bottom', icon: 'align-end-horizontal', keys: 'Alt S', when: writes(on.aligned), run: (s) => align(s, 'y', 'end') },
+  { id: 'flip-x', title: 'Flip left to right', icon: 'flip-horizontal', keys: 'Shift H', when: writes(on.items), run: (s) => flip(s, 'x') },
+  { id: 'flip-y', title: 'Flip top to bottom', icon: 'flip-vertical', keys: 'Shift V', when: writes(on.items), run: (s) => flip(s, 'y') },
   { id: 'tidy', title: 'Space evenly', icon: 'align-horizontal-space-between', keys: 'Alt Shift T', when: writes((s) => s.picked.length > 2), run: (s) => tidy(s) },
+  { id: 'bold', title: 'Bold, or not', icon: 'bold', keys: 'Ctrl B', yields: true, when: writes(hasWords), run: (s) => face(s, 'bold') },
+  { id: 'italic', title: 'In italics, or not', icon: 'italic', keys: 'Ctrl I', when: writes(hasWords), run: (s) => face(s, 'italic') },
+  { id: 'underline', title: 'Underlined, or not', icon: 'underline', keys: 'Ctrl U', when: writes(hasWords), run: (s) => face(s, 'underline') },
+  { id: 'strike', title: 'Struck out, or not', icon: 'strikethrough', keys: 'Ctrl Shift X', when: writes(hasWords), run: (s) => face(s, 'strike') },
+  { id: 'larger', title: 'Larger type', icon: 'a-arrow-up', keys: 'Ctrl Shift >', also: 'Ctrl Shift .', when: writes(hasWords), run: (s) => resized(s, 1) },
+  { id: 'smaller', title: 'Smaller type', icon: 'a-arrow-down', keys: 'Ctrl Shift <', also: 'Ctrl Shift ,', when: writes(hasWords), run: (s) => resized(s, -1) },
+  { id: 'words-left', title: 'Its lines to the left', icon: 'text-align-start', keys: 'Ctrl Alt L', when: writes(hasWords), run: (s) => aligned(s, 'left') },
+  { id: 'words-centre', title: 'Its lines in the middle', icon: 'text-align-center', keys: 'Ctrl Alt T', when: writes(hasWords), run: (s) => aligned(s, 'center') },
+  { id: 'words-right', title: 'Its lines to the right', icon: 'text-align-end', keys: 'Ctrl Alt R', when: writes(hasWords), run: (s) => aligned(s, 'right') },
   { id: 'wear', title: 'Copy its style', icon: 'pipette', keys: 'Ctrl Alt C', when: on.one, run: takeStyle },
   { id: 'dress', title: 'Paste the style', icon: 'paintbrush', keys: 'Ctrl Alt V', when: writes((s) => !!worn && s.items.length > 0), run: (s) => s.act('Paste a style', (draft) => s.dress(draft, worn)) },
   { id: 'fit-height', title: 'Fit the frame to what is in it', icon: 'move-vertical', when: writes(on.frames), run: (s) => fitHeight(s) },
   { id: 'start', title: 'Start the prototype here', icon: 'play', when: writes((s) => s.frames.length === 1), run: (s) => s.act('Start here', (draft) => draft.set(null, { start: s.frames[0].id })) },
   { id: 'rename', title: 'Rename', icon: 'pencil', keys: 'F2', when: writes((s) => s.picked.length === 1), run: (s) => (s.one ? s.canvas.onrename(s.one) : s.canvas.rename(s.frames[0].id)) },
-  { id: 'picture', title: 'Save as a picture', icon: 'image', when: (s) => s.picked.length === 1, run: (s) => s.canvas.onexport(s.one ?? s.frames[0]) },
+  { id: 'picture', title: 'Save as a picture', icon: 'image', keys: 'Ctrl Shift E', when: (s) => s.picked.length === 1, run: (s) => s.canvas.onexport(s.one ?? s.frames[0]) },
+  { id: 'find', title: 'Find a layer or words', icon: 'search', keys: 'Ctrl F', when: on.board, run: (s) => s.canvas.onfind('layers') },
+  { id: 'find-asset', title: 'Find something to put in', icon: 'shapes', keys: 'Shift I', when: writes((s) => !!s.board), run: (s) => s.canvas.onfind('assets') },
   { id: 'zoom-in', title: 'Zoom in', icon: 'zoom-in', keys: 'Ctrl =', also: 'Ctrl +', when: on.board, run: (s) => s.canvas.stage.zoomIn() },
   { id: 'zoom-out', title: 'Zoom out', icon: 'zoom-out', keys: 'Ctrl -', when: on.board, run: (s) => s.canvas.stage.zoomOut() },
   { id: 'zoom-real', title: 'Real size', icon: 'scan', keys: 'Ctrl 0', also: 'Shift 0', when: on.board, run: (s) => s.canvas.stage.zoomTo(1) },
   { id: 'zoom-fit', title: 'The whole board', icon: 'maximize', keys: 'Shift 1', when: on.board, run: (s) => s.canvas.fit() },
   { id: 'zoom-picked', title: 'What is picked', icon: 'focus', keys: 'Shift 2', when: on.any, run: (s) => s.canvas.fit(s.picked.map((item) => s.canvas.boxOf(item)).filter(Boolean), { most: 2 }) },
+  { id: 'next-frame', title: 'The next frame', icon: 'skip-forward', keys: 'N', when: on.board, run: (s) => around(s, 1) },
+  { id: 'frame-before', title: 'The frame before', icon: 'skip-back', keys: 'Shift N', when: on.board, run: (s) => around(s, -1) },
   { id: 'links', title: 'Show where links lead', icon: 'waypoints', keys: 'Shift L', when: on.board, run: (s) => ((s.links = !s.links), s.draw()) },
   { id: 'rulers', title: 'Show rulers and guides', icon: 'ruler', keys: 'Shift R', when: on.board, run: (s) => ((s.rulers = !s.rulers), s.draw()) },
+  { id: 'columns', title: 'Show columns', icon: 'columns-3', keys: 'Shift G', when: on.board, run: toggle },
   { id: 'panes', title: 'Show or hide the side panes', icon: 'panel-left', keys: 'Ctrl \\', also: 'Ctrl .', when: on.board, run: (s) => s.canvas.onpanes() },
   { id: 'follow', title: 'Follow what an AI does', icon: 'crosshair', when: on.board, run: (s) => ((s.follows = !s.follows), s.draw()) },
   { id: 'dark', title: 'Show it in the dark', icon: 'moon', keys: 'Shift D', when: on.board, run: (s) => ((s.scheme = s.scheme === 'dark' ? 'light' : 'dark'), s.draw()) },
@@ -323,10 +410,11 @@ export const TOOLS = [
 // faint sets how much of what is picked shows, by the number keys: 4 is 40 %, 4 and 5 soon after it 45 %, 0 all of it, and
 // 0 twice nothing.
 const SOON = 700 // ms
-const typed = { digit: '', when: 0 }
+const typed = { digit: '', when: 0, of: null }
 function faint(studio, digit) {
-  const first = Date.now() - typed.when < SOON ? typed.digit : ''
-  Object.assign(typed, { digit: first ? '' : digit, when: Date.now() })
+  // The second digit goes with the first only while the same things are picked.
+  const first = Date.now() - typed.when < SOON && typed.of === studio.picked ? typed.digit : ''
+  Object.assign(typed, { digit: first ? '' : digit, when: Date.now(), of: studio.picked })
   const share = first ? Number(first + digit) : Number(digit) * 10 || 100
   studio.style(`Change how much of ${studio.items.length === 1 ? studio.called(studio.one) : `${studio.items.length} things`} shows`, { opacity: String(share / 100) })
 }
@@ -337,7 +425,8 @@ const byKeys = new Map(COMMANDS.filter((c) => !c.native).flatMap((c) => [c.keys,
 const HELD = /^(Ctrl|Alt) /
 // press runs the command of a key press, and says whether there was one. The keys of undo and redo count while a step
 // is still being written, which no list has yet: the board does one after the other. A key with Ctrl or Alt is the
-// board's also while it can do nothing: it would open a terminal in the app then, or a bookmark in the browser.
+// board's also while it can do nothing: it would open a terminal in the app then, or a bookmark in the browser. One that
+// yields is the app's while it can do nothing here: Ctrl B hides its sidebar.
 export function press(studio, event) {
   const keys = chord(event)
   const hold = (tool) => {
@@ -351,7 +440,7 @@ export function press(studio, event) {
     studio.attempt(() => (undoes(event) ? steady(event, () => found.run(studio)) : found.run(studio)))
     return true
   }
-  if (found && HELD.test(keys)) return true
+  if (found && HELD.test(keys) && !found.yields) return true
   const tool = TOOLS.find((t) => t.keys === keys)
   if (tool && (!studio.readOnly || /^(move|hand)$/.test(tool.id))) return hold(tool.id)
   if (/^\d$/.test(keys) && studio.items.length && !studio.readOnly) {
@@ -359,10 +448,11 @@ export function press(studio, event) {
     return true
   }
   const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]
-  if (arrow && !event.ctrlKey && !event.metaKey && !event.altKey) {
+  if (arrow && !event.altKey) {
     const far = event.shiftKey ? 10 : 1
-    if (studio.picked.length && !studio.readOnly) studio.attempt(() => nudge(studio, arrow[0] * far, arrow[1] * far))
-    else {
+    const held = event.ctrlKey || event.metaKey
+    if (studio.picked.length && !studio.readOnly) studio.attempt(() => (held ? grow : nudge)(studio, arrow[0] * far, arrow[1] * far))
+    else if (!held) {
       const { at } = studio.canvas.stage
       studio.canvas.stage.set({ x: at.x - arrow[0] * far * 40, y: at.y - arrow[1] * far * 40 })
     }
@@ -374,4 +464,4 @@ export function press(studio, event) {
 // ---- links, for the menu and the inspector
 
 export const linkTargets = (studio, item) => studio.board.frames.filter((f, i, all) => f.file !== item.file && all.findIndex((g) => g.file === f.file) === i)
-export const setLink = (studio, item, address) => studio.act(`${address ? 'Link' : 'Unlink'} ${studio.called(item)}`, (draft) => linkTo(draft, item.file, item.key, address))
+export const setLink = (studio, item, address) => studio.act(`${address ? 'Link' : 'Unlink'} ${studio.called(item)}`, (draft) => linkTo(draft, item.view, item.key, address))

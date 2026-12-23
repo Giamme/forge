@@ -2,13 +2,16 @@
 // The app draws them. What has a key there is a command (commands.js).
 import { componentsOf } from '../doc/components.js'
 import { addressOf, isLocked, linkOf, nameOf, outerOf, within } from '../doc/edit.js'
+import { gridOf } from '../doc/grid.js'
 import { value } from '../doc/markup.js'
-import { isForeign, paste } from './clipboard.js'
-import { allLocked, atSize, command, isHidden, linkTargets, PRESETS, setLink } from './commands.js'
+import { groups, SCREENS } from '../doc/sizes.js'
+import { hasThings, isForeign, paste } from './clipboard.js'
+import { allLocked, atSize, command, isHidden, linkTargets, setLink } from './commands.js'
 import { follow, leave, pickCopies } from './copies.js'
 import { fileOf } from './elsewhere.js'
 import { newFrame } from './gestures.js'
 import { frameIcon, iconOf } from './layers.js'
+import { swaps } from './swap.js'
 
 // menuOf lists the entries for what is picked; event is the pointer's, when it asked.
 export function menuOf(studio, event = null) {
@@ -42,8 +45,10 @@ function forElements(studio, event) {
   const name = one && value(one.node, 'data-component')
   const there = name && componentsOf(board).some((c) => c.name === name)
   const picture = fileOf(board, one)
+  const swap = swaps(studio)
   return [
-    one && entry('into', { title: one.node.children.length ? 'Go into it, or edit its words' : 'Edit it', icon: 'text-cursor' }),
+    one && swap !== 'icon' && entry('into', { title: one.node.tag === 'img' ? 'Take another picture' : one.node.children.length ? 'Go into it, or edit its words' : 'Edit it', icon: one.node.tag === 'img' ? 'images' : 'text-cursor' }),
+    swap && entry('swap', { title: `Another ${swap} in ${one ? 'its' : 'their'} place` }),
     ...(picture ? studio.elsewhere.entries(picture) : []),
     under.length > 1 && { title: 'Pick', icon: 'square-mouse-pointer', items: under },
     entry('alike', items.length > 1 ? { title: 'Pick all like them' } : {}),
@@ -51,6 +56,7 @@ function forElements(studio, event) {
     entry('cut'),
     entry('copy'),
     ...pastes(studio, event),
+    hasThings() && entry('paste-over', items.length > 1 ? { title: 'Paste in their place' } : {}),
     entry('duplicate'),
     null,
     entry('group'),
@@ -59,6 +65,7 @@ function forElements(studio, event) {
     entry('free'),
     { title: 'Order', icon: 'layers', disabled: readOnly, items: group(studio, ORDER) },
     { title: 'Align', icon: 'align-start-vertical', disabled: readOnly, items: group(studio, ALIGN) },
+    { title: 'Flip', icon: 'flip-horizontal', disabled: readOnly, items: group(studio, ['flip-x', 'flip-y']) },
     null,
     name
       ? {
@@ -68,8 +75,8 @@ function forElements(studio, event) {
             entry('original', { disabled: readOnly || !there }),
             { title: 'Pick its copies', icon: 'square-mouse-pointer', run: run(() => pickCopies(studio, name)) },
             null,
-            { title: 'Say what the component does', icon: 'rotate-ccw', disabled: readOnly || !there, run: run(() => follow(studio, one, name)) },
-            { title: 'Follow it no more', icon: 'unlink', disabled: readOnly, run: run(() => leave(studio, one, name)) },
+            { title: 'Say what the component does', icon: 'rotate-ccw', disabled: readOnly || !there, run: run(() => follow(studio, [one], name)) },
+            { title: 'Follow it no more', icon: 'unlink', disabled: readOnly, run: run(() => leave(studio, [one], name)) },
           ],
         }
       : entry('component', items.length > 1 ? { title: 'Make them one component' } : {}),
@@ -122,7 +129,7 @@ function forFrames(studio) {
     entry('paste', { title: 'Paste into it' }),
     isForeign(studio) && entry('paste-match'),
     entry('duplicate'),
-    one && { title: 'The same page at another size', icon: 'monitor-smartphone', disabled: readOnly, items: PRESETS.map(size) },
+    one && { title: 'The same page at another size', icon: 'monitor-smartphone', disabled: readOnly, items: SCREENS.map(size) },
     null,
     entry('fit-height'),
     one && entry('start', { checked: board.start?.id === one.id }),
@@ -139,12 +146,12 @@ function forFrames(studio) {
 }
 
 function forGround(studio, event) {
-  const { readOnly, canvas } = studio
+  const { board, readOnly, canvas } = studio
   const entry = (id, more) => entryOf(studio, id, more)
   const at = event && canvas.stage.world(event)
   const size = (p) => ({ title: `${p.title}, ${p.width} × ${p.height}`, icon: p.icon, run: () => studio.attempt(() => newFrame(studio, { ...(at && { x: Math.round(at.x), y: Math.round(at.y) }), width: p.width, height: p.height })) })
   return [
-    { title: 'New frame', icon: 'frame', disabled: readOnly, items: PRESETS.map(size) },
+    { title: 'New frame', icon: 'frame', disabled: readOnly, items: groups().flatMap(([, sizes], i) => [...(i ? [null] : []), ...sizes.map(size)]) },
     ...pastes(studio, event),
     entry('all', { title: 'Pick every frame' }),
     null,
@@ -153,6 +160,7 @@ function forGround(studio, event) {
     null,
     entry('links', { checked: studio.links }),
     entry('rulers', { checked: studio.rulers }),
+    entry('columns', { checked: studio.grids && board.frames.some(gridOf) }),
     entry('follow', { checked: studio.follows }),
     entry('dark', { checked: studio.scheme === 'dark' }),
     entry('help'),

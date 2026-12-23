@@ -28,7 +28,7 @@ export interface PanelFace {
   keys: readonly HeaderKey[]
   commands: readonly FrameCommand[]
   extension: string // the extension's name, beside its commands
-  press(key: string, item?: string): void
+  press(key: string, item?: string, pasted?: Promise<string>): void // pasted: the clipboard's text, for a Paste of its menu
   run(command: string): void
   focus(): void // gives its page the keyboard
 }
@@ -49,6 +49,9 @@ export function setFace(panel: string, face: PanelFace) {
 export function faceOf(panel: string): PanelFace | undefined {
   return faces.get(panel)
 }
+
+// someUnsaved is whether a page says of its panel that it is not saved.
+export const someUnsaved = () => [...faces.values()].some((face) => face.dirty)
 
 // clearFace takes the panel's face away, when it still is the one given.
 export function clearFace(panel: string, face?: PanelFace) {

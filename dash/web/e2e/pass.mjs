@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { desk as deskPart } from './desk.mjs'
-import { oneStepBehind, still, until } from './hands.mjs'
+import { closing, oneStepBehind, soonOver, still, until } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -248,6 +248,43 @@ async function axeCheck(where, { notices = false } = {}) {
     reported.add(key)
     fail(`${where}: axe ${v.impact} ${v.id} (${v.help})\n      ${v.nodes.join('\n      ')}`)
   }
+  await clearOfTheEdge(where)
+}
+
+// clearOfTheEdge: the words of a question, a sheet or a card stand clear of the edge of their box. A title without its
+// padding is no fault to axe, and a test of the part has no pixels to see it by.
+async function clearOfTheEdge(where) {
+  const stuck = await page.evaluate(() => {
+    const shown = (one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+    const box = [...document.querySelectorAll('[data-slot=alert-dialog-content], [data-slot=dialog-content], [data-slot=popover-content]')].filter(shown).at(-1)
+    if (!box) return []
+    const edge = box.getBoundingClientRect()
+    const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+    const out = []
+    for (let text; (text = words.nextNode()); ) {
+      if (!text.data.trim() || !shown(text.parentElement) || text.parentElement.closest('.sr-only')) continue
+      const range = document.createRange()
+      range.selectNode(text)
+      const at = range.getBoundingClientRect()
+      const [left, top] = [at.left - edge.left, at.top - edge.top]
+      if (left < 6 || top < 6) out.push(`“${text.data.trim().slice(0, 40)}” is ${Math.round(left)} from the left and ${Math.round(top)} from the top`)
+    }
+    return out
+  })
+  if (stuck.length) fail(`${where}: words at the edge of their box: ${stuck.slice(0, 4).join('; ')}`)
+}
+
+// oneColumn: the words of the menu that is open begin in one line, whatever stands in front of them.
+async function oneColumn(where) {
+  const starts = await page.evaluate(() =>
+    [...[...document.querySelectorAll('[role=menu]')].at(-1).querySelectorAll('[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]')].map((entry) => {
+      const range = document.createRange()
+      range.selectNode(document.createTreeWalker(entry, NodeFilter.SHOW_TEXT).nextNode())
+      return { at: range.getBoundingClientRect().left, says: entry.textContent.trim() }
+    }),
+  )
+  const off = starts.filter(({ at }) => Math.abs(at - starts[0].at) > 1)
+  if (off.length) fail(`${where}: ${off.map(({ at, says }) => `“${says}” by ${Math.round(at - starts[0].at)}`).join(', ')} beside the words of “${starts[0].says}”`)
 }
 
 const unringed = new Set()
@@ -256,8 +293,8 @@ let focusStops = 0
 // atFocus names the element with the focus, where it is inside `scope`, and says whether it shows the app's ring: an
 // outline of two pixels of the screen, a shadow or an edge in the ring's colour, on it, on the box that draws it for it
 // (data-focus-ring="within", the chat composer: the text and its keys in one box), on the thumb or card around a native
-// control, or on the card that a name opens (data-opens). The line and the shadow of a tile that is on are no ring: it
-// shows one as well.
+// control, on the card that a name opens (data-opens), or over the box that a table is seen through. The line and the
+// shadow of a tile that is on are no ring: it shows one as well.
 const atFocus = (scope) =>
   page.evaluate((scope) => {
     const node = document.activeElement
@@ -270,23 +307,25 @@ const atFocus = (scope) =>
     probe.remove()
     const inRoute = (value) => colours.some((colour) => value.includes(colour))
     const zoom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fd-zoom')) || 1
-    const shows = (element) => {
-      const style = getComputedStyle(element)
+    const shows = (element, part) => {
+      const style = getComputedStyle(element, part)
       const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) * zoom > 1.5 && inRoute(style.outlineColor)
       return outline || inRoute(style.boxShadow) || (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0 && inRoute(style.borderTopColor)) || (element.matches('[role=separator]') && inRoute(style.backgroundColor))
     }
     const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : []), ...(node.matches('[data-opens]') ? [node.closest('li')] : [])]
+    const grid = node.closest('[data-slot="data-grid"]')
     const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
     const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
-    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) }
+    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('table') && !!grid && shows(grid, '::after')) }
   }, scope)
 
-// walkRings presses Tab from where the focus is and fails for each stop that shows no ring: a keyboard user must see
-// where the focus is. It stops where the focus leaves `scope`, comes round, or enters a terminal, which keeps Tab.
-async function walkRings(where, scope, most) {
+// walkRings presses Tab, or another key, from where the focus is and fails for each stop that shows no ring: a keyboard
+// user must see where the focus is. It stops where the focus leaves `scope`, comes round, or enters a terminal, which
+// keeps Tab.
+async function walkRings(where, scope, most, key = 'Tab') {
   const seen = new Set()
   for (let i = 0; i < most; i++) {
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(key)
     let stop = await atFocus(scope)
     if (!stop || seen.has(stop.name)) break
     if (!stop.visible) {
@@ -300,6 +339,7 @@ async function walkRings(where, scope, most) {
     unringed.add(stop.name)
     fail(`${where}: no focus ring on ${stop.name}`)
   }
+  return seen.size
 }
 
 // focusRings walks a panel, from its tab, or what stands in place of panels: the page of all workspaces.
@@ -324,10 +364,26 @@ async function focusRings(where) {
 }
 
 // frameRings walks what stands around the panels, from the top of the bar: the bar with the open area's tile, the
-// sidebar with the open item's row, the header and its tabs.
+// sidebar with the open item's row, the header and its tabs. The bar and the sidebar's list are one stop of Tab each, at
+// what is open, and the arrow keys go through them.
 async function frameRings(where) {
   await page.evaluate(() => document.querySelector('[data-slot=area-bar] a')?.focus())
   await walkRings(where, '[data-slot=area-bar], [data-slot=sidebar], [data-slot=page-header]', 80)
+  for (const [list, what] of [
+    ['[data-slot=area-bar]', 'the bar'],
+    ['[data-slot=sidebar] nav', "the sidebar's list"],
+  ]) {
+    const stops = await page.evaluate((list) => {
+      const keys = [...document.querySelectorAll(`${list} :is(a[href], button)`)].filter((key) => key.tabIndex === 0)
+      keys[0]?.focus()
+      return keys.map((key) => key.getAttribute('aria-label') || key.textContent.trim().slice(0, 40))
+    }, list)
+    if (stops.length !== 1) fail(`${where}: Tab stops ${stops.length} times in ${what}, not once: ${stops.join(', ')}`)
+    await page.keyboard.press('Home')
+    const rows = await walkRings(`${where}, ${what}`, list, 60, 'ArrowDown')
+    if (rows < 3) fail(`${where}: the arrow keys do not go through ${what} (${rows + 1} rows)`)
+    else step(`${what} is one stop of Tab, at ${stops[0]}, and the arrow keys go through its ${rows + 1} rows`)
+  }
 }
 
 // go shows an address, as a link or the palette would: the page follows the location's hash.
@@ -481,6 +537,13 @@ try {
   await page.waitForFunction((key) => window.location.hash.startsWith(`#/runs/${key}/`), picked.key)
 
   // --- A confirm dialog: a handoff note, shown as the command it runs, then cancelled. ---
+  // --- A menu of ticks with an entry that has none, then a dialog. ---
+  await page.getByRole('tab', { name: 'Tasks' }).click()
+  await page.getByRole('button', { name: /^Columns/ }).first().click()
+  await page.getByRole('menuitem', { name: 'Reset columns' }).waitFor()
+  await still(page)
+  await oneColumn('the menu of the columns')
+  await page.keyboard.press('Escape')
   step('opening a confirm dialog')
   await page.getByRole('tab', { name: 'Controls' }).click()
   const noteField = page.getByPlaceholder('What the next session should know')
@@ -544,6 +607,20 @@ try {
   }
   await brokenPanels('the Terminals area')
 
+  // --- The question before the app quits: with a terminal that would end, the keys are on Cancel. ---
+  await page.getByRole('button', { name: /^Search or go to/ }).click()
+  await page.getByRole('dialog', { name: 'Search or run a command' }).waitFor()
+  await page.keyboard.type('quit the app')
+  await page.getByRole('option', { name: /^Quit the app/ }).waitFor()
+  await page.keyboard.press('Enter')
+  const quitting = page.getByRole('alertdialog', { name: 'Quit the app?' })
+  await quitting.waitFor()
+  await axeCheck('the question before the app quits')
+  const first = await page.evaluate(() => document.activeElement?.textContent?.trim())
+  if (first !== 'Cancel') fail(`as the app asks whether to quit, the keys are on “${first}”, not on Cancel`)
+  await page.keyboard.press('Escape')
+  await quitting.waitFor({ state: 'hidden' })
+
   // --- Twelve tiles in one view (Z20): each typed into, then retiled; no keystroke lost, none blank. ---
   step('twelve terminal tiles')
   const opened = await page.evaluate(async () => {
@@ -558,12 +635,12 @@ try {
   if (opened.error) fail(`the app opened no terminal: ${opened.error}`)
   const sidebar = page.getByRole('complementary', { name: 'Terminals sidebar' })
   for (let i = 0; i < 11; i++) {
-    const row = sidebar.getByRole('region', { name: 'Other sessions' }).getByRole('link', { name: new RegExp(`tile ${i + 2}`) })
+    const row = sidebar.getByRole('group', { name: 'Other sessions' }).getByRole('link', { name: new RegExp(`tile ${i + 2}`) })
     await row.click()
   }
   // Each one, from the sidebar: its tile in front with the keys; what is typed comes back. A tile that
   // is a tab behind another is not in the page until it is in front: the sidebar lists them all.
-  const rows = sidebar.getByRole('region', { name: 'In this view' }).getByRole('link')
+  const rows = sidebar.getByRole('group', { name: 'In this view' }).getByRole('link')
   const tiles = await rows.count()
   if (tiles !== 12) fail(`the view holds ${tiles} tiles, not 12`)
   for (let i = 0; i < 12; i++) {
@@ -605,6 +682,9 @@ try {
   await brokenPanels('the Review desk')
   await axeCheck('the Review desk')
   await page.getByRole('button', { name: 'More for this page' }).click()
+  await page.getByRole('menuitem', { name: 'Rename…' }).waitFor()
+  await still(page)
+  await oneColumn("the page's menu")
   await page.getByRole('menuitem', { name: 'Rename…' }).click()
   const naming = page.getByRole('alertdialog', { name: 'Rename' })
   await naming.getByRole('textbox', { name: 'Name' }).fill('E2E desk')
@@ -681,7 +761,12 @@ try {
   if (!keyed) fail(`Tab, the filter, ↓ and Enter did not open the run from the Runs sidebar: at ${await hash()}`)
   else {
     // A split: the drawer hidden (Alt Shift J), the active tab moves below (Ctrl Alt Shift ↓) into a group
-    // of its own; the page menu's Undo puts it back.
+    // of its own; the page menu's Undo puts it back. From the sidebar into the page first (Alt Shift →): a run comes
+    // back with the panel that had the keys last, and one of the detail pane has nothing below it to go to.
+    const keysAt = () => page.evaluate(() => (document.activeElement?.closest('[data-slot=page-tabs]') ? 'page' : document.activeElement?.closest('.dv-groupview') ? 'dock' : null))
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    if ((await until(keysAt)) === 'dock') await page.keyboard.press('Alt+Shift+ArrowLeft')
+    if (!(await until(async () => (await keysAt()) === 'page'))) fail(`Alt Shift → from the sidebar did not go to the page's tabs: ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
     if ((await page.getByRole('button', { name: 'Show the drawer', exact: true }).getAttribute('aria-pressed')) === 'true') {
       await page.keyboard.press('Alt+Shift+KeyJ')
       await pause(300)
@@ -690,7 +775,7 @@ try {
     await page.keyboard.press('Control+Alt+Shift+ArrowDown')
     await pause(400)
     const split = await arrangement()
-    if (split.split(' ').length <= before.split(' ').length) fail(`Ctrl Alt Shift ↓ made no new group: ${before} became ${split}`)
+    if (split.split(' ').length <= before.split(' ').length) fail(`Ctrl Alt Shift ↓ made no new group: ${before} became ${split}, with the keys at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
     else if (!(await tabTo('button[aria-label="More for this page"]', 120))) fail('Tab did not reach the page menu')
     else {
       await page.keyboard.press('Enter')
@@ -725,6 +810,9 @@ try {
     return r ? [r.x, r.y, r.width, r.height].map(Math.round) : null
   })
   await page.locator('.dv-tab', { hasText: 'Inspector' }).first().click()
+  // The tab that shows has its tile wherever it stands in its row, not only as the first.
+  const tile = await page.locator('.dv-tab.dv-active-tab', { hasText: 'Inspector' }).first().evaluate((tab) => parseFloat(getComputedStyle(tab, '::before').width) / tab.offsetWidth)
+  if (!(tile > 0.8)) fail(`the Inspector's tab shows on a tile ${tile} times as wide as the tab`)
   await page.keyboard.press('Alt+Shift+KeyF')
   await page.waitForSelector('.dv-resize-container', { timeout: 5000 }).catch(() => {})
   const floats = await box()
@@ -748,6 +836,53 @@ try {
     await page.waitForFunction(() => !document.querySelector('.dv-resize-container'), null, { timeout: 5000 }).catch(() => fail('Reset left the floating panel'))
   }
   await page.unrouteAll({ behavior: 'wait' })
+
+  // --- A tab dragged with the mouse: the place it would land at is drawn over the panel it is for, whatever the interface
+  // size (90% here), and says in words what comes of it. ---
+  step('a page tab dragged over the detail pane, then dropped on the right of Tasks')
+  const zoneAt = () =>
+    page.evaluate(() => {
+      const zone = document.querySelector('.dv-drop-target-anchor')
+      const pane = [...document.querySelectorAll('.dv-groupview')].find((group) => [...group.querySelectorAll('.dv-tab')].some((tab) => tab.textContent.includes('Inspector')))
+      const [at, over] = [zone, pane].map((element) => element?.getBoundingClientRect())
+      if (!zone || zone.style.visibility === 'hidden' || !over) return { words: null }
+      const beside = Math.max(...['left', 'top', 'right', 'bottom'].map((side) => Math.abs(at[side] - over[side])))
+      return { words: JSON.parse(getComputedStyle(zone, '::after').content), beside: Math.round(beside) }
+    })
+  // held keeps the tab over a place until the zone there says `words` and has come to rest.
+  async function held(x, y, words, rests = () => true) {
+    let zone
+    for (let i = 0; i < 25; i++) {
+      await page.mouse.move(x + (i % 2), y)
+      await pause(150)
+      zone = await zoneAt()
+      if (zone.words === words && rests(zone)) return
+    }
+    fail(`held at ${Math.round(x)}, ${Math.round(y)}, the tab lands with ${JSON.stringify(zone)}, not “${words}”`)
+  }
+  const boxOf = (name) =>
+    page.evaluate((name) => {
+      const group = [...document.querySelectorAll('.dv-groupview')].find((g) => [...g.querySelectorAll('.dv-tab')].some((tab) => tab.textContent.includes(name)))
+      const r = group?.getBoundingClientRect()
+      return r && { x: r.x, y: r.y, width: r.width, height: r.height }
+    }, name)
+  const [paneBox, tasksBox] = [await boxOf('Inspector'), await boxOf('Tasks')]
+  const carried = await page.locator('[data-slot=page-tabs] [role=tab]', { hasText: 'Conversation' }).boundingBox()
+  if (!paneBox || !tasksBox || !carried) fail(`no detail pane, no Tasks or no tab to drag: ${JSON.stringify({ paneBox, tasksBox, carried })}`)
+  else {
+    const before = await arrangement()
+    await page.mouse.move(carried.x + 12, carried.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(carried.x + 30, carried.y + 40, { steps: 4 })
+    await held(paneBox.x + paneBox.width / 2, paneBox.y + paneBox.height / 2, 'Conversation, in the detail pane', (zone) => zone.beside <= 2)
+    await held(tasksBox.x + tasksBox.width * 0.86, tasksBox.y + tasksBox.height / 2, 'Conversation, right of Tasks')
+    await page.mouse.up()
+    await pause(400)
+    const after = await arrangement()
+    if (after.split(' ').length !== before.split(' ').length + 1) fail(`dropped on the right of Tasks, Conversation made no place of its own: ${before} became ${after}`)
+    await page.getByRole('button', { name: 'Reset', exact: true }).click()
+    await pause(300)
+  }
 
   // --- A panel scrolled: another tab, another run and another page later, it is where the user left it. ---
   step('a diff scrolled, then another tab, another run and Home: back at its place; a log is at its end')
@@ -801,8 +936,14 @@ try {
       await page.reload()
       await page.waitForSelector('[data-slot=page-header]')
       await pause(1500) // the panels' first reads
-      // The focus rings are the same in both themes: the first theme walks them.
       if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, `${name}-${theme}.png`) })
+      const closed = await page.evaluate(() =>
+        [...document.querySelectorAll('.dv-view:not(.visible) :is(a[href], button, input, select, textarea, [tabindex="0"])')]
+          .filter((key) => key.checkVisibility({ visibilityProperty: true }))
+          .map((key) => key.getAttribute('aria-label') || key.textContent.trim().slice(0, 30)),
+      )
+      if (closed.length) fail(`${address}: Tab reaches what a closed dock holds: ${closed.join(', ')}`)
+      // The focus rings are the same in both themes: the first theme walks them.
       const shown = await everyTab(`${address} (${theme})`, { focus: theme === THEMES[0] })
       if (name === 'run' && theme === THEMES[0]) await frameRings(`${address}, the frame`)
       step(`${address}, ${theme}: ${shown} panels`)
@@ -871,6 +1012,27 @@ try {
   else fail(`the 3D map has no colours with Less motion: ${await green()} points of it are green`)
   await put('app.motion', 'system')
 
+  // --- High contrast, which takes a page's fills and rings away: what is on has an outline, a lamp its colour. ---
+  step('high contrast: what is on, and what the lamps say')
+  await page.emulateMedia({ forcedColors: 'active' })
+  const lost = await page.evaluate(() => {
+    const all = (selector, shows, part) => {
+      const found = [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility())
+      return found.length > 0 && found.every((element) => shows(getComputedStyle(element, part)))
+    }
+    const outlined = (style) => style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 1
+    const says = {
+      'the area that is open': all('[data-slot=area-bar] [data-current]', outlined),
+      'the run in the sidebar': all('[data-slot=side-row][aria-current=page]', outlined),
+      'the tab in front': all('[data-slot=page-tabs] .tab-shown', outlined),
+      'the tab in front beside it': all('.dv-tab.dv-active-tab:not(:only-child)', outlined, '::before'),
+      'the lamps': all('[data-slot=lamp]', (style) => style.forcedColorAdjust === 'none'),
+    }
+    return Object.keys(says).filter((name) => !says[name])
+  })
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (lost.length) fail(`high contrast does not show ${lost.join(', ')}`)
+
   // --- A setting by its name: the sidebar's filter leads to it. A theme being made. ---
   step('a setting found by another word for it, and the theme editor')
   await go('#/settings')
@@ -921,7 +1083,7 @@ try {
     // no page to take
   }
 } finally {
-  await browser.close()
+  await closing(browser)
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 
@@ -935,3 +1097,4 @@ try {
 } catch {
   // Windows can hold a file of a process that just ended: the folder is temporary
 }
+soonOver()

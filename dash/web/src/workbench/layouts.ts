@@ -11,6 +11,9 @@ export const DOCK_SIDES: DockSide[] = ['left', 'bottom', 'right']
 
 export const DOCK_SIZE: Record<DockSide, number> = { left: 320, right: 300, bottom: 210 }
 
+// The least height of the drawer has a session's tabs and its bar, two lines of what the agent says, and the field below.
+export const LEAST_DRAWER = 168
+
 export const DOCK_ID: Record<DockSide, string> = { left: 'dock-left', right: 'dock-right', bottom: 'dock-bottom' }
 
 export interface LayoutDef {
@@ -185,7 +188,7 @@ export const LAYOUT_BY_ID = Object.fromEntries(LAYOUTS.map((l) => [l.id, l])) as
 export function ensureDock(api: DockviewApi, side: DockSide) {
   const existing = api.getEdgeGroup(side)
   if (existing) return existing
-  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: DOCK_SIZE[side], minimumSize: side === 'bottom' ? 120 : 200 })
+  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: DOCK_SIZE[side], minimumSize: side === 'bottom' ? LEAST_DRAWER : 200 })
   dock.setHeaderPosition('top')
   return dock
 }

@@ -2,12 +2,17 @@
 // shared token (faces, sizes, shapes) as the page shows them now, by the name of its CSS variable
 // without --fd-, and whether the page is dark or light. The kit sets them on the frame's :root (#363).
 import { COLOUR_TOKENS, EMPHASIS, SHARED_TOKENS } from '@/theme/palettes'
+import { zoomNow } from '@/theme/theme'
 import tokens from '@/theme/tokens.json'
+import { framesFollowZoom } from '@/workbench/frame-size'
 
 export interface FrameTheme {
   mode: 'dark' | 'light'
   palette: string
   tokens: Record<string, string>
+  // What the app itself draws the page smaller by, where the browser does not hand the interface size on (frame-size.ts).
+  // The page cannot see that: its devicePixelRatio is the screen's own. A canvas needs it to be sharp (the kit's dots()).
+  scale: number
 }
 
 // Every variable the page's theme sets: the colours, the shared tokens, the spacing steps, how long things
@@ -36,14 +41,14 @@ export function frameTheme(root: HTMLElement = document.documentElement): FrameT
     const value = style.getPropertyValue(`--fd-${name}`).trim()
     if (value) tokens[name] = value
   }
-  return { mode: mode(root), palette: root.dataset.palette ?? 'forge', tokens }
+  return { mode: mode(root), palette: root.dataset.palette ?? 'forge', tokens, scale: framesFollowZoom() ? 1 : zoomNow() }
 }
 
-// watchTheme calls changed whenever the theme may have changed: a theme or mode picked, or the system
-// gone dark or light.
+// watchTheme calls changed whenever the theme may have changed: a theme or mode picked, another interface size, or the
+// system gone dark or light.
 export function watchTheme(changed: () => void, root: HTMLElement = document.documentElement): () => void {
   const observer = new MutationObserver(changed)
-  observer.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'data-palette-rev', 'data-motion'] })
+  observer.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'data-palette-rev', 'data-motion', ...(framesFollowZoom() ? [] : ['style'])] })
   const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null
   media?.addEventListener?.('change', changed)
   return () => {

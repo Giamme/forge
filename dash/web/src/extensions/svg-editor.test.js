@@ -1,8 +1,10 @@
 // The SVG studio's editor, without its pictures: what the keys and commands do to the open drawing, where a hand's
 // places line up, and how code is read.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Bar } from '../../../internal/extensions/builtin/svg/view/bar.js'
 import { command, paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
 import { Code, elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
+import { copyFor } from '../../../internal/extensions/builtin/svg/view/files.js'
 import { sized } from '../../../internal/extensions/builtin/svg/view/frame.js'
 import { Inspector } from '../../../internal/extensions/builtin/svg/view/inspector.js'
 import { Layers } from '../../../internal/extensions/builtin/svg/view/layers.js'
@@ -70,6 +72,38 @@ describe('the open drawing', () => {
     expect(body()).toContain('<rect id="a" x="-2" y="2.5" width="4" height="4"/>')
     await studio.back(true)
     expect(body()).toBe(shapes)
+  })
+
+  it('says in its line for as long as it lasts, and in no notice, that the file did not get a change', async () => {
+    const [float, strip] = [document.createElement('div'), document.createElement('div')]
+    const bar = new Bar(studio, float, strip)
+    const { files } = studio.bridge
+    const { write } = files
+    files.write = async () => Promise.reject(Object.assign(new Error('art.svg could not be written: the disk is full'), { kind: 'unavailable' }))
+    pick('a')
+    key('ArrowRight')
+    key('g', { ctrl: true })
+    await vi.waitFor(() => expect(studio.unwritten).toBeTruthy())
+    bar.draw()
+    expect(strip.textContent.trim()).toBe('art.svg could not be written: the disk is full. The change is kept here, and tried again.')
+    files.write = write
+    await studio.steps.owing[0].owed.again()
+    bar.draw()
+    expect([studio.unwritten, strip.textContent.trim(), studio.bridge.ui.toast.mock.calls]).toEqual([null, '', []])
+  })
+
+  it('is copied as it is, right after a change and right after Undo', async () => {
+    const entry = () => studio.library.entry('art.svg')
+    await studio.library.text(entry())
+    pick('a')
+    key('ArrowRight')
+    await studio.doc.saved
+    await copyFor(studio, entry(), 'dark')
+    expect(body()).toContain('<rect id="a" x="2.5"')
+    await studio.open('art.svg')
+    await studio.back(true)
+    await copyFor(studio, entry(), 'light')
+    expect(body()).toContain('<rect id="a" x="2"')
   })
 
   it('is gone through with Tab, Enter and Shift Enter', () => {
@@ -169,6 +203,17 @@ describe('a copy and its original', () => {
     expect(body()).toMatch(/^<g transform="translate\([.\d]+\)"><path id="leaf"/)
     const rows = layers.rows(studio.doc.drawing)
     expect(rows.map((row) => row.title)).toContain('leaf')
+  })
+
+  it('are picked in the layers from the one where a range began, whichever was picked first', () => {
+    const layers = new Layers(studio, document.createElement('div'))
+    const rows = layers.rows(studio.doc.drawing)
+    const ids = rows.map((row) => row.id)
+    studio.pick([ids[0], ids[2]])
+    layers.pick({ id: ids[3], range: true, from: ids[2] }, rows)
+    expect(studio.picked).toEqual(ids.slice(2, 4))
+    layers.pick({ id: ids[1], range: true, from: 'one that is gone' }, rows)
+    expect(studio.picked).toEqual(ids.slice(1, 3))
   })
 })
 

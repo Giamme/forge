@@ -115,7 +115,7 @@ describe('forge configuration', () => {
       routes: { 'GET /api/projects': () => new Promise((resolve) => (answer = resolve)), '/app/config?project=p1': SHOW, '/app/config': { ...SHOW, repo: undefined } },
     })
     await waitFor(() => expect(fetch.mock.calls.map(([path]) => path)).toContain('/app/config?project=p1'))
-    expect(await screen.findByText('Reading forge\'s configuration.')).toBeInTheDocument()
+    expect(await screen.findByText('Reading the configuration.')).toBeInTheDocument()
     await act(async () => answer(list))
     expect(await screen.findByRole('region', { name: 'Every run' })).toBeInTheDocument()
     expect(!!document.querySelector('[data-key="repo.verify"]')).toBe(own)

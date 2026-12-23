@@ -79,10 +79,11 @@ export class Gallery {
     if (project.missing) return html`<fd-empty heading="Its folder is not there" description=${`${project.root} cannot be found. Mend its folder in Projects.`}></fd-empty>`
     if (!loaded) return nothing
     const n = shelf.kind === 'takes' ? studio.takes.list.length || studio.several?.all : shelf.kind === 'pictures' ? library.pictures.length : shelf.kind === 'folder' ? library.entries.filter((one) => one.folder === shelf.path).length : library.entries.length
-    if (!n) return this.none()
+    const foot = library.missing && (shelf.kind === 'all' || (library.late && shelf.kind !== 'takes')) ? html`<p class="foot">${library.missing}</p>` : nothing
+    if (!n) return html`${this.none()}${foot}`
     return html`${this.bar(n)}
       ${this.wall.view({ label: this.title, ground: studio.ground, checker: studio.checker })}
-      ${library.truncated && shelf.kind === 'all' ? html`<p class="foot">The project has more drawings than can be listed: these are the first ${library.entries.length}.</p>` : nothing}`
+      ${foot}`
   }
 
   get title() {
@@ -176,7 +177,7 @@ export class Gallery {
     const { studio } = this
     const { shelf, project, readOnly } = studio
     if (shelf.kind === 'takes') return html`<div class="first"><fd-icon name="sparkles" size="28"></fd-icon><h1>No results yet</h1><p>What the tracer, the small model or your AI draws waits here until you put it into the project.</p>${this.ways(['picture', 'words'])}</div>`
-    if (shelf.kind === 'pictures') return html`<fd-empty heading="No pictures in this project" description="A PNG, JPEG or WebP in its files shows here, to draw it again as an SVG."></fd-empty>`
+    if (shelf.kind === 'pictures') return html`<fd-empty heading=${this.studio.library.late ? 'No pictures found' : 'No pictures in this project'} description="A PNG, JPEG or WebP in its files shows here, to draw it again as an SVG."></fd-empty>`
     if (shelf.kind === 'folder') return html`<div class="first"><h1>Nothing in ${shelf.path || 'the project’s own folder'}</h1>${this.ways(['words', 'picture', 'icons', 'empty'])}<div class="ways">${chooser(studio, this.on.taken)}</div></div>`
     return html`<div class="first">
       <div class="drawing" aria-hidden="true">${['shapes', 'pen-tool', 'image', 'smile', 'star'].map((name) => html`<i><fd-icon name=${name} size="22"></fd-icon></i>`)}</div>
@@ -203,7 +204,7 @@ export class Gallery {
   carry(data, item) {
     const { marked, entries } = this.studio
     data.setData(CARRIED, JSON.stringify(marked.has(item.id) ? entries.map((entry) => entry.path) : [item.id]))
-    data.effectAllowed = 'copyMove'
+    data.effectAllowed = 'move' // one that may do two things never ends in WebKit on Linux
   }
 }
 
@@ -221,5 +222,5 @@ export const WAYS = {
   picture: { title: 'From a picture', icon: 'image' },
   icons: { title: 'From the icon set', icon: 'shapes' },
   empty: { title: 'An empty one', icon: 'square-pen' },
-  paste: { title: 'From the clipboard', icon: 'clipboard-paste' },
+  paste: { title: 'From the clipboard', icon: 'clipboard-paste', paste: true },
 }

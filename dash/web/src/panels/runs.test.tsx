@@ -39,7 +39,7 @@ const options = (list: HTMLElement) => within(list).getAllByRole('option').map((
 describe('Runs', () => {
   it('lists the runs at work first, then those that wait on you, then the rest; All adds the older ones', async () => {
     const m = await renderPanel(<RunsPanel />)
-    expect(screen.getByText("Reading forge's runs.")).toBeInTheDocument()
+    expect(screen.getByText('Reading the runs.')).toBeInTheDocument()
     m.send('runs', { runs: RUNS() })
     const list = screen.getByRole('listbox', { name: 'Runs' })
     expect(options(list)).toEqual(['work', 'ask', 'web'])
@@ -137,7 +137,7 @@ describe('the table of All runs', () => {
     expect(lines()).toEqual(['# payments-api', 'work', 'ask', 'old', '# site', 'web'])
     const row = (key: string) => grid().querySelector<HTMLElement>(`[data-row="${key}"]`)!
     expect(row('ask')).toHaveTextContent(/Split the billing module.*Needs input/)
-    expect(row('web')).toHaveTextContent(/Dark mode for the site.*Failed.*Asks changes.*2 h ago/)
+    expect(row('web')).toHaveTextContent(/Dark mode for the site.*Failed.*Failed.*2 h ago/)
     expect(grid().querySelector('[data-group="payments-api"]')).toHaveTextContent('payments-api 31 at work1 needs you')
   })
 
@@ -193,11 +193,11 @@ describe('the table of All runs', () => {
     expect(openRun).toHaveBeenCalledWith('old')
   })
 
-  it('says that there is no run, and what forge said when it could not list them', async () => {
+  it('says that there is no run, and what forge said when it could not read them', async () => {
     const m = await renderPanel(<EveryRunPanel />)
-    expect(screen.getByText("Reading forge's runs.")).toBeInTheDocument()
+    expect(screen.getByText('Reading the runs.')).toBeInTheDocument()
     m.event('runs', { seq: 1, at: Date.now(), error: 'forge-ui stopped' })
-    expect(screen.getByText('forge could not list the runs: forge-ui stopped.')).toBeInTheDocument()
+    expect(screen.getByText('forge could not read the runs: forge-ui stopped.')).toBeInTheDocument()
     m.send('runs', { runs: [] })
     expect(screen.getByText('No runs yet')).toBeInTheDocument()
   })
@@ -218,6 +218,18 @@ describe('the blocks of All runs and the filters', () => {
     const districts = within(map()).getAllByRole('group')
     expect(districts.map((d) => d.getAttribute('aria-label'))).toEqual(['payments-api', 'site'])
     expect(options(districts[0])).toEqual(['work', 'ask', 'old'])
+  })
+
+  it('says of a run how it ended, how long ago, and once how many of its tasks are in', async () => {
+    const part = runSummary({ key: 'part', goal: 'Typo-tolerant queries', counts: { MERGED: 1, FAIL: 1 }, updated: now() - 2 * 86400 - 60 })
+    await renderBoth({ 'runs.view': 'blocks' }, [...RUNS(), part])
+    const said = (name: RegExp) => within(map()).getByRole('option', { name })
+    expect(said(/Dark mode/)).toHaveTextContent(/Review failed/)
+    expect(said(/Dark mode/)).toHaveTextContent(/2 h ago$/)
+    expect(said(/Rename the CLI flags/)).toHaveTextContent(/3 d ago$/)
+    expect(said(/Add auth/)).toHaveTextContent(/10m/) // at work: for how long
+    expect(said(/Typo-tolerant/)).toHaveTextContent('1/2')
+    expect(said(/Typo-tolerant/)).not.toHaveTextContent('1 of 2')
   })
 
   it('fades the runs a filter leaves out and keeps them where they were, with how many match', async () => {
@@ -248,7 +260,7 @@ describe('the blocks of All runs and the filters', () => {
     expect(row('Failed')).toHaveTextContent('1')
     expect(row('Finished')).toHaveTextContent('1')
     expect(row('payments-api')).toHaveTextContent('3')
-    expect(within(screen.getByRole('combobox', { name: 'Model' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['any model', 'sonnet:high'])
+    expect(within(screen.getByRole('combobox', { name: 'Model' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Any', 'sonnet:high'])
   })
 
   it('opens with the filters the layout kept', async () => {
@@ -303,6 +315,10 @@ describe('Selected run', () => {
     // Its tasks, each with what it does now, open it at that task.
     const tasks = within(screen.getByRole('region', { name: 'Tasks of this run' })).getAllByRole('button')
     expect(tasks.map((b) => b.textContent)).toEqual([expect.stringMatching(/^token-model.*Merged/), expect.stringMatching(/^tests.*Thinks/)])
+    expect(tasks.map((b) => b.tabIndex)).toEqual([0, -1]) // one stop, and the arrow keys go through them
+    tasks[0].focus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(tasks[1]).toHaveFocus()
     await userEvent.click(tasks[1])
     expect(openRun).toHaveBeenLastCalledWith('k1', 'tasks', 'tests')
     await userEvent.click(screen.getByRole('button', { name: 'Open' }))

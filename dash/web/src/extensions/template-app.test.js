@@ -9,12 +9,12 @@ import { fakeBridge } from './fake-bridge.js'
 const world = vi.hoisted(() => ({ heard: {}, app: { actions: [], title: null, dirty: false } }))
 vi.mock('../../../internal/extensions/kit/forge-kit.js', () => {
   // What the disk says is as it was when it was asked, also when the answer takes its time.
-  const say = async (area, method, ...of) => {
-    const answer = await world.disk.bridge[area][method](...of)
+  const say = async (disk, area, method, ...of) => {
+    const answer = await disk.bridge[area][method](...of)
     await world.slow?.[method]
     return answer
   }
-  const area = (name, own = {}) => new Proxy(own, { get: (mine, method) => mine[method] ?? ((...of) => say(name, method, ...of)) })
+  const area = (name, own = {}, disk = null) => new Proxy(own, { get: (mine, method) => mine[method] ?? ((...of) => say(disk ?? world.disk, name, method, ...of)) })
   return {
     forge: {
       hello: Promise.resolve({ read_only: false, context: null }),
@@ -26,6 +26,7 @@ vi.mock('../../../internal/extensions/kit/forge-kit.js', () => {
       panel: { set: async (now) => Object.assign(world.app, now), actions: async ({ actions }) => (world.app.actions = actions) },
       chat: { context: async () => {} },
       menu: (_at, items) => (world.menu = items),
+      for: () => ({ files: area('files', {}, world.disk) }), // the disk of the project that is picked now
     },
   }
 })
@@ -132,6 +133,28 @@ describe('what is typed in a note', () => {
     expect(text('Plan')).toBe('# Plan\n\nOn Friday.\n')
   })
 
+  it('stands when an AI changed the note meanwhile, whose text is then one step back', async () => {
+    const { forge } = await import('../../../internal/extensions/kit/forge-kit.js')
+    forge.ui.toast.mockClear()
+    await open('Plan')
+    type('# Plan\n\nOn Friday.\n')
+    world.disk.put('Plan.md', '# Plan\n\nOn Sunday.\n')
+    world.heard['files.changed']()
+    await quiet()
+    expect(field().value).toBe('# Plan\n\nOn Friday.\n')
+    vi.advanceTimersByTime(700)
+    await quiet()
+    expect(text('Plan')).toBe('# Plan\n\nOn Friday.\n')
+    expect(forge.ui.toast.mock.calls).toEqual([[expect.objectContaining({ title: 'Plan was changed while you typed' })]])
+    await press('undo')
+    expect([text('Plan'), field().value]).toEqual(['# Plan\n\nOn Sunday.\n', '# Plan\n\nOn Sunday.\n'])
+    // Typed on, it says nothing: nobody else wrote.
+    type('# Plan\n\nOn Monday.\n')
+    vi.advanceTimersByTime(700)
+    await quiet()
+    expect(forge.ui.toast).toHaveBeenCalledTimes(1)
+  })
+
   it('is not saved when the disk refuses it, says so, and goes with the next try', async () => {
     await open('Plan')
     const { write } = world.disk.bridge.files
@@ -150,6 +173,39 @@ describe('what is typed in a note', () => {
     await quiet()
     expect(text('Plan')).toBe('# Plan\n\nOn Monday.\n')
     expect(status()).toEqual(['4 words', 'saved'])
+  })
+})
+
+describe('when another project is picked', () => {
+  const NOTES = { 'Plan.md': '# Another plan\n' }
+  const pickAnother = async () => {
+    const { disk } = world
+    world.disk = fakeBridge(NOTES)
+    world.heard['project.changed']({ id: 'other', name: 'Other', root: '/work/other' })
+    await quiet()
+    return disk
+  }
+
+  it('what was typed a moment before goes to the project it was typed in', async () => {
+    await open('Plan')
+    type('# Plan\n\nOn Friday.\n')
+    const before = await pickAnother()
+    expect([before.text('Plan.md'), text('Plan')]).toEqual(['# Plan\n\nOn Friday.\n', NOTES['Plan.md']])
+    expect([names(), world.app.dirty]).toEqual([['Plan'], false])
+  })
+
+  it('so does what is being written just then, and it is no step of the other one', async () => {
+    await open('Plan')
+    type('# Plan\n\nOn Friday.\n')
+    let before
+    await slowly('update', async () => {
+      vi.advanceTimersByTime(700)
+      await quiet()
+      before = await pickAnother()
+    })
+    expect([before.text('Plan.md'), text('Plan')]).toEqual(['# Plan\n\nOn Friday.\n', NOTES['Plan.md']])
+    expect(world.app.dirty).toBe(false)
+    expect(world.app.actions.find(({ id }) => id === 'undo').disabled).toBe(true)
   })
 })
 

@@ -3,6 +3,7 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { watchDesktop } from './lib/desktop'
 import { PrefsStore } from './lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from './test/fakes'
 import { report } from './test/harnesses'
@@ -56,6 +57,47 @@ describe('App', () => {
     await renderApp()
     await waitFor(() => expect(areaOn('Home')).toHaveAttribute('aria-current', 'page'))
     expect(window.location.hash).toBe('#/home')
+  })
+
+  it('comes in whole, at the place where it was left', async () => {
+    const states = new Set<string>()
+    const look = new MutationObserver(() => {
+      const bar = document.querySelector('[data-slot=area-bar]')
+      if (!bar) return
+      const parts = ['sidebar', 'page-header'].filter((slot) => document.querySelector(`[data-slot=${slot}]`))
+      states.add([bar.querySelector('[aria-current=page]')?.getAttribute('aria-label'), ...parts].join(', '))
+    })
+    look.observe(document.body, { subtree: true, childList: true, attributes: true })
+    await renderApp({ 'nav.last': { address: '#/library/skills' } })
+    await waitFor(() => expect(document.title).toBe('Skills · Library · Forge'))
+    look.disconnect()
+    expect([...states]).toEqual(['Library, sidebar, page-header'])
+  })
+
+  it('has the buttons of its own window once, and before its settings are there', async () => {
+    const sent: string[] = []
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'linux' } }
+    const leave = watchDesktop()
+    let answer: (settings: unknown) => void = () => {}
+    stubFetch({ 'GET /app/prefs': () => new Promise((resolve) => (answer = resolve)) })
+    try {
+      render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
+      expect(document.querySelector('[data-window-drag][aria-busy=true]')).not.toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect(sent.at(-1)).toBe('wails:event:emit:forge:window:close')
+      await act(async () => answer({ 'setup.done': true }))
+      await waitFor(() => expect(document.querySelector('[data-slot=page-header]')).not.toBeNull())
+      expect(screen.getAllByRole('group', { name: 'Window' })).toHaveLength(1)
+    } finally {
+      cleanup()
+      leave()
+      delete window._wails
+    }
+  })
+
+  it('goes on without the layouts when their answer holds none', async () => {
+    await renderApp({}, '#/runs', { '/app/layouts': { nothing: 'of use' } })
+    expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page')
   })
 
   it('opens Projects at the newest one while none is picked', async () => {
@@ -118,18 +160,18 @@ describe('App', () => {
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).not.toHaveTextContent('ago')
     expect(areaOn('Home, 1 waiting')).toBeInTheDocument()
-    expect(bar).not.toHaveTextContent('mismatch')
+    expect(bar).not.toHaveTextContent('differ')
     // A field forge retyped is named in the status bar; the page goes on.
     act(() =>
       ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/runs/0/task_count', value: 'two' }] } }),
     )
-    expect(bar).toHaveTextContent('forge API mismatch')
+    expect(bar).toHaveTextContent('forge and the app differ')
     expect(bar).toHaveTextContent('1 run working')
     // Once forge's data is a while old, the bar says so.
     act(() => ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now() - 125_000 } }))
     act(() => ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, data_server: { ...STATUS.data_server, state: 'starting' } } }))
     expect(bar).toHaveTextContent('forge data starting')
-    expect(bar).toHaveTextContent('read 2 min ago')
+    expect(bar).toHaveTextContent('Read 2 min ago')
   })
 
   it('answers the workbench keys', async () => {
@@ -147,6 +189,14 @@ describe('App', () => {
     expect(document.documentElement.dataset.keyboard).toBe('tab')
     fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true })
     expect(document.documentElement.dataset.keyboard).toBe('on')
+  })
+
+  it('puts no ring on a panel for a key that opens the palette or sizes the app', async () => {
+    await renderApp()
+    fireEvent.keyDown(window, { code: 'Equal', ctrlKey: true })
+    fireEvent.keyDown(window, { code: 'KeyK', ctrlKey: true })
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(document.documentElement.dataset.keyboard).toBeUndefined()
   })
 
   it('opens once for a key that is held down', async () => {
@@ -210,7 +260,7 @@ describe('App', () => {
     fireEvent.click(areaOn('Settings'))
     // The page's code is read when it is first opened, which takes a busy computer more than a second.
     const about = await screen.findByRole('region', { name: 'About' }, { timeout: 4000 })
-    expect(about).toHaveTextContent('forge 0.24/opt/forgefound on PATH')
+    expect(about).toHaveTextContent('forge 0.24/opt/forgeFound on PATH')
   })
 
   it('shows a banner over the workbench while the data server is down', async () => {
@@ -234,6 +284,13 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await waitFor(() => expect(areaOn('Home')).toHaveAttribute('aria-current', 'page'))
     expect(window.location.hash).toBe('#/home')
+    // And by the keys that every browser has for it, which are the browser's where the app has no page to go to.
+    expect(fireEvent.keyDown(window, { code: 'ArrowLeft', altKey: true })).toBe(true)
+    expect(fireEvent.keyDown(window, { code: 'ArrowRight', altKey: true })).toBe(false)
+    await waitFor(() => expect(window.location.hash).toBe('#/runs/all'))
+    expect(fireEvent.keyDown(window, { code: 'ArrowRight', altKey: true })).toBe(true)
+    expect(fireEvent.keyDown(window, { code: 'ArrowLeft', altKey: true })).toBe(false)
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
   })
 
   it('keeps a goal half written on Home while Runs shows', async () => {

@@ -77,6 +77,13 @@ async function renderSettings(values: Record<string, unknown> = {}, status: Reco
 const RED = `${'rgb'}(200, 30, 30)`
 const HASH = '#'
 
+// startClock has a stopped clock go on once all that waits for it is done: with jsdom's next frame left behind in the
+// stopped one, no later test of this file would see a frame.
+function startClock() {
+  act(() => vi.runAllTimers())
+  vi.useRealTimers()
+}
+
 // pressNotice presses the key of the last notice (Undo).
 function pressNotice(add: { mock: { lastCall?: Parameters<typeof toast.add> } }) {
   add.mock.lastCall?.[0].actionProps?.onClick?.({} as never)
@@ -303,7 +310,7 @@ describe('a setting one is led to', () => {
     const quit = screen.getByRole('button', { name: 'Quit the app…' })
     expect(quit).toHaveFocus()
     expect(quit).not.toHaveAttribute('tabindex', '-1')
-    vi.useRealTimers()
+    startClock()
   })
 
   it('is waited for while the page reads it, and given up when it does not come', async () => {
@@ -311,16 +318,16 @@ describe('a setting one is led to', () => {
     const kinds = (...ids: string[]) => h.event('notifications', { ...NOTES, kinds: ids.map((id) => ({ id, on: true })) })
     const named = (id: string) => document.querySelector(`[data-setting-name=${id}]`)
     vi.useFakeTimers()
-    act(() => showSetting('verification-fails'))
-    kinds('needs-you', 'verification')
+    act(() => showSetting('the-data-server-stops'))
+    kinds('needs-you', 'data-down')
     act(() => vi.advanceTimersByTime(100))
-    expect(named('verification-fails')).toHaveFocus()
+    expect(named('the-data-server-stops')).toHaveFocus()
     act(() => showSetting('a-harness-update-is-ready'))
     act(() => vi.advanceTimersByTime(6000))
-    kinds('needs-you', 'verification', 'harness-update')
+    kinds('needs-you', 'data-down', 'harness-update')
     act(() => vi.advanceTimersByTime(200))
     expect(named('a-harness-update-is-ready')).not.toHaveFocus()
-    vi.useRealTimers()
+    startClock()
   })
 })
 
@@ -422,6 +429,7 @@ describe('themes', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Customise Slate' }))
     const editor = await screen.findByRole('region', { name: 'Edit My Slate' })
+    await waitFor(() => expect(within(editor).getByRole('textbox', { name: 'Name' })).toHaveFocus()) // the key that led here is gone
     // it is one of yours once it is saved, not before
     expect(within(themes).getByRole('radio', { name: 'My Slate, not saved' })).toBeChecked()
     expect(h.saved.get('themes.custom')).toBeUndefined()

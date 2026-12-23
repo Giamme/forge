@@ -51,6 +51,9 @@ node -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
 const checks = ["page", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
 const failed = checks.filter((c) => r[c] !== true)
+if (!/^#[0-9a-f]{6}$/.test(r.ground)) failed.push("ground")
+// The page leaves its first 80 by 30 pixels to the buttons of a Mac (--lights), and what stands beside them wants some air.
+if (r.os === "darwin" && !(r.corner && r.corner.right > 20 && r.corner.right <= 72 && r.corner.bottom <= 28)) failed.push("corner " + JSON.stringify(r.corner))
 if (r.error || failed.length) { console.error("failed:", failed.join(", "), r.error || ""); process.exit(1) }
-console.log("the window opened and its title bar works:", checks.join(", "))
+console.log("the window opened, its title bar works and it has the colour of the page:", checks.join(", "), r.ground)
 ' "$out/smoke.json"

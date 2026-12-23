@@ -103,14 +103,14 @@ export async function createStage(host, cb = {}) {
   }
   const PLAIN = new Set(['PENDING', 'NONE', 'UNKNOWN', 'OUTDATED']);   // unlit: no glow and no tint
   function baseTargets(el) {
-    const T = el.tgt, s = el.status, light = E.theme === 'light';
-    T.lit = PLAIN.has(s) ? 0 : .32;
-    T.tint = PLAIN.has(s) ? 0 : light ? .34 : .1;          // a pale panel shows a lit section by its colour: no glow to carry it
+    const T = el.tgt, s = el.status, light = E.theme === 'light', hollow = E.isHollow(s);
+    T.lit = PLAIN.has(s) ? 0 : hollow ? .9 : .32;          // a hollow state is all in its edge
+    T.tint = PLAIN.has(s) || hollow ? 0 : light ? .34 : .1;   // a pale panel shows a lit section by its colour: no glow to carry it
     T.vis = 1; T.op = 1; T.opB = 1;
     // Not started yet. OUTDATED is a finished review that is no longer current, so it stays solid.
     if (s === 'PENDING' || s === 'NONE') { T.opB = .55; T.op = .8; }
     // parts are small: their status has to read from the colour of the whole piece
-    if (el.kind === 'part' && !PLAIN.has(s)) { T.tint = light ? .5 : .32; T.lit = .55; }
+    if (el.kind === 'part' && !PLAIN.has(s) && !hollow) { T.tint = light ? .5 : .32; T.lit = .55; }
   }
   // a label plane on the roof or the front, redrawn only when what it shows changes
   function label(el, w, h, P, draw, where, at) {
@@ -130,9 +130,9 @@ export async function createStage(host, cb = {}) {
   }
   function display(el, text, { w, x, y, z }) {
     return el.disp = label(el, w, 16, 4, (cx, s, C) => {
-      cx.fillStyle = C.glassOff; cx.strokeStyle = el.cur.sel > .5 ? C.acc : C.detail; cx.lineWidth = Math.max(1, .5 * s);
+      cx.fillStyle = C.glassOff; cx.strokeStyle = el.cur.sel > .5 ? C.pick : C.detail; cx.lineWidth = Math.max(1, .5 * s);
       E.rr(cx, s, .5, .5, w - 1, 15, 3); cx.fill(); cx.stroke();
-      cx.fillStyle = E.statusHex(el.status); cx.beginPath(); cx.arc(7 * s, 8 * s, 2.6 * s, 0, 7); cx.fill();
+      E.lamp(cx, s, 7, 8, 2.6, el.status);
       const f = E.fit(text(el), w - 18, 12, 8.5, 1, 4.5);
       if (f) { E.font(cx, f.f, s); cx.fillStyle = C.ink; cx.textBaseline = 'middle'; cx.fillText(f.L[0], 13 * s, 8.3 * s, (w - 18) * s); cx.textBaseline = 'alphabetic'; }
     }, 'root', { front: true, x, y, z });
@@ -146,13 +146,9 @@ export async function createStage(host, cb = {}) {
     E.loopAt(-22, -22, px + 44, py + 44, 18, .06, E.lineMat, plateG, 12);
     for (const dd of districts) {
       E.inset(dd.x, dd.y, 0, dd.w, dd.d, 16, plateG);
-      const name = String(names(dd) || '').toUpperCase(); if (!name) continue;
-      const f = Math.max(9, Math.min(26, (dd.w - 60) / (name.length * (E.CW + .14))));
-      const tw = Math.min(dd.w - 30, name.length * f * (E.CW + .14) + 6);
-      const t = E.tplane(tw, f * 1.4, 4, (x, s, C) => {
-        E.font(x, f, s); x.letterSpacing = `${(f * .14 * s).toFixed(1)}px`; x.fillStyle = dd.warn ? E.statusHex('fail') : C.ink;
-        x.fillText(name, 0, f * 1.05 * s, tw * s); x.letterSpacing = '0px';
-      }, plateG);
+      if (!names(dd)) continue;
+      const name = E.heading(names(dd)), f = Math.max(9, Math.min(26, (dd.w - 60) / name.em)), tw = Math.min(dd.w - 30, name.em * f + 6);
+      const t = E.tplane(tw, f * 1.4, 4, (x, s, C) => name.draw(x, s, f, 0, f * 1.05, dd.warn ? E.statusHex('fail') : C.ink, tw), plateG);
       E.roofAt(t, dd.x + 18, dd.y + 12, 0); DISTRICTS.push(t);
     }
     return plateG;
@@ -201,8 +197,8 @@ export async function createStage(host, cb = {}) {
       body(el);
       label(el, w - 24, 48, 4, (cx, s, C, e) => {
         const r = e.data.run, sel = e.cur.sel > .5;
-        const nm = E.fit(String(r.goal || 'Untitled run').split('\n')[0], w - 30, 32, 17, 2, 6);
-        if (nm) E.lines(cx, s, nm, 2, 2, sel ? C.accHi : C.inkHi, w - 30, 500);
+        const nm = E.fitWords(String(r.goal || 'Untitled run').split('\n')[0], w - 30, 32, 17, 2, 6, 500);
+        if (nm) E.lines(cx, s, nm, 2, 2, sel ? C.pickHi : C.inkHi, w - 30, 500);
         E.font(cx, 7, s); cx.fillStyle = C.ink;
         cx.fillText(E.ellipsis(`${RM.basename(r.repo)} · ${r.run_id || ''}${r.kind === 'solo' ? ' · solo' : ''}`, Math.floor((w - 30) / (7 * E.CW))), 2 * s, 44 * s);
       }, 'cover', { x: x + 12, y: y + 8, z: h });
@@ -265,8 +261,8 @@ export async function createStage(host, cb = {}) {
     body(el);
     el.roof = label(el, w - 24, d - 26, 4, (cx, s, C, e) => {
       const tk = e.data.task, sel = e.cur.sel > .5;
-      E.font(cx, 21, s, 600); cx.fillStyle = sel ? C.accHi : C.inkHi; cx.fillText(E.ellipsis(tk.id, Math.floor((w - 30) / (21 * E.CW))), 2 * s, 19 * s);
-      const tl = E.fit(tk.title || '', w - 30, 24, 10, 2, 5);
+      E.font(cx, 21, s, 600); cx.fillStyle = sel ? C.pickHi : C.inkHi; cx.fillText(E.ellipsis(tk.id, Math.floor((w - 30) / (21 * E.CW))), 2 * s, 19 * s);
+      const tl = E.fitWords(tk.title || '', w - 30, 24, 10, 2, 5);
       if (tl) E.lines(cx, s, tl, 2, 25, C.ink, w - 30, 400);
       E.font(cx, 9, s, 500); cx.fillStyle = C.ink;
       cx.fillText(E.ellipsis(`${tk.dwarf || '—'}${tk.explored ? ' *' : ''} → ${tk.qa || '—'}`, Math.floor((w - 30) / (9 * E.CW))), 2 * s, 57 * s);
@@ -290,18 +286,18 @@ export async function createStage(host, cb = {}) {
   }
   function finishInfo(id) {
     const F = st.plan && st.plan.finish, run = st.run; if (!F) return {};
-    if (id === 'f:integration') return { title: 'INTEGRATION', sub: `${F.integration.merged}/${F.integration.total} merged`, status: F.integration.status, line: F.integration.accepted ? 'at ' + String(F.integration.accepted).slice(0, 10) : 'into forge/' + (run.run_id || '…') + '-integration' };
+    if (id === 'f:integration') return { title: 'Integration', sub: `${F.integration.merged}/${F.integration.total} merged`, status: F.integration.status, line: F.integration.accepted ? 'at ' + String(F.integration.accepted).slice(0, 10) : 'into forge/' + (run.run_id || '…') + '-integration' };
     if (id === 'f:verification') {
       const V = F.verification, n = V.lanes.length, plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
       const line = V.mode === 'lanes' ? `${plural(n, 'lane')} · ${plural(V.reruns, 'rerun')}` : V.runs ? plural(V.runs, 'run') : 'not run yet';
-      return { title: 'VERIFICATION', sub: V.command || (V.mode === 'lanes' ? V.lanes.map(l => l.name).join(' · ') : 'no command recorded'), status: V.status, line };
+      return { title: 'Verification', sub: V.command || (V.mode === 'lanes' ? V.lanes.map(l => l.name).join(' · ') : 'no command recorded'), status: V.status, line };
     }
     const status = finishStatus(id, { status: F.final.status });
     const src = status === 'OUTDATED' && st.replay !== null ? (RM.reviewAt(run, st.replay) || F.final) : F.final;
     const f = F.final.findings;
     const line = status === 'OUTDATED' ? RM.reviewSinceLine(src)
       : F.final.status === 'NONE' ? 'opt-in: forge review <plan>' : F.final.count > 1 ? `${F.final.count} reviews` : status;
-    return { title: 'FINAL REVIEW', sub: F.final.requested ? (F.final.spec || 'reviewer not chosen') : 'not requested', status, findings: f, line };
+    return { title: 'Final review', sub: F.final.requested ? (F.final.spec || 'reviewer not chosen') : 'not requested', status, findings: f, line };
   }
   function buildFinish(m, p, g) {
     const [x, y, w, d, h] = p;
@@ -312,7 +308,7 @@ export async function createStage(host, cb = {}) {
     el.roof = label(el, w - 24, d - 28, 4, (cx, s, C, e) => {
       const fi = finishInfo(e.id), sel = e.cur.sel > .5;
       if (fi.status === 'NONE') { cx.setLineDash([2.4 * s, 1.8 * s]); cx.strokeStyle = C.line; cx.lineWidth = Math.max(1, .3 * s); E.rr(cx, s, .5, .5, w - 25, d - 29, 5); cx.stroke(); cx.setLineDash([]); }
-      E.font(cx, 15, s, 600); cx.fillStyle = sel ? C.accHi : C.inkHi; cx.fillText(fi.title || '', 4 * s, 17 * s);
+      E.heading(fi.title || '', 600, 0).draw(cx, s, 15, 4, 17, sel ? C.pickHi : C.inkHi);
       const sub = E.fit(fi.sub || '', w - 34, 22, 9.5, 2, 5); if (sub) E.lines(cx, s, sub, 4, 23, C.ink, w - 34, 400);
       if (fi.findings) { let bx = 4; for (const sev of ['P0', 'P1', 'P2', 'P3']) if (fi.findings[sev]) bx += chip(cx, s, C, bx, 46, `${sev}×${fi.findings[sev]}`, E.sevHex(sev)) + 3;
         if (fi.findings.plausible) chip(cx, s, C, bx, 46, `~${fi.findings.plausible}`, E.statusHex('pending'), { fill: false }); }
@@ -369,10 +365,8 @@ export async function createStage(host, cb = {}) {
       const zx = x + padX + ci * (cw + gx), zy = y + padT;
       const zm = E.lmat({ dashed: true, dashSize: 4 * TS, gapSize: 3 * TS });
       E.loopAt(zx - 3, zy - 13, cw + 6, R * ch + (R - 1) * gy + 16, 5, .32, zm, G, 6).computeLineDistances();
-      const nm = z.name, f = Math.min(6.5, cw / (nm.length * (E.CW + .12) + 2));
-      const t = E.tplane(Math.min(cw, nm.length * f * (E.CW + .12) + 4), f * 1.5, E.pxIn(w, d), (cx, s, Cc) => {
-        E.font(cx, f, s); cx.letterSpacing = `${(f * .12 * s).toFixed(2)}px`; cx.fillStyle = Cc.ink; cx.fillText(nm, 0, f * 1.1 * s); cx.letterSpacing = '0px';
-      }, G);
+      const nm = E.heading(z.name, 400, .12), f = Math.min(6.5, cw / (nm.em + 2));
+      const t = E.tplane(Math.min(cw, nm.em * f + 4), f * 1.5, E.pxIn(w, d), (cx, s, Cc) => nm.draw(cx, s, f, 0, f * 1.1, Cc.ink), G);
       E.roofAt(t, zx, zy - 11, .3);
       el.zoneEls.push({ mat: zm, lab: t });
       z.parts.forEach((pid, ri) => {
@@ -483,7 +477,7 @@ export async function createStage(host, cb = {}) {
       E.roofAt(t, r.x + 2, 30, .1);
     }
     if (!X.items.length && !X.extra.length) {
-      const t = E.tplane(400, 20, 3, (cx, s, C) => { E.font(cx, 12, s); cx.fillStyle = C.ink; cx.fillText('Nothing has run yet: no attempt timings recorded.', 4 * s, 14 * s); }, X.plateG);
+      const t = E.tplane(400, 20, 3, (cx, s, C) => E.line(cx, s, 12, 'Nothing has run yet: no attempt timings recorded.', 4, 14, C.ink, 392), X.plateG);
       E.roofAt(t, 60, 80, .1);
     }
     for (const it of X.items.concat(X.extra)) buildAttempt(it, g);
@@ -526,7 +520,7 @@ export async function createStage(host, cb = {}) {
       const item = e.data.item, sel = e.cur.sel > .5;
       const title = item.vlane ? 'verify · ' + item.vlane : item.kind === 'verification' ? 'verification' : item.kind === 'review' ? 'final review' : item.task + (item.attempt ? ' · A' + item.attempt : '');
       const f = Math.min(11, Math.max(4, (lw - 4) / Math.max(4, title.length * E.CW)));
-      E.font(cx, f, s, 600); cx.fillStyle = sel ? C.accHi : item.ghost ? C.ink : C.inkHi; cx.fillText(E.ellipsis(title, Math.floor((lw - 2) / (f * E.CW))), 1 * s, (f + 1) * s);
+      E.font(cx, f, s, 600); cx.fillStyle = sel ? C.pickHi : item.ghost ? C.ink : C.inkHi; cx.fillText(E.ellipsis(title, Math.floor((lw - 2) / (f * E.CW))), 1 * s, (f + 1) * s);
       // segments: when the dwarf and the review ran inside this attempt
       const t0 = item.start, span = Math.max(1, item.end - item.start), by = it.d - 34;
       for (const sg of item.segs) {
@@ -656,6 +650,9 @@ export async function createStage(host, cb = {}) {
     if (el.kind === 'run') return E.ellipsis(String(el.data.run.goal || el.data.run.run_id || '').split('\n')[0], 34);
     const it = el.data.item; return it ? it.task || it.review || it.kind || '' : '';
   }
+  // an id stands in the monospace face, the name of a run or of a finish block in the one for words
+  const inWords = el => el.kind === 'finish' || el.kind === 'run';
+  const tagWidth = el => { const text = tagText(el); return Math.ceil(text.length * 11 * (inWords(el) ? E.advance(text, 600) : E.CW)) + 26; };
   // the elements a tag can name in the view shown: plan blocks, the attempts on the time axis, the map's runs
   function taggable(el) {
     if (st.view === 'atlas') return el.kind === 'run';
@@ -665,13 +662,14 @@ export async function createStage(host, cb = {}) {
   function roofTop(el) { el.root.updateWorldMatrix(true, false); return el.root.localToWorld(W(el.n.x + el.n.w / 2, el.n.y + el.n.d / 2, el.n.h * (el.cur.hk || 1) + el.cover.position.y / TS)); }
   function tagFor(el) {
     let t = TAGS.get(el.id); if (t) return t;
-    const id = el.id, text = tagText(el), w = Math.ceil(text.length * 11 * E.CW) + 26;
+    const id = el.id, text = tagText(el), w = tagWidth(el);
     t = E.sprite(w, 22, 3, (x, s, C) => {
-      const cur = EL.get(id) || el, col = E.statusHex(cur.status);
+      const cur = EL.get(id) || el;
       E.rr(x, s, 1, 1, w - 2, 20, 6); x.globalAlpha = .92; x.fillStyle = C.bg; x.fill(); x.globalAlpha = 1;
-      x.strokeStyle = sameSel(cur) ? C.acc : C.line; x.lineWidth = Math.max(1, s); x.stroke();
-      x.fillStyle = col; x.beginPath(); x.arc(10 * s, 11 * s, 3.2 * s, 0, 7); x.fill();
-      E.font(x, 11, s, 600); x.fillStyle = C.inkHi; x.fillText(text, 18 * s, 15 * s);
+      x.strokeStyle = sameSel(cur) ? C.pick : C.line; x.lineWidth = Math.max(1, s); x.stroke();
+      E.lamp(x, s, 10, 11, 3.2, cur.status);
+      if (inWords(el)) E.line(x, s, 11, text, 18, 15, C.inkHi, w - 24, 600);
+      else { E.font(x, 11, s, 600); x.fillStyle = C.inkHi; x.fillText(text, 18 * s, 15 * s); }
     }, { screen: true, px: TAG_PX });
     t.mesh.center.set(.5, -.2); t.mat.depthTest = false; t.mesh.renderOrder = 6;
     world.add(t.mesh); TAGS.set(id, t); return t;
@@ -687,8 +685,8 @@ export async function createStage(host, cb = {}) {
       const tiny = px < TINY && st.view === 'run';
       if (el.roof && el.roofTiny !== tiny) { el.roofTiny = tiny; el.roof.mesh.visible = st.layers.roof && !tiny; }
       if (!p.on || px >= READ || el.tgt.vis < .5) continue;
-      const w = (Math.ceil(tagText(el).length * 11 * E.CW) + 26) * TAG_PX / 22;
-      cands.push({ key: el.id, x: p.x, y: p.y - 4, w: w + 8, h: TAG_PX + 6, pri: (sel.has(el.id) ? 1e9 : 0) + (el.id === st.hover ? 1e8 : 0) + (el.status === 'RUNNING' ? 1e6 : 0) + px });
+      const w = (TAGS.get(el.id)?.w ?? tagWidth(el)) * TAG_PX / 22;
+      cands.push({ key: el.id, ...E.hung(p.x, p.y - 4, w, TAG_PX), w: w + 8, h: TAG_PX + 6, pri: (sel.has(el.id) ? 1e9 : 0) + (el.id === st.hover ? 1e8 : 0) + (el.status === 'RUNNING' ? 1e6 : 0) + px });
     }
     // a finding's mark is never covered: its head goes in first, as a place no tag may take
     if (st.view === 'run' && st.layers.beacons) {
@@ -980,7 +978,7 @@ export async function createStage(host, cb = {}) {
       const pulseK = el.pulse && st.replay === null ? pulse : el.pulse ? .6 : 0;
       if (el.pulse) pulsing = true;
       const col = el.metricCol || el.col;
-      TMP.copy(col).lerp(E.accent, c.sel);
+      TMP.copy(col).lerp(E.picked, c.sel);
       if (c.route > .01) TMP.lerp(E.INKHI, .55 * c.route * (1 - c.sel));   // a set route: its blocks' hairlines take the route lamp
       E.paint(el.M, c.vis, Math.min(1, Math.max(c.lit + c.sel * .9, c.route * .85)), c.hov, c.op * ol * gf, c.opB * ob * gf, TMP, 0);
       if (c.tint > .001) el.M.body.color.lerp(TMP2.copy(col), c.tint * c.vis);
@@ -998,7 +996,7 @@ export async function createStage(host, cb = {}) {
             const qa = EL.get(f.a), qb = EL.get(f.b), o = segT(Math.min(qa ? qa.q || 0 : 0, qb ? qb.q || 0 : 0), .7, 1) * gf;
             f.line.visible = f.cone.visible = o > .01;
             const hot = st.sel && (sel(f.a) || sel(f.b)) ? 1 : 0;
-            E.lineCol(f.mat, E.outlineMat.uniforms.color.value, f.col ? 1 : hot, 1, f.col || E.accent); f.mat.linewidth = E.lineMat.linewidth * (f.col ? 1.6 : 1.15 + .5 * hot); E.setOp(f.mat, o);
+            E.lineCol(f.mat, E.outlineMat.uniforms.color.value, f.col ? 1 : hot, 1, f.col || E.picked); f.mat.linewidth = E.lineMat.linewidth * (f.col ? 1.6 : 1.15 + .5 * hot); E.setOp(f.mat, o);
             f.am.color.copy(f.mat.color); f.am.opacity = o; if (f.lab) f.lab.mat.opacity = o;
           }
         }
@@ -1011,8 +1009,8 @@ export async function createStage(host, cb = {}) {
       const vis = Math.min(a ? a.cur.vis : 1, b ? b.cur.vis : 1);
       const want = Math.max(f.hot, f.crit, f.route || 0);
       f.cur += (want - f.cur) * kk; if (Math.abs(want - f.cur) > .002) moving = true;
-      // a set route is drawn in the route lamp's white; the critical path and hover keep the accent
-      E.lineCol(f.mat, E.outlineMat.uniforms.color.value, f.crit ? 1 : f.cur * .9, vis, f.route && !f.crit ? E.INKHI : E.accent);
+      // a set route is drawn in the route lamp's white, the critical path in the accent, and what is picked or pointed at as such
+      E.lineCol(f.mat, E.outlineMat.uniforms.color.value, f.crit ? 1 : f.cur * .9, vis, f.crit ? E.accent : f.route ? E.INKHI : E.picked);
       if (!f.crit && !f.cur) f.mat.color.lerp(E.INKHI, .12);
       f.mat.linewidth = E.lineMat.linewidth * (1 + .9 * Math.max(f.cur, f.crit));
       E.setOp(f.mat, (.55 + .45 * Math.max(f.cur, f.crit)) * gf);
@@ -1111,8 +1109,7 @@ export async function createStage(host, cb = {}) {
     tip.hidden = false;
     // inside the part of the stage the modules and the stage's keys leave free
     const r = host.getBoundingClientRect(), tw = tip.offsetWidth || 240, th = tip.offsetHeight || 80, I = E.overlayInset();
-    const bank = CTL && !CTL.bank.hidden ? CTL.bank.getBoundingClientRect() : null;
-    const L = I.l + 4, R = r.width - I.r - (bank && bank.width && bank.left - r.left > r.width / 2 ? r.right - bank.left + 4 : 8), T = I.t + 4, B = r.height - I.b - 8;
+    const L = I.l + 4, R = r.width - I.r - (I.r ? 4 : 8), T = I.t + 4, B = r.height - I.b - 8;
     let x = cx - r.left + 16, y = cy - r.top + 16;
     if (x + tw > R) x = cx - r.left - tw - 16;
     if (y + th > B) y = cy - r.top - th - 16;
@@ -1307,13 +1304,14 @@ export async function createStage(host, cb = {}) {
   }
   let CTL = null, ctlQ = 0;
   const syncCtl = () => { if (CTL && !ctlQ) ctlQ = requestAnimationFrame(() => { ctlQ = 0; CTL.sync(); }); };
+  const keysOut = () => { if (CTL) CTL.sync(); };          // before the first framing, which leaves them their room
   const api = {
     showAtlas(runs, filter, opts = {}) {
       st.runs = list(runs); st.filter = filter || {}; st.atlasOpts = { showAll: !!opts.showAll };
       const A = RM.atlasModel(st.runs, st.filter, { now: nowSec(), ...st.atlasOpts });
       const sig = JSON.stringify(A.modules.map(m => [m.id, m.tasks.length, m.layer]));
       if (st.view !== 'atlas' || sig !== st.atlasSig) {
-        leaveCloud(); st.view = 'atlas'; st.run = null; st.sel = null; clearWorld(); st.atlasSig = sig; st.rebuilds++; buildAtlas();
+        leaveCloud(); st.view = 'atlas'; st.run = null; st.sel = null; clearWorld(); st.atlasSig = sig; st.rebuilds++; keysOut(); buildAtlas();
       } else updateAtlas();
       E.canvas.setAttribute('aria-label', `Map of ${A.modules.length} runs, ${A.matches} matching the filter${A.hidden ? `, ${A.hidden} older runs hidden` : ''}`);
       retarget();
@@ -1329,6 +1327,7 @@ export async function createStage(host, cb = {}) {
       if (first || key !== st.structure) {
         leaveCloud(); st.view = 'run'; st.structure = key; buildRun();
         if (first) {
+          keysOut();
           const b = boxOf(st.mode);
           if (!reduce) { E.frameBox(b, 0, 26); }
           if (st.sel) frameSelection(first ? 1100 : 850); else E.frameBox(b, first ? 1000 : 700, 26);

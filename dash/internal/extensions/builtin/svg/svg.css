@@ -20,6 +20,7 @@
   overflow: hidden;
   outline: none;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 #app:not([data-place="edit"]) > main > :is(#canvas, #strip, #float),
@@ -140,6 +141,7 @@
   font: 13px / 1.55 var(--fd-font-sans);
   text-align: center;
   justify-items: center;
+  overflow-wrap: anywhere; /* a project may have a long name without a space */
 }
 .first > :is(h1, p) {
   margin: 0;
@@ -185,6 +187,9 @@
 .fd-section > .shelf {
   margin: 0 -6px;
   padding: 0;
+}
+.shelf > .fd-caption {
+  margin-inline: 6px; /* words stand under the heading, not at the edge of the rows' tiles */
 }
 .entry {
   display: flex;
@@ -475,7 +480,7 @@ h3 > .more {
 #canvas {
   background: var(--ground-2);
 }
-#canvas:focus-visible {
+:root:not([data-fd-pressed]) #canvas:focus-visible {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pick) 45%, transparent);
 }
 .world,
@@ -613,7 +618,6 @@ h3 > .more {
 .lines .twist {
   fill: transparent;
   stroke: none;
-  cursor: alias;
 }
 .lines .guide {
   stroke: var(--measure);
@@ -717,6 +721,7 @@ h3 > .more {
   white-space: pre;
   caret-color: var(--pick);
   transform-origin: 0 0;
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -1023,35 +1028,7 @@ textarea.source:focus {
 }
 .gradient {
   display: grid;
-  gap: 14px;
-}
-.ramp {
-  position: relative;
-  height: 20px;
-  margin: 0 7px;
-  border-radius: 4px;
-  background: var(--ramp), repeating-conic-gradient(#d5d8de 0% 25%, #ffffff 0% 50%) 0 0 / 10px 10px;
-  box-shadow: 0 0 0 1px var(--fd-rule-2);
-  cursor: copy;
-}
-.ramp > button {
-  position: absolute;
-  top: -3px;
-  width: 14px;
-  height: 26px;
-  margin-left: -7px;
-  padding: 0;
-  border: 2px solid var(--fd-module);
-  border-radius: 4px;
-  outline: 0;
-  background: var(--shows);
-  box-shadow: 0 0 0 1px var(--fd-muted);
-  cursor: ew-resize;
-  touch-action: none;
-}
-.ramp > button[aria-pressed="true"] {
-  z-index: 1;
-  box-shadow: 0 0 0 2px var(--pick);
+  gap: 8px;
 }
 .reals:not([data-ground="light"]) {
   margin-top: 1px;
@@ -1069,6 +1046,7 @@ svg-compare {
   overflow: hidden;
   background: var(--ground-2);
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
   cursor: grab;
   --pick: #1c6fd4;

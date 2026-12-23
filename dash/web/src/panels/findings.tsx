@@ -8,6 +8,7 @@ import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Severity } from '@/components/forge/severity'
 import { AgainKey } from '@/components/again-key'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -40,7 +41,7 @@ import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
 import { FindingActions } from './finding-actions'
 import { FindingState } from './finding-parts'
-import { Bar, Choices, Foot, Model, Say } from './library-parts'
+import { Bar, Choices, Foot, Model } from './library-parts'
 import { useFindingsPick, useProjectHere } from './use-project'
 
 const GRID = 'findings' // the settings key of its columns
@@ -112,7 +113,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
         <label className="flex items-center gap-1.5">
           <span className="label-small text-muted-foreground">Severity</span>
           <NativeSelect size="sm" value={filter.severity} onChange={(e) => setFilter({ ...filter, severity: e.target.value as FindingFilter['severity'] })}>
-            <NativeSelectOption value="all">all</NativeSelectOption>
+            <NativeSelectOption value="all">All</NativeSelectOption>
             {SEVERITIES.map((s) => (
               <NativeSelectOption key={s} value={s}>
                 {s}
@@ -131,7 +132,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
         />
         <span className="flex flex-none items-center gap-1.5">
           {shadows > 0 && (
-            <label className="mr-1 flex items-center gap-1.5 text-[12.5px] text-ink-2" title="Findings of shadow reviews, which check a reviewer and hold nothing back">
+            <label className="mr-1 flex items-center gap-1.5 text-[12.5px] text-ink-2" title="Findings of second reviews, which check the first and hold nothing back">
               <input
                 type="checkbox"
                 checked={filter.shadow}
@@ -139,7 +140,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
                 onChange={(e) => setFilter({ ...filter, shadow: e.target.checked, status: filter.status === 'shadow' ? 'all' : filter.status })}
                 className="accent-[var(--fd-route)]"
               />
-              Shadow reviews <span className="mono-meta text-muted-foreground">{shadows}</span>
+              Second reviews <span className="mono-meta text-muted-foreground">{shadows}</span>
             </label>
           )}
           <GridColumnsMenu table={table} id={GRID} />
@@ -172,9 +173,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
       )}
       <div className="min-h-0 flex-1">
         {!findings.value ? (
-          <Say busy={findings.loading} alert={!!findings.error}>
-            {findings.error ? `forge could not read the findings: ${findings.error}.` : 'Reading the findings.'}
-          </Say>
+          <Reading what="the findings" error={findings.error} />
         ) : (
           <DataGrid
             table={table}
@@ -190,7 +189,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
                 {rows.length === 0
                   ? 'No review finding in this project yet.'
                   : counts.all === 0
-                    ? 'Only shadow reviews found something. Tick Shadow reviews to see it.'
+                    ? 'Only second reviews found something. Tick Second reviews to see it.'
                     : filter.status === 'open' && !narrowed
                       ? 'Nothing is open: every finding was dealt with.'
                       : 'No finding matches.'}
@@ -227,7 +226,7 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
   const times = f.count ?? 1
   return (
     <div ref={cell} className="@container relative flex min-w-0 items-start gap-2">
-      {p === null ? <span className="w-7 flex-none text-center mono-meta text-muted-foreground">—</span> : <Severity p={p} className="flex-none" />}
+      <Severity p={p} className="flex-none" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-body font-semibold text-ink-strong" title={summaryOf(f)}>
@@ -338,7 +337,7 @@ function findingColumns({ checked, toggle, root, goals }: Cells): GridColumn<Fin
       id: 'status',
       header: 'State',
       accessorFn: (row) => row.status,
-      size: 108,
+      size: 122, // “Second review” in full
       cell: ({ row }) => (
         <span className="flex">
           <FindingState finding={row.original} />

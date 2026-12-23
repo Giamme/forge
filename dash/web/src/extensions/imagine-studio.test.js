@@ -6,6 +6,7 @@ import { shapeById } from '../../../extensions/imagine/pictures/shapes.js'
 import { keep, lighten, tagOf } from '../../../extensions/imagine/view/files.js'
 import { Making } from '../../../extensions/imagine/view/making.js'
 import { pictureMenu, placedMenu } from '../../../extensions/imagine/view/menu.js'
+import { Looks } from '../../../extensions/imagine/looks/looks.js'
 import { Studio } from '../../../extensions/imagine/view/studio.js'
 import { drawing, imagineWorld, later, Painter, until, written } from './imagine-world.js'
 
@@ -154,6 +155,62 @@ describe('the page’s state', () => {
     studio.stands = { comfyui: null, bonsai: null }
     studio.draft.engine = null
     expect(studio.engine).toBe('comfyui')
+  })
+})
+
+describe('what was noted of the pictures', () => {
+  const others = () => keys().filter((key) => FILES[key])
+
+  it('may end in the middle: the page works, says so, and the note stays beside the next one', async () => {
+    await drawn()
+    const half = world.own.text('library.json').slice(0, 90)
+    world.own.put('library.json', half)
+    await studio.load()
+    expect(keys()).toEqual(others())
+    expect(said()).toEqual(['Not all of your pictures show here: What Imagine noted about them does not read any more. Their files are there still, and so is the note.'])
+    const [next] = await drawn('A blue cup')
+    expect(keys()).toEqual([next, ...others()])
+    const aside = world.own.paths().find((path) => /^library-\d+\.json$/.test(path))
+    expect(world.own.text(aside)).toBe(half)
+    await studio.load()
+    expect(said()).toHaveLength(1)
+  })
+
+  it('may have something else among them, and the looks too', async () => {
+    const [one] = await drawn()
+    const { drawings } = JSON.parse(world.own.text('library.json'))
+    world.own.put('library.json', JSON.stringify({ drawings: [null, { id: 5 }, { id: 'k3f9', pictures: 'none' }, ...drawings], gone: { a: 1 }, pace: null }))
+    await world.bridge.store.set({ key: 'looks', scope: 'global', value: [null, { id: 5 }, { id: 'own-1', title: 'Ink', words: 'Ink on paper' }] })
+    await studio.load()
+    await studio.start(world.project)
+    expect(keys()).toEqual([one, ...others()])
+    expect(studio.looks.own.map(({ title }) => title)).toEqual(['Ink'])
+    expect(studio.looks.find('nobody')).toBeNull()
+  })
+})
+
+describe('the looks of one’s own', () => {
+  const titles = async () => (await world.bridge.store.get({ key: 'looks', scope: 'global' })).value.map(({ title }) => title)
+
+  it('are all kept when two windows change them', async () => {
+    const other = new Looks(world.bridge)
+    await Promise.all([other.load(), studio.looks.load()])
+    const paper = await studio.looks.save({ title: 'Shop paper', words: 'Matte paper' })
+    await Promise.all([other.save({ title: 'Fog', words: 'Soft fog' }), studio.looks.save({ title: 'Clay board', words: 'Clay on board' })])
+    expect((await titles()).toSorted()).toEqual(['Clay board', 'Fog', 'Shop paper'])
+    await other.remove(paper.id)
+    await studio.looks.save({ title: 'fog', words: 'Thick fog' })
+    expect((await titles()).toSorted()).toEqual(['Clay board', 'fog'])
+    expect(studio.looks.own).toHaveLength(2)
+  })
+
+  it('stay one when they get another name', async () => {
+    const { looks } = studio
+    const [paper, fog] = [await looks.save({ title: 'Shop paper', words: 'Matte paper' }), await looks.save({ title: 'Fog', words: 'Soft fog' })]
+    expect(await looks.save({ ...paper, title: 'Shop card' })).toEqual({ id: paper.id, title: 'Shop card', words: 'Matte paper' })
+    expect(await titles()).toEqual(['Fog', 'Shop card'])
+    await expect(looks.save({ ...fog, title: 'shop card' })).rejects.toThrow('Shop card is another look of yours. Give this one a name of its own.')
+    expect(await titles()).toEqual(['Fog', 'Shop card'])
   })
 })
 

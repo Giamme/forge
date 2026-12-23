@@ -3,26 +3,29 @@
 // palette, the channel between the extension's frames, files as bytes, its models, the programs of this
 // computer it talks to, its long jobs, its sounds and its chats. The rest is extension-methods.ts, which puts
 // the two together.
-import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
-import { BridgeError, isBytes, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { ERRORS, type ErrorKind } from '@/lib/bridge-api'
+import { BridgeError, isBytes, shownText, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
 import { changeDesk, deskAt, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, type ContextItem } from '@/lib/chat-desk'
 import { MAX_MESSAGE } from '@/lib/chats'
-import { chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
+import { chatPlace, isAnswering, setAbout, writeFor } from '@/lib/extension-chats'
 import { iconOf } from '@/lib/extension-icons'
 import { askMenu, menuItems } from '@/lib/extension-menu'
 import { callLocal, changeLocal, LOCAL_TOPIC, LOOK_AGAIN, type LocalHears, type LocalState } from '@/lib/extension-local'
 import { changeModel, listModels, MODELS_TOPIC, sizeText, type ModelState } from '@/lib/extension-models'
+import { extensionNotice } from '@/lib/extension-notices'
 import { askConfirm, askFetch, askLine, askModel } from '@/lib/extension-prompts'
 import { intoFrame } from '@/lib/frame-focus'
-import { inputFor, lastInputIn } from '@/lib/frame-input'
+import { inputFor } from '@/lib/frame-input'
 import { endJob, progressJob, startJob } from '@/lib/jobs'
+import { answered, mayAsk } from '@/lib/keeps-asking'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
-import { saveBytes, saveText } from '@/lib/save'
+import { saveBytes } from '@/lib/save'
 import { playSound } from '@/lib/sounds'
 import { MOST_SAID } from '@/lib/socket'
 import { tellApp, tellFrames, tellHere } from './extension-frames'
 import type { FrameEnv } from './extension-methods'
+import { written } from './keys'
 import { extensionPanelId, registry } from './registry'
 
 const MAX_KEYS = 8
@@ -57,6 +60,27 @@ function listOf(params: Params, name: string, most: number): Record<string, unkn
 // The user is asked only from a panel they look at: never by a background page, on its own or for an AI.
 function fromPanel(env: FrameEnv, call: CallContext, what: string) {
   if (!env.ask || call.scope) throw new BridgeError('unavailable', `a background page cannot ask the user: ${what} from a panel`)
+}
+
+// goTo takes the person to a panel for a page of an extension, when they are at that: what they did last, they did there.
+// A page that nobody sees, one they left and an AI at work take nobody away: they get a notice with a key that goes.
+export async function goTo(env: FrameEnv, call: CallContext, panel: string, title: string, go: (here: boolean) => void) {
+  if (await call.here()) {
+    go(true)
+    return { opened: panel }
+  }
+  extensionNotice(env.id, { title, description: env.extension()?.name ?? env.id, actionProps: { children: 'Show', onClick: () => go(false) } })
+  return { offered: panel }
+}
+
+// askedOf puts a question of the extension's to the person, who may have pressed something in its page just before, and
+// answers what they said: nothing, false or null is a no. One that asks again and again has to wait.
+export async function askedOf<T>(env: FrameEnv, call: CallContext, ask: (pressed: boolean) => Promise<T>): Promise<T> {
+  const pressed = await call.here()
+  if (!mayAsk(env.key)) throw new BridgeError('busy', 'the user said no several times in a row: ask again when they press something in the page')
+  const said = await ask(pressed)
+  if (!call.signal.aborted) answered({ key: env.key, id: env.id, name: env.extension()?.name ?? env.id }, said !== undefined && said !== false && said !== null)
+  return said
 }
 
 // shows says whether the user sees the frame now.
@@ -100,11 +124,15 @@ export function appMethods(env: FrameEnv): PageMethods {
   const panelId = env.face ?? extensionPanelId(env.id, env.panel)
   const name = () => env.extension()?.name ?? env.id
   const frameUrl = () => env.extension()?.frame
-  // inputHere says whether the person's last click or key went to this frame.
-  const inputHere = () => {
-    const frame = env.frame()
-    return !!frame && lastInputIn(frame) === true
-  }
+  const menuOf = () => ({ frame: frameUrl(), pastes: !!env.extension()?.manifest?.capabilities?.includes('clipboard') })
+
+  // toPaste is what goes to the page with the app's own Paste. Where the browser gives nothing the person is told what does,
+  // and it was no pick.
+  const toPaste = (pasted: Promise<string>): Promise<string | null> =>
+    pasted.catch(() => {
+      extensionNotice(env.id, { title: 'Nothing was pasted', description: `This window may not read the clipboard: press ${written('Ctrl V')} in ${name()}`, data: { lamp: 'amber' } })
+      return null
+    })
 
   // The panel's face, made when the frame first says something of it. It goes when the frame closes.
   const change = (part: Partial<PanelFace>, call: CallContext) => {
@@ -114,9 +142,10 @@ export function appMethods(env: FrameEnv): PageMethods {
       ...faceOf(panelId),
       ...part,
       extension: name(),
-      press: (id, item) => {
+      press: (id, item, pasted) => {
         inputFor(env.frame())
-        call.emit('panel.action', item === undefined ? { id } : { id, item })
+        if (!pasted) return call.emit('panel.action', item === undefined ? { id } : { id, item })
+        void toPaste(pasted).then((text) => text !== null && call.emit('panel.action', { id, item, text }))
       },
       run: (id) => {
         inputFor(env.frame())
@@ -191,16 +220,14 @@ export function appMethods(env: FrameEnv): PageMethods {
     if (await callLocal(ask, data, hears, call.signal)) return
     const local = env.extension()?.manifest?.local?.find((one) => one.id === id)
     fromPanel(env, call, 'a call that changes something is made')
-    const sent = await askFetch(
-      {
-        extension: name(),
-        method: ask.method.toUpperCase(),
-        url: ask.path + (ask.query && `?${ask.query}`),
-        body: data?.byteLength ? wordsOf(data) : undefined,
-        program: { title: local?.title ?? id, does: local?.calls.find((one) => one.changes && one.method === ask.method.toUpperCase() && one.path === ask.path)?.title },
-      },
-      call.signal,
-    )
+    const prompt = {
+      extension: name(),
+      method: ask.method.toUpperCase(),
+      url: ask.path + (ask.query && `?${ask.query}`),
+      body: data?.byteLength ? wordsOf(data) : undefined,
+      program: { title: local?.title ?? id, does: local?.calls.find((one) => one.changes && one.method === ask.method.toUpperCase() && one.path === ask.path)?.title },
+    }
+    const sent = await askedOf(env, call, (pressed) => askFetch({ ...prompt, unasked: !pressed }, call.signal))
     if (!sent) throw new BridgeError('cancelled', 'the user did not send it')
     await callLocal({ ...ask, confirmed: true }, data, hears, call.signal)
   }
@@ -211,46 +238,49 @@ export function appMethods(env: FrameEnv): PageMethods {
     if (!env.extension()?.manifest?.chats?.some((c) => c.id === id)) throw new BridgeError('invalid', `there is no chat ${JSON.stringify(id)} in the manifest`)
     return id
   }
-  // showChat opens a chat beside the page, with something for it to do there.
-  const showChat = (params: Params, call: CallContext, part: { text?: string; send?: string }) => {
+  // chatAt is the chat's panel, and the desk of its composer in the project the page is about.
+  const chatAt = (params: Params, call: CallContext) => {
     fromPanel(env, call, 'open a chat')
     const chat = chatIn(params)
     const panel = extensionPanelId(env.id, chat)
-    if (!registry.get(panel)) throw new BridgeError('unavailable', 'the user hid this chat')
-    const place = chatPlace(env.id, chat, rootOf(env, call))
-    changeDesk(place, { ...part, focus: deskAt(place).focus + 1 })
-    env.store.openHere(panel)
-    return {}
+    const title = registry.get(panel)?.title
+    if (title === undefined) throw new BridgeError('unavailable', 'the user hid this chat')
+    return { panel, title, place: chatPlace(env.id, chat, rootOf(env, call)) }
   }
 
   return {
     'ui.menu': async (params, call) => {
       const frame = env.frame()
       if (!frame || !env.ask) throw new BridgeError('unavailable', 'a background page shows no menu')
+      if (!(await call.here())) throw new BridgeError('unavailable', 'a menu opens where the user just pressed: they are not at this page')
       const { x, y } = params
       if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) throw new BridgeError('invalid', 'x and y are a point of the frame, in its pixels')
-      const items = menuItems(params.items, frameUrl())
+      const items = menuItems(params.items, menuOf())
       if (!items.length) throw new BridgeError('invalid', 'a menu has an entry at least')
       const within = (value: number, most: number) => Math.min(Math.max(0, value), most)
-      const picked = await askMenu({ frame, x: within(x, frame.clientWidth), y: within(y, frame.clientHeight), items }, call.signal)
-      if (picked !== null) inputFor(frame)
-      return { picked }
+      const { id, pasted } = await askMenu({ frame, x: within(x, frame.clientWidth), y: within(y, frame.clientHeight), items }, call.signal)
+      if (id !== null) inputFor(frame)
+      if (!pasted) return { picked: id }
+      const text = await toPaste(pasted)
+      return text === null ? { picked: null } : { picked: id, text }
     },
 
     'ui.confirm': async (params, call) => {
       fromPanel(env, call, 'ask')
       return {
-        confirmed: await askConfirm(
-          {
-            extension: name(),
-            title: text(params, 'title', 200),
-            text: text(params, 'text', 2000, false) || undefined,
-            confirm: text(params, 'confirm', 40, false) || 'OK',
-            cancel: text(params, 'cancel', 40, false) || 'Cancel',
-            danger: params.danger === true,
-            unasked: !inputHere(),
-          },
-          call.signal,
+        confirmed: await askedOf(env, call, (pressed) =>
+          askConfirm(
+            {
+              extension: name(),
+              title: shownText(params, 'title', 200),
+              text: shownText(params, 'text', 2000, false) || undefined,
+              confirm: shownText(params, 'confirm', 40, false) || 'OK',
+              cancel: shownText(params, 'cancel', 40, false) || 'Cancel',
+              danger: params.danger === true,
+              unasked: !pressed,
+            },
+            call.signal,
+          ),
         ),
       }
     },
@@ -258,36 +288,37 @@ export function appMethods(env: FrameEnv): PageMethods {
     'ui.prompt': async (params, call) => {
       fromPanel(env, call, 'ask')
       return {
-        value: await askLine(
-          {
-            extension: name(),
-            title: text(params, 'title', 200),
-            text: text(params, 'text', 2000, false) || undefined,
-            label: text(params, 'label', 80, false) || 'Name',
-            value: text(params, 'value', 500, false),
-            placeholder: text(params, 'placeholder', 200, false) || undefined,
-            confirm: text(params, 'confirm', 40, false) || 'OK',
-          },
-          call.signal,
+        value: await askedOf(env, call, (pressed) =>
+          askLine(
+            {
+              extension: name(),
+              title: shownText(params, 'title', 200),
+              text: shownText(params, 'text', 2000, false) || undefined,
+              label: shownText(params, 'label', 80, false) || 'Name',
+              value: text(params, 'value', 500, false),
+              placeholder: shownText(params, 'placeholder', 200, false) || undefined,
+              confirm: shownText(params, 'confirm', 40, false) || 'OK',
+              unasked: !pressed,
+            },
+            call.signal,
+          ),
         ),
       }
     },
 
     'ui.save': async (params) => {
-      const file = text(params, 'name', 120)
+      const file = shownText(params, 'name', 120)
       if (badName.test(file) || !/\.[a-z0-9]{1,8}$/i.test(file)) throw new BridgeError('invalid', 'name is a file name with its ending: drawing.svg')
-      if (isBytes(params.data)) {
-        const path = await saveBytes(file, params.data)
-        return path ? { path } : {}
-      }
-      const path = await saveText(file, text(params, 'text', LIMITS.message), 'text/plain;charset=utf-8')
+      const data = typeof params.text === 'string' ? new Blob([params.text]) : params.data
+      if (!isBytes(data)) throw new BridgeError('invalid', 'give the file’s text, or its bytes as data')
+      const path = await saveBytes(file, data)
       return path ? { path } : {}
     },
 
     'panel.set': (params, call) => {
       if (!env.ask && !env.api) throw new BridgeError('unavailable', 'a background page has no panel')
       const part: Partial<PanelFace> = {}
-      if ('title' in params) part.title = given(params, 'title') ? text(params, 'title', 120) : undefined
+      if ('title' in params) part.title = given(params, 'title') ? shownText(params, 'title', 120) : undefined
       if ('badge' in params) part.badge = given(params, 'badge') ? String(params.badge).slice(0, 8) : undefined
       if ('dirty' in params) part.dirty = params.dirty === true
       change(part, call)
@@ -299,13 +330,13 @@ export function appMethods(env: FrameEnv): PageMethods {
       const keys = listOf(params, 'actions', MAX_KEYS).map(
         (a): HeaderKey => ({
           id: text(a, 'id', 64),
-          title: text(a, 'title', 80),
+          title: shownText(a, 'title', 80),
           icon: iconOf(text(a, 'icon', 80, false), frameUrl()),
-          label: text(a, 'label', 24, false) || undefined,
+          label: shownText(a, 'label', 24, false) || undefined,
           on: typeof a.on === 'boolean' ? a.on : undefined,
           disabled: a.disabled === true,
           primary: a.primary === true,
-          menu: given(a, 'menu') ? menuItems(a.menu, frameUrl()) : undefined,
+          menu: given(a, 'menu') ? menuItems(a.menu, menuOf()) : undefined,
         }),
       )
       change({ keys }, call)
@@ -313,7 +344,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'commands.set': (params, call) => {
-      const commands = listOf(params, 'commands', MAX_COMMANDS).map((c): FrameCommand => ({ id: text(c, 'id', 64), title: text(c, 'title', 80) }))
+      const commands = listOf(params, 'commands', MAX_COMMANDS).map((c): FrameCommand => ({ id: text(c, 'id', 64), title: shownText(c, 'title', 80) }))
       change({ commands }, call)
       return {}
     },
@@ -346,7 +377,8 @@ export function appMethods(env: FrameEnv): PageMethods {
       // One the user said yes to before goes on; a new one is theirs to say yes to.
       if (found.state === 'missing') {
         fromPanel(env, call, `the model ${found.title} is asked for`)
-        if (!(await askModel({ extension: name(), model: found }, call.signal))) throw new BridgeError('cancelled', 'the user did not get the model')
+        const sure = await askedOf(env, call, (pressed) => askModel({ extension: name(), model: found, unasked: !pressed }, call.signal))
+        if (!sure) throw new BridgeError('cancelled', 'the user did not get the model')
       }
       return stateAfter(found.id, 'get')
     },
@@ -392,7 +424,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'jobs.start': (params, call) => {
-      const job = startJob({ extension: env.key, name: name(), title: text(params, 'title', 80), text: text(params, 'text', 120, false) || undefined }, () => call.emit('jobs.stop', { id: job?.id }))
+      const job = startJob({ extension: env.key, name: name(), title: shownText(params, 'title', 80), text: shownText(params, 'text', 120, false) || undefined }, () => call.emit('jobs.stop', { id: job?.id }))
       if (!job) throw new BridgeError('busy', 'another job runs in this window: wait for it, or stop it in the status bar')
       call.keep('job', () => endJob(job.id))
       return { id: job.id }
@@ -401,7 +433,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     'jobs.progress': (params) => {
       const { done } = params
       if (done !== undefined && done !== null && (typeof done !== 'number' || !(done >= 0 && done <= 1))) throw new BridgeError('invalid', 'done is from 0 to 1')
-      return { going: progressJob(text(params, 'id', 64), { done: typeof done === 'number' ? done : undefined, text: text(params, 'text', 120, false) || undefined }) }
+      return { going: progressJob(text(params, 'id', 64), { done: typeof done === 'number' ? done : undefined, text: shownText(params, 'text', 120, false) || undefined }) }
     },
 
     'sound.play': async (params, call) => {
@@ -439,10 +471,20 @@ export function appMethods(env: FrameEnv): PageMethods {
 
     'chat.open': (params, call) => {
       const words = text(params, 'text', MAX_MESSAGE, false)
-      return showChat(params, call, words ? { text: words } : {})
+      const { panel, title, place } = chatAt(params, call)
+      return goTo(env, call, panel, words ? `${title} has a message for you to send` : `${title} has something to show`, (here) => {
+        writeFor(place, words || deskAt(place).text)
+        if (here) env.store.openHere(panel)
+        else env.store.openPanel(panel)
+      })
     },
 
-    'chat.send': (params, call) => showChat(params, call, { send: text(params, 'text', MAX_MESSAGE) }),
+    'chat.send': (params, call) => {
+      const { panel, place } = chatAt(params, call)
+      changeDesk(place, { send: text(params, 'text', MAX_MESSAGE), focus: deskAt(place).focus + 1 })
+      env.store.openHere(panel)
+      return { opened: panel }
+    },
 
     'chat.context': (params, call) => {
       const chat = chatIn(params)

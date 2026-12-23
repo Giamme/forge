@@ -21,6 +21,7 @@ export interface Story {
 
 function howItWasDone(task: Task): string {
   const tries = triesOn(task)
+  if (task.unchanged) return 'It had nothing to change, and was taken as done.'
   if (task.accepted) return 'It is merged as it was, over what its review found.'
   if (task.status === 'NOCHANGES') return 'It found nothing to change.'
   if (task.status === 'PASS') return 'It passed its review, and forge merges it next.'
@@ -82,7 +83,9 @@ function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): {
   if (last && task.status === 'NEEDS_INPUT') return { ...ENDED.NEEDS_INPUT, lamp: 'hollow-red' }
   const status = task.attempts?.findLast((one) => one.attempt === n)?.status ?? ''
   // It failed and no reviewer read it: there was nothing new to read.
-  if (status === 'FAIL' || (last && task.stopped?.why === 'empty')) return { lamp: last ? 'red' : 'off', words: 'changed nothing' }
+  const empty = task.stopped?.why === 'empty' || task.unchanged
+  if (last && task.stopped?.why === 'same') return { lamp: 'red', words: 'changed nothing new' }
+  if (status === 'FAIL' || (last && empty)) return { lamp: last && !task.unchanged ? 'red' : 'off', words: 'changed nothing' }
   const ended = ENDED[status]
   if (ended) return ended
   if (steps.some(cutOff)) return ENDED.INTERRUPTED
@@ -143,21 +146,21 @@ export function triesOf(task: Task, now: number): Try[] {
   ]
 }
 
-// The ways on for one task that stopped: another try, with its model or with another, or its work as it stands. What a
-// person has to answer has a form of its own (lib/asks.ts), and what forge starts by itself needs none.
-export type TaskWay = 'retry' | 'dwarf' | 'accept'
+// The ways on for one task that stopped: another try, with its model or with another, or its work as it stands, which is
+// none for one that had nothing to change. What a person has to answer has a form of its own (lib/asks.ts), and what
+// forge starts by itself needs none.
+export type TaskWay = 'retry' | 'dwarf' | 'accept' | 'as-done'
 
 const AGAIN = ['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'CONFLICT', 'INVALIDATED']
 
-export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped' | 'attempts_total' | 'attempt'>): TaskWay[] {
+export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped'>): TaskWay[] {
   if (task.status === 'NEEDS_DECISION') return []
   if (task.waiting?.kind === 'escalation') return ['retry', 'dwarf']
   if (!AGAIN.includes(task.status)) return []
   if (task.status === 'CONFLICT') return ['retry']
-  // forge takes the work over a reviewer's verdict, and only when there is some.
-  const judged = task.status === 'FAIL' || task.status === 'UNKNOWN'
-  const nothing = task.stopped?.why === 'empty' && triesOn(task) < 2
-  return ['retry', 'dwarf', ...(judged && !nothing ? (['accept'] as const) : [])]
+  if (task.stopped?.why === 'empty') return ['retry', 'dwarf', 'as-done']
+  // forge takes the work over a reviewer's verdict.
+  return task.status === 'FAIL' || task.status === 'UNKNOWN' ? ['retry', 'dwarf', 'accept'] : ['retry', 'dwarf']
 }
 
 export interface LastReview {

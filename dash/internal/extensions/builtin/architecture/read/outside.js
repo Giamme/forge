@@ -14,7 +14,8 @@ const RUBY = words('abbrev base64 benchmark bigdecimal bundler cgi coverage csv 
 const cut = (text, by, count) => text.split(by).slice(0, count).join(by)
 const longest = (spec, names, by) => names.filter((name) => spec === name || spec.startsWith(name + by)).sort((a, b) => b.length - a.length)[0]
 
-// A package's name by the language that asks for it: null when it comes with the language.
+// A package's name by the language that asks for it: null when it comes with the language. needs is what the manifests
+// ask for, by name.
 const NAMES = {
   npm(spec) {
     if (/^(node|bun|virtual|data|file|blob|astro|cloudflare|deno):/.test(spec) || NODE.has(spec.split('/')[0])) return null
@@ -24,7 +25,7 @@ const NAMES = {
   py: (spec) => (PYTHON.has(spec.split('.')[0]) || spec.startsWith('.') ? null : spec.split('.')[0]),
   go(spec, needs) {
     if (!spec.split('/')[0].includes('.')) return null
-    return longest(spec, needs, '/') ?? cut(spec, '/', /^(github|gitlab|bitbucket)\./.test(spec) ? 3 : 2)
+    return longest(spec, Object.keys(needs), '/') ?? cut(spec, '/', /^(github|gitlab|bitbucket)\./.test(spec) ? 3 : 2)
   },
   crate(spec) {
     const name = spec.split('::')[0]
@@ -32,7 +33,8 @@ const NAMES = {
   },
   jvm: (spec) => (/^(java|javax|jdk|sun|kotlin|kotlinx|scala|groovy|android|dalvik)\./.test(`${spec}.`) ? null : cut(spec.replace(/\.[A-Z*].*$/, ''), '.', /^(com|org|io|net|dev|co|me|edu|gov|de|fr|nl)\./.test(spec) ? 3 : 2)),
   cs(spec, needs) {
-    const asked = longest(spec, needs, '.') ?? needs.filter((name) => name.startsWith(`${spec}.`))[0]
+    const all = Object.keys(needs)
+    const asked = longest(spec, all, '.') ?? all.find((name) => name.startsWith(`${spec}.`))
     return asked ?? (/^(System|Microsoft|Windows)(\.|$)/.test(spec) ? null : cut(spec, '.', 2))
   },
   php: (spec) => (spec.includes('\\') ? cut(spec, '\\', 1) : null),
@@ -43,13 +45,15 @@ const NAMES = {
 
 // packageOf answers the outside package an import asks for, as {kind, name}; null for one of the language's own.
 export function packageOf(kind, spec, needs = {}) {
-  const name = NAMES[kind]?.(spec, Object.keys(needs))
+  const name = NAMES[kind]?.(spec, needs)
   if (!name) return null
   if (kind !== 'py' && kind !== 'crate') return { kind, name }
   // A Python or Rust package is written with a dash where the code has an underscore.
   const same = (one) => one.toLowerCase().replace(/[-.]/g, '_')
-  return { kind, name: Object.keys(needs).find((one) => same(one) === same(name)) ?? name }
+  if (!WRITTEN.has(needs)) WRITTEN.set(needs, new Map(Object.keys(needs).toReversed().map((one) => [same(one), one])))
+  return { kind, name: WRITTEN.get(needs).get(same(name)) ?? name }
 }
+const WRITTEN = new WeakMap() // what a manifest asks for, by the names the code writes
 
 // ---- systems: [id, title, sort, the packages and images that talk to it]
 

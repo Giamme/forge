@@ -1,5 +1,5 @@
 // What a person's hands do, for the end-to-end passes: a press that lands where it should, and Tab through an
-// extension's page.
+// extension's page. And how a pass waits, and ends.
 
 // until asks until there is an answer: 6 seconds, unless it is given more.
 export const until = async (look, tries = 60) => {
@@ -10,6 +10,11 @@ export const until = async (look, tries = 60) => {
   }
   return null
 }
+
+// closing ends the browser, and waits a minute for it at most: one that left a program behind is never told to be closed,
+// since that program holds its output open. Nor does it keep the pass from its end, with soonOver.
+export const closing = (browser) => Promise.race([browser.close(), new Promise((done) => setTimeout(done, 60_000).unref())])
+export const soonOver = () => void setTimeout(() => process.exit(), 5_000).unref()
 
 // runFacts opens what a run's page says of the run itself, whatever task is picked: its facts in the Inspector, with the
 // sections that extensions add to them.
@@ -45,6 +50,14 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
   keyboard.type = async (text, ...how) => void (await answered(type(text, ...how), most + 100 * text.length))
 }
 
+// comesTo brings the pointer to something, as often as it is asked to, and gives each try more time than the last: half a
+// second first, then twice as long, 4 seconds at most. Playwright waits until a thing has stood still for two pictures of
+// the screen. Where few are drawn (macOS CI) that takes over a second, and no number of tries of half a second gets there.
+export function comesTo(target, how = {}) {
+  let patience = 250
+  return () => target.hover({ ...how, timeout: (patience = Math.min(2 * patience, 4000)) }).catch(() => {})
+}
+
 // pressOn presses something once the pointer is on it: its own page says so. It is also the way to press what closes
 // the page it stands in (steadyHands).
 //
@@ -62,13 +75,7 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1, meanwhile = null) {
   for (let again = 0; again < 3; again++) {
-    const on = await until(async () => {
-      await target.hover({ timeout: 500 }).catch(() => {})
-      if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
-      await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
-      return false
-    })
-    if (!on) throw new Error(`the pointer never came to ${target}`)
+    await isOver(page, target)
     const ears = await target.evaluateHandle((el) => {
       const heard = { presses: 0 }
       el.ownerDocument.addEventListener('pointerdown', () => heard.presses++, { capture: true })
@@ -85,33 +92,84 @@ export async function pressOn(page, target, times = 1, meanwhile = null) {
   }
 }
 
+async function isOver(page, target, how) {
+  const come = comesTo(target, how)
+  const on = await until(async () => {
+    await come()
+    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
+    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+    return false
+  }, 16)
+  if (!on) throw new Error(`the pointer never came to ${target}`)
+}
+
+// pasteOn presses Paste in the app's menu over an extension's page. The app takes it from a pointer that went some way
+// over the menu, so that no page has it under the second press of a double click. Just after the menu opened the browser
+// gives what the pointer does to the page below (Windows CI): it goes its way once the menu has it.
+export async function pasteOn(page, item) {
+  await isOver(page, item, { position: { x: 4, y: 4 } })
+  await item.hover({ position: { x: 16, y: 8 } })
+  await pressOn(page, item)
+}
+
 // onScreen waits until Chrome has an extension's page that has just opened on the screen: with the pointer in its
 // corner, the page says so. Until then what is pressed in it goes to the app (pressOn). What is no page is let be.
 export async function onScreen(element) {
   const frame = await (await element.elementHandle?.())?.contentFrame()
   if (!frame) return
+  const come = comesTo(element, { position: { x: 8, y: 8 } })
   await until(async () => {
-    await element.hover({ position: { x: 8, y: 8 }, timeout: 500 }).catch(() => {})
+    await come()
     return frame.evaluate(() => document.documentElement.matches(':hover')).catch(() => true)
-  })
+  }, 16)
+}
+
+// astray presses something in an extension's page as Chrome does it for a moment while another one comes or goes: the
+// press goes to the app, all of it or, split, its way down alone, and the way up comes to the page.
+export async function astray(page, element, selector, split) {
+  await onScreen(element)
+  const frame = await (await element.elementHandle()).contentFrame()
+  const at = await frame.evaluate((selector) => {
+    const target = document.querySelector(selector)
+    target.scrollIntoView({ block: 'center' })
+    const { x, y, width, height } = target.getBoundingClientRect()
+    return [(x + width / 2) / innerWidth, (y + height / 2) / innerHeight]
+  }, selector)
+  await element.evaluate((frame, { at, types }) => {
+    const { x, y, width, height } = frame.getBoundingClientRect()
+    const place = { clientX: x + at[0] * width, clientY: y + at[1] * height }
+    for (const type of types) frame.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, ...place }))
+  }, { at, types: split ? ['mousedown'] : ['mousedown', 'mouseup', 'click'] })
+  if (!split) return
+  const { x, y, width, height } = await element.boundingBox()
+  await page.mouse.move(x + at[0] * width, y + at[1] * height)
+  await page.mouse.up()
 }
 
 // drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.
 export const drawn = (frame) => frame.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))))
 
-// still waits until nothing on a page comes in or fades any more: axe takes a text that is half there for too faint a
-// text, and on a slow computer a fade of 100 ms lasts longer than any pause. What moves for as long as it shows, such as
-// the lamp of a run at work, does not count.
-export const still = (page) =>
-  page
-    .waitForFunction(
-      () =>
-        !document.querySelector('[data-starting-style], [data-ending-style]') &&
-        document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().iterations === Infinity),
-      null,
-      { timeout: 8000, polling: 50 },
-    )
-    .catch(() => {})
+// moving is what comes in, fades or slides on a page right now, by name. What moves for as long as it shows, such as the
+// lamp of a run at work, does not count, nor does what only follows a scroll, such as the fade of the bar of areas.
+const moving = () => [
+  ...[...document.querySelectorAll('[data-starting-style], [data-ending-style]')].map((one) => one.dataset.slot ?? one.tagName),
+  ...document
+    .getAnimations()
+    .filter((one) => one.playState === 'running' && one.timeline instanceof DocumentTimeline && one.effect?.getComputedTiming().iterations !== Infinity)
+    .map((one) => one.animationName ?? one.transitionProperty ?? one.id),
+]
+
+// still waits until nothing on a page moves any more: axe takes a text that is half there for too faint a text, and on a
+// slow computer a fade of 100 ms lasts longer than any pause. After 8 seconds it goes on, and says what still moved: one
+// thing that never stands still makes a pass of ten minutes last an hour.
+export async function still(page) {
+  const names = () => page.evaluate(moving).catch(() => ['the page']) // it is just being loaded
+  for (const end = Date.now() + 8000; ; await new Promise((done) => setTimeout(done, 50))) {
+    const now = await names()
+    if (!now.length) return
+    if (Date.now() > end) return console.log(`  note: after 8 seconds this still moves: ${[...new Set(now)].join(', ')}`)
+  }
+}
 
 // pace measures how fast an extension's page draws while work goes on in it: the median time between two drawings, which
 // may be 50 ms at most. It answers {words}, and {wrong} where that is not kept or nothing was drawn.
@@ -142,8 +200,9 @@ export async function pace(frame, work) {
 }
 
 // tabThrough goes out of an extension's page with the Tab key, at its last control and at its first, and back in
-// each time. It answers what in the app came after the page and before it, or what went wrong. What is on the page is
-// drawn first: a control that a key before this was about to take away would take the focus with it.
+// each time, and from a text within the page only one control back. It answers what in the app came after the page and
+// before it, or what went wrong. What is on the page is drawn first: a control that a key before this was about to take
+// away would take the focus with it.
 export async function tabThrough(page, element) {
   const frame = await element.contentFrame()
   const settle = () => page.waitForTimeout(150)
@@ -153,14 +212,17 @@ export async function tabThrough(page, element) {
       const at = document.activeElement
       return at?.getAttribute('aria-label') || at?.textContent?.trim().slice(0, 40) || at?.tagName
     })
-  // Whether the focus is on the page's first or last control, which gets it before that when it is given.
+  // Whether the focus is on the page's first or last control, or on a text within it, which gets it before that when it
+  // is given. What is asked for and is not there is null.
   const on = (end, give) =>
     frame.evaluate(
       ([end, give]) => {
-        const all = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [contenteditable=true], [tabindex]')]
-        const one = all.filter((el) => el.tabIndex >= 0 && !el.disabled && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0).at(end === 'first' ? 0 : -1)
-        if (give) one?.focus()
-        return !!one && document.hasFocus() && document.activeElement === one
+        const all = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable=false]), [tabindex]')]
+        const stops = all.filter((el) => (el.tabIndex >= 0 || el.isContentEditable) && !el.disabled && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0)
+        const one = end === 'text' ? stops.slice(1, -1).find((el) => el.isContentEditable) : stops.at(end === 'first' ? 0 : -1)
+        if (!one) return null
+        if (give) one.focus()
+        return document.hasFocus() && document.activeElement === one
       },
       [end, give],
     )
@@ -176,6 +238,11 @@ export async function tabThrough(page, element) {
     await page.keyboard.press(back)
     await settle()
     if (!(await inside()) || !(await on(end))) return { wrong: `${back} from "${met[end]}" did not come back to its ${end} control (on "${await outside()}")` }
+  }
+  if (await on('text', true)) {
+    await page.keyboard.press('Shift+Tab')
+    await settle()
+    if (!(await inside()) || (await on('text'))) return { wrong: `Shift+Tab in a text went to "${await outside()}", not one control back` }
   }
   return { after: met.last, before: met.first }
 }

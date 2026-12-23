@@ -90,12 +90,18 @@ function load() {
   return stageModule
 }
 
+// faces waits for the app's faces: the stage prints in them (stage.css), onto pictures that would keep another one.
+async function faces() {
+  const styles = getComputedStyle(document.documentElement)
+  await Promise.allSettled(['--fd-font-sans', '--fd-font-mono'].map((face) => document.fonts?.load(`600 12px ${styles.getPropertyValue(face)}`)))
+}
+
 const REDUCED_MOTION = /prefers-reduced-motion:\s*reduce/
 
 // createStage starts forge-ui's stage in host. The caller releases it (releaseStage).
 export async function createStage(host: HTMLElement, callbacks: StageCallbacks): Promise<Stage> {
   followTheme()
-  const { createStage: create } = await load()
+  const [{ createStage: create }] = await Promise.all([load(), faces()])
   // The stage asks the system about reduced motion once, as it starts (scene3d.js, before its first
   // await), and its camera, beads and fades follow the answer. The app's own "Less motion"
   // (html[data-motion=less], Settings) answers that question too, whatever the system says; a stage

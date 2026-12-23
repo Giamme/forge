@@ -21,6 +21,7 @@ import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settin
 import type { RunState } from '@/lib/status'
 import { byKey } from '@/lib/keys-home'
 import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
+import { whyOf } from '@/lib/words'
 import { format, parse, withQuery, type Address } from './address'
 import { fromHere } from './from-here'
 import { narrowWindow } from './narrow'
@@ -43,9 +44,11 @@ import {
   pageAddress,
   pageOfPanel,
   panelsOf,
+  placeWords,
   putBack,
   PAGE_BY_ID,
   REGION_SIDE,
+  REGION_SIZE,
   regionOf,
   resolve,
   SCOPE_OF_PAGE,
@@ -58,7 +61,8 @@ import {
   type Region,
   type Resolved,
 } from './pages'
-import { build as buildTemplate, ensureDock } from './layouts'
+import { showLanding } from './landing'
+import { build as buildTemplate, DOCK_SIDES, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
 import type { PanelDef } from './panels'
 import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, isExtensionPanelId, registry, type ExtensionApp } from './registry'
@@ -76,6 +80,7 @@ import {
 } from './saved-layouts'
 import { FLOATING, homesOf, withPopoutsHome } from './popouts'
 import { withWholeSizes } from './whole-sizes'
+import { DockSizes, docksOf, withLeastDrawer } from './dock-sizes'
 import { Selection } from './selection'
 import { describeChange, rearranged, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
@@ -261,6 +266,7 @@ export class WorkbenchStore {
   private madeFrom: string | undefined // the default of the page that the arrangement on now was made from
 
   private readonly prefs: PrefsStore
+  private readonly docks = new DockSizes()
   private version = 0
   private listeners = new Set<() => void>()
   private disposables: { dispose(): void }[] = []
@@ -337,10 +343,12 @@ export class WorkbenchStore {
     })
     history.subscribe(() => this.show(history.current()))
     this.selection.subscribe(() => this.selectionChanged())
+    // Where the window opens: the address it was opened at, else the last one the user saw. It is settled before the
+    // dock is there, so that the bar and the sidebar have its area from their first frame on.
+    if (!history.hasHash()) history.go(parse(this.navLast().address ?? '') ?? { path: ['home'], query: {} }, { replace: true })
   }
 
-  // attach takes the dock once it is ready and shows the address: the one the page was opened at, else
-  // the last one the user saw.
+  // attach takes the dock once it is ready and shows the address.
   attach(api: DockviewApi) {
     this.detach()
     this.api = api
@@ -362,6 +370,7 @@ export class WorkbenchStore {
       api.onDidMaximizedGroupChange(() => {
         this.quiet = true
         queueMicrotask(() => (this.quiet = false))
+        this.coverDocks()
         changed()
       }),
       api.onWillMutateLayout(() => this.beginStep()),
@@ -373,7 +382,10 @@ export class WorkbenchStore {
       }),
       api.onDidRemovePanel((panel) => {
         const place = this.before.get(panel.id)
-        if (place && !this.loading && !this.silent) this.closing[panel.id] = place
+        if (place && !this.loading && !this.silent) {
+          this.closing[panel.id] = place
+          this.keepKeysSoon()
+        }
         this.hideEmptyDocks()
         changed()
       }),
@@ -388,6 +400,7 @@ export class WorkbenchStore {
         if (this.key && Object.keys(this.closing).length) this.keepPlaces(this.closing)
         this.queueStep()
       }),
+      api.onWillShowOverlay((zone) => showLanding(api, zone, (panel) => this.nameOf(panel))),
       // A page tab dragged out of the page header: dockview offers its drop zones, and the store moves the
       // panel where it lands.
       api.onUnhandledDragOver((event) => {
@@ -422,8 +435,6 @@ export class WorkbenchStore {
     this.lockApplied = null
     this.key = ''
     this.resolved = null
-    const start = this.history.hasHash() ? this.history.current() : (parse(this.navLast().address ?? '') ?? { path: ['home'], query: {} })
-    this.history.go(start, { replace: true })
     this.show(this.history.current())
     const wanted = this.wanted
     this.wanted = null
@@ -484,7 +495,7 @@ export class WorkbenchStore {
 
   // appShown is the extension whose own app is the page shown.
   appShown(): ExtensionApp | undefined {
-    return this.resolved?.app
+    return this.resolved ? this.resolved.app : appAt(format(this.address()))
   }
 
   // goArea goes to an area: where the user last was in it, unless that is over, or to its root when it is
@@ -578,6 +589,7 @@ export class WorkbenchStore {
     const key = this.arrangementKey(r)
     const other = key !== this.key
     const first = !this.key
+    const front = this.frontPanel()?.id
     if (other) {
       this.adding = false
       this.saveNow()
@@ -589,12 +601,15 @@ export class WorkbenchStore {
       else this.revealNamed(r)
     }
     this.remember(a, r)
-    if (!other) return
+    if (!other) {
+      if (this.frontPanel()?.id !== front) this.keepKeysSoon()
+      return
+    }
     this.openLate()
     // Who goes to a view of terminals goes to type in one. Another page has the keys when what had them went with the
-    // last one: once it is drawn, since its tabs are in the page header.
+    // last one.
     if (r.page.tiles) this.focusActiveTab()
-    else if (!first) setTimeout(() => this.keepKeys())
+    else if (!first) this.keepKeysSoon()
   }
 
   // stay makes the address name what the user picked on the page, which stays as it is: the panel in use
@@ -732,15 +747,20 @@ export class WorkbenchStore {
     let path = exact ? a.path : a.path.slice(0, -1)
     while (path.length && !resolve({ path, query: {} })) path = path.slice(0, -1)
     const to: Address = path.length ? { path, query: {} } : { path: ['home'], query: {} }
-    toast.add({ title: words, description: `Showing ${format(to)} instead.`, data: { lamp: 'amber' } })
     this.history.go(to, { replace: true })
     this.showResolved(to)
+    this.sayInstead(words, a)
+  }
+
+  // sayInstead tells why another page shows than the one asked for, and which.
+  private sayInstead(words: string, asked?: Address) {
+    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved, asked?.path)} instead.` : undefined, data: { lamp: 'amber' } })
   }
 
   // leave goes from the page of an item that is gone to its area's root, in place, and says so if asked.
   private leave(area: AreaId, words?: string) {
     this.go(AREA_BY_ID[area].root, { replace: true })
-    if (words) toast.add({ title: words, description: `Showing ${format(this.address())} instead.`, data: { lamp: 'amber' } })
+    if (words) this.sayInstead(words)
   }
 
   // runGone leaves the page of a run forge no longer has. The run's own read says so (RunStrip): the run
@@ -927,6 +947,19 @@ export class WorkbenchStore {
     return group && group.api.location.type === 'grid' ? [...group.panels] : []
   }
 
+  // tabWord is the page's own word for one of its tabs. A panel dragged out of them keeps it on this page: what was
+  // Problems does not become Extension problems as it is dropped below. In a window of its own it has its whole title.
+  tabWord(id: string): string | undefined {
+    if (this.api?.getPanel(id)?.api.location.type === 'popout') return undefined
+    return this.resolved?.tabs.find((t) => t.panel === id)?.title
+  }
+
+  // nameOf is what a panel is called on this page: by its head, by the words that say where it lands, in a menu and in
+  // the notice of a change. title is what it was called, of one that is gone.
+  nameOf(id: string, title?: string): string {
+    return this.tabWord(id) ?? nameOfPanel({ id, title: this.api?.getPanel(id)?.title ?? title ?? registry.get(id)?.title })
+  }
+
   // addedTabs are the panels among the page's tabs that are none of its own: the user added them. New
   // run's header draws them after its steps.
   addedTabs(): IDockviewPanel[] {
@@ -1050,6 +1083,7 @@ export class WorkbenchStore {
 
   private closeDock(api: DockviewApi, side: DockSide) {
     const held = this.holdsKeys(side)
+    this.docks.note(api)
     if (!held && api.activeGroup === this.dockGroup(side)) this.keysDue = side
     api.setEdgeGroupVisible(side, false)
     this.leaveHidden()
@@ -1073,15 +1107,34 @@ export class WorkbenchStore {
     if (!api?.getEdgeGroup('right') || !this.key) return
     const shown = api.isEdgeGroupVisible('right')
     if (narrowWindow.detailOver()) {
-      this.paneShown.set(this.key, shown)
+      this.paneShown.set(this.key, shown || this.covered.delete('right'))
       if (shown) this.closeDock(api, 'right')
       return
     }
     const wide = this.paneShown.get(this.key)
     this.paneShown.delete(this.key)
     if (!wide || shown) return
+    if (api.hasMaximizedGroup()) return void this.covered.add('right')
     this.showDock('right')
     this.hideEmptyDocks()
+  }
+
+  // coverDocks has a panel that fills the page fill all of it: the docks close under it, and those that it covered are
+  // back as it is restored. What is kept of the page has them open.
+  private readonly covered = new Set<DockSide>()
+
+  private coverDocks() {
+    const api = this.api
+    if (!api || this.loading) return
+    if (!api.hasMaximizedGroup()) {
+      for (const side of [...this.covered]) if (this.covered.delete(side)) this.showDock(side)
+      return
+    }
+    for (const side of DOCK_SIDES) {
+      if (!this.dockVisible(side)) continue
+      this.closeDock(api, side)
+      this.covered.add(side)
+    }
   }
 
   // ---- arrangements
@@ -1122,9 +1175,10 @@ export class WorkbenchStore {
           clearAll(api)
           const arrangement = migrated.arrangement as unknown as Record<string, unknown>
           for (const carried of [VERSION_KEY, TABS_KEY, DEFAULT_KEY]) delete arrangement[carried]
-          api.fromJSON(migrated.arrangement)
+          api.fromJSON(withLeastDrawer(migrated.arrangement))
           topHeaders(api)
           dropEmptyGroups(api)
+          this.docks.begin(api, docksOf(migrated.arrangement))
           skipped = migrated.skipped
           this.tabsGroup = this.tabsGroupOf(r, tabs)
           this.madeFrom = typeof from === 'string' ? from : undefined
@@ -1142,10 +1196,12 @@ export class WorkbenchStore {
         const layout = TEMPLATE_BY_ID[template]
         if (layout) buildTemplate(api, layout)
         topHeaders(api)
+        this.docks.begin(api, {})
         this.tabsGroup = null
         this.fill = own.id
       } else if (!restored) {
         this.tabsGroup = buildPage(api, r) // a workspace has no roles: empty
+        this.docks.begin(api, { right: { size: REGION_SIZE.detail, part: 0 }, bottom: { size: r.page.drawerSize ?? REGION_SIZE.drawer, part: 0 } })
         this.madeFrom = defaultOf(r) ?? undefined
         if (behind) this.keepRegions(shape as unknown as SerializedDockview)
       }
@@ -1153,10 +1209,12 @@ export class WorkbenchStore {
       this.loading = false
     }
     this.key = key
+    this.covered.clear()
     this.usedWere.clear() // the page before had groups of its own by the same names
     this.hideEmptyDocks()
     this.leaveHidden()
     this.fitPane()
+    this.coverDocks()
     this.applyLock()
     this.applyTabsHeader()
     this.syncScopedTabs(r)
@@ -1222,11 +1280,20 @@ export class WorkbenchStore {
     })
   }
 
+  // resize gives the workbench the size of its box.
+  resize(width: number, height: number) {
+    if (this.api) this.docks.resize(this.api, width, height)
+  }
+
   // arrangement is the dock's shape now, as it is kept: panels popped out into windows of their own are
-  // where they came from, and the detail pane as a wide window has it.
+  // where they came from, the docks as large as a large window has them, and the detail pane as a wide one has it.
   arrangement(): SerializedDockview | null {
     const json = this.api && withPopoutsHome(this.api.toJSON(), this.tabsGroup)
-    if (json) withWholeSizes(json.grid)
+    if (json) {
+      withWholeSizes(json.grid)
+      this.docks.keep(this.api!, json)
+    }
+    for (const side of this.covered) if (json?.edgeGroups?.[side]) json.edgeGroups[side].visible = true
     const pane = json?.edgeGroups?.right
     if (pane) pane.visible = this.paneShown.get(this.key) ?? pane.visible
     return json
@@ -1331,7 +1398,7 @@ export class WorkbenchStore {
     const p = this.pending
     this.pending = null
     if (!p || !this.api || p.key !== this.key || this.loading) return
-    const titleOf = (id: string) => nameOfPanel(this.api?.getPanel(id) ?? { id, title: p.arrangement.panels[id]?.title ?? registry.get(id)?.title })
+    const titleOf = (id: string) => this.nameOf(id, p.arrangement.panels[id]?.title)
     const places = this.places()
     const change = describeChange(p.places, places, titleOf, [...p.moved], rearranged(p.arrangement.grid, this.api.toJSON().grid))
     if (!change) {
@@ -1526,7 +1593,8 @@ export class WorkbenchStore {
     if (!api || this.key !== key) return
     this.loading = true
     try {
-      putBack(api, arrangement)
+      putBack(api, withLeastDrawer(arrangement))
+      this.docks.begin(api, docksOf(arrangement))
       this.tabsGroup = this.resolved && this.tabsGroupOf(this.resolved, tabs)
       for (const { id } of [...api.panels]) if (this.ended.has(id)) this.removeQuietly(id)
     } catch (error) {
@@ -1592,6 +1660,15 @@ export class WorkbenchStore {
     if (arranged ? here === base.here : shape === base.shape || this.keptNow() !== base.kept) return
     void this.prefs.set(working(this.key), now)
     this.base = { kept: here, here, shape }
+  }
+
+  // keepState is for what the page of an extension wants kept with its panel once another page of the app is on: it goes
+  // into what is kept of the one it was on.
+  keepState(page: string, panel: string, state: unknown) {
+    const kept = this.prefs.get(working(page)) as SerializedDockview | undefined
+    const was = kept?.panels?.[panel]
+    if (!kept || !was || page === this.key) return
+    void this.prefs.set(working(page), { ...kept, panels: { ...kept.panels, [panel]: { ...was, params: { ...was.params, state } } } })
   }
 
   // ---- workspaces
@@ -1761,7 +1838,7 @@ export class WorkbenchStore {
             this.go(`#/workspaces/${id}`)
           }
           this.saved.put(own.id, own.name, own.arrangement as SerializedDockview, own.panels).then(back, (error: unknown) => {
-            toast.add({ title: `${own.name} did not come back`, description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
+            toast.add({ title: `${own.name} did not come back`, description: whyOf(error), data: { lamp: 'red' } })
           })
         },
       },
@@ -1986,6 +2063,7 @@ export class WorkbenchStore {
       this.wanted = id
       return
     }
+    this.keepKeysSoon()
     const r = this.resolved
     // On the Terminals page a terminal another panel asks for (showTerminal) is a tile, not the drawer's.
     if (id === 'terminals' && r?.page.tiles) {
@@ -2949,10 +3027,12 @@ export class WorkbenchStore {
   private showDock(side: DockSide) {
     const api = this.api
     if (!api) return
+    if (api.hasMaximizedGroup()) api.exitMaximizedGroup() // it would lie under the panel that fills the page
     this.noteKeys(document.activeElement) // an extension's frame tells no one that it has them
     api.setEdgeGroupVisible(side, true)
     const group = api.getEdgeGroup(side)
     if (group?.isCollapsed()) group.expand()
+    this.docks.fit(api)
   }
 
   private hideEmptyDocks() {
@@ -2960,9 +3040,7 @@ export class WorkbenchStore {
     if (!api) return
     for (const group of api.groups) {
       const location = group.api.location
-      if (location.type === 'edge' && group.panels.length === 0 && api.isEdgeGroupVisible(location.position)) {
-        api.setEdgeGroupVisible(location.position, false)
-      }
+      if (location.type === 'edge' && group.panels.length === 0 && api.isEdgeGroupVisible(location.position)) this.closeDock(api, location.position as DockSide)
     }
     this.leaveHidden()
   }
@@ -3191,7 +3269,13 @@ export class WorkbenchStore {
   // of the window.
   keepKeys() {
     const at = document.activeElement
-    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.focusActiveTab()
+    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.giveKeys()
+  }
+
+  // keepKeysSoon does so once the page is drawn, since its tabs are in the page header: after another panel came to the
+  // front, for the one behind it may be the one that had them, and after one was closed by its own key.
+  private keepKeysSoon() {
+    setTimeout(() => this.keepKeys())
   }
 
   private focusActiveTab() {
@@ -3245,7 +3329,7 @@ export class WorkbenchStore {
       const own = panel.api.getWindow()
       guardDroppedFiles(own)
       this.hear?.(own)
-      own.document.title = `${nameOfPanel(panel)} · forge` // then as its tab says (tab-name.ts)
+      own.document.title = `${nameOfPanel(panel)} · Forge` // then as its tab says (tab-name.ts)
     } else {
       toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'amber' } })
     }

@@ -38,19 +38,25 @@ import (
 //
 // Their answers carry their own headers in place of the app's: the page runs sandboxed even when its
 // address is opened in a tab, loads scripts, styles and images only from its own folder, connects
-// nowhere else, and may be framed only by the app's own page. A capability the manifest declares
+// nowhere else (onlyTo too), and may be framed only by the app's own page. A capability the manifest declares
 // (extensions.CapWasm…) opens one limit of that sandbox, and none reaches the app or the network.
-func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
+//
+// host is the extension's own name when the request came under one, "" for the app's address (names.go).
+func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request, host string) {
 	extensionHeaders(w, r, "", nil)
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if host == namesHost && r.URL.Path == namesPath {
+		s.sayNames(w, r)
+		return
+	}
 	id, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/ext/"), "/")
 	key, name, _ := strings.Cut(rest, "/")
 	e, ok := s.opts.Extensions.Frame(id, key)
-	if !ok || !servable(name) {
+	if !ok || !servable(name) || host != "" && host != e.Host {
 		http.NotFound(w, r)
 		return
 	}
@@ -117,7 +123,7 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	kind := strings.ToLower(path.Ext(name))
 	w.Header().Set("Content-Type", extensions.FileTypes[kind])
 	own := scheme == "" && kind == ".html" && !strings.HasPrefix(name, "~") // a page of the extension
-	if (own || scheme != "" && schemed[kind]) && info.Size() <= mostSchemed {
+	if own || scheme != "" && schemed[kind] && info.Size() <= mostSchemed {
 		data, err := io.ReadAll(file)
 		if err != nil {
 			http.NotFound(w, r)
@@ -179,9 +185,14 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 		host = Host
 	}
 	origin := "http://" + host
-	self := "'none'"
+	app := origin
+	if !hostAllowed(host) {
+		app = strings.Join(appOrigins(host), " ") // the page has a name of its own, and the app's page is around it
+	}
+	self, only := "'none'", ""
 	if base != "" {
 		self = origin + base
+		only = self
 	}
 	// A page may frame only the files of its project folders (~project/), and every navigation of such a
 	// frame, its own included, must stay there: the embedder's frame-src holds it.
@@ -201,10 +212,20 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	if m.Can(extensions.CapWorkers) {
 		workers = "blob:"
 	}
+	// A library puts the script of its threads together in the page.
+	if m.Can(extensions.CapThreads) {
+		scripts += " blob:"
+	}
 	h.Set("Content-Security-Policy", "sandbox "+extensions.Sandbox(m)+"; default-src 'none'; script-src "+scripts+
 		"; style-src "+self+" 'unsafe-inline'; img-src "+self+" data: blob:; font-src "+self+" data:; media-src "+self+" data: blob:"+
 		"; connect-src "+self+" data: blob:; frame-src "+frames+"; worker-src "+workers+"; object-src 'none'; base-uri 'none'; form-action 'none'"+
-		"; frame-ancestors "+origin)
+		"; frame-ancestors "+app)
+	h.Set("Connection-Allowlist", onlyTo(only))
+	// Memory that threads share comes with a clock fine enough to read what lies beside it in the same process. So
+	// Chrome gives it to a page that has a process of its own, which this asks for. Safari and Firefox do not know it.
+	if m.Can(extensions.CapThreads) {
+		h.Set("Document-Isolation-Policy", "isolate-and-credentialless")
+	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	// The frame's origin is opaque, so its own files are another origin's to it: a module script needs
@@ -241,6 +262,19 @@ func projectHeaders(w http.ResponseWriter, r *http.Request, base string) {
 	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms; default-src 'none'; script-src "+folders+" 'unsafe-inline'"+
 		"; style-src "+folders+" 'unsafe-inline'; img-src "+folders+" data: blob:; font-src "+folders+" data:; media-src "+folders+" blob:"+
 		"; connect-src 'none'; frame-src "+folders+"; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+	w.Header().Set("Connection-Allowlist", onlyTo(folders))
+}
+
+// onlyTo is a Connection-Allowlist: it holds a page, and any page made in it, to the addresses under base in all it
+// does; "" is for none at all. The policy above names what a page loads and asks, and says nothing of other ways to get
+// a word out: a call to another browser (WebRTC), which goes to any address, a connection made ahead, a name looked up.
+// Chrome has this header from 152 on, the others do not: there a page goes without calls (watch.js, live.js), and
+// dash/SECURITY-REVIEW.md says what stays open.
+func onlyTo(base string) string {
+	if base == "" {
+		return "()"
+	}
+	return `("` + base + `*")`
 }
 
 // isExtensionRoute says whether the request is for the /ext/ routes.

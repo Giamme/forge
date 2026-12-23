@@ -7,13 +7,14 @@ import { declOf, parse, split, walk } from '../../../internal/extensions/kit/css
 
 const FOLDERS = ['../extensions', '../internal/extensions/builtin', '../internal/extensions/templates']
 
+const rulesIn = (folder) =>
+  readdirSync(folder, { recursive: true })
+    .filter((path) => path.endsWith('.css'))
+    .flatMap((path) => [...walk(parse(readFileSync(join(folder, path), 'utf8')).items)])
+    .filter(({ kind }) => kind === 'rule')
 const extensions = FOLDERS.flatMap((folder) => readdirSync(folder, { withFileTypes: true }))
   .filter((one) => one.isDirectory())
-  .map(({ name, parentPath }) => {
-    const sheets = readdirSync(join(parentPath, name), { recursive: true }).filter((path) => path.endsWith('.css'))
-    const items = sheets.flatMap((path) => [...walk(parse(readFileSync(join(parentPath, name, path), 'utf8')).items)])
-    return { name, rules: items.filter(({ kind }) => kind === 'rule') }
-  })
+  .map(({ name, parentPath }) => ({ name, rules: rulesIn(join(parentPath, name)) }))
 
 // parts cuts a selector into its elements, and names says what one is called by, but for what its :has() asks about.
 const parts = (selector) => ['>', '+', '~', ' '].reduce((all, at) => all.flatMap((one) => split(one, at)), [selector]).filter((one) => one.trim())
@@ -40,4 +41,13 @@ it('asks nothing about what is in, or after, an element that is only drawn where
       .filter((one) => parts(one).some((part) => part.includes(':has(') && names(part).some((called) => drawnLate.includes(called))))
     expect(asks, `:has() in ${name} on what has content-visibility: auto`).toEqual([])
   }
+})
+
+// WebKit, which draws the app's own window on a Mac and on Linux, knows this rule under its own name alone. Without it a
+// drag over a canvas or a wall of cards marks the words around it there.
+it('says in the words of WebKit too what a drag may mark', () => {
+  const all = [{ name: 'kit', rules: rulesIn('../internal/extensions/kit') }, ...extensions]
+  const says = (rule, name) => declOf(rule, name)?.value
+  const one = ({ name, rules }) => rules.filter((rule) => says(rule, 'user-select') !== says(rule, '-webkit-user-select')).map(({ selector }) => `${name}: ${selector}`)
+  expect(all.flatMap(one)).toEqual([])
 })

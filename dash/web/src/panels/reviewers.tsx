@@ -1,11 +1,13 @@
 // Reviewers (H2, #341, board 15 bottom): what each model did as a reviewer, as forge-ui's reviewers
-// table reports it: its primary, shadow and final reviews, its verdicts, the confirmed findings per
-// review, how often a shadow review agreed with the primary, and how the work it passed held up (`forge
+// table reports it: its first, second (forge's primary, shadow) and final reviews, its verdicts, the confirmed
+// findings per review, how often a second review agreed with the first, and how the work it passed held up (`forge
 // dataset reviewers`, over every run: the filters do not reach it). The Models panel's filters apply.
 import { useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Reading, Say } from '@/components/say'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import {
   effortsOf,
   pct,
@@ -19,8 +21,8 @@ import {
   type ReviewerRow,
 } from '@/lib/models'
 import { useCommands } from '@/workbench/context'
-import { Foot, Say } from './library-parts'
-import { Alias, Loading, Num, Split } from './models-parts'
+import { Foot } from './library-parts'
+import { Alias, Num, Split } from './models-parts'
 
 const SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const
 
@@ -33,7 +35,15 @@ export default function ReviewersPanel() {
   const columns = useMemo(() => (board ? reviewerColumns(board.stats, board.facts, outcomes.value ?? null) : []), [board, outcomes.value])
   const table = useDataGrid({ id: 'reviewers', columns, data: rows, getRowId: (row) => row.alias })
 
-  if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  if (!board) return <Reading what="what each model did" error={facts.error} failure={failure} />
+  if (!board.facts.reviews.length)
+    return (
+      <Empty data-slot="reviewers" className="h-full">
+        <EmptyIcon name="check" />
+        <EmptyTitle>No review yet</EmptyTitle>
+        <EmptyDescription>A second model reads what each task changed. How each reviewer judged, how much it found and whether its word held up shows here.</EmptyDescription>
+      </Empty>
+    )
   const reviewed = rows.reduce((n, r) => n + r.reviews.total, 0)
   const filtered = saved.project !== '' || saved.difficulty !== '' || saved.days !== 0 || saved.exploratoryOnly
 
@@ -49,15 +59,15 @@ export default function ReviewersPanel() {
             setPicked(row.alias)
             commands.openPanel('model')
           }}
-          empty={<Say>{board.facts.reviews.length ? 'No review with a recorded model matches these filters.' : 'No review to count yet.'}</Say>}
+          empty={<Say>No review with a recorded model matches these filters.</Say>}
         />
       </div>
       <Foot>
         <span>
           {reviewed} {reviewed === 1 ? 'review' : 'reviews'}
         </span>
-        <span>{filtered ? 'counted with the filters of the Models panel' : 'every review forge knows'}</span>
-        {outcomes.error && <span>how passed work held up is not known: forge could not read its dataset</span>}
+        <span>{filtered ? 'Counted with the filters of the Models panel' : 'Every review forge knows'}</span>
+        {outcomes.error && <span>How passed work held up is not known: forge could not read its dataset</span>}
         <span className="flex-1" />
         <span className="-my-1">
           <GridColumnsMenu table={table} id="reviewers" />
@@ -67,8 +77,11 @@ export default function ReviewersPanel() {
   )
 }
 
+// The app's words for forge's kinds of review, as the run page says them.
+const KIND = { primary: 'first', shadow: 'second', final: 'final' } as const
+
 function reviews(r: ReviewerRow): string {
-  const parts = (['primary', 'shadow', 'final'] as const).filter((k) => r.reviews[k] > 0).map((k) => `${r.reviews[k]} ${k}`)
+  const parts = (['primary', 'shadow', 'final'] as const).filter((k) => r.reviews[k] > 0).map((k) => `${r.reviews[k]} ${KIND[k]}`)
   return parts.join(' · ') || '—'
 }
 
@@ -115,7 +128,7 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
       header: 'Reviews',
       accessorFn: (row) => row.reviews.total,
       size: 176,
-      meta: { drop: 2, title: 'Primary reviews of an attempt, shadow reviews beside them, final reviews of a whole run' },
+      meta: { drop: 2, title: 'First reviews of a try, second reviews that check them, and final reviews of a whole run' },
       cell: ({ row }) => <span className="mono-meta whitespace-nowrap text-ink">{reviews(row.original)}</span>,
     },
     {
@@ -153,11 +166,11 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
       header: 'Agreed',
       accessorFn: (row) => (row.agreement.n ? (row.agreement.p ?? 0) : -1),
       size: 80,
-      meta: { align: 'end', drop: 4, title: "How often its shadow verdict matched the primary reviewer's" },
+      meta: { align: 'end', drop: 4, title: 'How often its second review came to the same verdict as the first' },
       cell: ({ row }) => {
         const a = row.original.agreement
         if (!a.n) return <Num muted>{row.original.reviews.shadow ? '—' : ''}</Num>
-        return <Num title={`${a.k} of ${a.n} shadow verdicts matched; 95% interval ${pct(a.lo)} to ${pct(a.hi)}`}>{pct(a.p)}</Num>
+        return <Num title={`${a.k} of ${a.n} second reviews agreed with the first; 95% interval ${pct(a.lo)} to ${pct(a.hi)}`}>{pct(a.p)}</Num>
       },
     },
     {

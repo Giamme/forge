@@ -59,6 +59,8 @@ declare module '@forge-ui-static/scene3d.js' {
   export type CloudLayout = 'helix' | 'sphere' | 'galaxy' | 'timeline' | 'constellation'
   export type CloudShape = 'blocks' | 'orbs'
   export interface CloudCallbacks {
+    // how a run stands, for its colour and its label: a status of a task, and a word. forge-ui's own where there is none
+    standing?: (run: unknown) => [status: string, word: string]
     onSelect?: (key: string | null) => void
     onFocus?: (project: string | null) => void
     onOpenRun?: (key: string) => void
@@ -66,7 +68,8 @@ declare module '@forge-ui-static/scene3d.js' {
     onLayout?: (layout: CloudLayout) => void
     onShape?: (shape: CloudShape) => void
   }
-  // pixels the page's overlays cover on each side, kept clear when the cloud frames its runs
+  // Pixels the page's overlays cover on each side, kept clear when the cloud frames its runs. Where a list is taken, the
+  // cloud stands by the one that shows it largest: beside what lies in a corner, or above it.
   export interface CloudInsets {
     l: number
     r: number
@@ -78,7 +81,7 @@ declare module '@forge-ui-static/scene3d.js' {
     shape?: CloudShape
     sel?: string | null
     focus?: string | null
-    inset?: CloudInsets | null
+    inset?: CloudInsets | CloudInsets[] | null
   }
   export interface CloudCounts {
     visible: number
@@ -95,7 +98,7 @@ declare module '@forge-ui-static/scene3d.js' {
     focusProject(project: string | null): void
     focusRun(key: string): void
     resetView(): void
-    setInsets(inset: CloudInsets | null): void
+    setInsets(inset: CloudInsets | CloudInsets[] | null): void
     pinnedCount(): number
     isPinned(key: string): boolean
     // puts moved runs back (every one of the layout, or one run) and returns what undoes it

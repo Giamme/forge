@@ -61,9 +61,9 @@
   },
   {
    "name": "lamp-wait",
-   "usage": "Lamp on the 3D stage: waiting for you or for something outside forge.",
-   "dark": "#5fd0e4",
-   "light": "#0b7285"
+   "usage": "Lamp on the 3D stage: waiting for you or for something outside forge. Hollow, as in the lists.",
+   "dark": "#ff5f53",
+   "light": "#c5332a"
   },
   {
    "name": "lamp-edge",
@@ -92,8 +92,8 @@
   {
    "name": "lit-wait",
    "usage": "A waiting lamp as lit on the 3D stage.",
-   "dark": "#5fd0e4",
-   "light": "#1098b3"
+   "dark": "#ff5f53",
+   "light": "#e0392e"
   },
   {
    "name": "module",
@@ -123,7 +123,7 @@
    "name": "key-hover",
    "usage": "A key cap under the pointer; the current row of a menu.",
    "dark": "#282d2b",
-   "light": "#ebeeea"
+   "light": "#e0e4e0"
   },
   {
    "name": "field",
@@ -369,19 +369,19 @@
    "name": "lamp-green",
    "usage": "Lamp: merged, passed, found.",
    "dark": "#5bd57d",
-   "light": "#1d7a39"
+   "light": "#21904a"
   },
   {
    "name": "lamp-amber",
    "usage": "Lamp: running.",
    "dark": "#f4c443",
-   "light": "#9c6c00"
+   "light": "#b87c00"
   },
   {
    "name": "lamp-red",
    "usage": "Lamp: failed. Hollow: blocked, or waiting on you.",
    "dark": "#ff5f53",
-   "light": "#bf3127"
+   "light": "#c5332a"
   },
   {
    "name": "alert-ink",

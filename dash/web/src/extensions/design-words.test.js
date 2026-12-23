@@ -136,7 +136,37 @@ describe('words written on the canvas', () => {
     const two = await write('buy', BUTTON)
     two.el.querySelector('design-words').innerHTML = 'Add <b>now</b>'
     two.studio.editing.end(true)
-    expect(await two.text()).toContain('</svg>\n      Add <b>now</b>\n    </button>')
+    // Words in several faces are one thing of the button, beside the icon.
+    expect(await two.text()).toContain('</svg>\n      <span>Add <b>now</b></span>\n    </button>')
+    const three = await write('buy', BUTTON)
+    three.el.querySelector('design-words').innerHTML = '<b>Add now</b>'
+    three.studio.editing.end(true)
+    expect(await three.text()).toContain('</svg>\n      <b>Add now</b>\n    </button>')
+  })
+
+  it('stay together in an element that puts what is in it in a row', async () => {
+    const ROW = '<a id="buy" style="display: inline-flex">Go on</a>'
+    const one = await write('buy', ROW)
+    expect(one.el.querySelector('design-words').textContent).toBe('Go on')
+    one.el.querySelector('design-words').innerHTML = '<b>Go</b> on'
+    one.studio.editing.end(true)
+    expect(await one.text()).toContain('<a id="buy" style="display: inline-flex"><span><b>Go</b> on</span></a>')
+    const two = await write('buy', ROW)
+    two.el.querySelector('design-words').textContent = 'Go there'
+    two.studio.editing.end(true)
+    expect(await two.text()).toContain('<a id="buy" style="display: inline-flex">Go there</a>')
+    // Without any it is an empty text, as others are.
+    const three = await write('buy', ROW)
+    three.el.querySelector('design-words').textContent = ''
+    three.studio.editing.end(true)
+    expect(await three.text()).not.toContain('id="buy"')
+  })
+
+  it('keep what the browser says of their letters', async () => {
+    const { studio, el, text } = await write('lead', '<h1 id="lead">Hello there</h1>')
+    el.innerHTML = '<span style="font-weight: normal; font-family: serif">Hello</span> <strike>there</strike> <span style="font-size: 12px">you</span>'
+    studio.editing.end(true)
+    expect(await text()).toContain('<h1 id="lead"><span style="font-weight: normal">Hello</span> <s>there</s> you</h1>')
   })
 
   it('are those a press is on, where a box has some before and after another', async () => {

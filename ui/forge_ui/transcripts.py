@@ -59,9 +59,20 @@ _EDIT_TOOLS = frozenset(('edit', 'write', 'multiedit', 'notebookedit', 'search_r
 _CACHE: dict = {}           # (path, size, mtime, ...) → (answer, session file it read); a live log is read again when it grew
 
 
+def _written(value):
+    """`value` as JSON to read. One nested too deep to be indented is on one line: Python 3.12 reads 10,000 levels of it
+    and indents 1,000."""
+    for indent in (1, None):
+        try:
+            return json.dumps(value, ensure_ascii=False, indent=indent)
+        except RecursionError:
+            pass
+    return 'JSON nested too deep to show'
+
+
 def cap(text, limit):
     """`text` as a string of at most `limit` characters: its head and tail around a marker, and how much was cut."""
-    s = text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, indent=1) if text is not None else ''
+    s = text if isinstance(text, str) else _written(text) if text is not None else ''
     if len(s) <= limit:
         return s, 0
     head = limit * 2 // 3
@@ -183,7 +194,7 @@ class _Lines:
             if line[0] == '{':
                 try:
                     value = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     value = None
             yield (value if isinstance(value, dict) else None), raw.rstrip('\r')
 
@@ -225,7 +236,7 @@ def _whole(text):
         return None
     try:
         value = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return value if isinstance(value, dict) else None
 
@@ -434,7 +445,7 @@ def _payload(content):
         return content, None
     try:
         data = json.loads(content)
-    except ValueError:
+    except (ValueError, RecursionError):
         return content, None
     if not isinstance(data, dict):
         return content, None
@@ -451,7 +462,7 @@ def _payload(content):
             parts.append(value)
             if key not in ('output', 'stdout'):     # a command's output and its stderr; else the first text
                 break
-    return ('\n'.join(parts) if parts else json.dumps(data, ensure_ascii=False, indent=1)), code
+    return ('\n'.join(parts) if parts else _written(data)), code
 
 
 def parse_opencode(text):

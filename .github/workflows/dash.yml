@@ -8,6 +8,9 @@
 # in both themes, with axe). Linux: the page is the same everywhere.
 # End to end: the same pass on macOS and Windows, in one theme: what differs there is the launcher,
 # the terminals, Python and forge under Git Bash, not the page.
+# What one pass finds does not keep the next one from running: one run tells all there is to mend, and Macs are few.
+# WebKit, the engine of the app's own window on macOS and Linux (the passes above drive Chrome): a short pass of its own
+# (dash/web/e2e/webkit.mjs), through WebKitGTK's driver on Linux and Safari's on macOS, which keeps a picture of each page.
 # The app's own window (dash/window): built and opened through `forge dash open` on each system, with
 # its smoke run (dash/window/smoke.sh), after the end-to-end pass; the screenshot and the window's log
 # are kept as the run's artifacts.
@@ -59,6 +62,7 @@ jobs:
         working-directory: dash/web
         run: npm run build
       - name: Build the binary
+        id: binary
         working-directory: dash
         run: go build -trimpath -ldflags "-X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .
       - name: forge dash with the binary
@@ -67,9 +71,13 @@ jobs:
           FORGE_DASH_TEST_BIN: ${{ github.workspace }}/dash/bin/forge-dash
         run: python3 -m unittest -v test_dash
       - name: End-to-end pass
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        timeout-minutes: 12 # it takes 5 or 6
         working-directory: dash/web
         run: npm run e2e
       - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        timeout-minutes: 18 # it takes 7 to 12; one that stands still ends before its job does, which would take its log along
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
@@ -82,12 +90,33 @@ jobs:
           path: ${{ runner.temp }}/ext-failures
           retention-days: 7
           if-no-files-found: ignore
-      - name: What the app's window needs (GTK 4, WebKitGTK 6.0) and a desktop to show it on
+      - name: What the app's window needs (GTK 4, WebKitGTK 6.0), a desktop to show it on, and the engine's driver
+        id: engine
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
         timeout-minutes: 8
         run: |
           sudo apt-get update -q -o Acquire::Retries=3
-          sudo apt-get install -yq -o Acquire::Retries=3 --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 xvfb openbox imagemagick
+          # Ubuntu 26.04 has the driver under another name.
+          driver=$(apt-cache pkgnames | grep -m1 -xE 'webkitgtk-webdriver|webkit2gtk-driver')
+          sudo apt-get install -yq -o Acquire::Retries=3 --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 xvfb openbox imagemagick "$driver"
+      - name: The app in WebKit
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_SHOTS: ${{ runner.temp }}/webkit
+          # The engine shuts its own processes in with user namespaces, which Ubuntu keeps from programs it does not know.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
+        run: xvfb-run -a -s '-screen 0 1700x1100x24' npm run e2e:webkit
+      - name: Keep the WebKit pass's pictures of its failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-${{ runner.os }}
+          path: ${{ runner.temp }}/webkit
+          retention-days: 7
+          if-no-files-found: ignore
       - name: The app's window
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' bash -c 'openbox & sleep 1; dash/window/smoke.sh "$RUNNER_TEMP/window"'
       - name: Keep the window's screenshot and log
         if: always()
@@ -103,7 +132,7 @@ jobs:
   e2e:
     name: End to end (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -132,14 +161,18 @@ jobs:
         working-directory: dash/web
         run: npm run build
       - name: Build the binary
+        id: binary
         working-directory: dash
         run: go build -trimpath -o bin/forge-dash${{ runner.os == 'Windows' && '.exe' || '' }} .
       - name: End-to-end pass, one theme
+        timeout-minutes: 12 # it takes 5 or 6
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_THEMES: dark
         run: npm run e2e
       - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        timeout-minutes: 18 # it takes 7 to 12; one that stands still ends before its job does, which would take its log along
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
@@ -152,7 +185,22 @@ jobs:
           path: ${{ runner.temp }}/ext-failures
           retention-days: 7
           if-no-files-found: ignore
+      - name: The app in WebKit, through Safari
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' && runner.os == 'macOS' }}
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_SHOTS: ${{ runner.temp }}/webkit
+        run: sudo safaridriver --enable && npm run e2e:webkit
+      - name: Keep the WebKit pass's pictures
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-${{ runner.os }}
+          path: ${{ runner.temp }}/webkit
+          retention-days: 7
+          if-no-files-found: ignore
       - name: The app's window
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
         run: dash/window/smoke.sh "$RUNNER_TEMP/window"
       - name: Keep the window's screenshot and log
         if: always()

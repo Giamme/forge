@@ -228,7 +228,7 @@ describe('the notice of a setting that was not saved', () => {
     await waitFor(() => expect(store.loaded).toBe(true))
     await act(() => store.set('theme', 'dark'))
     expect(await screen.findByText('A setting was not saved')).toBeVisible()
-    expect(screen.getByText('no space left on device')).toBeVisible()
+    expect(screen.getByText('No space left on device.')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Try again' })) // no better: it says so again
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
     expect(await screen.findByText('A setting was not saved')).toBeVisible()
@@ -239,7 +239,7 @@ describe('the notice of a setting that was not saved', () => {
     expect(store.get('theme')).toBe('light')
     why = 'permission denied'
     await act(() => store.set('theme', 'dark'))
-    expect(await screen.findByText('permission denied')).toBeVisible()
+    expect(await screen.findByText('Permission denied.')).toBeVisible()
     why = ''
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(screen.queryByText('A setting was not saved')).toBeNull())

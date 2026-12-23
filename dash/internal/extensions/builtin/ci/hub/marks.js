@@ -33,7 +33,7 @@ export async function checksOf(reader, rows) {
 export async function mainOf(reader) {
   const repo = await reader.calm()
   if (!repo) return null
-  const { runs } = await reader.runs({ age: AGE })
+  const { runs } = await reader.latest({ age: AGE })
   return stands(repo.base, runs.filter((run) => branchOf(run) === repo.base), repo.base)
 }
 

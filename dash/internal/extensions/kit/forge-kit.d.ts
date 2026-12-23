@@ -2,12 +2,12 @@
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
 export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'sound.play' | 'sound.stop' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
-export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'sound.over' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
+export type EventName = 'theme.changed' | 'keys.changed' | 'openers.changed' | 'visible.changed' | 'page.left' | 'focus.entered' | 'press.passed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'sound.over' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy' | 'changed'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
 
-export interface Theme { mode: 'dark' | 'light'; palette: string; tokens: Record<string, string> }
+export interface Theme { mode: 'dark' | 'light'; palette: string; tokens: Record<string, string>; scale?: number }
 export interface Project { id: string; name: string; root: string; missing?: true }
 export interface Picked { run: string | null; task: string | null }
 export interface Hello {
@@ -72,9 +72,11 @@ export type Row = Record<string, string>
 export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }
 /** The bridge, for the project the rows are of: its calls work in that project. */
 export type PieceCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { signal: AbortSignal }
-export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }
+export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | PasteEntry | null)[]; run?(entry: MenuEntry): unknown }
+/** The app’s own Paste, for the capability clipboard: run gets the text that the clipboard holds. */
+export interface PasteEntry { paste: true; disabled?: boolean; run?(text: string): unknown }
 export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'; have: number; size: number; rate?: number; problem?: string; url?: string }
-export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }
+export interface Device { gpu: boolean; wasm: boolean; threads: number; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }
 
 export interface Forge {
   /** The hello: who the page is, the theme, the permissions granted, the settings. */
@@ -83,10 +85,12 @@ export interface Forge {
   call(method: Method, params?: Params, options?: CallOptions): Promise<any>
   /** Listens to an event; answers the function that stops listening. */
   on(event: EventName, listener: (params: any) => void): () => void
-  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries. Answers the picked entry, or null. */
-  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | null | false | undefined)[]): Promise<MenuEntry | null>
+  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries, { paste: true, run } the app's own Paste. Answers the picked entry, or null. */
+  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>
   /** A canvas, a Blob or a data: address as a picture a tool may answer with. */
   picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>
+  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. */
+  for(project: Project | null): Omit<Forge, 'hello' | 'call' | 'on' | 'for' | 'menu' | 'picture' | 'worker' | 'tools'>
   /** Starts a Web Worker from a module of the extension (the capability workers). */
   worker(path: string, options?: { name?: string }): Worker
   /** On the background page: answers the live tools (handler page), by name. An error thrown is what the AI reads. */
@@ -115,7 +119,7 @@ export interface Forge {
   selection: {
     /** The picked run and task. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
-    /** Picks a run, and a task in it: {run, task}. Needs the permission runs. */
+    /** Picks a run, and a task in it, for the user who just did in the extension: {run, task}. Needs the permission runs. */
     pick(params?: Params, options?: CallOptions): Promise<any>
   }
   scope: {
@@ -123,19 +127,19 @@ export interface Forge {
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   ui: {
-    /** Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it. */
+    /** Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI. */
     open(params?: Params, options?: CallOptions): Promise<any>
     /** The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with. */
     openers(params?: Params, options?: CallOptions): Promise<any>
-    /** A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them. */
+    /** A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. */
     toast(params?: Params, options?: CallOptions): Promise<any>
     /** The extension's status bar item: {text, lamp}; an empty text takes it away. */
     status(params?: Params, options?: CallOptions): Promise<any>
     /** A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page. Needs the permission notify. */
     notify(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it. */
+    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is. */
     start_run(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it. */
+    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is. */
     startRun(params?: Params, options?: CallOptions): Promise<any>
     /** Opens an http or https address in the browser: {url}. Only after a click or key in the frame. */
     open_url(params?: Params, options?: CallOptions): Promise<any>
@@ -143,13 +147,13 @@ export interface Forge {
     openUrl(params?: Params, options?: CallOptions): Promise<any>
     /** Copies text: {text}. Only after a click or key in the frame. */
     copy(params?: Params, options?: CallOptions): Promise<any>
-    /** The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. */
+    /** The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds. */
     menu(params?: Params, options?: CallOptions): Promise<any>
-    /** Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. */
+    /** Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. After three noes in a row the extension’s questions are busy for a minute, or until the user presses something in its page. */
     confirm(params?: Params, options?: CallOptions): Promise<any>
     /** Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled. */
     prompt(params?: Params, options?: CallOptions): Promise<any>
-    /** Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it. Only after a click or key in the frame. */
+    /** Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it. Only after a click or key in the frame. */
     save(params?: Params, options?: CallOptions): Promise<any>
     /** Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app. */
     key(params?: Params, options?: CallOptions): Promise<any>
@@ -211,7 +215,7 @@ export interface Forge {
     (program: string): LocalProgram
   }
   files: {
-    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most. Needs the permission folders. */
+    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most. Needs the permission folders. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most. Needs the permission folders. */
     read(params?: Params, options?: CallOptions): Promise<any>
@@ -225,7 +229,7 @@ export interface Forge {
     remove(params?: Params, options?: CallOptions): Promise<any>
     /** Puts back what files.remove took: {folder, path, trash}. Needs the permission folders. */
     restore(params?: Params, options?: CallOptions): Promise<any>
-    /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files. Needs the permission folders. */
+    /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, which a very large project tells of after ten seconds or so, and "~own" for its own files. Needs the permission folders. */
     watch(params?: Params, options?: CallOptions): Promise<any>
     /** Changes a text file as it is at that moment, as store.update does a value: change gets its text, undefined where there is no file yet. */
     update(place: { folder: string; path: string }, change: (text: string | undefined) => string | undefined | Promise<string | undefined>): Promise<string | undefined>
@@ -261,7 +265,7 @@ export interface Forge {
     stop(params?: Params, options?: CallOptions): Promise<any>
   }
   chat: {
-    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. */
+    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask. */
     open(params?: Params, options?: CallOptions): Promise<any>
     /** Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer. Only after a click or key in the frame. */
     send(params?: Params, options?: CallOptions): Promise<any>
@@ -286,3 +290,5 @@ export declare const forge: Forge
 export declare function connect(): Promise<{ hello: Hello; port: MessagePort }>
 /** Sets a theme's tokens on the page; the kit does it at hello and at each change. */
 export declare function applyTheme(theme: Theme): void
+/** How many dots of the screen a px of this page is: a canvas with that many for each px is sharp, in any browser and at any interface size. */
+export declare function dots(): number

@@ -78,7 +78,7 @@ class ReaderTests(unittest.TestCase):
             'dwarf_tail': None, 'executions': [],
             'merged_at': (FIXTURE / 'tasks/reader/merged').stat().st_mtime, 'findings': NO_FINDINGS,
             'gate': None, 'known_issues': False, 'needs_input': None, 'fail_first': None, 'pre_review': None, 'now': None, 'waiting': None, 'sweep': None, 'swept': [],
-            'infra': None, 'lateral': [], 'ledger': [], 'decision': None, 'decisions': [], 'attempts_total': 3, 'attempt_cap': 8,
+            'infra': None, 'lateral': [], 'ledger': [], 'decision': None, 'decisions': [], 'attempts_total': 2, 'attempt_cap': 8,
             'summary': None, 'summaries_override': None, 'brief': None, 'steer_waiting': [],
             'steer_live': None, 'steer_sending': [],
         })
@@ -175,8 +175,9 @@ class ReaderTests(unittest.TestCase):
             # a selection that said no was an ordinary run; one that cannot be parsed counts as Fractal
             self.write(run / 'fractal-selection.json', '{"enabled": false}')
             self.assertIsNone(summarize(run)['removed'])
-            self.write(run / 'fractal-selection.json', '{not json')
-            self.assertEqual(summarize(run)['removed']['name'], 'Fractal')
+            for text in ('{not json', '[' * 100_000):   # the second is a RecursionError, which is no ValueError
+                self.write(run / 'fractal-selection.json', text)
+                self.assertEqual(summarize(run)['removed']['name'], 'Fractal')
 
     def test_settings_profile_is_the_frozen_profile_or_null(self):
         plan = F.make_plan(self.base)

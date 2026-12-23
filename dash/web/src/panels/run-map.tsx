@@ -9,6 +9,7 @@
 import { useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -100,13 +101,7 @@ export default function RunMapPanel() {
   const replay = useReplay(run ?? null, model, speed, stageRef)
   // the marks over the blocks: every review's findings, read again when the run changes
   const [findings] = useRead(stage && run ? `/api/runs/${encodeURIComponent(run.key)}/findings` : null, RunFindings, run?.updated)
-  if (!run) {
-    return (
-      <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={live.loading}>
-        {live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}
-      </p>
-    )
-  }
+  if (!run) return <Reading what="the run" error={live.error} />
   const shown = replay.at !== null && model ? runAt(model, run, replay.at) : run
   const critical = !stage && overlay.critical && model ? model.criticalPath(run, { now }).ids : undefined
   const flat = { now, task: picked.task, critical, onPickTask: (task: string) => selection.pickTask(task) }

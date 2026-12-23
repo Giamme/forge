@@ -278,7 +278,7 @@ export class TerminalStream {
   resize(cols: number, rows: number) {
     if (this.size?.cols === cols && this.size?.rows === rows) return
     this.size = { cols, rows }
-    this.send({ type: 'resize', cols, rows })
+    this.tellSize()
   }
 
   // see says how the page shows the terminal now. One shown in two windows has the size of the one that the person
@@ -286,9 +286,15 @@ export class TerminalStream {
   see(sight: Sight) {
     if (this.sight.hidden === sight.hidden && this.sight.looked === sight.looked && this.sight.held === sight.held) return
     const taken = sight.held && !this.sight.held
+    const shown = this.sight.hidden && !sight.hidden
     this.sight = { ...sight }
     this.send({ type: 'visibility', ...this.sight })
-    if (taken && this.size) this.send({ type: 'resize', ...this.size })
+    if (taken || shown) this.tellSize()
+  }
+
+  // tellSize says what size the terminal has here. A page that does not show it says nothing: another window may.
+  private tellSize() {
+    if (this.size && !this.sight.hidden) this.send({ type: 'resize', ...this.size })
   }
 
   private isOpen(): boolean {
@@ -372,7 +378,7 @@ export class TerminalStream {
     this.tellAnswering()
     this.setState('open')
     // A new socket knows nothing of this page: its size, whether it shows the terminal, what waited.
-    if (this.size) this.send({ type: 'resize', ...this.size })
+    this.tellSize()
     if (this.sight.hidden || this.sight.looked) this.send({ type: 'visibility', ...this.sight })
     const pending = this.pending
     this.pending = []

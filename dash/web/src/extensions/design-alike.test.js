@@ -78,3 +78,13 @@ it('is told of when only one becomes a component, and things that differ do not 
   on.pick(['d'])
   expect(command('alike').when(studio)).toBe(false)
 })
+
+it('stand where they stood, each by its own words', async () => {
+  const box = (id, left, more = '') => `<div id="${id}" class="tile" style="position: absolute; left: ${left}px; top: 20px; background: teal${more}"><b>${id}</b></div>`
+  on = await studioOf({ home: [`<main>${box('one', 20)}${box('two', 220)}${box('three', 420, '; opacity: 0.5')}</main>`, ''] })
+  const view = on.studio.canvas.viewOf('home')
+  await on.board.change('Make', 'person', (draft) => makeComponent(draft, view, on.key('one'), 'Tile', [on.key('two'), on.key('three')]))
+  const said = await on.text()
+  expect(said.match(/<div[^>]*data-component="tile"[^>]*>/g).map((tag) => /style="([^"]*)"/.exec(tag)[1])).toEqual(['position: absolute; left: 20px; top: 20px', 'position: absolute; left: 220px; top: 20px', 'position: absolute; left: 420px; top: 20px; opacity: 0.5'])
+  expect(on.board.text('components.css')).toMatch(/\.tile \{\s*background: teal;\s*\}/)
+})

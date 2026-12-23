@@ -63,7 +63,8 @@ export function parse(text) {
       const name = take()
       const own = tokens[at] === ':' ? (take(), take()) : name
       const args = tokens[at] === '(' ? (take(), pairs(')')) : {}
-      all.push({ as: name, name: own, args, fields: tokens[at] === '{' ? fields() : null })
+      const only = tokens[at] === '@' ? { [(take(), take())]: (take('('), pairs(')')).if } : {} // @include(if: …) or @skip(if: …)
+      all.push({ as: name, name: own, args, only, fields: tokens[at] === '{' ? fields() : null })
     }
     take('}')
     return all
@@ -104,6 +105,7 @@ export function answer(text, variables, root) {
     for (const one of asked) {
       const part = one.fragment ? fragments[one.fragment] : one.on ? one : null
       if (part) Object.assign(out, value.__typename && part.on !== value.__typename ? {} : pick(value, part.fields))
+      else if ((one.only.include && !plain(one.only.include, variables)) || (one.only.skip && plain(one.only.skip, variables))) continue
       else {
         if (!(one.name in value)) throw new Error(`Field '${one.name}' doesn't exist on type '${value.__typename ?? 'here'}'`)
         const own = value[one.name]

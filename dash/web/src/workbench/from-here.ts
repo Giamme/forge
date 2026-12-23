@@ -1,6 +1,7 @@
 // What a person waits for (an install, a new terminal, a chat that starts) may end when they have gone elsewhere. It
 // then takes them nowhere: a notice says that it is there, with a key that goes to it.
 import { toast } from '@/components/ui/toast'
+import { sentence } from '@/lib/words'
 import { sameAddress, withQuery, type Address } from './address'
 import type { WorkbenchStore } from './store'
 
@@ -27,7 +28,7 @@ export function fromHere(store: Pick<WorkbenchStore, 'address'>): Way {
       else toast.add({ title: notice, data: { lamp: 'green' }, actionProps: { children: 'Show', onClick: on } })
     },
     failed(notice, why) {
-      if (!here()) toast.add({ title: notice, description: why, data: { lamp: 'red' } })
+      if (!here()) toast.add({ title: notice, description: sentence(why), data: { lamp: 'red' } })
     },
   }
 }

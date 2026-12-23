@@ -61,7 +61,7 @@
     "module-2": "#f0f3f7",
     "panel-head": "#f6f8fb",
     "key": "#ffffff",
-    "key-hover": "#eaedf1",
+    "key-hover": "#e0e3e7",
     "field": "#ffffff",
     "groove": "#e8ebef",
     "glass": "#10161e",
@@ -105,7 +105,7 @@
   {
    "id": "ember",
    "name": "Ember",
-   "about": "Warm charcoal and sand, square corners, strong frames, capital labels, glowing lamps, roomier rows.",
+   "about": "Warm charcoal and sand, square corners, strong frames, capital labels.",
    "dark": {
     "desk": "#110905",
     "stage-bg": "#120b06",
@@ -156,7 +156,7 @@
     "module-2": "#f5f1ef",
     "panel-head": "#fbf7f4",
     "key": "#fffefc",
-    "key-hover": "#f0ece9",
+    "key-hover": "#e7e2df",
     "field": "#fffefc",
     "groove": "#eeeae8",
     "glass": "#1c140f",
@@ -212,7 +212,7 @@
   {
    "id": "quiet",
    "name": "Quiet",
-   "about": "A calm chat-app look: neutral greys, soft round corners, no frames, one plain font, a white or black primary key.",
+   "about": "Calm neutral greys, soft round corners, no frames, one plain font.",
    "dark": {
     "desk": "#171717",
     "stage-bg": "#0c0c0c",
@@ -263,7 +263,7 @@
     "module-2": "#f4f4f4",
     "panel-head": "#ffffff",
     "key": "#ffffff",
-    "key-hover": "#ececec",
+    "key-hover": "#e8e8e8",
     "field": "#ffffff",
     "groove": "#efefef",
     "glass": "#161616",

@@ -1,19 +1,22 @@
 // Writes the modules of the extensions that come from packages, each as one plain module, so an extension's
-// pages load them with no build step and nothing from elsewhere: ~kit/html.js, which is lit-html, and the SVG
-// studio's geo/path-bool.js.
+// pages load them with no build step and nothing from elsewhere: ~kit/html.js, which is lit-html, the SVG
+// studio's geo/path-bool.js, and what Model, the example in dash/extensions, brings in its folder vendor.
 //
 //   node scripts/kit.mjs           write them (npm run kit)
 //   node scripts/kit.mjs --check   fail when one is not what the installed version gives
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { rolldown } from 'rolldown'
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url))
 const versionOf = (name) => JSON.parse(readFileSync(at(`../node_modules/${name}/package.json`), 'utf8')).version
 
+// Each is a file below dash/ with what comes first in it, and either an entry to bundle or a file of a package to
+// take as it is.
 const MODULES = [
   {
-    file: 'kit/html.js',
+    file: 'internal/extensions/kit/html.js',
     entry: `
 export { html, svg, render, nothing, noChange } from 'lit-html'
 export { repeat } from 'lit-html/directives/repeat.js'
@@ -36,7 +39,7 @@ export { typing } from ${JSON.stringify(at('typing.js'))}
 `,
   },
   {
-    file: 'builtin/svg/geo/path-bool.js',
+    file: 'internal/extensions/builtin/svg/geo/path-bool.js',
     entry: `export { FillRule, PathBoolean, PathBooleanOperation, pathFromPathData, pathToPathData } from 'path-bool'`,
     head: `// path-bool.js: what two or more shapes make together: their union, their difference, what they share.
 //
@@ -45,11 +48,53 @@ export { typing } from ${JSON.stringify(at('typing.js'))}
 // Brandon Jones and Colin MacKenzie IV. THIRD_PARTY_NOTICES.md has the texts.
 `,
   },
+  {
+    file: 'extensions/model/vendor/three.js',
+    entry: readFileSync(at('model-three.js'), 'utf8'),
+    conditions: ['import', 'default'],
+    head: `// three.js: what Model draws with, and what reads the files that others made.
+//
+// This is what dash/web/scripts/model-three.js names of three.js ${versionOf('three-0188')} (https://threejs.org), written here by
+// dash/web/scripts/kit.mjs. Do not edit. MIT. Copyright (c) 2010-2026 three.js authors. THIRD_PARTY_NOTICES.md has the text.
+`,
+  },
+  {
+    file: 'extensions/model/vendor/earcut.js',
+    entry: `export { default } from 'earcut'`,
+    conditions: ['import', 'default'],
+    head: `// earcut.js: cuts a flat shape into triangles.
+//
+// This is earcut ${versionOf('earcut')} (https://github.com/mapbox/earcut), written here by dash/web/scripts/kit.mjs. Do not edit.
+// ISC. Copyright (c) Mapbox. THIRD_PARTY_NOTICES.md has the text.
+`,
+  },
+  {
+    file: 'extensions/model/vendor/manifold.js',
+    copy: 'manifold-3d/manifold.js',
+    head: `// manifold.js: joins solid bodies and cuts them from one another; manifold.wasm beside it does the work.
+//
+// This is Manifold ${versionOf('manifold-3d')} (https://github.com/elalish/manifold), taken from its package by dash/web/scripts/kit.mjs. Do
+// not edit. Apache-2.0. Copyright (c) 2020-2026 The Manifold Authors. THIRD_PARTY_NOTICES.md has the text.
+`,
+  },
+  { file: 'extensions/model/vendor/manifold.wasm', copy: 'manifold-3d/manifold.wasm' },
+  {
+    file: 'extensions/model/vendor/draco.js',
+    copy: 'three-0188/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js',
+    head: `// draco.js: unpacks bodies that were packed with Draco; draco.wasm beside it does the work.
+//
+// This is the decoder of Draco (https://github.com/google/draco) as three.js ${versionOf('three-0188')} has it for glTF, taken from its package
+// by dash/web/scripts/kit.mjs, which makes a module of it: the next line and the last are its own. Do not edit.
+// Apache-2.0. Copyright 2016 The Draco Authors. THIRD_PARTY_NOTICES.md has the text.
+let exports, module
+`,
+    foot: `\nexport default DracoDecoderModule\n`,
+  },
+  { file: 'extensions/model/vendor/draco.wasm', copy: 'three-0188/examples/jsm/libs/draco/gltf/draco_decoder.wasm' },
 ]
 
-let stale = false
-for (const { file, entry, head } of MODULES) {
-  const target = at(`../../internal/extensions/${file}`)
+// bundled is a module of an entry with all it imports.
+async function bundled(entry, conditions = ['default']) {
   const bundle = await rolldown({
     input: 'kit-entry',
     plugins: [
@@ -61,15 +106,23 @@ for (const { file, entry, head } of MODULES) {
     ],
     // The entry is no file, so its packages are looked for from here.
     cwd: at('..'),
-    resolve: { conditionNames: ['default'] },
+    resolve: { conditionNames: conditions },
   })
   const { output } = await bundle.generate({ format: 'esm', minify: true, comments: false })
-  const text = head + output[0].code.trim() + '\n'
+  return output[0].code.trim() + '\n'
+}
+
+let stale = false
+for (const { file, entry, copy, conditions, head, foot = '' } of MODULES) {
+  const target = at(`../../${file}`)
+  const taken = copy && readFileSync(at(`../node_modules/${copy}`))
+  const whole = head === undefined ? taken : Buffer.from(head + (taken ? taken.toString('utf8') : await bundled(entry, conditions)) + foot)
   if (!process.argv.includes('--check')) {
-    writeFileSync(target, text)
-    console.log(`${file}: ${text.length} bytes`)
-  } else if (readFileSync(target, 'utf8') !== text) {
-    console.error(`internal/extensions/${file} is not what its package gives: run npm run kit`)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, whole)
+    console.log(`${file}: ${whole.length} bytes`)
+  } else if (!whole.equals(readFileSync(target))) {
+    console.error(`${file} is not what its package gives: run npm run kit`)
     stale = true
   }
 }

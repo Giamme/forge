@@ -14,12 +14,12 @@ starts it and opens it in a window of its own. forge works the same without it, 
 <td width="50%" valign="top"><img src="../dash/docs/media/plan.webp" alt="A plan that waits for approval, in the light theme: its six tasks in four waves on the left, the picked task in full in the middle with its approach, prompt and acceptance criteria, the plan's models and settings on the right, and the keys Discard and Approve and run below."><br><b>A plan.</b> Read each task as its dwarf will, change the models, then approve it.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="../dash/docs/media/run.webp" alt="A run's page in the dark theme: the area bar and the Runs sidebar on the left, the run's stages and its eight tasks in the middle, the picked task's tries, checks and files in the inspector on the right, and its reviewer's session below with a line to steer it."><br><b>A run.</b> Its stages, each task with where it is now, the picked one in full and its session below.</td>
+<td width="50%" valign="top"><img src="../dash/docs/media/run.webp" alt="A run's page in the dark theme: the area bar and the Runs sidebar on the left, the run's stages and its eight tasks in the middle, the picked task on the right with what it does now and its one try, and its reviewer's session below with a line to steer it."><br><b>A run.</b> Its stages, each task with where it is now, the picked one in full and its session below.</td>
 <td width="50%" valign="top"><img src="../dash/docs/media/terminals.webp" alt="A Terminals view that follows a run, in the dark theme: the sessions of its two tasks at work and a shell in the same repository as three tiles, and the sidebar with what each of them is doing."><br><b>Terminals.</b> A view that follows a run: a tile for each task at work, and a shell of your own beside them.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="../dash/docs/media/project.webp" alt="A project's page in the light theme: how its runs ended in the last four weeks, its open findings, memory and models, the table of its runs, and the picked run in the detail pane on the right."><br><b>A project.</b> How its runs go, what is open in it, and the picked run beside the list.</td>
-<td width="50%" valign="top"><img src="../dash/docs/media/workspace.webp" alt="A workspace named Review desk in the light theme: a task's diff with a finding under the line it names, the run's verification, its files and findings on the right, and the terminals below."><br><b>A workspace.</b> Panels of your own choice, showing the run picked in <b>Shows</b>.</td>
+<td width="50%" valign="top"><img src="../dash/docs/media/workspace.webp" alt="A workspace named Review desk in the light theme: a task's diff with a finding under the line it names, the run's verification, its files and findings on the right, and a terminal below."><br><b>A workspace.</b> Panels of your own choice, showing the run picked in <b>Shows</b>.</td>
 </tr>
 </table>
 
@@ -86,6 +86,10 @@ mode (read-only or not) or reads another forge checkout; `stop` ends it. Either 
 terminals end with it, so when some are open the command names them and asks first. With no terminal
 to ask on it leaves the app running and exits 6; `--force` ends them without asking.
 
+A window that was open while forge was updated goes on with the version it has, and says so: **Load it
+again** in its notice, or **Updated, load again** in its status bar, brings the new one. It never does
+so by itself, as what you were at would go.
+
 An app that runs and does not answer (it hangs, or the computer is too busy) is not taken for one that
 is gone: `open` and `stop` wait 10 seconds for it, then ask whether to end it, as it cannot say which
 terminals are open in it. `status` says so too.
@@ -125,11 +129,12 @@ extensions** too, to see whether one of them slows the app down.
 puts beside the app. It is the system's own web view (WebKitGTK on Linux, WebKit on macOS, WebView2 on
 Windows) with no title bar of the system's: the app's header is the title bar. Drag the window by it,
 double-click it to maximise the window (on macOS, what your system's setting for a double click says),
-and resize the window from its edges. On Linux and Windows the header carries the minimise, maximise and
-close buttons; on macOS the window keeps its own three, at the header's left. It remembers its size,
-in the state folder. A link to another site, such as a harness's documentation, opens in your usual
-browser. Closing the window leaves the app running, and its terminals with it: the first close says so
-once, with Quit beside it.
+and resize the window from its edges, down to 640 by 480 pixels. On Linux and Windows the minimise,
+maximise and close buttons stand at the header's end; on macOS the window keeps its own three, at its top
+left. All of this works while a question or the palette is open, too. The window remembers its size and
+the colour of your theme, which it opens in, in the state folder. A link to another site, such as a
+harness's documentation, opens in your usual browser. Closing the window leaves the app running, and its
+terminals with it: the first close says so once, with Quit beside it.
 
 What a browser does that this window does not:
 
@@ -207,8 +212,9 @@ the menu key) renames it, changes its icon, moves it or takes it off the bar, wh
 
 Beside the bar, the **sidebar** lists the open area's items: the runs by
 state, the projects, the terminals, the library's pages, the extensions and their panels, your
-workspaces, the sections of Settings. It has a filter field, remembers its width per area, and hides
-with Ctrl B (Home has none).
+workspaces, the sections of Settings. A press on a group's name folds it. What is open stays in sight, in a
+folded group too, and the filter field above the list looks into every group. The sidebar remembers its
+width per area, and hides with Ctrl B (Home has none).
 
 Every page has an **address**, shown in the status bar (a click copies it) and in the browser's
 location: `#/runs/<run>/changes?task=<task>` is one run's Changes tab with a task picked. Back and
@@ -217,6 +223,9 @@ the addresses you saw. An address that shows nothing goes to the nearest page ab
 What takes a while (an extension to install, a terminal, a plan) shows by itself while you are still on
 the page you asked from. If you have gone to another page by then, you stay on it, and a notice with
 **Show** says that it is ready.
+
+The window's title says the place in words, and first how many notices you have not read:
+`(3) Add CSV export · Runs · Forge`. The app opens at the place where you left it.
 
 The **page header** says where you are (the area, the page, the item, the tab), and holds the page's
 tabs, **Add panel**, the switches of the detail pane and the drawer, and the page's menu. A page has
@@ -230,15 +239,18 @@ Ctrl Enter adds it and keeps the list open, to fill a page in one go.
 Going somewhere never rearranges a page, and what you were writing on it and where you had scrolled
 are there when you come back. Each page keeps one arrangement (every run's page shares one; **One
 arrangement per project** keeps one per repository): drag a tab, from the page header or a group, to
-split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset can be
-undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back where
+split, move or float it. Where it would land is lit, and says in words what comes of it ("Changes,
+right of Tasks"); at the very edge of the page it takes that whole side. The page then shows
+**Customized** with **Reset** beside it (Reset can be undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back where
 it was. Each change of an arrangement (a move, a split, a close, a float, **Add panel**, a Reset)
 says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu undoes
 the last 20, newest first; going somewhere is no change, and an **Undo** pressed on another page goes
 back to the page it is about. A panel's menu also opens it in a window of its own, to keep on another
 screen: that is no change to the page, and the panel is back in its place when the window closes. The
 app's keys work in that window too: those about a panel act on the one in it, and any other brings the
-app's window to the front with what it shows.
+app's window to the front with what it shows. **Maximise** (or a double click on its tab) gives a panel the
+whole page: the detail pane and the drawer close under it, and are back with **Restore**, or as soon as you
+ask for one of them.
 **Lock this page** (in the page's menu) stops a drag, a resize, a float or a close on that page; a key
 that would change it says that the page is locked, with **Unlock** beside it. An
 update that gives a page new panels shows them on a page you left as it came, and leaves one you
@@ -273,7 +285,7 @@ for a pick (a run, a task) lists what there is to pick, in place.
 | **Home** | no sidebar: a goal for a new run, with its repository, profile and planner; **Needs you**, each item answered in place or put aside; the runs and plans at work, with what each agent does now; recent results; how the runs of the last four weeks ended; your projects and harnesses. Before the first run: how a run goes, and what is still to settle |
 | **Runs: All runs** | Table (every run in rows, or as blocks) and Cloud; the selected run and the filters in the detail pane |
 | **Runs: a run** | a strip with the run, its stage (Goal, Plan, Approval, Work, Review, Shipped) and what comes next; the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation and Controls (with what stays of the run); the picked task, the inspector and the change log; the session and terminals below |
-| **New run** | the steps Describe (the form, or talk it through first), Plan and Approve in the header; a plan being made stays in the Runs sidebar; approved, the app goes to the run's page |
+| **New run** | the steps Describe (the form, or talk it over first), Plan and Approve in the header; a plan being made stays in the Runs sidebar; approved, the app goes to the run's page |
 | **Projects: all of them** | a table: what each one does now, how its last runs ended, its open findings, its memory and its last run |
 | **Projects: a project** | a strip with the folder, the branch, a terminal in that folder and **New run here**; the tabs Runs, Findings, Memory and Worktrees, then the extensions' tabs; what you pick there in full beside it; triage; terminals |
 | **Terminals** | views (Scratch, and your own), each tiling its terminals; the sidebar lists the tiles in the view, the other sessions and those that ended today. A view with no tile offers each harness, a shell, the sessions still running and the runs at work to follow |
@@ -314,8 +326,11 @@ words of theirs, also with a letter or two wrong: every place (the areas, the ta
 project you are on, each sidebar's items, your views on the bar), the commands under **Do**, then
 settings, terminals, runs, tasks, projects, skills, agents, models and harnesses. **Do** has every key's
 command, what the menus of the page, its view and its terminals do (rename, duplicate, pin, add a panel,
-open a harness in the folder you are in), what the extensions offer for the run, the task or the project
-you picked, and **Undo** with what it undoes. The line at the bottom has the address of the marked place,
+open a harness in the folder you are in), and **Undo** with what it undoes. For the run you picked it has
+what that run's page offers: take it into your branch, try again, go on, have it reviewed, plan a fix or a
+follow-up, and, while it works, pause it or stop it. On the run's own page the first of these is there
+before you type. Each asks first, as its key does. What the extensions offer for the run, the task or the
+project you picked is there too. The line at the bottom has the address of the marked place,
 and what Enter does; when Ctrl Enter does something else, such as opening a panel beside the active one,
 it says so. A setting opens on its page, in sight and marked. A name always leads to one place. An address
 or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a few words
@@ -324,8 +339,10 @@ starts a run: it opens in New run, and what you were writing there comes back wi
 The app fits a narrow window. Under 1,100 pixels the sidebar lays over the page instead of taking room
 from it: Ctrl B or the page header opens it, and it closes once you pick something, press Esc or click
 beside it. Under 900 pixels the detail pane does the same. The bar stays; a larger interface size
-counts as a narrower window. An area with nothing in it yet (no runs, no projects, no extension views,
-an empty workspace) says what goes there, with a way to start.
+counts as a narrower window. Half of a small screen (640 pixels) is enough: a page's tabs scroll where
+there is no room for all of them, the header stays one row, whose keys leave out their words, and
+nothing else runs out of the window. An area with nothing in it yet (no runs, no projects, no extension
+views, an empty workspace) says what goes there, with a way to start.
 
 ## Runs
 
@@ -336,7 +353,8 @@ The rows stand under their repository, their state or their day, each heading wi
 the words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
 selected run, has the rest (repository, start, kind, model, final review), and each filter that is on stands
 over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an edge between
-two headings can be dragged. The same runs also show as blocks by repository, with a lamp for each task.
+two headings can be dragged. The same runs also show as blocks by repository, each with
+a mark for each task, how it ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 ### What comes next
@@ -355,6 +373,7 @@ now** puts a run aside there until something changes in it.
 | was stopped, or its process went away | how much is left | **Go on** |
 | met a usage limit, or a harness that is not signed in | which one, when it lifts, and how to sign in | **Go on**, which waits for the limit |
 | has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
+| has several tasks that one review cannot read together | that they changed the same lines, or are too much for one | **Review each alone** |
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
 | is done | the size of the change, and whether checks and review pass | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
@@ -461,9 +480,9 @@ first), and **Edit the goal** puts it in the box of New run to change. **Plan it
 skips the talk and plans what you wrote straight away.
 
 Each message runs `forge run chat say` ([forge run chat](commands.md#forge-run-chat)): forge keeps the
-chats in its data folder, and an answer on its way survives closing the app. A message is a model
-call, so read-only mode sends none, and a repository whose `.forge/decide.json` says never-send
-sends nothing.
+chats in its data folder, and an answer on its way survives closing the app. You can work on elsewhere
+meanwhile: [the bell](#notifications) tells you once it is there. A message is a model call, so read-only
+mode sends none, and a repository whose `.forge/decide.json` says never-send sends nothing.
 
 ## Terminals
 
@@ -604,15 +623,18 @@ against your layers and rules.
 The bell has two lists. **Needs you** is what waits for you now: a task that needs an answer or a decision, a
 plan to approve, a harness in a terminal that asks you something or has finished its turn. What is settled
 leaves it by itself, wherever you settled it. **Next** there, and Alt Shift A anywhere, goes to what waits, one
-after the other: to the task, the plan or the very terminal. **What happened** has the rest: a run that ended, a
-final review's verdict, a failed verification, a long command that is done or a program that ended in a terminal
-you were not looking at, a newer harness, and forge's data going down. **Clear** empties that list alone, and
-looking at a terminal reads its note.
+after the other: to the task, the plan or the very terminal. **What happened** has the rest: how a run ended, in one
+line that has its checks and its final review too; what came of the checks, the review or the way into your branch
+that you started on a run later; a planning that failed; an answer that came in a chat, or did not, while you were
+elsewhere; a long command that is done or a program that ended in a terminal you were not looking at; a newer harness;
+and forge's data going down. **Clear** empties that list alone, and looking at a terminal, a run, a plan or a chat
+reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
-also shows as a toast, and as a system notification when you allow them. The app tells each thing once. With
-system notifications on, your system also tells you that an AI waits for you to confirm a change, while no
-window of the app is in front.
+also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press, and
+as a system notification when you allow them. What is about the run, the plan or the chat in front of you shows there
+alone. The app tells each thing once. With system notifications on, your system also tells you that an AI waits for
+you to confirm a change, while no window of the app is in front.
 
 ## Read-only mode
 
@@ -630,10 +652,11 @@ setting by its name, by another word for it (zoom, scrollback) or by forge's key
 to that very setting.
 
 - **The app**: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
-  by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions
-  (read-only), Terminals, Notifications, Pages (one arrangement per project; the locked pages, each with
-  Unlock), Keyboard (every key), and About (which forge the app found, where its settings are kept, the
-  first-launch setup and the tour again, and Quit).
+  by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion, which the app also takes from
+  the system, as it does high contrast on Windows), Themes, Permissions (read-only), Terminals,
+  Notifications, Pages (one arrangement per project; the locked pages, each with Unlock), Keyboard
+  (every key), and About (which forge the app found, where its settings are kept, the first-launch
+  setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
   one repository. A change shows its command first.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
@@ -709,8 +732,8 @@ walks an agent through it: copy that folder into your harness's skills folder (f
 
 ## Privacy
 
-The app listens on `127.0.0.1` only, and its page loads nothing from another host. It has no
-account and sends no telemetry. What leaves your machine:
+The app listens on this computer's own addresses only (`127.0.0.1` and `::1`), and its page loads nothing
+from another host. It has no account and sends no telemetry. What leaves your machine:
 
 - **The harness checks**, once a day unless you turn them off: a harness's package name, to the npm
   registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API
@@ -729,7 +752,7 @@ forge itself, and the harnesses your runs call, reach the network as they always
 
 | Where | What |
 |---|---|
-| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
+| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
 | `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings) and `layouts.json` (your workspaces) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
 
@@ -804,7 +827,7 @@ waits.
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
 | A window that does not answer, or stays empty | close it, then `forge dash open --no-extensions`; `forge dash ext disable ID` turns one off without a window |
-| The status bar says "forge API mismatch" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |
+| The status bar says "forge and the app differ" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |
 | A banner says forge's data is down | the app restarts forge-ui's server by itself and says when it tries again; `server.log` in the state folder says why it stopped |
 | It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |
 | It opens in a tab, not a window | install Chrome, Edge, Brave or Chromium, or name your Chromium-based browser in `FORGE_DASH_CHROME` |

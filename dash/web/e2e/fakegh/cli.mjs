@@ -1,6 +1,7 @@
 // cli.mjs FOLDER ARGUMENTS…: the stand-in gh on a command line. The world is kept in FOLDER/gh-world.json, each
 // command that changes it is a line of FOLDER/gh-calls.log, and FOLDER/gh-mode has it fail as gh does when it is
-// signed out, offline and so on (the names are MODES in world.mjs). A repository in FOLDER/gh-origin.git is what git
+// signed out, offline and so on (the names are MODES in world.mjs); a number in it has each answer take so many ms.
+// A repository in FOLDER/gh-origin.git is what git
 // pushes to: its branches are on this GitHub too.
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -24,6 +25,8 @@ if (!existsSync(kept)) write(fresh())
 const world = new World(JSON.parse(readFileSync(kept, 'utf8')))
 const mode = join(folder, 'gh-mode')
 world.data.mode = existsSync(mode) ? readFileSync(mode, 'utf8').trim() : ''
+const slow = Number(world.data.mode)
+if (slow) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, slow)
 
 const origin = (...words) => spawnSync('git', ['--git-dir', join(folder, 'gh-origin.git'), ...words], { encoding: 'utf8' }).stdout
 if (existsSync(join(folder, 'gh-origin.git'))) {

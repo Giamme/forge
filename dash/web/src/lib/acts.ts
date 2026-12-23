@@ -5,9 +5,9 @@ import { NO_CHAIN, type Chain } from './chain'
 import type { CommandRequest, GoOn } from './commands'
 import { RunLanding, type RunDetail, type Task } from './forge'
 import { useFollow } from './live'
-import { driverOf, type Act } from './next'
+import { atChecks, driverOf, type Act } from './next'
 import { allDone } from './status'
-import { ago } from './time'
+import { agoSaid } from './time'
 import { listed, quoted } from './words'
 
 const HARD = ['high', 'medium', 'low']
@@ -34,10 +34,16 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return 'Plan the next stage'
     case 'go-on':
       return act.retry.length === 0 ? 'Go on' : act.retry.length === 1 ? 'Try again' : act.retry.length === 2 ? 'Try both again' : 'Try them again'
+    case 'as-done':
+      return act.tasks.length === 1 ? 'Take it as done' : 'Take them as done'
     case 'carry-on':
       return 'Go on'
+    case 'stop-work':
+      return STOPS[workOf(run)]?.label ?? 'Stop it'
     case 'settle':
       return groupOf(act.group, run)?.status === 'NEEDS_DECISION' ? 'Say who fixes it' : 'Review it again'
+    case 'alone':
+      return 'Review each alone'
     case 'checks':
       return run.verification_status ? 'Run the checks again' : 'Run the checks'
     case 'review':
@@ -51,15 +57,20 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
   }
 }
 
+// named are a few tasks in the title of a dialog.
+const named = (ids: readonly string[]) => (ids.length > 3 ? `these ${ids.length} tasks` : listed(ids))
+
 const groupOf = (id: string, run: RunDetail) => run.groups?.find((group) => group.id === id)
 
-// tryText is what another try of these tasks does: it goes on in the task's own copy, and for one that passed its
-// review only the way in is tried again.
+// tryText is what another try of these tasks does: it goes on in the task's own copy, for one that passed its review
+// only the way in is tried again, and one that changed nothing and had no review is told nothing more than before.
 export function tryText(ids: readonly string[], run: RunDetail): string {
-  const how = new Set(run.tasks.filter((task) => ids.includes(task.id)).map((task) => task.status))
-  const [It, its, goes] = ids.length === 1 ? ['It', 'its', 'goes'] : ['They', 'their', 'go']
+  const tasks = run.tasks.filter((task) => ids.includes(task.id))
+  const how = new Set(tasks.map((task) => task.status))
+  const [It, its, goes, is] = ids.length === 1 ? ['It', 'its', 'goes', 'is'] : ['They', 'their', 'go', 'are']
   if (how.size === 1 && how.has('CONFLICT'))
     return `forge puts ${its} work together with what merged since. Where they collide the model settles it, and that is reviewed again.`
+  if (tasks.length && tasks.every((task) => task.stopped?.why === 'empty' && !task.trail.some((entry) => entry.verdict))) return `${It} ${is} asked the same once more.`
   return `${It} ${goes} on from ${its} own work so far${how.has('FAIL') ? `, with what ${its} last review found` : ''}.`
 }
 
@@ -70,15 +81,41 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
   switch (act.do) {
     case 'settle':
       return askOfGroup(act.group, run, base)
-    case 'go-on': {
+    case 'alone': {
       const [taken, over] = takingOver(run)
-      const names = act.retry.length > 3 ? `these ${act.retry.length} tasks` : listed(act.retry)
+      const group = groupOf(act.group, run)
+      const clash = group?.status === 'CONFLICT' ? ' Where two changed the same lines, the second waits to be put together with the first.' : ''
       return {
         ...base,
-        title: act.retry.length ? `Try ${names} again?` : 'Go on with this run?',
+        title: `Review each task of ${quoted(group?.title ?? act.group)} alone?`,
+        text: `What they wrote stays. The run goes on with a review for each, and each goes in once its own passes.${clash}${taken}`,
+        request: { kind: 'group.alone', run: run.key, group: act.group, go_on: true, ...over },
+      }
+    }
+    case 'go-on': {
+      const [taken, over] = takingOver(run)
+      return {
+        ...base,
+        title: act.retry.length ? `Try ${named(act.retry)} again?` : 'Go on with this run?',
         text: act.retry.length ? `${tryText(act.retry, run)} Then the run goes on.${taken}` : `forge starts the tasks that are left. What is merged stays.${taken}`,
         request: { kind: 'run.resume', plan: run.key, ...(act.retry.length ? { retry: act.retry } : {}), ...over },
       }
+    }
+    case 'as-done': {
+      const [first, ...more] = act.tasks
+      const [it, its] = more.length ? ['them', 'their'] : ['it', 'its']
+      const { text, go, choice } = goingOn(run, `forge merges ${it} with no change of ${its} own`)
+      return {
+        ...base,
+        title: `Take ${named(act.tasks)} as done?`,
+        text: `You say that ${its} work is in the code already. ${text}`,
+        request: { kind: 'control.accept', run: run.key, ...(more.length ? { tasks: act.tasks } : { task: first }), reason: 'The work is in the code already', ...go },
+        choice,
+      }
+    }
+    case 'stop-work': {
+      const { title, text } = STOPS[workOf(run)] ?? { title: 'Stop what forge does on this run?', text: 'It is cut off.' }
+      return { ...base, title, text, destructive: true, request: { kind: 'control.stop', run: run.key, now: true } }
     }
     case 'carry-on':
       return { ...base, title: 'Let the run go on?', text: 'Tasks that wait start again as there is room for them.', request: { kind: 'control.resume', run: run.key } }
@@ -99,12 +136,13 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
     case 'take-in': {
       const branch = landing?.branch ?? 'your branch'
       const other = run.repo_branch && landing?.branch && run.repo_branch !== landing.branch ? ` The run started from ${run.repo_branch}; ${branch} is the one checked out now.` : ''
+      const hook = landing?.hooks?.includes('pre-commit') ? " The repository's pre-commit hook does not run on it." : ''
       const [reviewer] = reviewersOf(run)
       const reviewed = !!run.final_review?.published && !run.final_review.outdated
       return {
         ...base,
         title: `Take this run into ${branch}?`,
-        text: `forge merges it with a copy of ${branch} and runs the checks on both together. ${branch === 'your branch' ? 'Your branch' : branch} moves only when they pass.${before && !before.landed ? ` The work of ${quoted(before.title)}, which it goes on from, comes with it.` : ''}${other}`,
+        text: `forge merges it with a copy of ${branch} and runs the checks on both together. ${branch === 'your branch' ? 'Your branch' : branch} moves only when they pass.${before && !before.landed ? ` The work of ${quoted(before.title)}, which it goes on from, comes with it.` : ''}${other}${hook}`,
         request: { kind: 'run.integrate', plan: run.key },
         choice:
           reviewer && !reviewed
@@ -120,10 +158,56 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
   return null
 }
 
-// takingOver is what going on says and adds when another session drives the run.
-function takingOver(run: RunDetail): [string, Pick<GoOn, 'take_over'>] {
+// What forge does on a run while none of its tasks is at work, and how one stops it.
+const workOf = (run: RunDetail) => (atChecks(run) ? 'verify' : (run.at_work?.command ?? ''))
+const STOPS: Record<string, { label: string; title: string; text: string }> = {
+  run: { label: 'Stop it', title: 'Stop this run?', text: 'It is cut off before its tasks start. You can let it go on at any time.' },
+  verify: { label: 'Stop the checks', title: 'Stop the checks?', text: 'They are cut off. You can run them again at any time.' },
+  review: { label: 'Stop the review', title: 'Stop the final review?', text: 'Its reviewer is cut off. You can have the run reviewed again at any time.' },
+  integrate: { label: 'Stop it', title: 'Stop taking this run in?', text: 'Your branch stays as it is. You can take the run in again at any time.' },
+}
+
+const CHECKS_STOP = ' The checks that run now stop, and run again at the end.'
+
+// takingOver is what going on says and adds when another session drives the run, or when its checks run.
+function takingOver(run: RunDetail): [string, Pick<GoOn, 'take_over' | 'stop_checks'>] {
   const driver = driverOf(run)
-  return driver ? [` ${driver.harness} drives this run and was last seen ${ago(Date.now() - driver.last_seen * 1000)}: this takes it over.`, { take_over: true }] : ['', {}]
+  const [checks, stop] = atChecks(run) ? [CHECKS_STOP, { stop_checks: true }] : ['', {}]
+  return driver
+    ? [`${checks} ${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}: this takes it over.`, { take_over: true, ...stop }]
+    : [checks, stop]
+}
+
+// takes: a run at work takes what one asks of its tasks by itself, but for one at its checks.
+const takes = (run: RunDetail) => !!run.at_work && !atChecks(run)
+
+// Hold is what one can do with a run at work: have it start nothing new for a while, end it once its tasks at work are
+// done, or cut those off.
+export type Hold = 'pause' | 'stop' | 'stop-now'
+
+// askToHold is the dialog of that. The act carry-on ends a pause.
+export function askToHold(how: Hold, { key: run }: Pick<RunDetail, 'key'>): Ask {
+  switch (how) {
+    case 'pause':
+      return { title: 'Pause the run?', text: 'Its tasks at work finish, and nothing new starts until you let it go on.', action: 'Pause', closeOnDone: true, request: { kind: 'control.drain', run } }
+    case 'stop':
+      return {
+        title: 'Stop the run once its tasks at work are done?',
+        text: 'Nothing new starts, and the run ends without its checks unless every task is merged by then. You can go on with it later.',
+        action: 'Stop',
+        closeOnDone: true,
+        request: { kind: 'control.stop', run },
+      }
+    case 'stop-now':
+      return {
+        title: 'Stop the run now?',
+        text: 'Its tasks at work are cut off, as with Ctrl C, and the run ends without its checks. You can go on with it later.',
+        action: 'Stop now',
+        destructive: true,
+        closeOnDone: true,
+        request: { kind: 'control.stop', run, now: true },
+      }
+  }
 }
 
 const ALL = '' // every task of a group, where one is picked
@@ -135,19 +219,19 @@ function askOfGroup(id: string, run: RunDetail, base: Pick<Ask, 'action' | 'clos
   if (!group) return null
   const name = quoted(group.title ?? id)
   const [taken, over] = takingOver(run)
-  const on = run.at_work ? {} : { go_on: true, ...over }
+  const on = takes(run) ? {} : { go_on: true, ...over }
   const asked = { kind: 'group.retry', run: run.key, group: id } as const
   if (group.status !== 'NEEDS_DECISION') return { ...base, title: `Have ${name} reviewed again?`, text: `Its tasks stay as they are. Then the run goes on.${taken}`, request: { ...asked, ...on } }
   const members = group.members ?? []
   const found = group.implicated ?? []
   const request = (one: string): CommandRequest => {
     const tasks = one === ALL ? members : [one]
-    return { ...asked, tasks, ...on, ...(run.at_work ? {} : { retry: members.filter((task) => tasks.includes(task) || found.includes(task)) }) }
+    return { ...asked, tasks, ...on, ...(takes(run) ? {} : { retry: members.filter((task) => tasks.includes(task) || found.includes(task)) }) }
   }
   return {
     ...base,
     title: `Who fixes what the review of ${name} found?`,
-    text: `The task you pick gets another try with what was found${found.length ? `, and so ${found.length === 1 ? 'does' : 'do'} ${listed(found)}` : ''}. Then the group is reviewed again.${run.at_work ? '' : taken}`,
+    text: `The task you pick gets another try with what was found${found.length ? `, and so ${found.length === 1 ? 'does' : 'do'} ${listed(found)}` : ''}. Then the group is reviewed again.${takes(run) ? '' : taken}`,
     request: request(members[0]),
     pick: {
       label: 'Task',
@@ -159,17 +243,19 @@ function askOfGroup(id: string, run: RunDetail, base: Pick<Ask, 'action' | 'clos
 }
 
 // goingOn is what an answer says of the run, and adds to the request, by who works on it: a run at work takes the answer
-// itself; one that stopped is started again; one that another session drives goes on there, unless you say otherwise.
+// itself; one that stopped is started again, after its checks were stopped when they run; one that another session drives
+// goes on there, unless you say otherwise.
 export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn; choice?: Ask['choice'] } {
-  if (run.at_work) return { text: `${then} as soon as the run has room for it.`, go: {} }
+  if (takes(run)) return { text: `${then} as soon as the run has room for it.`, go: {} }
   const driver = driverOf(run)
-  if (!driver) return { text: `${then}, and the run goes on.`, go: { go_on: true } }
+  const [checks, stop] = atChecks(run) ? [CHECKS_STOP, { stop_checks: true }] : ['', {}]
+  if (!driver) return { text: `${then}, and the run goes on.${checks}`, go: { go_on: true, ...stop } }
   return {
-    text: `${then}.`,
-    go: {},
+    text: `${then}.${checks}`,
+    go: stop,
     choice: {
       label: 'Go on with the run from here',
-      hint: `${driver.harness} drives this run and was last seen ${ago(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,
+      hint: `${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,
       apply: (request, on) => (on ? ({ ...request, go_on: true, take_over: true } as CommandRequest) : request),
     },
   }

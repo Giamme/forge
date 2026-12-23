@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { createEngine } from '@forge-ui-static/iso.js'
-import { execution, runDetail, task } from '@/test/runs'
+import { execution, runDetail, runSummary, task } from '@/test/runs'
 import { createStage } from './load'
 
 const drawn = vi.hoisted(() => ({ frame: () => {} }))
@@ -13,6 +13,7 @@ vi.mock('three', async (importOriginal) => ({
   ...(await importOriginal()),
   WebGLRenderer: class {
     domElement = document.createElement('canvas')
+    info = { render: { calls: 0 } }
     setPixelRatio() {}
     getPixelRatio() {
       return 1
@@ -154,6 +155,139 @@ describe("a label's sharpness", () => {
   })
 })
 
+describe("a label's print", () => {
+  // pen is a canvas that notes what is written on it, each letter 7 wide at a size of 12
+  function pen() {
+    const written = []
+    const x = new Proxy({}, {
+      get: (own, name) => {
+        if (name === 'measureText') return (text) => ({ width: (text.length * 7 * parseFloat(own.font.split(' ')[1])) / 12 })
+        if (name === 'fillText') return (text) => written.push([text, own.font, own.letterSpacing])
+        return own[name] ?? (() => {})
+      },
+    })
+    return { x, written }
+  }
+
+  it("is in the page's own faces, a name as it is written", async () => {
+    const { x, written } = pen()
+    HTMLCanvasElement.prototype.getContext = () => x
+    document.body.append(host) // a style is read of what is on a page
+    host.style.setProperty('--stage-words', 'Inter')
+    host.style.setProperty('--stage-mono', 'JetBrains')
+    const own = await createEngine(host)
+    const name = own.heading('payments-api', 600)
+    expect(name.em).toBeCloseTo((12 * 7) / 12)
+    name.draw(x, 2, 12, 0, 0, 'red')
+    own.lines(x, 1, own.fitWords('Split the webhook handler', 300, 40, 12, 2, 9), 0, 0, 'red', 300)
+    own.lines(x, 1, own.fit('login', 300, 40, 12, 2, 9), 0, 0, 'red', 300)
+    expect(written).toEqual([
+      ['payments-api', '600 24.00px Inter', '0.00px'],
+      ['Split the webhook handler', '400 12.00px Inter', '0px'],
+      ['login', '400 12.00px JetBrains', '0px'],
+    ])
+    own.dispose()
+    host.remove()
+  })
+
+  it('is in monospace capitals, set wide, where the page names no face', () => {
+    const { x, written } = pen()
+    const name = engine.heading('payments-api', 600, 0.1)
+    expect(name.em).toBeCloseTo(12 * (engine.CW + 0.1))
+    name.draw(x, 1, 12, 0, 0, 'red')
+    expect(written).toEqual([['PAYMENTS-API', expect.stringMatching(/^600 12\.00px ui-monospace/), '1.20px']])
+  })
+})
+
+describe('the colours of the page', () => {
+  // pen is a canvas that notes how a lamp is drawn: a disc is filled, a ring is only its line
+  function pen() {
+    const drawn = []
+    const x = new Proxy({}, { get: (own, name) => own[name] ?? (() => ['fill', 'stroke'].includes(name) && drawn.push([name, own[`${name}Style`]])) })
+    return { x, drawn }
+  }
+  let sheet
+  beforeEach(() => {
+    sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent = '.st-pass { --st: lime } .st-waiting { --st: red; --st-fill: transparent }'
+    document.body.append(host)
+  })
+  afterEach(() => {
+    sheet.remove()
+    host.remove()
+  })
+  const lamps = (own) =>
+    ['PASS', 'waiting'].map((state) => {
+      const { x, drawn } = pen()
+      own.lamp(x, 1, 0, 0, 3, state)
+      return drawn
+    })
+  const hex = (name) => `#${new THREE.Color(name).getHexString()}`
+
+  it('make a state hollow in 3D whose lamp is, where the page asks for it', async () => {
+    const asIs = await createEngine(host)
+    expect(['PASS', 'waiting'].map(asIs.isHollow)).toEqual([false, false])
+    expect(lamps(asIs)).toEqual([[['fill', hex('lime')]], [['fill', hex('red')]]])
+    asIs.dispose()
+
+    host.style.setProperty('--stage-hollow', '1')
+    const own = await createEngine(host)
+    expect(['PASS', 'waiting'].map(own.isHollow)).toEqual([false, true])
+    expect(lamps(own)).toEqual([[['fill', hex('lime')]], [['stroke', hex('red')]]])
+    own.dispose()
+  })
+
+  it('give what is picked an edge of its own; without one it has the accent', async () => {
+    host.style.setProperty('--stage-accent', 'orange')
+    const asIs = await createEngine(host)
+    expect([asIs.PALC.acc, asIs.PALC.pick]).toEqual([hex('orange'), hex('orange')])
+    asIs.dispose()
+
+    host.style.setProperty('--stage-picked', 'navy')
+    const own = await createEngine(host)
+    expect([own.PALC.acc, own.PALC.pick]).toEqual([hex('orange'), hex('navy')])
+    own.dispose()
+  })
+})
+
+describe("a label of the screen's size", () => {
+  // where the label stands on the canvas of 800 by 600: its left edge and its foot, in pixels
+  function edges({ mesh }) {
+    mesh.updateWorldMatrix(true, false)
+    mesh.onBeforeRender()
+    const at = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).project(engine.camera)
+    const unit = (2 * Math.tan(THREE.MathUtils.degToRad(engine.camera.fov / 2))) / 600
+    return [((at.x + 1) / 2) * 800 - (mesh.center.x * mesh.scale.x) / unit, ((at.y + 1) / 2) * 600 - (mesh.center.y * mesh.scale.y) / unit]
+  }
+  // a tag of 81 by 22 shown 20 pixels high, hung over the point (x, y) of the page's middle
+  function tag(x, y) {
+    const t = engine.sprite(81, 22, 3, () => {}, { screen: true, px: 20 })
+    t.mesh.center.set(0.5, -0.2)
+    t.mesh.position.set(x, y, 0)
+    engine.scene.add(t.mesh)
+    return t
+  }
+
+  it("has a point for each of the screen's and stands on whole ones, wherever the view is", () => {
+    const t = tag(0.123, 0.456)
+    for (const distance of [9.7, 14.3, 20]) {
+      from(distance)
+      for (const edge of edges(t)) expect(edge).toBeCloseTo(Math.round(edge), 6)
+    }
+    send(t.tex)
+    expect(card.get(t.tex).size).toBe('74x20')
+  })
+
+  it('stays inside the edges while what it names is in view, and goes with it when that is gone', () => {
+    from(20)
+    const [left] = edges(tag(-6.4, 0))
+    expect(left).toBe(6)
+    const [right, top] = edges(tag(6.4, 4.9))
+    expect([right, top]).toEqual([800 - 74 - 6, 600 - 20 - 6])
+    expect(edges(tag(-9, 0))[0]).toBeLessThan(-74)
+  })
+})
+
 describe('a block', () => {
   // the shape as three.js makes it, one at a time
   function extruded(x, y, z, w, d, h, r) {
@@ -217,6 +351,42 @@ describe('a block', () => {
   })
 })
 
+describe('what lies over the stage', () => {
+  const at = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
+  const over = (...rect) => {
+    const lies = document.body.appendChild(document.createElement('div'))
+    lies.dataset.overlay = ''
+    lies.getBoundingClientRect = () => at(...rect)
+  }
+  afterEach(() => document.body.replaceChildren())
+
+  it('leaves its room to what is framed: a column of keys a side, however high the stage is', () => {
+    host.getBoundingClientRect = () => at(100, 50, 300, 900)
+    over(366, 350, 26, 290)
+    expect(engine.overlayInset()).toEqual({ l: 0, r: 34, t: 0, b: 0 })
+    over(100, 50, 300, 40) // and a bar the top
+    expect(engine.overlayInset()).toEqual({ l: 0, r: 34, t: 40, b: 0 })
+  })
+
+  it('may lie in a corner: what is framed stands beside it or above it, where it is larger', () => {
+    const wide = [-400, -50, 0, 400, 50, 20]
+    const framed = (inset) => {
+      engine.frameBox(wide, 0, 26, null, inset)
+      return engine.camera.position.distanceTo(engine.controls.target)
+    }
+    const [beside, above] = [{ l: 0, r: 400, t: 0, b: 0 }, { l: 0, r: 0, t: 0, b: 200 }]
+    expect(framed(above)).toBeLessThan(framed(beside))
+    expect(framed([beside, above])).toBe(framed(above))
+    expect(framed([above, beside])).toBe(framed(above))
+  })
+
+  it('is the column of the stage’s own keys', async () => {
+    const stage = await createStage(host, {})
+    expect(host.querySelector('.stage-ctl')).toHaveAttribute('data-overlay')
+    stage.dispose()
+  })
+})
+
 describe("a run's time axis", () => {
   const T0 = 1_765_900_000
   const attempts = (...ends) => ends.map((ended, i) => execution({ id: `task-${i}`, role: 'task', attempt: i + 1, started: ended - 100, ended }))
@@ -242,5 +412,90 @@ describe("a run's time axis", () => {
     stage.setMode('exec')
     expect(axis(stage).slice(1)).toEqual(['RUNNING', 'PENDING'])
     stage.dispose()
+  })
+})
+
+describe('the cloud of runs', () => {
+  const REPOS = ['payments-api', 'search-indexer', 'catalog-service', 'web-dashboard']
+  const RUNS = REPOS.flatMap((repo, r) =>
+    Array.from({ length: 9 }, (_, i) =>
+      runSummary({ key: `${r}${i}`.padEnd(12, '0'), repo: `/src/${repo}`, repo_root: `/src/${repo}`, created: 1_765_900_000 + (r * 9 + i) * 40_000, task_count: 3 + i, counts: { MERGED: 3 + i }, task_statuses: [] }),
+    ),
+  )
+  async function clouded(calls) {
+    ;(await createStage(host, {})).dispose() // which loads the models that the cloud reads
+    const { createCloud } = await import('@forge-ui-static/cloud3d.js')
+    const cloud = createCloud(engine, host, calls)
+    cloud.show(RUNS, { layout: 'helix', shape: 'blocks' })
+    cloud.debug().settle()
+    return cloud
+  }
+  // what every name on the stage covers, from the names themselves as they are drawn
+  function covered() {
+    const found = []
+    engine.camera.updateMatrixWorld()
+    engine.scene.traverse((one) => {
+      if (!one.isSprite || !one.visible) return
+      one.updateWorldMatrix(true, false)
+      one.onBeforeRender()
+      const [w, h] = one.userData.tp.px
+      const at = one.getWorldPosition(new THREE.Vector3()).project(engine.camera)
+      const [l, t] = [((at.x + 1) / 2) * 800 - w * one.center.x, ((1 - at.y) / 2) * 600 - h * (1 - one.center.y)]
+      found.push({ of: one.userData.project ? 'repository' : 'run', l, t, r: l + w, b: t + h })
+    })
+    return found
+  }
+
+  const over = (names) => names.filter((a) => names.some((b) => a !== b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t))
+
+  it('has the names of repositories and of runs beside each other, never one over the other', async () => {
+    const cloud = await clouded()
+    for (const run of RUNS.slice(0, 9)) {
+      cloud.focusRun(run.key)
+      cloud.debug().settle()
+      const names = covered()
+      expect(names.filter((one) => one.of === 'run').length).toBeGreaterThan(0)
+      expect(over(names)).toEqual([])
+    }
+  })
+
+  it.each(['helix', 'sphere', 'galaxy', 'timeline', 'constellation'])('names every repository as it opens as a %s, with a run picked too', async (layout) => {
+    const cloud = await clouded()
+    cloud.setLayout(layout)
+    for (const run of [null, ...RUNS.filter((_, i) => i % 4 === 0)]) {
+      cloud.select(run?.key ?? null)
+      cloud.debug().settle()
+      expect(cloud.debug().names).toHaveLength(REPOS.length)
+      expect(over(covered())).toEqual([])
+    }
+  })
+
+  it('leaves out every second day of the timeline until the others have room', async () => {
+    const drawn = vi.spyOn(engine, 'line')
+    const cloud = await clouded()
+    const days = async () => {
+      cloud.debug().settle()
+      return covered().filter((one) => one.of === 'run' && one.b - one.t < 25)
+    }
+    cloud.setLayout('timeline')
+    const all = drawn.mock.calls.filter(([, , size]) => size === 11).length
+    const wide = (await days()).length
+    host.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 600 })
+    cloud.resetView()
+    const narrow = (await days()).length
+    expect(all).toBeGreaterThanOrEqual(wide)
+    expect(wide).toBeGreaterThan(narrow)
+    expect(narrow).toBeGreaterThan(1)
+  })
+
+  it('says how a run stands in the words of the page around it, and in its own where that has none', async () => {
+    const line = vi.spyOn(engine, 'line')
+    const says = () => line.mock.lastCall[3]
+    await clouded()
+    expect(says()).toMatch(/^\d+ tasks · all done · 2026/)
+    const standing = vi.fn(() => ['FAIL', 'failed'])
+    await clouded({ standing })
+    expect(says()).toMatch(/^\d+ tasks · failed · 2026/)
+    expect(standing).toHaveBeenCalledWith(RUNS[0])
   })
 })

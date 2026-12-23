@@ -152,7 +152,7 @@ describe('Models', () => {
     expect(cells(h)).toEqual(['3', 'Not enough data · 1/3', '1/3', '—', '—', '0', '1', '1', '1 gate · 1 you', '5m00s', '3.6k'])
     expect(cells(s).slice(2)).toEqual(['—', '83%5/6', '0/1', '2', '0', '0', '0 gate · 0 you', '5m00s', '11k'])
     expect(screen.getByText(/forge picks models on purpose/)).toBeInTheDocument()
-    expect(screen.getByText('10 of 10 tasks · 12 attempts · 2 runs')).toBeInTheDocument()
+    expect(screen.getByText('10 of 10 tasks · 12 tries · 2 runs')).toBeInTheDocument()
   })
 
   it('counts again when a run ends', async () => {
@@ -176,8 +176,8 @@ describe('Models', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Difficulty' })).getByRole('button', { name: /^Low/ }))
     expect(m.saved.get('models.filter')).toMatchObject({ difficulty: 'low', days: 30 })
     expect(within(row('Implementers', 'sonnet')).getByText('No outcome yet')).toBeInTheDocument() // only a retry on a low task
-    expect(screen.getByText('3 of 10 tasks · 4 attempts · 1 run')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('all projects')
+    expect(screen.getByText('3 of 10 tasks · 4 tries · 1 run')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('All projects')
     expect(within(screen.getByRole('combobox', { name: 'Project' })).getByRole('option', { name: 'payments-api' })).toHaveValue(REPO)
   })
 
@@ -211,14 +211,14 @@ describe('Reviewers', () => {
     await screen.findByLabelText('Reviewers', { selector: 'table' })
     expect(rowsOf('Reviewers').map((r) => r.getAttribute('data-row'))).toEqual(['opus', 'sonnet'])
     const o = row('Reviewers', 'opus')
-    expect(within(o).getByText('4 primary')).toBeInTheDocument()
+    expect(within(o).getByText('4 first')).toBeInTheDocument()
     expect(within(o).getByRole('img', { name: '3 pass, 1 fail' })).toBeInTheDocument()
     expect(within(o).getByText('1.0')).toBeInTheDocument() // findings a review
     expect(within(o).getByText('2 of 12')).toBeInTheDocument() // passed, later undone
     const s = row('Reviewers', 'sonnet')
-    expect(within(s).getByText('2 shadow')).toBeInTheDocument()
+    expect(within(s).getByText('2 second')).toBeInTheDocument()
     expect(within(s).getByText('50%')).toBeInTheDocument() // agreed with the primary
-    expect(screen.getByText('every review forge knows')).toBeInTheDocument()
+    expect(screen.getByText('Every review forge knows')).toBeInTheDocument()
   })
 
   it("counts with the Models panel's filters", async () => {
@@ -226,7 +226,7 @@ describe('Reviewers', () => {
     await renderPanel(<ReviewersPanel />, { routes, values })
     await screen.findByLabelText('Reviewers', { selector: 'table' })
     expect(screen.getByText('No review with a recorded model matches these filters.')).toBeInTheDocument()
-    expect(screen.getByText('counted with the filters of the Models panel')).toBeInTheDocument()
+    expect(screen.getByText('Counted with the filters of the Models panel')).toBeInTheDocument()
   })
 })
 

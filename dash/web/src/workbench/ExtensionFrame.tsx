@@ -8,10 +8,13 @@ import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
 import { intoFrame } from '@/lib/frame-focus'
+import { usePageAddress } from '@/lib/frame-names'
 import { cn } from '@/lib/utils'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
+import { frameThatFills } from './frame-size'
 import { FOCUS_ENTER, PAGE_HERE } from './frame-tab'
 import { NotStarted } from './NotStarted'
+import { staysOut } from './out-of-sight'
 import { onPanelFocus } from './panel-focus'
 import type { ExtensionPanelDef } from './registry'
 
@@ -28,15 +31,16 @@ function useLocation(api: DockviewPanelApi): string {
   )
 }
 
-export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi; dock: DockviewApi }) {
+export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDef; page: string; api: DockviewPanelApi; dock: DockviewApi }) {
   const key = def.extensionKey ?? ''
+  const src = usePageAddress(def.host, page)
   const where = useLocation(api)
   const list = useExtensions()
   const extension = list?.extensions?.find((e) => e.key === key)
   // Read from the dock: a panel that came back with its layout has them there, and its own api says it has none
   // until the first change of them (dockview's getParameters).
   const params = useCallback(() => dock.getPanel(api.id)?.params, [dock, api])
-  const { frame, connection, listen, stopped, again } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
+  const { frame, connection, listen, stopped, stop, again, leave } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
 
   useEffect(() => {
     openFrames.set(key, (openFrames.get(key) ?? 0) + 1)
@@ -50,15 +54,30 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
     }
   }, [key])
 
+  // The dock says so while the panel's element is still in the app's page: when it closes, and when another page comes.
+  useEffect(() => {
+    const removed = dock.onDidRemovePanel((panel) => panel.id === api.id && leave())
+    return () => removed.dispose()
+  }, [dock, api, leave])
+
   // The frame must not move in the page once it has loaded: see rendererOf.
   useEffect(() => {
     if (api.renderer !== 'always') api.setRenderer('always')
   }, [api])
 
+  // A page behind another tab leaves the keys to what is in front.
   useEffect(() => {
-    const visibility = api.onDidVisibilityChange((event) => connection.current?.host.emit('visible.changed', { visible: event.isVisible }))
-    return () => visibility.dispose()
-  }, [api, connection])
+    let inSight: (() => void) | undefined
+    const visibility = api.onDidVisibilityChange(({ isVisible }) => {
+      connection.current?.host.emit('visible.changed', { visible: isVisible })
+      inSight?.()
+      inSight = isVisible || !frame.current ? undefined : staysOut(frame.current, () => stop('it went on taking the keys while its panel was behind another one'))
+    })
+    return () => {
+      visibility.dispose()
+      inSight?.()
+    }
+  }, [api, connection, frame, stop])
 
   // Tab brought the focus into the frame (frame-tab.ts): its page puts it on its first or last control.
   useEffect(() => {
@@ -70,18 +89,35 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
   }, [frame, connection])
 
   // The keys go into its page: at the page's first word, or once it has loaded where it says none. In a window of its
-  // own, where it loads anew, it has them at once.
+  // own, where it loads anew, it has them at once, and again when they come to that window with nothing chosen in it:
+  // a browser may give a new window the keys only after its page got them, and dockview gives them to the window alone.
   useEffect(() => {
     const element = frame.current
     if (!element) return
     let stop: (() => void) | undefined
+    let own: Window | null = null
+    // Once the window has told everybody of them: until then Chrome does not pass them on.
+    const pass = () =>
+      own?.setTimeout(() => {
+        const doc = element.ownerDocument
+        if (api.isActive && doc.activeElement === doc.body) intoFrame(element)
+      })
+    const follow = (next: Window | null) => {
+      if (next === own) return
+      own?.removeEventListener('focus', pass)
+      own = next
+      own?.addEventListener('focus', pass)
+    }
     const here = () => {
       stop ??= onPanelFocus(api.id, () => intoFrame(element))
-      if (element.ownerDocument !== document) intoFrame(element)
+      const away = element.ownerDocument !== document
+      follow(away ? element.ownerDocument.defaultView : null)
+      if (away) intoFrame(element)
     }
     for (const name of [PAGE_HERE, 'load']) element.addEventListener(name, here)
     return () => {
       for (const name of [PAGE_HERE, 'load']) element.removeEventListener(name, here)
+      follow(null)
       stop?.()
     }
   }, [api, frame])
@@ -99,7 +135,7 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
         allow={allowOf(def.capabilities)}
         referrerPolicy="no-referrer"
         onLoad={listen}
-        className={cn('block h-full w-full border-0 bg-transparent', UNDRESSED, stopped && 'invisible')}
+        className={cn('block border-0 bg-transparent', frameThatFills(), UNDRESSED, stopped && 'invisible')}
       />
       {stopped && <NotStarted extension={key} name={def.title} stopped={stopped} again={again} />}
     </div>

@@ -136,7 +136,7 @@ describe('the plan New run shows', () => {
     await userEvent.click(within(steps).getByRole('button', { name: /Describe/ }))
     expect(hash()).toBe('#/new/describe?plan=p1')
     expect(m.store.selection.getPlan()).toBe('p1')
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(hash()).toBe('#/new/chat?plan=p1')
     await userEvent.click(within(steps).getByRole('button', { name: /Approve/ }))
     expect(hash()).toBe('#/new/plan?plan=p1')
@@ -167,7 +167,7 @@ describe('the plan New run shows', () => {
 describe('a plan being made', () => {
   const made = (over: Partial<Plan> = {}) => plan({ key: 'p2', state: 'planning', goal: 'Add CSV export', plan: { pid: 1, log: null, started: 1797000000 }, ...over })
   const side = (name: string) => within(screen.getByRole('complementary', { name: `${name} sidebar` }))
-  const rows = (name: string) => within(side(name).getByRole('region', { name: 'Plans' })).getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')])
+  const rows = (name: string) => within(side(name).getByRole('group', { name: 'Plans' })).getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')])
 
   it('is listed under Plans before forge lists it as a run, and leads back to it', async () => {
     const m = await renderShell({

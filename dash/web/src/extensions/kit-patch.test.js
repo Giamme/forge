@@ -165,6 +165,50 @@ describe('changes that a file does not have yet', () => {
     expect(changes.last).toBeNull()
   })
 
+  it('go on without one that the file does not get', () => {
+    const changes = new Changes()
+    const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1') })
+    const second = changes.add({ from: first.now, now: first.now.replace('two', '2') })
+    const third = changes.add({ from: second.now, now: second.now.replace('1', '1 and a half') })
+    // What the third made of the first is nothing without it. The second is.
+    expect(changes.dropped(first, third.now)).toBe('one\n2\nthree\nfour\n')
+    expect([second, third].map((one) => [did(one), one.lost])).toEqual([[[['two', '2']], false], [[], true]])
+    expect(changes.dropped(second, second.now)).toBe(TEXT)
+    // A file that was to come does not, nor does one go.
+    const made = new Changes()
+    expect(made.dropped(made.add({ from: null, now: TEXT }), TEXT)).toBeNull()
+    expect(made.dropped(made.add({ from: TEXT, now: null }), null)).toBe(TEXT)
+    expect([made.list, made.last]).toEqual([[], null])
+  })
+
+  it('go to the file together, once it takes them again', () => {
+    const changes = new Changes()
+    const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1'), before: 'what its step began with' })
+    expect(changes.written(first)).toEqual({ from: 'what its step began with', lost: false })
+    const second = changes.add({ from: first.now, now: first.now.replace('two', '2'), before: 'what its step began with' })
+    const third = changes.add({ from: second.now, now: second.now.replace('four', '4') })
+    // The file did not get the second. The step that it was to go on with is written, and the next one holds both.
+    expect(changes.written(third)).toEqual({ from: first.now, lost: false })
+    expect(changes.list).toEqual([])
+    // One of those that went along was lost to somebody else.
+    const [fourth, fifth] = ['three', 'four'].map((word, i) => changes.add({ from: TEXT, now: TEXT.replace(word, `${i}`) }))
+    fourth.lost = true
+    expect(changes.written(fifth)).toEqual({ from: TEXT, lost: true })
+  })
+
+  it('are taken back from the last one on, with those that it went on with', () => {
+    const changes = new Changes()
+    const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1') })
+    const second = changes.add({ from: first.now, now: first.now.replace('two', '2') })
+    changes.add({ from: second.now, now: second.now.replace('two', '2 and a half'), joined: second })
+    expect(changes.undone()).toBe(first.now)
+    expect([changes.list, changes.last]).toEqual([[first], null])
+    expect(changes.undone()).toBe(TEXT)
+    // What it went on with is in the file by now: that stays.
+    changes.add({ from: first.now, now: TEXT, joined: first })
+    expect([changes.undone(), changes.list]).toEqual([first.now, []])
+  })
+
   it('may be of a file that comes, or goes', () => {
     const changes = new Changes()
     const made = changes.add({ from: null, now: TEXT })

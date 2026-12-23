@@ -5,6 +5,7 @@ import { FONT, faceOf } from '../doc/fonts.js'
 import { libraryOf } from '../doc/library.js'
 import { takeFonts } from './fonts.js'
 import { placeTheirs } from './pictures.js'
+import { stop } from './tiles.js'
 
 const FRESH = 10_000 // ms for which the list holds
 const MOST = 90 // pictures shown at once
@@ -26,7 +27,7 @@ export class Library {
     if (this.of !== id) Object.assign(this, { all: null, of: id, asked: -Infinity })
     if (id && performance.now() - this.asked > FRESH) {
       this.asked = performance.now()
-      libraryOf(studio.bridge).then(
+      libraryOf(studio.own).then(
         (all) => {
           if (this.of !== id || JSON.stringify(all) === JSON.stringify(this.all)) return
           this.all = all
@@ -43,11 +44,11 @@ export class Library {
     const found = this.now().pictures.filter(({ path }) => says(path))
     if (!found.length) return null
     const more = found.length - MOST
-    return html`<div class="gallery small">${repeat(found.slice(0, MOST), ({ path }) => path, (one) => this.card(one, { take, put }))}</div>
+    return html`<div class="gallery small">${repeat(found.slice(0, MOST), ({ path }) => path, (one, i) => this.card(one, i, { take, put }))}</div>
       ${more > 0 ? html`<p class="fd-caption">${more} more: find one by its name or its folder.</p>` : nothing}`
   }
 
-  card(one, { take, put }) {
+  card(one, i, { take, put }) {
     const { studio } = this
     const { path, href, modified } = one
     const thing = { title: nameOf(path), alone: true, late: (event) => placeTheirs(studio, [one], event) }
@@ -61,7 +62,7 @@ export class Library {
         { title: 'Copy where it is', icon: 'link', run: () => studio.attempt(() => studio.bridge.ui.copy({ text: path })) },
       ])
     }
-    return html`<button type="button" class="fd-card" aria-label=${nameOf(path)} data-tip=${path} @pointerdown=${(event) => take(event, thing)} @click=${(event) => event.detail === 0 && put(thing)} @contextmenu=${menu}><img src=${`${href}?v=${modified}`} loading="lazy" alt="" draggable="false" /></button>`
+    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${nameOf(path)} data-tip=${path} @pointerdown=${(event) => take(event, thing)} @click=${(event) => event.detail === 0 && put(thing)} @contextmenu=${menu}><img src=${`${href}?v=${modified}`} loading="lazy" alt="" draggable="false" /></button>`
   }
 
   // fonts are rows of the typefaces that a search finds and the board does not have, null for none.

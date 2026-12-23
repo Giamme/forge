@@ -1,6 +1,7 @@
 // The other ways a theme comes in: an assistant writes one from a description, and the files in the themes folder.
 import { useState } from 'react'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -88,11 +89,7 @@ export function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => strin
           className="font-mono text-[12px]"
         />
       </label>
-      {problem && (
-        <p role="alert" className="m-0 text-[12px] text-alert-ink">
-          {problem}
-        </p>
-      )}
+      <Problem small text={problem} />
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={!answer.trim()} onClick={use}>
           Add the theme

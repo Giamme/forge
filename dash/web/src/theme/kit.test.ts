@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { kitTokenNames } from '../../scripts/tokens.mjs'
+import { KIT_COUNTS, kitTokenNames } from '../../scripts/tokens.mjs'
 import { FRAME_TOKENS } from '@/lib/bridge-theme'
 import { contrast } from './contrast'
 import { BUILT_IN, colours, EMPHASIS, type Mode } from './palettes'
@@ -43,8 +43,8 @@ describe("the kit's tokens", () => {
     expect(new Set(kitTokenNames(tokens))).toEqual(new Set(FRAME_TOKENS))
   })
 
-  it('are the only variables its parts use', () => {
-    const defined = new Set(kitTokenNames(tokens))
+  it('are the only variables its parts use, with what the page counts itself', () => {
+    const defined = new Set([...kitTokenNames(tokens), ...KIT_COUNTS])
     for (const [file, text] of Object.entries(SOURCES)) {
       for (const m of text.matchAll(/var\(--fd-([a-z0-9-]+)/g)) {
         expect(defined.has(m[1]), `${file} uses --fd-${m[1]}`).toBe(true)

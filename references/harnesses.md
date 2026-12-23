@@ -18,6 +18,7 @@ implies.
 - [Fast service tier](#fast-service-tier)
 - [Continuing a reviewer session](#continuing-a-reviewer-session) (and an implementer's)
 - [Tools for one run](#tools-for-one-run)
+- [An agent that only reads](#an-agent-that-only-reads)
 - [Adding a harness](#adding-a-harness)
 
 ## At a glance
@@ -354,6 +355,8 @@ A grok reviewer has not been proven live yet.
 
 Claude's fast mode is billed as extra usage. Without that extra usage the CLI does not refuse: the run stays at standard speed and exits 0. The `result` event's `usage.speed` is `fast` or `standard`, and `fast_mode_disabled_reason` (for example `extra_usage_disabled` or `sdk_opt_in_required`) says why it was not fast. Forge reports the miss with one line, `forge: claude ran at standard speed: fast mode is unavailable (extra_usage_disabled)`.
 
+Opus 5.6, today's `opus`, has no fast mode on a Claude plan or the Claude API, and no Sonnet has one: such a run stays at standard speed too. For a fast role on claude, name `opus-5.5`.
+
 Codex's fast tier is not available with EU data residency for GPT-6 models, and it uses plan usage or credits faster. An unsupported tier is an `item.completed` error whose message contains `is not advertised as supported for model`; the CLI then continues at the default tier and exits 0. Forge records that speed as `default` and prints one note. When the stream says nothing about the tier, the speed is unknown and no note is printed. The note never changes the exit code.
 
 The attempt's `metrics.json` always carries `service_tier` (what `<role>.resolved` asked, else null), `speed` (what the log showed) and `speed_reason`, null when the log does not say.
@@ -409,10 +412,26 @@ against a stand-in API, 2026-12-22 (grok and antigravity from their docs):
 | claude, openclaude | `--mcp-config <stage>/mcp.json --allowedTools mcp__<name>`; an isolated agent also gets `--strict-mcp-config`, so it sees no other server. claude hides MCP tools behind its tool search unless the server says `"alwaysLoad": true` |
 | codex | `-c mcp_servers.<name>.command=…`, `.args`, `.env`, and `.default_tools_approval_mode="approve"` (a headless run cannot answer an approval) |
 | opencode | an `mcp.<name>` entry in `OPENCODE_CONFIG_CONTENT` |
-| grok | no flag for one run: the prompt lists the tools as commands to run from the shell |
+| grok | no flag for one run: the prompt lists the tools as commands to run from the shell, each through a small program in the stage (`call-<name> <tool>`) that knows this chat's tools and no other. grok asks before a command that sets a variable or quotes its program, and a run with nobody to ask ends there |
 | antigravity | refused, exit 3 with the reason: no flag, and no shell without `--yolo` |
 
 `scripts/forge_skillset.py` builds them (`SERVERS`), and `<role>.skills` records what the attempt had.
+
+## An agent that only reads
+
+A read-only role keeps its shell, so a reviewer can run the tests, and is told to change nothing. That will not
+do for an agent whose instructions and skills somebody else wrote, such as the one of a dashboard extension:
+its spec has `"commands": "read"` (`forge run chat --setup`), and what it changes, it changes through its tools
+servers. `forge-dispatch.sh` refuses such a spec for an implementer and with `--yolo`. Probed offline with the
+real CLIs against a stand-in API, 2026-12-23:
+
+| Harness | How it is held to reading | What is left |
+|---|---|---|
+| claude, openclaude | `--permission-mode default` and no `Bash` rule: with nobody to ask, the CLI refuses all but its own list of commands that read (`git log`, `grep`, `ls`), and a file outside the repository. `disableSkillShellExecution`, or a skill's `` !`command` `` runs as the skill loads (openclaude is not given it: there such a skill does not load, unless its command only reads). `CLAUDE_CODE_DISABLE_FILE_MENTIONS`, or `@path` anywhere in the prompt reads that file unasked, wherever it is | a skill with `allowed-tools` or `hooks` does not load |
+| codex | the read-only sandbox, as every read-only role | its commands change nothing and have no network, but can read any file you can |
+| opencode | `permission` in `OPENCODE_CONFIG_CONTENT`: no `bash`, `edit`, `webfetch` or `websearch`, and nothing outside the repository | no `git log`: it reads files and searches in them |
+| grok | `--permission-mode dontAsk`, with rules that allow its tools' small program and deny by name what a model is likely to try. A denied command is told to the model; one that no rule names ends the answer | it can read any file you can. On Windows it is not held at all, and `<role>.skills` says so |
+| antigravity | its plan mode, as every read-only role | |
 
 ## Installing forge into a harness
 

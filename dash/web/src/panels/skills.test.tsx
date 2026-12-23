@@ -136,8 +136,8 @@ describe('Skills', () => {
     const list = await screen.findByRole('listbox', { name: 'Installed skills' })
     const groups = within(list).getAllByRole('group')
     expect(groups.map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
-      '~/.claude/skills2no harness reads it',
-      '~/notes1no harness reads it',
+      '~/.claude/skills2No harness reads it',
+      '~/notes1No harness reads it',
     ])
     const tdd = option(/^test-driven-development/)
     // a cell for each harness on PATH: grok is not, so what it would do is not here
@@ -155,7 +155,7 @@ describe('Skills', () => {
     expect(within(full).getByText('Tests first')).toBeInTheDocument()
     expect(within(full).getByText('marketplace obra/superpowers v1.0.0')).toBeInTheDocument()
     // forge's reason names the harness itself: said of it once
-    expect(within(full).getByText('reads only <folder>/<name>/SKILL.md; this one is 3 folders deep')).toBeInTheDocument()
+    expect(within(full).getByText('Reads only <folder>/<name>/SKILL.md; this one is 3 folders deep')).toBeInTheDocument()
     expect(within(full).getByText('Not on PATH here: openclaude, antigravity and grok.')).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Update to v1.1.0' })).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Remove' })).toBeInTheDocument()
@@ -198,7 +198,7 @@ describe('Skills', () => {
   it("carries the doctor's result in the foot: the catalogue's age and what is not on PATH", async () => {
     await render(<SkillsPanel />)
     await screen.findByRole('listbox', { name: 'Installed skills' })
-    expect(screen.getByText('catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
+    expect(screen.getByText('Catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
     expect(screen.getByText('Not on PATH here: openclaude, antigravity, grok.')).toBeInTheDocument()
   })
 
@@ -267,6 +267,26 @@ describe('Skill marketplace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Update test-driven-development' }))
     await screen.findByRole('alertdialog', { name: 'Update test-driven-development to v1.1.0?' })
     expect(bodies).toEqual([{ kind: 'skills.update', names: ['test-driven-development'] }])
+  })
+
+  it('keeps its cards, and the keys, while it reads the index again, and says when that failed', async () => {
+    let answer = (_: unknown) => {}
+    const { h } = await render(<SkillMarketPanel />, {}, { 'GET /api/skills/market?refresh=1': () => new Promise((resolve) => (answer = resolve)) })
+    await screen.findByRole('list', { name: 'Marketplace skills' })
+    const key = screen.getByRole('button', { name: 'Read the index again' })
+    key.focus()
+    fireEvent.click(key)
+    expect(screen.getByText('Reading it again')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(key).toHaveFocus()
+    await act(async () => answer({ ...MARKET, cached: true, error: 'no network' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The index could not be read just now, so this is the copy from earlier: no network')
+    expect(screen.queryByText('Reading it again')).toBeNull()
+    expect(key).toHaveFocus()
+    // the copy that is read next, and after each install, says nothing of it
+    await waitFor(() => expect(h.fetch.mock.calls.filter(([path]) => path === '/api/skills/market')).toHaveLength(2))
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/api/skills/market?refresh=1')).toHaveLength(1)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
   })
 })
 

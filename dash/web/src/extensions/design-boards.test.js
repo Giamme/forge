@@ -52,6 +52,35 @@ it('is none once the person went back to all boards', async () => {
   expect(studio.board).toBe(null)
 })
 
+it('is a new one by a form that opens once, and by none where nothing can be changed', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true } // jsdom has none
+  const boards = new Boards(studio, document.createElement('div'), { open: () => {} })
+  await studio.list()
+  const forms = () => document.querySelectorAll('dialog.ask')
+  boards.ask()
+  boards.ask()
+  expect(forms()).toHaveLength(1)
+  expect(document.activeElement).toBe(forms()[0].querySelector('input'))
+  forms()[0].dispatchEvent(new Event('close'))
+  expect(forms()).toHaveLength(0)
+  studio.readOnly = true
+  studio.bridge.ui.toast = vi.fn(async () => {})
+  boards.ask()
+  expect(forms()).toHaveLength(0)
+  expect(studio.bridge.ui.toast).toHaveBeenCalledWith({ title: 'The app runs read-only: nothing can be changed', lamp: 'red' })
+})
+
+it('shows no list for a moment before one opens', async () => {
+  const boards = new Boards(studio, document.createElement('div'), { open: () => {} })
+  studio.opening = true
+  await studio.list()
+  boards.draw()
+  expect(boards.el.textContent.trim()).toBe('')
+  studio.opening = false
+  boards.draw()
+  expect(boards.el.textContent).toContain('Coffee')
+})
+
 it('leaves the list to the project that is picked', async () => {
   const names = () => studio.boards.map((board) => board.name).sort()
   await late(

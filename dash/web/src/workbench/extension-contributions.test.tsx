@@ -1,7 +1,7 @@
 // What an extension adds besides its panels (#366): palette commands with keys it may take, layouts in
 // the layout bank, and one hidden background page, all only while it is on.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { App } from '@/App'
 import { toast } from '@/components/ui/toast'
 import { commandsOf, parseChord, problemsOf, syncContributions } from '@/lib/extension-contributions'
@@ -167,7 +167,7 @@ describe('an extension’s palette commands', () => {
 
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Areas' })).getByRole('link', { name: 'Workspaces' }))
     const side = await screen.findByRole('complementary', { name: 'Workspaces sidebar' })
-    const group = within(side).getByRole('region', { name: 'From extensions' })
+    const group = within(side).getByRole('group', { name: 'From extensions' })
     expect(within(group).getByRole('link', { name: /GitHub review/ })).toBeInTheDocument()
 
     // An action's command: the broker runs a read at once, with the picked project (none here).
@@ -276,6 +276,45 @@ describe('an extension’s background page', () => {
     expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([
       { key: 'user:github', method: 'due.html', kind: 'stopped', problem: 'due.js:1: a mistake' },
     ])
+  })
+
+  it('comes back by itself when it does not answer, three times in an hour, and never while it is being written', async () => {
+    const h = await renderPanel(<BackgroundFrames />, { routes: { 'POST /app/extensions/report': {} } })
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const told = () => h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => (JSON.parse(String(init?.body)) as { problem: string }).problem)
+    const passes = (seconds: number) => act(() => void vi.advanceTimersByTime(seconds * 1000))
+    const frame = () => screen.queryByTitle('GitHub, background')
+    h.event('background-runner', { on: true })
+    h.event('extensions', { dir: '/x', extensions: [extension({}, { background: 'watch.html' })] })
+    for (let n = 1; n <= 3; n++) {
+      const was = frame()
+      passes(129)
+      expect(frame()).toBe(was)
+      passes(1)
+      expect(frame()).toBeNull()
+      passes(1)
+      expect(frame()).toBeInstanceOf(HTMLIFrameElement)
+      expect(told()).toHaveLength(n)
+      expect(told()[n - 1]).toMatch(/^watch\.html: it does not answer: .*It was loaded again$/)
+    }
+    const last = frame()
+    passes(600)
+    expect(frame()).toBe(last)
+    expect(told()).toHaveLength(4)
+    expect(told()[3]).not.toMatch(/loaded again/)
+    // An hour after the first time it may again.
+    h.event('extensions', { dir: '/x', extensions: [] })
+    passes(3600)
+    h.event('extensions', { dir: '/x', extensions: [extension({ source: 'dev' }, { background: 'watch.html' })] })
+    const written = frame()
+    passes(600)
+    expect(frame()).toBe(written)
+    h.event('extensions', { dir: '/x', extensions: [extension({}, { background: 'watch.html' })] })
+    h.event('background-runner', { on: false })
+    h.event('background-runner', { on: true })
+    passes(130)
+    expect(frame()).toBeNull()
   })
 
   it('stops in a page that is no longer the runner', async () => {

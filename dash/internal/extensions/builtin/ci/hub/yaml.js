@@ -94,7 +94,7 @@ class Reader {
         items.push(this.value(rest.trim(), indent))
       }
     }
-    if (this.next() > indent) this.fail('it is indented too far')
+    if (this.next() > indent) this.fail('its indent fits nothing above it')
     return items
   }
 
@@ -107,7 +107,7 @@ class Reader {
       if (key !== '<<') Object.defineProperty(map, key, { value, enumerable: true, configurable: true, writable: true })
       else for (const one of [value].flat()) for (const [name, own] of Object.entries(one ?? {})) if (!Object.hasOwn(map, name)) map[name] = own
     }
-    if (this.next() > indent) this.fail('it is indented too far')
+    if (this.next() > indent) this.fail('its indent fits nothing above it')
     return map
   }
 

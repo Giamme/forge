@@ -1,11 +1,12 @@
 // Change log (E11, board 12 right): what people changed on the selected run, read from its control.log, the newest first,
 // each with who made it: you for the app and forge-ui, the name a terminal gave for one made with `forge control`. What
 // forge says back to a request is part of the request's line. A change made in a terminal shows at the run's next update.
+import { Say } from '@/components/say'
 import { ScrollBox } from '@/components/scroll-pre'
 import { changesOf, useControls } from '@/lib/controls'
 import { clock, useNow } from '@/lib/time'
 import { usePickToDraw } from '@/workbench/context'
-import { ControlsGate, Note } from './controls-parts'
+import { ControlsGate } from './controls-parts'
 
 export default function ChangeLogPanel() {
   const [picked] = usePickToDraw()
@@ -16,7 +17,7 @@ export default function ChangeLogPanel() {
       <ControlsGate data={data}>
         {(controls) => {
           const lines = changesOf(controls.log)
-          if (!lines.length) return <Note>Nothing was changed on this run yet. What you or a terminal change shows here.</Note>
+          if (!lines.length) return <Say>Nothing was changed on this run yet. What you or a terminal change shows here.</Say>
           return (
             <ol aria-label="Changes, newest first" className="m-0 list-none px-3 py-1.5">
               {lines.map((line, index) => (

@@ -1,12 +1,12 @@
 // SVG Studio's page: the project's drawings on a wall, one of them open on a canvas, and the ways to make a new one. A
 // drawing itself is doc/, its geometry geo/, a picture turned into one trace/; what shows and changes them here is
 // view/; the AI's tools are in background.js.
-import { chord, isTyping, steady, undoes } from './~kit/controls.js'
+import { chord, isTyping, keysBack, steady, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, render } from './~kit/html.js'
 import { nameOf } from './doc/library.js'
 import { selectorOf } from './doc/names.js'
-import { Bar } from './view/bar.js'
+import { Bar, owed } from './view/bar.js'
 import { Canvas } from './view/canvas.js'
 import { Code } from './view/code.js'
 import { COMMANDS, command, copy, paste, press, removePicked } from './view/commands.js'
@@ -172,18 +172,21 @@ function draw(part) {
     else {
       gallery.draw()
       details.draw()
-      render(theirs.line(), $('told'))
+      render(studio.unwritten ? owed(studio.unwritten) : theirs.line(), $('told'))
     }
     shelves.draw()
   }
   return tell()
 }
 
-// make begins a new drawing, one of the WAYS, or an app's icons: pack. with is what somebody said already: the words, or
-// the drawing.
+// make begins a new drawing, one of the WAYS, or an app's icons: pack. with is what somebody said already: the words, the
+// drawing, or what they pasted.
 async function make(way, with_) {
   if (way === 'empty') return studio.attempt(() => empty(studio))
-  if (way === 'paste') return studio.attempt(async () => pasted(studio, await navigator.clipboard.readText()))
+  if (way === 'paste') {
+    if (with_ !== undefined) return studio.attempt(() => pasted(studio, with_))
+    return forge.menu({ x: innerWidth / 2, y: innerHeight / 2 }, [{ paste: true, run: (text) => make('paste', text) }])
+  }
   return studio.attempt(() => making.open(way, with_))
 }
 studio.make = make
@@ -210,7 +213,7 @@ function actions() {
     { id: 'undo', title: 'Undo', icon: 'undo', disabled: !undo || studio.locked },
     { id: 'redo', title: 'Redo', icon: 'redo', disabled: !redo || studio.locked },
     ...(doc ? [{ id: 'copy-as', title: 'Copy the drawing as', icon: 'copy', label: 'Copy as', disabled: !!doc.drawing.problem, menu: exportsOf().map((one, i) => (one ? { id: `${i}`, title: one.title, icon: one.icon } : { separator: true })) }] : []),
-    { id: 'new', title: 'New drawing', icon: 'plus', label: 'New drawing', primary: !doc, disabled: studio.locked, menu: Object.entries(WAYS).map(([id, { title, icon }]) => ({ id, title, icon })) },
+    { id: 'new', title: 'New drawing', icon: 'plus', label: 'New drawing', primary: !doc, disabled: studio.locked, menu: Object.entries(WAYS).map(([id, { title, icon, paste }]) => ({ id, ...(paste ? { paste } : { title, icon }) })) },
   ]
 }
 
@@ -232,10 +235,10 @@ function about() {
 const tellChat = () => once('chat', { chat: 'illustrator', items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc } = studio
-  once('title', { title: doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null) }, forge.panel.set)
+  once('title', { title: doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null), dirty: !!studio.unwritten }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const fresh = () => [...Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })), { id: 'new-pack', title: 'Make an app’s icons' }]
-  const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? fresh() : []
+  const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 64) : studio.loaded && !studio.readOnly ? fresh() : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   tellChat()
   keep()
@@ -249,17 +252,17 @@ function answers(running) {
   studio.draw()
 }
 
-const did = (id, item) => {
+const did = (id, item, text) => {
   studio.editing?.end(true)
   if (id === 'undo' || id === 'redo') return studio.attempt(() => studio.back(id === 'undo'))
   if (id === 'gallery') return studio.go('gallery')
-  if (id === 'new') return make(item ?? 'words')
+  if (id === 'new') return make(item ?? 'words', text)
   if (id.startsWith('new-')) return make(id.slice(4))
   if (id === 'copy-as') return studio.doc && exportsOf()[Number(item ?? 0)]?.run()
   const found = studio.doc && command(id)
   return found?.when(studio) && studio.attempt(() => found.run(studio))
 }
-forge.on('panel.action', ({ id, item }) => did(id, item))
+forge.on('panel.action', ({ id, item, text }) => did(id, item, text))
 forge.on('command.run', ({ id }) => did(id))
 
 // ---- keys, the clipboard and files from outside
@@ -320,6 +323,7 @@ document.addEventListener('keydown', (event) => {
   if (press(studio, event)) event.preventDefault()
   return undefined
 })
+keysBack(canvas.el, [$('left'), $('right'), $('float')], { when: () => studio.place === 'edit' })
 // With Alt held it shows how far what is picked is from the rest.
 const measures = (event) => {
   const on = event.type === 'keydown' && event.key === 'Alt' ? true : event.type === 'keyup' && event.key === 'Alt' ? false : event.type === 'blur' ? false : canvas.alt
@@ -456,12 +460,8 @@ async function begin(project, context = null) {
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
-// Extensions are turned on and off elsewhere in the app.
-forge.on('visible.changed', ({ visible }) => {
-  if (!visible) return
-  findDesign(studio)
-  studio.attempt(() => studio.reload())
-})
+forge.on('visible.changed', ({ visible }) => visible && studio.attempt(() => studio.reload()))
+forge.on('openers.changed', () => findDesign(studio)) // the user turned an extension on or off
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))

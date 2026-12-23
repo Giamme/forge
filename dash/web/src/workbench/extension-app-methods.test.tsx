@@ -16,7 +16,8 @@ import { faceOf } from '@/lib/panel-face'
 import type { Socket } from '@/lib/socket'
 import { hearPresses, playSound, pressedInFrame } from '@/lib/sounds'
 import { talkOver } from '@/lib/windows'
-import { renderPanel, type PanelHarness } from '@/test/panel'
+import { pressIn, pressOnPage } from '@/test/frames'
+import { noDock, renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
 import { appHears, contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
@@ -127,8 +128,8 @@ beforeEach(async () => {
   syncPanels([extension()])
   h = await renderPanel(
     <>
-      <ExtensionPanel api={fakeApi('ext.draw.canvas')} containerApi={undefined as never} params={{}} />
-      <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={undefined as never} params={{}} />
+      <ExtensionPanel api={fakeApi('ext.draw.canvas')} containerApi={noDock} params={{}} />
+      <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={noDock} params={{}} />
       <BackgroundFrames />
       <LiveTools />
       <HeaderKeys panel="ext.draw.canvas" />
@@ -163,7 +164,7 @@ const background = () => document.querySelector<HTMLIFrameElement>('[data-slot="
 describe('an extension’s frames', () => {
   it('get what their capabilities open, and are told so', () => {
     expect(canvas().getAttribute('sandbox')).toBe('allow-scripts allow-forms allow-pointer-lock')
-    expect(canvas().getAttribute('allow')).toBe('fullscreen *; clipboard-read *; clipboard-write *')
+    expect(canvas().getAttribute('allow')).toBe('fullscreen *; clipboard-write *') // to read it is the app's (its own Paste)
     expect(background().getAttribute('allow')).toBe('')
     // The background page is laid out, so it can measure, but takes no click and no focus.
     expect(background().parentElement).toHaveAttribute('inert')
@@ -206,6 +207,7 @@ describe('an extension’s frames', () => {
   it('open one another with a context: at once when open, else in the hello', async () => {
     vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
     const a = page(canvas(), 'a3')
+    pressIn(canvas())
     // The layers page has not asked for its hello yet: it gets the context with it.
     expect((await a.call('ui.open', { panel: 'layers', context: { layer: 1 } })).result).toEqual({ opened: 'ext.draw.layers' })
     const b = page(layers(), 'b3')
@@ -237,6 +239,7 @@ describe('a page of another extension', () => {
   it('opens with a context that says whose it is, and is known beforehand', async () => {
     const show = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const p = page(canvas(), 'o1')
+    pressIn(canvas())
     expect((await p.call('ui.openers', { extension: 'ci', panel: 'job' })).result).toEqual({ openers: [] })
     expect((await p.call('ui.open', { extension: 'ci', panel: 'job', context: { job: '7' } })).error?.data.kind).toBe('unavailable')
     act(() => syncPanels([extension(), checks()]))
@@ -265,9 +268,118 @@ describe('a page of another extension', () => {
   })
 })
 
+describe('a page that the person is not at', () => {
+  // notices are what the app told them, the newest last, each with its key.
+  const notices = () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const last = () => told.mock.calls.at(-1)?.[0] as { title: string; description?: string; actionProps: { children: string; onClick: () => void } }
+    return { last, press: () => act(() => last().actionProps.onClick()) }
+  }
+
+  it('offers what it opens, until they press something in a page of its extension', async () => {
+    const [openPanel, openHere] = [vi.spyOn(h.store, 'openPanel').mockImplementation(() => {}), vi.spyOn(h.store, 'openHere').mockImplementation(() => {})]
+    const { last, press } = notices()
+    const p = page(canvas(), 'w1')
+    const open = async (layer: number) => (await p.call('ui.open', { panel: 'layers', context: { layer } })).result
+    // They went to it by a key of the app's, and pressed nothing there yet.
+    pressOnPage()
+    expect(await open(1)).toEqual({ offered: 'ext.draw.layers' })
+    expect(last()).toMatchObject({ title: 'Layers has something to show', description: 'Draw', actionProps: { children: 'Show' } })
+    expect(contextOf('user:draw', 'layers')).toBeUndefined()
+    expect([openPanel, openHere].map((one) => one.mock.calls.length)).toEqual([0, 0])
+    press()
+    expect(openPanel).toHaveBeenCalledWith('ext.draw.layers')
+    expect(contextOf('user:draw', 'layers')).toEqual({ context: { layer: 1 }, from: 'canvas' })
+    pressIn(layers())
+    expect(await open(2)).toEqual({ opened: 'ext.draw.layers' })
+    expect(openHere).toHaveBeenCalledWith('ext.draw.layers')
+    // Then they went on elsewhere, while the page still worked.
+    pressOnPage()
+    expect(await open(3)).toEqual({ offered: 'ext.draw.layers' })
+    expect(contextOf('user:draw', 'layers')).toEqual({ context: { layer: 2 }, from: 'canvas' })
+    p.close()
+  })
+
+  it('shows no menu', async () => {
+    const p = page(canvas(), 'w2')
+    expect((await p.call('ui.menu', { x: 1, y: 1, items: [{ id: 'a', title: 'A' }] })).error).toMatchObject({ data: { kind: 'unavailable' }, message: expect.stringMatching(/not at this page/) })
+    expect(screen.queryByRole('menu')).toBeNull()
+    p.close()
+  })
+
+  it('writes in the composer of its chat only once they press Show, and what they were writing there comes back', async () => {
+    const place = chatPlace('draw', 'artist', '')
+    onTestFinished(() => changeDesk(place, { text: '' }))
+    changeDesk(place, { text: 'Half a thought' })
+    const openPanel = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const { last, press } = notices()
+    const p = page(canvas(), 'w3')
+    expect((await p.call('chat.open', { chat: 'artist', text: 'Redraw this' })).result).toEqual({ offered: 'ext.draw.artist' })
+    expect(last().title).toBe('Draw with AI has a message for you to send')
+    expect(deskAt(place).text).toBe('Half a thought')
+    press()
+    expect(openPanel).toHaveBeenCalledWith('ext.draw.artist')
+    expect(deskAt(place).text).toBe('Redraw this')
+    expect(last()).toMatchObject({ title: 'These words took the place of what you were writing', actionProps: { children: 'Undo' } })
+    press()
+    expect(deskAt(place).text).toBe('Half a thought')
+    // With no words of its own it only shows the chat.
+    expect((await p.call('chat.open', { chat: 'artist' })).result).toEqual({ offered: 'ext.draw.artist' })
+    expect(last().title).toBe('Draw with AI has something to show')
+    press()
+    expect(deskAt(place).text).toBe('Half a thought')
+    p.close()
+  })
+
+  it('asks in a dialog that takes nothing they press just then', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const p = page(canvas(), 'w4')
+    const named = p.send('ui.prompt', { title: 'Name the page', value: 'Home' })
+    const box = await screen.findByRole('textbox', { name: 'Name' })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box).toBeInTheDocument()
+    vi.advanceTimersByTime(600)
+    await waitFor(() => expect(screen.getByRole('alertdialog')).not.toHaveAttribute('data-held'))
+    fireEvent.change(box, { target: { value: 'Log in' } })
+    fireEvent.submit(box.closest('form')!)
+    expect((await named()).result).toEqual({ value: 'Log in' })
+    p.close()
+  })
+})
+
+describe('an extension that asks again and again', () => {
+  it('has to wait after three noes in a row, until they press something in its page', async () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const p = page(canvas(), 'n1')
+    pressIn(canvas())
+    const asked = async (says: string) => {
+      const answer = p.send('ui.confirm', { title: 'Get more?', confirm: 'Yes' })
+      fireEvent.click(await screen.findByRole('button', { name: says }))
+      return (await answer()).result
+    }
+    // A yes in between begins anew.
+    for (const says of ['Cancel', 'Cancel', 'Yes', 'Cancel', 'Cancel']) expect(await asked(says)).toEqual({ confirmed: says === 'Yes' })
+    expect(told).not.toHaveBeenCalled()
+    expect(await asked('Cancel')).toEqual({ confirmed: false })
+    expect(told.mock.calls[0][0]).toMatchObject({ title: 'Draw keeps asking', actionProps: { children: 'Manage' } })
+    for (const [method, params] of [['ui.confirm', { title: 'Get more?' }], ['ui.prompt', { title: 'How many?' }], ['models.get', { model: 'svg' }]] as const) {
+      expect((await p.call(method, params)).error?.data.kind, method).toBe('busy')
+    }
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    // A page cannot say so by itself: the browser vouches for a press.
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { forge: 'pressed' }, source: canvas().contentWindow })))
+    expect((await p.call('ui.confirm', { title: 'Get more?' })).error?.data.kind).toBe('busy')
+    pressIn(canvas())
+    expect(await asked('Yes')).toEqual({ confirmed: true })
+    p.close()
+  })
+})
+
 describe('the app’s menus and dialogs, for a frame', () => {
   it('show its menu, with submenus, and tell it the entry picked', async () => {
     const p = page(canvas(), 'm1')
+    pressIn(canvas())
     const answer = p.send('ui.menu', {
       x: 10,
       y: 10,
@@ -282,8 +394,41 @@ describe('the app’s menus and dialogs, for a frame', () => {
     p.close()
   })
 
+  it('put the titles of their menu in a line: a tick and an icon share a place, until one entry has both', async () => {
+    const p = page(canvas(), 'mt')
+    pressIn(canvas())
+    // What stands before each title: a place kept free is a dot.
+    const before = async (items: object[]) => {
+      const answer = p.send('ui.menu', { x: 1, y: 1, items })
+      const menu = await screen.findByRole('menu')
+      const signs = [...menu.querySelectorAll('[role^=menuitem]')].map((entry) => [...entry.children].slice(0, -1).map((sign) => (sign.matches('svg') ? 'icon' : sign.firstElementChild ? 'sign' : '·')).join(' '))
+      fireEvent.click(menu.querySelector('[role^=menuitem]')!)
+      await answer()
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+      return signs
+    }
+    expect(await before([{ id: 'a', title: 'Large', checked: true }, { id: 'b', title: 'Small', checked: false }, { id: 'c', title: 'Back', icon: 'rotate-ccw' }])).toEqual(['sign', '·', 'sign'])
+    expect(await before([{ id: 'a', title: 'Map', checked: true, icon: 'map' }, { id: 'b', title: 'List', checked: false, icon: 'list' }, { id: 'c', title: 'Back' }])).toEqual(['sign sign', '· sign', '· ·'])
+    expect(await before([{ id: 'a', title: 'Copy', icon: 'copy' }, { id: 'b', title: 'Paste' }])).toEqual(['icon', ''])
+    p.close()
+  })
+
+  it.each([['Linux x86_64', 'DuplicateCtrl D'], ['MacIntel', 'Duplicate⌘D']])('write the keys of its menu as they are on %s', async (platform, shown) => {
+    const on = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    const p = page(canvas(), 'mk')
+    pressIn(canvas())
+    const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'dup', title: 'Duplicate', keys: 'Ctrl D' }] })
+    const entry = await screen.findByRole('menuitem', { name: /Duplicate/ })
+    expect(entry).toHaveTextContent(shown)
+    fireEvent.click(entry)
+    await answer()
+    p.close()
+    on.mockRestore()
+  })
+
   it('have the keyboard back from their menu, also once a press beside it has taken it to the page', async () => {
     const p = page(canvas(), 'm3')
+    pressIn(canvas())
     const focused = vi.spyOn(canvas().contentWindow!, 'focus').mockImplementation(() => {})
     const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'a', title: 'A' }] })
     await screen.findByRole('menuitem', { name: 'A' })
@@ -296,9 +441,11 @@ describe('the app’s menus and dialogs, for a frame', () => {
 
   it('ask a question and for a line of text, and say which extension asks', async () => {
     const p = page(canvas(), 'm2')
-    const sure = p.send('ui.confirm', { title: 'Delete 3 frames?', confirm: 'Delete', danger: true })
-    const dialog = await screen.findByRole('alertdialog')
+    // A letter that would turn the words around it stays out of the app's dialog.
+    const sure = p.send('ui.confirm', { title: 'Delete 3 frames\u202e?', confirm: 'Delete', danger: true })
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 3 frames?' })
     expect(dialog).toHaveTextContent('Draw')
+    expect((await p.call('ui.confirm', { title: '\u202e' })).error?.data.kind).toBe('invalid')
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect((await sure()).result).toEqual({ confirmed: true })
     const named = p.send('ui.prompt', { title: 'Name the page', label: 'Name', value: 'Home' })
@@ -324,8 +471,9 @@ describe('what a frame does once the user picked something of its own on the pag
     const copied = async () => (await p.call('ui.copy', { text: 'x' })).error?.data.kind
     await user.keyboard('x') // a key on the page is none of the frame's
     expect(await copied()).toBe('permission')
+    pressIn(canvas())
     const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'copy', title: 'Copy' }] })
-    await user.click(await screen.findByRole('menuitem', { name: 'Copy' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy' })) // the menu is the app's, on its page
     await answer()
     expect(await copied()).toBeUndefined()
     await p.call('panel.actions', { actions: [{ id: 'copy', title: 'Copy it', icon: 'copy' }] })
@@ -335,6 +483,115 @@ describe('what a frame does once the user picked something of its own on the pag
       expect(await copied()).toBe('permission')
       await act(async () => pick())
       expect(await copied()).toBeUndefined()
+    }
+    p.close()
+  })
+})
+
+describe('a file that a frame gives the user', () => {
+  it('is saved from its text or its bytes, however long the text', async () => {
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    const saved: Blob[] = []
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: (file: Blob) => (saved.push(file), 'blob:x'), revokeObjectURL: () => {} }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+      click.mockRestore()
+    })
+    const p = page(canvas(), 'sa1')
+    await p.call('panel.actions', { actions: [{ id: 'save', title: 'Save it', icon: 'download' }] })
+    await act(async () => faceOf('ext.draw.canvas')!.press('save'))
+    expect((await p.call('ui.save', { name: 'map.svg', text: 'è'.repeat(1 << 20) })).result).toEqual({})
+    expect((await p.call('ui.save', { name: 'dots.png', data: new Uint8Array(3) })).result).toEqual({})
+    expect(saved.map(({ size }) => size)).toEqual([2 << 20, 3])
+    expect((await p.call('ui.save', { name: 'nothing.svg' })).error?.data.kind).toBe('invalid')
+    expect((await p.call('ui.save', { name: '../a.svg', text: 'x' })).error?.data.kind).toBe('invalid')
+    p.close()
+  })
+})
+
+describe('the app’s own Paste, for a page', () => {
+  const clipboard = (readText: () => Promise<string>) => {
+    Object.defineProperty(navigator, 'clipboard', { value: { readText }, configurable: true })
+    onTestFinished(() => void Reflect.deleteProperty(navigator, 'clipboard'))
+  }
+  const over = (el: HTMLElement) => [1, 9].forEach((at) => fireEvent.pointerMove(el, { clientX: at, clientY: at }))
+  const items = [{ id: 'in', title: 'Show the time', icon: 'clock', danger: true, paste: true }, { id: 'a', title: 'A' }]
+  const open = async (p: ReturnType<typeof page>) => {
+    pressIn(canvas())
+    const answer = p.send('ui.menu', { x: 1, y: 1, items })
+    return { answer, paste: await screen.findByRole('menuitem', { name: /^Paste/ }) }
+  }
+
+  it('gives the clipboard’s text with the entry of a menu, which has the app’s words and not the page’s', async () => {
+    const readText = vi.fn(async () => '<svg/>')
+    clipboard(readText)
+    const p = page(canvas(), 'cp1')
+    const { answer, paste } = await open(p)
+    expect(paste).toHaveTextContent('PasteCtrl V')
+    expect(screen.queryByText('Show the time')).toBeNull()
+    expect(readText).not.toHaveBeenCalled()
+    over(paste)
+    fireEvent.click(paste)
+    expect((await answer()).result).toEqual({ picked: 'in', text: '<svg/>' })
+    expect(readText).toHaveBeenCalledTimes(1)
+    // Another entry of the same menu brings nothing with it.
+    const next = await open(p)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'A' }))
+    expect((await next.answer()).result).toEqual({ picked: 'a' })
+    expect(readText).toHaveBeenCalledTimes(1)
+    p.close()
+  })
+
+  it('takes no second press of a double click, over which a page can open its menu', async () => {
+    const readText = vi.fn(async () => 'a password')
+    clipboard(readText)
+    const p = page(canvas(), 'cp2')
+    const { answer, paste } = await open(p)
+    fireEvent.pointerMove(paste, { clientX: 5, clientY: 5 })
+    fireEvent.pointerMove(paste, { clientX: 6, clientY: 5 })
+    fireEvent.click(paste)
+    expect(readText).not.toHaveBeenCalled()
+    expect(screen.getByRole('menuitem', { name: /^Paste/ })).toBeInTheDocument()
+    // A key through the menu says that it is meant.
+    fireEvent.keyDown(paste, { key: 'ArrowDown' })
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Paste/ }))
+    expect((await answer()).result).toEqual({ picked: 'in', text: 'a password' })
+    p.close()
+  })
+
+  it('is no pick where the browser refuses, and the person hears which keys do it', async () => {
+    clipboard(async () => {
+      throw new Error('NotAllowedError')
+    })
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    onTestFinished(() => told.mockRestore())
+    const p = page(canvas(), 'cp3')
+    const { answer, paste } = await open(p)
+    over(paste)
+    fireEvent.click(paste)
+    expect((await answer()).result).toEqual({ picked: null })
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'Nothing was pasted', description: 'This window may not read the clipboard: press Ctrl V in Draw' }))
+    p.close()
+  })
+
+  it('stands in the menu of a header key too', async () => {
+    clipboard(async () => 'M0 0h4')
+    const p = page(canvas(), 'cp4')
+    await p.call('panel.actions', { actions: [{ id: 'new', title: 'New', icon: 'plus', menu: [{ id: 'words', title: 'From words' }, { id: 'paste', paste: true }] }] })
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Paste/ }))
+    await waitFor(() => expect(p.events('panel.action')).toEqual([{ id: 'new', item: 'paste', text: 'M0 0h4' }]))
+    p.close()
+  })
+
+  it('is for an extension that says so on its card', async () => {
+    act(() => syncPanels([extension(['fullscreen'])]))
+    h.event('extensions', { dir: '/x', extensions: [extension(['fullscreen'])] })
+    const p = page(canvas(), 'cp5')
+    pressIn(canvas())
+    for (const [method, params] of [['ui.menu', { x: 1, y: 1, items }], ['panel.actions', { actions: [{ id: 'new', title: 'New', menu: items }] }]] as const) {
+      expect((await p.call(method, params)).error, method).toMatchObject({ message: 'an entry that pastes needs the capability clipboard in the manifest', data: { kind: 'permission' } })
     }
     p.close()
   })
@@ -526,7 +783,8 @@ describe('the chats of an extension, from its page', () => {
   it('open beside it with words to send, which only a click sends', async () => {
     const p = page(canvas(), 'c1')
     const open = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
-    expect((await p.call('chat.open', { chat: 'artist', text: 'Redraw this' })).result).toEqual({})
+    pressIn(canvas())
+    expect((await p.call('chat.open', { chat: 'artist', text: 'Redraw this' })).result).toEqual({ opened: 'ext.draw.artist' })
     expect(open).toHaveBeenCalledWith('ext.draw.artist')
     expect(deskAt(place)).toMatchObject({ text: 'Redraw this', send: null })
     expect((await p.call('chat.open', { chat: 'gone' })).error?.data.kind).toBe('invalid')
@@ -536,8 +794,7 @@ describe('the chats of an extension, from its page', () => {
     onTestFinished(() => {
       delete (navigator as { userActivation?: unknown }).userActivation
     })
-    canvas().focus()
-    expect((await p.call('chat.send', { chat: 'artist', text: 'Go' })).result).toEqual({})
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go' })).result).toEqual({ opened: 'ext.draw.artist' })
     expect(deskAt(place).send).toBe('Go')
     p.close()
   })
@@ -682,6 +939,14 @@ describe('an AI’s call of a live tool', () => {
     h.event('extension-tool-call', call())
     h.event('extension-tool-call', call())
     await waitFor(() => expect(results()).toEqual([{ id: 'c1', content: [{ type: 'text', text: 'Added Login.' }] }]))
+    p.close()
+  })
+
+  it('is told of an answer that did not get to the app, instead of waiting for it', async () => {
+    const p = page(background(), 'bg4')
+    p.answers.set('tool.call', () => ({ content: [{ type: 'text', text: 10n }] })) // no JSON has it
+    h.event('extension-tool-call', call({ id: 'c4' }))
+    await waitFor(() => expect(results()).toEqual([{ id: 'c4', error: { kind: 'invalid', message: expect.stringMatching(/^the page's answer did not get to the app: .*BigInt/) } }]))
     p.close()
   })
 

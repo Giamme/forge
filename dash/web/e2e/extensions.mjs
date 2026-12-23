@@ -9,7 +9,8 @@
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
 // (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
 // (speak.mjs) and Imagine (imagine.mjs), which are in the index and not built in, are added from their folders: one with
-// voices that hum, the other with a stand-in for ComfyUI that draws stripes.
+// voices that hum, the other with a stand-in for ComfyUI that draws stripes. So is Model (model.mjs), whose 3D files are
+// read by Khronos's checker and shown by a plain three.js page.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -23,17 +24,19 @@ import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf } from './asks.mjs'
+import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
+import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
-import { lostOnTheWay } from './lost.mjs'
+import { apart, lostOnTheWay } from './lost.mjs'
+import { model, modelAgain, modelLocked } from './model.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
+import { waysOut } from './ways-out.mjs'
 
 const windows = process.platform === 'win32'
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -178,12 +181,12 @@ const proxy = createServer((socket) => {
 await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
 const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
-  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost' },
+  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost,*.localhost' },
 })
 standsStill = async () => {
   fail('no step for three minutes: the pass stands still')
   await Promise.all(pictures)
-  await browser.close()
+  await closing(browser)
 }
 try {
   // Nothing is on before its card is accepted: its address answers nothing.
@@ -201,7 +204,9 @@ try {
   page.setDefaultTimeout(30_000)
   steadyHands(page)
   const errors = []
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
+  // Not counted: what the pass throws itself, and the answer to a page that calls just as its extension is taken away.
+  const expected = /Error: (e2e: |the extension is not on$)/
+  page.on('pageerror', (error) => expected.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -215,7 +220,8 @@ try {
   // From the header's button: keys typed before the palette's field has the focus are lost (macOS).
   await page.getByRole('button', { name: /^Search or go to/ }).click()
   await page.getByRole('combobox', { name: 'Search or run a command' }).fill('Open the Probe panel')
-  await page.waitForTimeout(300)
+  // A slow computer lists the extensions a while after the app is there, and Enter starts a run with those words until then.
+  await page.locator('[role=option][data-highlighted]', { hasText: 'Hostile' }).waitFor()
   await page.keyboard.press('Enter')
   const frameElement = await page.waitForSelector('iframe[data-slot=extension-frame]')
   // Its panel has a page of its own, at an address of its own: the frame must not move the app off it.
@@ -225,18 +231,19 @@ try {
   await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
   if ((await frameElement.getAttribute('sandbox')) !== 'allow-scripts allow-forms') fail('the frame is not sandboxed as Contract 2 says')
   const frame = await frameElement.contentFrame()
-  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame
-  // counts as a press there, and lets it open a link: so not before that.
-  const probed = async (frame, word) => {
+  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame,
+  // or into the window it is in, counts as a press there, and lets it open a link: so not before that.
+  const probed = async (frameOf, word) => {
     await page.locator('[data-slot=extension-status]', { hasText: new RegExp(`${word}$`) }).waitFor({ timeout: 60_000 }).then(
       () => step(`its status item shows: ${word}`),
       () => fail(`its status item is not in the status bar: ${word}`),
     )
-    await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
-    return frame.evaluate(() => window.probe)
+    const frame = await frameOf()
+    await frame?.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
+    return (await frame?.evaluate(() => window.probe)) ?? {}
   }
   const wrong = ([name, outcome]) => outcome !== (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')
-  const probe = await probed(frame, 'probe ran')
+  const probe = await probed(() => frame, 'probe ran')
   for (const [name, outcome] of Object.entries(probe)) {
     if (wrong([name, outcome])) fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
@@ -250,11 +257,23 @@ try {
   const runs = problems.find((p) => p.method === 'runs.list')
   if (!runs || runs.field !== '/permissions/runs' || !runs.fix) fail(`the refused runs.list is not among its problems: ${JSON.stringify(problems)}`)
   else step(`refusals listed: ${problems.map((p) => p.method).join(', ')}`)
+  // What is typed in a window goes into its panel, with no click in it first.
+  const typed = async (win, frame, where) => {
+    const heard = await until(async () => {
+      await win.keyboard.press('j')
+      return frame.evaluate(() => window.heard.includes('j'))
+    })
+    if (heard) step(`${where}, the panel gets what is typed, with no click in it first`)
+    else fail(`${where}, the panel does not get what is typed: ${await win.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
+  }
+  await typed(page, frame, 'opened from the palette')
   // A click in the frame lets it copy.
   await frame.click('#copy')
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
   if (copied !== 'open') fail(`a copy after a click: ${copied}`)
   else step('a copy after a click in the frame: open')
+
+  await waysOut({ page, frame, step, fail })
 
   // The app is unharmed: still at its address, still running, no window opened.
   if (page.url() !== appAddress) fail(`the app's page moved to ${page.url()}`)
@@ -293,12 +312,21 @@ try {
   if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, 'ext-popout.png') })
   if (!window2) fail('the panel did not pop out')
   else {
-    const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
-    const innerFrame = await inner?.contentFrame()
-    const again = innerFrame ? await probed(innerFrame, 'probe ran again') : {}
+    let innerFrame = null
+    const again = await probed(async () => {
+      const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
+      return (innerFrame = await inner?.contentFrame())
+    }, 'probe ran again')
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
+    if (innerFrame) {
+      await typed(window2, innerFrame, 'popped out')
+      // As a slow browser has it now and then: the window gets the keyboard once its page has it already.
+      await window2.evaluate(() => window.focus())
+      await innerFrame.evaluate(() => (window.heard = []))
+      await typed(window2, innerFrame, 'popped out, and its window given the keyboard')
+    }
     if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 
@@ -411,7 +439,7 @@ try {
   await page.getByRole('textbox', { name: 'E2E token' }).fill('e2e-s3cr3t')
   if (shots) await page.screenshot({ path: join(shots, 'extension-secret.png') })
   await page.getByRole('button', { name: 'Keep it' }).click()
-  await secrets.getByText(/^kept · sent in Authorization/).waitFor({ timeout: 10_000 })
+  await secrets.getByText(/^Kept · sent in Authorization/).waitFor({ timeout: 10_000 })
   const secretsFile = join(dirs.state, 'forge', 'dash', 'extensions', 'starter', 'secrets.json')
   const listedSecret = JSON.stringify((await app('GET', '/app/extensions')).body)
   if (!existsSync(secretsFile) || !readFileSync(secretsFile, 'utf8').includes('e2e-s3cr3t')) fail(`the secret is not in ${secretsFile}`)
@@ -969,6 +997,16 @@ try {
   await pressOn(page, tool, 1, () => tool.evaluate((el) => el.replaceChildren(...[...el.children].map((icon) => icon.cloneNode(true)))))
   if (await galleryFrame.waitForFunction(() => window.toolHeard, null, { timeout: 5_000, polling: 100 }).then(() => true, () => false)) step('a press on a key is heard, though its icon turns into another meanwhile')
   else fail('a press on a key was lost, as its icon turned into another before the mouse let go')
+
+  // A press that Chrome gave to the app (workbench/stray-press.ts) is done in the page all the same.
+  for (const split of [false, true]) {
+    const what = split ? 'a press whose way down went to the app and whose way up came to the page' : 'a press in a page that went to the app'
+    await astray(page, page.locator('iframe[title="Kit gallery, Starter"]'), 'fd-color > .fd-chip', split)
+    const done = await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).then(() => true, () => false)
+    if (!done) fail(`${what} did nothing`)
+    else step(`${what} is done at its place`)
+    await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+  }
   await galleryFrame.click('h1')
   await page.keyboard.press('Control+KeyK')
   const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)
@@ -989,13 +1027,14 @@ try {
     await page.keyboard.press('Escape')
   }
 
-  // Frames by keyboard: each has a title; Tab from its panel's tab goes into it, Shift+Tab out again,
+  // Frames by keyboard: each has a title, but for those where neither a person nor the keyboard comes (inert), such as a
+  // page that was left and still writes (last-moment.ts); Tab from its panel's tab goes into it, Shift+Tab out again,
   // and the app's Alt+Shift+arrow goes out of it: to the sidebar, past the last panel on the left, and from
   // there back to its panel's tab.
   const untitled = await page.evaluate(() =>
     [...document.querySelectorAll('iframe')]
-      .filter((f) => !(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1))
-      .map((f) => f.outerHTML.slice(0, 120)),
+      .filter((f) => !f.closest('[inert]') && (!(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1)))
+      .map((f) => f.outerHTML.slice(0, 240)),
   )
   if (untitled.length) fail(`frames without a title, or hidden but reachable: ${untitled.join('; ')}`)
   else step('every frame has a title, and a hidden one is out of the Tab order')
@@ -1100,7 +1139,7 @@ try {
   // beside the app's.
   const before = await page.evaluate(() => window.location.hash)
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Workspaces' }).click()
-  const fromExtensions = page.getByRole('complementary', { name: 'Workspaces sidebar' }).getByRole('region', { name: 'From extensions' })
+  const fromExtensions = page.getByRole('complementary', { name: 'Workspaces sidebar' }).getByRole('group', { name: 'From extensions' })
   await fromExtensions.getByRole('link', { name: /Starter side by side/ }).click({ timeout: 10_000 })
   const laidOut = await page
     .waitForFunction(() => document.querySelector('iframe[title="Starter runs, Starter"]') && document.querySelector('[data-slot=runs-panel]'), null, { timeout: 10_000 })
@@ -1271,7 +1310,7 @@ try {
   }
 
   // The same run has a note of GitHub's, for its work has no pull request: a press leads to the form that opens one.
-  const [pulls] = await notesOf('github', (n) => n.opens?.context?.branch === work)
+  const pulls = await until(async () => (await notesOf('github', (n) => n.opens?.context?.branch === work))[0])
   if (githubPanels !== 0 || !pulls) fail(`GitHub on a run that is finished: ${githubPanels} panels open, the bell has ${JSON.stringify((await notesOf('github')).map((n) => n.title))}`)
   else {
     await page.getByRole('button', { name: /^Notifications/ }).click()
@@ -1312,6 +1351,12 @@ try {
 
   for (const error of errors) fail(error)
 
+  // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
+  await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
+  const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
+  await looping.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 })
+  await apart(page, looping, { step, fail })
+
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
   const frameAddress = origin + hostile.frame + 'index.html'
   if ((await fetch(frameAddress)).status !== 200) fail('its page is not served while it is on')
@@ -1335,21 +1380,32 @@ try {
   if (listed.body?.extensions?.some((e) => e.id === 'hostile') || existsSync(join(dash, 'extensions', 'hostile'))) fail('Remove left the extension')
   else step('removed in the Extensions panel, folder and all')
 
+  // Model comes from dash/extensions, where forge keeps the extensions that are in the index and not in the binary.
+  await model({ page, app, step, fail, shots, bin, env, projectDir, runDir: moreDirs.at(-1), harnessDir: ghDir, install: () => installWhole(join(root, 'dash', 'extensions', 'model'), 'model'), openFromPalette, axe })
+
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
   await svgAgain({ page, step, fail, bin, env, projectDir })
+  await modelAgain({ page, step, fail, bin, env, projectDir })
   // From here on the app may only look.
   await architectureAgain({ page, step, fail, bin, env, projectDir })
   await svgLocked({ page, step, fail, bin, env, projectDir })
   await speakLocked({ page, step, fail, bin, env, projectDir })
   await imagineLocked({ page, step, fail, bin, env, projectDir })
+  await modelLocked({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')
-  fail(`the pass stopped: ${error.stack ?? error}${where ? `\n    at ${where}` : ''}`)
+  // The words of an extension's page that shows are in a frame of its own. One that does not answer is let be.
+  const pages = await Promise.all((failurePage?.frames() ?? []).slice(1).map((frame) => Promise.race([
+    frame.evaluate(() => innerHeight > 200 && document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 2000)).catch(() => ''),
+    new Promise((done) => setTimeout(done, 2000)),
+  ])))
+  const told = [where && `at ${where}`, ...pages.filter(Boolean).map((words) => `in an extension's page: ${words}`)].filter(Boolean)
+  fail([`the pass stopped: ${error.stack ?? error}`, ...told].join('\n    '))
 } finally {
   await Promise.all(pictures)
-  await browser.close()
+  await closing(browser)
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 
@@ -1367,6 +1423,7 @@ try {
 } catch {
   // Windows can hold a file of a process that just ended
 }
+soonOver()
 
 // appStarter runs forge dash ext new --template app as it is written: a page of its own whose notes are files
 // of the project, an AI's tool that writes one, each change taken back and done again from the header's keys,
@@ -1383,12 +1440,28 @@ async function appStarter(page, axeIn, shots) {
   if (entry?.state !== 'consent' || entry.problems?.length) return fail(`the app starter: ${JSON.stringify(entry)}`)
   await app('POST', '/app/extensions/allow', { key: entry.key, digest: entry.digest })
   // A click on its tile, and its page has the keyboard, as an app of its own would.
+  const address = () => page.evaluate(() => window.location.hash)
+  const before = await address()
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Team notes' }).click({ timeout: 15_000 })
   const element = page.locator('iframe[title="Notes, Team notes"]')
   await element.waitFor({ timeout: 15_000 })
   const typing = await page.waitForFunction(() => document.activeElement?.getAttribute('title'), null, { timeout: 10_000, polling: 100 }).then((h) => h.jsonValue(), () => 'nothing')
   if (typing !== 'Notes, Team notes') fail(`after a click on its tile the keyboard is with ${typing}, not with its page`)
   else step('a click on an extension’s tile gives its page the keyboard')
+  // Which hands the app its keys, Back and Forward among them, and leaves the browser its own, such as Ctrl F.
+  const [cmd, back, forward] = process.platform === 'darwin' ? ['Meta', 'Meta+BracketLeft', 'Meta+BracketRight'] : ['Control', 'Alt+ArrowLeft', 'Alt+ArrowRight']
+  const its = await address()
+  const first = await (await element.elementHandle()).contentFrame()
+  await first.evaluate(() => window.addEventListener('keydown', ({ code, defaultPrevented }) => (window.last = [code, defaultPrevented])))
+  await page.keyboard.press(`${cmd}+f`)
+  const find = await until(() => first.evaluate(() => window.last?.[0] === 'KeyF' && window.last))
+  await page.keyboard.press(back)
+  const went = await until(async () => (await address()) === before)
+  await page.keyboard.press(forward)
+  const came = went && (await until(async () => (await address()) === its))
+  if (!find || find[1] || !came) fail(`on an extension’s page: ${cmd} F ${JSON.stringify(find)}, ${back} ${went}, ${forward} ${came}, at ${await address()}`)
+  else step('from an extension’s page the keys for Back and Forward go to the app, and Ctrl F stays with the browser')
+  await element.waitFor({ timeout: 15_000 })
   const frame = await (await element.elementHandle()).contentFrame()
   const rows = () => frame.evaluate(() => [...document.querySelectorAll('.fd-tree-row, fd-tree [role=treeitem]')].map((row) => row.textContent.trim()))
   const file = (name) => join(projectDir, 'notes', `${name}.md`)
@@ -1407,9 +1480,12 @@ async function appStarter(page, axeIn, shots) {
   await page.keyboard.press('Enter')
   const field = frame.getByRole('textbox', { name: 'The text of Release plan' })
   await field.waitFor({ timeout: 10_000 })
-  await field.fill('# Release plan\n\nOn Friday.\n')
-  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}`)
-  else step('ext new --template app: a note typed on its page is a file in the project')
+  await pressOn(page, field)
+  await field.fill('# Release plan\n\nOn Monday')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Alt+Backspace' : 'Control+Backspace') // the word before
+  await page.keyboard.type('Friday.\n')
+  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}, which holds ${JSON.stringify(existsSync(file('Release plan')) && readFileSync(file('Release plan'), 'utf8'))}`)
+  else step('ext new --template app: a note typed on its page, a word of it taken back with the keys for that, is a file in the project')
 
   // Written by an AI: its tool answers in the background page, the page shows it, and it is one step to undo.
   const caller = spawn(bin, ['ext', 'call', 'team-notes__write', 'name=How it ships', 'text=# How it ships', '--by', 'Claude Code', '--project', projectDir, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -1424,6 +1500,24 @@ async function appStarter(page, axeIn, shots) {
   const redone = await holds('How it ships', '# How it ships')
   if (code !== 0 || !listed || !undone || !redone) fail(`the app starter's tool: exit ${code}, listed ${listed} (${await rows()}), undone ${undone}, redone ${redone}: ${answer}`)
   else step('a note an AI writes with its tool shows on the page, which takes it back and writes it again')
+
+  // Without the room for all its words the header stays one row: the words give way, and each key keeps its name.
+  const size = page.viewportSize()
+  const heads = []
+  for (const width of [900, 640, 480]) {
+    await page.setViewportSize({ width, height: size.height })
+    await page.waitForTimeout(300)
+    heads.push(
+      await page.evaluate(() => {
+        const row = document.querySelector('[data-slot=page-header] > [data-window-drag]')
+        return row.scrollWidth <= row.clientWidth + 1 && row.clientHeight < 60
+      }),
+    )
+  }
+  const keyed = await page.getByRole('button', { name: 'New note', exact: true }).isVisible()
+  await page.setViewportSize(size)
+  if (heads.includes(false) || !keyed) fail(`the header of an extension's page in a narrow window: one row ${heads}, its key ${keyed}`)
+  else step('in a window of 900, 640 and 480 pixels the header of an extension stays one row, with its keys')
 
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
@@ -1476,4 +1570,6 @@ async function appStarter(page, axeIn, shots) {
   if (!(await holds('From anywhere', /^# From anywhere/))) fail('the app starter: “New note” of Ctrl K made none')
   else step('Ctrl K begins a new note from another page of the app')
   await app('POST', '/app/extensions/disable', { key: entry.key })
+  // Its page says so once the app has heard of it: what a later step opens before that is put on a page that goes.
+  await page.getByText('Team notes is turned off').waitFor()
 }

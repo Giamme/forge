@@ -6,6 +6,13 @@ import (
 	"time"
 )
 
+// corner is how far the three buttons that a Mac draws over the page reach from its top left corner. The page keeps clear
+// of them (--corner and --corner-height in dash/web/src/index.css).
+type corner struct {
+	Right  float64 `json:"right"`
+	Bottom float64 `json:"bottom"`
+}
+
 // smokeReport is the smoke run's result: CI opens the window on each system through `forge dash open`
 // and checks it (.github/workflows/dash.yml).
 type smokeReport struct {
@@ -14,6 +21,9 @@ type smokeReport struct {
 	Seconds float64 `json:"seconds"`
 	// Page: the page found the window: its header drags it and, but on macOS, carries its buttons.
 	Page bool `json:"page"`
+	// Ground: the colour of the page's ground, which the page tells the window to open in next time.
+	Ground string  `json:"ground"`
+	Corner *corner `json:"corner,omitempty"` // on macOS
 	// Start: the window's size and state before the maximise check.
 	Start struct {
 		Width     int  `json:"width"`
@@ -57,6 +67,8 @@ func (d *desktop) smoke() {
 		report.Error = "the page did not answer"
 		return
 	}
+	waitFor(func() bool { report.Ground = d.heard(); return report.Ground != "" })
+	report.Corner = systemCorner(d.win)
 	// The button (or on macOS the double click) toggles: a window that opens as large as the screen
 	// (a small one, as a CI machine's may be) counts as maximised from the start.
 	before := d.win.IsMaximised()

@@ -158,9 +158,27 @@ export class Changes {
     return text
   }
 
-  // written takes out one that the file has by now, and those before it.
+  // written takes out one that the file has by now, and those before it, which it had not got: they went there with it. from
+  // is the text that all of this began with, and lost says whether one of those before it was lost.
   written(change) {
-    this.list.splice(0, this.list.indexOf(change) + 1)
+    const before = this.list.splice(0, this.list.indexOf(change) + 1).slice(0, -1)
+    return { from: before.length ? before[0].from : change.before, lost: before.some((one) => one.lost) }
+  }
+
+  // undone takes out the last one, and those that it goes on with (joined), and answers what the text says without them.
+  undone() {
+    let one = this.list.pop()
+    while (one.joined && one.joined === this.list.at(-1)) one = this.list.pop()
+    this.last = null
+    return one.from
+  }
+
+  // dropped takes out one that the file does not get, and answers what the text says without it. One that was made on top of
+  // it at the same place is lost with it, and the others are not.
+  dropped(change, mine) {
+    this.list = this.list.filter((one) => one !== change)
+    if (this.last === change) this.last = null
+    return this.onto(change.now, mine, change.from)
   }
 }
 

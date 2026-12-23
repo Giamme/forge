@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -84,18 +85,24 @@ type Forge func(ctx context.Context, timeout time.Duration, stdin string, args .
 type Options struct {
 	Forge   Forge // nil: forge was not found
 	Publish func(topic string, data any)
-	Now     func() time.Time
+	// Answered is told of each answer that came, or did not, in a chat of Start a run, and Gone of each chat that was
+	// removed.
+	Answered func(Answer)
+	Gone     func(key string)
+	Now      func() time.Time
 }
 
 // Manager lists the chats and acts on them through forge.
 type Manager struct {
-	opts Options
-	mu   sync.Mutex
-	at   time.Time         // when list was read
-	list []json.RawMessage // forge's list, each with its key
-	dirs map[string]string // key -> folder, from the latest list
-	busy map[string]bool   // keys with a command on its way
-	gate chan struct{}     // one list read at a time
+	opts    Options
+	mu      sync.Mutex
+	at      time.Time            // when list was read
+	list    []json.RawMessage    // forge's list, each with its key
+	told    int                  // how often the list was forgotten, for a change
+	dirs    map[string]string    // key -> folder, from the latest list
+	busy    map[string]bool      // keys with a command on its way
+	waiting map[string]time.Time // keys whose model is at work -> when forge was last asked about it
+	gate    chan struct{}        // one list read at a time
 }
 
 // New makes a Manager.
@@ -103,10 +110,16 @@ func New(opts Options) *Manager {
 	if opts.Publish == nil {
 		opts.Publish = func(string, any) {}
 	}
+	if opts.Answered == nil {
+		opts.Answered = func(Answer) {}
+	}
+	if opts.Gone == nil {
+		opts.Gone = func(string) {}
+	}
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &Manager{opts: opts, dirs: map[string]string{}, busy: map[string]bool{}, gate: make(chan struct{}, 1)}
+	return &Manager{opts: opts, dirs: map[string]string{}, busy: map[string]bool{}, waiting: map[string]time.Time{}, gate: make(chan struct{}, 1)}
 }
 
 // Key is a chat's key: the first 12 hex digits of the SHA-1 of its folder's real path.
@@ -122,12 +135,16 @@ func Key(dir string) string {
 	return hex.EncodeToString(sum[:])[:12]
 }
 
-// List is every chat forge keeps, newest first, without their messages.
+// List is every chat forge keeps, newest first, without their messages. All who ask at once share one reading.
 func (m *Manager) List(ctx context.Context) ([]json.RawMessage, error) {
 	if m.opts.Forge == nil {
 		return nil, ErrUnavailable
 	}
-	m.gate <- struct{}{}
+	select {
+	case m.gate <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	defer func() { <-m.gate }()
 	m.mu.Lock()
 	if m.list != nil && m.opts.Now().Sub(m.at) < Fresh {
@@ -135,6 +152,7 @@ func (m *Manager) List(ctx context.Context) ([]json.RawMessage, error) {
 		m.mu.Unlock()
 		return list, nil
 	}
+	told := m.told
 	m.mu.Unlock()
 	out, err := m.run(ctx, "", "list")
 	if err != nil {
@@ -148,6 +166,7 @@ func (m *Manager) List(ctx context.Context) ([]json.RawMessage, error) {
 	}
 	list := make([]json.RawMessage, 0, len(body.Chats))
 	dirs := map[string]string{}
+	var working []string // also those that the app asked before it was closed
 	for _, chat := range body.Chats {
 		dir, _ := chat["chat_dir"].(string)
 		if dir == "" {
@@ -156,14 +175,26 @@ func (m *Manager) List(ctx context.Context) ([]json.RawMessage, error) {
 		key := Key(dir)
 		chat["key"] = key
 		dirs[key] = dir
+		if state, _ := chat["state"].(string); state != "" && state != "idle" {
+			working = append(working, key)
+		}
 		data, err := json.Marshal(chat)
 		if err == nil {
 			list = append(list, data)
 		}
 	}
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.told != told {
+		maps.Copy(m.dirs, dirs) // a chat changed meanwhile: whoever asks next reads the list again
+		return list, nil
+	}
 	m.list, m.dirs, m.at = list, dirs, m.opts.Now()
-	m.mu.Unlock()
+	for _, key := range working {
+		if _, known := m.waiting[key]; !known {
+			m.waiting[key] = m.at
+		}
+	}
 	return list, nil
 }
 
@@ -187,10 +218,11 @@ func (m *Manager) dir(ctx context.Context, key string) (string, error) {
 	return "", ErrUnknown
 }
 
-// drop forgets the list, so the next List reads it again.
+// drop forgets the list, and the one that is being read: the next List reads it again.
 func (m *Manager) drop() {
 	m.mu.Lock()
 	m.list = nil
+	m.told++
 	m.mu.Unlock()
 }
 
@@ -240,9 +272,9 @@ func (m *Manager) New(ctx context.Context, repo, model string, first Message) (j
 		return nil, &Failed{Detail: "forge run chat new: its answer names no chat"}
 	}
 	key := Key(made.Dir)
+	m.drop()
 	m.mu.Lock()
 	m.dirs[key] = made.Dir
-	m.list = nil
 	m.mu.Unlock()
 	if first.Text == "" {
 		m.changed(key)
@@ -299,7 +331,9 @@ func (m *Manager) Remove(ctx context.Context, key string) error {
 	if err == nil {
 		m.mu.Lock()
 		delete(m.dirs, key)
+		delete(m.waiting, key)
 		m.mu.Unlock()
+		m.opts.Gone(key)
 	}
 	return err
 }
@@ -327,15 +361,19 @@ func (m *Manager) act(ctx context.Context, key, stdin, verb string, flags ...str
 	if err != nil {
 		return nil, err
 	}
+	if verb == "say" || verb == "goal" || verb == "retry" {
+		m.await(key, m.opts.Now())
+	}
 	return withKey(out, key), nil
 }
 
-// run runs `forge run chat ARGS...` and answers its JSON.
+// run runs `forge run chat ARGS...` and answers its JSON. Each takes a moment, and comes to its end when the page that
+// asked no longer waits: a message is not half sent then, and a list serves whoever asks next.
 func (m *Manager) run(ctx context.Context, stdin string, args ...string) (json.RawMessage, error) {
 	if m.opts.Forge == nil {
 		return nil, ErrUnavailable
 	}
-	out, errs, code, err := m.opts.Forge(ctx, Wait, stdin, append([]string{"run", "chat"}, args...)...)
+	out, errs, code, err := m.opts.Forge(context.WithoutCancel(ctx), Wait, stdin, append([]string{"run", "chat"}, args...)...)
 	said := lastLine(errs)
 	switch {
 	case err != nil:

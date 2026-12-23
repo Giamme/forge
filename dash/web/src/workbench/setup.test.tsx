@@ -7,6 +7,7 @@ import type { ModelScan } from '@/lib/profile-draft'
 import type { Setup } from '@/lib/setup'
 import { FakeWebSocket } from '@/test/fakes'
 import { catalogue, found, missing, report } from '@/test/harnesses'
+import { inFull } from '@/test/in-full'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { SCAN } from '@/test/models'
 import { forgetSharedScan } from '@/lib/model-scan'
@@ -181,7 +182,7 @@ describe('the harnesses step', () => {
     fireEvent.click(key)
     expect(key).toHaveAttribute('aria-expanded', 'true')
     expect(row('openclaude').getByText(manual.note)).toBeInTheDocument()
-    expect(row('openclaude').getByText(manual.copy)).toBeInTheDocument()
+    expect(row('openclaude').getByText(inFull(manual.copy))).toBeInTheDocument()
   })
 
   it('shows the commands to copy while the app is read-only, and says so', async () => {
@@ -192,6 +193,27 @@ describe('the harnesses step', () => {
     expect(screen.getByText('The app is read-only now: a key shows its command, to copy and run yourself.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Link forge' }))
     expect((await asked()).getByText('Read-only: copy the command')).toBeInTheDocument()
+  })
+
+  it('keeps Enter to Scan again while that looks, which has the keyboard again after it', async () => {
+    const shown = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList)
+    const m = await render()
+    at('Harnesses')
+    const key = screen.getByRole('button', { name: 'Scan again' })
+    key.focus()
+    fireEvent.keyDown(key, { key: 'Enter' })
+    fireEvent.keyUp(key, { key: 'Enter' })
+    m.event('harnesses', { ...report(), scanning: true })
+    key.blur() // a browser takes the focus from a key that is off
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    fireEvent.keyUp(document.body, { key: 'Enter' })
+    expect(title()).toHaveTextContent('5 harnesses found')
+    m.event('harnesses', report())
+    await waitFor(() => expect(key).toHaveFocus())
+    key.blur()
+    fireEvent.keyDown(document.body, { key: 'Enter' }) // the key is on again, and nothing has the focus: on
+    expect(title()).toHaveTextContent('Which models do the work?')
+    shown.mockRestore()
   })
 
   it('does not say that there is none while it looks, and says so when that takes long or fails', async () => {

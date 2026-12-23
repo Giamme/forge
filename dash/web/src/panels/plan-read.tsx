@@ -5,6 +5,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { Markdown } from '@/components/forge/markdown'
 import { PathName } from '@/components/forge/path-name'
 import { Spec } from '@/components/forge/spec'
+import { Reading, Say } from '@/components/say'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { filesText, TaskDetail, type PlanGroup, type RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
@@ -15,6 +16,7 @@ import { usePref } from '@/lib/prefs'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { saysMore } from '@/lib/words'
 import { RunPlan } from './run-plan'
 
 type View = 'list' | 'map'
@@ -120,7 +122,7 @@ function TaskList({ tasks, groups, picked, onPick }: { tasks: readonly PlannedTa
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate font-mono text-[13px] text-ink-strong">{task.id}</span>{' '}
-                    {task.title !== task.id && <span className="line-clamp-2 text-[12px] leading-4 text-ink-2">{task.title}</span>}
+                    {saysMore(task.id, task.title) && <span className="line-clamp-2 text-[12px] leading-4 text-ink-2">{task.title}</span>}
                   </span>{' '}
                   <span className="flex-none pt-px">
                     <Spec spec={task.dwarf} />
@@ -162,7 +164,7 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1">
             <h3 className="m-0 font-mono text-[15px] leading-5 font-semibold break-words text-ink-strong">{task.id}</h3>
-            {task.title !== task.id && <p className="m-0 text-[14px] leading-5 text-ink">{task.title}</p>}
+            {saysMore(task.id, task.title) && <p className="m-0 text-[14px] leading-5 text-ink">{task.title}</p>}
           </div>
           <dl className="m-0 flex flex-col gap-2">
             <Fact name="Dwarf">
@@ -198,10 +200,10 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
           <Told title="What its dwarf is told">
             {told?.prompt ? (
               <Markdown text={told.prompt} className="text-[13px] leading-[1.6] text-ink-2" />
+            ) : told ? (
+              <Say className="p-0">Nothing beyond its title.</Say>
             ) : (
-              <p className="m-0 text-[13px] text-muted-foreground" aria-busy={detail.loading || undefined}>
-                {told ? 'Nothing beyond its title.' : detail.error ? `forge could not read it: ${detail.error}.` : 'Reading it.'}
-              </p>
+              <Reading what="it" error={detail.error} className="p-0" />
             )}
           </Told>
         </div>

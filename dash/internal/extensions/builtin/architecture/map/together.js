@@ -4,14 +4,15 @@
 // A commit of many files is a move, a format or a merge: it says nothing of which belong together.
 const MOST_FILES = 40
 
-// turnsOf counts the commits of each file, and of each two: {turns: Map(path -> n), pairs: Map('a\nb' -> n), commits, since}
+// turnsOf counts the commits of each file, and of each two:
+//   {turns: Map(path -> n), pairs: Map('a\nb' -> n), commits, since}
 export function turnsOf(commits) {
   const turns = new Map()
   const pairs = new Map()
   for (const { files } of commits) {
-    for (const [path] of files) turns.set(path, (turns.get(path) ?? 0) + 1)
+    for (const path of files) turns.set(path, (turns.get(path) ?? 0) + 1)
     if (files.length > MOST_FILES) continue
-    const paths = files.map(([path]) => path).sort()
+    const paths = files.toSorted()
     for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) pairs.set(`${paths[i]}\n${paths[j]}`, (pairs.get(`${paths[i]}\n${paths[j]}`) ?? 0) + 1)
   }
   return { turns, pairs, commits: commits.length, since: commits.length ? commits[commits.length - 1].time : 0 }

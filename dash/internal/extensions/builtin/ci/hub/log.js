@@ -2,6 +2,8 @@
 // groups that fold, and which step wrote what. A line's number counts from the top of the job, for the page, the AI
 // and a link alike.
 
+import { inBytes } from './words.js'
+
 const STAMP = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) ?/
 const MARK = /^##\[([a-z]+)\]/
 const KINDS = { group: 'group', endgroup: 'end', error: 'error', warning: 'warning', notice: 'notice', debug: 'debug', command: 'command', section: 'section' }
@@ -35,6 +37,9 @@ export function linesOf(log) {
   })
 }
 
+// holeOf stands in place of lines that were not read, bytes of them, or null where nobody knows how many.
+export const holeOf = (bytes) => new Line(null, `${bytes ? `${inBytes(bytes)} of the log are` : 'A part of the log is'} left out here`, 'hole')
+
 // ---- which step wrote what
 
 // How well a line opens a step: a step's own lines begin with "Run …" and what it was given, in a group; what cleans
@@ -49,9 +54,13 @@ const ACTION = /^Run (?:[\w.-]+\/|\.{1,2}\/)\S+$/ // its own steps open the same
 
 // partsOf says which lines each step wrote: [{step, from, to}], from and to as places in lines, to not among them. A
 // step that wrote nothing has none. GitHub knows when a step began to the second, so the line that opens it is looked
-// for within that second.
-export function partsOf(lines, steps) {
-  const ran = steps.filter(({ from, skipped }) => from && !skipped)
+// for within that second. hole is the place among the lines where some are left out: of a step that lies in there
+// nothing is known (hidden), and one that began in there has the first lines after it.
+export function partsOf(lines, steps, hole = null) {
+  const [before, after] = hole === null ? [] : [lines[hole - 1]?.at ?? 0, lines[hole + 1]?.at ?? Infinity]
+  const beganIn = ({ from }) => hole !== null && from > before && from <= after
+  const isHidden = (step) => beganIn(step) && (step.to ?? Infinity) <= after
+  const ran = steps.filter((step) => step.from && !step.skipped && !isHidden(step))
   const marks = lines.flatMap((line, i) => (opens(line, '') ? [i] : []))
   const starts = new Map()
   let last = -1
@@ -60,7 +69,7 @@ export function partsOf(lines, steps) {
     else {
       const later = marks.filter((i) => i > last && lines[i].at >= step.from)
       const near = later.filter((i) => lines[i].at < step.from + 1000)
-      const all = near.length ? near : later.slice(0, 1)
+      const all = near.length ? near : beganIn(step) ? [hole + 1] : later.slice(0, 1)
       const best = Math.max(0, ...all.map((i) => opens(lines[i], step.name)))
       const fit = all.filter((i) => opens(lines[i], step.name) === best)
       // The steps inside an action may begin in this same second: the last marks belong to the job's own then.
@@ -73,7 +82,7 @@ export function partsOf(lines, steps) {
   })
   const begun = [...starts.values(), lines.length]
   let n = 0
-  return steps.map((step) => (starts.has(step) ? { step, from: starts.get(step), to: begun[++n] } : { step, from: null, to: null }))
+  return steps.map((step) => (starts.has(step) ? { step, from: starts.get(step), to: begun[++n] } : { step, from: null, to: null, ...(!step.skipped && step.from && isHidden(step) && { hidden: true }) }))
 }
 
 // mainPart is where the reading of a log begins: the part of the step that failed (broke), or else of the last of the
@@ -97,6 +106,7 @@ export function groupsOf(lines, from = 0, to = lines.length) {
       shut(i)
       open = i
     } else if (kind === 'end') shut(i + 1)
+    else if (kind === 'hole') shut(i)
   }
   return groups // one that nobody ended is just a line
 }
@@ -132,7 +142,7 @@ export function find(lines, pattern) {
   const found = []
   lines.forEach((line, i) => {
     pattern.lastIndex = 0
-    if (line.kind !== 'end' && pattern.exec(line.text)?.[0]) found.push(i)
+    if (line.kind !== 'end' && line.kind !== 'hole' && pattern.exec(line.text)?.[0]) found.push(i)
   })
   return found
 }
@@ -178,18 +188,21 @@ function byNumber(n) {
   return nearest(part(36), part(6), part(1))
 }
 
-// paint cuts a line into pieces of one look: [[text, {fg, bg, bold, dim, slant, under}]].
-export function paint(raw) {
-  if (!raw.includes('\u001b')) return raw ? [[raw, null]] : []
+// paint cuts a line into pieces of one look: [[text, {fg, bg, bold, dim, slant, under}]], as far as its first letters (most) go.
+export function paint(raw, most = Infinity) {
+  if (!raw.includes('\u001b')) return raw ? [[raw.slice(0, most), null]] : []
   const pieces = []
   let look = {}
   let at = 0
+  let left = most
   const put = (text) => {
-    if (!text) return
+    if (!text || left <= 0) return
     const plain = Object.values(look).every((one) => !one)
-    pieces.push([text, plain ? null : { ...look }])
+    pieces.push([text.slice(0, left), plain ? null : { ...look }])
+    left -= text.length
   }
   for (const found of raw.matchAll(ESCAPES)) {
+    if (left <= 0) return pieces
     put(raw.slice(at, found.index))
     at = found.index + found[0].length
     // eslint-disable-next-line no-control-regex

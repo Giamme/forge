@@ -70,9 +70,9 @@ export default function HarnessUsePanel(_props: PanelProps) {
             const here = uses.filter((use) => use.harness === harness)
             return (
               <section key={harness} aria-label={harness}>
-                <h2 className="m-0 flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5 text-row text-ink-strong">
+                <h2 className="group-head m-0 flex items-baseline gap-2 text-body font-semibold text-ink-strong">
                   {harness}
-                  <span className="text-[11px] text-muted-foreground">{here.length}</span>
+                  <span className="mono-meta font-normal text-muted-foreground">{here.length}</span>
                 </h2>
                 <ul className="m-0 list-none p-0">
                   {here.map((use, index) => {
@@ -95,7 +95,7 @@ export default function HarnessUsePanel(_props: PanelProps) {
                           </span>{' '}
                           <span className="hidden truncate font-mono text-[12px] text-ink-2 @min-[640px]:block">{use.model}</span>{' '}
                           <span className="text-right mono-meta text-muted-foreground" title={use.since ? `since ${new Date(use.since).toLocaleString()}` : undefined}>
-                            {use.since ? span((now - use.since) / 1000) : use.kind === 'agent' ? 'running' : 'open'}
+                            {use.since ? span((now - use.since) / 1000) : use.kind === 'agent' ? 'Running' : 'Open'}
                           </span>
                         </button>
                       </li>

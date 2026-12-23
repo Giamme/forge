@@ -4,11 +4,13 @@
 // will be told (plan-read.tsx), and Approve and run, which shows `forge run start` first. Once started: the
 // run, which Runs lists like any other. With no plan picked: the plans that wait.
 import { useState } from 'react'
+import { CommandWords } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
 import type { LampState } from '@/components/forge/states'
 import { Icon } from '@/components/icons'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useAsk } from '@/lib/ask'
@@ -22,7 +24,6 @@ import { runState } from '@/lib/status'
 import { ago, duration, useNow } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { useCommands, usePickedPlan } from '@/workbench/context'
-import { Note } from './controls-parts'
 import { PlanFailed } from './plan-failed'
 import { GoesOnFrom } from './chain-parts'
 import { DiscardKey, EditGoal } from './plan-keys'
@@ -46,7 +47,9 @@ function PlanView({ planKey }: { planKey: string }) {
     return (
       <Empty className="h-full">
         <EmptyIcon name="list" />
-        <EmptyTitle>This plan is gone</EmptyTitle>
+        <EmptyTitle role="heading" aria-level={2}>
+          This plan is gone
+        </EmptyTitle>
         <EmptyDescription>It was discarded, or its folder was removed.</EmptyDescription>
         <EmptyContent>
           <Button variant="outline" onClick={() => store.showPlan(null, { replace: true })}>
@@ -56,7 +59,7 @@ function PlanView({ planKey }: { planKey: string }) {
       </Empty>
     )
   }
-  if (!plan) return <Note busy={live.loading}>{live.error ? `forge could not read the plan: ${live.error}.` : 'Reading the plan.'}</Note>
+  if (!plan) return <Reading what="the plan" error={live.error} />
   return (
     <div data-slot="approval" className="flex h-full min-h-0 flex-col">
       <Head plan={plan} run={run} />
@@ -162,9 +165,9 @@ function Foot({ children, title, note, line }: { children: React.ReactNode; titl
         <div className="text-[13px] font-semibold text-ink-strong">{title}</div>
         {note && <div className="mt-0.5 text-[12px] text-muted-foreground">{note}</div>}
         {line && (
-          <div className="truncate mono-code text-muted-foreground" title={line}>
-            {line}
-          </div>
+          <code className="line-clamp-2 mono-code wrap-anywhere text-muted-foreground" title={line}>
+            <CommandWords text={line} />
+          </code>
         )}
       </div>
       {children}

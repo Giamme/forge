@@ -14,12 +14,15 @@ const CALM = 10_000 // ms without a loss, after which the next one is a new one
 
 const wait = (ms: number) => new Promise((over) => setTimeout(over, ms))
 
-// canBeHad waits until the app answers, and says whether it has the file.
-const canBeHad = (file: string) =>
-  again(() => fetch(file, { method: 'HEAD', cache: 'no-store' })).then(
+// canBeHad waits until the app answers, and says whether it has the file. It is asked at the app's own address, whatever
+// name the page comes from: this page may ask nowhere else.
+const canBeHad = (file: string) => {
+  const { pathname, search } = new URL(file)
+  return again(() => fetch(pathname + search, { method: 'HEAD', cache: 'no-store' })).then(
     (answer) => answer.ok,
     () => false,
   )
+}
 
 export interface PageLoss {
   file: string // its path in the extension's folder, or "" for the page itself

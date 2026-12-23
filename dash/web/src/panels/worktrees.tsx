@@ -10,6 +10,8 @@ import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { CommandLine } from '@/components/command-line'
 import { AgainKey } from '@/components/again-key'
+import { PathWords } from '@/components/forge/path-words'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -19,11 +21,12 @@ import { useWorktreeFilter, useWorktrees, useWorktreesView, type WorktreeRow, ty
 import { useKept } from '@/lib/kept'
 import { useRuns } from '@/lib/live'
 import { sameFolder } from '@/lib/projects'
-import { ago, useNow } from '@/lib/time'
+import { ago, agoSaid, useNow } from '@/lib/time'
 import { cn, shellWord } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { terminalFor } from '@/workbench/terminal-for'
-import { Bar, Choices, Copy, Foot, Say } from './library-parts'
+import { Bar, Choices, Copy, Foot } from './library-parts'
 import { usePickedWorktree, useProjectHere } from './use-project'
 import { WorktreeState } from './worktree-parts'
 import { worktreeName } from './worktree-name'
@@ -55,6 +58,7 @@ export default function WorktreesPanel() {
   // What can go by forge's rules, and what of it stays ticked: a row that is not shown is not removed.
   const can = useMemo(() => (view ? shown.filter((row) => view.removable(row)).map((row) => row.path) : NONE), [view, shown])
   const chosen = useMemo(() => ticked.filter((path) => can.includes(path)), [can, ticked])
+  const allTicked = chosen.length === can.length
   const toggle = useCallback((path: string) => setTicked((list) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path])), [setTicked])
   const columns = useMemo(
     () =>
@@ -72,11 +76,7 @@ export default function WorktreesPanel() {
   )
   const table = useDataGrid({ id: 'worktrees', columns, data: shown, getRowId: (row) => row.path })
 
-  if (!view || !live.value) {
-    if (failure) return <Say alert>Could not load forge-ui's worktree rules: {failure}</Say>
-    if (live.error) return <Say alert>Could not read the worktrees: {live.error}</Say>
-    return <Say busy>Reading the worktrees.</Say>
-  }
+  if (!view || !live.value) return <Reading what="the worktrees" error={live.error} failure={failure} />
 
   const answer = live.value
   const repos = [...new Set([...(answer.repos ?? []), ...rows.map((row) => row.repo).filter((repo): repo is string => !!repo)])].sort()
@@ -134,7 +134,7 @@ export default function WorktreesPanel() {
           <label className="flex min-w-0 items-center gap-1.5">
             <span className="label-small text-muted-foreground">Repository</span>
             <NativeSelect size="sm" value={filter.repo} onChange={(e) => filter.setRepo(e.target.value)} className="min-w-0">
-              <NativeSelectOption value="">all {repos.length}</NativeSelectOption>
+              <NativeSelectOption value="">All {repos.length}</NativeSelectOption>
               {repos.map((repo) => (
                 <NativeSelectOption key={repo} value={repo}>
                   {view.repoName(repo)}
@@ -145,13 +145,13 @@ export default function WorktreesPanel() {
           </label>
         )}
         {can.length > 0 && (
-          <Button size="sm" variant="outline" disabled={chosen.length === can.length} onClick={() => setTicked(can)}>
-            Tick all that can go
+          <Button size="sm" variant="outline" onClick={() => setTicked(allTicked ? NONE : can)}>
+            {allTicked ? 'Untick them all' : 'Tick all that can go'}
             <span className="mono-meta text-muted-foreground">{can.length}</span>
           </Button>
         )}
         <span className="flex-1" />
-        {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">read {ago(now - answer.computed * 1000)}</span>}
+        {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">Read {agoSaid(now - answer.computed * 1000)}</span>}
         <GridColumnsMenu table={table} id="worktrees" />
         <AgainKey label="Read the worktrees again" tip="Read git and the run dirs again now" disabled={reading} onAgain={() => void readAgain()} />
       </Bar>
@@ -229,8 +229,8 @@ function RemovalSummary({ state, view }: { state: CommandState; view: WorktreesV
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {lines.map((line) => (
         <li key={line.path} className={cn('flex flex-col', line.status === 'removed' ? 'text-ink' : 'text-warn-ink')}>
-          <span className="font-mono text-[12px] wrap-anywhere">{line.path}</span>
-          <span className="mono-meta">{line.reason ? `${line.status} (${line.reason})` : line.status}</span>
+          <span className="font-mono text-[12px] wrap-anywhere"><PathWords text={line.path} /></span>
+          <span className="mono-meta">{upper(line.reason ? `${line.status} (${line.reason})` : line.status)}</span>
         </li>
       ))}
     </ul>
@@ -271,7 +271,7 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
             <span className="w-[13px] flex-none" />
           )}
           <span className="flex min-w-0 flex-col">
-            <span className="truncate text-body font-semibold text-ink-strong">{worktreeName(w)}</span>
+            <span className="truncate font-mono text-[13px] leading-5 text-ink-strong">{worktreeName(w)}</span>
             <span className="truncate mono-code text-muted-foreground">{w.branch ?? view.shortPath(w.path)}</span>
           </span>
         </span>
@@ -300,7 +300,7 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
       sortFn: 'basic',
       cell: ({ row: { original: w } }) => {
         const why = view.blockReason(w)
-        const tip = [w.note, why && why !== view.label(w.status) ? `cannot be removed: ${why}` : null].filter(Boolean).join('\n')
+        const tip = [w.note, why && why !== view.label(w.status) ? `It cannot be removed: ${why}` : null].filter(Boolean).join('\n')
         return (
           <span className="flex" title={tip || undefined}>
             <WorktreeState view={view} row={w} />

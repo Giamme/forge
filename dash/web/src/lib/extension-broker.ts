@@ -15,53 +15,98 @@ export interface BrokerOptions {
 // page carries out itself is only a question here: whether the extension may.
 const TWICE = /^(store|settings)\.|^files\.(list|read|watch)$|^runs\.events$|^secrets\.status$/
 
+// A request holds a connection until it is answered, and a browser opens six to one server for all its windows together.
+// So each call that waits for a program or a host goes on a websocket of its own. And so do the others that only ask,
+// once two calls are under way: for a list of runs alone, extensions ask some twenty things at once, and where answers
+// take their time the app's own page would wait behind them all. What changes something stays a request: those come in the
+// order in which they were made.
+const REQUESTS = 2
+const ASKS = /\.(get|list|read|keys|status|events)$/
+let requests = 0
+
 export async function brokerCall(key: string, project: string, method: string, params: unknown, { signal, confirmed, tool }: BrokerOptions = {}): Promise<BrokerAnswer> {
   const call = JSON.stringify({ key, project, method, params, ...(confirmed ? { confirmed } : {}), ...(tool ? { tool } : {}) })
   const { long, answers } = methodDef(method) ?? {}
-  if (long && answers === 'broker') return longCall(call, signal)
-  const ask = async () =>
-    answerOf(
-      await fetch('/app/extensions/call', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: call,
-        signal,
-      }),
-    )
-  return (answers === 'page' || TWICE.test(method) ? again(ask) : ask()).catch(noAnswer)
+  const twice = answers === 'page' || TWICE.test(method)
+  const ask = () => ((long && answers === 'broker') || (requests >= REQUESTS && ASKS.test(method)) ? onSocket(call, signal) : request(call, signal))
+  return again(ask, (error) => isLost(error, twice)).catch(noAnswer)
 }
 
-// NotMade is a call whose connection never came about: nobody has seen it.
-class NotMade extends BridgeError {}
+async function request(call: string, signal?: AbortSignal): Promise<BrokerAnswer> {
+  requests++
+  try {
+    const headers = { 'Content-Type': 'application/json', Accept: 'application/json' }
+    return await answerOf(await fetch('/app/extensions/call', { method: 'POST', headers, body: call, signal }))
+  } finally {
+    requests--
+  }
+}
 
-// longCall makes a call that waits for a program or a host on a websocket of its own. A request holds a connection
-// until it is answered, and a browser opens six to one server for all its windows together: a few such calls would
-// leave none for the app's own requests, and every window would stand still. Ending the signal ends the call.
-export function longCall(call: string, signal?: AbortSignal, open: (url: string) => WebSocket = (url) => new WebSocket(url), at: Location = window.location): Promise<BrokerAnswer> {
-  const make = () =>
-    new Promise<BrokerAnswer>((resolve, reject) => {
-      if (signal?.aborted) return reject(new BridgeError('cancelled', 'the call was cancelled'))
-      const socket = open(`${at.protocol === 'https:' ? 'wss' : 'ws'}://${at.host}/app/extensions/call`)
-      const over = (end: () => void) => {
-        signal?.removeEventListener('abort', cancel)
+// NotMade is a call whose connection never came about: nobody has seen it. BrokeOff is one that the app may have taken.
+class NotMade extends BridgeError {}
+class BrokeOff extends BridgeError {}
+
+// isLost is whether a call without an answer is to be made again.
+const isLost = (error: unknown, twice: boolean) => error instanceof NotMade || (twice && (error instanceof BrokeOff || unanswered(error)))
+
+// Chrome holds a new websocket back for longer the more of them a page has not open yet: with sixteen each waits up to
+// five seconds. So four at most are being opened, and the next waits until one of them is open.
+const OPENING = 4
+const outside: (() => void)[] = []
+let opening = 0
+
+// comeIn calls open once there is room for one more. What it answers says that this one is open, or not wanted any more.
+function comeIn(open: () => void): () => void {
+  let inside = false
+  const enter = () => {
+    inside = true
+    opening++
+    open()
+  }
+  if (opening < OPENING) enter()
+  else outside.push(enter)
+  return () => {
+    const at = outside.indexOf(enter)
+    if (at >= 0) outside.splice(at, 1)
+    if (!inside) return
+    inside = false
+    opening--
+    outside.shift()?.()
+  }
+}
+
+// onSocket makes a call on a websocket of its own. Ending the signal ends the call.
+function onSocket(call: string, signal?: AbortSignal): Promise<BrokerAnswer> {
+  return new Promise<BrokerAnswer>((resolve, reject) => {
+    if (signal?.aborted) return reject(new BridgeError('cancelled', 'the call was cancelled'))
+    let socket: WebSocket | undefined
+    const over = (end: () => void) => {
+      signal?.removeEventListener('abort', cancel)
+      if (socket) {
         socket.onopen = socket.onmessage = socket.onclose = null
         socket.close()
-        end()
       }
-      const cancel = () => over(() => reject(new BridgeError('cancelled', 'the call was cancelled')))
-      signal?.addEventListener('abort', cancel, { once: true })
-      let gone: BridgeError = new NotMade('unavailable', NO_ANSWER)
-      socket.onopen = () => {
-        gone = new BridgeError('unavailable', `${NO_ANSWER}: the call broke off`)
-        socket.send(call)
+      through()
+      end()
+    }
+    const cancel = () => over(() => reject(new BridgeError('cancelled', 'the call was cancelled')))
+    signal?.addEventListener('abort', cancel, { once: true })
+    let gone: BridgeError = new NotMade('unavailable', NO_ANSWER)
+    const through = comeIn(() => {
+      const { protocol, host } = window.location
+      const mine = (socket = new WebSocket(`${protocol === 'https:' ? 'wss' : 'ws'}://${host}/app/extensions/call`))
+      mine.onopen = () => {
+        gone = new BrokeOff('unavailable', `${NO_ANSWER}: the call broke off`)
+        mine.send(call)
+        through()
       }
-      socket.onmessage = ({ data }: MessageEvent<string>) => {
+      mine.onmessage = ({ data }: MessageEvent<string>) => {
         const { status, body } = JSON.parse(data) as { status: number; body: BrokerAnswer & { detail?: string } }
         over(() => (status === 200 ? resolve(body) : reject(refused(status, body))))
       }
-      socket.onclose = () => over(() => reject(gone))
+      mine.onclose = () => over(() => reject(gone))
     })
-  return again(make, (error) => error instanceof NotMade)
+  })
 }
 
 // brokerPut sends a file's bytes as they are (files.put): they need no base64 and no room in a message.

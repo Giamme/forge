@@ -1,17 +1,19 @@
 // doc.js: a drawing that is open: what it says now, what its file says, and what others write in it meanwhile. The
 // editor and the AI's tools both change a drawing through here, so that it is written and taken back the same way.
 import { Changes, diff, merge } from '../~kit/patch.js'
-import { CLASH, touches } from '../~kit/steps.js'
+import { CLASH, Owed, touches } from '../~kit/steps.js'
 import { Draft, Drawing } from './drawing.js'
 
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const PAST = 40 // drawings kept as they were
 const PAUSE = 50 // ms between two looks at whether a hand has let go
 
-const missing = (path) => Object.assign(new Error(`there is no ${path}`), { kind: 'unavailable' })
+export const missing = (path) => Object.assign(new Error(`there is no ${path}`), { kind: 'unavailable', gone: true })
 
 export class Doc {
-  constructor(steps, path) {
+  // tell is as Owed takes it. Without it a change that the file does not get is not tried again: whoever made it is told,
+  // as an AI is.
+  constructor(steps, path, tell = null) {
     this.steps = steps
     this.path = path
     this.drawing = null
@@ -21,10 +23,11 @@ export class Doc {
     this.past = []
     this.changes = new Changes() // those the file does not have yet, and the last, for the next to go on with
     this.saved = Promise.resolve()
+    this.owed = tell && new Owed(this, () => this.write(this.changes.list.at(-1)), tell)
   }
 
-  static async open(steps, path) {
-    const doc = new Doc(steps, path)
+  static async open(steps, path, tell) {
+    const doc = steps.owing.find((one) => one.path === path) ?? new Doc(steps, path, tell)
     if (!(await doc.follow())) throw missing(path)
     return doc
   }
@@ -98,9 +101,14 @@ export class Doc {
     const { last } = this.changes
     const joined = join && last && !last.lost && last.join === join && last.by === by && Date.now() - last.when < JOIN ? last : null
     this.say(drawing.text, drawing)
-    const mine = this.changes.add({ from: before, now: drawing.text, before: joined?.before ?? before, join, by, when: Date.now(), id: null, title: joined?.title ?? title })
-    // By the time this one is written, the one before it is, and has its id.
-    this.saved = this.steps.run({ title: mine.title, by, join, id: () => joined?.id ?? null }, async (work) => {
+    return this.write(this.changes.add({ from: before, now: drawing.text, before: joined?.before ?? before, title: joined?.title ?? title, join, by, joined, when: Date.now(), id: null }))
+  }
+
+  // write has the file get a change, and those before it that it did not get: a promise of the step.
+  write(mine) {
+    const { title, by, join } = mine
+    // By the time this one is written, the one that it goes on with is, and has its id.
+    this.saved = this.steps.run({ title, by, join, id: () => mine.joined?.id ?? null }, async (work) => {
       for (let written = false; !written; ) {
         let there = null
         await this.still(async () => (there = await work.look(this.path))?.text ?? null)
@@ -112,14 +120,22 @@ export class Doc {
         written = text === there.text || (await work.put(this.path, text, there.version))
         if (written) this.disk = text
       }
-      this.changes.written(mine)
+      const { from, lost } = this.changes.written(mine)
       if (mine.lost) throw new Error(CLASH)
-      work.notes.push({ path: this.path, hunks: diff(mine.before, mine.now) })
+      if (lost) this.owed?.tell(new Error(CLASH))
+      work.notes.push({ path: this.path, hunks: diff(from, mine.now) })
     })
-    return this.saved.then((step) => {
-      mine.id = step?.id ?? null
-      return step
-    })
+    return this.saved.then(
+      (step) => {
+        Object.assign(mine, { id: step?.id ?? null, joined: null })
+        this.owed?.is(null)
+        return step
+      },
+      (error) => {
+        this.owed?.is(this.changes.list.includes(mine) && !error.gone ? error : null)
+        throw error
+      },
+    )
   }
 
   // change makes a change as one step: work gets a Draft.
@@ -130,18 +146,27 @@ export class Doc {
   }
 
   get undoes() {
-    return this.steps.undoes(touches(this.path))
+    return this.changes.list.at(-1) ?? this.steps.undoes(touches(this.path))
   }
 
   get redoes() {
-    return this.steps.redoes(touches(this.path))
+    return this.changes.list.length ? null : this.steps.redoes(touches(this.path))
   }
 
   undo = () => this.go('undo')
   redo = () => this.go('redo')
 
   async go(way) {
-    await this.saved.catch(() => {})
+    for (let saved; saved !== this.saved; ) await (saved = this.saved).catch(() => {})
+    const { list } = this.changes
+    if (list.length) {
+      // The file did not get it: it is here alone.
+      if (way === 'redo') return null
+      const { title } = list.at(-1)
+      this.say(this.changes.undone())
+      if (!list.length) this.owed?.is(null)
+      return { title, files: [{ path: this.path, hunks: [] }] }
+    }
     this.changes.last = null
     const done = await this.steps[way](touches(this.path))
     if (done) await this.follow()

@@ -1,9 +1,10 @@
 // Model (H2, #341, board 15 right): the model picked in a list of the Models page. Which model of which
 // harness here the alias stands for, how it did by declared difficulty (the comparison routing distorts
-// least), what came after its attempts that did not pass, how it did as a reviewer, and a key that opens its
+// least), what came after its tries that did not pass, how it did as a reviewer, and a key that opens its
 // runs in the Runs table. The Models panel's filters apply.
 import { useMemo, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { Reading, Say } from '@/components/say'
 import { ScrollBox } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,8 +24,7 @@ import { duration } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { modelRunsAddress } from '@/workbench/bar-views'
 import { useCommands } from '@/workbench/context'
-import { Say } from './library-parts'
-import { Alias, Loading, Track } from './models-parts'
+import { Alias, Track } from './models-parts'
 
 export default function ModelPanel() {
   const { board, facts, failure } = useModelBoard()
@@ -48,7 +48,7 @@ export default function ModelPanel() {
     }
   }, [board, picked])
 
-  if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  if (!board) return <Reading what="what each model did" error={facts.error} failure={failure} />
   if (!view) return <Say>No model to show yet: the ones your runs use show here once a run ends a task.</Say>
   const { alias, implementer, reviewer, tiers, after, efforts } = view
   const ran = efforts.length > 0 || !!implementer || !!reviewer
@@ -100,13 +100,13 @@ export default function ModelPanel() {
             </Section>
           </>
         ) : (
-          <Say>{ran ? `No attempt of ${alias} matches the filters of the Models panel.` : `No run of forge has used ${alias} for a task yet.`}</Say>
+          <Say>{ran ? `No try of ${alias} matches the filters of the Models panel.` : `No run of forge has used ${alias} for a task yet.`}</Say>
         )}
         {reviewer && (
           <Section title="As a reviewer">
             <Line name="Reviews" value={String(reviewer.reviews.total)} />
             <Line name="Passed" value={`${reviewer.verdicts.PASS} of ${reviewer.verdicts.PASS + reviewer.verdicts.FAIL + reviewer.verdicts.other}`} />
-            {reviewer.agreement.n > 0 && <Line name="Agreed with the primary" value={pct(reviewer.agreement.p)} />}
+            {reviewer.agreement.n > 0 && <Line name="Agreed with the first reviewer" value={pct(reviewer.agreement.p)} />}
           </Section>
         )}
       </ScrollBox>
