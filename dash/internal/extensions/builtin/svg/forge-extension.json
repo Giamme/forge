@@ -1599,7 +1599,7 @@
         {
           "path": "tokenizer.json",
           "url": "https://huggingface.co/linoyts/Unlimited-SVG-ONNX/resolve/d9f71597c0b90fbb71db3997aaeb00dadf68bc61/tokenizer.json",
-          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "sha256": "1c48b414abc79b697aeda45882188988393557ac349850e684fa1cd5c47304ad",
           "size": 10350376
         },
         {
