@@ -64,6 +64,8 @@ commands:
   ext list           the extensions, their state and key (--project DIR: with that project's own)
   ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
   ext rm ID          delete an extension of the extensions folder, and its consent
+  ext models         the models that the extensions that are on bring, and what of each is here; you
+                     get and delete them in the app
   ext tools          the tools the extensions that are on offer AIs in this project (--project DIR)
   ext call TOOL [FIELD=VALUE…]
                      call a tool through the running app (a VALUE of - is read from the standard

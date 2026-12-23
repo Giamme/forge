@@ -180,5 +180,6 @@ your own.
 | `forge dash ext dev DIR` | loads the folder in the running app, reloads on every save, and prints what goes wrong there, until Ctrl C |
 | `forge dash ext add DIR` | copies it into the extensions folder, where the app shows its card |
 | `forge dash ext list` | the extensions, their state and their problems (`--json`) |
+| `forge dash ext models` | the models that the extensions that are on bring, and what of each is here (`--json`) |
 | `forge dash ext tools` | the tools the extensions that are on offer |
 | `forge dash ext call TOOL FIELD=VALUE…` | a call of one, as an AI makes it; `--fields JSON` for what is not text |

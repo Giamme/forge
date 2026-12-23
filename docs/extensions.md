@@ -347,7 +347,8 @@ macOS and Windows take a graphics card away from who keeps it for too long at on
 portions of a few hundredths of a second, as Imagine does (`dash/extensions/imagine/engine/portions.js`): the
 screen stays quick meanwhile, and Stop works at once.
 
-The extension's page under Manage lists its models with the room they take, and deletes them.
+The extension's page under Manage lists its models with the room they take, and deletes them. `forge dash ext models`
+lists those of all extensions in a terminal.
 
 ## Programs on your computer
 
@@ -1081,6 +1082,7 @@ again. The extension's page under Manage says how much that is, and deletes it.
 | `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
 | `forge dash ext index [--refresh]` | Lists the index |
 | `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set |
+| `forge dash ext models` | The models that the extensions that are on bring, and what of each is here; you get and delete them in the app |
 | `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project, and which of them do not answer |
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
 | `forge dash mcp [--project DIR] [--tools A,B]` | The tools as an MCP server, for a harness |
