@@ -482,8 +482,10 @@ fields:
   `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
-- The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `NO_COLOR=1`,
-  `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's.
+- The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,
+  `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
+  language the computer speaks, so a page may look for its words. What it prints still follows the user's settings
+  (`log.showSignature`, `diff.renames`): say each flag that counts in the command.
 
 **Network.** `net.fetch` reaches only the hosts in `permissions.hosts`, over https on the default
 port, never a loopback, private or link-local address, and follows a redirect only to a listed host.
