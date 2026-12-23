@@ -228,7 +228,11 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
     <WorkbenchProvider store={store}>
       {blocker && status ? (
         <div className="flex h-full flex-col">
-          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
+          <header
+            data-slot="header"
+            data-window-drag
+            className="relative flex min-h-11 items-center gap-2.5 bg-desk pr-[max(14px,var(--window-keys))] pl-[max(14px,var(--corner))] box-border"
+          >
             <Brand />
             <span className="flex-1" />
             <Bell />

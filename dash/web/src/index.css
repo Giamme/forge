@@ -211,22 +211,43 @@
   }
 }
 
-/* The app's desktop window (lib/desktop.ts): the header is the window's title bar. Its words are not
-   text to select, it leaves room for the window's buttons at its top right (WindowControls) or, on
-   macOS, for the system's own at its top left (out of the way in full screen), and on an edge of the
-   window the cursor says the window resizes from there, whatever is under it. */
+/* The app's desktop window (lib/desktop.ts) has no title bar: the page's top row is it ([data-window-drag]). Its words are
+   not text to select, it leaves room for the window's buttons, and on an edge of the window the cursor says that the window
+   resizes from there, whatever is under it.
+   --window-keys is the room at the top right for the buttons that the app draws on Linux and Windows (WindowControls).
+   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there; in full
+   screen it takes them away. They lie over the top of the bar, which begins under them (--corner-height), and over the
+   start of the row beside it: that of the sidebar, or of the page where no sidebar stands beside it. */
+:root {
+  --window-keys: 0px;
+  --corner: 0px;
+  --corner-height: 0px;
+}
+
 :root[data-desktop] [data-window-drag] {
   user-select: none;
   -webkit-user-select: none;
 }
 
-:root[data-desktop='linux'] [data-window-drag],
-:root[data-desktop='windows'] [data-window-drag] {
-  padding-right: calc(46px * 3 + 10px);
+:root[data-desktop='linux'],
+:root[data-desktop='windows'] {
+  --window-keys: calc(46px * 3 + 10px);
 }
 
-:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-window-drag] {
-  padding-left: 84px;
+:root[data-desktop='darwin']:not([data-window-fullscreen]) {
+  --corner: calc(76px / var(--fd-zoom, 0.9));
+  --corner-height: calc(24px / var(--fd-zoom, 0.9));
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] ~ * {
+  --corner: 0px;
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] + *,
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'] ~ * {
+  --corner: calc(76px / var(--fd-zoom, 0.9) - 48px);
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'][data-labels] + *,
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'][data-labels] ~ * {
+  --corner: calc(76px / var(--fd-zoom, 0.9) - 64px);
 }
 
 :root[data-window-edge='n'],

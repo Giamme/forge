@@ -6,10 +6,11 @@
 //
 // The window puts a bridge in the page once it has loaded, window._wails.invoke(message), and says so
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
-// wails:resize:<edge>, wails:drag:doubleclick) and the window's events, bare names (forge:window:...);
-// the window tells the page its state through window.__forgeWindowState. The window's side is
-// dash/window/page.go.
+// wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
+// the colour under everything (forge:ground:#rrggbb); the window tells the page its state through
+// window.__forgeWindowState. The window's side is dash/window/page.go.
 import { useSyncExternalStore } from 'react'
+import { watchTheme } from './bridge-theme'
 
 export type DesktopOS = 'darwin' | 'linux' | 'windows'
 
@@ -91,6 +92,37 @@ export function watchDesktop(): () => void {
   }
 }
 
+// The colour of the page's ground (--fd-desk) as the window was last told it. The window opens in that colour next time,
+// before the page is there, and shows it beside the page while it is made larger. ":system" says that the theme is light
+// or dark as the system is, which can change while the app is closed.
+let ground = ''
+function tellGround() {
+  // A browser says every colour a theme can have this way; one that is not there at all has a 0 at its end.
+  const parts = /^rgba?\((\d+), (\d+), (\d+)(?:, 0\.\d+)?\)$/.exec(getComputedStyle(document.body).backgroundColor)?.slice(1, 4)
+  if (!parts) return
+  const hex = parts.map((part) => Number(part).toString(16).padStart(2, '0')).join('')
+  const said = `forge:ground:#${hex}${document.documentElement.dataset.theme ? '' : ':system'}`
+  if (said === ground) return
+  ground = said
+  invoke?.(said)
+}
+
+// watchGround tells it once the theme has stood still for a moment: a colour that somebody slides in the theme's editor
+// changes a hundred times, and the window takes what comes close together in any order.
+function watchGround(): () => void {
+  let soon = 0
+  ground = ''
+  tellGround()
+  const unwatch = watchTheme(() => {
+    window.clearTimeout(soon)
+    soon = window.setTimeout(tellGround, 150)
+  })
+  return () => {
+    window.clearTimeout(soon)
+    unwatch()
+  }
+}
+
 function attach(os: DesktopOS): () => void {
   current = { os, maximised: false, fullscreen: false }
   const root = document.documentElement
@@ -110,9 +142,11 @@ function attach(os: DesktopOS): () => void {
   window.addEventListener('click', onClick, options)
   window.addEventListener('dblclick', onDoubleClick)
   window.addEventListener('contextmenu', onContextMenu)
+  const unwatchGround = watchGround()
   notify()
   invoke?.('wails:event:emit:forge:window:ready')
   return () => {
+    unwatchGround()
     window.removeEventListener('mousedown', onMouseDown, options)
     window.removeEventListener('mousemove', onMouseMove, options)
     window.removeEventListener('mouseup', onMouseUp, options)

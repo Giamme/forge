@@ -159,7 +159,7 @@ export function Sidebar() {
         if (over && (event.target as Element).closest('[data-slot=side-row]')) queueMicrotask(close)
       }}
     >
-      <div className="flex h-11 flex-none items-center gap-1.5 pr-2 pl-3.5">
+      <div data-window-drag className="flex h-11 flex-none items-center gap-1.5 pr-2 pl-[max(14px,var(--corner))]">
         <h2 className="m-0 min-w-0 flex-1 truncate label-plate text-[14px] text-ink-strong">{title}</h2>
         {area === 'terminals' && <NewTerminalKey />}
         {area === 'workspaces' && <NewWorkspaceKey store={store} />}

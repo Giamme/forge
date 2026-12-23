@@ -74,6 +74,41 @@ describe('the desktop window', () => {
     expect(desktop()?.os).toBe('windows')
   })
 
+  it('is told the colour of the page, and once more when the theme has changed', async () => {
+    vi.useFakeTimers()
+    const root = document.documentElement
+    // change is one of the theme: the page's colour, and the attribute that says so.
+    const change = async (colour: string, rev: string) => {
+      document.body.style.backgroundColor = colour
+      root.dataset.paletteRev = rev
+      await act(async () => {})
+    }
+    try {
+      document.body.style.backgroundColor = '#090c0b'
+      open('linux')
+      expect(sent).toEqual(['forge:ground:#090c0b:system', 'wails:event:emit:forge:window:ready'])
+      sent = []
+      root.dataset.theme = 'light'
+      await change('#eeeeee', '1')
+      await change('hsl(120, 10%, 93%)', '2') // slid on: only the last colour is told
+      expect(sent).toEqual([])
+      vi.advanceTimersByTime(200)
+      expect(sent).toEqual(['forge:ground:#ebefeb'])
+      await change('hsl(120, 10%, 93%)', '3') // another change of the theme, and the same ground
+      vi.advanceTimersByTime(200)
+      expect(sent).toHaveLength(1)
+      await change('#112233', '4')
+      stop?.()
+      vi.advanceTimersByTime(200)
+      expect(sent).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+      delete root.dataset.theme
+      delete root.dataset.paletteRev
+      document.body.removeAttribute('style')
+    }
+  })
+
   it('moves the window from the title bar on the first move with the button held, not on a click', () => {
     open('linux')
     sent = []

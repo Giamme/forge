@@ -79,6 +79,8 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
         labels ? 'w-16' : 'w-12',
       )}
     >
+      {/* The corner where a Mac draws the window's buttons. It drags the window, as the rest of its top does. */}
+      <span aria-hidden="true" data-window-drag className="-mb-0.5 h-(--corner-height) w-full flex-none" />
       <a href="#/home" aria-label="Forge, home" className="mb-2 grid size-9 flex-none place-items-center no-underline transition-[filter] hover:brightness-120" onClick={(event) => (event.preventDefault(), store.goArea('home'))} tabIndex={-1}>
         <Mark lit={working > 0} />
       </a>

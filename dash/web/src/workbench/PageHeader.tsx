@@ -92,9 +92,9 @@ export function PageHeader() {
       <div
         ref={row}
         data-window-drag
-        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border data-[short~=rows]:flex-wrap"
+        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 py-1 pr-[max(10px,var(--window-keys))] pl-[max(10px,var(--corner))] box-border data-[short~=rows]:flex-wrap"
       >
-        <span ref={width} aria-hidden="true" className="absolute inset-x-0 top-0 h-0" />
+        <span ref={width} aria-hidden="true" className="absolute top-0 right-[max(10px,var(--window-keys))] left-[max(10px,var(--corner))] h-0" />
         <span className="flex flex-none">
           <Tip label="Back" shortcut={historyKeys().back}>
             <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={!store.history.canBack()} onClick={() => store.back()}>

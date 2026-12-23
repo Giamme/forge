@@ -72,7 +72,7 @@ export function SetupPage() {
 
   return (
     <div ref={page} data-slot="setup" onFocus={({ target }) => (had.current = target)} className="flex h-full flex-col bg-desk">
-      <header data-window-drag className="flex min-h-11 flex-none items-center gap-3.5 px-3.5">
+      <header data-window-drag className="relative flex min-h-11 flex-none items-center gap-3.5 pr-[max(14px,var(--window-keys))] pl-[max(14px,var(--corner))]">
         <Brand />
         <span className="flex-1" />
         <ol aria-label="Setup steps" className="m-0 flex list-none items-center gap-0.5 p-0">

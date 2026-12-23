@@ -40,7 +40,7 @@ function Head({ names, title = 'Runs' }: { names: number; title?: string }) {
   const { row, width } = useHeadRoom(names)
   return (
     <div ref={row} data-testid="row">
-      <span ref={width} />
+      <span ref={width} style={{ position: 'absolute' }} />
       <nav>
         <span className="truncate">{title}</span>
       </nav>
@@ -69,6 +69,21 @@ describe('the room of the page header', () => {
     expect(at(450)).toBe('search keys guests main')
     expect(at(370)).toBe('search keys rows')
     expect(at(1200)).toBe('')
+  })
+
+  it("keeps clear of the window's own keys", () => {
+    // They stand in the last 148 of the row, and a browser does not say that the row's things run in there.
+    laidOut()
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(() => 0)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'NAV' ? TAKES[row().dataset.short!] : width - 148
+    })
+    width = 1000
+    render(<Head names={0} />)
+    expect(row().dataset.short).toBe('')
+    expect(at(849)).toBe('')
+    expect(at(840)).toBe('search')
+    expect(at(600)).toBe('search keys guests')
   })
 
   it('gives a name no more than its share', () => {
