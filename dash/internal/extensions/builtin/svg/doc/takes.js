@@ -12,7 +12,7 @@ const textOf = (id) => at(`takes/${id}`)
 const copyOf = (id) => at(`takes/${id}/picture`)
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-const takesIn = (value) => (Array.isArray(value) ? value : [])
+const takesIn = (value) => (Array.isArray(value) ? value.filter((take) => typeof take?.id === 'string') : [])
 // kept is a result as the list has it. One of before the texts had values of their own has no size, and goes on as it was.
 const kept = ({ text, ...take }) => (take.size === undefined ? { ...take, text } : take)
 const sizeOf = (take) => take.size ?? take.text.length

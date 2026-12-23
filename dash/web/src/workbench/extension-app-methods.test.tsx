@@ -697,6 +697,14 @@ describe('an AI’s call of a live tool', () => {
     p.close()
   })
 
+  it('is told of an answer that did not get to the app, instead of waiting for it', async () => {
+    const p = page(background(), 'bg4')
+    p.answers.set('tool.call', () => ({ content: [{ type: 'text', text: 10n }] })) // no JSON has it
+    h.event('extension-tool-call', call({ id: 'c4' }))
+    await waitFor(() => expect(results()).toEqual([{ id: 'c4', error: { kind: 'invalid', message: expect.stringMatching(/^the page's answer did not get to the app: .*BigInt/) } }]))
+    p.close()
+  })
+
   it('waits for a page that still loads', async () => {
     h.event('extension-tool-call', call({ id: 'c2' }))
     const p = page(background(), 'bg2')

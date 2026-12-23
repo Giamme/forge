@@ -13,7 +13,7 @@ let has: 'lost' | 404 | 200 = 200
 const none = new Set<string>() // the files it never has
 const fetch = vi.fn(async (file: string, _init?: RequestInit) => {
   if (has === 'lost') throw new TypeError('Failed to fetch')
-  return new Response(null, { status: none.has(file) ? 404 : has })
+  return new Response(null, { status: none.has(new URL(file, PAGE).href) ? 404 : has })
 })
 
 beforeEach(() => {
@@ -28,9 +28,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function frame() {
+function frame(at = PAGE) {
   const did = { load: vi.fn(), there: vi.fn(), lost: vi.fn() }
-  return { ...did, page: new WholePage({ page: PAGE, ...did }) }
+  return { ...did, page: new WholePage({ page: at, ...did }) }
 }
 const after = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
@@ -60,7 +60,7 @@ it('one that did not come loads again, once the app has it', async () => {
   has = 'lost'
   page.loaded() // the browser's own page
   await after(2000)
-  expect(fetch).toHaveBeenCalledWith(PAGE, { method: 'HEAD', cache: 'no-store' })
+  expect(fetch).toHaveBeenCalledWith('/ext/github/KEY/index.html', { method: 'HEAD', cache: 'no-store' })
   expect(load).not.toHaveBeenCalled()
   has = 200
   await after(WAITS[1])
@@ -114,6 +114,19 @@ it('one without a stylesheet the app does not have shows, and still gets the scr
   await after(1000)
   expect(alone.there).toHaveBeenCalledTimes(1)
   expect(alone.load).not.toHaveBeenCalled()
+})
+
+it('what a page under a name of its own lacks is asked for at the app’s address', async () => {
+  const named = (address: string) => address.replace('127.0.0.1', 'x-github-0123456789abcdef.localhost')
+  const { page, load, lost } = frame(named(PAGE))
+  page.heard({ forge: 'lost', file: named(SCRIPT) })
+  await after(WAITS[0])
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('/ext/github/KEY/view/list.js', { method: 'HEAD', cache: 'no-store' })
+  expect(load).toHaveBeenCalledTimes(1)
+  page.heard({ forge: 'lost', file: SCRIPT }) // at another address than its own
+  await after(5000)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(lost).toHaveBeenCalledExactlyOnceWith({ file: SCRIPT, gone: true, sheet: false })
 })
 
 it('a page has nothing asked for but the files of its own folder', async () => {

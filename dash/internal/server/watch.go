@@ -12,8 +12,9 @@ import (
 //
 //	{forge: 'here'}                 it came
 //	{forge: 'lost', file, sheet}    a script it starts with, or a stylesheet, did not
+//	{forge: 'there'}                it is still there: the answer to {forge: 'there?'}
 //
-// and the app's page loads it again (web/src/workbench/whole-page.ts).
+// and the app's page loads it again (web/src/workbench/whole-page.ts, pulse.ts).
 
 //go:embed watch.js
 var watchScript string

@@ -303,6 +303,7 @@ export const EVENTS: EventDef[] = [
   { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
   { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },
   { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
+  { name: 'press.passed', permission: '', about: 'The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there' },
   { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },
   { name: 'project.changed', permission: 'runs', about: 'The picked project, as project.get answers it' },
   { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },
@@ -369,7 +370,7 @@ export type ErrorKind = keyof typeof ERRORS
 
 // The limits: the calls not answered yet and the size of a message that a page sends, per frame; the storage, per
 // extension; the kept state, per panel. An answer has the limit of its method.
-export const LIMITS = { calls: 8, message: 1 << 20, storage: 5 << 20, state: 64 << 10 } as const
+export const LIMITS = { calls: 8, message: 1 << 20, depth: 200, storage: 5 << 20, state: 64 << 10 } as const
 
 const BY_NAME = new Map(METHODS.map((m) => [m.name, m]))
 

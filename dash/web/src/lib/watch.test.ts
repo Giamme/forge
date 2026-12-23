@@ -76,6 +76,9 @@ it('leaves the rest to the kit once that runs, and says where in the page’s ow
     [{ message: 'ForgeError: no', where: 'main.js:20', stopped: false }],
     [{ message: 'a promise nobody caught: permission: no', where: 'main.js:20', stopped: false }],
   ])
+  // Who says no to what a page asks makes no mistake of it.
+  window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: Object.assign(new Error('you said no'), { kind: 'cancelled' }) }))
+  expect(told).toHaveBeenCalledTimes(2)
   expect(posted).toEqual([])
 })
 

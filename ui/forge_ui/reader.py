@@ -809,7 +809,7 @@ def _removed(reader):
         return None
     try:
         data = json.loads(raw) if raw is not None else None
-    except ValueError:
+    except (ValueError, RecursionError):
         data = None
     if isinstance(data, dict) and not data.get('enabled', True):
         return None

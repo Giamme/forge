@@ -441,10 +441,25 @@ export class Board {
         written = await this.put(path, now, there.version)
       }
       this.changesOf(path).written(change)
+      if (change.failed) throw change.failed
       if (change.lost) lost.push(path)
       else done.push(difference(path, change.before, change.now))
     }
     if (lost.length) throw new Error(`Somebody else changed the same place of ${lost.join(' and ')} meanwhile: what they wrote stays`)
+  }
+
+  // takeBack has the board say again what its files say, where they did not get what was changed. What was made on top of that
+  // at the same place fails with it, for the same reason.
+  takeBack(changes, error) {
+    for (const [path, change] of changes) {
+      const behind = this.changesOf(path)
+      if (!behind.list.includes(change)) continue // the file has it
+      const were = behind.list.filter(({ lost }) => !lost)
+      const mine = this.texts.get(path) ?? null
+      const text = behind.dropped(change, mine)
+      for (const one of were) if (one.lost) one.failed = error
+      if (text !== mine) this.say(path, text)
+    }
   }
 
   // ---- changing it
@@ -469,7 +484,8 @@ export class Board {
 
   // commit makes a draft what the board says, at once, and has it written: {step, saved}, or null when it
   // changes nothing. What came into the board since the draft was begun stays, and fails it where that is the same
-  // place. A change of the same thing (join) soon after another is one step with it.
+  // place. A change of the same thing (join) soon after another is one step with it. Where a file cannot be written,
+  // saved fails and the board says what its files say: a change that nobody finds there later would be lost unseen.
   commit(draft, { title, by, join = null }) {
     this.over = null
     const before = new Map()
@@ -490,16 +506,24 @@ export class Board {
     for (const [path, one] of joined?.changes ?? []) changes.set(path, { ...(changes.get(path) ?? { from: this.texts.get(path) ?? null, now: this.texts.get(path) ?? null }), before: one.before })
     for (const [path, one] of changes) changes.set(path, this.changesOf(path).add(one))
     const files = [...changes].map(([path, one]) => difference(path, one.before, one.now)).filter(Boolean)
-    const assets = [...draft.assets.map((path) => ({ path, asset: HERE })), ...draft.gone.map((path) => ({ path, asset: HERE, gone: true }))]
+    let assets = [...draft.assets.map((path) => ({ path, asset: HERE })), ...draft.gone.map((path) => ({ path, asset: HERE, gone: true }))]
     const step = { id: joined?.step.id ?? fresh(), title: joined?.step.title ?? title, by, join, when: Date.now(), files: [...files, ...assets] }
     this.last = { step, changes }
-    if (draft.gone.length) this.assets = this.assets.filter(({ path }) => !draft.gone.includes(path))
+    const goes = this.assets.filter(({ path }) => draft.gone.includes(path))
+    if (goes.length) this.assets = this.assets.filter((one) => !goes.includes(one))
     const saved = this.queue(async () => {
       await this.here()
       const done = []
       try {
         await this.write(changes, done)
         for (const file of assets) if (file.gone) await this.toTrash(file)
+      } catch (error) {
+        this.takeBack(changes, error)
+        if (this.last?.step === step) this.last = null
+        const stay = assets.filter(({ gone, asset }) => gone && asset === HERE)
+        assets = assets.filter((file) => !stay.includes(file))
+        this.assets = [...this.assets, ...goes.filter(({ path }) => stay.some((file) => file.path === path))]
+        throw error
       } finally {
         step.files = [...done.filter(Boolean), ...assets]
         await this.keep(step)
@@ -614,7 +638,12 @@ export class Board {
     }
     if (goes.length) this.assets = this.assets.filter(({ path }) => !goes.some((file) => file.path === path))
     this.last = null
-    await this.write(changes)
+    try {
+      await this.write(changes)
+    } catch (error) {
+      this.takeBack(changes, error)
+      throw error
+    }
     // What the step changed is noted anew, with what stands around it by now.
     const files = [...changes].map(([path, one]) => (back ? difference(path, one.now, one.before) : difference(path, one.before, one.now)))
     const next = { ...step, files: [...files.filter(Boolean), ...others] }
