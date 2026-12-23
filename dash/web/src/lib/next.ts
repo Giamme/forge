@@ -264,7 +264,7 @@ function finished(run: RunDetail, landing: RunLanding | null | undefined): Next 
   const all = total === 1 ? 'The task is in' : `All ${total} tasks are in`
   const see: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
   const change = landing?.change
-  const size = change && `${counted(change.files, 'file')}, ${change.added} lines added and ${change.removed} removed.`
+  const size = change && `${counted(change.files, 'file')}, ${change.added.toLocaleString('en')} lines added and ${change.removed.toLocaleString('en')} removed.`
   if (landing ? landing.has : run.landed) {
     return { lamp: 'green', text: total === 1 ? `The run's work is in ${landing?.branch ?? run.landed?.branch ?? 'your branch'}.` : `All ${total} tasks are in ${landing?.branch ?? run.landed?.branch ?? 'your branch'}.`, why: joined(size), also: [see] }
   }

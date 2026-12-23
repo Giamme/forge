@@ -1,11 +1,11 @@
 // Files (E10): the files a run touched by tasks, tries and findings, as forge-ui's heatmap counts them;
 // sorted, filtered, and each opening the diff at it.
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FilesAnswer, RunFindings } from '@/lib/files'
 import { findingsByFile, level, pathOfLocation } from '@/lib/files'
-import type { FinalReviewSummary, RunDetail } from '@/lib/forge'
+import type { RunDetail } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runDetail } from '@/test/runs'
@@ -117,35 +117,16 @@ describe('Files', () => {
     expect(screen.getByText('1 of 3 files')).toBeInTheDocument()
   })
 
-  it("opens the diff at a file: the last task's that touched it, or the final result's", async () => {
+  it("opens the whole run's diff at a file, or that of the last task that touched it when nothing merged yet", async () => {
     const h = await open()
     const openPanel = vi.spyOn(h.store, 'openPanel')
     await userEvent.click(rows()[0])
-    expect(h.store.selection.getDiff()).toMatchObject({ run: 'k1', url: '/api/runs/k1/tasks/tests/diff', file: 'auth/tokens.py' })
+    expect(h.store.selection.getDiff()).toMatchObject({ run: 'k1', url: '/api/runs/k1/diff', file: 'auth/tokens.py' })
     expect(openPanel).toHaveBeenCalledWith('diff')
-  })
-
-  it("opens the final result's diff when the run has one", async () => {
-    const review: FinalReviewSummary = {
-      name: 'final-review-1765902000-4242',
-      source: 'review',
-      at: 1_765_902_000,
-      published: true,
-      verdict: 'PASS',
-      state: 'done',
-      spec: 'opus',
-      threshold: 'P2',
-      outdated: false,
-      merged_since: [],
-      findings: null,
-      execution: null,
-      started: null,
-      ended: null,
-      duration_s: null,
-    }
-    const h = await open(runDetail({ final_review: review, final_reviews: [review] }))
-    await userEvent.click(rows()[1])
-    expect(h.store.selection.getDiff()).toMatchObject({ url: '/api/runs/k1/final-reviews/final-review-1765902000-4242/diff', file: 'tests/test_tokens.py' })
+    cleanup()
+    const early = await open(runDetail({ tasks: runDetail().tasks.map((task) => ({ ...task, status: 'RUNNING', merged_at: null })) }))
+    await userEvent.click(rows()[0])
+    expect(early.store.selection.getDiff()).toMatchObject({ url: '/api/runs/k1/tasks/tests/diff', file: 'auth/tokens.py' })
   })
 })
 

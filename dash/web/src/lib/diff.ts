@@ -1,8 +1,8 @@
-// A run's diffs as forge-ui serves them (DiffDetail in ui/docs/api.md): each attempt of a task, the
-// diff each review read, and a final review's combined diff, with the review findings forge-ui pinned
-// to the file and line they name. Here: the answer's shape, its endpoints, which source an endpoint
+// A run's diffs as forge-ui serves them (DiffDetail in ui/docs/api.md): the whole of what the run changed,
+// each attempt of a task, the diff each review read, and a final review's combined diff, with the review
+// findings forge-ui pinned to the file and line they name. Here: the answer's shape, its endpoints, which source an endpoint
 // names, and the rows the Diff panel draws, each finding after the line it names.
-import type { FinalReviewSummary, RunDetail, Task } from './forge'
+import type { RunDetail, Task } from './forge'
 import { arr, bool, int, type Infer, literal, nullable, obj, optional, str } from './shape'
 import { taskGroup } from './tasknow'
 
@@ -40,6 +40,7 @@ export const DiffFile = obj('diff file', {
   old: nullable(str),
   new: nullable(str),
   status: str, // modified added deleted renamed copied
+  mode: optional(nullable(arr(str))), // the file's mode before and now ("100644", "100755"), when that changed
   binary: bool,
   additions: int,
   deletions: int,
@@ -62,7 +63,7 @@ export type DiffSource = Infer<typeof DiffSource>
 export const DiffDetail = obj('DiffDetail', {
   run: str,
   source: obj('diff origin', {
-    kind: str, // task, execution, final_review
+    kind: str, // run, task, execution, final_review
     id: str,
     which: nullable(str),
     execution: nullable(str),
@@ -83,26 +84,27 @@ export type DiffDetail = Infer<typeof DiffDetail>
 // ---- where a diff comes from
 
 export const diffURL = {
+  run: (run: string) => `/api/runs/${run}/diff`,
   task: (run: string, task: string, which = 'current') => `/api/runs/${run}/tasks/${enc(task)}/diff${which === 'current' ? '' : `/${which}`}`,
   execution: (run: string, execution: string) => `/api/runs/${run}/executions/${enc(execution)}/diff`,
   review: (run: string, name: string) => `/api/runs/${run}/final-reviews/${enc(name)}/diff`,
 }
 
-// The three sources the Diff panel offers: the final result (what a final review read: the integration
-// branch against the base, combined.diff), the integration branch as an integration's review read it
-// (`forge integrate`), and one task's diffs.
-export type DiffKind = 'final' | 'integration' | 'task'
+// The two things the Diff panel shows: the whole run, as it is now or as a final review read it, and one task's diffs.
+export type DiffKind = 'run' | 'task'
 
 export interface DiffWhere {
   kind: DiffKind
-  review: string | null // final and integration: the review's name
+  review: string | null // run: the review whose reading it is, null for the run as it is now
   task: string | null // task: the task's id
 }
 
+const RUN_URL = /^\/api\/runs\/[^/]+\/diff$/
 const URL_PARTS = /^\/api\/runs\/[^/]+\/(final-reviews|tasks|executions)\/([^/]+)\/diff(?:\/[a-z]+)?$/
 
 // whereOf is the source a diff endpoint of run names, or null for one the panel does not offer.
 export function whereOf(url: string, run: Pick<RunDetail, 'tasks'>): DiffWhere | null {
+  if (RUN_URL.test(url)) return { kind: 'run', review: null, task: null }
   const parts = URL_PARTS.exec(url)
   if (!parts) return null
   let id: string
@@ -111,24 +113,15 @@ export function whereOf(url: string, run: Pick<RunDetail, 'tasks'>): DiffWhere |
   } catch {
     return null
   }
-  if (parts[1] === 'final-reviews') return { kind: isIntegration(id) ? 'integration' : 'final', review: id, task: null }
+  if (parts[1] === 'final-reviews') return { kind: 'run', review: id, task: null }
   if (parts[1] === 'tasks') return { kind: 'task', review: null, task: id }
   const task = run.tasks.find((t) => t.executions.some((e) => e.id === id))
   return { kind: 'task', review: null, task: task?.id ?? null }
 }
 
-function isIntegration(name: string): boolean {
+// isIntegration: a review `forge integrate` had made of the run and the branch it goes into together.
+export function isIntegration(name: string): boolean {
   return name.startsWith('integrate-')
-}
-
-// reviewsOf lists a run's final reviews of one kind, newest first: a final review's, or an integration's.
-export function reviewsOf(run: Pick<RunDetail, 'final_reviews'>, kind: 'final' | 'integration'): FinalReviewSummary[] {
-  return run.final_reviews.filter((r) => (r.source === 'integrate' || isIntegration(r.name)) === (kind === 'integration'))
-}
-
-// bestReview is the review a source starts on: the published one, else the newest that finished.
-export function bestReview(reviews: FinalReviewSummary[]): FinalReviewSummary | undefined {
-  return reviews.find((r) => r.published) ?? reviews.find((r) => r.state === 'done') ?? reviews[0]
 }
 
 // taskFor is the task the By task source shows: the one named, the picked one, else the first that
@@ -138,10 +131,13 @@ export function taskFor(run: Pick<RunDetail, 'tasks'>, ...wanted: (string | null
   return (run.tasks.find((t) => t.status === 'MERGED') ?? run.tasks[0])?.id ?? null
 }
 
-// defaultDiff is the diff a run opens on: the final result, else the integration branch, else a task's.
-export function defaultDiff(run: Pick<RunDetail, 'key' | 'tasks' | 'final_reviews'>, picked: string | null): string | null {
-  const review = bestReview(reviewsOf(run, 'final')) ?? reviewsOf(run, 'integration')[0]
-  if (review) return diffURL.review(run.key, review.name)
+// hasWhole tells whether there is a diff of the whole run: once something merged, and never of a solo run, whose one
+// task is all of it.
+export const hasWhole = (run: Pick<RunDetail, 'kind' | 'tasks'>) => run.kind === 'plan' && run.tasks.some((task) => task.merged_at !== null || task.status === 'MERGED')
+
+// defaultDiff is the diff a run opens on: the whole of it once something merged, else a task's.
+export function defaultDiff(run: Pick<RunDetail, 'key' | 'kind' | 'tasks'>, picked: string | null): string | null {
+  if (hasWhole(run)) return diffURL.run(run.key)
   const task = taskFor(run, picked)
   return task ? diffURL.task(run.key, task) : null
 }
@@ -158,12 +154,19 @@ export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'
   if (reason === 'no review prompt' || reason === 'no diff in the review prompt') {
     return { title: 'This review kept no diff', text: 'What its reviewer was sent has no copy of the changes in it.' }
   }
+  if (detail.source.kind === 'run') return wholeMissing(reason)
   if (!task || detail.source.kind !== 'task') return { title: 'No diff to show', text: reason ? `forge-ui says: ${reason}.` : 'forge-ui found none.' }
   const works = taskGroup(task) === 'work'
   if (works || !task.executions.length) {
     return { title: 'No changes yet', text: `${task.id} ${works ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
   }
   return { title: 'No changes kept', text: `${task.id} stopped before its changes went to review.` }
+}
+
+function wholeMissing(reason: string): { title: string; text: string } {
+  if (reason === 'no task has merged yet') return { title: 'Nothing merged yet', text: 'What the run changes shows here as its tasks merge.' }
+  if (/repository|commit/.test(reason)) return { title: 'Its work is not in the repository any more', text: 'The repository moved, or its branches were cleaned up. Each task keeps a copy of its own changes.' }
+  return { title: 'forge could not read the whole change', text: reason ? `It says: ${reason}.` : 'It gave no reason.' }
 }
 
 // lastMerged is the task that merged last, other than one: the diff to look at while that one has none.
@@ -191,6 +194,55 @@ export function pathOf(file: Pick<DiffFile, 'old' | 'new'>): string {
   return file.new ?? file.old ?? ''
 }
 
+const STATUS_WORD: Record<string, string> = { added: 'new file', deleted: 'deleted', renamed: 'renamed', copied: 'copied' }
+
+// fileWords says what happened to a file besides its lines: "new file, empty", "made executable".
+export function fileWords(file: DiffFile): string {
+  const empty = file.status === 'added' && !file.binary && !file.additions && !file.hunks.length
+  return [STATUS_WORD[file.status], file.binary && 'binary', empty && 'empty', file.mode && modeWords(file.mode)].filter(Boolean).join(', ')
+}
+
+function modeWords([before, now]: string[]): string {
+  if (before === '100644' && now === '100755') return 'made executable'
+  if (before === '100755' && now === '100644') return 'no longer executable'
+  return `mode ${before} to ${now}`
+}
+
+// sizeOf is how many lines a diff adds and removes.
+export function sizeOf(files: Pick<DiffFile, 'additions' | 'deletions'>[]): { additions: number; deletions: number } {
+  return files.reduce((sum, file) => ({ additions: sum.additions + file.additions, deletions: sum.deletions + file.deletions }), { additions: 0, deletions: 0 })
+}
+
+// ---- a diff's files, by folder
+
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+// inFolders puts a diff's files in the order the list beside it shows them: the files of one folder together, a
+// folder before the ones inside it.
+export function inFolders<T extends Pick<DiffDetail, 'files' | 'findings'>>(detail: T): T {
+  const order = detail.files.map((file, was) => ({ file, was, path: pathOf(file) }))
+  order.sort((a, b) => byText(folderOf(a.path), folderOf(b.path)) || byText(a.path, b.path) || a.was - b.was)
+  if (order.every(({ was }, i) => was === i)) return detail
+  const now = new Map(order.map(({ was }, i) => [was, i]))
+  return {
+    ...detail,
+    files: order.map(({ file }) => file),
+    findings: detail.findings.map((finding) => (finding.pin ? { ...finding, pin: { ...finding.pin, file: now.get(finding.pin.file) ?? -1 } } : finding)),
+  }
+}
+
+// foldersOf groups the files of an inFolders diff, each by its index: the folder ('' for the top one) and its files.
+export function foldersOf(files: Pick<DiffFile, 'old' | 'new'>[]): { folder: string; files: number[] }[] {
+  const out: { folder: string; files: number[] }[] = []
+  files.forEach((file, i) => {
+    const folder = folderOf(pathOf(file))
+    if (out.at(-1)?.folder === folder) out.at(-1)!.files.push(i)
+    else out.push({ folder, files: [i] })
+  })
+  return out
+}
+
 // ---- the rows the panel draws
 
 export type DiffRow =
@@ -198,6 +250,7 @@ export type DiffRow =
   | { kind: 'hunk'; key: string; file: number; text: string }
   | { kind: 'line'; key: string; file: number; sign: '+' | '-' | ' ' | '\\'; number: number | null; text: string }
   | { kind: 'finding'; key: string; file: number | null; finding: DiffFinding }
+  | { kind: 'folded'; key: string; file: number; lines: number }
   | { kind: 'note'; key: string; file: number; text: string }
 
 export interface DiffModel {
@@ -211,10 +264,37 @@ export interface DiffModel {
 
 const RANK = { P0: 0, P1: 1, P2: 2, P3: 3 } as const
 
+// A file with more lines than this starts folded, so that one long file does not hide the others.
+const LONG = 800
+
+const linesOf = (file: DiffFile) => file.hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0)
+
+// foldedFiles are the files to draw without their lines: the ones folded by hand (by their paths), else the long ones,
+// but for one with a finding on it.
+export function foldedFiles(detail: Pick<DiffDetail, 'files' | 'findings'>, byHand: Record<string, boolean>): Set<number> {
+  const found = new Set(detail.findings.map((finding) => finding.pin?.file))
+  return new Set(detail.files.flatMap((file, i) => ((byHand[pathOf(file)] ?? (linesOf(file) > LONG && !found.has(i))) ? [i] : [])))
+}
+
+// cutShort says that a diff is not all here, or null: a file that is cut says so itself.
+export function cutShort(detail: Pick<DiffDetail, 'truncated' | 'bytes' | 'files'>): string | null {
+  if (!detail.truncated) return null
+  if (detail.files.length >= 300) return 'Only the first 300 files are here.'
+  if ((detail.bytes ?? 0) > 8 * 1024 * 1024 || !detail.files.some((file) => file.truncated)) return 'This diff is too long to show whole: its end is not here.'
+  return null
+}
+
+// cutNote says what of one file is not here: its last lines, else the end of its long ones.
+function cutNote(file: DiffFile): string {
+  const kept = file.hunks.reduce((sum, hunk) => sum + hunk.lines.filter((line) => line.startsWith('+') || line.startsWith('-')).length, 0)
+  return kept < file.additions + file.deletions ? 'The rest of this file is not here: the diff is longer than 20,000 lines.' : 'Its longest lines are cut at 2,000 characters.'
+}
+
 // diffModel lays a diff out as rows: first the findings on no file of it, then each file's header, the
 // findings on that file but outside its changed lines, and its hunks line by line, each pinned finding
-// right after its line. A line's number is its new one, a removed line's its old one.
-export function diffModel(detail: Pick<DiffDetail, 'files' | 'findings'>): DiffModel {
+// right after its line. A line's number is its new one, a removed line's its old one. A folded file has its
+// findings, and how many lines it has.
+export function diffModel(detail: Pick<DiffDetail, 'files' | 'findings'>, folded: ReadonlySet<number> = new Set()): DiffModel {
   const { files } = detail
   const rows: DiffRow[] = []
   const fileRow: number[] = []
@@ -248,10 +328,15 @@ export function diffModel(detail: Pick<DiffDetail, 'files' | 'findings'>): DiffM
     fileRow[i] = rows.length
     rows.push({ kind: 'file', key: `file:${i}`, file: i })
     for (const finding of outside.get(i) ?? []) put(finding, i)
-    if (file.binary) rows.push({ kind: 'note', key: `binary:${i}`, file: i, text: 'A binary file: git shows no lines of it.' })
+    if (folded.has(i)) {
+      file.hunks.forEach((hunk, h) => hunk.lines.forEach((_, k) => (at.get(`${i}:${h}:${k}`) ?? []).forEach((finding) => put(finding, i))))
+      rows.push({ kind: 'folded', key: `folded:${i}`, file: i, lines: linesOf(file) })
+      return
+    }
+    const whole = (file.status === 'added' || file.status === 'deleted') && file.hunks.length === 1 // all of it: no part to name
     file.hunks.forEach((hunk, h) => {
       const counts = `@@ -${hunk.old_start},${hunk.old_lines} +${hunk.new_start},${hunk.new_lines} @@`
-      rows.push({ kind: 'hunk', key: `hunk:${i}:${h}`, file: i, text: hunk.section ? `${counts} ${hunk.section}` : counts })
+      if (!whole) rows.push({ kind: 'hunk', key: `hunk:${i}:${h}`, file: i, text: hunk.section ? `${counts} ${hunk.section}` : counts })
       let old = hunk.old_start
       let next = hunk.new_start
       hunk.lines.forEach((raw, k) => {
@@ -268,19 +353,20 @@ export function diffModel(detail: Pick<DiffDetail, 'files' | 'findings'>): DiffM
         for (const finding of at.get(`${i}:${h}:${k}`) ?? []) put(finding, i)
       })
     })
-    if (file.truncated) rows.push({ kind: 'note', key: `cut:${i}`, file: i, text: 'The rest of this file was cut: forge-ui reads at most 20,000 lines of a diff, 2,000 characters a line.' })
+    if (file.truncated) rows.push({ kind: 'note', key: `cut:${i}`, file: i, text: cutNote(file) })
   })
   return { rows, fileRow, findings, findingRow, count, worst }
 }
 
+// FIRST is a pick of whatever finding comes first, for who does not know the findings.
+export const FIRST = 'first'
+
 // placeOf is the row a pick from another panel goes to: its finding's, else its file's header.
 export function placeOf(model: DiffModel, files: Pick<DiffFile, 'old' | 'new'>[], pick: { file: string | null; finding: string | null }): { file: number; finding: string | null } | null {
   if (pick.finding !== null) {
-    const row = model.findingRow.get(pick.finding)
-    if (row !== undefined) {
-      const file = model.rows[row].file
-      return { file: file ?? 0, finding: pick.finding }
-    }
+    const finding = pick.finding === FIRST ? model.findings[0]?.id : pick.finding
+    const row = finding === undefined ? undefined : model.findingRow.get(finding)
+    if (finding !== undefined && row !== undefined) return { file: model.rows[row].file ?? 0, finding }
   }
   if (pick.file !== null) {
     const index = files.findIndex((f) => f.new === pick.file || f.old === pick.file)

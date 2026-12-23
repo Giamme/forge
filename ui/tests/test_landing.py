@@ -57,6 +57,14 @@ class Landing(unittest.TestCase):
         self.git('checkout', '-q', '--detach')
         self.assertIsNone(self.get('landing')['branch'])
 
+    def test_a_renamed_file_counts_once_as_in_the_diff(self):
+        self.git('checkout', '-q', 'forge/r1-integration')
+        self.git('mv', 'old name.txt', 'new name.txt')
+        self.save('Three', {})
+        F.write(self.plan / 'accepted.integration', self.git('rev-parse', 'HEAD') + '\n')
+        self.assertEqual(self.get('landing')['change'], {'files': 3, 'added': 2, 'removed': 1})
+        self.assertEqual([f['status'] for f in self.get('diff')['files']], ['modified', 'added', 'renamed'])
+
     def test_it_is_there_however_it_got_there(self):
         self.git('merge', '-q', '--no-ff', '-m', 'By hand', self.accepted)
         self.assertTrue(self.get('landing')['has'])
@@ -101,11 +109,15 @@ class Landing(unittest.TestCase):
         (self.plan / 'final-review').symlink_to(review)
         [found] = self.get('diff')['findings']
         self.assertEqual((found['severity'], found['pin']['path'], found['pin']['line']), ('P1', 'a.txt', 2))
-        # What is merged since is not what that review read.
+        # What is merged since is not what that review read. A file that went shows the lines it had.
         self.git('checkout', '-q', 'forge/r1-integration')
+        self.git('rm', '-q', 'old name.txt')
         self.save('Three', {'c.txt': 'three\n'})
         F.write(self.plan / 'accepted.integration', self.git('rev-parse', 'HEAD') + '\n')
-        self.assertEqual((len(self.get('diff')['files']), self.get('diff')['findings']), (3, []))
+        data = self.get('diff')
+        self.assertEqual([(f['status'], f['additions'], f['deletions'], len(f['hunks'])) for f in data['files']],
+                         [('modified', 1, 1, 1), ('added', 1, 0, 1), ('added', 1, 0, 1), ('deleted', 0, 3, 1)])
+        self.assertEqual(data['findings'], [])
 
     def test_the_list_says_where_it_landed_until_the_run_does_more(self):
         self.assertNotIn('landed', self.catalog.runs()[0])

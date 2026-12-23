@@ -116,7 +116,7 @@ export const PAGES: readonly PageDef[] = [
     tabs: [
       tab('tasks', 'Tasks', 'tasks'),
       tab('map', 'Map', 'run-map'),
-      tab('changes', 'Changes', 'run-changes', ['diff', 'files']),
+      tab('changes', 'Changes', 'run-changes', ['diff']),
       tab('verification', 'Verification', 'verification'),
       tab('conversation', 'Conversation', 'conversation'),
       tab('controls', 'Controls', 'run-controls', ['controls', 'finish-line']),

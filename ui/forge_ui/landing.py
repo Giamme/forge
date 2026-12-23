@@ -90,16 +90,20 @@ def _dirty(repo):
 def _size(repo, base, tip):
     """{files, added, removed} of what the run changed; None when git did not say."""
     def ask():
-        code, out = _git(repo, 'diff', '--numstat', '-z', '--no-renames', base, tip, '--', '.', ':(exclude).forge')
+        code, out = _git(repo, 'diff', '--numstat', '-z', '--find-renames', base, tip, '--', '.', ':(exclude).forge')
         if code != 0:
             return None
         files = added = removed = 0
-        for row in out.split(b'\0'):
+        fields = iter(out.split(b'\0'))
+        for row in fields:
             parts = row.split(b'\t', 2)
-            if len(parts) == 3:
-                files += 1
-                added += int(parts[0]) if parts[0].isdigit() else 0
-                removed += int(parts[1]) if parts[1].isdigit() else 0
+            if len(parts) < 3:
+                continue
+            files += 1
+            added += int(parts[0]) if parts[0].isdigit() else 0
+            removed += int(parts[1]) if parts[1].isdigit() else 0
+            if not parts[2]:  # a renamed file: its two names follow
+                next(fields, None), next(fields, None)
         return dict(files=files, added=added, removed=removed)
     return _SIZES.get((base, tip), ask)
 
@@ -127,8 +131,7 @@ def whole_diff(repo, base, tip):
         return None, 'the repository is not there'
 
     def ask():
-        args = ('diff', '--no-ext-diff', '--no-textconv', '--binary', '--irreversible-delete', base, tip, '--', '.',
-                ':(exclude).forge')
+        args = ('diff', '--no-ext-diff', '--no-textconv', '--find-renames', base, tip, '--', '.', ':(exclude).forge')
         try:
             with subprocess.Popen(_command(repo, args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, env=dict(os.environ, **_ENV)) as run:

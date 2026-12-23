@@ -1,13 +1,12 @@
 // The diff (E8, board 11 centre): a run's changes as forge-ui serves them, each review finding under the
-// line it names, so a reviewer's claim can be checked against the code. Sources: the final result (the
-// combined diff a final review read), the integration branch (what an integration's review read), and
-// a task (each attempt's diff, and the diff each of its reviews read). Changed files on the left where there
-// is room for them, one unified view on the right. The steppers in the bar, and the keys n and p, go to the
-// next and previous file; the others, and j and k, to the next and previous finding. A long diff draws only
-// the lines in view.
+// line it names, so a reviewer's claim can be checked against the code. It shows the whole run, as it is now
+// or as a final review read it, with the tasks that changed each file; or one task (each attempt's diff, and
+// the diff each of its reviews read). Changed files by folder on the left, where there is room for them, one
+// unified view on the right, where a file folds and a very long one starts folded. The steppers in the bar, and
+// the keys n and p, go to the next and previous file; the others, and j and k, to the next and previous finding.
+// A long diff draws only the lines in view.
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
-import { PathName } from '@/components/forge/path-name'
 import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -15,18 +14,24 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
-  bestReview,
+  cutShort,
   defaultDiff,
   DiffDetail,
   diffModel,
   diffURL,
+  fileWords,
+  foldedFiles,
+  foldersOf,
+  hasWhole,
+  inFolders,
+  isIntegration,
   lastMerged,
   noDiff,
   pathOf,
   placeOf,
-  reviewsOf,
   reviewWords,
   said,
+  sizeOf,
   taskFor,
   whereOf,
   type DiffFile,
@@ -37,6 +42,7 @@ import {
   type DiffSource,
   type DiffWhere,
 } from '@/lib/diff'
+import { FilesAnswer } from '@/lib/files'
 import { repoOf, type FinalReviewSummary, type RunDetail } from '@/lib/forge'
 import { useRead, useRun } from '@/lib/live'
 import { clock, useNow } from '@/lib/time'
@@ -69,8 +75,15 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const [, selection] = useSelection()
   const [live] = useRead(url, DiffDetail, run.updated)
   const where = whereOf(url, run)
-  const detail = live.value
+  const detail = useMemo(() => live.value && inFolders(live.value), [live.value])
   const show = (next: string) => selection.pickDiff({ run: run.key, url: next })
+  // Which tasks changed each file of the whole.
+  const [touched] = useRead(where?.kind === 'run' ? `/api/runs/${run.key}/files` : null, FilesAnswer, run.updated)
+  const authors = useMemo<Authors | null>(() => {
+    if (where?.kind !== 'run' || !touched.value) return null
+    const by = new Map(touched.value.files.map((file) => [file.path, file.touched_by]))
+    return { of: (path) => by.get(path) ?? [], onOpen: (task, path) => selection.pickDiff({ run: run.key, url: diffURL.task(run.key, task), file: path }) }
+  }, [where?.kind, touched.value, selection, run.key])
   const [at, setAt] = useState<At>(NOWHERE)
   const steps = useRef<Steps | null>(null)
   const review = where?.review ? run.final_reviews.find((r) => r.name === where.review) : undefined
@@ -91,10 +104,16 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
       ) : !detail.available ? (
         <NoDiff run={run} detail={detail} task={where?.task ?? null} onShow={show} />
       ) : (
-        <DiffView key={url} url={url} detail={detail} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} onAt={setAt} ref={steps} />
+        <DiffView key={url} url={url} detail={detail} authors={authors} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} onAt={setAt} ref={steps} />
       )}
     </div>
   )
+}
+
+// Authors is who changed a file of the whole run: its tasks, each with its own changes one press away.
+interface Authors {
+  of: (path: string) => string[]
+  onOpen: (task: string, path: string) => void
 }
 
 // NoDiff says why there is nothing to read, and offers the changes that merged last.
@@ -145,13 +164,22 @@ const WHICH: Record<string, string> = {
   existing: 'Changes found before the run',
 }
 
+const SAID: Record<string, string> = { PASS: 'passed', FAIL: 'failed' }
+
+// sourceLabel names one of a task's diffs: "Latest attempt", or "Attempt 1 as reviewed · failed".
 function sourceLabel(source: DiffSource): string {
-  const words = WHICH[source.id] ?? source.label.charAt(0).toUpperCase() + source.label.slice(1)
-  return [words, source.verdict, WHICH[source.id] ? source.label : null].filter(Boolean).join(' · ')
+  if (WHICH[source.id]) return WHICH[source.id]
+  const words = source.attempt ? `Attempt ${source.attempt} as ${source.kind === 'shadow' ? 'a second reviewer read it' : 'reviewed'}` : source.label.charAt(0).toUpperCase() + source.label.slice(1)
+  return [words, source.verdict && (SAID[source.verdict] ?? source.verdict.toLowerCase())].filter(Boolean).join(' · ')
 }
 
+const VERDICT: Record<string, string> = { PASS: 'passed', FAIL: 'asks for changes' }
+
+// reviewLabel names what a final review read: "Final review, 14:02 · asks for changes".
 function reviewLabel(review: FinalReviewSummary, now: number): string {
-  return [review.published ? 'published' : null, review.verdict ?? review.state, clock(review.at, now)].filter(Boolean).join(' · ')
+  const what = review.source === 'integrate' || isIntegration(review.name) ? 'Review on the way in' : 'Final review'
+  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : review.state === 'running' ? 'at work' : 'no verdict'
+  return `${what}, ${clock(review.at, now)} · ${how}`
 }
 
 function Sources({
@@ -173,24 +201,18 @@ function Sources({
   steps: { readonly current: Steps | null }
   onShow: (url: string) => void
 }) {
-  const finals = reviewsOf(run, 'final')
-  const integrations = reviewsOf(run, 'integration')
   const kind: DiffKind = where?.kind ?? 'task'
+  const whole = hasWhole(run)
   const options: { value: DiffKind; label: string }[] = []
-  if (finals.length) options.push({ value: 'final', label: 'Final result' })
-  if (integrations.length) options.push({ value: 'integration', label: 'Integration branch' })
+  if (whole || kind === 'run') options.push({ value: 'run', label: 'Whole run' })
   if (run.tasks.length) options.push({ value: 'task', label: 'By task' })
   const choose = (next: DiffKind) => {
     if (next === kind) return
-    if (next === 'task') {
-      const task = taskFor(run, picked)
-      if (task) onShow(diffURL.task(run.key, task))
-      return
-    }
-    const review = next === 'final' ? bestReview(finals) : integrations[0]
-    if (review) onShow(diffURL.review(run.key, review.name))
+    const task = next === 'task' ? taskFor(run, picked) : null
+    if (task) onShow(diffURL.task(run.key, task))
+    else if (next === 'run') onShow(diffURL.run(run.key))
   }
-  const reviews = kind === 'final' ? finals : kind === 'integration' ? integrations : []
+  const reviews = kind === 'run' ? run.final_reviews : []
   // The diff this answer is: a task's which, else an execution's or a review's name.
   const current = detail ? (detail.source.kind === 'task' ? (detail.source.which ?? 'current') : detail.source.id) : null
   const others = detail?.sources.filter((s) => s.url) ?? []
@@ -199,13 +221,15 @@ function Sources({
   return (
     <Bar>
       {options.length > 1 && <Choices label="Diff source" value={kind} options={options} onChange={choose} />}
-      {reviews.length > 1 && (
+      {reviews.length > 0 && (
         <NativeSelect
           size="sm"
-          aria-label="Review"
+          className="max-w-[260px]"
+          aria-label="As of"
           value={where?.review ?? ''}
-          onChange={(event) => onShow(diffURL.review(run.key, event.target.value))}
+          onChange={(event) => onShow(event.target.value ? diffURL.review(run.key, event.target.value) : diffURL.run(run.key))}
         >
+          {whole && <NativeSelectOption value="">As it is now</NativeSelectOption>}
           {reviews.map((review) => (
             <NativeSelectOption key={review.name} value={review.name}>
               {reviewLabel(review, now)}
@@ -244,6 +268,7 @@ function Sources({
       <span className="flex-1" />
       {at.path && <OpenWith file={at.path} project={repoOf(run) ?? undefined} run={run.key} task={(kind === 'task' && where?.task) || undefined} />}
       <PieceKeys placed={placed} />
+      {detail?.available && <Counts {...sizeOf(detail.files)} />}
       {at.files > 1 && <Stepper what="file" at={at.file} of={at.files} keys={['p', 'n']} onStep={(step) => steps.current?.file(step)} />}
       {at.findings > 0 && <Stepper what="finding" at={at.finding} of={at.findings} keys={['k', 'j']} onStep={(step) => steps.current?.finding(step)} />}
     </Bar>
@@ -270,6 +295,17 @@ function Stepper({ what, at, of, keys, onStep }: { what: string; at: number; of:
   )
 }
 
+// Counts is how many lines are added, and how many removed, each only when some are.
+function Counts({ additions, deletions, className }: { additions: number; deletions: number; className?: string }) {
+  if (!additions && !deletions) return null
+  return (
+    <span className={cn('inline-flex flex-none gap-1.5 font-mono text-[11.5px]', className)}>
+      {additions > 0 && <span className="text-add-ink">+{additions.toLocaleString('en')}</span>}
+      {deletions > 0 && <span className="text-del-ink">−{deletions.toLocaleString('en')}</span>}
+    </span>
+  )
+}
+
 // ---- the diff itself
 
 interface Spot {
@@ -289,30 +325,39 @@ function estimate(row: DiffRow): number {
     case 'finding':
       return 96
     default:
-      return 24
+      return 32
   }
 }
+
+// How high the name of the file in view stands over its lines, once its own header is out of sight.
+const NAME_HIGH = 32
 
 interface DiffViewProps {
   url: string
   detail: DiffDetail
+  authors: Authors | null
   pick: DiffPick | null
   onReached: (seq: number) => void
   onAt: (at: At) => void
   ref: Ref<Steps>
 }
 
-function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
-  const model = useMemo(() => diffModel(detail), [detail])
+function DiffView({ url, detail, authors, pick, onReached, onAt, ref }: DiffViewProps) {
+  const [byHand, setByHand] = useState<Record<string, boolean>>({}) // the files folded (true) or opened, by path
+  const folded = useMemo(() => foldedFiles(detail, byHand), [detail, byHand])
+  const model = useMemo(() => diffModel(detail, folded), [detail, folded])
   const scroller = useRef<HTMLDivElement>(null)
   const [spot, setSpot] = useState<Spot>({ file: 0, finding: null, jump: 0 })
+  const [past, setPast] = useState(false) // the header of the file in view is out of sight, above
   const virtual = model.rows.length > VIRTUAL_OVER
   // TanStack Virtual's instance changes in place, so the compiler leaves this component alone.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: virtual ? model.rows.length : 0,
     getScrollElement: () => scroller.current,
+    getItemKey: (index) => model.rows[index].key,
     estimateSize: (index) => estimate(model.rows[index]),
+    scrollPaddingStart: spot.finding === null ? 0 : NAME_HIGH + 4,
     overscan: 24,
   })
 
@@ -336,7 +381,7 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
     }
     const box = scroller.current
     const row = box?.querySelector<HTMLElement>(`[data-index="${target}"]`)
-    if (box && row) box.scrollTop = Math.max(0, row.offsetTop - 4)
+    if (box && row) box.scrollTop = Math.max(0, row.offsetTop - (spot.finding === null ? 0 : NAME_HIGH + 4))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a key or a pick moved the spot
   }, [spot.jump])
 
@@ -390,11 +435,15 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
   const onScroll = () => {
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame(() => {
-      const top = topRow(scroller.current, virtual ? virtualizer.getVirtualItems() : null)
+      const items = virtual ? virtualizer.getVirtualItems() : null
+      const top = rowAt(scroller.current, items, 4)
       if (top === null) return
+      const file = model.rows[top]?.file
+      // The name stands over the lines as long as the next file's header does not come under it.
+      const under = rowAt(scroller.current, items, NAME_HIGH + 4)
+      setPast(file !== null && file !== undefined && top > model.fileRow[file] && under !== null && model.rows[under]?.file === file)
       // At its end the diff scrolls no further: a file one went to there is the one in view, though it is not at the top.
       if (model.fileRow[spot.file] > top && atEnd(scroller.current)) return
-      const file = model.rows[top]?.file
       if (file !== null && file !== undefined && file !== spot.file) setSpot((s) => ({ ...s, file }))
     })
   }
@@ -410,38 +459,18 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
   )
   useImperativeHandle(ref, () => ({ file: (step) => goFile(spot.file + step), finding: goFinding }))
   const label = `Diff of ${files.length} ${files.length === 1 ? 'file' : 'files'}${counted ? `, ${counted} ${counted === 1 ? 'finding' : 'findings'}` : ''}`
-  const draw = (row: DiffRow) => <Row row={row} file={row.file !== null ? files[row.file] : undefined} model={model} spot={spot} first={row === model.rows[0]} />
+  const fold = (file: number, on: boolean) => {
+    setByHand((held) => ({ ...held, [pathOf(files[file])]: on }))
+    // A file folded from the middle of its lines: its header comes back in view, not the file after it.
+    if (on) setSpot({ file, finding: null, jump: spot.jump + 1 })
+  }
+  const draw = (row: DiffRow) => (
+    <Row row={row} file={row.file !== null ? files[row.file] : undefined} model={model} authors={authors} spot={spot} first={row === model.rows[0]} folded={row.file !== null && folded.has(row.file)} onFold={fold} />
+  )
+  const cut = cutShort(detail)
   return (
     <div className="flex min-h-0 flex-1" onKeyDown={onKeyDown}>
-      <nav aria-label="Changed files" className="w-[clamp(170px,26%,260px)] flex-none overflow-auto border-r border-rule [@container(max-width:760px)]:hidden">
-        <ul className="m-0 list-none p-0">
-          {files.map((file, i) => (
-            <li key={i}>
-              <button
-                type="button"
-                aria-current={i === spot.file || undefined}
-                onClick={() => goFile(i)}
-                className={cn(
-                  'flex w-full cursor-pointer items-center gap-1.5 border-0 border-b border-rule bg-transparent px-2.5 py-1.5 text-left outline-none hover:bg-module-2 focus-visible:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
-                  i === spot.file && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
-                )}
-              >
-                <PathName path={pathOf(file)} stacked className={cn('flex-1', i === spot.file ? 'text-ink-strong' : 'text-ink-2')} />
-                {model.count[i] > 0 && (
-                  <span
-                    className={cn('rounded-small border border-rule-2 px-1 font-mono text-[11px]', TONE[model.worst[i] ?? 'P3'])}
-                    aria-label={`${model.count[i]} ${model.count[i] === 1 ? 'finding' : 'findings'}`}
-                  >
-                    {model.count[i]}
-                  </span>
-                )}
-                <span className="font-mono text-[11px] text-add-ink">+{file.additions}</span>
-                <span className="font-mono text-[11px] text-del-ink">−{file.deletions}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {files.length > 1 && <FileList files={files} model={model} current={spot.file} onGo={goFile} />}
       <div
         ref={scroller}
         role="region"
@@ -451,8 +480,16 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
         onScroll={onScroll}
         className="relative min-w-0 flex-1 overflow-auto bg-field pb-1 outline-offset-[-2px]"
       >
+        {past && files[spot.file] && (
+          <div aria-hidden data-slot="diff-name" className="sticky top-0 z-10 h-0">
+            <div className="flex items-center gap-3 border-b border-rule bg-panel-head px-3" style={{ height: NAME_HIGH }}>
+              <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold text-ink-strong">{shown}</span>
+              <Counts {...files[spot.file]} />
+            </div>
+          </div>
+        )}
         {!files.length && !model.findings.length && <Say>This diff changes nothing.</Say>}
-        {detail.truncated && <p className="m-0 px-3 py-1 mono-meta text-warn-ink">forge-ui cut this diff short: it reads at most 8 MiB and 300 files.</p>}
+        {cut && <p className="m-0 px-3 py-1.5 text-body text-warn-ink">{cut}</p>}
         {virtual ? (
           <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
             {virtualizer.getVirtualItems().map((item) => (
@@ -480,6 +517,60 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
   )
 }
 
+// FileList is the diff's files, each folder's together, with their findings and how much of them changed.
+function FileList({ files, model, current, onGo }: { files: DiffFile[]; model: DiffModel; current: number; onGo: (file: number) => void }) {
+  const list = useRef<HTMLElement>(null)
+  // The file in view stays in sight here too, while one reads down the diff.
+  useEffect(() => {
+    const box = list.current
+    const row = box?.querySelector<HTMLElement>('[aria-current]')
+    if (!box || !row) return
+    const [from, to] = [row.offsetTop - 28, row.offsetTop + row.offsetHeight + 28]
+    if (from < box.scrollTop) box.scrollTop = Math.max(0, from)
+    else if (to > box.scrollTop + box.clientHeight) box.scrollTop = to - box.clientHeight
+  }, [current])
+  return (
+    <nav ref={list} aria-label="Changed files" className="relative w-[clamp(176px,27%,280px)] flex-none overflow-auto border-r border-rule p-1.5 [@container(max-width:600px)]:hidden">
+      {foldersOf(files).map(({ folder, files: here }) => (
+        <div key={folder} className="[&+&]:mt-2">
+          {folder && (
+            <p title={folder} className="m-0 truncate px-1.5 pb-0.5 text-left font-mono text-[11.5px] leading-5 text-muted-foreground [direction:rtl]">
+              <bdi dir="ltr">{folder.slice(0, -1)}</bdi>
+            </p>
+          )}
+          <ul className="m-0 list-none p-0" aria-label={folder ? `In ${folder.slice(0, -1)}` : undefined}>
+            {here.map((i) => (
+              <li key={i}>
+                <button
+                  type="button"
+                  aria-current={i === current || undefined}
+                  title={pathOf(files[i])}
+                  onClick={() => onGo(i)}
+                  className={cn(
+                    'flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-key border-0 bg-transparent px-1.5 text-left text-ink-2 outline-none hover:bg-module-2 focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
+                    i === current && 'bg-module-2 text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{pathOf(files[i]).slice(folder.length)}</span>
+                  {model.count[i] > 0 && (
+                    <span
+                      className={cn('flex-none rounded-small border border-rule-2 px-1 font-mono text-[11px]', TONE[model.worst[i] ?? 'P3'])}
+                      aria-label={`${model.count[i]} ${model.count[i] === 1 ? 'finding' : 'findings'}`}
+                    >
+                      {model.count[i]}
+                    </span>
+                  )}
+                  <Counts {...files[i]} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  )
+}
+
 function Warnings({ detail }: { detail: DiffDetail }) {
   if (!detail.warnings.length) return null
   return (
@@ -492,10 +583,10 @@ function Warnings({ detail }: { detail: DiffDetail }) {
 
 const atEnd = (box: HTMLDivElement | null) => !!box && box.scrollTop + box.clientHeight >= box.scrollHeight - 2
 
-// topRow is the first row in view: from TanStack's items, else from the drawn rows' offsets.
-function topRow(box: HTMLDivElement | null, items: { index: number; end: number }[] | null): number | null {
+// rowAt is the row that far under the top edge: from TanStack's items, else from the drawn rows' offsets.
+function rowAt(box: HTMLDivElement | null, items: { index: number; end: number }[] | null, down: number): number | null {
   if (!box) return null
-  const top = box.scrollTop + 4
+  const top = box.scrollTop + down
   if (items) return items.find((item) => item.end > top)?.index ?? null
   const rows = box.querySelectorAll<HTMLElement>(':scope > [data-index]')
   let low = 0
@@ -518,12 +609,30 @@ const SIGN_CLASS = {
   '\\': 'text-muted-foreground italic',
 } as const
 
-const STATUS_WORD: Record<string, string> = { added: 'new file', deleted: 'deleted', renamed: 'renamed', copied: 'copied' }
+interface RowProps {
+  row: DiffRow
+  file: DiffFile | undefined
+  model: DiffModel
+  authors: Authors | null
+  spot: Spot
+  first: boolean
+  folded: boolean
+  onFold: (file: number, on: boolean) => void
+}
 
-function Row({ row, file, model, spot, first }: { row: DiffRow; file: DiffFile | undefined; model: DiffModel; spot: Spot; first: boolean }) {
+function Row({ row, file, model, authors, spot, first, folded, onFold }: RowProps) {
   switch (row.kind) {
     case 'file':
-      return <FileHead file={file as DiffFile} count={model.count[row.file]} current={row.file === spot.file} first={first} />
+      return <FileHead file={file as DiffFile} authors={authors} count={model.count[row.file]} current={row.file === spot.file} first={first} folded={folded} onFold={(on) => onFold(row.file, on)} />
+    case 'folded':
+      return (
+        <div className="flex items-center gap-3 px-3 py-1.5 text-body text-muted-foreground">
+          {row.lines.toLocaleString('en')} {row.lines === 1 ? 'line' : 'lines'}
+          <Button size="sm" variant="ghost" onClick={() => onFold(row.file, false)}>
+            Show {row.lines === 1 ? 'it' : 'them'}
+          </Button>
+        </div>
+      )
     case 'hunk':
       return <div className="px-3 pt-2.5 pb-1 font-mono text-[12px] [overflow-wrap:anywhere] text-muted-foreground">{row.text}</div>
     case 'line':
@@ -549,25 +658,56 @@ function Row({ row, file, model, spot, first }: { row: DiffRow; file: DiffFile |
   }
 }
 
-// FileHead is a file's name over its lines; the first stands at the top edge, level with the files beside it.
-function FileHead({ file, count, current, first }: { file: DiffFile; count: number; current: boolean; first: boolean }) {
+// FileHead is a file's name over its lines, which it folds; the first stands at the top edge.
+function FileHead({ file, authors, count, current, first, folded, onFold }: { file: DiffFile; authors: Authors | null; count: number; current: boolean; first: boolean; folded: boolean; onFold: (on: boolean) => void }) {
   const renamed = file.status === 'renamed' && file.old && file.new && file.old !== file.new
+  const path = pathOf(file)
+  const name = <span className="min-w-0 [overflow-wrap:anywhere]">{renamed ? `${file.old} → ${file.new}` : path}</span>
+  const tasks = authors?.of(path) ?? []
+  const words = fileWords(file)
   return (
     <div
-      data-file={pathOf(file)}
+      data-file={path}
       className={cn(
-        'flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule bg-panel-head px-3 py-1.5',
+        'flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule bg-panel-head py-1.5 pr-3 pl-1.5',
         !first && 'mt-1 border-t',
         current && 'shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
       )}
     >
-      <h3 className="m-0 min-w-0 flex-1 font-mono text-[13px] font-semibold [overflow-wrap:anywhere] text-ink-strong">
-        {renamed ? `${file.old} → ${file.new}` : pathOf(file)}
+      <h3 className="m-0 flex min-w-0 flex-1 font-mono text-[13px] font-semibold text-ink-strong">
+        {file.hunks.length ? (
+          <button
+            type="button"
+            aria-expanded={!folded}
+            onClick={() => onFold(!folded)}
+            className="flex min-w-0 cursor-pointer items-start gap-1 rounded-small border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-route"
+          >
+            <Icon name={folded ? 'chev-r' : 'chev-d'} size={13} className="mt-[3px] flex-none text-muted-foreground" />
+            {name}
+          </button>
+        ) : (
+          <span className="flex min-w-0 pl-[17px]">{name}</span>
+        )}
       </h3>
-      {STATUS_WORD[file.status] && <span className="mono-meta text-muted-foreground">{STATUS_WORD[file.status]}</span>}
-      {count > 0 && <span className="mono-meta text-muted-foreground">{count === 1 ? '1 finding' : `${count} findings`}</span>}
-      <span className="font-mono text-[12px] text-add-ink">+{file.additions}</span>
-      <span className="font-mono text-[12px] text-del-ink">−{file.deletions}</span>
+      {tasks.length > 0 && (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 mono-meta text-muted-foreground">
+          <span className="sr-only">Changed by</span>
+          {tasks.map((task) => (
+            <button
+              key={task}
+              type="button"
+              title={`Show only what ${task} changed`}
+              onClick={() => authors?.onOpen(task, path)}
+              className="cursor-pointer rounded-small border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 underline decoration-rule-2 underline-offset-2 outline-none hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {task}
+            </button>
+          ))}
+        </span>
+      )}
+      {words && <span className="text-[12px] text-muted-foreground">{words}</span>}
+      {count > 0 && <span className="text-[12px] text-muted-foreground">{count === 1 ? '1 finding' : `${count} findings`}</span>}
+      <Counts additions={file.additions} deletions={file.deletions} />
     </div>
   )
 }

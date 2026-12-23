@@ -41,7 +41,7 @@ class ParserTests(unittest.TestCase):
     def test_modified_file_hunks_and_counts(self):
         [item] = parse(MODIFIED)
         self.assertEqual({key: item[key] for key in item if key != 'hunks'},
-                         dict(old='src/app.py', new='src/app.py', status='modified', binary=False, additions=2,
+                         dict(old='src/app.py', new='src/app.py', status='modified', mode=None, binary=False, additions=2,
                               deletions=1, truncated=False))
         self.assertEqual(item['hunks'], [dict(old_start=10, old_lines=6, new_start=10, new_lines=7,
                                               section='def main():',
@@ -63,6 +63,7 @@ class ParserTests(unittest.TestCase):
         self.assertEqual([(item['old'], item['new'], item['status']) for item in files], [
             ('old name.txt', 'new name.txt', 'renamed'), ('x.py', 'y.py', 'copied'), ('run.sh', 'run.sh', 'modified'),
             (None, 'new.txt', 'added'), ('gone.txt', None, 'deleted'), (None, 'empty', 'added')])
+        self.assertEqual([item['mode'] for item in files], [None, None, ['100644', '100755'], None, None, None])
         self.assertEqual(files[3]['hunks'][0]['new_lines'], 2)
         # `@@ -1 +0,0 @@`: a count left out is 1.
         self.assertEqual((files[4]['hunks'][0]['old_lines'], files[4]['deletions']), (1, 1))
