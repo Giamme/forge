@@ -6,17 +6,22 @@ const blank = (text) => text.replace(/[^\n]/g, ' ')
 
 // A string is matched too, so that what looks like a comment inside one is not taken for one.
 const QUOTED = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`
+const COMMENTS = String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`
 const KINDS = {
-  slashes: new RegExp(String.raw`${QUOTED}|${'`'}(?:\\[\s\S]|[^${'`'}\\])*${'`'}|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`, 'g'),
+  slashes: new RegExp(String.raw`${QUOTED}|${'`'}(?:\\[\s\S]|[^${'`'}\\])*${'`'}|${COMMENTS}`, 'g'),
+  // Java, Kotlin, C# and Swift write a long text between three marks.
+  blocks: new RegExp(String.raw`"""[\s\S]*?(?:"""|$)|${QUOTED}|${COMMENTS}`, 'g'),
+  // In Rust a single mark also begins a lifetime.
+  rust: new RegExp(String.raw`r(#*)"[\s\S]*?(?:"\1|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[^\n']{1,10}|[^'\\\n])'|${COMMENTS}`, 'g'),
   hash: new RegExp(String.raw`"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|${QUOTED}|#[^\n]*`, 'g'),
   shell: new RegExp(String.raw`"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<=^|[\s;(])#[^\n]*`, 'gm'),
   dashes: new RegExp(String.raw`${QUOTED}|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|\{-[\s\S]*?(?:-\}|$)`, 'g'),
   markup: /<!--[\s\S]*?(?:-->|$)/g,
   // PHP has all of them.
-  mixed: new RegExp(String.raw`${QUOTED}|\/\/[^\n]*|#(?!\[)[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`, 'g'),
+  mixed: new RegExp(String.raw`${QUOTED}|#(?!\[)[^\n]*|${COMMENTS}`, 'g'),
 }
 
-const isComment = { slashes: /^\//, hash: /^#/, shell: /^#/, dashes: /^(--|\/\*|\{-)/, markup: /^</, mixed: /^(\/|#)/ }
+const isComment = { slashes: /^\//, blocks: /^\//, rust: /^\//, hash: /^#/, shell: /^#/, dashes: /^(--|\/\*|\{-)/, markup: /^</, mixed: /^(\/|#)/ }
 
 // found lists the comments and strings of a text, in order: {at, words, comment}.
 export function* found(text, kind) {

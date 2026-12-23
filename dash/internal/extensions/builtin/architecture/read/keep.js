@@ -4,7 +4,7 @@
 import { languageOf } from './languages.js'
 
 // The form of the facts: what an older version of the scanner kept is read anew.
-const FORM = 2
+const FORM = 3
 const PIECE = 700_000 // letters of one piece
 const MOST = 2_600_000 // letters in all: the store holds 5 MB, and has more to keep than this
 

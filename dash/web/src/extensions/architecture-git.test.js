@@ -66,13 +66,31 @@ describe('a repository', () => {
     expect(texts).toHaveLength(files.length)
     expect(bridge.asked.filter((name) => name === 'blobs').length).toBeGreaterThan(2)
 
+  })
+  it('lists the files of a very large project folder by folder, as many in one call as it takes', async () => {
+    const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/part${i}/${i}.js`, `${i}`]))
+    const commit = repo.commit({ ...FIRST, ...many })
+    const files = (await git.tree(commit)).map(({ path }) => path).sort()
     const { act } = bridge
+    const asked = []
     bridge.act = async (name, fields) => {
-      if (name === 'tree' && fields.path === '.') throw Object.assign(new Error('too much'), { kind: 'too_large' })
+      if (name === 'tree') {
+        const folders = [...new Set(Object.entries(fields).filter(([field]) => field !== 'commit').map(([, path]) => path))]
+        asked.push(folders)
+        // More than ten folders of src are too much for one answer.
+        if (['.', 'src/'].some((path) => folders.includes(path)) || folders.length > 10) throw Object.assign(new Error('too much'), { kind: 'too_large' })
+      }
       return act(name, fields)
     }
-    expect((await git.tree(commit)).map(({ path }) => path).sort()).toEqual(files.map(({ path }) => path).sort())
-    expect(bridge.asked).toContain('level')
+    expect((await git.tree(commit)).map(({ path }) => path).sort()).toEqual(files)
+    expect(bridge.asked.filter((name) => name === 'level')).toHaveLength(2)
+    expect(asked.length).toBeLessThan(16)
+    // A folder with more files right in it than one answer holds is left out: the rest is still read.
+    bridge.act = async (name, fields) => {
+      if ((name === 'tree' && fields.p1 !== 'src/part1/') || (name === 'level' && fields.path === 'src/')) throw Object.assign(new Error('too much'), { kind: 'too_large' })
+      return act(name, fields)
+    }
+    expect((await git.tree(commit)).map(({ path }) => path).sort()).toEqual(files.filter((path) => !path.includes('/')))
   })
   it('asks for three things at once at most, and again when the app is busy', async () => {
     const commit = repo.commit(FIRST)

@@ -1,6 +1,6 @@
 // near.js: what files of one folder use of each other in languages that need no import for it: the files of a Go
-// package, the classes of a Java package, the types of a Swift module. It takes the words of all of them at once, so
-// it is read when somebody opens the folder, not with the scan.
+// package, the classes of a Java package or of a PHP namespace. It takes the words of all of them at once, so it is
+// read when somebody opens the folder, not with the scan.
 import { bare, linesOf } from './bare.js'
 import { languageOf, LANGUAGES } from './languages.js'
 
@@ -9,10 +9,9 @@ import { languageOf, LANGUAGES } from './languages.js'
 const DEFINES = {
   go: [/^func\s+(\w+)/gm, /^(?:type|var|const)\s+(\w+)/gm, /^(?:type|var|const)\s*\(\n([\s\S]*?)^\)/gm],
   jvm: [/^[ \t]*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|protected|private|open|data|sealed|abstract|final|static|internal|case|inner|value|annotation|enum)\s+)*(?:class|interface|enum|record|object|trait|@interface)\s+(\w+)/gm, /^(?:(?:public|internal|private|inline|suspend|override|infix|operator)\s+)*fun\s+(?:<[^>]*>\s*)?(?:[\w<>?,.]+\.)?(\w+)\s*\(/gm],
-  cs: [/^[ \t]*(?:\[[^\]]*\]\s*)*(?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|file)\s+)*(?:class|interface|enum|record(?:\s+struct)?|struct)\s+(\w+)/gm],
-  swift: [/^[ \t]*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|open|internal|private|fileprivate|final|indirect)\s+)*(?:class|struct|enum|protocol|actor|typealias)\s+(\w+)/gm, /^(?:(?:public|internal|private|fileprivate)\s+)?func\s+(\w+)/gm],
+  php: [/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+(\w+)/gm],
 }
-const FAMILY = { go: 'go', java: 'jvm', kt: 'jvm', scala: 'jvm', groovy: 'jvm', cs: 'cs', swift: 'swift' }
+const FAMILY = { go: 'go', java: 'jvm', kt: 'jvm', scala: 'jvm', groovy: 'jvm', php: 'php' }
 
 export const isNear = (path) => languageOf(path) in FAMILY
 

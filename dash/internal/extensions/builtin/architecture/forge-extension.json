@@ -452,10 +452,24 @@
     },
     "tree": {
       "title": "List the files of a commit",
-      "run": ["git", "ls-tree", "-r", "-l", "-z", "--full-tree", "{commit}", "--", "{path}"],
+      "run": ["git", "ls-tree", "-r", "-l", "-z", "--full-tree", "{commit}", "--", "{p1}", "{p2}", "{p3}", "{p4}", "{p5}", "{p6}", "{p7}", "{p8}", "{p9}", "{p10}", "{p11}", "{p12}", "{p13}", "{p14}", "{p15}"],
       "fields": {
         "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
-        "path": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
+        "p1": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p2": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p3": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p4": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p5": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p6": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p7": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p8": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p9": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p10": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p11": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p12": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p13": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p14": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" },
+        "p15": { "title": "Folder", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
       },
       "cwd": "project",
       "timeout": 60

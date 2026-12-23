@@ -6,6 +6,9 @@ const AT_ONCE = 3
 // The contents one call may ask for: written as JSON for the bridge they grow by a tenth, or by a third at worst.
 const MOST_BYTES = 660_000
 const MOST_IDS = 900
+// How many paths one call takes: an action has a field for each, p1 and on.
+const FOLDERS = 15
+const FILES = 12
 
 export class GitError extends Error {
   constructor(message, kind = 'git') {
@@ -16,6 +19,10 @@ export class GitError extends Error {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const fields0 = (text) => text.split('\0')
+const halves = (all) => [all.slice(0, all.length >> 1), all.slice(all.length >> 1)]
+const groups = (all, size) => Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size))
+// several fills the fields of an action with paths; where there are fewer, the first stands for the rest.
+const several = (paths, count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`p${i + 1}`, paths[i] ?? paths[0]]))
 // evenly has the lines of a text all end one way, whatever system it was written on.
 const evenly = (text) => (text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text)
 
@@ -88,26 +95,36 @@ export class Git {
     return code === 0 ? this.commit('FETCH_HEAD') : null
   }
 
-  // tree lists every file of a commit: {path, blob, size}. One that is too long is asked for folder by folder.
+  // tree lists every file of a commit: {path, blob, size}. One that is too long is asked for in parts: the folders of
+  // its top level, as many as one call takes, and where one of them is still too long, the folders in it.
   async tree(commit) {
-    const files = (out) =>
-      fields0(out)
-        .filter(Boolean)
-        .map((entry) => {
-          const [, , kind, blob, size, path] = /^(\d+) (\w+) ([0-9a-f]+) +(-|\d+)\t([\s\S]+)$/.exec(entry) ?? []
-          return { kind, blob, size: Number(size) || 0, path }
-        })
-    const deep = async (path) => {
+    const found = []
+    const take = (out) => {
+      const folders = []
+      for (const entry of fields0(out)) {
+        const [, kind, blob, size, path] = /^\d+ (\w+) ([0-9a-f]+) +(-|\d+)\t([\s\S]+)$/.exec(entry) ?? []
+        if (kind === 'blob') found.push({ path, blob, size: Number(size) || 0 })
+        else if (kind === 'tree') folders.push(`${path}/`)
+      }
+      return folders
+    }
+    const under = async (paths) => {
       try {
-        return files(await this.ask('tree', { commit, path }))
+        take(await this.ask('tree', { commit, ...several(paths, FOLDERS) }))
+        return
       } catch (error) {
         if (error.kind !== 'too_large') throw error
-        const level = files(await this.ask('level', { commit, path }))
-        const inside = await Promise.all(level.filter((one) => one.kind === 'tree').map((one) => deep(`${one.path}/`)))
-        return [...level, ...inside.flat()]
+      }
+      if (paths.length > 1) return void (await Promise.all(halves(paths).map(under)))
+      try {
+        await Promise.all(groups(take(await this.ask('level', { commit, path: paths[0] })), FOLDERS).map(under))
+      } catch (error) {
+        // A folder with so many files right in it holds data, not a design.
+        if (error.kind !== 'too_large') throw error
       }
     }
-    return (await deep('.')).filter((one) => one.kind === 'blob').map(({ path, blob, size }) => ({ path, blob, size }))
+    await under(['.'])
+    return found
   }
 
   // blobs reads contents: [{blob, size}] in, and work(blob, text) for each as it comes. A mark no file holds is asked
@@ -187,13 +204,12 @@ export class Git {
   async now(paths) {
     const out = new Map()
     const read = async (some) => {
-      const asked = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i + 1}`, some[i] ?? some[0]]))
       let said
       try {
-        said = await this.ask('now', asked, { codes: [0, 1] })
+        said = await this.ask('now', several(some, FILES), { codes: [0, 1] })
       } catch (error) {
         if (error.kind !== 'too_large') throw error
-        if (some.length > 1) for (const half of [some.slice(0, some.length >> 1), some.slice(some.length >> 1)]) await read(half)
+        if (some.length > 1) await Promise.all(halves(some).map(read))
         return
       }
       const lines = new Map(some.map((path) => [path, []]))
@@ -205,9 +221,7 @@ export class Git {
       }
       for (const [path, all] of lines) out.set(path, all.length ? evenly(`${all.join('\n')}\n`) : '')
     }
-    const batches = []
-    for (let i = 0; i < paths.length; i += 12) batches.push(paths.slice(i, i + 12))
-    await Promise.all(batches.map(read))
+    await Promise.all(groups(paths, FILES).map(read))
     return out
   }
 

@@ -3,8 +3,8 @@
 //
 // manifestOf(path, text) answers null for a file that is not one, or some of
 //   { kind, name, about, needs: {package: version}, dev: [package] }   and by kind
-//   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at · php: roots
-//   cs: uses · swift: targets · compose: services · readme, paper: parts, {path: [line, what it says of it]}
+//   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at, lib, bins · php: roots
+//   cs: uses, usings · swift: targets · compose: services · readme, paper: parts, {path: [line, what it says of it]}
 import { bare } from './bare.js'
 import { listed, readme } from './papers.js'
 
@@ -130,7 +130,7 @@ function cargo(text) {
     else if (/(^|\.)dependencies$/.test(section)) Object.assign(needs, versions(map))
     else if (/(^|\.)dependencies\./.test(section)) needs[section.split('dependencies.')[1]] = versions({ it: map }).it
   }
-  return { kind: 'cargo', name: words(said.package?.name), about: words(said.package?.description), needs, dev, ...(said.lib?.path && { at: said.lib.path }) }
+  return { kind: 'cargo', name: words(said.package?.name), about: words(said.package?.description), needs, dev, ...(said.lib?.path && { at: said.lib.path }), ...(said.lib?.name && { lib: said.lib.name }), ...(said.bin?.path && { bins: [said.bin.path] }) }
 }
 
 const pyName = (line) => /^\s*([\w][\w.-]*)(?:\[[^\]]*\])?\s*([^;#]*)/.exec(line)
@@ -172,12 +172,14 @@ function pubspec(text) {
 
 function csproj(text) {
   const many = (pattern) => [...text.matchAll(pattern)].map((m) => m[1])
+  const usings = many(/<Using\s+[^>]*Include="([^"]+)"/g)
   return {
     kind: 'cs',
     name: '',
     about: words(/<Description>([^<]*)/.exec(text)?.[1]),
     needs: Object.fromEntries([...text.matchAll(/<PackageReference\s+[^>]*Include="([^"]+)"(?:[^>]*Version="([^"]+)")?/g)].map(([, name, version]) => [name, version ?? '*'])),
     uses: many(/<ProjectReference\s+[^>]*Include="([^"]+)"/g).map((path) => path.replaceAll('\\', '/')),
+    ...(usings.length && { usings }),
   }
 }
 

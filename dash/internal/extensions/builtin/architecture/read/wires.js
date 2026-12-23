@@ -1,6 +1,7 @@
-// wires.js: how parts talk where no import shows it. One part calls an address that another answers; a compose file
-// says which containers run side by side; an address or a package stands for a system outside, such as a database.
-import { isTest } from './languages.js'
+// wires.js: how parts talk where no import shows it. One part calls an address that another answers, or sends a message
+// that another takes; two read and write the same table; a compose file says which containers run side by side; an
+// address or a package stands for a system outside, such as a database.
+import { isTest, languageOf } from './languages.js'
 import { dirOf, join } from './resolve.js'
 import { SQL, systemOf, systemOfImage } from './outside.js'
 
@@ -34,8 +35,74 @@ export function fits(called, answered) {
   return same ? same * 10 - from : 0
 }
 
+// tableKey is a table's name as all its users may write it: orders, public.orders, Order and OrderItem's order_items.
+export const tableKey = (name) =>
+  name
+    .replace(/^.*\./, '')
+    .replace(/_/g, '')
+    .toLowerCase()
+    .replace(/ies$/, 'y')
+    .replace(/(ss|sh|ch|x|z)es$/, '$1')
+    .replace(/([^s])s$/, '$1')
+
+// tablesOf answers the tables the project keeps: Map(key -> {name, at: [[path, line]], by: [[path, line, verb]]}), where
+// each is made and who reads and writes it.
+export function tablesOf(facts) {
+  const tables = new Map()
+  const aka = new Map() // another name it is used by: the class or the constant that stands for it
+  const all = [...facts].filter(([path]) => !isTest(path))
+  // The steps a database went through make its tables; they are not among those who use them.
+  const step = /(^|\/)(migrat\w*|versions|alembic|seeds?)\/|\.sql$/i
+  for (const [path, said] of all) {
+    for (const [line, kind, name] of said.offers) {
+      if (kind !== 'table') continue
+      const key = tableKey(name)
+      if (!tables.has(key)) tables.set(key, { name: name.replace(/^.*\./, ''), at: [], by: [] })
+      tables.get(key).at.push([path, line])
+      if (languageOf(path) === 'sql') continue
+      const beside = said.names.find(([on]) => on === line) ?? said.names.findLast(([on]) => on < line && on >= line - 4) ?? said.names.find(([on]) => on > line && on <= line + 6)
+      if (beside && !aka.has(tableKey(beside[1]))) aka.set(tableKey(beside[1]), key)
+    }
+  }
+  for (const [path, said] of all) {
+    if (step.test(path)) continue
+    for (const [line, kind, text] of said.offers) {
+      if (kind !== 'data') continue
+      const [, verb, name, guess] = /^(\w+) (.+?)(\??)$/.exec(text)
+      const named = tableKey(name.replace(/^.*::/, ''))
+      const key = tables.has(named) ? named : aka.get(named)
+      if (key) tables.get(key).by.push([path, line, verb])
+      // A table an SQL text names is there, though nothing here makes it.
+      else if (!guess && !/^(pg_|sqlite_|information_schema|sys\.)/i.test(name)) tables.set(named, { name: name.replace(/^.*\./, ''), at: [], by: [[path, line, verb]] })
+    }
+  }
+  return tables
+}
+
+// sentOf joins what one file sends with those that take it: [{from, to, line, answered, text}].
+export function sentOf(facts) {
+  const sent = new Map()
+  for (const [path, said] of facts) {
+    if (isTest(path)) continue
+    for (const [line, kind, name] of said.offers) {
+      if (kind !== 'send' && kind !== 'take') continue
+      if (!sent.has(name)) sent.set(name, { send: [], take: [] })
+      sent.get(name)[kind].push([path, line])
+    }
+  }
+  const out = []
+  for (const [text, { send, take }] of sent) {
+    // What very many send or take is a word of a library, not a message of the project.
+    if (send.length > 12 || take.length > 12) continue
+    for (const [from, line] of send) for (const [to, answered] of take) if (from !== to) out.push({ from, to, line, answered, text })
+  }
+  return out
+}
+
 // wiresOf answers
 //   calls: [{from, to, line, answered, text}]          a call and the file and line that answer it
+//   sent: [{from, to, line, answered, text}]           a message and the file and line that take it
+//   tables: Map(key -> {name, at, by})                 the tables, where each is made, and who reads and writes it
 //   systems: Map(id -> {id, title, sort, at: [[path, line, text]]})   what the project talks to outside
 // A compose file tells of a whole folder, so what it says has the folder for its path, no line, and a text.
 export function wiresOf({ facts, manifests, finder }) {
@@ -106,5 +173,5 @@ export function wiresOf({ facts, manifests, finder }) {
     systems.get(known[0]).at.push(...systems.get('sql').at)
     systems.delete('sql')
   }
-  return { calls, systems }
+  return { calls, sent: sentOf(facts), systems, tables: tablesOf(facts) }
 }

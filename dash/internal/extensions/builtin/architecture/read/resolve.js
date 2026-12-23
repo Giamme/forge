@@ -2,7 +2,7 @@
 // scan can see. Each language has its own way to name a file; what a project's manifests say comes first, then the
 // places where such projects keep their code.
 import { packageOf } from './outside.js'
-import { languageOf } from './languages.js'
+import { isTheirs, languageOf } from './languages.js'
 
 export const dirOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 export const baseOf = (path) => path.slice(path.lastIndexOf('/') + 1)
@@ -37,7 +37,14 @@ export function up(folder) {
 const NOTHING = { nothing: true } // it comes with the language, or says nothing of a file
 const LOST = { lost: true }
 const to = (...paths) => ({ to: [...new Set(paths)] })
-const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', kt: 'java', scala: 'java', groovy: 'java', cpp: 'c', objc: 'c' }
+const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', kt: 'java', scala: 'java', groovy: 'java', razor: 'cs', cpp: 'c', objc: 'c' }
+
+// missing is what an import that names a file leads to when the file is not there: what a program writes while the
+// project is built is not lost, git only does not hold it.
+const WRITTEN = /\.(g|gr|freezed|config|mocks|pb|pbenum|pbgrpc|gen|generated)\.\w+$|\.(gen|generated)$|(^|\/)(__generated__|\.svelte-kit|\.velite|\.contentlayer)\//
+const missing = (path, spec) => (path !== null && (WRITTEN.test(path) || isTheirs(path) || isTheirs(`${path}/`)) ? NOTHING : WRITTEN.test(spec) ? NOTHING : LOST)
+// sourceOf is where what is built comes from: the source of dist/x.js is src/x.
+const sourceOf = (path) => path.replace(/(^|\/)(?:dist|build|lib|out|esm|cjs|es)\/(?:(?:esm|cjs|es|types)\/)?(?=[^/])/, '$1src/').replace(/(\.d)?\.[mc]?[jt]sx?$/, '')
 
 // Finder knows a project's files, its manifests and what its files say they are; find tells where a use leads.
 export class Finder {
@@ -102,9 +109,8 @@ export class Finder {
   // named is a file another one runs or reads by its name, in a string.
   named(from, spec) {
     const path = spec.replace(/^.*[$}{)]\w*\//, '').replace(/^(\.{0,2}\/)+/, '')
-    const exact = this.first([join(dirOf(from), spec.replace(/^\//, '')), path])
     // A name such as main.py stands in many folders and says little: only one that few files can have is looked for.
-    const found = exact ?? (/\/|\w[-_]\w/.test(path) ? this.ending(path, from) : null)
+    const found = this.first([join(dirOf(from), spec.replace(/^\//, '')), path]) ?? (path.endsWith('.html') ? this.ending(`templates/${path}`, from) : /\/|\w[-_]\w/.test(path) ? this.ending(path, from) : null)
     return found && found !== from ? to(found) : NOTHING
   }
 
@@ -140,10 +146,8 @@ export class Finder {
     const listed = rest ? this.pattern(said.exports ?? {}, `./${rest}`) : (said.exports?.['.'] ?? [])
     const tries = [...listed, ...(rest ? [rest, `src/${rest}`] : [said.entry, 'src/index', 'index', 'src/main', 'lib/index'])].filter(Boolean)
     for (const one of tries) {
-      const path = join(folder, one)
-      // What it exports is often built: the source of dist/x.js is src/x.ts.
-      const source = join(folder, one.replace(/^\.\//, '').replace(/^(dist|build|lib|out|esm|cjs|es)\/((esm|cjs|es|types)\/)?/, 'src/').replace(/(\.d)?\.[mc]?[jt]sx?$/, ''))
-      const found = this.script(path) ?? this.script(source)
+      // What it exports is often built.
+      const found = this.script(join(folder, one)) ?? this.script(join(folder, sourceOf(one.replace(/^\.\//, ''))))
       if (found) return found
     }
     return folder
@@ -202,8 +206,24 @@ export class Finder {
       return { names, spaces }
     })
   }
+  // words are the types of the project a file names with no import to say where they are, as C# and Swift do:
+  // [{line, name, to}].
+  words(from) {
+    if (this.wordsOf?.from === from) return this.wordsOf.all
+    const all = []
+    const said = this.facts.get(from)?.words?.split(' ') ?? []
+    const find = said.length && NAMES[FAMILY[languageOf(from)] ?? languageOf(from)]?.call(this, from)
+    for (let i = 0; find && i < said.length; i += 2) {
+      const found = this.nearest(find(said[i]), from)
+      if (found && found !== from) all.push({ line: Number(said[i + 1]), name: said[i].replace(/^\./, ''), to: found })
+    }
+    this.wordsOf = { from, all }
+    return all
+  }
   nearest(paths, from) {
-    return paths && [...paths].sort((a, b) => near(b, from) - near(a, from) || a.length - b.length)[0]
+    if (!paths) return undefined
+    const all = [...paths]
+    return all.length < 2 ? all[0] : all.sort((a, b) => near(b, from) - near(a, from) || a.length - b.length || (a < b ? -1 : 1))[0]
   }
   // folderOf is the folder most of some files stand in.
   folderOf(paths, from) {
@@ -213,30 +233,79 @@ export class Finder {
   }
 }
 
+// ---- where a type stands that a file only names; each answers how to look one up from a file, as a set of files
+
+const CS = ['cs', 'razor']
+const NAMES = {
+  // A C# file sees the types of its own namespace and of those around it, of those it says it uses, and of those its
+  // project uses in all files.
+  cs(from) {
+    const { names } = this.called(CS)
+    const { says, uses } = this.facts.get(from)
+    const around = says.flatMap((name) => name.split('.').map((_, i, steps) => steps.slice(0, steps.length - i).join('.')))
+    const project = this.above('cs', from)
+    const everywhere = this.once(`cs ${project?.[0]}`, () => {
+      const all = new Set(project?.[1].usings ?? [])
+      for (const [path, said] of this.facts) {
+        if (!CS.includes(languageOf(path)) || (project?.[0] && !path.startsWith(`${project[0]}/`))) continue
+        for (const [, spec, kind] of said.uses) if (kind === 'global' || (languageOf(path) === 'razor' && baseOf(path) === '_Imports.razor')) all.add(spec)
+      }
+      return [...all]
+    })
+    const spaces = [...new Set([...around, ...uses.filter(([, , kind]) => kind !== 'name').map(([, spec]) => spec), ...everywhere])]
+    const pages = this.once('razor', () => {
+      const map = new Map()
+      for (const path of this.facts.keys()) if (languageOf(path) === 'razor') map.get(stemOf(path))?.add(path) ?? map.set(stemOf(path), new Set([path]))
+      return map
+    })
+    return (word) => {
+      const name = word.replace(/^\./, '')
+      for (const space of spaces) if (names.has(`${space}.${name}`)) return names.get(`${space}.${name}`)
+      for (const space of spaces) if (names.has(`${space}.${name}Attribute`)) return names.get(`${space}.${name}Attribute`)
+      // A type outside of any namespace, and a page, which has the name of its file.
+      return names.get(name) ?? (languageOf(from) === 'razor' ? pages.get(name) : undefined)
+    }
+  },
+  // A Swift file sees all types of its module, and of those it imports: the targets of a package, or all of an app.
+  swift(from) {
+    const { names } = this.called(['swift'])
+    const targets = this.once('swift targets', () => this.kind('swift').flatMap(([folder, said]) => Object.entries(said.targets).map(([name, path]) => [name, [path, `Sources/${name}`, `Tests/${name}`, name].filter(Boolean).map((one) => join(folder, one)).find((one) => this.folders.has(one))])).filter(([, folder]) => folder !== undefined))
+    const own = targets.find(([, folder]) => from.startsWith(`${folder}/`))
+    const seen = own && [own, ...targets.filter(([name]) => this.facts.get(from).uses.some(([, spec]) => spec === name))].map(([, folder]) => `${folder}/`)
+    return (word) => {
+      const all = names.get(word)
+      return seen && all ? [...all].filter((path) => seen.some((folder) => path.startsWith(folder))) : all
+    }
+  },
+}
+
 // ---- one way for each family of languages; `this` is the finder
 
 const WAYS = {
-  js(from, raw) {
+  // look finds a file by a path without its end: a stylesheet has ends of its own.
+  js(from, raw, use, look = (path) => this.script(path)) {
     const spec = raw.replace(/^[\w-]+!/, '').replace(/[?#](?!\/)[^/]*$/, (tail) => (raw.startsWith('#') && tail.length === raw.length ? tail : ''))
     if (/^https?:\/\//.test(spec)) return NOTHING
     if (/^\.\.?(\/|$)/.test(spec)) {
+      // The types SvelteKit writes for each page.
+      if (/^\.\/\$types(\.\w+)?$/.test(spec)) return NOTHING
       const path = join(dirOf(from), spec)
-      const found = this.script(path)
-      return found ? to(found) : path !== null && this.folders.has(path) ? to(path) : LOST
+      const found = look(path) ?? (path !== null && look(sourceOf(path)))
+      return found ? to(found) : path !== null && this.folders.has(path) ? to(path) : missing(path, spec)
     }
     const pack = this.above('npm', from)
     const root = pack?.[0] ?? ''
     if (spec.startsWith('/')) {
-      const found = [root, '', join(root, 'public'), join(root, 'src'), dirOf(from)].map((folder) => this.script(join(folder, spec))).find(Boolean)
-      return found ? to(found) : LOST
+      const found = [root, '', join(root, 'public'), join(root, 'src'), dirOf(from)].map((folder) => look(join(folder, spec))).find(Boolean)
+      return found ? to(found) : missing(join(root, spec), spec)
     }
     if (spec.startsWith('#') && pack?.[1].imports) {
-      const found = this.pattern(pack[1].imports, spec).map((path) => this.script(join(root, path))).find(Boolean)
+      const found = this.pattern(pack[1].imports, spec).map((path) => look(join(root, path))).find(Boolean)
       if (found) return to(found)
     }
     for (const { map, at, base } of this.configs(dirOf(from))) {
       const tries = map ? this.pattern(map, spec).map((path) => join(at, path)) : [join(base, spec)]
-      const found = tries.map((path) => this.script(path)).find(Boolean)
+      const found = tries.map((path) => look(path)).find(Boolean)
       if (found) return to(found)
     }
     const [, name, rest] = /^((?:@[^/]+\/)?[^/]+)\/?(.*)$/.exec(spec) ?? []
@@ -244,11 +313,11 @@ const WAYS = {
     const short = /^(@|~|@@|\$lib|\$)\//.exec(spec)
     if (short) {
       const tail = spec.slice(short[0].length)
-      const found = [...new Set([root, ''])].flatMap((one) => [join(one, short[1] === '$lib' ? 'src/lib' : 'src'), one, join(one, 'app')]).map((folder) => this.script(join(folder, tail))).find(Boolean)
-      return found ? to(found) : LOST
+      const found = [...new Set([root, ''])].flatMap((one) => [join(one, short[1] === '$lib' ? 'src/lib' : 'src'), one, join(one, 'app')]).map((folder) => look(join(folder, tail))).find(Boolean)
+      return found ? to(found) : missing(join(root, tail), spec)
     }
     if (rest && !pack?.[1].needs[name]) {
-      const found = [root, join(root, 'src')].map((folder) => this.script(join(folder, spec))).find(Boolean)
+      const found = [root, join(root, 'src')].map((folder) => look(join(folder, spec))).find(Boolean)
       if (found) return to(found)
     }
     return this.outside('npm', spec, from)
@@ -308,23 +377,33 @@ const WAYS = {
   },
 
   rs(from, spec) {
-    const crates = this.once('crates', () => new Map(this.kind('cargo').filter(([, said]) => said.name).map(([folder, said]) => [said.name.replaceAll('-', '_'), [folder, said]])))
-    const top = (root) => this.first([join(root, 'lib.rs'), join(root, 'main.rs')])
+    // The file a crate begins with: what its manifest says, or the usual ones.
+    const begins = (folder, said) => this.first([...(said.at ? [join(folder, said.at)] : []), ...['src/lib.rs', 'src/main.rs', 'lib.rs', 'main.rs'].map((path) => join(folder, path)), ...(said.bins ?? []).map((path) => join(folder, path))])
+    const crates = this.once('crates', () => new Map(this.kind('cargo').filter(([, said]) => said.name).map(([folder, said]) => [(said.lib ?? said.name).replaceAll('-', '_'), { folder, root: begins(folder, said) }])))
+    const [folder, said] = this.above('cargo', from) ?? []
+    // Each test, example and program of a crate is a crate of its own.
+    const apart = folder === undefined ? null : /^(?:tests|examples|benches|src\/bin)\/[^/]+/.exec(from.slice(folder ? folder.length + 1 : 0))?.[0]
+    const root = apart
+      ? (this.first([join(folder, `${apart}/main.rs`)]) ?? from)
+      : folder !== undefined && said.name
+        ? this.once(`crate ${folder}`, () => begins(folder, said))
+        : this.once(`crate of ${dirOf(from)}`, () => up(dirOf(from)).map((one) => this.first([join(one, 'lib.rs'), join(one, 'main.rs')])).find(Boolean) ?? null)
+    const base = root === null ? dirOf(from) : dirOf(root)
     // The longest beginning of a path that is a module's file.
-    const module = (root, steps) => {
+    const module = (at, steps) => {
       for (let n = steps.length; n > 0; n--) {
-        const path = join(root, steps.slice(0, n).join('/'))
+        const path = join(at, steps.slice(0, n).join('/'))
         const found = this.first([`${path}.rs`, `${path}/mod.rs`])
         if (found) return found
       }
       return null
     }
-    // A module's own folder: that of mod.rs, lib.rs and main.rs, or the one named like the file.
-    const own = /(^|\/)(mod|lib|main)\.rs$/.test(from) ? dirOf(from) : from.replace(/\.rs$/, '')
+    // The file of the module whose own modules stand in a folder.
+    const holds = (at) => (at === base ? root : this.first([`${at}.rs`, `${at}/mod.rs`]))
+    const own = from === root || /(^|\/)(mod|lib|main)\.rs$/.test(from) ? dirOf(from) : from.replace(/\.rs$/, '')
     const steps = spec.replace(/^::/, '').split('::').filter((step) => step && step !== '*')
     if (steps[0] === 'crate') {
-      const root = this.once(`crate ${dirOf(from)}`, () => up(dirOf(from)).find((folder) => top(folder)) ?? dirOf(from))
-      const found = module(root, steps.slice(1)) ?? top(root)
+      const found = module(base, steps.slice(1)) ?? root
       return found ? to(found) : LOST
     }
     if (steps[0] === 'self' || steps[0] === 'super') {
@@ -334,14 +413,13 @@ const WAYS = {
         if (rest[0] === 'super') at = dirOf(at)
         rest = rest.slice(1)
       }
-      const found = module(at, rest) ?? this.first([`${at}.rs`, `${at}/mod.rs`]) ?? top(at)
+      const found = module(at, rest) ?? holds(at)
       return found ? to(found) : NOTHING
     }
     if (crates.has(steps[0])) {
-      const [at, said] = crates.get(steps[0])
-      const root = join(at, 'src')
-      const found = module(root, steps.slice(1)) ?? this.first([said.at && join(at, said.at)].filter(Boolean)) ?? top(root)
-      return found ? to(found) : to(at)
+      const crate = crates.get(steps[0])
+      if (!crate.root) return to(crate.folder)
+      return to(module(dirOf(crate.root), steps.slice(1)) ?? crate.root)
     }
     const beside = module(own, steps)
     return beside && beside !== from ? to(beside) : this.outside('crate', spec, from)
@@ -357,11 +435,11 @@ const WAYS = {
     return names.has(whole) ? to(this.nearest(names.get(whole), from)) : this.outside('jvm', spec, from)
   },
 
-  cs(from, spec) {
-    const { names, spaces } = this.called(['cs'])
+  cs(from, spec, [, , kind]) {
+    const { names, spaces } = this.called(CS)
     const all = spaces.get(spec)
-    // A file is in its own namespace anyway.
-    if (all) return all.has(from) ? NOTHING : to(this.folderOf(all, from))
+    // A file is in its own namespace anyway; and which files of another are meant, the names in it tell.
+    if (all) return all.has(from) || kind === 'global' || this.words(from).some(({ to: path }) => all.has(path)) ? NOTHING : to(this.folderOf(all, from))
     if (names.has(spec)) return to(this.nearest(names.get(spec), from))
     return [...spaces.keys()].some((name) => name.startsWith(`${spec}.`)) ? NOTHING : this.outside('cs', spec, from)
   },
@@ -435,7 +513,7 @@ const WAYS = {
     }
     if (spec.startsWith('dart:')) return NOTHING
     const found = this.first([join(dirOf(from), spec)])
-    return found ? to(found) : LOST
+    return found ? to(found) : missing(join(dirOf(from), spec), spec)
   },
 
   hs(from, spec) {
@@ -461,10 +539,14 @@ const WAYS = {
     if (/^(https?:|data:|sass:)/.test(raw)) return NOTHING
     const spec = raw.replace(/^~/, '')
     const at = raw.startsWith('~') ? null : join(dirOf(from), spec)
-    const part = (path) => path && [path, `${path}.css`, `${path}.scss`, `${path}.sass`, `${path}.less`, `${dirOf(path) ? `${dirOf(path)}/` : ''}_${baseOf(path)}.scss`, `${path}/_index.scss`, `${path}/index.scss`]
-    const found = this.first(part(at) || [])
+    const look = (path) => {
+      if (path === null) return null
+      const part = `${dirOf(path) ? `${dirOf(path)}/` : ''}_${baseOf(path)}`
+      return this.first([path, ...['.css', '.scss', '.sass', '.less'].map((end) => path + end), part, `${part}.scss`, `${part}.sass`, `${path}/_index.scss`, `${path}/index.scss`, `${path}/_index.sass`, `${path}/index.css`])
+    }
+    const found = look(at)
     if (found) return to(found)
-    return /^\.{1,2}\//.test(raw) ? LOST : WAYS.js.call(this, from, spec)
+    return /^\.{1,2}\//.test(raw) ? missing(at, spec) : WAYS.js.call(this, from, spec, null, look)
   },
   html(from, spec) {
     if (/^(https?:|data:|\/\/|\{|<)/.test(spec)) return NOTHING
@@ -501,18 +583,20 @@ export function linksOf(finder, files) {
   const links = new Map()
   const outside = new Map()
   const lost = []
+  const link = (from, to, at) => {
+    // A file uses its own folder or one over it only in the way that everything in it does.
+    if (to === from || to === '' || from.startsWith(`${to}/`)) return
+    const key = `${from}\n${to}`
+    if (links.has(key)) links.get(key).at.push(at)
+    else links.set(key, { from, to, at: [at] })
+  }
   for (const from of files) {
     for (const use of finder.facts.get(from)?.uses ?? []) {
       const [line, spec, kind = '', names] = use
       const found = finder.find(from, use)
       for (const path of found.to ?? []) {
-        // A file uses its own folder or one over it only in the way that everything in it does.
-        if (path === from || path === '' || from.startsWith(`${path}/`)) continue
-        const key = `${from}\n${path}`
         const said = found.by?.(path) ?? names
-        const at = said?.length ? [line, kind, said] : [line, kind]
-        if (links.has(key)) links.get(key).at.push(at)
-        else links.set(key, { from, to: path, at: [at] })
+        link(from, path, said?.length ? [line, kind, said] : [line, kind])
       }
       if (found.out) {
         const id = `${found.out.kind}:${found.out.name}`
@@ -521,6 +605,7 @@ export function linksOf(finder, files) {
       }
       if (found.lost) lost.push([from, line, spec])
     }
+    for (const { line, name, to } of finder.words(from)) link(from, to, [line, '', [name]])
   }
   return { links: [...links.values()], outside, lost }
 }

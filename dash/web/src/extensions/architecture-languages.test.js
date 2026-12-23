@@ -2,7 +2,8 @@
 // files are tests, or made by a program.
 import { describe, expect, it } from 'vitest'
 import { bare, linesOf } from '../../../internal/extensions/builtin/architecture/read/bare.js'
-import { factsOf, isTest, isTheirs, languageOf, LANGUAGES, paths } from '../../../internal/extensions/builtin/architecture/read/languages.js'
+import { paths } from '../../../internal/extensions/builtin/architecture/read/lang/rust.js'
+import { factsOf, isTest, isTheirs, languageOf, LANGUAGES } from '../../../internal/extensions/builtin/architecture/read/languages.js'
 
 const usesOf = (path, text) => factsOf(path, text).uses.map(([, spec, kind = '']) => (kind ? `${spec} (${kind})` : spec))
 const offersOf = (path, text) => factsOf(path, text).offers.map(([, kind, words]) => `${kind}: ${words}`)
@@ -40,6 +41,8 @@ describe('imports', () => {
     ['A.kt', `package shop\nimport shop.orders.Order as O`, ['shop.orders.Order']],
     ['A.scala', `import shop.{Cart, Order => O}`, ['shop.Cart', 'shop.Order']],
     ['A.cs', `using System;\nusing Shop.Orders;\nusing static Shop.Util.Math;\nnamespace Shop.Web { }`, ['System', 'Shop.Orders', 'Shop.Util']],
+    ['All.cs', `\uFEFFglobal using Shop.Core;`, ['Shop.Core (global)']],
+    ['b.rs', `use crate::db;\nmod inner {\n    use super::Top;\n    use super::super::near;\n    use super::side::X;\n}\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::fake;\n}\nuse crate::last;`, ['crate::db', 'super::near', 'self::side::X', 'crate::last']],
     ['a.php', `<?php\nnamespace App;\nuse App\\Models\\{User, Order as O};\nuse Stripe\\Charge;\nrequire_once __DIR__ . '/boot.php';\n#[Attr]\n# use No\\Thing;`, ['App\\Models\\User', 'App\\Models\\Order', 'Stripe\\Charge', './boot.php']],
     ['a.rb', `require 'json'\nrequire_relative '../lib/cart'\nclass Order\n  Billing::Invoice.new\nend`, ['json', './../lib/cart', 'Billing::Invoice (const)']],
     ['a.ex', `defmodule Shop.Cart do\n  alias Shop.{Order, Item}\n  import Ecto.Query\nend`, ['Shop.Order', 'Shop.Item', 'Ecto.Query']],
@@ -78,27 +81,45 @@ describe('imports', () => {
 
 describe('what a file offers', () => {
   it.each([
+    ['NestJS', 'a.ts', `@Controller('orders')\nexport class Orders {\n  @Get()\n  all() {}\n  @Post(':id/pay')\n  pay() {}\n  @EventPattern('order.paid')\n  paid() {}\n}\n@Controller({ path: 'cart', version: '1' })\nexport class Cart {\n  @Delete('all')\n  clear() {}\n}`, ['route: GET /orders', 'route: POST /orders/:id/pay', 'rpc: order.paid', 'take: order.paid', 'route: DELETE /cart/all']],
+    ['the pages of a router', 'a.tsx', `<Route path="/orders/:id" element={<Order />} />\nconst all = [{ path: '/cart', component: Cart }, { path: '*', component: Lost }]\nexport const Route = createFileRoute('/_app/me/$id')({})`, ['page: /orders/:id', 'page: /cart', 'page: /me/$id']],
+    ['procedures and commands', 'a.ts', `const orders = router({ list: publicProcedure.input(z.object({})).query(list), pay: procedure.mutation(pay) })\nprogram.command('import <file>')`, ['rpc: list', 'rpc: pay', 'command: import']],
     ['express', 'a.js', `const shop = express()\nshop.get('/orders/:id', x)\napp.post("/orders", y)`, ['route: GET /orders/:id', 'route: POST /orders']],
     ['a chain of routes', 'a.ts', `export const r = new Hono()\n  .get('/a', x)\n  .post('/b', y)\nconst router = new Hono()\nrouter.all('/c', z)`, ['route: GET /a', 'route: POST /b', 'route: ANY /c']],
     ['calls', 'a.ts', "fetch('/api/orders')\nfetch(`/api/orders/${id}`, { method: 'PUT' })\napi.delete('/api/orders/1')", ['call: GET /api/orders', 'call: PUT /api/orders/${id}', 'call: DELETE /api/orders/1']],
     ['tables and settings', 'a.ts', `export const orders = pgTable('orders', {})\nconst url = process.env.DATABASE_URL`, ['table: orders', 'setting: DATABASE_URL']],
     ['FastAPI and Flask', 'a.py', `@app.get("/items")\nasync def items(): ...\n@bp.route('/cart', methods=['GET', 'POST'])\ndef cart(): os.environ['KEY']`, ['route: GET /items', 'route: GET /cart', 'route: POST /cart', 'setting: KEY']],
+    ['a router with an address of its own', 'a.py', `router = APIRouter(prefix="/items", tags=["items"])\n@router.get("/{id}")\ndef one(): ...\n@app.command()\ndef load_all(): ...`, ['route: GET /items/{id}', 'command: load-all']],
     ['Django', 'shop/urls.py', `urlpatterns = [path('orders/', views.orders)]`, ['route: ANY /orders/']],
     ['Go', 'a.go', `package a\nfunc f() { mux.HandleFunc("GET /orders/{id}", h); r.Post("/orders", h); os.Getenv("PORT") }`, ['route: GET /orders/{id}', 'route: POST /orders', 'setting: PORT']],
+    ['groups of routes in Go', 'a.go', `package a\nfunc f() {\n\tv1 := r.Group("/v1")\n\tv1.GET("/orders", list)\n\tr.Route("/cart", func(r chi.Router) {\n\t\tr.Post("/pay", pay)\n\t})\n\tr.Get("/up", up)\n}\nvar cmd = &cobra.Command{Use: "serve [port]"}`, ['route: GET /v1/orders', 'route: POST /cart/pay', 'route: GET /up', 'command: serve']],
     ['Rust', 'a.rs', `let app = Router::new().route("/orders", get(list));\n#[post("/pay")]\nfn pay() { std::env::var("KEY") }`, ['route: GET /orders', 'route: POST /pay', 'setting: KEY']],
     ['Spring', 'A.java', `@RequestMapping("/orders")\npublic class Orders {\n  @GetMapping("/{id}")\n  Order one() {}\n}`, ['route: GET /orders/{id}']],
     ['ASP.NET', 'A.cs', `[Route("api/[controller]")]\npublic class OrdersController {\n  [HttpGet("{id}")]\n  public Order One() {}\n}`, ['route: GET /api/orders/{id}']],
+    ['groups of routes in ASP.NET', 'A.cs', `var api = app.MapGroup("api/orders").HasApiVersion(1.0);\napi.MapPut("/cancel", Cancel);\napp.MapGet("/up", Up);\npublic DbSet<Order> Orders { get; set; }`, ['route: PUT /api/orders/cancel', 'route: GET /up', 'table: Orders']],
+    ['Ktor and Retrofit', 'A.kt', `import io.ktor.server.routing.*\nfun Route.orders() {\n  route("/orders") {\n    get("/{id}") { }\n    post { }\n  }\n}\ninterface Api {\n  @GET("orders/{id}")\n  suspend fun one(): Order\n}`, ['route: GET /orders/{id}', 'route: POST /orders', 'call: GET /orders/{id}']],
+    ['Laravel with a prefix', 'routes/api.php', `Route::prefix('v1')->group(function () {\n    Route::post('/pay', [X::class, 'pay']);\n    Route::apiResource('orders', OrderController::class);\n});\nRoute::get('/up', X::class);`, ['route: POST /v1/pay', 'route: ANY /v1/orders', 'route: GET /up']],
     ['Laravel', 'routes/web.php', `Route::get('/orders', [X::class, 'index']);`, ['route: GET /orders']],
     ['Rails', 'config/routes.rb', `get '/up', to: 'x#y'\nresources :orders`, ['route: GET /up', 'route: ANY /orders']],
+    ['Rails with a namespace', 'config/routes.rb', `namespace :admin do\n  resources :users do\n    post :block\n  end\nend\nget '/up', to: 'x#y'`, ['route: ANY /admin/users', 'route: POST /admin/users/block', 'route: GET /up']],
+    ['who reads and writes tables', 'a.ts', "const rows = await sql`\n  SELECT o.id FROM orders o\n  JOIN lines l ON l.order_id = o.id\n`\ndb.query('insert into payments (id) values ($1)')\nprisma.cart.findMany()\nawait db.update(users).set({})\nsay('Select a file from the list')", ['data: READ orders', 'data: READ lines', 'data: WRITE payments?', 'data: READ cart?', 'data: WRITE users?']],
+    ['what is sent and taken', 'a.ts', `bus.publish('order.created', x)\nnew Worker('mails', send)\nbus.on('order-paid', y)\nsocket.on('error', z)\nprocess.on('SIGTERM', stop)`, ['send: order.created', 'take: mails', 'take: order-paid']],
     ['SQL', 'a.sql', `CREATE TABLE IF NOT EXISTS public.orders (id int);`, ['table: orders']],
     ['Prisma', 'a.prisma', `model Order {\n  id Int\n}`, ['table: Order']],
     ['gRPC', 'a.proto', `service Orders {\n  rpc Get (A) returns (B);\n}`, ['rpc: Orders.Get']],
   ])('%s', (_, path, text, offers) => {
     expect(offersOf(path, text)).toEqual(offers)
   })
+  it('keeps the words that may be a type of the project, where no import says it', () => {
+    expect(factsOf('a.cs', `namespace Shop.Web;\npublic class Home(Cart cart) : Page {\n  void Go() { List<Order> all = cart.Total(new Order()); app.AddShop("Text"); }\n}`).words).toBe('Cart 2 Page 2 Go 3 Order 3 .Total 3 .AddShop 3')
+    expect(factsOf('a.swift', `struct Home: View { let cart: Cart }`).words).toBe('View 1 Cart 1')
+    expect(factsOf('a.ts', 'const Home = Cart').words).toBeUndefined()
+  })
   it('defines names for others', () => {
     const names = (path, text) => factsOf(path, text).names.map(([, name]) => name)
     expect(names('a.ts', `export function a() {}\nexport default class B {}\nexport const c = 1\nconst no = 2`)).toEqual(['a', 'B', 'c'])
+    expect(names('a.ts', `const a = 1, b = 2\nexport { a, b as c, type D }`)).toEqual(['a', 'c', 'D'])
+    expect(names('a.cs', `class Plain {}\npublic static class Ext {\n  public static IServiceCollection AddShop(this IServiceCollection all) => all;\n}`)).toEqual(['Plain', 'Ext', 'AddShop'])
     expect(names('a.py', `def a(): ...\nclass B: ...\ndef _no(): ...`)).toEqual(['a', 'B'])
     expect(names('a.go', `package a\nfunc A() {}\nfunc no() {}\ntype (\n\tB struct{}\n\tc int\n)`)).toEqual(['A', 'B'])
   })
@@ -106,7 +127,7 @@ describe('what a file offers', () => {
 
 describe('kinds of files', () => {
   it('tells tests, what others wrote and what a program made', () => {
-    expect(['src/a.test.ts', 'tests/a.py', 'pkg/a_test.go', 'src/AppTest.java', 'e2e/a.mjs', 'test_x.py'].every(isTest)).toBe(true)
+    expect(['src/a.test.ts', 'tests/a.py', 'pkg/a_test.go', 'src/AppTest.java', 'e2e/a.mjs', 'test_x.py', 'src/cart/tests.rs', 'src/cart_tests.rs'].every(isTest)).toBe(true)
     expect(['src/latest.ts', 'src/contest/a.py', 'src/attest.go'].some(isTest)).toBe(false)
     expect(['node_modules/x/a.js', 'web/dist/a.js', 'vendor/a.go', 'a.min.js', 'api.pb.go', 'x.d.ts'].every(isTheirs)).toBe(true)
     expect(['src/a.js', 'src/distance/a.js'].some(isTheirs)).toBe(false)

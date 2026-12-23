@@ -3,6 +3,7 @@
 // out, and only what was not read before.
 import { factsOf, isTest, isTheirs, languageOf } from './languages.js'
 import { isManifest, isPaper, manifestOf } from './manifests.js'
+import { pagesOf } from './pages.js'
 import { Finder, linksOf } from './resolve.js'
 import { wiresOf } from './wires.js'
 import { hash, key } from './keep.js'
@@ -80,8 +81,9 @@ export async function scan({ git, keep, commit, now = null, aliases = {}, work, 
   }
   const asked = [...all.values()].filter((file) => wanted(file.path))
   const small = asked.filter((file) => file.size <= MOST_SIZE)
-  // Of a project that is too large the files nearest to the top are read.
-  const files = small.length > MOST_FILES ? small.sort((a, b) => a.path.split('/').length - b.path.split('/').length).slice(0, MOST_FILES) : small
+  // Of a project that is too large the files nearest to the top are read, and its tests last.
+  const rank = ({ path }) => (isTest(path) ? 1000 : 0) + path.split('/').length
+  const files = small.length > MOST_FILES ? small.sort((a, b) => rank(a) - rank(b)).slice(0, MOST_FILES) : small
   const { facts, manifests } = await read({ git, keep, files, texts, work, signal })
   return stateOf({ commit, now, sign, paths: new Set(all.keys()), all, facts, manifests, aliases, left: asked.length - files.length })
 }
@@ -92,6 +94,9 @@ export function stateOf({ commit, now, sign, paths, all, facts, manifests, alias
   // One order for all, whatever order the answers came in.
   const order = [...facts.keys()].sort()
   const { links, outside, lost } = linksOf(finder, order)
+  // The addresses a framework makes of the names of files are added to what the files say themselves.
+  const told = new Map(facts)
+  for (const [path, offers] of pagesOf({ facts, finder })) told.set(path, { ...facts.get(path), offers: [...facts.get(path).offers, ...offers].sort((a, b) => a[0] - b[0]) })
   const files = new Map(order.map((path) => [path, { path, blob: all.get(path)?.blob ?? '', size: all.get(path)?.size ?? 0, test: isTest(path) }]))
-  return { commit, now: !!now, sign, files, facts, manifests, links, outside, lost, wires: wiresOf({ facts, manifests, finder }), left, paths, all }
+  return { commit, now: !!now, sign, files, facts: told, manifests, links, outside, lost, wires: wiresOf({ facts: told, manifests, finder }), left, paths, all }
 }
