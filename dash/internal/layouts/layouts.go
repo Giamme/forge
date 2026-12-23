@@ -11,15 +11,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
-	"github.com/Giamme/forge/dash/internal/paths"
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // Version is the file's format. 1: {"version": 1, "layouts": [...]}. Before it (0) the file was the
@@ -55,79 +53,109 @@ type Layout struct {
 	Saved       int64           `json:"saved"`       // when it was saved, Unix seconds
 }
 
-type file struct {
-	Version int      `json:"version"`
-	Layouts []Layout `json:"layouts"`
-}
-
 // Store is the layouts file. Its methods are safe for concurrent use; the file is replaced whole on
-// every change, so a crash leaves the old or the new layouts, never half of them.
+// every change, so a crash leaves the old or the new layouts, never half of them. The file is the user's
+// too: one that was changed meanwhile is read again before a change goes into it, one that cannot be read
+// is not written over, and an entry that is no layout this app takes stays in it.
 type Store struct {
 	path    string
 	mu      sync.Mutex
+	file    userfile.File
 	layouts []Layout
+	other   []json.RawMessage // the file's entries that are not in layouts
 	newer   bool
+	unread  error // why the file that is there was not read; nothing is written then
 }
 
 // Open reads the layouts at path. A missing file is no layouts. An older file is migrated (and written
 // back on the next change). A file that is not JSON is moved aside to <path>.broken-<time>, and the
-// returned note says so; a newer file is kept as it is and the store refuses to change it.
+// returned note says so; a newer file, and one that cannot be read, is kept as it is and the store refuses
+// to change it.
 func Open(path string) (*Store, string) {
-	s := &Store{path: path}
-	data, err := os.ReadFile(path)
+	s := &Store{path: path, file: userfile.File{Path: path, Name: "the layouts file", Most: MaxBytes}}
+	return s, s.read()
+}
+
+// read takes the layouts from the file. Without one, or with one that is moved aside, the store keeps
+// those it has. Called with mu held.
+func (s *Store) read() (note string) {
+	data, err := s.file.Read()
+	s.unread = err
 	if err != nil {
-		return s, ""
+		return err.Error()
 	}
-	layouts, version, err := parse(data)
+	if data == nil {
+		return ""
+	}
+	layouts, other, version, err := parse(data)
 	if err != nil {
-		aside := fmt.Sprintf("%s.broken-%s", path, time.Now().Format("20060102-150405"))
-		if os.Rename(path, aside) == nil {
-			return s, fmt.Sprintf("the layouts file was not valid (%v); it was moved to %s", err, aside)
+		aside, moved := s.file.Aside(time.Now())
+		if moved != nil {
+			s.unread = fmt.Errorf("the layouts file (%s) is not valid (%w) and could not be moved aside: %w", s.path, err, moved)
+			return s.unread.Error()
 		}
-		return s, "the layouts file is not valid and could not be moved aside"
+		return fmt.Sprintf("the layouts file was not valid (%v); it was moved to %s", err, aside)
 	}
-	s.layouts = layouts
-	if version > Version {
-		s.newer = true
-		return s, ErrNewer.Error()
+	s.layouts, s.other, s.newer = layouts, other, version > Version
+	if s.newer {
+		return ErrNewer.Error()
 	}
-	return s, ""
+	return ""
+}
+
+// current reads the file again when it is another than the one last read or written, and says why it may
+// not be changed. Called with mu held, before a change.
+func (s *Store) current() error {
+	if s.unread != nil || s.file.Changed() {
+		s.read()
+	}
+	if s.unread == nil && s.newer {
+		return ErrNewer
+	}
+	return s.unread
 }
 
 // parse reads a layouts file of any version this app knows, migrated to Version, and its version.
-// Layouts that are not valid are left out.
-func parse(data []byte) ([]Layout, int, error) {
+// Entries that are not layouts it takes are the second list.
+func parse(data []byte) ([]Layout, []json.RawMessage, int, error) {
 	data = bytes.TrimSpace(data)
-	var raw []Layout
+	var raw []json.RawMessage
 	version := 0
 	if len(data) > 0 && data[0] == '[' {
 		// version 0: the list alone
 		if err := json.Unmarshal(data, &raw); err != nil {
-			return nil, 0, err
+			return nil, nil, 0, err
 		}
 	} else {
-		var f file
+		var f struct {
+			Version int               `json:"version"`
+			Layouts []json.RawMessage `json:"layouts"`
+		}
 		if err := json.Unmarshal(data, &f); err != nil {
-			return nil, 0, err
+			return nil, nil, 0, err
 		}
 		if f.Version < 1 {
-			return nil, 0, errors.New("no version")
+			return nil, nil, 0, errors.New("no version")
 		}
 		raw, version = f.Layouts, f.Version
 	}
 	out := make([]Layout, 0, len(raw))
+	var other []json.RawMessage
 	seen := map[string]bool{}
-	for _, l := range raw {
+	for _, entry := range raw {
+		var l Layout
+		err := json.Unmarshal(entry, &l)
 		if version == 0 && l.Panels == 0 {
 			l.Panels = 1 // the panel names of version 0 are the first ones
 		}
-		if check(l) != nil || seen[l.ID] || len(out) == MaxLayouts {
+		if err != nil || check(l) != nil || seen[l.ID] || len(out) == MaxLayouts {
+			other = append(other, entry)
 			continue
 		}
 		seen[l.ID] = true
 		out = append(out, l)
 	}
-	return out, version, nil
+	return out, other, version, nil
 }
 
 func check(l Layout) error {
@@ -179,8 +207,8 @@ func (s *Store) Put(l Layout, now time.Time) (Layout, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.newer {
-		return Layout{}, ErrNewer
+	if err := s.current(); err != nil {
+		return Layout{}, err
 	}
 	next := make([]Layout, 0, len(s.layouts)+1)
 	replaced := false
@@ -211,8 +239,8 @@ func (s *Store) Put(l Layout, now time.Time) (Layout, error) {
 func (s *Store) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.newer {
-		return ErrNewer
+	if err := s.current(); err != nil {
+		return err
 	}
 	next := make([]Layout, 0, len(s.layouts))
 	for _, l := range s.layouts {
@@ -229,51 +257,38 @@ func (s *Store) Delete(id string) error {
 // write replaces the file with layouts and, once that worked, the store's copy. Called with mu held.
 func (s *Store) write(layouts []Layout) error {
 	// One layout a line: the arrangements stay compact, and the file still reads.
-	var b bytes.Buffer
-	fmt.Fprintf(&b, "{\n  \"version\": %d,\n  \"layouts\": [", Version)
-	for i, l := range layouts {
+	lines := make([][]byte, 0, len(layouts)+len(s.other))
+	for _, l := range layouts {
 		line, err := json.Marshal(l)
 		if err != nil {
 			return err
 		}
+		lines = append(lines, line)
+	}
+	for _, entry := range s.other {
+		var line bytes.Buffer
+		if err := json.Compact(&line, entry); err != nil {
+			return err
+		}
+		lines = append(lines, line.Bytes())
+	}
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "{\n  \"version\": %d,\n  \"layouts\": [", Version)
+	for i, line := range lines {
 		if i > 0 {
 			b.WriteByte(',')
 		}
 		b.WriteString("\n    ")
 		b.Write(line)
 	}
-	if len(layouts) > 0 {
+	if len(lines) > 0 {
 		b.WriteString("\n  ")
 	}
 	b.WriteString("]\n}\n")
-	data := b.Bytes()
-	if len(data) > MaxBytes {
+	if b.Len() > MaxBytes {
 		return ErrTooLarge
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".layouts-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0o600); err != nil && !errors.Is(err, errors.ErrUnsupported) {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := paths.Replace(tmp.Name(), s.path); err != nil {
+	if err := s.file.Replace(b.Bytes()); err != nil {
 		return err
 	}
 	s.layouts = layouts

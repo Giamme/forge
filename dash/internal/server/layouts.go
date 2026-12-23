@@ -46,7 +46,7 @@ func (s *Server) putLayout(w http.ResponseWriter, r *http.Request) {
 		ID: r.PathValue("id"), Name: sent.Name, Panels: sent.Panels, Arrangement: sent.Arrangement,
 	}, time.Now())
 	if err != nil {
-		writeJSON(w, layoutStatus(err), map[string]string{"error": "the layout was not saved", "detail": err.Error()})
+		writeJSON(w, layoutStatus(err), map[string]string{"error": "the layout was not saved", "detail": sentence(err)})
 		return
 	}
 	s.publishLayouts()
@@ -55,7 +55,7 @@ func (s *Server) putLayout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteLayout(w http.ResponseWriter, r *http.Request) {
 	if err := s.opts.Layouts.Delete(r.PathValue("id")); err != nil {
-		writeJSON(w, layoutStatus(err), map[string]string{"error": "the layout was not deleted", "detail": err.Error()})
+		writeJSON(w, layoutStatus(err), map[string]string{"error": "the layout was not deleted", "detail": sentence(err)})
 		return
 	}
 	s.publishLayouts()

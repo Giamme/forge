@@ -57,6 +57,9 @@ func fakeServe() {
 	var once sync.Once
 	mux := http.NewServeMux()
 	mux.HandleFunc("/app/health", func(w http.ResponseWriter, r *http.Request) {
+		for silent() {
+			time.Sleep(20 * time.Millisecond)
+		}
 		if r.Header.Get("X-Forge-Dash-Token") != token {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -66,6 +69,9 @@ func fakeServe() {
 			"terminals": strings.FieldsFunc(os.Getenv("FORGE_DASH_FAKE_TERMINALS"), func(r rune) bool { return r == ',' })})
 	})
 	mux.HandleFunc("/app/shutdown", func(w http.ResponseWriter, r *http.Request) {
+		for silent() {
+			time.Sleep(20 * time.Millisecond)
+		}
 		if r.Header.Get("X-Forge-Dash-Token") != token || r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -77,6 +83,12 @@ func fakeServe() {
 	fmt.Printf("forge-dash on http://127.0.0.1:%d/ (test)\n", listener.Addr().(*net.TCPAddr).Port)
 	<-done
 	time.Sleep(50 * time.Millisecond) // let the answer go out
+}
+
+// silent says whether the fake server answers nothing: while the file FORGE_DASH_FAKE_SILENT is there.
+func silent() bool {
+	_, err := os.Stat(os.Getenv("FORGE_DASH_FAKE_SILENT"))
+	return err == nil
 }
 
 func testOptions(t *testing.T, build string) (Options, *bytes.Buffer, *bytes.Buffer) {
@@ -237,7 +249,7 @@ func TestOpenStartsOneServerAndASecondOpenReusesIt(t *testing.T) {
 		t.Fatalf("no live server recorded: %+v", first)
 	}
 	link := strings.TrimSpace(stdout.String())
-	if want := "forge dash: " + Link(first, ""); link != want {
+	if want := "forge dash: " + Link(first, "", false); link != want {
 		t.Fatalf("printed %q, want %q", link, want)
 	}
 	stdout.Reset()
@@ -250,6 +262,26 @@ func TestOpenStartsOneServerAndASecondOpenReusesIt(t *testing.T) {
 	}
 	if got := strings.TrimSpace(stdout.String()); got != link {
 		t.Fatalf("the second open printed %q, want the same link %q", got, link)
+	}
+}
+
+// A window without extensions says so before the #, where the page reads it, and opens where one can be turned off;
+// a run that is named still opens.
+func TestLinkOfAWindowWithoutExtensions(t *testing.T) {
+	state := &State{Port: 8766, Token: "tok"}
+	for _, c := range []struct {
+		key          string
+		noExtensions bool
+		want         string
+	}{
+		{"", false, "http://127.0.0.1:8766/?token=tok"},
+		{"ab12", false, "http://127.0.0.1:8766/?token=tok#/runs/ab12"},
+		{"", true, "http://127.0.0.1:8766/?token=tok&extensions=off#/extensions/manage"},
+		{"ab12", true, "http://127.0.0.1:8766/?token=tok&extensions=off#/runs/ab12"},
+	} {
+		if got := Link(state, c.key, c.noExtensions); got != c.want {
+			t.Errorf("Link(%q, %v) = %s, want %s", c.key, c.noExtensions, got, c.want)
+		}
 	}
 }
 
@@ -386,6 +418,97 @@ func TestStatusAndStop(t *testing.T) {
 	}
 	if code := Status(o); code != ExitNotRunning {
 		t.Fatalf("status after stop: exit %d", code)
+	}
+}
+
+// An app that hangs, or one on a computer too busy to answer in time, is not gone.
+func TestAnAppThatDoesNotAnswerIsNotLeftForAnother(t *testing.T) {
+	o, stdout, stderr := testOptions(t, "build-1")
+	file := filepath.Join(t.TempDir(), "silent")
+	o.Env = append(o.Env, "FORGE_DASH_FAKE_SILENT="+file)
+	o.Patience = 100 * time.Millisecond
+	if code := Open(o); code != ExitOK {
+		t.Fatalf("open: %d %s", code, stderr)
+	}
+	first := ReadState(o.StateDir)
+	hush := func() {
+		t.Helper()
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	same := func(when string) {
+		t.Helper()
+		if now := ReadState(o.StateDir); now == nil || now.PID != first.PID || !proc.Alive(first.PID) {
+			t.Fatalf("%s: it was left or ended: %+v", when, now)
+		}
+	}
+
+	hush()
+	for name, run := range map[string]func(Options) int{"open": Open, "stop": Stop} {
+		stderr.Reset()
+		if code := run(o); code != ExitInUse {
+			t.Fatalf("%s: exit %d, want %d", name, code, ExitInUse)
+		}
+		if said := stderr.String(); !strings.Contains(said, "does not answer") || !strings.Contains(said, "forge dash "+name+" --force") {
+			t.Errorf("%s does not say what to do: %s", name, said)
+		}
+		same(name)
+	}
+	stdout.Reset()
+	if code := Status(o); code != ExitOK || !strings.Contains(stdout.String(), "not answering") {
+		t.Errorf("status: exit %d %s", code, stdout)
+	}
+	o.Ask = func(string) bool { return false }
+	if code := Open(o); code != ExitInUse {
+		t.Fatalf("answered no: exit %d", code)
+	}
+	same("answered no")
+	o.Ask = nil
+
+	// It was only slow: once it answers, open goes on with it.
+	o.Patience = 20 * time.Second
+	time.AfterFunc(2500*time.Millisecond, func() { _ = os.Remove(file) })
+	if code := Open(o); code != ExitOK {
+		t.Fatalf("open of a slow app: exit %d %s", code, stderr)
+	}
+	same("slow")
+
+	hush()
+	o.Patience, o.Force = 100*time.Millisecond, true
+	if code := Open(o); code != ExitOK {
+		t.Fatalf("open --force: exit %d %s", code, stderr)
+	}
+	second := ReadState(o.StateDir)
+	if second.PID == first.PID || proc.Alive(first.PID) {
+		t.Fatalf("open --force did not replace it: %+v", second)
+	}
+	if code := Stop(o); code != ExitOK || !proc.WaitGone(second.PID, 2*time.Second) || ReadState(o.StateDir) != nil {
+		t.Fatalf("stop --force: exit %d", code)
+	}
+}
+
+func TestASilentPortOfAnotherProgramIsNotTheApp(t *testing.T) {
+	// The app went without a word (a power cut), and by now another program has its pid and a silent one
+	// its port.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	o, _, stderr := testOptions(t, "build-1")
+	if err := os.MkdirAll(o.StateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	state := &State{PID: os.Getpid(), Program: "/opt/forge-dash", Port: listener.Addr().(*net.TCPAddr).Port, Token: "x", Build: "build-1"}
+	if err := WriteState(o.StateDir, state); err != nil {
+		t.Fatal(err)
+	}
+	if code := Open(o); code != ExitOK {
+		t.Fatalf("open: exit %d %s", code, stderr)
+	}
+	if now := ReadState(o.StateDir); now.PID == state.PID || now.Program != o.Self {
+		t.Fatalf("recorded %+v", now)
 	}
 }
 
