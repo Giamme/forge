@@ -10,7 +10,9 @@ interface Kit {
 
 let kit: Kit
 let app: MessagePort
+let near: MessagePort // the kit's end of it
 const calls: { id: number; method: string; params: unknown }[] = []
+const askers: (() => void)[] = []
 
 beforeAll(async () => {
   // The kit asks its parent (here the window itself) for the hello; the test answers with a port.
@@ -26,7 +28,9 @@ beforeAll(async () => {
   const nonce = await asked
   const channel = new MessageChannel()
   app = channel.port1
+  near = channel.port2
   app.onmessage = (event) => {
+    if (event.data === 'that was all') return askers.shift()!()
     const data = event.data as { id: number; method: string; params: unknown }
     if (data.id !== undefined) calls.push(data)
   }
@@ -42,6 +46,15 @@ beforeAll(async () => {
 afterAll(() => app.close())
 
 const answer = (id: number, result: unknown) => app.postMessage({ jsonrpc: '2.0', id, result })
+
+// heard waits until all has come that the kit has said so far. A timeout cannot tell: on a slow machine it ends first.
+const heard = () => new Promise<void>((done) => (askers.push(done), near.postMessage('that was all')))
+
+// A page has eight calls on their way at most: what a test leaves without an answer would hold the next one's back.
+afterEach(async () => {
+  await heard()
+  for (const { id } of calls.splice(0)) answer(id, {})
+})
 
 describe("the kit's client", () => {
   it('sets the theme from the hello', () => {
@@ -477,18 +490,15 @@ describe('the keyboard in a page', () => {
   const el = (id: string) => box.querySelector<HTMLElement>(`#${id}`)!
   const here = () => document.activeElement!.id || 'nothing'
   const page = (html: string) => (box = make(html))
-  const tab = (from?: string, shiftKey = false, key = 'Tab') => {
+  const tab = async (from?: string, shiftKey = false, key = 'Tab') => {
     if (from) el(from).focus()
     const before = calls.length
     const event = new KeyboardEvent('keydown', { key, code: 'Tab', shiftKey, bubbles: true, cancelable: true })
     document.activeElement!.dispatchEvent(event)
-    return new Promise((done) =>
-      setTimeout(() => {
-        const handed = calls.slice(before)
-        for (const { id } of handed) answer(id, { handled: true })
-        done(handed.length ? `the app ${JSON.stringify([handed[0].method, (handed[0].params as { shift: boolean }).shift])}` : event.defaultPrevented ? here() : 'the browser')
-      }),
-    )
+    await heard()
+    const handed = calls.slice(before)
+    for (const { id } of handed) answer(id, { handled: true })
+    return handed.length ? `the app ${JSON.stringify([handed[0].method, (handed[0].params as { shift: boolean }).shift])}` : event.defaultPrevented ? here() : 'the browser'
   }
   const back = (from: string) => tab(from, true)
   // The app takes the keyboard out of the page for a menu of its own, and gives it back to the page's window.
