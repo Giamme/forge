@@ -64,7 +64,7 @@ export default function ModelsPanel() {
             setPicked(row.alias)
             commands.openPanel('model')
           }}
-          empty={<Say>No attempt with a recorded model matches these filters.</Say>}
+          empty={<Say>No try with a recorded model matches these filters.</Say>}
         />
       </div>
       <Observational caveats={lead.caveats} />

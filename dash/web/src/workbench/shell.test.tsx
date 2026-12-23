@@ -95,6 +95,16 @@ describe('the area bar', () => {
     expect(tile('Projects')).toHaveFocus()
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
     expect(tile('Home, 2 waiting')).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}') // past New run, round to the last
+    expect(tile('Settings')).toHaveFocus()
+  })
+
+  it('is one stop of the Tab key, at the open area', async () => {
+    const m = renderShell({}, undefined, '#/library/models')
+    const stops = () => [...within(bar()).getAllByRole('link'), ...within(bar()).getAllByRole('button')].filter((key) => key.tabIndex === 0)
+    expect(stops()).toEqual([tile('Library')])
+    act(() => m.store.goArea('runs'))
+    await waitFor(() => expect(stops()).toEqual([tile('Runs')]))
   })
 
   it('names each area and its key in a tooltip', async () => {
@@ -114,6 +124,30 @@ describe('the sidebar', () => {
     await userEvent.click(within(skills).getByRole('link', { name: 'Marketplace' }))
     expect(window.location.hash).toBe('#/library/skills/marketplace')
     expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Marketplace')
+  })
+
+  it('is gone through like a tree: one stop, Left to the head of a group and to fold it, Right to open it', async () => {
+    renderShell({}, undefined, '#/library/skills/marketplace')
+    const side = screen.getByRole('complementary', { name: 'Library sidebar' })
+    const skills = within(side).getByRole('group', { name: 'Skills' })
+    const installed = () => within(skills).queryByRole('link', { name: 'Installed' })
+    within(side).getByRole('searchbox', { name: 'Filter library' }).focus()
+    await userEvent.tab()
+    expect(within(skills).getByRole('link', { name: 'Marketplace' })).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}')
+    expect(installed()).toHaveFocus()
+    await userEvent.keyboard('{ArrowLeft}')
+    const head = within(skills).getByRole('button', { name: 'Skills' })
+    expect(head).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}') // open already
+    expect(head).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(installed()).toBeNull()
+    await userEvent.keyboard('{ArrowRight}{ArrowDown}')
+    expect(installed()).toHaveFocus()
+    await userEvent.tab()
+    expect(within(side).getByRole('separator', { name: 'Sidebar width' })).toHaveFocus()
   })
 
   it('has all projects over each of them, and says a lamp and a number in words too', async () => {

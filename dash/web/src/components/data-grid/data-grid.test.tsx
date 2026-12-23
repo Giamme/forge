@@ -338,6 +338,74 @@ describe('DataGrid', () => {
     expect(all()).toEqual(['dir', 'file', 'c', 'b'])
   })
 
+  it('has one head’s keys as stops at a time, and Left and Right go from head to head', async () => {
+    await renderPanel(<Grid />)
+    grid().focus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Name' })).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(screen.getByRole('button', { name: 'Size' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Size column' })).toHaveFocus()
+    await userEvent.tab()
+    const edge = screen.getByRole('separator', { name: 'Width of Size' })
+    expect(edge).toHaveFocus()
+    const width = Number(edge.getAttribute('aria-valuenow'))
+    await userEvent.keyboard('{ArrowRight}') // on an edge the arrows are its own
+    expect(edge).toHaveAttribute('aria-valuenow', String(width + 16))
+    await userEvent.tab()
+    expect(screen.getByRole('searchbox', { name: 'Filter Name' })).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    expect(edge).toHaveFocus()
+  })
+
+  it('keeps the arrow keys of a head’s menu in the menu', async () => {
+    await renderPanel(<Grid />)
+    screen.getByRole('button', { name: 'Size column' }).focus()
+    await userEvent.keyboard('{Enter}')
+    await screen.findByRole('menuitem', { name: 'Sort ascending' })
+    await userEvent.keyboard('{End}')
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Hide column' })).toHaveFocus())
+  })
+
+  it('has one stop for the keys that fold its groups, and the arrow keys go through them', async () => {
+    const flat = ITEMS.map(({ children: _, ...row }) => row)
+    function Grouped() {
+      const [closed, setClosed] = useState<string[]>([])
+      return <Grid data={flat} groups={{ of: (row) => row.kind, head: (kind) => kind, order: ['dir'], closed, onFold: (kind, to) => setClosed(to ? [kind] : []) }} />
+    }
+    await renderPanel(<Grouped />)
+    const [dir, file] = ['dir 1', 'file 2'].map((name) => screen.getByRole('button', { name }))
+    expect([dir, file].map((key) => key.tabIndex)).toEqual([0, -1])
+    dir.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(file).toHaveFocus()
+    expect([dir, file].map((key) => key.tabIndex)).toEqual([-1, 0])
+    await userEvent.keyboard('{ArrowDown}')
+    expect(file).toHaveFocus() // the last
+    await userEvent.keyboard('{ArrowRight}')
+    expect(file).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(file).toHaveAttribute('aria-expanded', 'false')
+    expect(file).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(file).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{Home}')
+    expect(dir).toHaveFocus()
+  })
+
+  it('leaves the room of its heads over the row the keyboard goes to', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'THEAD' ? 68 : 36
+    })
+    try {
+      await renderPanel(<Grid />)
+      expect(grid().parentElement).toHaveStyle({ scrollPaddingTop: '68px' })
+    } finally {
+      height.mockRestore()
+    }
+  })
+
   it('ticks the row in focus with Space, and draws a column of boxes as narrow as it says', async () => {
     const onTick = vi.fn()
     const boxes: GridColumn<Item> = { id: 'pick', header: '', size: 34, enableSorting: false, enableHiding: false, meta: { title: 'Pick', fixed: true } }

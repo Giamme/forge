@@ -3,13 +3,13 @@
 // own views (Z25, BarViews.tsx), then notifications and Settings at the foot. A tile goes to an area: where the user
 // last was in it, or its root when it is already open. It never moves or closes a panel. The open area is a filled
 // tile with a 1 px ring. Names show in a tooltip with the key, and under the icons when the user turns "Names on the
-// bar" on (off by default). The arrow keys move between tiles.
-import type { KeyboardEvent } from 'react'
+// bar" on (off by default). It is one stop of the Tab key, and the arrow keys move between its tiles.
 import { Icon } from '@/components/icons'
 import { Mark } from '@/components/forge/mark'
 import { Tip } from '@/components/tooltip-button'
 import { useExtensions } from '@/lib/extensions'
 import { useTopic } from '@/lib/live'
+import { arrowsGo, oneStop } from '@/lib/one-stop'
 import { usePref } from '@/lib/prefs'
 import { waitsForYou, type TerminalList } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
@@ -23,6 +23,9 @@ import { shortcut } from './keys'
 import { AREA_BY_ID, BAR_AREAS, type AreaDef, type AreaId } from './pages'
 import { useApps } from './registry'
 
+const TILES = '[data-slot="bar-tile"]'
+const asOneStop = oneStop(TILES)
+
 export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; working?: number }) {
   const store = useWorkbench()
   const labels = usePref<unknown>(BAR_LABELS_KEY, false)[0] === true
@@ -32,15 +35,6 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
   const terminals = useTopic<TerminalList>('terminals')
   // What waits for the person: on Home the runs' tasks and plans, on Terminals the sessions that do.
   const waits: Partial<Record<AreaId, number>> = { home: waiting, terminals: terminals?.sessions.filter(waitsForYou).length }
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
-    const tiles = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="bar-tile"]')]
-    const index = tiles.indexOf(document.activeElement as HTMLElement)
-    if (index < 0) return
-    event.preventDefault()
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tiles.length - 1 : index + (event.key === 'ArrowDown' ? 1 : -1)
-    tiles[(next + tiles.length) % tiles.length]?.focus()
-  }
   const tile = (def: AreaDef, index?: number) => {
     const current = area === def.id
     const dot = !!waits[def.id]
@@ -75,10 +69,11 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
   const settings = AREA_BY_ID.settings
   return (
     <nav
+      ref={asOneStop}
       aria-label="Areas"
       data-slot="area-bar"
       data-labels={labels || undefined}
-      onKeyDown={onKeyDown}
+      onKeyDown={(event) => arrowsGo(event, TILES, { round: true })}
       className={cn(
         'flex flex-none flex-col items-center gap-0.5 overflow-y-auto bg-desk py-1.5 box-border [scrollbar-width:none]',
         labels ? 'w-16' : 'w-12',
