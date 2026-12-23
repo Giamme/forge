@@ -19,7 +19,7 @@ Do not draw a title, a menu bar, a dialog or a notice in the page. Ask the app, 
 
 | You want | Call |
 |---|---|
-| the open document's name, "not saved" | `forge.panel.set({ title, dirty, badge })` |
+| the open document's name, "not saved" | `forge.panel.set({ title, dirty, badge })`; with `home: true` the extension's name before it is the way back to all of them, and `panel.action` says `home` |
 | keys in the header (8 at most): make, undo, redo, a mode | `forge.panel.actions({ actions: [{ id, title, icon, on, disabled, primary, menu }] })`, and `forge.on('panel.action', ({ id, item }) => …)` |
 | a menu, on a right click or under a key | `forge.menu(event, [{ title, icon, keys, danger, run }, null, …])`; `null` is a line. `{ paste: true, run: (text) => … }` is the app's own Paste, with the capability `clipboard`: no page can read the clipboard itself |
 | a question, a line of text | `forge.ui.confirm({ title, text, danger })`, `forge.ui.prompt({ title, label, value })` |
@@ -67,6 +67,13 @@ page. For what a page wants of it use `~kit/background.js`: `answers(forge, { dr
 background page, `new Background(forge, { told })` and `await background.ask('draw', data)` on the page. It asks
 again until somebody is there. `bus.send` with `here: true` never leaves the window, so never use it for that.
 A picture goes along as a file: put it in `~own` (capability `own-files`) and name it in the question.
+
+## Several documents
+
+When people will want two of them side by side, give each a tab of its own: `forge.ui.open({ panel, document, title })`,
+from its menu, the middle button and Ctrl Enter. `~kit/tabs.js` has what the page of such a tab needs. A tool that shows
+the person something uses `~kit/show.js`: the page they look at goes there, and only without one they get a notice. The
+guide has both, under "Several documents at once" (docs/extensions.md).
 
 ## Before you call it done
 

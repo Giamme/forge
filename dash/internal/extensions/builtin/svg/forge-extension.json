@@ -1546,8 +1546,8 @@
       "changes": "document"
     },
     "show": {
-      "title": "Offer to open a drawing",
-      "description": "Gives the user a key in the app that opens a drawing in the studio, or a folder in its gallery.",
+      "title": "Show a drawing to the user",
+      "description": "Brings a drawing before the user in the studio, or a folder in its gallery. While they have no page of the studio in sight, or draw or write in it, they get a key in the app that opens it.",
       "handler": "page",
       "input": {
         "type": "object",
