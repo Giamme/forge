@@ -915,8 +915,9 @@ main lines are drawn, and the others when you look at a part (`A` draws them all
 
 **The ways through the code.** Wherever something comes in, be it an address that is asked, a page that opens, a command,
 a message or a program that starts, Flows follows it from function to function, down to the tables it reads and the
-services it calls. `K` plays it on the map, `N` goes to the next step, with its code below. Keep one, and it is a flow
-of the project that you can put in your own words. **Follow it** does the same from any function you pick.
+services it calls. `K` plays it on the map, `N` goes to the next step. Open the code of one with **Read it**, and it goes
+along with you from step to step. Keep a way, and it is a flow of the project that you can put in your own words.
+**Follow it** does the same from any function you pick.
 
 **What a change reaches.** `W` on a file or a function shows who would feel a change of it: what calls it, what calls
 those, up to the pages, addresses and commands, the nearer the brighter, and the tests that would notice. On a

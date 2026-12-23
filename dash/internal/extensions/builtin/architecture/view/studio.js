@@ -582,11 +582,12 @@ export class Studio {
       if (this.step?.flow === flow && this.step.step === step) this.arrive()
     })
   }
-  // arrive shows the step that is on, or all of the flow.
+  // arrive shows the step that is on, or all of the flow. The code that is open goes along.
   arrive() {
     const { atlas, openStep: step } = this
     const at = (path) => (path ? atlas.at(path) : null)
     this.room?.()
+    this.along?.()
     if (step && at(step.to) !== null) this.map?.arrive(at(step.from), at(step.to))
     else if (this.openFlow && !step) this.map?.span(this.subject)
     else this.reveal()

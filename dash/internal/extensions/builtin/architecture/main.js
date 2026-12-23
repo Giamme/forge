@@ -104,6 +104,7 @@ Object.assign(studio, {
     return studio.peek({ path, ...(kind === 'thing' && { line: thing.line }) })
   },
   peek: (what) => studio.attempt(() => code.open(what)),
+  along: () => studio.attempt(() => code.along()),
   // room has the map know what of it is free now.
   room: () => room({ fit: false }),
   // sight has the map show some parts in what is left of it, now that something else lies over it, or does no more.

@@ -5,6 +5,7 @@ import { oddIn } from '../read/hidden.js'
 import { languageOf, LANGUAGES } from '../read/languages.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { holds, piecesOf } from './diff.js'
+import { codeOf } from './flows.js'
 import { inkOf } from './ink.js'
 
 const BLOCK = 200 // lines drawn as one piece: those out of sight cost nothing
@@ -68,19 +69,39 @@ export class Code {
     this.studio = studio
     this.el = el
     this.at = null
+    this.next = null // what is shown next, once its lines are there
   }
 
-  // open shows a file at a line. In a comparison it shows what changed in it, when that is what one came for.
-  async open({ path, line = 0, side }) {
+  // open shows a file at a line. call: it is the line that leads to a step of a flow, not what it leads to.
+  async open(what) {
     const { studio } = this
-    const { compare, atlas } = studio
-    const { file, changed } = this.placed(path)
-    const view = !compare ? 'after' : changed ? 'diff' : file && !file.after ? 'before' : file && !file.before ? 'after' : (side ?? 'after')
-    this.at = { path, line, side: side ?? 'after', view, changed, text: null, of: compare }
+    const { atlas } = studio
+    const { file } = this.placed(what.path)
+    Object.assign(this, { at: this.begin(what), next: null })
     studio.now()
     // It lies over the foot of the map: what one looks at goes up.
-    studio.sight(studio.subject.length ? studio.subject : [atlas.at(file?.after?.path ?? path)].filter(Boolean))
+    studio.sight(studio.subject.length ? studio.subject : [atlas.at(file?.after?.path ?? what.path)].filter(Boolean))
     await this.read()
+  }
+  // begin is what one is to read, before its lines are there. In a comparison that is what changed in the file, when this
+  // is what one came for.
+  begin({ path, line = 0, side, call = false }) {
+    const { compare } = this.studio
+    const { file, changed } = this.placed(path)
+    const view = !compare ? 'after' : changed ? 'diff' : file && !file.after ? 'before' : file && !file.before ? 'after' : (side ?? 'after')
+    return { path, line, side: side ?? 'after', call, view, changed, text: null, of: compare }
+  }
+  // along has the code that is open go along with a flow: at each step one reads what happens there. The lines of the step
+  // before stay until those are there.
+  async along() {
+    const { studio, at } = this
+    const { openStep: step } = studio
+    const place = at && step && codeOf(studio.atlas, step, at)
+    if (!place) return
+    const now = this.next ?? at
+    if (place.path === now.path && (place.line ?? 0) === now.line) return
+    this.next = this.begin({ ...place, call: at.call })
+    await this.read({ at: this.next })
   }
   // placed is what the map knows of a file: { file, changed }.
   placed(path) {
@@ -91,7 +112,7 @@ export class Code {
     return { file, changed: !!compare && (apart ? apart.was === 'changed' : !!file?.before && !!file.after && atlas.get(file.after.path)?.was === 'changed') }
   }
   close() {
-    this.at = null
+    Object.assign(this, { at: null, next: null })
     this.studio.now()
     this.studio.sight([])
     this.studio.map.el.focus({ preventScroll: true })
@@ -108,10 +129,12 @@ export class Code {
     return [compare?.before, compare?.after ?? state]
   }
   // read gets the lines. Where there were some already, anew, those stay until then, and so does the place one is at.
-  async read({ anew = false } = {}) {
-    const { studio, at } = this
+  async read({ anew = false, at = this.at } = {}) {
+    const { studio } = this
     const { compare, desk, atlas } = studio
     const mine = (at.reading = {})
+    // Until they are there one may have opened something else, or closed it.
+    const wanted = () => (at === this.at || at === this.next) && at.reading === mine
     at.shown = this.shown
     const { file, changed } = this.placed(at.path)
     const got = { changed, view: anew && at.view === 'diff' && !changed ? 'after' : at.view, text: null, problem: null, same: null }
@@ -124,9 +147,9 @@ export class Code {
         else if (!pieces.length) got.same = now === then ? 'Only its permissions changed.' : `It was ${then}.`
         // The line one came for may stand where nothing changed.
         else if (!anew && at.line && !holds(pieces, at.line, at.side)) {
-          if (this.at !== at || at.reading !== mine) return undefined
+          if (!wanted()) return undefined
           at.view = at.side === 'before' ? 'before' : 'after'
-          return this.read()
+          return this.read({ at })
         } else Object.assign(got, { text, pieces })
       } else {
         const state = got.view === 'before' ? compare.before : (compare?.after ?? studio.state)
@@ -139,9 +162,10 @@ export class Code {
     } catch (error) {
       got.problem = error.message
     }
-    if (this.at !== at || at.reading !== mine) return undefined
+    if (!wanted()) return undefined
     const line = anew && at.line && at.view === got.view && got.text !== null && at.text !== null ? lineNow(at, got) : at.line
     Object.assign(at, got, { line, odd: oddAt(got) })
+    if (at === this.next) Object.assign(this, { at, next: null })
     studio.draw()
     if (!anew) requestAnimationFrame(() => this.el.querySelector('[data-here]')?.scrollIntoView({ block: 'center' }))
     return undefined
@@ -150,7 +174,7 @@ export class Code {
   draw() {
     const { studio } = this
     // It was opened to show something of what the map showed then.
-    if (this.at && this.at.of !== studio.compare) this.at = null
+    if (this.at && this.at.of !== studio.compare) Object.assign(this, { at: null, next: null })
     const { at } = this
     if (at?.shown && this.shown.some((state, i) => state !== at.shown[i])) studio.attempt(() => this.read({ anew: at.text !== null || !!at.problem || !!at.same }))
     this.el.hidden = !at

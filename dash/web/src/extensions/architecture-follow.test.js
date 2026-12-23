@@ -37,7 +37,7 @@ beforeEach(async () => {
   code = new Code(studio, document.createElement('div'))
   flows = new Flows(studio, document.createElement('div'))
   // What the page adds to it (main.js).
-  Object.assign(studio, { note: vi.fn(), go: vi.fn(), sight: vi.fn(), peek: (spot) => code.open(spot) })
+  Object.assign(studio, { note: vi.fn(), go: vi.fn(), sight: vi.fn(), peek: (spot) => code.open(spot), along: () => code.along() })
   await studio.open({ id: 'p1', name: 'shop' })
 }, 30_000)
 afterEach(() => {
@@ -212,6 +212,58 @@ describe('the code beside the map', () => {
       code.draw()
       expect(code.at).toMatchObject({ view: 'after', changed: false, text: before })
     })
+  })
+  it('goes along with a flow, from function to function or from one line that leads on to the next', async () => {
+    const press = (words) => {
+      flows.draw()
+      ;[...flows.el.querySelectorAll('.more-of button')].find((one) => one.textContent.includes(words)).click()
+    }
+    const at = async (line) => {
+      await vi.waitFor(() => {
+        code.draw()
+        expect(here()).toBe(line)
+      })
+      return code.at.path
+    }
+    await studio.trail(await door('POST /orders'), 0)
+    expect(code.at).toBeNull() // nothing opens by itself
+    await studio.pickStep(studio.openFlow.id, 1)
+    press('Read it')
+    expect(await at('5export async function place(cart) {')).toBe(PLACE)
+    // The lines of the step before stay until those of the next are there.
+    const seen = []
+    const { draw } = code
+    code.draw = () => (draw.call(code), seen.push(code.at?.text === null))
+    studio.pickStep(studio.openFlow.id, 2)
+    code.draw()
+    expect(await at('1export async function charge(card, sum) {')).toBe('api/pay/charge.js')
+    expect(seen).not.toContain(true)
+    code.draw = draw
+    // All of the flow, or the end of it, leaves what one reads.
+    await studio.pickStep(studio.openFlow.id, -1)
+    expect(await at('1export async function charge(card, sum) {')).toBe('api/pay/charge.js')
+    await studio.pickStep(studio.openFlow.id, 2)
+    press('await charge(')
+    expect(await at('7  await charge(cart.card, sum)')).toBe(PLACE)
+    await studio.pickStep(studio.openFlow.id, 1)
+    expect(await at('6  res.json(await place(req.body))')).toBe('api/routes/orders.js')
+    // What one opens or closes meanwhile goes before it.
+    studio.pickStep(studio.openFlow.id, 2)
+    code.close()
+    await new Promise((next) => setTimeout(next, 60))
+    expect(code.at).toBeNull()
+  })
+  it('goes along with a written flow too, where a step names its code', async () => {
+    await studio.say('Write a flow', [[['flows', 'f'], { id: 'f', title: 'An order', steps: [{ to: 'api/routes/orders.js', where: 'api/routes/orders.js:7' }, { from: 'api/routes/orders.js', to: 'api/orders' }, { from: 'api/orders', to: CHARGE }] }]])
+    await studio.pickStep('f', 0)
+    await code.open({ path: 'api/mail/send.js' })
+    await studio.pickStep('f', 0)
+    await vi.waitFor(() => expect(code.at).toMatchObject({ path: 'api/routes/orders.js', line: 7, text: expect.any(String) }))
+    // A folder has no code.
+    await studio.pickStep('f', 1)
+    expect(code.next).toBeNull()
+    await studio.pickStep('f', 2)
+    await vi.waitFor(() => expect(code.at).toMatchObject({ path: 'api/pay/charge.js', line: 1, text: expect.any(String) }))
   })
   it('goes by what one asks for while it is read again', async () => {
     await studio.compareWith({ from: commits[0], to: 'main', title: 'What came' })

@@ -16,6 +16,17 @@ const BEAT = 2800 // how long a step stays while a flow plays
 const HITS = 60 // that a search shows
 const DEEP = 5 // steps are set in so far at most
 
+// linesOf are the lines in which a written step says it happens: [{ path, line }], of files that are on the map.
+const linesOf = (atlas, { where }) => [...(where ?? '').matchAll(/([\w@.\-/[\]()]+\.\w+)(?::(\d+))?/g)].filter(([, path]) => atlas.files.has(path)).map(([, path, line]) => ({ path, line: Number(line) || 0 }))
+// codeOf is where one reads what happens in a step: the function it comes to, or, with call, the line that leads there;
+// else the file it goes to. A folder has no code: null.
+export function codeOf(atlas, step, { call = false } = {}) {
+  const { kind, path, thing } = atlas.get(atlas.at(step.to ?? '')) ?? {}
+  const there = step.path ? { path: step.path, line: step.line } : kind === 'thing' ? { path, line: thing.line } : null
+  const leads = step.at ? (step.code ? step.at : null) : linesOf(atlas, step)[0]
+  return (call ? (leads ?? there) : (there ?? leads)) ?? (kind === 'file' ? { path } : null)
+}
+
 export const DOOR_ICONS = { route: 'globe', page: 'app-window', command: 'terminal', rpc: 'radio-tower', take: 'inbox', start: 'play', function: 'square-function' }
 
 export class Flows {
@@ -174,7 +185,7 @@ export class Flows {
     const { studio } = this
     const { path, line } = one.at
     return html`<div class="more-of">
-      ${one.code ? html`<button type="button" class="call mono-code" title=${`${path}:${line}`} @click=${() => studio.peek({ path, line })}><span>${one.code}</span></button>` : nothing}
+      ${one.code ? html`<button type="button" class="call mono-code" title=${`${path}:${line}`} @click=${() => studio.peek({ path, line, call: true })}><span>${one.code}</span></button>` : nothing}
       <div class="keys">
         <button type="button" class="fd-key" data-size="small" @click=${() => studio.peek({ path: one.path, line: one.line })}><fd-icon name="file-code" size="14"></fd-icon>Read it</button>
         ${talkKey(studio, 'Explain it', `Explain step ${studio.step.step + 1} of what happens at ${studio.openFlow.title}: \`${one.name}\` in \`${one.path}:${one.line}\`, called from \`${path}:${line}\`.`)}
@@ -236,13 +247,13 @@ export class Flows {
     const on = flow && studio.step?.step === i
     // Of a function also its file: others may have the same name.
     const file = fileOf(one.to) === one.to ? '' : baseOf(fileOf(one.to))
-    const where = [...(one.where ?? '').matchAll(/([\w@.\-/[\]()]+\.\w+)(?::(\d+))?/g)].filter(([, path]) => atlas.files.has(path))
+    const where = linesOf(atlas, one)
     return html`<li ?data-on=${on}>
       <button type="button" class="step" aria-current=${on ? 'step' : nothing} ?disabled=${!flow} @click=${() => { this.stop(); this.go(i) }}><i>${i + 1}</i><span class="what">${one.from ? html`${name(one.from)} → ` : nothing}<b>${name(one.to)}</b>${file ? html`<small>${file}</small>` : nothing}</span>${!on && one.says ? html`<span class="says">${one.says}</span>` : nothing}</button>
       ${on
         ? html`<div class="more-of">
             ${studio.fields.field({ of: `step ${i} of ${flow.id}`, label: `What happens in step ${i + 1}`, rows: 2, hint: 'What happens here', text: one.says ?? '', readOnly, keep: (said) => this.write(flow, 'Describe a step', (list) => list.map((step, j) => (j === i ? { ...step, says: said } : step))) })}
-            ${where.length ? html`<ul class="proof">${where.map(([, path, line]) => html`<li><button type="button" class="line" @click=${() => studio.peek({ path, line: Number(line) || 1 })}><span>${path.split('/').pop()}</span><i>${line ? `:${line}` : ''}</i></button></li>`)}</ul>` : nothing}
+            ${where.length ? html`<ul class="proof">${where.map(({ path, line }) => html`<li><button type="button" class="line" @click=${() => studio.peek({ path, line, call: true })}><span>${baseOf(path)}</span><i>${line ? `:${line}` : ''}</i></button></li>`)}</ul>` : nothing}
             ${readOnly ? nothing : html`<div class="keys">
               <button type="button" class="fd-tool" aria-label="Move the step up" data-tip="Earlier" ?disabled=${i === 0} @click=${() => this.move(flow, i, -1)}><fd-icon name="arrow-up" size="14"></fd-icon></button>
               <button type="button" class="fd-tool" aria-label="Move the step down" data-tip="Later" ?disabled=${i === flow.steps.length - 1} @click=${() => this.move(flow, i, 1)}><fd-icon name="arrow-down" size="14"></fd-icon></button>
