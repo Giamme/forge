@@ -18,8 +18,8 @@ import { World } from './world.js'
 
 const FLIGHT = 420 // ms a flight of the eye takes
 const EDGE = 8 // px that something has to be off the view's edge to be in it
-// Where there is no graphics card, for how many ms a picture may be drawn: above the first, what moves is drawn at half the
-// size, and above the second what is still gets no finer.
+// For how many ms a picture may be drawn: above the first, what moves is drawn at half the size, and above the second what
+// is still gets no finer.
 const SLUGGISH = 70
 const SLOW = 250
 
@@ -111,7 +111,8 @@ export class Stage {
     this.through = null
     this.flight = null
     this.slow = false // whether the model is too much to draw it whole while it moves
-    this.heavy = false // and to draw it ever finer
+    this.late = 0 // how many pictures in a row were late, on a graphics card
+    this.heavy = false // whether the model is too much to draw it ever finer
     this.pictures?.forget()
     const kept = this.kept.get(doc.folder)
     this.eye.state = kept ?? START
@@ -221,21 +222,27 @@ export class Stage {
         this.draw()
         this.calm = now
       } else {
-        if (painter.soft && this.done > 1 && took > SLOW) this.heavy = true
+        if (this.done > 1 && (painter.soft ? took : painter.pace.each) > SLOW) this.heavy = true
         if (this.heavy || this.done >= most) return
-        this.done = painter.settle(this.world, this.eye, this.options(), painter.soft ? 1 : 10, most)
+        this.done = painter.settle(this.world, this.eye, this.options(), 10, most)
         if (this.done >= most) return
       }
     }
     this.frame ||= requestAnimationFrame((next) => this.tick(next))
   }
 
-  // judge finds out what a machine without a graphics card can do: the first number too many says so, and three good ones
-  // that it is quick enough.
+  // judge finds out what the machine can do. Without a graphics card the first number too many says so, and three good ones
+  // that it is quick enough. With one it is three too many in a row: once, the page may have been at something else.
   judge(took) {
     this.after--
     this.cost = Math.max(this.cost, took)
     if (this.small) return
+    if (!this.painter.soft) {
+      this.late = took > SLUGGISH ? this.late + 1 : 0
+      this.slow = this.late > 2
+      this.heavy = false // it finds out anew each time
+      return
+    }
     if (this.cost > SLUGGISH || !this.after) this.slow = this.cost > SLUGGISH
     if (this.cost > SLOW || !this.after) this.heavy = this.cost > SLOW
   }
@@ -276,7 +283,7 @@ export class Stage {
     const programs = painter?.programs
     if (painter) painter.show(world, eye, { ...this.options(), small }, this.moved)
     else this.camera()
-    this.after = painter?.soft && painter.programs === programs ? 3 : 0
+    this.after = painter?.programs === programs ? 3 : 0
     this.moved = false
     this.over.draw()
   }

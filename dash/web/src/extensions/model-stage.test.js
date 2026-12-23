@@ -38,6 +38,7 @@ async function opened({ soft = false } = {}) {
   const painter = {
     soft,
     programs: 0,
+    pace: { each: 0 },
     size() {},
     show(world, _eye, { small }, moved) {
       Object.assign(painter, { programs: 5, last: world })
@@ -185,7 +186,7 @@ it('draws what moves at half the size where that takes long, and whole once it s
   expect(stage.slow).toBe(false) // whole pictures are quick again
 })
 
-it('gets no finer where one picture takes a quarter of a second, and never draws small with a graphics card', async () => {
+it('gets no finer where one picture takes a quarter of a second', async () => {
   const slow = await opened({ soft: true })
   slow.still()
   slow.stage.turn(9, 0)
@@ -202,14 +203,33 @@ it('gets no finer where one picture takes a quarter of a second, and never draws
   slow.still()
   expect(slow.stage.heavy).toBe(false)
   expect(slow.drew()).toContain('finer')
-  const quick = await opened()
-  quick.still()
-  quick.drew()
-  for (let i = 0; i < 4; i++) {
-    quick.stage.turn(9, 0)
-    quick.frame(300)
+})
+
+it('takes a graphics card for slow once three pictures in a row were late, for one may be late for any reason', async () => {
+  const { stage, painter, frame, still, drew } = await opened()
+  const turns = (...times) => {
+    for (const ms of times) {
+      stage.turn(9, 0)
+      frame(ms)
+    }
+    return drew().map((one) => one.slice(0, 5))
   }
-  expect(quick.drew()).toEqual(Array(4).fill('whole, turned'))
+  still()
+  drew()
+  expect(turns(16, 300, 16, 300, 300, 16)).toEqual(Array(6).fill('whole'))
+  expect(turns(90, 90, 90, 90)).toEqual(['whole', 'whole', 'small', 'small'])
+  still()
+  expect(drew().slice(0, 2)).toEqual(['whole, turned', 'finer'])
+  expect(stage.slow).toBe(false)
+  // One that draws at each picture for so long gets no finer, and tries again the next time.
+  painter.pace.each = 300
+  expect(turns(16)).toEqual(['whole'])
+  still()
+  expect([drew(), stage.heavy]).toEqual([['finer'], true])
+  painter.pace.each = 2
+  turns(16)
+  still()
+  expect([drew().length > 9, stage.heavy]).toEqual([true, false])
 })
 
 it('has the card made ready while the wall shows, step by step, and leaves it when a model is opened or it is ready', async () => {
