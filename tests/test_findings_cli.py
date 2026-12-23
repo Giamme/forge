@@ -112,6 +112,17 @@ class FindingsCliTests(unittest.TestCase):
         self.assertEqual(len(rows), 1, rows)
         return rows[0]["fp"]
 
+    def test_what_was_recorded_is_shown_when_the_repository_has_another_name(self):
+        fp = self.finding()
+        self.ok("dismiss", str(self.repo), fp, "--reason", "by design")
+        self.ok("tag", str(self.repo), fp, "--", "ui", "--add")
+        git(self.repo, "remote", "set-url", "origin", "git@github.com:acme/r.git")
+        row = self.show()["findings"][0]
+        self.assertNotEqual(row["fp"], fp)
+        self.assertEqual((row["status"], row["record"]["reason"], row["tags"]), ("dismissed", "by design", ["ui"]))
+        self.ok("reopen", str(self.repo), row["fp"])
+        self.assertEqual([(r["status"], r["tags"]) for r in self.show()["findings"]], [("open", ["ui"])])
+
     def test_show_lists_the_finding_open_with_default_tags_and_no_record(self):
         run = self.plan("plan", [BULLET])
         out = self.show()

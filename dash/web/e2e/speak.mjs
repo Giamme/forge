@@ -105,7 +105,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   await pressOn(page, card.getByRole('button', { name: 'Allow and turn on' }))
   const element = page.locator(PANEL)
   await openFromPalette('Open Speak', element)
-  const opened = () => pageOf(page, 'speak', 'Speak', () => window.studio?.loaded && window.studio.model.file)
+  const opened = () => pageOf(page, 'speak', 'Speak', () => !window.old && window.studio?.loaded && window.studio.model.file)
   let frame = await opened()
   const ask = (work, given) => frame.evaluate(work, given)
   const button = (name, exact = true) => frame.getByRole('button', { name, exact })
@@ -126,6 +126,9 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   else step('before its voices are on the computer, Speak lets each be heard, and says what they weigh and where they come from before it gets them')
 
   // ---- With the voices there. What is typed is heard, and the word that is said stands out.
+  // The app loads the page again for the changed files, a while later on a slow computer. The old page is told of the voices
+  // too, and what was typed went into it as it went away: it is marked, and the new one waited for.
+  await ask(() => (window.old = true))
   const manifest = join(extensions, 'speak', 'forge-extension.json')
   const { models: [voices], ...rest } = JSON.parse(readFileSync(manifest, 'utf8'))
   writeFileSync(join(extensions, 'speak', 'voices.json'), '{}\n')
@@ -136,7 +139,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
     return now?.state === 'on' && now.manifest?.models?.[0]?.files?.length === 1
   }, 20)
   await page.evaluate(() => (location.hash = '#/extensions/speak/speak'))
-  frame = await opened()
+  frame = await opened().catch(opened) // the old one's frame can go while it is looked at
   const ready = await until(() => ask(() => window.studio.model.ready))
   if (!anew || !ready) throw new Error(`the stand-in voices are not there: ${JSON.stringify(await about())?.slice(0, 600)}`)
 
