@@ -213,22 +213,15 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const tabs = page.locator('[data-slot=page-tabs] [role=tab]')
   await tabs.filter({ hasText: 'Issues' }).first().click({ timeout: 15_000 })
   frame = await pageNow('Issues, GitHub')
-  const names = (await tabs.allInnerTexts()).map((text) => text.replace(/\s+\d+$/, '').trim()) // Findings carries its count
-  const address = await page.evaluate(() => location.hash)
   // The list of last time shows first. The one that was just filed is in the new list, and has moved the others by then.
   await frame.locator('#row-issue-33').waitFor({ timeout: 15_000 })
-  await frame.locator('#row-issue-16').click()
-  // Where it stops, the frame tells why: the log has only the app's own words. First how long that page has been there, in
-  // ms, and how many projects it had.
-  const stuck = async (what) => {
-    const now = await frame.evaluate(() => [performance.now(), window.desk.turn, window.desk.shown, window.desk.trouble, ...['#strip', '#pane'].map((part) => document.querySelector(part)?.innerText.slice(0, 400))])
-    throw new Error(`${what}: ${JSON.stringify(now)}`)
-  }
-  await frame.getByRole('button', { name: 'Start a run', exact: true }).click().catch((error) => stuck(`#16 did not open (${error.message.split('\n')[0]})`))
+  const names = (await tabs.allInnerTexts()).map((text) => text.replace(/\s+\d+$/, '').trim()) // Findings carries its count
+  const address = await page.evaluate(() => location.hash)
+  await pressOn(page, frame.locator('#row-issue-16'))
+  await pressOn(page, frame.getByRole('button', { name: 'Start a run', exact: true }))
   const newRun = page.getByRole('group', { name: 'Start a run' })
   const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })
   const written = await until(() => goalBox.inputValue({ timeout: 500 }).then((text) => text.includes('(#16)') && text, () => null))
-  if (!written) await stuck('Start a run did not open New run with #16 as its goal')
   // The chip's title is the project's folder as forge keeps it: on Windows perhaps in its short form.
   const folders = await page.locator('[title]').evaluateAll((all) => all.map((el) => el.getAttribute('title')))
   const inShop = folders.some((folder) => existsSync(folder) && realpathSync.native(folder).toLowerCase() === projectDir.toLowerCase())
