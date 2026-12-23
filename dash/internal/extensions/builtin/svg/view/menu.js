@@ -6,6 +6,7 @@ import { entry } from './bar.js'
 import { command, paste } from './commands.js'
 import { copyFiles, copyFor, copyText, drop, keep, mend, moveElsewhere, moveTo, openTake, remove, savePicture, tidyAll } from './files.js'
 import { WAYS } from './gallery.js'
+import { openAlone } from './tab.js'
 import { sizeAt, sizeWords, upper } from './words.js'
 
 const run = (studio, work) => () => studio.attempt(() => work())
@@ -25,18 +26,25 @@ export const findDesign = (studio) =>
     () => (studio.design = null),
   )
 
-export function drawingsMenu(studio, entries, { rename, ask }) {
-  const { readOnly } = studio
+// drawingsMenu is for drawings in the gallery; with open for the one that is on the canvas, where the gallery's keys do
+// something else.
+export function drawingsMenu(studio, entries, { rename, ask, open = false }) {
+  const { readOnly, tab } = studio
   const one = entries.length === 1 ? entries[0] : null
   const paths = entries.map((entry) => entry.path)
   const better = one && studio.library.known(one)?.better
   const lost = better && other(better)
+  const wall = (keys) => (open ? undefined : keys)
+  const ways = [
+    ...(one && !open ? [{ title: readOnly ? 'Open' : 'Edit', icon: 'square-pen', keys: 'Enter', run: run(studio, () => studio.open(one.path)) }] : []),
+    ...(one && !tab?.is(one.path) ? [{ title: 'Open in a new tab', icon: 'panel-top', keys: wall('Ctrl Enter'), run: run(studio, () => openAlone(studio, one.path)) }] : []),
+  ]
   return [
-    ...(one ? [{ title: readOnly ? 'Open' : 'Edit', icon: 'square-pen', keys: 'Enter', run: run(studio, () => studio.open(one.path)) }, null] : []),
-    { title: one ? 'Copy the SVG' : 'Copy them as SVG', icon: 'copy', keys: 'Ctrl C', run: run(studio, () => copyText(studio, entries)) },
+    ...(ways.length ? [...ways, null] : []),
+    { title: one ? 'Copy the SVG' : 'Copy them as SVG', icon: 'copy', keys: wall('Ctrl C'), run: run(studio, () => copyText(studio, entries)) },
     { title: one ? 'Copy where it is' : 'Copy where they are', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: paths.join('\n') })) },
     null,
-    { title: one ? 'Make a copy' : 'Make copies', icon: 'copy-plus', keys: 'Ctrl D', disabled: readOnly, run: run(studio, () => copyFiles(studio, entries)) },
+    { title: one ? 'Make a copy' : 'Make copies', icon: 'copy-plus', keys: wall('Ctrl D'), disabled: readOnly, run: run(studio, () => copyFiles(studio, entries)) },
     ...(lost ? [{ title: `Make one for a ${lost} ground`, icon: lost === 'dark' ? 'moon' : 'sun', disabled: readOnly, run: run(studio, () => copyFor(studio, one, lost)) }] : []),
     ...(one ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: readOnly, run: rename }] : []),
     { title: 'Move to', icon: 'folder-input', disabled: readOnly, items: foldersFor(studio, paths) },
@@ -47,7 +55,7 @@ export function drawingsMenu(studio, entries, { rename, ask }) {
     ...toBoard(studio, paths),
     { title: `Ask your AI to change ${one ? 'it' : 'them'}`, icon: 'sparkles', disabled: readOnly, run: ask },
     null,
-    { title: 'Delete', icon: 'trash', keys: 'Del', danger: true, disabled: readOnly, run: run(studio, () => remove(studio, entries)) },
+    { title: 'Delete', icon: 'trash', keys: wall('Del'), danger: true, disabled: readOnly, run: run(studio, () => remove(studio, entries)) },
   ]
 }
 

@@ -7,7 +7,7 @@ import { Library } from '../../../extensions/model/doc/library.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
 import { fileMenu, modelMenu } from '../../../extensions/model/view/menu.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
-import { Tab } from '../../../extensions/model/view/tab.js'
+import { tabOf } from '../../../extensions/model/view/tab.js'
 import { Theirs } from '../../../extensions/model/view/theirs.js'
 import { Wall } from '../../../extensions/model/view/wall.js'
 import { project, serve, worker } from './model-kit.js'
@@ -27,7 +27,7 @@ const stage = () => ({
 // page is one of Model's pages on a project: the one that has the wall, or with a path the tab of that one.
 async function page(lab, path) {
   const studio = Object.assign(new Studio(lab.bridge), { stage: stage() })
-  if (path) studio.tab = new Tab(studio, path)
+  if (path) studio.tab = tabOf(studio, path)
   await studio.start(SHOP)
   await studio.tab?.show()
   return studio
@@ -54,7 +54,7 @@ it('opens one model or file, and has every other one and the wall in pages of th
   studio.go('wall')
   expect(lab.opened).toEqual([
     { panel: 'studio', document: ROBOT, title: 'Robot' },
-    { panel: 'studio', context: { wall: true } },
+    { panel: 'studio', context: { home: true } },
   ])
   expect([studio.place, studio.doc.folder]).toEqual(['edit', LAMP])
   const file = await page(lab, CRATE)
@@ -82,9 +82,9 @@ it('stays with its model under another name, also when it opens after that', asy
   const studio = await page(lab, LAMP)
   await rename(await other(lab), LAMP, 'Reading light', YOU)
   await studio.reload()
-  expect([studio.doc.folder, studio.tab.path]).toEqual(['models/reading-light', 'models/reading-light'])
+  expect([studio.doc.folder, studio.tab.name]).toEqual(['models/reading-light', 'models/reading-light'])
   const late = await page(lab, LAMP)
-  expect([late.doc.folder, late.tab.path]).toEqual(['models/reading-light', 'models/reading-light'])
+  expect([late.doc.folder, late.tab.name]).toEqual(['models/reading-light', 'models/reading-light'])
 })
 
 it('says that its model is gone, and an undo there brings back that one and nothing else', async () => {
@@ -145,14 +145,14 @@ it('says what is before the person from the page alone that they came to last', 
   const lab = shop()
   const [wall, lamp] = [await page(lab), await page(lab, LAMP)]
   const picked = async () => (await lab.bridge.store.get({ key: 'picked', scope: 'project' })).value
-  lamp.came()
-  wall.left()
+  lamp.here(true)
+  wall.here(false)
   lamp.sayPicked()
   wall.mark([ROBOT])
   wall.sayPicked()
   expect(await picked()).toMatchObject({ place: 'edit', open: LAMP })
-  wall.came()
-  lamp.left()
+  wall.here(true)
+  lamp.here(false)
   wall.sayPicked()
   expect(await picked()).toEqual({ place: 'wall', marked: [ROBOT], many: 1 })
 })

@@ -17,6 +17,7 @@ import { idle, soon } from './soon.js'
 export const YOU = 'You'
 
 const SAID = 60 // of what is picked that an AI is told by name
+const SENT = 400 // of the drawings that another page of the studio is to show
 
 export const LOOKS = ['select', 'hand'] // the tools that change nothing
 export const GROUNDS = [
@@ -52,6 +53,8 @@ export class Studio {
     this.moves = true // whether what is animated in a drawing runs
     this.ring = { many: 5, inner: 0.5 } // of the last polygon or star: its corners, and how deep they are cut
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
+    this.tab = null // the drawing that the page is open for alone (tab.js); null in the page that has them all
+    this.last = true // whether this is the page of the studio that the person came to last
     this.follows = true // whether the view goes along with that
     this.design = null // the app's extension for boards, {title, icon}, while it is on
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
@@ -131,14 +134,14 @@ export class Studio {
   }
 
   // survey goes over the project's drawings while the page has nothing else to do: what each has in common with the others,
-  // and what is wrong with it.
+  // and what is wrong with it. A page for one drawing asks that of those beside it.
   survey() {
-    const { library } = this
+    const { library, tab } = this
     if (this.looking === library) return
     this.looking = library
     const step = async () => {
       if (library !== this.library) return
-      const next = library.entries.filter((entry) => !library.known(entry)).slice(0, 24)
+      const next = library.entries.filter((entry) => !library.known(entry) && (!tab || entry.folder === folderOf(tab.name))).slice(0, 24)
       if (!next.length) {
         this.looking = null
         this.draw()
@@ -159,7 +162,7 @@ export class Studio {
     if (!library) return
     const changed = await library.load()
     if (library !== this.library) return
-    if (this.doc) await this.follow()
+    await (this.doc ? this.follow() : this.tab?.show())
     if (!changed) return
     this.marked = new Set([...this.marked].filter((id) => library.entry(id) || this.takes.get(id) || library.pictures.some((one) => one.path === id)))
     this.survey()
@@ -202,6 +205,7 @@ export class Studio {
 
   // show brings files into view in the gallery, marked.
   show(paths, { place = true, mark = true } = {}) {
+    if (this.tab) return void this.attempt(() => this.tab.home({ files: paths.slice(0, SENT) }))
     if (place) this.go('gallery')
     if (!paths.every(this.shows)) this.shelf = new Set(paths.map(folderOf)).size === 1 ? { kind: 'folder', path: folderOf(paths[0]) } : { kind: 'all' }
     this.find = ''
@@ -213,6 +217,7 @@ export class Studio {
 
   // showTakes brings results into view, marked.
   showTakes(ids, { mark = true } = {}) {
+    if (this.tab) return void this.attempt(() => this.tab.home({ takes: ids }))
     this.go('gallery')
     this.shelf = { kind: 'takes' }
     this.find = ''
@@ -223,7 +228,13 @@ export class Studio {
 
   // ---- places
 
+  // go is how a person gets to a place. The tab of a drawing has none but that: the others are the page's.
   go(place) {
+    if (this.tab) this.attempt(() => this.tab.home())
+    else this.turnTo(place)
+  }
+
+  turnTo(place) {
     if (this.place === place) return
     if (this.place === 'edit' && place !== 'edit') this.leave()
     this.went++
@@ -236,6 +247,7 @@ export class Studio {
 
   // open shows a drawing on the canvas, unless the person went somewhere else before it was read.
   async open(path) {
+    if (this.tab && !this.tab.is(path)) return this.tab.other(path)
     const went = ++this.went
     const doc = await Doc.open(this.steps, path, (error) => (error ? this.fail(error) : this.draw()))
     if (went !== this.went) return doc
@@ -269,20 +281,42 @@ export class Studio {
     this.draw()
   }
 
-  // follow takes in what somebody else wrote in the open drawing's file.
+  // follow takes in what somebody else wrote in the open drawing's file, and stays with a drawing that gets another name.
   async follow() {
     const { doc } = this
-    if (!(await doc.follow())) {
-      if (doc === this.doc) {
-        this.go('gallery')
-        if (doc !== this.stepping) await this.bridge.ui.toast({ title: `${nameOf(doc.path)} is not there any more`, lamp: 'amber' })
-      }
+    const { path } = doc
+    if (!(await doc.follow()) && !(await this.renamed(doc, path))) {
+      if (doc !== this.doc) return
+      this.turnTo('gallery')
+      if (this.tab) this.tab.lost()
+      else if (doc !== this.stepping) await this.bridge.ui.toast({ title: `${nameOf(doc.path)} is not there any more`, lamp: 'amber' })
       return
     }
     if (doc.changed && doc === this.doc) {
       this.keep()
       this.draw()
     }
+  }
+
+  // renamed has a drawing that is not where it was be where it is now, and answers whether it is anywhere.
+  async renamed(doc, was) {
+    const { library, steps } = this
+    const to = doc.path === was && (await steps.nowNamed(was, async (path) => (await library.load(), library.entry(path)), { once: doc === this.stepping }))
+    if (to && doc.path === was) this.moved(doc, to)
+    if (doc.path === was || !(await doc.follow())) return false
+    doc.changed = true // its name is another
+    return true
+  }
+
+  // moved has a drawing go on under another path. On the canvas it stays where it is, and on the ground that it was on.
+  moved(doc, path) {
+    if (this.canvas?.path === doc.path) this.canvas.path = path
+    if (this.under.of === doc.path) this.under.of = path
+    if (this.tab?.is(doc.path)) this.tab.name = path
+    doc.path = path
+    if (doc !== this.doc) return
+    this.marked = new Set([path])
+    this.lead = path
   }
 
   // ---- what is picked in the open drawing
@@ -309,9 +343,10 @@ export class Studio {
 
   // sayPicked writes down what the person has before them, for the AI's tools to work on: the first of many, and how many.
   // Another drawing is said at once, or an AI that asks in the same moment hears of the one before; picks wait a little.
+  // Of several pages the one that they came to last says it.
   sayPicked() {
     const { project, bridge, doc } = this
-    if (!project || !this.loaded) return
+    if (!project || !this.loaded || !this.last) return
     const value = doc
       ? { place: this.place, open: doc.path, picked: this.nodes.slice(0, SAID).map((node) => selectorOf(doc.drawing, node)), many: this.picked.length }
       : { place: this.place, marked: this.entries.slice(0, SAID).map((entry) => entry.path), many: this.marked.size, takes: this.takes.list.filter((take) => this.marked.has(take.id)).map((take) => take.id), folder: this.shelf.kind === 'folder' ? this.shelf.path : null }
@@ -319,6 +354,15 @@ export class Studio {
     if (said === this.told) return
     this.told = said
     bridge.store.set({ key: 'picked', scope: 'project', value }).catch(() => {}) // the panel is closing
+  }
+
+  // here is told that the person came to this page, or that they went to another one of the studio's, which says from then
+  // on what they have before them.
+  here(last) {
+    this.last = last
+    if (!last) return
+    this.told = null
+    this.sayPicked()
   }
 
   called = (keys = this.picked) => called(keys.map((key) => this.doc.drawing.get(key)).filter(Boolean))
@@ -359,11 +403,10 @@ export class Studio {
     if (!name || name === nameOf(doc.path)) return this.draw()
     this.must()
     await doc.saved
-    const path = await acts.rename(this, doc.path, name, YOU)
-    if (doc === this.doc) {
-      if (this.canvas) this.canvas.path = path // it stays where it is
-      await this.open(path)
-    }
+    const { path: was } = doc
+    const path = await acts.rename(this, was, name, YOU)
+    if (doc.path === was) this.moved(doc, path)
+    this.draw()
     return this.reload()
   }
 
@@ -434,23 +477,24 @@ export class Studio {
 
   say = (title, description, lamp = 'green') => this.bridge.ui.toast({ title, description, lamp }).catch(() => {})
 
-  // back takes the last step back, or does it again: that of the open drawing, or of any in the gallery.
+  // back takes the last step back, or does it again: that of the open drawing, or of any in the gallery. A page whose one
+  // drawing is gone has the steps of that.
   async back(undo = true) {
     this.held = null
-    const { doc, chose } = this
+    const { doc, chose, tab } = this
     if (undo && !doc && this.threw) {
       const back = await this.takes.back()
       return this.mark(back.map((take) => take.id))
     }
     this.stepping = doc // the person knows where its file went, if this takes it away
     this.code?.leave()
-    const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
+    const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo'](tab?.own))?.step
     this.keep()
     // What it did to the open drawing shows; anything else is read again.
     const only = doc && step?.files.every((file) => file.hunks && file.path === doc.path)
     if (!only) await this.reload()
     this.stepping = null
-    if (step && !doc) {
+    if (step && !doc && !tab) {
       const there = step.files.map((file) => (undo ? (file.from ?? file.path) : file.path)).filter((path) => this.library.entry(path))
       if (there.length && chose === this.chose) {
         this.mark(there)
@@ -463,11 +507,11 @@ export class Studio {
 
   // threw says whether the last thing done was to throw results away.
   get threw() {
-    return !!this.takes?.thrown && this.takes.thrown > (this.steps.undoes()?.when ?? 0)
+    return !this.tab && !!this.takes?.thrown && this.takes.thrown > (this.steps.undoes()?.when ?? 0)
   }
 
   get canBack() {
-    const { doc, steps } = this
-    return { undo: doc ? !!doc.undoes : this.threw || !!steps?.undoes(), redo: !!(doc ? doc.redoes : steps?.redoes()) }
+    const { doc, steps, tab } = this
+    return { undo: doc ? !!doc.undoes : this.threw || !!steps?.undoes(tab?.own), redo: !!(doc ? doc.redoes : steps?.redoes(tab?.own)) }
   }
 }

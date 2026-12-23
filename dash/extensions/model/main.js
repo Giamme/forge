@@ -4,6 +4,7 @@
 import { chord, isTyping, pressOnce } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
+import { cameLast } from './~kit/tabs.js'
 import { rename as renameModel } from './doc/acts.js'
 import { wordsOf } from './doc/library.js'
 import { STARTERS, starterOf } from './starter/list.js'
@@ -26,7 +27,7 @@ import { Stage } from './view/stage.js'
 import { Plays } from './view/plays.js'
 import { Starters } from './view/starters.js'
 import { Studio, YOU } from './view/studio.js'
-import { openTab, Tab } from './view/tab.js'
+import { openAlone, tabOf } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { Thumbs } from './view/thumbs.js'
 import { Timeline } from './view/timeline.js'
@@ -36,12 +37,13 @@ import { NO_WEBGL, Wall } from './view/wall.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
-const kept = { ...(await forge.state.get()).state } // how the page was left
+// How the page was left; and one that another page of Model opens, as that one is.
+const kept = { ...hello.context?.look, ...(await forge.state.get()).state }
 
 // ---- the parts of the page
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
-if (hello.document) studio.tab = new Tab(studio, hello.document)
+if (hello.document) studio.tab = tabOf(studio, hello.document)
 const stage = new Stage(studio, $('view'))
 stage.scale = hello.theme?.scale || 1
 studio.stage = stage
@@ -108,7 +110,7 @@ const wall = new Wall(studio, $('wall'), thumbs, {
   ask: (words) => studio.attempt(() => send(words)),
   open: (model) => studio.attempt(() => studio.open(model.path)),
   file: (entry) => studio.attempt(() => viewFile(studio, entry.path)),
-  apart: (path) => studio.attempt(() => openTab(studio, path)),
+  apart: (path) => studio.attempt(() => openAlone(studio, path)),
   menu: (point, item) => {
     if (!studio.loaded) return undefined
     if (!item) return forge.menu(point, wallMenu(studio, { fresh: (id) => studio.attempt(() => fresh(id)), markAll }))
@@ -250,7 +252,7 @@ function about() {
 const tellChat = () => once('chat', { chat: CHAT, items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc, tab } = studio
-  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null, ...(tab && { document: tab.path }) }, forge.panel.set)
+  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null, ...(tab && { document: tab.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? [{ id: 'new-empty', title: 'New model: empty' }, ...STARTERS.map(({ id, title }) => ({ id: `new-${id}`, title: `New model: ${title.toLowerCase()}` })), { id: 'new-file', title: 'New model from a file' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -374,7 +376,8 @@ document.addEventListener('drop', (event) => {
 // ---- what the page keeps: how it was left
 
 const KEPT = ['tool', 'mode', 'grid', 'snaps', 'own', 'pane', 'follows']
-const keepSoon = soon(() => once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])) } }, forge.state.set), 500)
+studio.setUp = () => ({ ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])) })
+const keepSoon = soon(() => once('state', { state: studio.setUp() }, forge.state.set), 500)
 for (const side of ['left', 'right']) {
   const handle = document.querySelector(`fd-handle[for="${side}"]`)
   handle.value = kept[side]
@@ -424,8 +427,8 @@ async function begin(project, context = null, from = '') {
   }
   if (!studio.loaded || !context) return
   if (studio.tab) return void studio.show(context)
-  const { file, run, model, make, wall } = context
-  if (wall) studio.go('wall')
+  const { file, run, model, make, home } = context
+  if (home) studio.go('wall')
   else if (file || run || model) {
     const doc = await (file ? openFile(context) : run ? openRun(studio, run, model) : studio.open(model))
     if (doc) studio.show(context)
@@ -443,23 +446,10 @@ function openFile({ file, run }) {
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context, from }) => studio.attempt(async () => begin(await forge.project.get(), context, from)))
 forge.on('files.changed', ({ folder, paths = [] }) => studio.attempt(() => studio.reload(folder === '.' ? paths : paths.map((path) => `${folder}/${path}`))))
-forge.on('bus.message', ({ topic, data }) => {
-  if (topic === 'came') studio.left()
-  if (topic === 'done') studio.attempt(() => theirs.take(data))
-})
+forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
-// The tools of an AI work on what is open in the page that the person came to last: there may be one for each model.
-const came = () => {
-  studio.came()
-  forge.bus.send({ topic: 'came' }).catch(() => {}) // the panel is closing
-}
-window.addEventListener('focus', came)
-forge.on('visible.changed', (now) => {
-  ;({ visible } = now)
-  if (visible) came()
-})
-if (visible) came()
-else studio.left()
+forge.on('visible.changed', (now) => void ({ visible } = now))
+cameLast(forge, hello, (last) => studio.here(last))
 forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context, hello.from))

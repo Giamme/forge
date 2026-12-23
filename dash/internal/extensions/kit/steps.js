@@ -11,6 +11,7 @@
 import { diff, merge, patch } from './patch.js'
 
 const PLACE = { key: 'steps', scope: 'project' }
+const LATE = 400 // ms after which a file's new name is noted, if a page heard of it before its step was
 const KEPT = 600_000 // characters of steps kept
 const AT_ONCE = 6 // files read at once
 const AGAIN = 5000 // ms until what a file did not get is tried again
@@ -283,6 +284,28 @@ export class Steps {
   // filter lets through.
   undoes = (of = () => true) => this.list.findLast((step) => !step.undone && of(step)) ?? null
   redoes = (of = () => true) => this.list.filter((step) => step.undone && of(step)).sort((a, b) => b.undone - a.undone)[0] ?? null
+
+  // nowNamed answers the name that a file has by now which had this one: the first of its names for which find(name) finds
+  // something, or null. Whoever gave it that name notes the step afterwards, so it is looked for again a little later, but
+  // only once where the page itself just did it.
+  async nowNamed(path, find, { once = false } = {}) {
+    for (const late of once ? [0] : [0, LATE]) {
+      if (late) await new Promise((done) => setTimeout(done, late))
+      await this.queue(() => this.load())
+      for (const name of this.names(path)) if (await find(name)) return name
+    }
+    return null
+  }
+
+  // names are those that a file may have by now which had this one, as far as the steps tell. It or a folder that it lies
+  // in was given another.
+  names = (path) =>
+    this.list.flatMap(({ files, undone }) =>
+      files.flatMap((file) => {
+        const [was, is] = undone ? [file.path, file.from] : [file.from, file.path]
+        return was && is && within(path, was) ? [moved(path, was, is)] : []
+      }),
+    )
 
   undo = (of) => this.queue(() => this.go(true, of))
   redo = (of) => this.queue(() => this.go(false, of))

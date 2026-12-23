@@ -11,6 +11,7 @@ import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
 import { drawn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
+import { pageTabs } from './page-tabs.mjs'
 
 const PANEL = 'iframe[data-extension=model][title="Model"]'
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
@@ -965,15 +966,8 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
 // middle button, with Ctrl Enter and from the menu. Each stays with its model, over a reload of the app too, and one that
 // was closed comes back with Undo.
 async function inTabs({ page, step, fail, picture, at, goTo, keys }) {
-  const row = page.locator('[data-slot=page-tabs]')
-  const tab = (name) => row.getByRole('tab', { name, exact: true })
-  const said = []
-  const check = (what, is, wanted) => is === wanted || said.push(`${what}: ${is}, not ${wanted}`)
-  const tabs = () => row.getByRole('tab').evaluateAll((all) => all.map((one) => one.textContent.trim() + (one.getAttribute('aria-selected') === 'true' ? '*' : '')).join())
-  // The one in front has a star.
-  const shows = async (what, wanted) => (await until(async () => (await tabs()) === wanted, 15)) || check(what, await tabs(), wanted)
+  const { tab, shows, check, close, gone, wrong } = pageTabs(page)
   const its = (title) => pageOf(page, 'model', `${title}, Model`, () => !!window.model?.studio.doc)
-  const close = (name) => pressOn(page, tab(name), 1, null, 'middle')
 
   await goTo('#/extensions/model/studio')
   let studio = await pageOf(page, 'model', 'Model', () => window.model?.studio.loaded)
@@ -1037,8 +1031,8 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys }) {
   await keys('Enter')
   await shows('its old name', 'Model,Crane*')
   await close('Crane')
-  check('all closed', (await until(async () => !(await row.count()))) || (await tabs()), true)
-  if (said.length) fail(`models in tabs of their own: ${said.join('; ')}`)
+  await gone()
+  if (wrong.length) fail(`models in tabs of their own: ${wrong.join('; ')}`)
   else step('several models are open at once, each in a tab with its name: beside each other, after a reload, and closed and had again')
 }
 

@@ -35,6 +35,7 @@ export class Gallery {
       size: () => studio.size,
       look: (item) => this.look(item),
       open: (item) => this.open(item),
+      tab: (item) => (item.kind === 'drawing' ? this.on.tab(item.entry.path) : this.open(item)),
       menu: on.menu,
       groupOf: ({ entry }) => (studio.sort === 'folder' && studio.shelf.kind === 'all' ? entry.folder : null),
       head: (folder, n) => this.head(folder, n),
@@ -78,6 +79,7 @@ export class Gallery {
     if (!project) return html`<fd-empty heading="Pick a project" description="Its drawings show here: every SVG in its files, whichever folder it is in."></fd-empty>`
     if (project.missing) return html`<fd-empty heading="Its folder is not there" description=${`${project.root} cannot be found. Mend its folder in Projects.`}></fd-empty>`
     if (!loaded) return nothing
+    if (studio.tab) return studio.tab.page()
     const n = shelf.kind === 'takes' ? studio.takes.list.length || studio.several?.all : shelf.kind === 'pictures' ? library.pictures.length : shelf.kind === 'folder' ? library.entries.filter((one) => one.folder === shelf.path).length : library.entries.length
     const foot = library.missing && (shelf.kind === 'all' || (library.late && shelf.kind !== 'takes')) ? html`<p class="foot">${library.missing}</p>` : nothing
     if (!n) return html`${this.none()}${foot}`

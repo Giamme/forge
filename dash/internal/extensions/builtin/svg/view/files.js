@@ -71,7 +71,14 @@ export async function copyFor(studio, entry, ground) {
   if (editing) await studio.open(paths[0])
   else studio.show(paths)
 }
-export const moveTo = async (studio, paths, folder) => studio.show(await studio.act((at) => studio.acts.moveTo(at, paths, folder, YOU)))
+
+export async function moveTo(studio, paths, folder) {
+  const there = await studio.act((at) => studio.acts.moveTo(at, paths, folder, YOU))
+  // A page for one drawing goes along with that.
+  if (studio.tab) studio.say(`Moved to ${folder || 'the project’s own folder'}`)
+  else studio.show(there)
+}
+
 export const mend = (studio, entries) => studio.act((at) => studio.acts.mend(at, pathsOf(entries), null, YOU))
 
 export async function moveElsewhere(studio, paths) {
@@ -86,7 +93,7 @@ export async function remove(studio, entries) {
   const all = studio.library.entries.map((entry) => entry.path)
   const next = entries.length === 1 ? all.slice(all.indexOf(entries[0].path) + 1).find((path) => !paths.has(path) && folderOf(path) === entries[0].folder) : null
   await studio.act((at) => studio.acts.removeAll(at, [...paths], YOU))
-  studio.mark(next ? [next] : [])
+  if (!studio.tab) studio.mark(next ? [next] : [])
 }
 
 // tidyAll writes the drawings again without what is in them for nothing, as long as they look the same.

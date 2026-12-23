@@ -67,7 +67,7 @@ export class Wall {
     const { studio } = this
     const { project, loaded, readOnly } = studio
     if (project === undefined) return nothing
-    if (project && !project.missing && studio.tab) return studio.tab.page()
+    if (project && !project.missing && studio.tab) return studio.tab.page(!!studio.coming)
     if (!project) return html`<fd-empty heading="Pick a project" description="Its models show here."></fd-empty>`
     if (project.missing) return html`<fd-empty heading="Its folder is not there" description=${`${project.root} cannot be found. Mend its folder in Projects.`}></fd-empty>`
     if (!loaded) return html`<div class="wall"><div class="cards waiting" aria-label="Reading the project's models">${[1, 2, 3, 4].map(() => html`<i></i>`)}</div></div>`

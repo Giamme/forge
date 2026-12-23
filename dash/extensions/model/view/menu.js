@@ -6,7 +6,7 @@ import { VIEWS } from './eye.js'
 import { command, lined, moveBy, spread } from './commands.js'
 import * as files from './files.js'
 import { openFilming } from './filming.js'
-import { openTab } from './tab.js'
+import { openAlone } from './tab.js'
 import { viewFile } from './viewed.js'
 
 // The app draws its menus with its own icons: the page's own ones have one there that means about the same.
@@ -115,7 +115,7 @@ export const exportMenu = (studio) => [
 ]
 
 // inTab offers a model or a file a tab of its own, unless this is it.
-const inTab = (studio, { path }, keys) => (studio.tab?.path === path ? [] : [{ title: 'Open in a new tab', icon: 'app-window', keys, run: run(studio, () => openTab(studio, path)) }])
+const inTab = (studio, { path }, keys) => (studio.tab?.is(path) ? [] : [{ title: 'Open in a new tab', icon: 'panel-top', keys, run: run(studio, () => openAlone(studio, path)) }])
 
 // modelMenu is for models on the wall, or with open for the one that is: there the keys of the wall are for what is picked.
 export function modelMenu(studio, models, { rename, ask, open = false }) {

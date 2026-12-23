@@ -41,7 +41,7 @@ export class Theirs {
     const { studio, told } = this
     const { takes, paths, keys } = told
     if (studio.place === 'edit') return keys.length && studio.canvas.show(keys)
-    if (studio.place !== 'gallery' || studio.find || studio.filter) return undefined
+    if (studio.tab || studio.place !== 'gallery' || studio.find || studio.filter) return undefined
     const here = takes.length ? studio.shelf.kind === 'takes' : paths.every((path) => studio.shows(path))
     if (here) studio.reveal = takes[0] ?? paths[0]
     else if (!studio.marked.size) (takes.length ? studio.showTakes : studio.show).call(studio, takes.length ? takes : paths, { mark: false })

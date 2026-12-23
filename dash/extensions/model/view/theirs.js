@@ -31,7 +31,7 @@ export class Theirs {
     if (project !== studio.project?.id || !studio.loaded) return
     // Only a page that the person looks at shows what is to be shown, and the tab of a model only that one. Where there is
     // none, the app offers to open one.
-    const shows = this.visible() && (!studio.tab || studio.tab.path === path)
+    const shows = this.visible() && (!studio.tab || studio.tab.is(path))
     if (ask && shows) this.seen(ask)
     await studio.reload()
     if (ask && !shows) return

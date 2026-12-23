@@ -18,7 +18,6 @@ import { soon } from './soon.js'
 
 export const YOU = 'You'
 const SAID = 60 // of what is picked that an AI is told by name
-const LATE = 400 // ms after which whoever gives a model another name has written that down
 
 export const TOOLS = {
   select: { title: 'Pick', icon: 'mouse-pointer', keys: 'V' },
@@ -168,7 +167,7 @@ export class Studio {
 
   // go is how a person gets to a place. The tab of one model has no wall: that is the page's.
   go(place) {
-    if (this.tab && place === 'wall') this.attempt(this.tab.wall)
+    if (this.tab && place === 'wall') this.attempt(() => this.tab.home())
     else this.turnTo(place)
   }
 
@@ -183,7 +182,7 @@ export class Studio {
 
   // open shows a model, unless the person went somewhere else before it was read.
   async open(path) {
-    if (this.tab && this.tab.path !== path) return this.tab.other(path)
+    if (this.tab && !this.tab.is(path)) return this.tab.other(path)
     const went = ++this.went
     const doc = await Doc.open(this.steps, path)
     return went === this.went ? this.enter(doc) : null
@@ -239,17 +238,11 @@ export class Studio {
   // renamed has a model that is not where it was be where it is now, and answers whether it is anywhere.
   async renamed(doc) {
     const { library, steps } = this
-    for (const late of doc === this.stepping ? [0] : [0, LATE]) {
-      if (late) await new Promise((done) => setTimeout(done, late))
-      await steps.queue(() => steps.load())
-      await library.load()
-      const to = steps.names(doc.folder).find((path) => library.model(path))
-      if (!to) continue
-      doc.folder = to
-      if (this.tab) this.tab.path = to
-      return doc.follow()
-    }
-    return false
+    const to = await steps.nowNamed(doc.folder, async (path) => (await library.load(), library.model(path)), { once: doc === this.stepping })
+    if (!to) return false
+    doc.folder = to
+    if (this.tab) this.tab.name = to
+    return doc.follow()
   }
 
   // built is told that a body is ready that took a while, or a picture on a material.
@@ -312,16 +305,13 @@ export class Studio {
     bridge.store.set({ key: 'picked', scope: 'project', value }).catch(() => {}) // the panel is closing
   }
 
-  // came has the person come to this page, and left to another one of Model's, which says from then on what they have
-  // before them.
-  came() {
-    this.last = true
+  // here is told that the person came to this page, or that they went to another one of Model's, which says from then on
+  // what they have before them.
+  here(last) {
+    this.last = last
+    if (!last) return
     this.told = null
     this.tellPicked()
-  }
-
-  left() {
-    this.last = false
   }
 
   // called is what is picked, in words.

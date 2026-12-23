@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pasteOn, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
+import { pageTabs } from './page-tabs.mjs'
 
 const FAR = 'https://example.invalid'
 const PANEL = 'iframe[data-extension=svg][title="SVG Studio"]'
@@ -561,6 +562,8 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   else step('a drawing of the project, picked over a message, goes with it')
   await goes.getByRole('button', { name: 'Leave out kettle' }).click()
 
+  await inTabs({ page, step, fail, picture, at, goTo, ask })
+
   // ---- With Design, while that is on: a drawing goes from the wall onto the project's board. A page that is open hears
   // that Design was turned on.
   await goTo('#/extensions/svg/studio')
@@ -594,6 +597,67 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await app('POST', '/app/extensions/disable', { key: entry.key })
   const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)
+}
+
+// inTabs opens drawings in tabs of their own from the wall. Each has its one drawing, and the wall is the studio's page.
+async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
+  const { tab, shows, check, close, gone, wrong } = pageTabs(page)
+  const its = (title) => pageOf(page, 'svg', `${title}, SVG Studio`, () => !!window.studio?.doc)
+  await goTo('#/extensions/svg/studio')
+  const wall = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
+  await wall.evaluate(() => window.studio.go('gallery'))
+  const tile = async (name) => {
+    await wall.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill(name)
+    const found = wall.locator('#gallery').getByRole('option', { name: new RegExp(`^${name}(,|$)`) })
+    await found.waitFor()
+    await drawn(wall)
+    return found
+  }
+  await pressOn(page, await tile('logo'), 1, null, 'middle')
+  const logo = await its('logo')
+  await shows('the middle button', 'SVG Studio,logo*')
+  await tab('SVG Studio').click()
+  await pressOn(page, await tile('leaf'))
+  await page.keyboard.press('Control+Enter')
+  let leaf = await its('leaf')
+  await shows('Ctrl Enter', 'SVG Studio,logo,leaf*')
+
+  // Side by side. An AI that is asked about what is open hears of the one that the person pressed something in last.
+  await tab('logo').click({ modifiers: ['ControlOrMeta'] })
+  await shows('beside', 'SVG Studio,leaf*')
+  await Promise.all([still(logo), still(leaf)])
+  await picture('svg-tabs-beside')
+  for (const [frame, path] of [[logo, 'brand/logo.svg'], [leaf, 'src/icons/leaf.svg']]) {
+    await pressOn(page, frame.locator('#canvas'))
+    const heard = await until(async () => (await ask('read', {})).includes(path), 10)
+    check(`what is open after a press in ${path}`, !!heard, true)
+  }
+
+  // Its name in the studio is the tab's, and one that goes another way goes along: also in an undo.
+  await pressOn(page, leaf.locator('#right input.title'))
+  await leaf.locator('#right input.title').fill('sprig')
+  await page.keyboard.press('Enter')
+  await shows('another name', 'SVG Studio,sprig*')
+  check('its file', existsSync(at('src/icons/sprig.svg')), true)
+  leaf = await its('sprig')
+  await pressOn(page, leaf.locator('#canvas'))
+  await page.keyboard.press('Control+KeyZ')
+  await shows('taken back', 'SVG Studio,leaf*')
+  check('its old file', existsSync(at('src/icons/leaf.svg')), true)
+
+  // All drawings are at the page.
+  leaf = await its('leaf')
+  await pressOn(page, leaf.locator('#canvas'))
+  await page.keyboard.press('Control+Backspace')
+  await shows('to the wall', 'SVG Studio*,leaf')
+  await close('leaf')
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await shows('Reset', 'SVG Studio*,logo')
+  await close('logo')
+  await gone()
+  await wall.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill('')
+  if (wrong.length) fail(`drawings in tabs of their own: ${wrong.join('; ')}`)
+  else step('two drawings are open side by side, each in a tab with its name, and an AI hears of the one that was pressed last')
 }
 
 // STUDIO is the studio in the project of the drawings, for openIn.
