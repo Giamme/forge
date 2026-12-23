@@ -80,6 +80,10 @@ export type CommandRequest =
   | { kind: 'run.verify'; plan: string }
   | { kind: 'run.review'; plan: string; qa?: string }
   | { kind: 'run.integrate'; plan: string; final_review?: string }
+  // A planner (a model spec, else the run's own) is asked to split a task, or a part of one by its path, and the run
+  // goes on with what it wrote; fresh sets the work done so far aside. One is asked at a time: run.split-stop ends it.
+  | { kind: 'run.split'; plan: string; task: string; reason: string; planner?: string; fresh?: boolean; take_over?: boolean }
+  | { kind: 'run.split-stop'; plan: string }
   // The library and housekeeping (internal/command/library.go). project is forge-ui's 8-hex project id:
   // the server finds its folders in forge's data.
   | LibraryRequest
