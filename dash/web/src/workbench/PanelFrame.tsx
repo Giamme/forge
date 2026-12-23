@@ -136,7 +136,7 @@ export class PanelBoundary extends Component<{ def: PanelDef; children: ReactNod
           <EmptyIcon name="kit:alert" />
           <EmptyTitle>{this.props.def.title} stopped</EmptyTitle>
           <EmptyDescription>
-            Something in it went wrong: <span className="mono-meta wrap-anywhere">{error.message}</span>
+            Something in it went wrong: <span className="mono-code wrap-anywhere">{error.message}</span>
           </EmptyDescription>
           <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>
             Try again

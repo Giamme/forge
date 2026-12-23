@@ -126,7 +126,7 @@ export function AvailableModels({ models, compact, picked, onPick }: { models: M
                 {/* A family of one row needs no heading: the model's id says it. */}
                 {f.rows.length > 1 && (
                   <TableRow className="hover:bg-transparent">
-                    <TableHead scope="rowgroup" colSpan={compact ? 4 : 6} className="h-7 bg-module-2 font-mono text-[12px] text-ink-2">
+                    <TableHead scope="rowgroup" colSpan={compact ? 4 : 6} className="h-7 bg-module-2 text-[12px] text-ink-2">
                       {f.family}
                     </TableHead>
                   </TableRow>

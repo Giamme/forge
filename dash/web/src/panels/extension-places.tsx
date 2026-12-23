@@ -61,7 +61,7 @@ export function WhereItShows({ extension: e }: { extension: Extension }) {
                     <span className="text-muted-foreground">{p.kind}: </span>
                     <span className={shown ? 'text-ink-strong' : 'text-ink-2'}>{p.title}</span>
                   </td>
-                  <td className="truncate pr-3 mono-meta text-muted-foreground">{p.slot}</td>
+                  <td className="truncate pr-3 mono-code text-muted-foreground">{p.slot}</td>
                   <td>
                     <span className="flex items-center gap-2">
                       <label className="flex min-w-[68px] items-center gap-2 mono-meta text-ink-2">

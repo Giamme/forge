@@ -21,7 +21,7 @@
       "items": { "enum": ["wasm", "workers", "fullscreen", "pointer-lock", "clipboard", "large-files", "sound"] }
     },
     "app": {
-      "description": "Makes the extension an app of its own inside forge: an icon on the area bar, and a page laid out as this says, edge to edge, with the sidebar closed.",
+      "description": "Makes the extension an app of its own inside forge: an icon on the area bar, and a page laid out as this says over the whole width, with the sidebar closed.",
       "type": "object",
       "additionalProperties": false,
       "required": ["icon", "open"],

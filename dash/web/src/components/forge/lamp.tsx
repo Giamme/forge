@@ -1,5 +1,5 @@
-// The lamp: a 9px disc that says what state a thing is in, the only place state colour appears. One
-// meaning each, everywhere: green merged, passed or found; amber running (and it breathes); red failed;
+// The lamp: a small disc that says what state a thing is in, the only place state colour appears. One
+// meaning each, everywhere: green merged, passed or found; amber running (a halo grows from it); red failed;
 // unlit pending, idle or not installed. Hollow is the family's other case: hollow red blocked or waiting
 // on you, hollow amber interrupted, hollow green passed without a merge. Route is not a state: it marks
 // the selected layout or step.
@@ -33,11 +33,11 @@ export interface LampProps extends React.ComponentProps<'span'> {
   state?: LampState
   label?: string // what a screen reader says; the state's word by default
   decorative?: boolean // the text beside it says the state already
-  pulse?: boolean // breathe; amber lamps do unless told not to
+  pulse?: boolean // the halo of what is at work; amber lamps have it unless told not to
 }
 
 export function Lamp({ state = 'off', label, decorative = false, pulse, className, ...props }: LampProps) {
-  const breathing = pulse ?? state === 'amber'
+  const live = pulse ?? state === 'amber'
   return (
     <span
       data-slot="lamp"
@@ -45,7 +45,7 @@ export function Lamp({ state = 'off', label, decorative = false, pulse, classNam
       role={decorative ? undefined : 'img'}
       aria-label={decorative ? undefined : (label ?? LAMP_WORDS[state])}
       aria-hidden={decorative || undefined}
-      className={cn(lampVariants({ state }), breathing && 'animate-pulse-lamp', className)}
+      className={cn(lampVariants({ state }), live && 'lamp-live', className)}
       {...props}
     />
   )

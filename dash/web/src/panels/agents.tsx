@@ -138,7 +138,7 @@ function Group({
       <div className={cn('grid grid-cols-1 items-center gap-x-3 border-b border-rule bg-module-2 px-3 py-1.5', GRID)}>
         <h3 className="m-0 flex items-baseline gap-2 text-[12px] font-semibold text-ink-strong">
           {title}
-          <span className="font-mono text-[11px] font-normal text-muted-foreground">{agents.length}</span>
+          <span className="mono-meta text-muted-foreground">{agents.length}</span>
         </h3>
         {agents.length > 0 && (
           <span aria-hidden="true" className="hidden label-small text-muted-foreground @min-[720px]:contents">

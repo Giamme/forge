@@ -59,7 +59,7 @@ export default function AppSettingsPanel() {
     <SettingsColumn slot="app-settings">
       <p className="m-0 text-[12.5px] leading-6 text-muted-foreground">
         Point at a setting to see its key. Your layouts are in layouts.json, all the rest in{' '}
-        <span className="mono-meta text-ink-2" title={status?.settings}>{status?.settings ? shortPath(status.settings) : 'the settings file beside it.'}</span>
+        <span className="mono-code text-ink-2" title={status?.settings}>{status?.settings ? shortPath(status.settings) : 'the settings file beside it.'}</span>
         {status?.settings && <CopyKey text={status.settings} what="the settings file’s path" />}
       </p>
       <Appearance />
@@ -372,7 +372,7 @@ function Fact({ name, path, meta, children }: { name: string; path?: string; met
       <span className="text-ink-strong">{children}</span>
       {path && (
         <span className="flex min-w-0 items-center gap-1 text-ink-2">
-          <span className="min-w-0 mono-meta wrap-anywhere">{path}</span>
+          <span className="min-w-0 mono-code wrap-anywhere">{path}</span>
           <CopyKey text={path} what={`the path of ${name === 'forge' ? 'forge' : 'the app’s folder'}`} />
         </span>
       )}

@@ -36,8 +36,8 @@ export interface PanelChat {
 }
 
 // ExtensionApp is an extension that is an app of its own (its manifest's app): a tile on the area bar, and
-// a page that is all its own, its panel edge to edge with the rest in the detail pane and the drawer. Its
-// panels go by their ids in the workbench.
+// a page that is all its own, its panel over the whole width with the rest in the detail pane and the drawer.
+// Its panels go by their ids in the workbench.
 export interface ExtensionApp {
   extension: string // the extension's id
   key: string // where it was found: whose activity its page names
