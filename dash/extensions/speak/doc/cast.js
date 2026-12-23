@@ -1,7 +1,8 @@
 // cast.js: who speaks in a script. A person of it has a voice, and a name: their own ("Host", in the script's cast), or
 // that of the voice as long as nobody gave them another.
 import { VOICES, voiceOf } from '../engine/voices.js'
-import { cleanName, lines, names, voiceOfName } from './script.js'
+import { cleanName, lines, names, read, saidBy, voiceOfName } from './script.js'
+import { nameIn } from './text.js'
 
 // people are those who speak, in the order in which they first do.
 export const people = (script) => [...new Set(lines(script).map(({ who }) => who))]
@@ -48,6 +49,31 @@ export function call(script, name, said) {
 export function someone(script) {
   const taken = new Set(people(script).map((name) => voiceOfName(script, name).name))
   return (VOICES.find(({ name }) => !taken.has(name) && !people(script).includes(name)) ?? VOICES[0]).name
+}
+
+// A stage direction beside a name, "Host (laughs): …", which no voice can follow.
+const DIRECTION = /^(\**\p{L}[^:*()\n]{0,40}?)\s*\([^()\n]*\)(?=\**:\**\s)/gmu
+
+// understand reads a text that somebody brings in the form of a script's file. Names before its lines that nobody knows
+// yet are people of it where it is a dialogue: where two of its rows begin with a name, or with `half` as many as half of
+// its lines, for a text that may be anything. Each gets a voice that none of `taken` has. It answers {script, came: [their
+// names]}.
+export function understand(said, { cast = {}, who = null, taken = [], half = false } = {}) {
+  const text = said.replace(DIRECTION, '$1')
+  const script = read(text, { cast, who })
+  const known = names(script)
+  const named = text.split('\n').flatMap((row) => saidBy(script, row)?.who ?? nameIn(row)?.name ?? [])
+  const came = [...new Set(named)].filter((name) => !known.some((one) => is(one, name)))
+  if (named.length < 2 || !came.length || (half && named.length < lines(script).length / 2)) return { script, came: [] }
+  const [first] = VOICES
+  const all = read(text, { cast: { ...script.cast, ...Object.fromEntries(came.map((name) => [name, first.name])) }, who })
+  const others = people(all).filter((name) => !came.includes(name)).map((name) => voiceOfName(all, name).name)
+  const used = new Set([...taken, ...Object.values(script.cast), ...others])
+  came.forEach((name, i) => {
+    all.cast[name] = (VOICES.find((voice) => !used.has(voice.name)) ?? VOICES[i % VOICES.length]).name
+    used.add(all.cast[name])
+  })
+  return { script: all, came }
 }
 
 // sayBy has lines said by a person.

@@ -23,6 +23,19 @@ export const free = (path, taken) => {
   }
 }
 
+const AT_ONCE = 5000 // ms between two files that were made in one go
+
+// latest has the newest files first. Those of a folder that were made in one go, one for each line, stay in their order.
+function latest(files) {
+  const groups = []
+  for (const file of files.sort((a, b) => b.modified - a.modified)) {
+    const before = groups.at(-1)?.at(-1)
+    if (before && folderOf(before.path) === folderOf(file.path) && before.modified - file.modified < AT_ONCE) groups.at(-1).push(file)
+    else groups.push([file])
+  }
+  return groups.flatMap((group) => group.sort((a, b) => a.name.localeCompare(b.name)))
+}
+
 export class Library {
   constructor(bridge) {
     this.bridge = bridge
@@ -56,7 +69,7 @@ export class Library {
 
   async listSounds() {
     const { entries } = await this.bridge.files.list({ folder: '.', kinds: SOUNDS })
-    return entries.map(({ path, size, modified, href }) => ({ path, name: path.split('/').at(-1), size, modified, href })).sort((a, b) => b.modified - a.modified)
+    return latest(entries.map(({ path, size, modified, href }) => ({ path, name: path.split('/').at(-1), size, modified, href })))
   }
 
   async readWords() {
@@ -84,10 +97,11 @@ export class Library {
         if (now === null) delete all[word]
         else all[word] = now
       }
-      const text = `${JSON.stringify(Object.fromEntries(Object.entries(all).sort(([a], [b]) => a.localeCompare(b))), null, 2)}\n`
+      const sorted = Object.fromEntries(Object.entries(all).sort(([a], [b]) => a.localeCompare(b)))
+      const text = `${JSON.stringify(sorted, null, 2)}\n`
       if (there === null) await work.create(WORDS, text)
       else await work.write(WORDS, text)
-      this.words = all
+      this.words = sorted
     })
   }
 

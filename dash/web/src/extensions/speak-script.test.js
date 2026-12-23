@@ -1,6 +1,7 @@
 // Speak's scripts: a text in Markdown that a person, an AI and git can all work with.
 import { describe, expect, it } from 'vitest'
-import { block, call, giveVoice, people, sayBy, someone } from '../../../extensions/speak/doc/cast.js'
+import { block, call, giveVoice, people, sayBy, someone, understand } from '../../../extensions/speak/doc/cast.js'
+import { check, sentences } from '../../../extensions/speak/doc/check.js'
 import { follow, lines, read, spoken, write } from '../../../extensions/speak/doc/script.js'
 import { listen, spokenLines } from '../../../extensions/speak/doc/text.js'
 import { plain } from '../../../extensions/speak/engine/words.js'
@@ -62,6 +63,35 @@ describe('a script', () => {
     expect(write(again)).toBe(write(script))
   })
 
+  it('takes a row for a line of its own where somebody else begins to speak in it, and for a part or a silence', () => {
+    const script = read('---\ncast: Host = Amy\n---\nHost: One,\nstill one.\n**Toby:** Two.\n[pause 2]\n## A part\nHost:\nThree.\n<!-- a note -->\nFour.\n')
+    expect(script.items.map(({ kind, who, text, pause }) => [kind, who, text, pause])).toEqual([
+      ['line', 'Host', 'One,\nstill one.', null],
+      ['line', 'Toby', 'Two.', 2],
+      ['part', undefined, 'A part', undefined],
+      ['line', 'Host', 'Three.', null],
+      ['note', undefined, 'a note', undefined],
+      ['line', 'Host', 'Four.', null],
+    ])
+    expect(read(write(script)).items.map(({ id, ...item }) => item)).toEqual(script.items.map(({ id, ...item }) => item))
+  })
+
+  it('comes back from its file as it was, whatever stands in its lines', () => {
+    const rows = ['Amy: said', '\\Amy: said', '\\', '# one', '## two', '[pause 3]', '<!-- a -->', '<!--', '-->', '---', 'Host: x', 'host:', '**Host:** y', 'plain', '  far in', 'a: b']
+    let seed = 7
+    const next = (n) => {
+      seed = (Math.imul(seed ^ (seed >>> 15), 2246822507) + 0x6d2b79f5) >>> 0
+      return seed % n
+    }
+    for (let round = 0; round < 400; round++) {
+      const script = { ...read('---\ncast: Host = Amy\n---\n'), title: 'Any' }
+      script.items = Array.from({ length: 1 + next(4) }, (_, i) => ({ id: `x${i}`, kind: 'line', text: Array.from({ length: 1 + next(4) }, () => rows[next(rows.length)]).join('\n').trim(), who: ['Host', 'Amy', 'Toby'][next(3)], pause: next(3) ? null : 2 }))
+      const file = write(script)
+      expect(lines(read(file)).map(({ who, text, pause }) => [who, text, pause])).toEqual(script.items.map(({ who, text, pause }) => [who, text, pause]))
+      expect(write(read(file))).toBe(file)
+    }
+  })
+
   it('has no empty row inside a line, and leaves an empty line out', () => {
     const script = read('')
     script.items = [{ id: 'a', kind: 'line', text: 'One.\n\n\nTwo. ', who: 'Amy', pause: 0.4 }, { id: 'b', kind: 'line', text: '  ', who: 'Jack', pause: 2 }]
@@ -115,6 +145,51 @@ describe('who speaks', () => {
     expect([block(own, two), block(own, three)]).toEqual([[one, two], [three]])
     sayBy(own, block(own, one), 'amy')
     expect(people(own)).toEqual(['Amy', 'Owen', 'Host'])
+  })
+})
+
+describe('a script that an AI hands over', () => {
+  const said = ({ script }) => lines(script).map(({ who, text }) => `${who}: ${text}`)
+
+  it('has people whom nobody named before, each with a voice of their own', () => {
+    const one = understand('**Host:** Is it done?\n\n**Ada (laughs):** It is.\n**Bob Ray**: Nearly.', { cast: { Host: 'Simone' }, taken: ['Kenzie'] })
+    expect(said(one)).toEqual(['Host: Is it done?', 'Ada: It is.', 'Bob Ray: Nearly.'])
+    expect([one.came, one.script.cast]).toEqual([['Ada', 'Bob Ray'], { Host: 'Simone', Ada: 'Owen', 'Bob Ray': 'Amy' }])
+  })
+
+  it('has none for what only looks like a name', () => {
+    const text = 'Host: Two things matter.\n\nStep 1: Open it.\n\nStep 2: Press the key.\n\nNote: It is quick.\n\nRemember this: It is free.'
+    const { came, script } = understand(text)
+    expect([came, people(script)]).toEqual([[], ['Kenzie']])
+    expect(understand('Ada: Hello.').came).toEqual([])
+    // A text that somebody pastes may be anything.
+    expect(understand('Ada: Hello.\n\nOne.\n\nTwo.\n\nThree.\n\nBob: Bye.', { half: true }).came).toEqual([])
+  })
+})
+
+describe('what is hard to follow by ear', () => {
+  const found = (text) => check(read(text)).map(({ n, say }) => `${n}: ${say}`)
+
+  it('is a long sentence, a long line, code, an address and a stage direction', () => {
+    const long = `Say ${'what they see and '.repeat(9)}stop.`
+    expect(found(`${long} Short.\n\nRun npm test --watch.\n\nSee https://example.invalid/a.\n\n(laughs) Yes.\n\n${'It is so. '.repeat(80)}\n\n…\n\nIt costs 20% (or less) and/or 3/4.`)).toEqual([
+      '1: “Say what they see and what they see and…” is one sentence of 38 words: make two or three of it',
+      '2: it has code in it, which nobody follows by ear: say what it does',
+      '3: the address https://example.invalid/a is read out sign by sign: say what is there instead',
+      '4: (laughs) is read out as it stands: no voice can do it. Take it out, or make it a note: <!-- … -->',
+      '5: it goes on for 57 seconds without a stop: make several lines of it',
+      '6: nothing of it can be heard',
+    ])
+  })
+
+  it('is two people with one voice, in the script as a whole', () => {
+    const script = read('---\ncast: Ada = Amy, Bob = Amy\n---\nAda: Yes.\n\nBob: No.\n')
+    expect(check(script)).toEqual([{ n: null, say: 'Ada and Bob both have Amy’s voice: one cannot tell who speaks' }])
+    expect(check(script, [script.items[0].id])).toEqual([])
+  })
+
+  it('knows where a sentence ends', () => {
+    expect(sentences('It is v2.5.1 now. Is it?  Yes! It costs 3.50 euros… Done')).toEqual(['It is v2.5.1 now.', 'Is it?', 'Yes!', 'It costs 3.50 euros…', 'Done'])
   })
 })
 

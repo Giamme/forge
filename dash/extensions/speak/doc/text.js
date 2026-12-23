@@ -2,9 +2,21 @@
 // wants to listen to.
 import { VOICES, voiceOf } from '../engine/voices.js'
 import { plain } from '../engine/words.js'
-import { empty, line, other, tidyText } from './script.js'
+import { empty, line, other, saidBy, tidyText } from './script.js'
 
-const NAME = /^\**([\p{Lu}][\p{L}\p{N}.'’ -]{0,30}?)\**:\**\s+(?=\S)/u
+// nameIn is who says a text, as it begins: "Ada: …", or "**Ada:** …"; null for "Note: …", "Step 2: …" and "Two things
+// matter: …", which are said themselves.
+const SAID = /^\**(\p{Lu}[\p{L}\p{N}.'’-]*(?: [\p{Lu}\p{N}][\p{L}\p{N}.'’-]*){0,2})\**:\**\s+(?=\S)/u
+const COUNTED = /^(answer|chapter|day|example|fact|figure|lesson|option|part|phase|point|question|rule|scene|section|step|task|tip|version|week) \S+$/i
+const SAYING = /^(but|caution|example|finally|first|goal|hint|how|important|last|n\.?b\.?|next|notes?|p\.?s\.?|remember|reminder|results?|second|so|step|summary|then|third|tips?|update|warning|what|when|where|why)$/i
+export function nameIn(text) {
+  const [all, name] = text.match(SAID) ?? []
+  return name && !COUNTED.test(name) && !SAYING.test(name) ? { name, length: all.length } : null
+}
+
+// titleOf is a name for a text: its first sentence, or the first words of it.
+export const titleOf = (text) =>
+  (text.trim().match(/^[^\n]*?[^\s.!?](?=[.!?]+(?:\s|$)|\n|$)/)?.[0] ?? text.trim()).split(/\s+/).slice(0, 7).join(' ').slice(0, 60).replace(/[.,;:!?]+$/, '')
 
 // paragraphs of a text that was pasted: what an empty row parts, or each row where there is none.
 export function paragraphs(text) {
@@ -18,23 +30,27 @@ export function paragraphs(text) {
 // it answers {lines, cast}.
 export function spokenLines(text, { cast = {}, who, taken: others = [] }) {
   const parts = paragraphs(text)
-  const named = parts.map((part) => part.match(NAME))
+  const known = { ...empty(), cast }
+  const named = parts.map((part) => {
+    const said = saidBy(known, part)
+    return said ? { name: said.who, length: part.length - said.text.length } : nameIn(part)
+  })
   const count = new Map()
-  for (const found of named) if (found) count.set(found[1], (count.get(found[1]) ?? 0) + 1)
+  for (const found of named) if (found) count.set(found.name, (count.get(found.name) ?? 0) + 1)
   const isName = (name) => name in cast || !!voiceOf(name)
-  // "Note: …" once in a text is no dialogue. Two names, or one that comes again and again, are.
+  // One name in a text is no dialogue. Two, or one that comes again and again, are.
   const dialogue = parts.length > 1 && [...count.values()].reduce((n, one) => n + one, 0) >= parts.length / 2 && (count.size > 1 || [...count.values()][0] > 1)
   const out = { ...cast }
   let now = who
   const lines = parts.map((part, i) => {
-    const name = named[i]?.[1]
+    const name = named[i]?.name
     if (!name || !(isName(name) || dialogue)) return line(part, now)
     now = voiceOf(name)?.name ?? name
     if (!isName(name) && !(now in out)) {
       const taken = new Set([...others, ...Object.values(out), ...[...count.keys()].map((one) => voiceOf(one)?.name)])
       out[now] = (VOICES.find((voice) => !taken.has(voice.name)) ?? VOICES[Object.keys(out).length % VOICES.length]).name
     }
-    return line(part.slice(named[i][0].length), now)
+    return line(part.slice(named[i].length), now)
   })
   return { lines, cast: out }
 }

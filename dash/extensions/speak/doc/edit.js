@@ -1,5 +1,6 @@
 // edit.js: what hands do with the parts of a script, one of which is a line, a part's name or a note. Each of these changes
 // the script it is given, and answers where the hands are then: {id, at}, the letter that the next one comes before.
+import { people, understand } from './cast.js'
 import { line, lines, other, read, saidBy, voiceOfName } from './script.js'
 import { spokenLines } from './text.js'
 
@@ -133,7 +134,7 @@ export function paste(script, id, from, to, text) {
   const i = place(script, id)
   const item = script.items[i]
   const who = isLine(item) ? item.who : speaker(script, i)
-  const { items, cast } = /^(#{1,6}\s|<!--|\[pause\s)/m.test(text) ? asScript(script, text, who) : spokenParts(script, text, who)
+  const { items, cast } = /^(#{1,6}\s|<!--|\[pause\s)/m.test(text) ? asScript(script, text, who, { half: true }) : spokenParts(script, text, who)
   if (items.length < 2 && !items.some((one) => one.kind !== 'line' || one.who !== who)) return write(script, id, from, to, items[0]?.text ?? text.replace(/\s+/g, ' '))
   const [head, tail] = [item.text.slice(0, from).trim(), item.text.slice(to).trim()]
   script.cast = cast
@@ -146,14 +147,25 @@ export function paste(script, id, from, to, text) {
   return { id: last.id, at }
 }
 
-const spokenParts = (script, text, who) => {
-  const taken = lines(script).map((one) => voiceOfName(script, one.who).name)
-  const { lines: items, cast } = spokenLines(text, { cast: script.cast, who, taken })
+// insert puts a text in the form of the file, with its names, parts and silences, after an item, or before all where id is
+// null. It answers {ids: those of what came, came: the people whom the script did not have}.
+export function insert(script, id, text) {
+  const i = id === null ? 0 : place(script, id) + 1
+  const { items, cast, came } = asScript(script, text, speaker(script, i))
+  script.cast = cast
+  script.items.splice(i, 0, ...items)
+  return { ids: items.map((item) => item.id), came }
+}
+
+const voicesIn = (script) => people(script).map((who) => voiceOfName(script, who).name)
+
+function spokenParts(script, text, who) {
+  const { lines: items, cast } = spokenLines(text, { cast: script.cast, who, taken: voicesIn(script) })
   return { items, cast }
 }
 
-function asScript(script, text, who) {
-  const theirs = read(`---\ncast: ${Object.entries(script.cast).map(([name, voice]) => `${name} = ${voice}`).join(', ')}\n---\n\n${who}: .\n\n${text}`)
-  const [, ...items] = theirs.items
-  return { items, cast: { ...script.cast, ...theirs.cast } }
+function asScript(script, text, who, how) {
+  const { script: theirs, came } = understand(text, { cast: script.cast, who, taken: voicesIn(script), ...how })
+  // What would be a script's name is a part of this one.
+  return { items: [...(theirs.title ? [other('part', theirs.title)] : []), ...theirs.items], cast: theirs.cast, came }
 }

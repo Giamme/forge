@@ -19,7 +19,8 @@
 //   <!-- nobody hears this -->
 //
 // A paragraph is a line that is spoken. A name before it, of a voice or of somebody in the cast, says who speaks from
-// there on. A heading of the second level names a part, a comment is a note, and neither is spoken.
+// there on; a row of a paragraph that begins with one is a line of its own. A heading of the second level names a part, a
+// comment is a note, and neither is spoken.
 import { VOICES, voiceOf } from '../engine/voices.js'
 
 export const PAUSE = 0.4 // seconds between two lines that say nothing else
@@ -52,62 +53,87 @@ export const tidyText = (text) => text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+
 
 const HEAD = /^---\n([\s\S]*?)\n---(?:\n|$)/
 const PAUSES = /^\[pause\s+(\d+(?:\.\d+)?)\s*(ms|s|seconds?)?\]$/i
-const NOTE = /^<!--([\s\S]*?)-->$/
 
-export function read(text) {
-  const script = empty()
+// read makes a script of a text. cast are people whom it need not name in its head, who is who speaks until it says a name.
+export function read(text, { cast = {}, who: first = null } = {}) {
+  const script = { ...empty(), cast: { ...cast } }
   let body = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  let title = '' // as other tools write it into the head: a heading in the text comes first
   const head = body.match(HEAD)
   if (head) {
     body = body.slice(head[0].length)
     for (const row of head[1].split('\n')) {
       const [, key, value] = row.match(/^(\w+):\s*(.*)$/) ?? []
-      if (key === 'cast') script.cast = Object.fromEntries(value.split(',').map((one) => one.split('=').map((part) => part.trim())).filter(([name, voice]) => name && voice && voiceOf(voice)).map(([name, voice]) => [name, voiceOf(voice).name]))
+      if (key === 'cast') Object.assign(script.cast, Object.fromEntries(value.split(',').map((one) => one.split('=').map((part) => part.trim())).filter(([name, voice]) => name && voice && voiceOf(voice)).map(([name, voice]) => [name, voiceOf(voice).name])))
       else if (key === 'file') script.file.to = value
       else if (key === 'files') script.file.each = value === 'each line'
       else if (key === 'captions') script.file.captions = value
+      else if (key === 'title') title = value.trim().replace(/^(["'])(.*)\1$/, '$2')
       else if (row.trim()) script.extra.push(row)
     }
   }
-  let who = null
-  // A comment may have empty rows in it: it is one paragraph all the same.
-  for (const raw of body.match(/<!--[\s\S]*?-->|[^\n]+(?:\n(?!<!--)[^\n]+)*/g) ?? []) {
-    const part = raw.trim()
-    if (!part) continue
-    const [note, pause] = [part.match(NOTE), part.match(PAUSES)]
-    if (note) script.items.push(other('note', note[1].trim()))
+  let who = first
+  let now = null // the rows of the line that is being read
+  const end = () => {
+    const words = now?.join('\n').trim()
+    if (words) script.items.push(line(words, who))
+    now = null
+  }
+  for (let at = 0; at < body.length; ) {
+    const [from, to] = [at, body.indexOf('\n', at)]
+    const row = body.slice(from, to < 0 ? body.length : to)
+    at = to < 0 ? body.length : to + 1
+    const words = now ? row.trimEnd() : row.trim()
+    if (words.startsWith('<!--')) {
+      const open = body.indexOf('<!--', from)
+      const close = body.indexOf('-->', open)
+      if (close >= 0) {
+        end()
+        script.items.push(other('note', body.slice(open + 4, close).trim()))
+        at = close + 3
+        continue
+      }
+    }
+    const [, pause, unit] = words.match(PAUSES) ?? []
+    const said = saidBy(script, words)
+    if (!words) end()
     else if (pause) {
+      end()
       const before = script.items.findLast(({ kind }) => kind === 'line')
-      if (before) before.pause = Math.min(60, Number(pause[1]) / (pause[2] === 'ms' ? 1000 : 1))
-    } else if (/^#\s/.test(part) && !script.title && !script.items.length) {
-      const [first, ...rest] = part.split('\n')
-      script.title = first.slice(1).trim()
-      if (rest.length) script.items.push(spokenBy(rest.join('\n')))
-    } else if (/^#{1,6}\s/.test(part)) {
-      const [first, ...rest] = part.split('\n')
-      script.items.push(other('part', first.replace(/^#+\s+/, '').trim()))
-      if (rest.length) script.items.push(spokenBy(rest.join('\n')))
-    } else script.items.push(spokenBy(part))
+      if (before) before.pause = Math.min(60, Number(pause) / (unit === 'ms' ? 1000 : 1))
+    } else if (/^#{1,6}\s/.test(words)) {
+      end()
+      const name = words.replace(/^#+\s+/, '')
+      if (/^#\s/.test(words) && !script.title && !script.items.length) script.title = name
+      else script.items.push(other('part', name))
+    } else if (said) {
+      end()
+      who = said.who
+      now = [unmasked(script, said.text)]
+    } else if (now) now.push(unmasked(script, words))
+    else {
+      who ??= FIRST
+      now = [unmasked(script, words)]
+    }
   }
+  end()
+  script.title ||= title
   return script
-
-  function spokenBy(part) {
-    const said = saidBy(script, part)
-    who = said?.who ?? who ?? FIRST
-    return line(unmasked(said?.text ?? part), who)
-  }
 }
 
-// saidBy finds the name that a paragraph begins with, of somebody whom the script knows or of a voice: {who, text}.
+// saidBy finds the name that a row begins with, of somebody whom the script knows or of a voice: {who, text}. The name may
+// stand in bold, as other programs write it.
 export function saidBy(script, text) {
-  const [, name, rest] = text.match(/^([^:\n]{1,40}):\s+([\s\S]*)$/) ?? []
+  const [, name, rest] = text.match(/^\**([^:*\n]{1,40})\**:\**(?:\s+|$)([\s\S]*)$/) ?? []
   const who = name && names(script).find((one) => one.toLowerCase() === name.trim().toLowerCase())
   return who ? { who, text: rest } : null
 }
 
-// A line may begin as something else does: a backslash before it says that it is a line. So does its name.
-const special = (text) => /^(\\|#{1,6}\s|<!--|---$|\[pause\s)/i.test(text)
-const unmasked = (text) => (text[0] === '\\' && special(text.slice(1)) ? text.slice(1) : text)
+// A row of a line may begin as something else does: a backslash before it says that it is the line's. Before the first one
+// so does the name of who says it.
+const special = (row) => /^(\\|#{1,6}\s|<!--|---$|\[pause\s)/i.test(row)
+const unmasked = (script, row) => (row[0] === '\\' && (special(row.slice(1)) || saidBy(script, row.slice(1))) ? row.slice(1) : row)
+const masked = (script, text) => text.split('\n').map((row, i) => (special(row) || (i && saidBy(script, row)) ? `\\${row}` : row)).join('\n')
 
 export function write(script) {
   const out = []
@@ -118,7 +144,7 @@ export function write(script) {
     else {
       const text = tidyText(item.text)
       if (!text) continue
-      out.push(`${item.who !== who || saidBy(script, text) ? `${item.who}: ` : ''}${special(text) ? '\\' : ''}${text}`)
+      out.push(`${item.who !== who || saidBy(script, text) ? `${item.who}: ` : ''}${masked(script, text)}`)
       who = item.who
       if (item.pause !== null && item.pause !== PAUSE) out.push(`[pause ${Number(item.pause.toFixed(2))}]`)
     }
