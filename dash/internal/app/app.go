@@ -167,6 +167,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if dir, err := paths.DataDir(); err == nil {
 		models = filepath.Join(dir, "models")
 	}
+	var listens atomic.Int64 // the app's own port, known further down
 	installed, note := extensions.Open(extensions.Options{
 		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
 		BuiltIn: extensions.BuiltInFS(),
@@ -175,6 +176,10 @@ func Run(ctx context.Context, cfg Config) error {
 		Models:  models,
 		ModelsChanged: func(states []extensions.ModelState) {
 			hub.Publish(server.ModelsTopic, map[string]any{"models": states})
+		},
+		OwnPorts: func() []int { return []int{int(listens.Load()), supervisor.Status().Port} },
+		LocalChanged: func(states []extensions.LocalState) {
+			hub.Publish(server.LocalTopic, map[string]any{"programs": states})
 		},
 		FilesChanged: func(change extensions.FilesChange) {
 			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
@@ -263,6 +268,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("cannot listen on %s: %w", server.Host, err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
+	listens.Store(int64(port))
 	srv := server.New(server.Options{
 		Token:       cfg.Token,
 		Port:        port,

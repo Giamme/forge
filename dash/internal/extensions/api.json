@@ -242,24 +242,51 @@
       "permission": "programs",
       "answers": "broker",
       "long": true,
-      "about": "Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled"
+      "about": "Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true"
     },
     {
       "name": "net.fetch",
       "permission": "hosts",
       "answers": "broker",
       "long": true,
-      "about": "A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}"
+      "about": "A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}, a body of 4 MB at most: text, or base64 with base64: true"
     },
     {
       "name": "secrets.status",
-      "permission": "hosts",
+      "permission": "secrets",
       "answers": "broker",
       "about": "Which of its secrets the user typed in: answers {set: [names]}"
     },
     {
+      "name": "local.status",
+      "permission": "local",
+      "answers": "page",
+      "events": [
+        "local.changed"
+      ],
+      "about": "Whether a program of the manifest's local runs on this computer: {program}. Answers {program, title, port, state, said, problem}: state is running, missing, locked (it wants a key) or off (the user switched it off), said what its probe has under its name, such as a version. local.changed tells of each change after, looked for every few seconds while the page shows"
+    },
+    {
+      "name": "local.fetch",
+      "permission": "local",
+      "answers": "page",
+      "long": true,
+      "about": "Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json"
+    },
+    {
+      "name": "local.stream",
+      "permission": "local",
+      "answers": "page",
+      "long": true,
+      "events": [
+        "local.answer",
+        "local.part"
+      ],
+      "about": "As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop"
+    },
+    {
       "name": "secrets.ask",
-      "permission": "hosts",
+      "permission": "secrets",
       "answers": "page",
       "click": true,
       "about": "Opens the app’s dialog where the user types a secret in: {name}; answers {set}"
@@ -487,6 +514,21 @@
       "name": "bus.message",
       "permission": "",
       "about": "Another frame of the same extension sent something: {topic, data, from}"
+    },
+    {
+      "name": "local.changed",
+      "permission": "local",
+      "about": "A local program started, ended or was changed by the user: what local.status answers"
+    },
+    {
+      "name": "local.answer",
+      "permission": "local",
+      "about": "The program answers a local.stream: {call, status, headers}, call the id of the frame’s call"
+    },
+    {
+      "name": "local.part",
+      "permission": "local",
+      "about": "The next part of that answer: {call, text} for a line, with event and id for an event of a text/event-stream, or {call, bytes}, an ArrayBuffer, for anything that is not text"
     },
     {
       "name": "models.changed",

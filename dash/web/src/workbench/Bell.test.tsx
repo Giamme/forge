@@ -18,8 +18,9 @@ afterEach(() => {
   FakeWebSocket.all = []
 })
 
-const NOW = Date.now()
 const MINUTE = 60_000
+// A little before now: the page's clock is a tick behind, and an age that a test reads must not stand on the minute.
+const NOW = Date.now() - MINUTE / 3
 
 function note(id: string, over: Partial<Note> = {}): Note {
   return {

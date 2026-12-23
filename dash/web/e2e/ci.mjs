@@ -3,9 +3,10 @@
 // log and makes it the goal of a run; an AI in any harness reads the same and shows them a line. The checks stand on
 // forge's runs too. What changes GitHub asks first with its line, and the bell tells once of a run that has ended.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { asker, caller, pageOf, serious, shown, until } from './asks.mjs'
+import { keep } from './fakegh/keep.mjs'
 import { pressOn, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:ci'
@@ -158,8 +159,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await frame.getByRole('button', { name: 'Do not tell me when it ends' }).waitFor()
   const kept = JSON.parse(readFileSync(world, 'utf8'))
   kept.runs.find(({ id }) => id === 9012).at = new Date(Date.now() - 40 * 60_000).toISOString()
-  writeFileSync(`${world}.new`, JSON.stringify(kept))
-  renameSync(`${world}.new`, world)
+  keep(world, JSON.stringify(kept))
   // Another setting has it look at once: as a rule it does every 45 seconds while something goes on.
   await app('POST', '/app/extensions/settings', { key: KEY, values: { tell: 'only those I follow' } })
   const notes = async () => ((await app('GET', '/app/notifications')).body?.notes ?? []).filter(({ extension, title }) => extension === 'ci' && title.startsWith('Tests '))

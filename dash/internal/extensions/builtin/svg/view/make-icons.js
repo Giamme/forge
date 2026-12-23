@@ -100,6 +100,7 @@ export class FromIcons {
       const { studio, marked, where, names } = this
       if (!marked.length) return
       studio.must()
+      await where.learn()
       await add(studio, marked.map((name) => ({ name: names.get(name) ?? name, text: this.textOf(name) })), { folder: where.folder, open, stay: true })
     })
 

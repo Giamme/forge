@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askGroups, commandsOf, shortLine, toolsOf } from './extension-asks'
+import { askGroups, commandsOf, shortLine, talksOf, toolsOf } from './extension-asks'
 import { cardLines } from './extension-card'
 import type { Asks } from './extensions'
 
@@ -14,6 +14,13 @@ const ASKS: Asks = {
   tools: { look: { action: 'view', description: 'x' }, close: { action: 'close', description: 'y' }, draw: { handler: 'page', changes: 'document', title: 'Draw', description: 'z' } },
   chats: [{ id: 'help', title: 'Help', agent: 'helper' }],
   pieces: [{ id: 'k', slot: 'run.header', kind: 'key', title: 'Open' }],
+  local: ['ollama', 'ollama-two'].map((id, i) => ({
+    id,
+    title: id,
+    port: 11434 + i,
+    probe: { path: '/', has: 'version' },
+    calls: [{ method: 'POST', path: '/chat' }, { method: 'POST', path: '/pull', title: 'Fetch a model', changes: true }].slice(0, 2 - i),
+  })),
 }
 
 const lines = cardLines(ASKS, { gh: '/usr/bin/gh' })
@@ -21,7 +28,7 @@ const lines = cardLines(ASKS, { gh: '/usr/bin/gh' })
 describe('what an extension asks for, sorted', () => {
   it('puts every line of the card under one heading, and leaves none out', () => {
     const groups = askGroups(lines)
-    expect(groups.map((g) => g.title)).toEqual(['Sees and does in Forge', 'Runs programs', 'Network and files', 'Does on its own', 'With your AI', 'Adds to the app'])
+    expect(groups.map((g) => g.title)).toEqual(['Sees and does in Forge', 'Runs programs', 'Talks to programs on this computer', 'Network and files', 'Does on its own', 'With your AI', 'Adds to the app'])
     expect(groups.flatMap((g) => g.lines.map((l) => l.key)).sort()).toEqual(lines.map((l) => l.key).sort())
   })
 
@@ -33,6 +40,13 @@ describe('what an extension asks for, sorted', () => {
       ['Delete the branch', 'destructive'],
     ])
     expect(reads.map((l) => l.title)).toEqual(['View a pull request'])
+  })
+
+  it('sorts the calls to each program of this computer by whether they ask first', () => {
+    expect(talksOf(lines).map(({ program, changes, others }) => [program.title, changes.map((l) => l.title), others.map((l) => l.code)])).toEqual([
+      ['ollama', ['Fetch a model'], ['POST /chat']],
+      ['ollama-two', [], ['POST /chat']],
+    ])
   })
 
   it('names the program of a line once its full path is told, and leaves any other line as it is', () => {

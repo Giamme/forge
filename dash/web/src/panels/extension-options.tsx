@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { whenWords } from '@/lib/extension-events'
 import { askSecret, saveSecret } from '@/lib/extension-prompts'
-import { refreshExtensions, setTriggerAuto, type Extension, type ManifestSetting, type TriggerInfo } from '@/lib/extensions'
+import { refreshExtensions, secretPlace, setTriggerAuto, type Extension, type ManifestSetting, type TriggerInfo } from '@/lib/extensions'
 import { Failure, Section } from './extension-parts'
 import { change, message } from './use-extension'
 
@@ -134,7 +134,7 @@ export function ExtensionSecrets({ extension: e, scope, off }: { extension: Exte
               <Lamp state={set ? 'green' : 'off'} decorative />
               <span className="text-body text-ink">{secret.title}</span>
               <span className="text-body text-muted-foreground">
-                {set ? 'kept' : 'not set'} · sent in {secret.header} to {secret.hosts.join(', ')}
+                {set ? 'kept' : 'not set'} · sent in {secret.header} to {secretPlace(secret, e.manifest?.local)}
               </span>
               <span className="ml-auto flex gap-2">
                 <Button
@@ -143,7 +143,7 @@ export function ExtensionSecrets({ extension: e, scope, off }: { extension: Exte
                   disabled={!!off}
                   title={off}
                   onClick={() =>
-                    void askSecret({ extension: e.name, key: e.key, project: scope, name, title: secret.title, header: secret.header, hosts: secret.hosts, set })
+                    void askSecret({ extension: e.name, key: e.key, project: scope, name, title: secret.title, header: secret.header, place: secretPlace(secret, e.manifest?.local), set })
                   }
                 >
                   {set ? 'Change…' : 'Type in…'}

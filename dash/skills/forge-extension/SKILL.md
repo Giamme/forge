@@ -27,6 +27,8 @@ Either may also have these. Read the page before you use one:
 - **pieces**, which are keys, marks and sections inside forge's own panels:
   [references/pieces.md](references/pieces.md)
 - **a model that runs on the user's computer**: [references/models.md](references/models.md)
+- **a program that the user already runs**, such as Ollama or ComfyUI:
+  [references/local.md](references/local.md)
 
 ## Steps
 
@@ -153,6 +155,10 @@ your own.
   field held to `^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$` and a commit field held to a hash. The app
   shows the exact command before it runs. The page handles `cancelled` and read-only mode. It also
   offers `tags` and `tag` as tools for an AI.
+- [examples/ask-ollama](examples/ask-ollama) talks to a program that the person already runs. Its
+  `local` names Ollama and three calls. A panel lists the models, shows an answer as one writes it, and
+  has a key to stop it. It says what to do while Ollama does not run or has no model. Fetching a model
+  is marked `changes`, so the app asks first.
 - `forge dash ext new NAME --template app` writes the example of an app: notes in Markdown, with undo,
   four live tools, a chat with its agent and skill, and pieces on a run's row.
 
