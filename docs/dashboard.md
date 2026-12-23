@@ -212,8 +212,9 @@ the menu key) renames it, changes its icon, moves it or takes it off the bar, wh
 
 Beside the bar, the **sidebar** lists the open area's items: the runs by
 state, the projects, the terminals, the library's pages, the extensions and their panels, your
-workspaces, the sections of Settings. It has a filter field, remembers its width per area, and hides
-with Ctrl B (Home has none).
+workspaces, the sections of Settings. A press on a group's name folds it. What is open stays in sight, in a
+folded group too, and the filter field above the list looks into every group. The sidebar remembers its
+width per area, and hides with Ctrl B (Home has none).
 
 Every page has an **address**, shown in the status bar (a click copies it) and in the browser's
 location: `#/runs/<run>/changes?task=<task>` is one run's Changes tab with a task picked. Back and

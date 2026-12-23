@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppStatus } from '@/lib/api'
 import { fakeSocket, FakeWebSocket, Providers, stubFetch } from '@/test/fakes'
+import { runSummary, whole } from '@/test/runs'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { AppMenu } from './AppMenu'
 import { AreaBar } from './AreaBar'
@@ -77,7 +78,7 @@ describe('the area bar', () => {
     const seen: (string | null)[] = []
     // In Chrome it answers with a promise, which is no way to leave an effect.
     Element.prototype.scrollIntoView = async function (this: Element) {
-      seen.push(this.getAttribute('aria-label'))
+      if (bar().contains(this)) seen.push(this.getAttribute('aria-label'))
     } as unknown as Element['scrollIntoView']
     try {
       const m = renderShell()
@@ -169,6 +170,73 @@ describe('the sidebar', () => {
     expect(installed()).toHaveFocus()
     await userEvent.tab()
     expect(within(side).getByRole('separator', { name: 'Sidebar width' })).toHaveFocus()
+  })
+
+  it('shows the row of what is open in a folded group too, and folds each list for itself', async () => {
+    const m = renderShell({ 'sidebar.folds': { 'library/skills': true, 'settings.more': true } }, undefined, '#/library/skills/marketplace')
+    const rows = (group: string) => within(screen.getByRole('group', { name: group })).queryAllByRole('link').map((row) => row.textContent?.trim())
+    expect(screen.getByRole('button', { name: 'Skills' })).toHaveAttribute('aria-expanded', 'false')
+    expect(rows('Skills')).toEqual(['Marketplace'])
+    act(() => m.store.go('#/library/models'))
+    expect(rows('Skills')).toEqual([])
+    act(() => m.store.go('#/settings/storage'))
+    expect(rows('forge and storage')).toEqual(['Storage'])
+    await userEvent.click(screen.getByRole('button', { name: 'forge and storage' }))
+    expect(rows('forge and storage')).toEqual(['forge configuration', 'Harness defaults', 'Storage'])
+  })
+
+  it('looks into the folded groups too, and a head folds what was found there for these words only', async () => {
+    renderShell({ 'sidebar.folds': { 'library/skills': true, 'library/harnesses': true } }, undefined, '#/library/models')
+    const side = screen.getByRole('complementary', { name: 'Library sidebar' })
+    const filter = within(side).getByRole('searchbox', { name: 'Filter library' })
+    const found = () => within(side).queryAllByRole('link', { name: 'Marketplace' }).length
+    expect(found()).toBe(0)
+    await userEvent.type(filter, 'market')
+    expect(found()).toBe(2)
+    await userEvent.click(within(side).getByRole('button', { name: 'Skills' }))
+    expect(found()).toBe(1)
+    await userEvent.type(filter, 'p')
+    expect(found()).toBe(2)
+    await userEvent.clear(filter)
+    expect(found()).toBe(0)
+  })
+
+  it('brings what was opened elsewhere into sight, and stays where one has scrolled it since', () => {
+    const came = vi.fn()
+    Element.prototype.scrollIntoView = function (this: Element) {
+      came(this.textContent?.trim())
+    }
+    try {
+      const m = renderShell({}, undefined, '#/library/models')
+      came.mockClear()
+      act(() => m.store.go('#/library/harnesses/history'))
+      expect(came).toHaveBeenLastCalledWith('History')
+      const list = screen.getByRole('navigation', { name: 'Library: items' }).parentElement!
+      list.scrollTop = 40
+      fireEvent.scroll(list)
+      came.mockClear()
+      act(() => m.store.go('#/home'))
+      act(() => m.store.go('#/library/harnesses/history'))
+      expect(came).not.toHaveBeenCalledWith('History')
+      expect(screen.getByRole('navigation', { name: 'Library: items' }).parentElement!.scrollTop).toBe(40)
+      act(() => m.store.go('#/library/agents'))
+      expect(came).toHaveBeenLastCalledWith('Agents')
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
+  it('lists the newest runs that have ended, and the one that is open, however old it is', () => {
+    const ended = Array.from({ length: 40 }, (_, i) => runSummary({ key: `run${i}`, run_id: `run${i}`, goal: `Goal ${i}`, updated: 1000 - i, counts: { MERGED: 2 } }))
+    const m = renderShell({}, undefined, '#/runs/run3/tasks')
+    act(() => FakeWebSocket.last().open())
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: ended }) }))
+    const recent = () => within(screen.getByRole('group', { name: 'Recent' })).getAllByRole('link')
+    expect(recent()).toHaveLength(30)
+    act(() => m.store.go('#/runs/run37/tasks'))
+    expect(recent()).toHaveLength(31)
+    expect(recent().at(-1)).toHaveAttribute('aria-current', 'page')
+    expect(recent().at(-1)).toHaveTextContent('Goal 37')
   })
 
   it('has all projects over each of them, and says a lamp and a number in words too', async () => {
