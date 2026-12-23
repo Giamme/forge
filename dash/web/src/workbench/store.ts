@@ -57,7 +57,7 @@ import {
   type Region,
   type Resolved,
 } from './pages'
-import { build as buildTemplate, ensureDock } from './layouts'
+import { build as buildTemplate, DOCK_SIDES, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
 import type { PanelDef } from './panels'
 import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, registry, type ExtensionApp } from './registry'
@@ -369,7 +369,10 @@ export class WorkbenchStore {
       }),
       api.onDidRemovePanel((panel) => {
         const place = this.before.get(panel.id)
-        if (place && !this.loading && !this.silent) this.closing[panel.id] = place
+        if (place && !this.loading && !this.silent) {
+          this.closing[panel.id] = place
+          this.keepKeysSoon()
+        }
         this.hideEmptyDocks()
         changed()
       }),
@@ -3141,12 +3144,18 @@ export class WorkbenchStore {
     return `${this.key} ${this.frontPanel()?.id ?? ''}`
   }
 
-  // giveKeys gives the keys to the panel in front (lib/keys-home.ts). A dock that a command of the palette closed is
-  // out of sight: from there they go back to where they were.
+  // giveKeys gives the keys to the panel in front (lib/keys-home.ts). From a dock that is out of sight, closed by a
+  // command of the palette or with its last panel, they go back to where they were.
   giveKeys() {
     const at = this.api?.activeGroup?.api.location
-    if (at?.type === 'edge' && !this.dockVisible(at.position as DockSide)) this.giveKeysBack(at.position as DockSide)
+    const closed = this.closedWithKeys() ?? (at?.type === 'edge' && !this.dockVisible(at.position as DockSide) ? (at.position as DockSide) : undefined)
+    if (closed) this.giveKeysBack(closed)
     else this.focusActiveTab()
+  }
+
+  // closedWithKeys is a dock that has the keys though it is out of sight: a browser takes them from there a frame later.
+  private closedWithKeys(): DockSide | undefined {
+    return DOCK_SIDES.find((side) => this.holdsKeys(side) && !this.dockVisible(side))
   }
 
   // keepKeys does when nothing has them: after a key moved the panel on the page or closed the one that had them, or
@@ -3154,11 +3163,11 @@ export class WorkbenchStore {
   // of the window.
   keepKeys() {
     const at = document.activeElement
-    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.focusActiveTab()
+    if (!at || at === document.body || at.closest('[data-slot="toast"]') || this.closedWithKeys()) this.giveKeys()
   }
 
   // keepKeysSoon does so once the page is drawn, since its tabs are in the page header: after another panel came to the
-  // front, for the one behind it may be the one that had them.
+  // front, for the one behind it may be the one that had them, and after one was closed by its own key.
   private keepKeysSoon() {
     setTimeout(() => this.keepKeys())
   }
