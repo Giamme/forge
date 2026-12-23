@@ -5,7 +5,7 @@
 import { createContext, useContext, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import { usePopupHome } from '@/components/ui/popup-home'
 import { returnFocus } from './frame-focus'
-import { inPopup, pageNow } from './keys-home'
+import { inPopup, openerGone, pageNow } from './keys-home'
 import { tabbables } from './tabbables'
 
 // As Base UI's initialFocus and finalFocus are given.
@@ -35,8 +35,10 @@ export function useDialogKeys<Opened, Closed>(popup: RefObject<HTMLElement | nul
 
   return {
     initialFocus: (how: Opened) => takeKeys(popup.current, initialFocus, how),
-    // By then they are back, or something else has them, unless the dialog closed in a way of its own.
-    finalFocus: finalFocus ?? (() => !taken(doc, opener.current.at) && returnFocus(opener.current.at)),
+    // By then they are back, or something else has them, unless the dialog closed in a way of its own, or what opened it
+    // is gone. Base UI would give them to what had them some time before that, the bell in the corner: KeysGoHome knows
+    // what stands beside it.
+    finalFocus: finalFocus ?? (() => !taken(doc, opener.current.at) && (!!opener.current.at?.isConnected || !openerGone()) && returnFocus(opener.current.at)),
   }
 }
 
