@@ -2268,6 +2268,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             draining = drained(plan, above)   # again: the infrastructure wait above can last minutes
             brief_waiting.clear()
             start_ready_groups()
+            crowded = False    # every slot of the tree is taken, and one comes free: whoever has it is at work
             for name in pending[:]:
                 if paused or len(active) >= cap or interrupted or graceful or draining:
                     break
@@ -2303,6 +2304,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 # slot, they do. None means every slot of the tree is taken, here or in another plan of it.
                 slot = False if split_open(name) else tree_slots.take(live_capacity(tree_root, capacity))
                 if slot is None:
+                    crowded = True
                     break
                 root = plan / 'tasks' / name
                 try:
@@ -2339,7 +2341,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     drain_told = True
                     print('forge: drained — ' + str(len(pending)) + ' task(s) waiting; forge control resume '
                           + str(draining) + ' continues', file=sys.stderr, flush=True)
-            elif not active and not waiting_scopes() and not brief_waiting and not splits_went_on():
+            elif not active and not crowded and not waiting_scopes() and not brief_waiting and not splits_went_on():
                 if paused or held or any(live_pause(pause) for pause in pauses.values()):
                     # Infrastructure stop: leave everything not yet run PENDING. Marking it
                     # BLOCKED would turn "the provider was down" into a recorded failure.

@@ -518,6 +518,26 @@ class PlannedSplitTests(SplitCase):
         self.assertEqual(order[:2], [(first, 'dwarf'), (first, 'qa')])
         self.assertLessEqual(len(list((p / 'tree.slots').glob('*'))), 1)
 
+    def test_subtasks_wait_while_other_tasks_of_the_run_have_every_place(self):
+        # Two split tasks in one run, or a subtask that is split again: a sub-plan with nothing at work finds each
+        # place of the run taken. It waits for one to come free, as a task of the run itself would.
+        p, _ = self.proposed()
+        sub = p / 'tasks/d/sub'
+        taken = forge_decompose.Slots(p).take(1)
+        self.addCleanup(forge_decompose.Slots.give, taken)
+        out = {}
+        runner = threading.Thread(target=lambda: out.update(r=self.forge('run', p, '--max-parallel', 1)))
+        runner.start()
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and not (sub / 'scheduler.live').exists():
+            time.sleep(0.05)
+        time.sleep(1)
+        self.assertEqual((self.calls(), self.status(sub, 'a'), self.status(sub, 'b')), ([], 'PENDING', 'PENDING'))
+        forge_decompose.Slots.give(taken)
+        runner.join(120)
+        self.assertEqual(out['r'].returncode, 0, out['r'].stdout)
+        self.assertEqual((self.status(sub, 'a'), self.status(sub, 'b'), self.status(p, 'd')), ('MERGED',) * 3)
+
     def test_a_stop_finishes_the_subtask_at_work_and_the_next_run_starts_the_one_left(self):
         p, _ = self.proposed()
         self.scenario({'a.dwarf.*': {'sleep': 4}, 'b.dwarf.*': {'sleep': 4}})
