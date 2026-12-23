@@ -404,8 +404,10 @@ describe('a workflow', () => {
     press($$('#picker [role=option]')[2])
     await until(() => expect($('#start input')).toBeTruthy())
     expect(button('Start', $('#start')).disabled).toBe(true)
-    expect(words($('#start footer'))).toContain('One field is still empty')
     const field = $('#start input')
+    $('#start').style.display = 'block' // nothing here opens it as a browser does, and what is shut takes no focus
+    press('One field is still empty', $('#start'))
+    expect(document.activeElement).toBe(field)
     field.value = '1.4.0'
     field.dispatchEvent(new Event('input', { bubbles: true }))
     await drawn()
