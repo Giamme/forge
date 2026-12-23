@@ -1,4 +1,5 @@
 // help.js: every key, in a dialog.
+import { caps } from '../~kit/controls.js'
 import { html, render } from '../~kit/html.js'
 import { COMMANDS } from './commands.js'
 import { TOOLS } from './studio.js'
@@ -28,7 +29,7 @@ export function openHelp() {
   const dialog = document.createElement('dialog')
   dialog.className = 'help'
   dialog.setAttribute('aria-label', 'The keys')
-  const row = (keys, title) => html`<div><dt>${keys.split(' ').filter(Boolean).map((key) => (key === 'to' ? key : html`<kbd>${SHORT[key] ?? key}</kbd>`))}</dt><dd>${title}</dd></div>`
+  const row = (keys, title) => html`<div><dt>${caps(keys).map((key) => (key === 'to' ? key : html`<kbd>${SHORT[key] ?? key}</kbd>`))}</dt><dd>${title}</dd></div>`
   const list = (test) => COMMANDS.filter((one) => one.keys && test(one)).map((one) => row(one.shown ?? one.keys, one.title))
   render(
     html`<header><h2>The keys</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>

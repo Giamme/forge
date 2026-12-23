@@ -65,6 +65,8 @@ what is another, in the view and line by line.
 | Ctrl Z | take the last step back, your AI's too |
 | ? | every key |
 
+On a Mac it is Cmd in place of Ctrl, and the page says so.
+
 ## Your AI
 
 **Model with AI** opens a chat with the Modeller beside the view. It knows what you have picked: "make this one of brass"

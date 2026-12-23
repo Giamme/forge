@@ -82,7 +82,7 @@ function showTip(target) {
     document.body.append(tip)
   }
   tip.replaceChildren(document.createTextNode(text))
-  for (const key of (target.dataset.keys ?? '').split(' ').filter(Boolean)) {
+  for (const key of caps(target.dataset.keys ?? '')) {
     const cap = make('kbd')
     cap.textContent = key
     tip.append(cap)
@@ -758,6 +758,12 @@ export function chord(event) {
   if (event.shiftKey && !/^[?+]$/.test(key)) parts.push('Shift')
   return [...parts, key].join(' ')
 }
+
+// caps are the keys of a chord as this computer's keyboard has them: 'Ctrl Shift G' is ⌘ ⇧ G on a Mac, where chord takes
+// Cmd for Ctrl. The app writes its own keys in the same way.
+export const onMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+const MAC_CAPS = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
+export const caps = (keys, mac = onMac) => keys.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
 
 // isTyping says that a key pressed on an element is meant as text.
 export const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))

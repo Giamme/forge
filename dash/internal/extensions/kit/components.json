@@ -395,11 +395,11 @@
     { "file": "markdown.js", "about": "markdown(text, options): the elements <fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one." },
     { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },
     { "file": "lucide.js", "about": "icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing)." },
-    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field." }
+    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl), caps(keys) is that as this computer's keyboard has it, a list for <kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl is one with the right button there), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field." }
   ],
   "attributes": {
     "data-tip": "on any element: its tooltip",
-    "data-keys": "beside data-tip: the keys that do the same, separated by spaces",
+    "data-keys": "beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⌘ ⇧ G",
     "data-tip-side": "top, bottom, left or right"
   }
 }

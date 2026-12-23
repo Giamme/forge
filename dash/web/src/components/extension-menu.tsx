@@ -15,6 +15,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
 import { endMenu, useOpenMenu, type MenuEntry, type MenuItem, type OpenMenu } from '@/lib/extension-menu'
+import { written } from '@/workbench/keys'
 
 export function ExtensionMenu() {
   const menu = useOpenMenu()
@@ -90,7 +91,7 @@ export function MenuItems({ items, pick }: { items: readonly MenuItem[]; pick(id
         onClick={() => pick(item.id)}
       >
         <Face item={item} ticks={ticks} />
-        {item.keys && <DropdownMenuShortcut>{item.keys}</DropdownMenuShortcut>}
+        {item.keys && <DropdownMenuShortcut>{written(item.keys)}</DropdownMenuShortcut>}
       </DropdownMenuItem>
     )
   })
