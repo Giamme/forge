@@ -6,6 +6,7 @@ import type { CommandRequest, GoOn } from './commands'
 import { RunLanding, type RunDetail, type Task } from './forge'
 import { useFollow } from './live'
 import { atChecks, driverOf, type Act } from './next'
+import { findTask } from './parts'
 import { allDone } from './status'
 import { agoSaid } from './time'
 import { listed, quoted } from './words'
@@ -65,7 +66,7 @@ const groupOf = (id: string, run: RunDetail) => run.groups?.find((group) => grou
 // tryText is what another try of these tasks does: it goes on in the task's own copy, for one that passed its review
 // only the way in is tried again, and one that changed nothing and had no review is told nothing more than before.
 export function tryText(ids: readonly string[], run: RunDetail): string {
-  const tasks = run.tasks.filter((task) => ids.includes(task.id))
+  const tasks = ids.flatMap((id) => findTask(run, id) ?? [])
   const how = new Set(tasks.map((task) => task.status))
   const [It, its, goes, is] = ids.length === 1 ? ['It', 'its', 'goes', 'is'] : ['They', 'their', 'go', 'are']
   if (how.size === 1 && how.has('CONFLICT'))

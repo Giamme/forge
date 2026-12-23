@@ -229,7 +229,7 @@ forge_tree_slot() { # forge_tree_slot <task dir>
 # attempt is not spent, and the next `run` enters here again), or INTERRUPTED.
 run_split_task() { # run_split_task <plan> <id> <tdir> <wt> <base> <attempt>
   local PLAN="$1" id="$2" tdir="$3" wt="$4" base="$5" attempt="$6"
-  local sub="$3/sub" REPO run_id sub_run sub_br start tip rc=0 left args=() grace
+  local sub="$3/sub" REPO run_id sub_run sub_br start tip rc=0 left args=() grace retry infra
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
   sub_run="$(cat "$sub/run_id")"; sub_br="forge/$sub_run-integration"
   rm -f "$tdir/sub.waiting" "$tdir/sub.infra"
@@ -266,17 +266,22 @@ except Exception:
   fi
   [ -s "$sub/waves.tsv" ] || forge_sub_prepare "$sub" \
     || { echo ERROR > "$tdir/status"; note "$id: its sub-plan has no valid task order (see $sub/tasks.tsv)"; return 1; }
-  # The run's own budgets and bound apply to the subtasks too. A nested run gets a shorter grace on
-  # an interrupt than the run above it, so it has ended before that one stops waiting for it.
+  # The run's own budgets, as they are now (`forge control set` changes them in a run at work), and its bound apply
+  # to the subtasks too. A nested run gets a shorter grace on an interrupt than the run above it, so it has ended
+  # before that one stops waiting for it.
   args=(--no-forecast --max-parallel "${FORGE_TREE_CAP:-$(cat "$PLAN/max_parallel" 2>/dev/null || echo 3)}")
-  [ "${FORGE_RUN_RETRY_FAILED:-0}" -gt 0 ] 2>/dev/null && args+=(--retry-failed "$FORGE_RUN_RETRY_FAILED")
-  [ "${FORGE_RUN_INFRA_RETRIES:-0}" -gt 0 ] 2>/dev/null && args+=(--infra-retries "$FORGE_RUN_INFRA_RETRIES")
+  retry="$(cat "$PLAN/retry_budget" 2>/dev/null || echo "${FORGE_RUN_RETRY_FAILED:-0}")"
+  infra="$(cat "$PLAN/infra_budget" 2>/dev/null || echo "${FORGE_RUN_INFRA_RETRIES:-0}")"
+  [ "$retry" -gt 0 ] 2>/dev/null && args+=(--retry-failed "$retry")
+  [ "$infra" -gt 0 ] 2>/dev/null && args+=(--infra-retries "$infra")
   grace="$(awk -v g="${FORGE_INTERRUPT_GRACE:-10}" 'BEGIN { g += 0; if (g <= 0) g = 10; printf "%.1f", g * 0.6 }')"
   note "$id: running its $(all_ids "$sub/tasks.tsv" | grep -c .) subtasks (their plan: $sub)"
   FORGE_INTERRUPT_GRACE="$grace" FORGE_PLAN_LOCK="" FORGE_DATASET_TRIGGER="" \
     /bin/bash "$SELF" run "$sub" "${args[@]}" > "$tdir/sub.out" 2>&1 </dev/null || rc=$?
   left="$(forge_decompose_py waiting "$PLAN" "$id" 2>/dev/null)"
-  if [ "$rc" = 130 ] || [ "$rc" -gt 128 ]; then
+  # Cut off with a subtask at work. A run told to finish what it had begun (`forge control stop`) ends with the same
+  # 130 and cut none off: what of the subtasks had not started is waited for below, like any that is left.
+  if [ "$rc" -gt 128 ] && { [ "$rc" != 130 ] || [ -z "$left" ] || printf '%s\n' "$left" | grep -Eq ' (INTERRUPTED|RUNNING)$'; }; then
     echo INTERRUPTED > "$tdir/status"
     [ "$attempt" -gt 0 ] && echo $((attempt - 1)) > "$tdir/attempt"
     note "$id: interrupted while its subtasks ran"; return 1

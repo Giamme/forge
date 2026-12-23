@@ -3,6 +3,7 @@
 // dims; the view's switch hides it.
 import { Reading, Say } from '@/components/say'
 import { useRun } from '@/lib/live'
+import { findTask } from '@/lib/parts'
 import { atWork } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
@@ -15,7 +16,7 @@ export default function TaskSessionTile({ api }: PanelProps) {
   const run = live.value
   if (!shown) return <Say>This tile names no task.</Say>
   if (!run) return <Reading what="the run" error={live.error} />
-  const task = run.tasks.find((t) => t.id === shown.task)
+  const task = findTask(run, shown.task)
   if (!task) return <Say>{`${shown.task} is not a task of this run any more.`}</Say>
   const ended = !atWork(task)
   return (

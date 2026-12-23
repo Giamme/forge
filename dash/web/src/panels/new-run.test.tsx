@@ -13,7 +13,7 @@ import { inFull } from '@/test/in-full'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { pickModel } from '@/test/pick-model'
-import { controlsAnswer, runDetail, runSummary, task, taskDetail } from '@/test/runs'
+import { controlsAnswer, partTask, runDetail, runSummary, splitTask, task, taskDetail } from '@/test/runs'
 import ApprovalPanel from './approval'
 import PlanSettingsPanel from './plan-settings'
 import PlannerPanel from './planner'
@@ -536,6 +536,71 @@ describe('Approval', () => {
     // Then goes to the task that waits on it.
     await userEvent.click(within(pager).getByRole('button', { name: 'docs' }))
     expect(screen.getByRole('region', { name: 'The task docs' })).toHaveTextContent('api-cursor')
+  })
+
+  // cart is split into its code, which is split once more, and its tests, which wait for the code.
+  const SPLIT = [
+    { id: 'cart', title: 'A cart', difficulty: 'medium', deps: [], files: ['shop/cart.py'], dwarf: 'opus:high', qa: 'opus', wave: 1 },
+    { id: 'docs', title: 'docs', difficulty: 'low', deps: ['cart'], files: ['docs/cart.md'], dwarf: 'sol', qa: 'opus', wave: 2 },
+  ]
+  const inner = splitTask([partTask('lines', { dwarf: 'sol' }), partTask('rules', { dwarf: 'haiku' })], { id: 'cart-code', title: 'The module', status: 'PENDING', executions: [] })
+  const inParts = () =>
+    runDetail({
+      key: 'p1',
+      approval: 'waiting',
+      waves: [['cart'], ['docs']],
+      tasks: [
+        splitTask([inner, partTask('cart-tests', { dwarf: 'haiku:high', deps: ['cart-code'], files: ['tests/test_cart.py'] })], { ...SPLIT[0], status: 'PENDING', executions: [] }),
+        task({ ...SPLIT[1], status: 'PENDING', executions: [] }),
+      ],
+    })
+  const told = (run: string, id: string, prompt: string) => ({ [`/api/runs/${run}/tasks/${id}`]: taskDetail({ run, id, texts: { ...taskDetail().texts, prompt, approach: null } }) })
+  const split = (values = {}) =>
+    panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1', ...values },
+      routes: { [PLAN_PATH]: plan({ tasks: SPLIT }), ...told('p1', 'cart', 'A cart that keeps its lines.'), ...told('cart-parts', 'cart-tests', 'Test what the cart refuses.') },
+    })
+
+  it('has the parts of a task that is split under it, at every level, and says what the task itself is for', async () => {
+    const { h } = await split()
+    const list = within(await screen.findByRole('region', { name: "The plan's tasks" }))
+    expect(screen.getByText('Starts 1 dwarf in 1 worktree')).toBeInTheDocument()
+    h.send('run:p1', inParts())
+    const parts = within(list.getByRole('list', { name: 'The parts of cart' }))
+    expect(within(parts.getByRole('list', { name: 'The parts of cart-code' })).getAllByRole('button').map((b) => b.dataset.task)).toEqual(['cart/cart-code/lines', 'cart/cart-code/rules'])
+    // Who does it is said of its parts: the task itself has no dwarf until its whole is sent back.
+    expect(document.querySelector('[data-task="cart"]')).toHaveTextContent('cart A cart in 2 parts')
+    expect(document.querySelector('[data-task="cart/cart-tests"]')).toHaveTextContent('cart-tests The cart-tests haiku high')
+    // Its first part starts as two.
+    expect(screen.getByText('Starts 2 dwarves in 2 worktrees')).toBeInTheDocument()
+    const cart = screen.getByRole('region', { name: 'The task cart' })
+    expect(cart).toHaveTextContent('The module and its tests can be written side by side.')
+    expect(cart).toHaveTextContent('only if the whole is sent back')
+    expect(within(await within(cart).findByRole('region', { name: 'What the whole is checked against' })).getByText('A cart that keeps its lines.')).toBeInTheDocument()
+    await userEvent.click(within(cart).getByRole('button', { name: 'cart-code' }))
+    expect(screen.getByRole('region', { name: 'The task cart/cart-code' })).toHaveTextContent('nothing: it starts with cart')
+  })
+
+  it('opens a part as a task: what its dwarf is told is in the plan of the parts, and the arrow keys reach it', async () => {
+    const { h } = await split()
+    await screen.findByRole('region', { name: "The plan's tasks" })
+    h.send('run:p1', inParts())
+    document.querySelector<HTMLElement>('[data-task="cart/cart-code/rules"]')!.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    const part = await screen.findByRole('region', { name: 'The task cart/cart-tests' })
+    expect(within(part).getByRole('heading', { name: 'cart-tests' })).toBeInTheDocument()
+    expect(part).toHaveTextContent('A part of cart')
+    expect(within(await within(part).findByRole('region', { name: 'What its dwarf is told' })).getByText('Test what the cart refuses.')).toBeInTheDocument()
+    // What it waits for, and what waits for that, go by their short names.
+    await userEvent.click(within(part).getByRole('button', { name: 'cart-code' }))
+    const code = screen.getByRole('region', { name: 'The task cart/cart-code' })
+    expect(within(code).getByRole('button', { name: 'cart-tests' })).toBeInTheDocument()
+    // On the map its task stands for it.
+    await userEvent.click(screen.getByRole('button', { name: 'Map' }))
+    expect(within(screen.getByRole('list', { name: 'The plan, wave by wave' })).getByRole('button', { name: /in 2 parts/, pressed: true })).toHaveTextContent('cart')
+    expect(screen.getByRole('region', { name: 'The task cart/cart-code' })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('region', { name: 'The task cart/cart-code' })).getAllByRole('button', { name: 'cart' })[0])
+    expect(screen.getByRole('region', { name: 'The task cart' })).toBeInTheDocument()
   })
 
   it('draws the plan with its lines once forge lists it, and shows the goal it is read against', async () => {

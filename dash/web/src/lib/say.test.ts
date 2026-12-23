@@ -1,6 +1,6 @@
 // What a person can say to a task, by how it stands, and what each asks for.
 import { describe, expect, it } from 'vitest'
-import { execution, runDetail, task } from '@/test/runs'
+import { execution, partTask, runDetail, splitTask, task } from '@/test/runs'
 import type { Execution, Task } from './forge'
 import { answerAsk, retryAsk, sayAsk, sayLine } from './say'
 
@@ -35,6 +35,12 @@ describe('the line under a session', () => {
     expect(line({ status: 'PASS' })).toBeNull()
     expect(line({}, 'solo')).toBeNull()
   })
+
+  it('is not there for one that was split while its parts are worked on: each of them has its own', () => {
+    const cart = (status: string) => splitTask([partTask('cart-code', { status })], { status: 'RUNNING' })
+    expect(sayLine({ kind: 'plan' }, cart('RUNNING'))).toBeNull()
+    expect(sayLine({ kind: 'plan' }, cart('MERGED'))).toMatchObject({ kind: 'next' })
+  })
 })
 
 describe('what it asks for', () => {
@@ -60,6 +66,16 @@ describe('what it asks for', () => {
     expect(both.text).toContain('Its dwarf reads what you wrote first')
     expect(both.request).toEqual({ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high', text: 'Round once.', go_on: true })
     expect(retryAsk(live, { id: 'tests' }).request).toEqual({ kind: 'control.retry', run: 'k1', task: 'tests' })
+  })
+
+  it('is about a part by its path, and says what another try of it does', () => {
+    const stopped = runDetail({ scheduler: null, tasks: [splitTask([partTask('cart-code', { status: 'FAIL', attempts_total: 2 }), partTask('cart-tests', { status: 'CONFLICT' })])] })
+    expect(retryAsk(stopped, { id: 'cart/cart-code' })).toMatchObject({
+      title: 'Try cart/cart-code again?',
+      text: 'It goes on from its own work so far, with what its last review found, and the run goes on.',
+      request: { kind: 'control.retry', run: 'k1', task: 'cart/cart-code', go_on: true },
+    })
+    expect(retryAsk(stopped, { id: 'cart/cart-tests' }).text).toMatch(/^forge puts its work together with what merged since\./)
   })
 
   it('answers what was asked', () => {

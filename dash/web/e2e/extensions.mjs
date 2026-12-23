@@ -23,6 +23,7 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
 import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
@@ -1406,6 +1407,7 @@ try {
 } finally {
   await Promise.all(pictures)
   await closing(browser)
+  if (failures.length) console.error(appLog(bin, env))
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 

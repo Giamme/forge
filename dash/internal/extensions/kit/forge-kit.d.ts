@@ -103,7 +103,7 @@ export interface Forge {
   runs: {
     /** Forge's runs, as the app's own panels read them. Needs the permission runs. */
     list(params?: Params, options?: CallOptions): Promise<any>
-    /** One run with its tasks: {run}. Needs the permission runs. */
+    /** One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
     /** runs.changed for the list, or for one run with {run}; {on: false} stops it. Needs the permission runs. */
     follow(params?: Params, options?: CallOptions): Promise<any>

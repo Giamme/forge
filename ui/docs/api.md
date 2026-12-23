@@ -654,7 +654,8 @@ Every RunSummary field, plus:
   most 12 lines without colour codes or a harness's JSON, when it ended with another code than 0, or has no `.done`
   while nothing works on the run (it was killed); else `null`. A solo run has no `launch`.
 - `scheduler`: `live` is whether the process in `scheduler.live` runs. Only then are the
-  rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`),
+  rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`; in a sub-plan
+  these two files of the live run above it count as well),
   `max_parallel` (the `max_parallel` file when it holds 1 to 64, else `null`) and `pauses` (the scopes of
   `infra.paused`, `[]` without it; each with `needs_you` (`true` only for a bool `true`), `hint` (a string or
   `null`) and `reset_at` (an epoch or `null`), which an older scope lacks, so they read as `false`, `null`, `null`);
@@ -1597,7 +1598,7 @@ RunSummary (and RunDetail):
   `{"limits": {"depth", "children", "nodes", "frozen"}, "split", "subtasks", "statuses"}`. `limits`
   are the tree's (the root plan's, each default where it set none: 2, 6, 24), `frozen` once the
   plan has run. `split` counts this plan's tasks that have subtasks, `subtasks` the tasks of every
-  sub-plan below it, and `statuses` is `[{"id": "d/a", "status"}]` for those, in tree order.
+  sub-plan below it, and `statuses` is `[{"id": "d/a", "status", "title"}]` for those, in tree order.
 
 RunDetail:
 
@@ -1611,11 +1612,12 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
 "decomposition": {
   "decision": "split", "reason": "two halves that can be reviewed apart", "by": "user", "at": 1760621000.0,
   "sub": {"key": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page", "path": "…/tasks/page/sub"},
-  "merged": false, "waiting": ["docs"], "start": "keep", "kept": null,
+  "merged": false, "waiting": ["docs FAIL"], "start": "keep", "kept": null,
   "nodes": [{"id": "page/markup", "parent": null, "run": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page",
              "task": "markup", "level": 1, "title": "Write the markup", "status": "MERGED", "difficulty": "low",
              "model": "sol:high", "qa": "opus", "decision": "atomic", "reason": null, "by": "default",
-             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}]
+             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}],
+  "tasks": [{"id": "markup", "status": "MERGED", "…": "…"}], "scheduler": {"live": false, "…": "…"}
 }
 ```
 
@@ -1623,8 +1625,13 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
   task runs as one). `by`: `planner`, `user`, `auto` (`run --auto-split`) or `default` (nobody
   decided). `reason` and `at` may be `null`.
 - `sub`: the sub-plan as a run, or `null` for a task that is not split. `merged`: its subtasks'
-  work is on the task's branch. `waiting`: the subtasks the task waits for. `start`: `keep` or
-  `fresh`; `kept`: the commit `fresh` set aside, else `null`.
+  work is on the task's branch. `waiting`: the subtasks the task waits for, each with the status it
+  had when the task began to wait. `start`: `keep` or `fresh`; `kept`: the commit `fresh` set aside,
+  else `null`.
+- `tasks` and `scheduler`: only on a split task. Its subtasks, each a whole Task as in RunDetail
+  `tasks` (`needs_input`, `stopped`, `trail`, `executions`…, and its own `decomposition` where it is
+  split again), and the `scheduler` of the sub-plan's run. They are what the sub-plan's own
+  RunDetail says, so one answer tells everything about a run and what its subtasks ask.
 - `nodes`: every subtask below the task, through every level, in tree order (at most 600; past it
   the detail's `truncated` names `decomposition`). `id` is the path from the task
   (`page/markup/one`), `parent` the node above (`null` for a direct subtask), `run` the key of the
@@ -1786,7 +1793,7 @@ for them only unknown keys and runs the catalog does not hold are `404`. Every w
 `run` (the plan-wide controls; `qa_threshold` is the effective level and `qa_threshold_source` is `set` or `default`), `tasks` (per task: `status`, `difficulty` (`low`, `medium`, `high` or `null`), `dwarf`, `qa`, `qa_threshold`,
 `retry_budget`, `retries_used`, `pin`, `escalation_stop`, `escalation_next`), `log`, `tiers` (per
 difficulty `low`/`medium`/`high`: `tasks`, `pending` (not started yet) and the `dwarf` and `qa` specs those
-pending tasks use, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
+pending tasks use, subtasks counted at every level, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
 ({spec: "gpt-6.2-sol on codex"} for every spec the tasks name), `agents` (the plan's agents, #239: `null` for a
 plan without `agents.json`, else `{roles: {dwarf: {any?, low?, medium?, high?}, qa: {...}}, agents: {name: {mode,
 fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked}, qa: {...},
@@ -1798,8 +1805,9 @@ is needed to read it. Of `run` the page also reads `max_parallel` (1–64 or `nu
 (`graceful`, `now` or `null`) while live, and `infra_paused` while live: one
 `{scope, class, harness, model, tasks, cycle, until, exhausted}` per paused scope (`scope` is
 `all`, `harness:<h>` or `model:<h>/<m>`; `until` an epoch, `exhausted` true once its retries are
-spent). `log` is the newest `control.log` lines first; a scheduler's answer to a queued request
-is a line with `actor: "scheduler"`, the request's `request` id, `outcome` (`applied` or
+spent). `log` is the newest `control.log` lines first, those of the sub-plans among them: there a subtask is
+named by its path (`"task": "cart/cart-code"`), and a line about a whole sub-plan has the path of the task that was
+split. A scheduler's answer to a queued request is a line with `actor: "scheduler"`, the request's `request` id, `outcome` (`applied` or
 `refused`) and `reason`.
 
 ### `POST /api/runs/<key>/controls`
