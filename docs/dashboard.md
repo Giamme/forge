@@ -522,12 +522,16 @@ colours: **Forge** (green-black steel with a cream accent), **Slate** (cool blue
 flatter, details in the body face, filled tabs), **Ember** (warm charcoal and sand, square corners,
 strong frames, capital labels, glowing lamps, roomier rows) and **Quiet** (a calm chat-app look:
 neutral greys, soft round corners, no frames, one plain font, a white or black primary key). Pick one in
-Settings: Themes, where each shows as a small picture of the app in it, or from the command palette ("Use
-the Slate theme"). Light or dark stays its own choice, so every theme follows it.
+Settings: Themes, where each shows as a small picture of the app in it (the arrow keys go through them), or
+from the command palette ("Use the Slate theme"). Light or dark stays its own choice, so every theme follows it.
 
-To make your own, press **Customise** under a theme. The copy opens in an editor, and the whole app
+To make your own, pick a theme and press **Customise**. An editor opens on a copy of it, and the whole app
 shows each change as you make it:
 
+- **Quick**, a look from a few choices: an accent, a tint over every surface and how strong it is, a darker or
+  lighter ground, square or round corners, how much room rows have, and the face of the words. **Surprise me**
+  picks them for you. The colours are worked out for dark and for light together, so the text stays readable
+  whatever you pick, and what you set by hand in the other parts stays as you set it.
 - **Colours**, for dark and for light apart: surfaces, text, lines, the accent, lamps and warnings,
   finding severities, the diff, charts, the terminal and the 3D map.
 - **Type**: the three faces, and for every type style (screen and panel titles, item titles, rows,
@@ -539,10 +543,13 @@ shows each change as you make it:
   (underline, filled or bold), the panels (framed, flat or strong) and the lamps (flat or glowing)
   stand out.
 
-Values you leave alone follow the theme you started from. The editor warns when a text colour falls
-under 4.5:1 against its ground. **Export** saves a theme as a `.forge-theme.json` file, and
-**Import** reads one back, so a theme can be shared. Your themes are kept with the other settings
-(`themes.custom`).
+Nothing is kept until **Save**: Undo takes the last change back, and changes you leave behind can be had back
+from the notice that says so, as a theme you delete can. Values you leave alone follow the theme you started
+from. The editor warns when a text colour falls under 4.5:1 against its ground, and **Make them readable** gives
+each of those the lightness it needs. **Export** saves a theme as a `.forge-theme.json` file, and **Import** reads
+one back, so a theme can be shared; a value in the file that a theme does not take is left out, and the app says
+which. Your themes are kept with the other settings (`themes.custom`). One that this version of the app cannot
+read stays there as it is.
 
 #### Make a theme with AI
 

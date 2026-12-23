@@ -12,7 +12,7 @@ export function ThemePreview({ theme, mode }: { theme: ThemeDef; mode: Mode }) {
       <span className="flex w-4 flex-none flex-col items-center gap-[5px] border-r border-rule pt-2">
         <span className="size-2 rounded-[3px] border border-(--fd-primary-line) bg-(--fd-primary-fill)" />
         {BAR.map((tile) => (
-          <span key={tile} className="size-[5px] rounded-[1.5px] bg-muted-foreground" />
+          <span key={tile} className="size-[5px] rounded-[1.5px] bg-(--fd-muted)" />
         ))}
       </span>
       <span className="flex w-11 flex-none flex-col gap-1.5 border-r border-rule px-1.5 pt-2.5">
@@ -20,8 +20,8 @@ export function ThemePreview({ theme, mode }: { theme: ThemeDef; mode: Mode }) {
         <span className="-mx-0.5 flex h-2.5 items-center rounded-[3px] border border-rule-2 bg-module-2 px-0.5">
           <span className="h-[3px] w-6 rounded-full bg-ink" />
         </span>
-        <span className="h-[3px] w-7 rounded-full bg-muted-foreground" />
-        <span className="h-[3px] w-4 rounded-full bg-muted-foreground" />
+        <span className="h-[3px] w-7 rounded-full bg-(--fd-muted)" />
+        <span className="h-[3px] w-4 rounded-full bg-(--fd-muted)" />
       </span>
       <span className="min-w-0 flex-1 p-1.5">
         <span className="flex h-full flex-col overflow-hidden rounded-panel border border-rule bg-module">
@@ -45,7 +45,7 @@ function Line({ lamp, long = false }: { lamp: string; long?: boolean }) {
       <span className={`size-[5px] flex-none rounded-full ${lamp}`} />
       <span className={`h-[3px] rounded-full bg-ink ${long ? 'w-1/2' : 'w-1/3'}`} />
       <span className="flex-1" />
-      <span className="h-[3px] w-3 rounded-full bg-muted-foreground" />
+      <span className="h-[3px] w-3 rounded-full bg-(--fd-muted)" />
     </span>
   )
 }

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { onShowSection } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { toast } from '@/components/ui/toast'
 import { usePalettes } from '@/theme/palettes'
 import AppSettingsPanel from './app-settings'
 import SettingsPanel from './settings'
@@ -68,6 +69,12 @@ async function renderSettings(values: Record<string, unknown> = {}, status: Reco
 
 // Built so the colour scan in tokens.test finds no colour function here.
 const RED = `${'rgb'}(200, 30, 30)`
+const HASH = '#'
+
+// pressNotice presses the key of the last notice (Undo).
+function pressNotice(add: { mock: { lastCall?: Parameters<typeof toast.add> } }) {
+  add.mock.lastCall?.[0].actionProps?.onClick?.({} as never)
+}
 
 describe('the app settings', () => {
   it('says where each setting is kept', async () => {
@@ -285,23 +292,27 @@ describe('themes', () => {
     await waitFor(() => expect((h.saved.get('themes.custom') as unknown[]).length).toBe(1))
   })
 
-  it('picks a theme, and makes one of your own from it', async () => {
+  it('picks a theme, with the arrow keys too, and makes one of your own from it', async () => {
     const h = await renderSettings()
     const themes = screen.getByRole('radiogroup', { name: 'Theme' })
-    for (const [i, name] of ['Forge', 'Slate', 'Ember', 'Quiet'].entries()) expect(within(themes).getAllByRole('radio')[i]).toHaveAccessibleName(expect.stringMatching(`^${name}`))
+    for (const [i, name] of ['Forge', 'Slate', 'Ember', 'Quiet'].entries()) expect(within(themes).getAllByRole('radio')[i]).toHaveAccessibleName(name)
     // each is drawn in its own colours, whichever is picked
     const drawn = [...themes.querySelectorAll<HTMLElement>('[data-slot=theme-preview]')].map((picture) => picture.style.getPropertyValue('--fd-desk'))
     expect(new Set(drawn).size).toBe(4)
     expect(drawn).not.toContain('')
-    fireEvent.click(within(themes).getByRole('radio', { name: /^Slate/ }))
+    expect(within(themes).getByRole('radio', { name: 'Forge' })).toHaveAttribute('tabindex', '0')
+    fireEvent.keyDown(within(themes).getByRole('radio', { name: 'Forge' }), { key: 'ArrowRight' })
     await waitFor(() => expect(h.saved.get('theme.palette')).toBe('slate'))
+    expect(within(themes).getByRole('radio', { name: 'Slate' })).toHaveFocus()
     expect(document.documentElement.dataset.palette).toBe('slate')
 
     fireEvent.click(screen.getByRole('button', { name: 'Customise Slate' }))
-    await waitFor(() => expect(h.saved.get('theme.palette')).toBe('my-slate'))
-    expect(h.saved.get('themes.custom')).toEqual([{ id: 'my-slate', name: 'My Slate', base: 'slate', dark: {}, light: {} }])
     const editor = await screen.findByRole('region', { name: 'Edit My Slate' })
+    // it is one of yours once it is saved, not before
+    expect(within(themes).getByRole('radio', { name: 'My Slate, not saved' })).toBeChecked()
+    expect(h.saved.get('themes.custom')).toBeUndefined()
     // a colour typed in shows on the page at once, and is kept on Save
+    fireEvent.click(within(editor).getByRole('button', { name: 'Colours' }))
     fireEvent.click(within(editor).getByRole('button', { name: 'Dark' }))
     const route = within(editor).getByRole('textbox', { name: 'Route' })
     fireEvent.change(route, { target: { value: RED } })
@@ -329,44 +340,149 @@ describe('themes', () => {
         },
       ]),
     )
+    expect(h.saved.get('theme.palette')).toBe('my-slate')
     expect(screen.queryByRole('region', { name: /^Edit/ })).not.toBeInTheDocument()
   })
 
+  const MINE = { id: 'my-forge', name: 'Mine', base: 'forge', dark: {}, light: {} }
+  const editing = async (name = 'Mine') => screen.findByRole('region', { name: `Edit ${name}` })
+  const typeRoute = async (value: string) => {
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Colours' }))
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Dark' }))
+    fireEvent.change(within(await editing()).getByRole('textbox', { name: 'Route' }), { target: { value } })
+  }
+
   it('keeps a theme half made while another page shows', async () => {
-    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': [{ id: 'my-forge', name: 'Mine', base: 'forge', dark: {}, light: {} }] })
+    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': [MINE] })
     fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
-    const editor = () => screen.findByRole('region', { name: 'Edit Mine' })
-    fireEvent.click(within(await editor()).getByRole('button', { name: 'Dark' }))
-    fireEvent.change(within(await editor()).getByRole('textbox', { name: 'Route' }), { target: { value: RED } })
+    await typeRoute(RED)
     h.comeBack()
-    fireEvent.click(within(await editor()).getByRole('button', { name: 'Dark' }))
-    expect(within(await editor()).getByRole('textbox', { name: 'Route' })).toHaveValue(RED)
-    fireEvent.click(within(await editor()).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual([{ id: 'my-forge', name: 'Mine', base: 'forge', dark: { route: RED }, light: {} }]))
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Colours' }))
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Dark' }))
+    expect(within(await editing()).getByRole('textbox', { name: 'Route' })).toHaveValue(RED)
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual([{ ...MINE, dark: { route: RED } }]))
     h.comeBack()
     expect(screen.queryByRole('region', { name: 'Edit Mine' })).toBeNull()
   })
 
-  it('forgets a draft on Cancel, and refuses a value that is not a colour', async () => {
-    const custom = [{ id: 'my-forge', name: 'Mine', base: 'forge', dark: {}, light: {} }]
-    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': custom })
+  it('leaves no copy behind when making one is cancelled', async () => {
+    const h = await renderSettings()
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(screen.getByRole('button', { name: 'Customise Forge' }))
+      fireEvent.click(within(await editing('My Forge')).getByRole('button', { name: 'Cancel' }))
+    }
+    expect(screen.getAllByRole('radio')).toHaveLength(4)
+    expect(h.saved.get('themes.custom')).toBeUndefined()
+    expect(h.saved.get('theme.palette')).toBeUndefined()
+  })
+
+  it('refuses a value that is not a colour, and gives back what Cancel dropped', async () => {
+    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': [MINE] })
+    const add = vi.spyOn(toast, 'add')
     fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
-    const editor = await screen.findByRole('region', { name: 'Edit Mine' })
-    const desk = within(editor).getByRole('textbox', { name: 'Desk' })
+    await typeRoute(RED)
+    const desk = within(await editing()).getByRole('textbox', { name: 'Desk' })
     fireEvent.change(desk, { target: { value: 'red; }' } })
     expect(desk).toHaveAttribute('aria-invalid', 'true')
     expect(document.getElementById('fd-palette')?.textContent ?? '').not.toContain('red;')
-    fireEvent.click(within(editor).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('region', { name: /^Edit/ })).not.toBeInTheDocument()
     expect(h.saved.get('themes.custom')).toBeUndefined()
+    expect(document.getElementById('fd-palette')?.textContent).not.toContain(RED)
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: 'Changes to Mine dropped' }))
+    act(() => pressNotice(add))
+    await editing()
+    expect(document.getElementById('fd-palette')?.textContent).toContain(`--fd-route: ${RED};`)
   })
 
-  it('deletes your theme after asking, and goes back to its base', async () => {
-    const custom = [{ id: 'my-ember', name: 'Mine', base: 'ember', dark: {}, light: {} }]
+  it('takes steps back, and starts over', async () => {
+    await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': [MINE] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    const editor = await editing()
+    const undo = within(editor).getByRole('button', { name: 'Undo' })
+    expect(undo).toBeDisabled()
+    const css = () => document.getElementById('fd-palette')?.textContent ?? ''
+    const before = css()
+    fireEvent.click(within(editor).getByRole('radio', { name: 'Blue' }))
+    const blue = css()
+    expect(blue).toContain('--fd-route:')
+    fireEvent.click(within(editor).getByRole('radio', { name: 'Plum' }))
+    expect(css()).not.toBe(blue)
+    fireEvent.click(undo)
+    expect(css()).toBe(blue)
+    expect(within(editor).getByRole('radio', { name: 'Blue' })).toBeChecked()
+    fireEvent.click(within(editor).getByRole('button', { name: 'Start over' }))
+    expect(css()).toBe(before)
+    fireEvent.click(undo)
+    expect(css()).toBe(blue)
+  })
+
+  it('goes on showing the theme being edited when light or dark is picked', async () => {
+    await renderSettings({ theme: 'dark', 'theme.palette': 'my-forge', 'themes.custom': [MINE] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    await typeRoute(RED)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Light or dark' })).getByRole('button', { name: 'Light' }))
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'Colours for' })).getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(document.getElementById('fd-palette')?.textContent).toContain(`--fd-route: ${RED};`)
+    // what was picked meanwhile is what stays once the editor closes
+    fireEvent.click(within(screen.getByRole('group', { name: 'Colours for' })).getByRole('button', { name: 'Dark' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Cancel' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+  })
+
+  it('makes text readable again', async () => {
+    const h = await renderSettings({ 'theme.palette': 'my-forge', 'themes.custom': [{ ...MINE, dark: { muted: `${HASH}2a2a2a` } }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    expect(within(await editing()).getByText('Hard to read:')).toBeInTheDocument()
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Make them readable' }))
+    expect(within(await editing()).queryByText('Hard to read:')).toBeNull()
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect((h.saved.get('themes.custom') as { dark: { muted: string } }[])[0].dark.muted).not.toBe(`${HASH}2a2a2a`))
+  })
+
+  it('gives no two themes one name', async () => {
+    const h = await renderSettings({ 'themes.custom': [MINE] })
+    fireEvent.click(screen.getByRole('button', { name: 'Customise Forge' }))
+    const editor = await editing('My Forge')
+    const name = within(editor).getByRole('textbox', { name: 'Name' })
+    fireEvent.change(name, { target: { value: ' mine ' } })
+    expect(within(editor).getByRole('alert')).toHaveTextContent('Another theme has this name.')
+    expect(within(editor).getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.change(name, { target: { value: 'Other' } })
+    fireEvent.submit(name.closest('form')!)
+    await waitFor(() => expect((h.saved.get('themes.custom') as { name: string }[]).map((t) => t.name)).toEqual(['Mine', 'Other']))
+  })
+
+  it('deletes your theme and goes back to its base, with a way back', async () => {
+    const custom = [{ id: 'my-ember', name: 'Mine', base: 'ember', dark: {}, light: {} }, { ...MINE, name: 'Second' }]
     const h = await renderSettings({ 'theme.palette': 'my-ember', 'themes.custom': custom })
+    const add = vi.spyOn(toast, 'add')
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    fireEvent.click(within(screen.getByText(/Delete Mine\?/)).getByRole('button', { name: 'Delete' }))
-    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual([]))
+    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual([custom[1]]))
     expect(h.saved.get('theme.palette')).toBe('ember')
+    act(() => pressNotice(add))
+    await waitFor(() => expect(h.saved.get('themes.custom')).toEqual(custom))
+    expect(h.saved.get('theme.palette')).toBe('my-ember')
+  })
+
+  it('keeps a theme it cannot read, and says so', async () => {
+    const later = { id: 'x', name: 'From a later app', colours: {} }
+    const h = await renderSettings({ 'themes.custom': [MINE, later, { ...MINE, id: 'my-new', name: 'New', dark: { aurora: `${HASH}123456`, desk: `${HASH}101010` } }], 'theme.palette': 'my-new' })
+    expect(screen.getByRole('radio', { name: 'Mine, yours' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'New, yours' })).toBeChecked()
+    expect(screen.getByText(/New shows without 1 value/)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('One theme in the settings cannot be read: From a later app.')
+    // a new theme goes beside them, and the one it cannot read goes only when the person says so
+    fireEvent.click(screen.getByRole('radio', { name: 'Forge' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Customise Forge' }))
+    fireEvent.click(within(await editing('My Forge')).getByRole('button', { name: 'Save' }))
+    const names = () => (h.saved.get('themes.custom') as { name: string }[]).map((t) => t.name)
+    await waitFor(() => expect(names()).toEqual(['Mine', 'New', 'My Forge', 'From a later app']))
+    expect((h.saved.get('themes.custom') as { dark: object }[])[1].dark).toHaveProperty('aurora')
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(names()).toEqual(['Mine', 'New', 'My Forge']))
   })
 })
