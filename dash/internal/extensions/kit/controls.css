@@ -845,7 +845,7 @@ fd-ramp[disabled] > div > button {
 .fd-swatches {
   display: flex;
   flex-wrap: wrap;
-  max-height: 120px;
+  max-height: 178px;
   margin-top: 10px;
   padding-top: 10px;
   overflow: auto;
