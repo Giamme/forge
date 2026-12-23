@@ -288,7 +288,7 @@ export function usePickedProject(list: ProjectRow[] | undefined): [string | null
 export interface FindingFilter {
   status: 'open' | 'all' | FindingState
   severity: 'all' | (typeof SEVERITIES)[number]
-  shadow: boolean // shadow reviews' findings too
+  shadow: boolean // second reviews' findings too
   text: string
 }
 
@@ -382,7 +382,7 @@ export const STATE_WORD: Record<string, string> = {
   swept: 'Swept',
   dismissed: 'Dismissed',
   duplicate: 'Duplicate',
-  shadow: 'Shadow',
+  shadow: 'Second review',
   unlabelled: 'Unlabelled',
   superseded: 'Superseded',
 }

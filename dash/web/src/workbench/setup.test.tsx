@@ -194,6 +194,27 @@ describe('the harnesses step', () => {
     expect((await asked()).getByText('Read-only: copy the command')).toBeInTheDocument()
   })
 
+  it('keeps Enter to Scan again while that looks, which has the keyboard again after it', async () => {
+    const shown = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList)
+    const m = await render()
+    at('Harnesses')
+    const key = screen.getByRole('button', { name: 'Scan again' })
+    key.focus()
+    fireEvent.keyDown(key, { key: 'Enter' })
+    fireEvent.keyUp(key, { key: 'Enter' })
+    m.event('harnesses', { ...report(), scanning: true })
+    key.blur() // a browser takes the focus from a key that is off
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    fireEvent.keyUp(document.body, { key: 'Enter' })
+    expect(title()).toHaveTextContent('5 harnesses found')
+    m.event('harnesses', report())
+    await waitFor(() => expect(key).toHaveFocus())
+    key.blur()
+    fireEvent.keyDown(document.body, { key: 'Enter' }) // the key is on again, and nothing has the focus: on
+    expect(title()).toHaveTextContent('Which models do the work?')
+    shown.mockRestore()
+  })
+
   it('does not say that there is none while it looks, and says so when that takes long or fails', async () => {
     const m = await render({ 'POST /app/harnesses/scan': new Response('{"error":"internal","detail":"no such device"}', { status: 500 }) }, { ...NONE, harnesses: [], install: {}, scanning: true })
     vi.useFakeTimers()

@@ -350,6 +350,26 @@ describe('DataGrid', () => {
     expect(onTick).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'b' }))
   })
 
+  it('leaves the keys in a cell where they are when the columns are made again', async () => {
+    function Boxes() {
+      const [ticked, setTicked] = useState<string[]>([])
+      const pick: GridColumn<Item> = {
+        id: 'pick',
+        header: 'Pick',
+        cell: ({ row: { original } }) => (
+          <input type="checkbox" aria-label={`Pick ${original.name}`} checked={ticked.includes(original.id)} onChange={() => setTicked([...ticked, original.id])} />
+        ),
+      }
+      return <Grid own={[pick, ...columns]} />
+    }
+    await renderPanel(<Boxes />)
+    const box = screen.getByRole('checkbox', { name: 'Pick beta' })
+    box.focus()
+    await userEvent.keyboard(' ')
+    expect(screen.getByRole('checkbox', { name: 'Pick beta' })).toBeChecked()
+    expect(box).toHaveFocus()
+  })
+
   it('says so when it has no rows', async () => {
     await renderPanel(<Grid data={[]} />)
     expect(screen.getByText('Nothing to show.')).toBeInTheDocument()
