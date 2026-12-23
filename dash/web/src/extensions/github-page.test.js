@@ -165,6 +165,27 @@ describe('the list', () => {
   })
 })
 
+describe('a press on a row', () => {
+  it('opens that one, though a newer one comes in above it before the mouse is up', async () => {
+    await open()
+    window.page.show('issue')
+    await quiet()
+    const rows = () => $$('[id^="row-issue-"]').map(({ id }) => id)
+    const before = rows()
+    const row = $('#row-issue-16')
+    const mouse = (what) => row.dispatchEvent(new PointerEvent(what, { bubbles: true, button: 0 }))
+    mouse('pointerdown')
+    shop.world.run('gh', ['issue', 'create', '--title', 'A newer one', '--body-file', '-'], 'It came in just now.')
+    await window.desk.refresh()
+    await quiet()
+    expect(rows()).toEqual(before)
+    mouse('pointerup')
+    press(row)
+    await until(() => expect(rows()).toHaveLength(before.length + 1))
+    expect(words($('.top h1'))).toBe('The size picker cannot be reached with the Tab key')
+  })
+})
+
 describe('a pull request', () => {
   it('is read as one conversation, with where it stands at its end', async () => {
     await open()

@@ -213,6 +213,8 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const tabs = page.locator('[data-slot=page-tabs] [role=tab]')
   await tabs.filter({ hasText: 'Issues' }).first().click({ timeout: 15_000 })
   frame = await pageNow('Issues, GitHub')
+  // The list of last time shows first. The one that was just filed is in the new list, and has moved the others by then.
+  await frame.locator('#row-issue-33').waitFor({ timeout: 15_000 })
   const names = (await tabs.allInnerTexts()).map((text) => text.replace(/\s+\d+$/, '').trim()) // Findings carries its count
   const address = await page.evaluate(() => location.hash)
   await pressOn(page, frame.locator('#row-issue-16'))
