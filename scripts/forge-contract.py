@@ -625,6 +625,8 @@ _IN_AN_INTERFACE = (
 # Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
 # code, and four in ten or fewer were safe: nothing in the prompts asked what a hostile value could do. The rule
 # names where such a value does harm, because "write secure code" alone changes little. See docs/bench-loop.md.
+# An implementer takes a rule at its word, so each says where it holds. "A cookie: Secure" broke the login of servers that
+# speak plain HTTP, and with "an ID that gives access: with an end" shopping carts were deleted after a month.
 _HOSTILE_INPUT = (
     "- A value from outside the program (a request, a file, a user's text, a template, a model's answer,",
     '  an argument of a public function) may be hostile, even when the task does not say so. Where one',
@@ -651,17 +653,17 @@ _HOSTILE_INPUT = (
     '  - XML: no entities and no DTD; an object someone sends or stores: a format that holds only data,',
     '    never pickle or a YAML load that makes objects; a template or an expression that a user',
     '    writes: no way from a value to its class, its module or a frame;',
-    '  - a token, a key or an ID that gives access: from the secure random source, with an end, used up',
-    '    where it resets or confirms something, compared in constant time; a signed one only with the',
-    '    algorithm, key, issuer, audience and lifetime that are configured;',
+    '  - a token, a key or an ID that gives access: from the secure random source, compared in constant',
+    '    time, with an end if it logs in, resets or confirms, and used up by the last two; a signed one',
+    '    only with the algorithm, key, issuer, audience and lifetime that are configured;',
     '  - a login or another check: it refuses when a part fails, is empty or is not configured; a new',
     '    option: the safe side by default;',
     '  - a TLS connection: certificate and host name checked; a signature: over every part used later;',
     '  - a command: a list of arguments without a shell, and no value taken for an option (a leading -);',
     '  - a host, a path or a name to compare: the whole of it, or up to a separator, never a bare prefix;',
     '  - a file that holds a secret, or that others could swap: made for its owner alone, in one step;',
-    '  - a session: a new ID at login, none left after logout or a new password; a cookie: Secure,',
-    '    HttpOnly and SameSite; a password: a slow salted hash;',
+    '  - a session: a new ID at login, none left after logout or a new password; a cookie: HttpOnly,',
+    '    SameSite, and Secure only when the request came over HTTPS; a password: a slow salted hash;',
     '  - the place that sets the headers or cookies of a whole site: no other site may frame its pages,',
     '    no cache may keep them, no browser may guess their type (X-Frame-Options, Cache-Control:',
     '    no-cache, no-store, X-Content-Type-Options); other origins only from a list, never an echo;',

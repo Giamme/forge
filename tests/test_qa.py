@@ -840,7 +840,7 @@ class DwarfRulesTests(unittest.TestCase):
         # docs/bench-loop.md, iterations 8, 10 and 15 to 24: every rule here is read by every implementer, and answered in
         # its report. Two thirds of the words say what a hostile sender can do: iteration 29 named the kinds of holes, because
         # a builder that is told of a kind builds it safely, one that is not leaves it open, and the reviewer seldom closes it.
-        self.assertLessEqual(len(text.split()), 1040)
+        self.assertLessEqual(len(text.split()), 1045)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
 
@@ -998,6 +998,10 @@ class DwarfRulesTests(unittest.TestCase):
                        'never from the Host of the request', 'never by GET', 'checked for each object, on every way to it',
                        'no name or link that leaves its folder', 'no stack trace', 'no raw line break from a value'):
             self.assertIn(phrase, flat, phrase)
+        # Rules that held everywhere did harm: three of four servers on plain HTTP marked their login cookie Secure, so no
+        # client sent it back, and shopping carts were deleted after 30 days because their ID "gives access".
+        self.assertIn('Secure only when the request came over HTTPS', flat)
+        self.assertIn('with an end if it logs in, resets or confirms', flat)
 
     def test_with_verification_after_the_merge_the_whole_suite_is_left_to_forge(self):
         # Run 1 (2026-11-02): "`bash tests/check.sh` passes" in the acceptance criteria counted as the task
