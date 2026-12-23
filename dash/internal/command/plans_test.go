@@ -103,7 +103,7 @@ func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
 	cases := []struct{ request, says string }{
 		{`{"kind":"run.plan","goal":"x"}`, "repo must not be empty"},
 		{`{"kind":"run.plan","repo":"src/shop","goal":"x"}`, "repo must be an absolute path"},
-		{`{"kind":"run.plan","repo":` + quoteJSON(file) + `,"goal":"x"}`, "repo is not a folder"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(file) + `,"goal":"x"}`, "there is no folder at"},
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"  \n "}`, "goal must not be empty"},
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"` + strings.Repeat("a", maxGoal+1) + `"}`, "goal is at most"},
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","planner":"--yolo"}`, "planner is not an acceptable value"},

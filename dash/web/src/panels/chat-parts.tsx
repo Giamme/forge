@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { MAX_MESSAGE, validSpec } from '@/lib/chats'
+import { repoAt } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
 import { messageBox } from '@/lib/message-boxes'
 import { specWords, useProfiles, useRepos } from '@/lib/plans'
@@ -424,6 +425,8 @@ export function SpecField({
 export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick?: (path: string) => void; fixed?: boolean }) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
+  const [problem, setProblem] = useState('')
+  const asked = useRef('') // the folder being looked at: what is typed or closed meanwhile gives it up
   const [browsing, setBrowsing] = useState(false)
   const repos = useRepos(repo)
   const id = useId()
@@ -436,14 +439,34 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
       </span>
     )
   }
+  const type = (text: string) => {
+    asked.current = ''
+    setTyped(text)
+    setProblem('')
+  }
   const pick = (path: string) => {
     onPick(path)
     setOpen(false)
-    setTyped('')
+    type('')
+  }
+  const use = async () => {
+    const path = typed.trim()
+    if (!path) return
+    asked.current = path
+    const found = await repoAt(path)
+    if (asked.current !== path) return
+    if ('repo' in found) pick(found.repo)
+    else setProblem(found.problem)
   }
   return (
     <>
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(to) => {
+        asked.current = ''
+        setOpen(to)
+      }}
+    >
       <PopoverTrigger className={chip} title={repo || undefined}>
         <Icon name="folder" size={12} />
         {repo && <span className="sr-only">Repository </span>}
@@ -470,17 +493,30 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
           className="mt-1 flex items-center gap-1.5 border-t border-rule pt-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (typed.trim()) pick(typed.trim())
+            void use()
           }}
         >
           <label htmlFor={`${id}-folder`} className="sr-only">
             Another folder
           </label>
-          <Input id={`${id}-folder`} className="h-key-small flex-1 font-mono text-[12px]" placeholder="/home/you/src/shop" value={typed} onChange={(event) => setTyped(event.target.value)} />
+          <Input
+            id={`${id}-folder`}
+            className="h-key-small flex-1 font-mono text-[12px]"
+            placeholder="/home/you/src/shop"
+            value={typed}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? `${id}-problem` : undefined}
+            onChange={(event) => type(event.target.value)}
+          />
           <Button type="submit" size="sm" variant="outline" disabled={!typed.trim()}>
             Use
           </Button>
         </form>
+        {problem && (
+          <p id={`${id}-problem`} role="alert" className="m-0 px-1 text-[12px] leading-[1.4] wrap-anywhere text-alert-ink">
+            {problem}
+          </p>
+        )}
         <Button
           type="button"
           size="sm"

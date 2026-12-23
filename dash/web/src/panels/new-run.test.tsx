@@ -185,8 +185,7 @@ describe('Start a run', () => {
     expect(screen.getByText('Pick the repository to work in.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Another folder' }), 'src/shop{Enter}')
-    await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
-    expect(screen.getByText(/The repository is an absolute path/)).toBeInTheDocument()
+    expect(await screen.findByText('Write the whole path of the folder, as in /home/you/src/shop.')).toBeInTheDocument()
     expect(bodies).toEqual([])
     expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands')).toBe(false)
   })
@@ -242,6 +241,12 @@ describe('Earlier goals', () => {
 })
 
 describe('Plan settings', () => {
+  it('says beside a plan at work that they are for the next one, and offers no other plan of its goal', async () => {
+    await panel(<PlanSettingsPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ state: 'planning' }) } })
+    expect(await screen.findByRole('heading', { name: 'For your next plan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Plan again' })).not.toBeInTheDocument()
+  })
+
   it('plans a plan’s goal again with every setting that differs from the profile, whatever goal is being written', async () => {
     const { h, bodies } = await panel(<PlanSettingsPanel />, {
       values: { 'newrun.draft': { goal: 'Another goal', repo: '/src/blog' }, 'newrun.plan': 'p1', 'newrun.goals': [{ plan: 'p1', goal: 'Paginate the product search\n\nCursor, not offset.' }] },
