@@ -2,10 +2,13 @@
 // out the layout once dockview is ready.
 import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
 import { DockviewReact, type DockviewApi, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { keysHome } from '@/lib/keys-home'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
+import { DeskClicks } from './DeskClicks'
 import { detailOver, useDetailOver } from './detail-over'
+import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
 import { useNarrow } from './narrow'
 import { PanelFrame } from './PanelFrame'
@@ -126,6 +129,7 @@ export function Workbench() {
   }, [store])
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
+  useEffect(() => keysHome(() => store.keepKeys()), [store])
   // A narrow window's detail pane lays over the main area (Z28).
   const root = useRef<HTMLDivElement>(null)
   useDockFillsItsBox(root)
@@ -134,7 +138,7 @@ export function Workbench() {
   const over = detailOver(store)
   const app = !!store.appShown()
   return (
-    <div
+    <DeskClicks
       ref={root}
       className="h-full w-full"
       onClickCapture={keepDocksOpen}
@@ -151,6 +155,7 @@ export function Workbench() {
         watermarkComponent={Watermark}
         onReady={({ api }) => {
           dock.current = api
+          dropZonesAsSeen(api, root.current)
           store.attach(api)
         }}
         popoutUrl="/popout.html"
@@ -162,6 +167,6 @@ export function Workbench() {
         // More menu lists the tabs of its group.
         disableTabsOverflowList
       />
-    </div>
+    </DeskClicks>
   )
 }

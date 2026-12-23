@@ -73,7 +73,6 @@ describe('the move from today’s shell (Z24)', () => {
       'layout.home': todays('home'),
       'rail.labels': true,
       'layouts.locked': true,
-      'layouts.byProject': { shop: 'review' },
       'layouts.places': { run: { inspector: { at: 'edge', side: 'right', index: 0 } }, 'runs/run': { verification: { at: 'edge', side: 'right', index: 1 } } },
     })
     await settled()
@@ -90,7 +89,7 @@ describe('the move from today’s shell (Z24)', () => {
     expect(m.prefs.get('layouts.places')).toEqual({ 'runs/run': { verification: { at: 'edge', side: 'right', index: 1 } } })
     const v1 = m.prefs.get(V1_KEY) as Record<string, unknown>
     expect(Object.keys(v1.shapes as object).sort()).toEqual(['home', 'run'])
-    expect(v1).toMatchObject({ current: 'run', changed: ['run'], locked: true, railLabels: true, byProject: { shop: 'review' } })
+    expect(v1).toMatchObject({ current: 'run', changed: ['run'], locked: true, railLabels: true })
     expect((m.prefs.get(MOVED_KEY) as Moved).layouts).toEqual([{ from: 'Run', name: 'Run', address: `#/workspaces/${id}` }])
 
     // The workspace is the layout as the user left it: left dock and all.

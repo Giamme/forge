@@ -1,7 +1,8 @@
 // terminalFor opens a terminal from a page that is not Terminals: in the drawer, which shows it.
 import { toast } from '@/components/ui/toast'
 import { SHELL, type Launch } from '@/lib/launch'
-import { showTerminal } from '@/lib/terminals'
+import { askEnd } from '@/lib/terminal-asks'
+import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { fromHere } from './from-here'
 import type { WorkbenchStore } from './store'
 import { startTerminal, type TerminalLaunch } from './tiles'
@@ -44,4 +45,10 @@ export function didNotStart(error: unknown) {
 export function launchFrom({ harness, dir, model }: Launch): TerminalLaunch {
   if (harness === SHELL) return dir ? { dir } : {}
   return { harness, ...(dir ? { dir } : {}), ...(model ? { model } : {}) }
+}
+
+// endTile ends the terminal of a tile, after asking when that stops something, and takes the tile off its view.
+export function endTile(store: WorkbenchStore, panel: string, session: TerminalInfo | undefined, from?: Element | null) {
+  if (session) askEnd(session, () => store.tileEnded(panel), from)
+  else store.tileEnded(panel)
 }

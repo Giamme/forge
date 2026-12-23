@@ -338,6 +338,24 @@ func TestTheCapCountsSessionsAndAnEndedOneMakesRoom(t *testing.T) {
 	}
 }
 
+func TestTerminalsOfOneTitleAreNumbered(t *testing.T) {
+	m := newTestManager(t, Options{})
+	titled := func(title string) *Session { return open(t, m, OpenRequest{Command: shell(), Title: title}) }
+	first, second, third, other := titled("zsh"), titled("zsh"), titled("zsh"), titled("tests")
+	if a, b, c, d := first.Info().Nth, second.Info().Nth, third.Info().Nth, other.Info().Nth; a != 0 || b != 2 || c != 3 || d != 0 {
+		t.Fatalf("numbers %d %d %d, and %d for the one with a title of its own", a, b, c, d)
+	}
+	// One that ends leaves its number to the next, and the others keep theirs.
+	m.Close(second.ID())
+	if next := titled("zsh").Info().Nth; next != 2 || third.Info().Nth != 3 {
+		t.Fatalf("the next one is %d, the third %d", next, third.Info().Nth)
+	}
+	m.Close(first.ID())
+	if next := titled("zsh").Info().Nth; next != 0 {
+		t.Fatalf("after the first ended the next one is %d", next)
+	}
+}
+
 func TestARequestIsChecked(t *testing.T) {
 	m := newTestManager(t, Options{})
 	file := filepath.Join(t.TempDir(), "file")

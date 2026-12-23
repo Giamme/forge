@@ -1,9 +1,8 @@
 // Terminals views (Z21): the page's tabs, each an arrangement of its own; the six tilings with Undo;
 // the session sidebar (in this view, other sessions, ended today) and sessions dragged onto a view.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { saidTitle } from '@/lib/terminal-names'
 import type { TerminalInfo, TerminalList } from '@/lib/terminals'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
@@ -169,30 +168,28 @@ describe('tilings', () => {
     mounted = mountWorkbench({}, [], '#/terminals')
     const m = mounted
     open(m, 5)
-    const before = shape(m)
+    const [a, b, c, d, e] = shape(m)
     act(() => m.store.tileAs('columns'))
-    expect(shape(m)).toEqual(['t1 t2 t3', 't4 t5'])
+    expect(shape(m)).toEqual([`${a} ${b} ${c}`, `${d} ${e}`])
     const [left, right] = gridOrder(m.api)
     expect(Math.abs(left.width - right.width)).toBeLessThan(12)
     expect(m.store.undoLabel()).toBe('Tiled: two columns')
     expect(m.store.isChanged()).toBe(true)
 
     act(() => m.store.tileAs('grid'))
-    expect(shape(m)).toEqual(['t1 t2', 't3', 't4', 't5'])
+    expect(shape(m)).toEqual([`${a} ${b}`, c, d, e])
     act(() => m.store.tileAs('one'))
-    expect(shape(m)).toEqual(['t1 t2 t3 t4 t5'])
+    expect(shape(m)).toEqual([[a, b, c, d, e].join(' ')])
     act(() => m.store.tileAs('three'))
-    expect(shape(m)).toEqual(['t1 t2', 't3 t4', 't5'])
+    expect(shape(m)).toEqual([`${a} ${b}`, `${c} ${d}`, e])
     const widths = gridOrder(m.api).map((g) => g.width)
     expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(12)
     act(() => m.store.tileAs('main'))
-    expect(shape(m)).toEqual(['t1 t2', 't3 t4', 't5'])
+    expect(shape(m)).toEqual([`${a} ${b}`, `${c} ${d}`, e])
     expect(gridOrder(m.api)[0].width).toBeGreaterThan(gridOrder(m.api)[1].width)
     act(() => m.store.tileAs('rows'))
-    expect(shape(m)).toEqual(['t1 t2 t3', 't4 t5'])
+    expect(shape(m)).toEqual([`${a} ${b} ${c}`, `${d} ${e}`])
     expect(gridOrder(m.api)[0].height).toBeLessThan(500)
-
-    expect(before).toEqual(['t1', 't2', 't3', 't4', 't5'])
   })
 
   it('takes a session dropped on a tile beside it, or as its tab', () => {
@@ -236,19 +233,18 @@ async function renderTerminals(sessions: TerminalInfo[], values: Record<string, 
 describe('the session sidebar', () => {
   it('lists this view’s tiles, the other sessions and those that ended today', async () => {
     const sessions = [info('t1', { title: 'zsh' }), info('t2', { title: 'claude', harness: 'claude' }), info('t3', { title: 'deploy' }), info('t4', { title: 'old', running: false, exit_code: 0, ended: new Date().toISOString() })]
-    const { m } = await renderTerminals(sessions, { [VIEWS_KEY]: VIEWS, 'page.terminals.deploys': { grid: { root: { type: 'branch', data: [] }, width: 0, height: 0, orientation: 'HORIZONTAL' }, panels: { [tileId('t3')]: { id: tileId('t3') } } } })
+    const { m, send } = await renderTerminals(sessions, { [VIEWS_KEY]: VIEWS, 'page.terminals.deploys': { grid: { root: { type: 'branch', data: [] }, width: 0, height: 0, orientation: 'HORIZONTAL' }, panels: { [tileId('t3')]: { id: tileId('t3') } } } })
     act(() => {
       m.store.openTile(sessions[0])
     })
     const side = screen.getByRole('complementary', { name: 'Terminals sidebar' })
     const group = (name: string) => within(within(side).getByRole('region', { name })).getAllByRole('link').map((a) => a.textContent?.trim())
-    expect(group('In this view')).toEqual(['zsh api tile 1'])
+    expect(group('In this view')).toEqual(['zsh api'])
     expect(group('Other sessions')).toEqual(['claude api', 'deploy api · in Deploys'])
     expect(group('Ended today')).toEqual(['old api exit 0'])
     // What a program says it is doing takes the folder's place, and is found by its words.
-    act(() => saidTitle('t2', '✳ Fix the login tests'))
+    send({ sessions: sessions.map((s) => (s.id === 't2' ? { ...s, said: 'Fix the login tests' } : s)), max: 16, read_only: false })
     expect(group('Other sessions')[0]).toBe('claude Fix the login tests')
-    act(() => saidTitle('t2', ''))
 
     // A session no view holds: a tile here. One another view holds: that view.
     await userEvent.click(within(side).getByRole('link', { name: /claude/ }))
@@ -257,10 +253,42 @@ describe('the session sidebar', () => {
     expect(window.location.hash).toBe('#/terminals/deploys')
   })
 
+  it('says how long a terminal has been at work or waits for the person, and marks one that has something to say', async () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+    await renderTerminals([
+      info('s1', { title: 'claude', harness: 'claude', said: 'Fix the login tests', turn: 'work', turn_since: ago(3) }),
+      info('s2', { title: 'claude', harness: 'claude', nth: 2, turn: 'you', turn_since: ago(12), unseen: true }),
+      info('s3', { title: 'zsh' }),
+    ])
+    const rows = within(screen.getByRole('region', { name: 'Other sessions' })).getAllByRole('link')
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(['claude Fix the login tests 3m', 'claude 2 api 12m', 'zsh api'])
+    expect(rows.map((row) => within(row).getByRole('img').getAttribute('aria-label'))).toEqual(['at work', 'waits for you', 'open'])
+  })
+
+  it('has a menu for each session: rename it, end it, take it off the view or the list', async () => {
+    const { m } = await renderTerminals([info('m1', { title: 'zsh' }), info('m2', { title: 'bash', runs: 'make' }), info('m3', { title: 'old', running: false, exit_code: 1, ended: new Date().toISOString() })])
+    act(() => {
+      m.store.openTile('m1', { focus: false })
+    })
+    const menu = async (name: RegExp) => {
+      fireEvent.contextMenu(screen.getByRole('link', { name }))
+      const popup = await screen.findByRole('menu')
+      return within(popup).getAllByRole('menuitem').map((entry) => entry.textContent)
+    }
+    expect(await menu(/zsh/)).toEqual(['Take it off this view', 'Rename…', 'End the terminal'])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Take it off this view' }))
+    expect(m.api.getPanel(tileId('m1'))).toBeUndefined()
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(await menu(/make/)).toEqual(['Rename…', 'End the terminal…'])
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(await menu(/old/)).toEqual(['Rename…', 'Take it off the list'])
+  })
+
   it('has New terminal, which opens the launcher', async () => {
     await renderTerminals([])
     const side = screen.getByRole('complementary', { name: 'Terminals sidebar' })
-    expect(within(side).getByText('No tile yet. New terminal, or drag a session here.')).toBeInTheDocument()
+    expect(within(side).getByText('No tile yet.')).toBeInTheDocument()
     await userEvent.click(within(side).getByRole('button', { name: 'New terminal' }))
     expect(await screen.findByRole('form', { name: 'Open a terminal' })).toBeInTheDocument()
   })

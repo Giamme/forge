@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import tokens from '@/theme/tokens.json'
 import type { IParser } from '@xterm/xterm'
-import { binaryBytes, folderNames, holdAnswers, keyAction, loadView, openLink, readTheme, searchDecorations, VIEW_KEY } from './terminal-parts'
+import { DEFAULT_FONT_SIZE } from '@/lib/terminals'
+import { binaryBytes, copiedText, folderNames, holdAnswers, keyAction, loadShown, openLink, readTheme, searchDecorations, SHOWN_KEY, textSize } from './terminal-parts'
 
 function key(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean } = {}) {
   return new KeyboardEvent('keydown', { code, altKey: !!mods.alt, shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta })
@@ -27,39 +28,69 @@ afterEach(() => {
 
 describe('keys in a terminal', () => {
   it('hands the app-wide keys to the workbench', () => {
-    expect(keyAction(key('KeyM', { alt: true, shift: true }), false, 'other')).toBe('app')
-    expect(keyAction(key('KeyM', { alt: true, shift: true }), false, 'mac')).toBe('app')
+    expect(keyAction(key('KeyM', { alt: true, shift: true }), {}, 'other')).toBe('app')
+    expect(keyAction(key('KeyM', { alt: true, shift: true }), {}, 'mac')).toBe('app')
   })
 
   it('copies, pastes and finds with Ctrl Shift off a Mac, and leaves Ctrl C to the program', () => {
-    expect(keyAction(key('KeyC', { ctrl: true }), false, 'other')).toBeNull() // the interrupt
-    expect(keyAction(key('KeyC', { ctrl: true }), true, 'other')).toBe('copy') // with text selected
-    expect(keyAction(key('KeyC', { ctrl: true, shift: true }), true, 'other')).toBe('copy')
-    expect(keyAction(key('KeyC', { ctrl: true, shift: true }), false, 'other')).toBeNull()
-    expect(keyAction(key('KeyV', { ctrl: true, shift: true }), false, 'other')).toBe('paste')
-    expect(keyAction(key('KeyV', { ctrl: true }), false, 'other')).toBeNull() // readline's quoted insert
-    expect(keyAction(key('KeyV', { ctrl: true }), false, 'windows')).toBe('paste')
-    expect(keyAction(key('Insert', { shift: true }), false, 'other')).toBe('paste')
-    expect(keyAction(key('Insert', { ctrl: true }), true, 'other')).toBe('copy')
-    expect(keyAction(key('KeyF', { ctrl: true, shift: true }), false, 'other')).toBe('find')
-    expect(keyAction(key('KeyF', { ctrl: true }), false, 'other')).toBeNull() // forward a character
-    expect(keyAction(key('KeyD', { ctrl: true }), false, 'other')).toBeNull()
-    expect(keyAction(key('KeyA', { ctrl: true }), false, 'other')).toBeNull()
+    expect(keyAction(key('KeyC', { ctrl: true }), {}, 'other')).toBeNull() // the interrupt
+    expect(keyAction(key('KeyC', { ctrl: true }), { selected: true }, 'other')).toBe('copy') // with text selected
+    expect(keyAction(key('KeyC', { ctrl: true, shift: true }), { selected: true }, 'other')).toBe('copy')
+    expect(keyAction(key('KeyC', { ctrl: true, shift: true }), {}, 'other')).toBeNull()
+    expect(keyAction(key('KeyV', { ctrl: true, shift: true }), {}, 'other')).toBe('paste')
+    expect(keyAction(key('KeyV', { ctrl: true }), {}, 'other')).toBeNull() // readline's quoted insert
+    expect(keyAction(key('KeyV', { ctrl: true }), {}, 'windows')).toBe('paste')
+    expect(keyAction(key('Insert', { shift: true }), {}, 'other')).toBe('paste')
+    expect(keyAction(key('Insert', { ctrl: true }), { selected: true }, 'other')).toBe('copy')
+    expect(keyAction(key('KeyF', { ctrl: true, shift: true }), {}, 'other')).toBe('find')
+    expect(keyAction(key('KeyF', { ctrl: true }), {}, 'other')).toBeNull() // forward a character
+    expect(keyAction(key('KeyD', { ctrl: true }), {}, 'other')).toBeNull()
+    expect(keyAction(key('KeyA', { ctrl: true }), {}, 'other')).toBeNull()
   })
 
   it('uses Cmd on a Mac, and leaves Ctrl to the program', () => {
-    expect(keyAction(key('KeyC', { meta: true }), true, 'mac')).toBe('copy')
-    expect(keyAction(key('KeyC', { meta: true }), false, 'mac')).toBeNull()
-    expect(keyAction(key('KeyV', { meta: true }), false, 'mac')).toBe('paste')
-    expect(keyAction(key('KeyF', { meta: true }), false, 'mac')).toBe('find')
-    expect(keyAction(key('KeyA', { meta: true }), false, 'mac')).toBe('select-all')
-    expect(keyAction(key('KeyC', { ctrl: true }), true, 'mac')).toBeNull()
-    expect(keyAction(key('KeyV', { ctrl: true, shift: true }), false, 'mac')).toBeNull()
+    expect(keyAction(key('KeyC', { meta: true }), { selected: true }, 'mac')).toBe('copy')
+    expect(keyAction(key('KeyC', { meta: true }), {}, 'mac')).toBeNull()
+    expect(keyAction(key('KeyV', { meta: true }), {}, 'mac')).toBe('paste')
+    expect(keyAction(key('KeyF', { meta: true }), {}, 'mac')).toBe('find')
+    expect(keyAction(key('KeyA', { meta: true }), {}, 'mac')).toBe('select-all')
+    expect(keyAction(key('KeyC', { ctrl: true }), { selected: true }, 'mac')).toBeNull()
+    expect(keyAction(key('KeyV', { ctrl: true, shift: true }), {}, 'mac')).toBeNull()
+  })
+
+  it('starts a new line in a harness with Shift Enter, and leaves it to any other program', () => {
+    expect(keyAction(key('Enter', { shift: true }), { harness: true }, 'other')).toBe('new-line')
+    expect(keyAction(key('NumpadEnter', { shift: true }), { harness: true }, 'mac')).toBe('new-line')
+    expect(keyAction(key('Enter', { shift: true }), {}, 'other')).toBeNull()
+    expect(keyAction(key('Enter'), { harness: true }, 'other')).toBeNull()
+    expect(keyAction(key('Enter', { shift: true, ctrl: true }), { harness: true }, 'other')).toBeNull()
+    // While an input method composes, Enter is its own.
+    expect(keyAction(new KeyboardEvent('keydown', { code: 'Enter', shiftKey: true, isComposing: true }), { harness: true }, 'other')).toBeNull()
+  })
+
+  it('makes the text bigger and smaller by the sign that is typed, wherever the keyboard has it', () => {
+    const terminal = document.createElement('div')
+    terminal.dataset.terminal = ''
+    document.body.append(terminal)
+    const press = (init: KeyboardEventInit, os: 'mac' | 'other') => {
+      let action: ReturnType<typeof keyAction> | undefined
+      terminal.addEventListener('keydown', (event) => (action = keyAction(event, {}, os)), { once: true })
+      terminal.dispatchEvent(new KeyboardEvent('keydown', init))
+      return action
+    }
+    expect(press({ key: '=', code: 'Equal', ctrlKey: true }, 'other')).toBe('bigger')
+    expect(press({ key: '+', code: 'BracketRight', ctrlKey: true }, 'other')).toBe('bigger') // an Italian keyboard
+    expect(press({ key: '-', code: 'Slash', ctrlKey: true }, 'other')).toBe('smaller')
+    expect(press({ key: '0', code: 'Digit0', ctrlKey: true }, 'other')).toBe('usual')
+    expect(press({ key: '_', code: 'Minus', ctrlKey: true, shiftKey: true }, 'other')).toBeNull() // Emacs and readline undo
+    expect(press({ key: '+', code: 'BracketRight', metaKey: true }, 'mac')).toBe('bigger')
+    expect(press({ key: '-', code: 'Slash', ctrlKey: true }, 'mac')).toBeNull()
+    terminal.remove()
   })
 
   it('leaves Alt (Option) to the program', () => {
-    expect(keyAction(key('KeyF', { alt: true }), false, 'other')).toBeNull()
-    expect(keyAction(key('KeyB', { alt: true }), false, 'mac')).toBeNull()
+    expect(keyAction(key('KeyF', { alt: true }), {}, 'other')).toBeNull()
+    expect(keyAction(key('KeyB', { alt: true }), {}, 'mac')).toBeNull()
   })
 })
 
@@ -102,15 +133,32 @@ describe('links', () => {
   })
 })
 
-describe('the pane', () => {
-  it("is the window's own, and a damaged entry starts afresh", () => {
-    expect(loadView()).toEqual({ panes: [], focus: 0 })
-    sessionStorage.setItem(VIEW_KEY, JSON.stringify({ panes: ['t1', 't2', 't3', 't4', 't5'], focus: 1 }))
-    expect(loadView()).toEqual({ panes: ['t1', 't2', 't3', 't4', 't5'], focus: 0 })
-    sessionStorage.setItem(VIEW_KEY, '{"panes": [1], "focus": 0}')
-    expect(loadView()).toEqual({ panes: [], focus: 0 })
-    sessionStorage.setItem(VIEW_KEY, 'not json')
-    expect(loadView()).toEqual({ panes: [], focus: 0 })
+it('the size of the text goes by a pixel, within what can be read', () => {
+  expect([textSize(13, 1), textSize(13, -1), textSize(17, 0)]).toEqual([14, 12, DEFAULT_FONT_SIZE])
+  let small = 13
+  let big = 13
+  for (let n = 0; n < 40; n++) [small, big] = [textSize(small, -1), textSize(big, 1)]
+  expect([textSize(small, -1), textSize(big, 1)]).toEqual([small, big])
+})
+
+describe('the terminal that the drawer shows', () => {
+  it("is the window's own", () => {
+    expect(loadShown()).toBeNull()
+    sessionStorage.setItem(SHOWN_KEY, 't2')
+    expect(loadShown()).toBe('t2')
+  })
+})
+
+describe('what a program copies for the user', () => {
+  const base64 = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+
+  it('is its text', () => {
+    expect(copiedText(`c;${base64('git switch dev ✓')}`)).toBe('git switch dev ✓')
+    expect(copiedText(`;${base64('a')}`)).toBe('a')
+  })
+
+  it('is nothing for a question, for what is no text, and for more than one would paste', () => {
+    for (const data of ['c;?', 'c;', '', 'c', 'c;***', `c;${btoa('\xff\xfe')}`, `c;${'QUFB'.repeat(300_000)}`]) expect(copiedText(data), data.slice(0, 12)).toBeNull()
   })
 })
 

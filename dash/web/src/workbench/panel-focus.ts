@@ -1,28 +1,47 @@
 // Where the keys go when a panel takes the focus by a key (Alt Shift arrows) or opens for typing: its
 // tab, unless the panel says otherwise. A terminal tile sends them into its terminal.
-const handlers = new Map<string, () => void>()
-let wanted: string | null = null
+// It answers false while it cannot: a panel whose tab was behind is drawn a frame after it comes to the front.
+type TakeKeys = () => boolean | void
+const handlers = new Map<string, TakeKeys>()
+let wanted: { panel: string; at: Element | null } | null = null // at: what had the keys then
 
-// onPanelFocus says how a panel takes the keys; a panel asked for before it could is given them then.
-export function onPanelFocus(panel: string, focus: () => void): () => void {
+// writesIn says whether an element is one that a person writes in: keys that come late are not taken from it.
+export function writesIn(at: Element | null): boolean {
+  return at instanceof HTMLElement && (at.isContentEditable || at.matches('input, textarea, select, iframe'))
+}
+
+// onPanelFocus says how a panel takes the keys; a panel asked for before it could is given them then, unless the
+// person went to write somewhere else since.
+export function onPanelFocus(panel: string, focus: TakeKeys): () => void {
   handlers.set(panel, focus)
-  if (wanted === panel) {
+  if (wanted?.panel === panel) {
+    const { at } = wanted
     wanted = null
-    queueMicrotask(focus)
+    if (!writesIn(document.activeElement) || document.activeElement === at) queueMicrotask(() => give(focus))
   }
   return () => {
     if (handlers.get(panel) === focus) handlers.delete(panel)
   }
 }
 
+let turn = 0 // of the panel given the keys last
+
+// give has a panel take the keys, in one of the next frames if it cannot now.
+function give(focus: TakeKeys, at = document.activeElement, mine = ++turn, tries = 10) {
+  if (focus() !== false || !tries) return
+  requestAnimationFrame(() => {
+    if (mine === turn && (!writesIn(document.activeElement) || document.activeElement === at)) give(focus, at, mine, tries - 1)
+  })
+}
+
 // focusPanel gives a panel the keys, now or once it says how; false when it has not said yet.
 export function focusPanel(panel: string): boolean {
   const focus = handlers.get(panel)
   if (focus) {
-    focus()
+    give(focus)
     return true
   }
-  wanted = panel
+  wanted = { panel, at: document.activeElement }
   return false
 }
 
@@ -45,6 +64,11 @@ export function focusGroup(group: HTMLElement, pageTab: HTMLElement | null) {
     place?.focus()
     if (place && document.activeElement === place) return // what is gone or hidden takes no focus
   }
+}
+
+// focusEmptyView gives the keys to the main key of a view that has no tile (TerminalsHome).
+export function focusEmptyView() {
+  document.querySelector<HTMLElement>('[data-slot="tiles-empty"] [data-main]')?.focus({ preventScroll: true })
 }
 
 const sidebar = () => document.querySelector<HTMLElement>('[data-slot="sidebar"]')

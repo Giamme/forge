@@ -4,6 +4,7 @@
 import type * as React from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { useFrameSafeFinalFocus } from '@/lib/frame-focus'
+import { KeysGoHome } from '@/lib/keys-home'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
@@ -15,6 +16,7 @@ function DialogContent({ className, children, top, finalFocus, ...props }: Dialo
   const backTo = useFrameSafeFinalFocus(finalFocus)
   return (
     <DialogPrimitive.Portal data-slot="dialog-portal" container={usePopupHome()}>
+      <KeysGoHome />
       <DialogPrimitive.Backdrop
         data-slot="dialog-overlay"
         className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0"

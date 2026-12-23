@@ -4,6 +4,7 @@
 import type * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { Icon } from '@/components/icons'
+import { KeysGoHome } from '@/lib/keys-home'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
@@ -33,6 +34,7 @@ function DropdownMenuContent({
   const home = usePopupHome()
   return (
     <MenuPrimitive.Portal container={container ?? home}>
+      <KeysGoHome />
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
         anchor={anchor}

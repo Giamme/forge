@@ -37,7 +37,7 @@ export interface KeyProblem {
   problem: string
 }
 
-const MODIFIERS: Record<string, keyof Omit<Chord, 'code' | 'key'>> = {
+const MODIFIERS: Record<string, 'ctrl' | 'alt' | 'shift'> = {
   ctrl: 'ctrl',
   control: 'ctrl',
   cmd: 'ctrl',

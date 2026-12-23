@@ -278,7 +278,7 @@ func (s *Session) stir(after time.Duration) {
 func (s *Session) look() {
 	s.mu.Lock()
 	s.looking = false
-	gone, front, runs := s.exited || s.closing, s.front, s.runs
+	gone, front, runs, harness := s.exited || s.closing, s.front, s.runs, s.harness != ""
 	s.mu.Unlock()
 	if gone {
 		return
@@ -286,7 +286,7 @@ func (s *Session) look() {
 	own := s.prog.Pid()
 	now := s.prog.Foreground()
 	folder := folderOf(own)
-	if now == 0 || now == own {
+	if now == 0 || now == own || harness { // what a harness has in front is its own affair
 		now, runs = own, ""
 	} else if now != front || runs == "" {
 		runs = runsOf(argumentsOf(now))

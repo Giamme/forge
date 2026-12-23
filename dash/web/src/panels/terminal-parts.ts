@@ -1,5 +1,5 @@
 // What the Terminals panel and its views share that is not a component: the colours from the tokens,
-// what a key does in a terminal, links, the panes' grid and which terminals a window shows.
+// what a key does in a terminal, links, and which terminal a window's drawer shows.
 import type { ISearchDecorationOptions } from '@xterm/addon-search'
 import type { IDisposable, IParser, ITheme } from '@xterm/xterm'
 import { useMemo } from 'react'
@@ -7,7 +7,19 @@ import { repoOf } from '@/lib/forge'
 import { useLaunchDir } from '@/lib/launch'
 import { useRuns } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
-import type { Bytes } from '@/lib/terminals'
+import { usePref } from '@/lib/prefs'
+import {
+  DEFAULT_FONT_SIZE,
+  DEFAULT_SCROLLBACK,
+  FONT_SIZE_KEY,
+  isFontSize,
+  isScreenReader,
+  isScrollback,
+  SCREEN_READER_KEY,
+  SCROLLBACK_KEY,
+  type Bytes,
+} from '@/lib/terminals'
+import { DEFAULT_UI_SCALE, isUIScale, UI_SCALE_KEY, zoomOf } from '@/theme/theme'
 import { match, platform, type Platform } from '@/workbench/keys'
 
 const HUES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const
@@ -45,15 +57,31 @@ export function openLink(event: MouseEvent, uri: string) {
 }
 
 // keyAction is what the view does itself with a key, before the terminal sees it.
-export type KeyAction = 'app' | 'copy' | 'paste' | 'find' | 'select-all' | null
+export type KeyAction = 'app' | 'copy' | 'paste' | 'find' | 'select-all' | 'new-line' | 'bigger' | 'smaller' | 'usual' | null
 
-export function keyAction(event: KeyboardEvent, hasSelection: boolean, os: Platform = platform()): KeyAction {
+// NEW_LINE is what a harness takes for a new line in its message: Escape and Enter, as a terminal set up for one
+// sends for Shift Enter. A terminal's own code for Shift Enter is Enter, which would send the message.
+export const NEW_LINE = '\x1b\r'
+
+// KEYS_HERE are the keys of the terminal's own, as its menu and the keys sheet show them.
+export const KEYS_HERE = (os: Platform = platform()) =>
+  os === 'mac'
+    ? { copy: '⌘C', paste: '⌘V', find: '⌘F', bigger: '⌘+', smaller: '⌘−', line: '⇧Enter' }
+    : { copy: 'Ctrl Shift C', paste: os === 'windows' ? 'Ctrl V' : 'Ctrl Shift V', find: 'Ctrl Shift F', bigger: 'Ctrl +', smaller: 'Ctrl −', line: 'Shift Enter' }
+
+export function keyAction(event: KeyboardEvent, { selected = false, harness = false } = {}, os: Platform = platform()): KeyAction {
   if (match(event)) return 'app'
   const { code, ctrlKey, metaKey, shiftKey, altKey } = event
   if (altKey) return null
+  if (shiftKey && !ctrlKey && !metaKey && (code === 'Enter' || code === 'NumpadEnter')) return harness && !event.isComposing ? 'new-line' : null
+  const size = os === 'mac' ? metaKey && !ctrlKey : ctrlKey && !metaKey
+  // Shift belongs to some keyboards' "+"; with it "-" is another character, which programs use.
+  if (size && (event.key === '+' || event.key === '=' || code === 'Equal')) return 'bigger'
+  if (size && !shiftKey && (event.key === '-' || code === 'Minus')) return 'smaller'
+  if (size && !shiftKey && event.key === '0') return 'usual'
   if (os === 'mac') {
     if (!metaKey || ctrlKey) return null
-    if (code === 'KeyC') return hasSelection ? 'copy' : null
+    if (code === 'KeyC') return selected ? 'copy' : null
     if (code === 'KeyV') return 'paste'
     if (code === 'KeyF') return 'find'
     if (code === 'KeyA') return 'select-all'
@@ -61,11 +89,41 @@ export function keyAction(event: KeyboardEvent, hasSelection: boolean, os: Platf
   }
   if (shiftKey && code === 'Insert' && !ctrlKey) return 'paste'
   if (!ctrlKey || metaKey) return null
-  if (code === 'Insert') return hasSelection ? 'copy' : null
-  if (code === 'KeyC' && (shiftKey || hasSelection)) return hasSelection ? 'copy' : null
+  if (code === 'Insert') return selected ? 'copy' : null
+  if (code === 'KeyC' && (shiftKey || selected)) return selected ? 'copy' : null
   if (code === 'KeyV' && (shiftKey || os === 'windows')) return 'paste'
   if (code === 'KeyF' && shiftKey) return 'find'
   return null
+}
+
+// textSize is the next size of a terminal's text: a pixel bigger or smaller, or the usual one.
+export function textSize(now: number, by: -1 | 0 | 1): number {
+  const next = by ? now + by : DEFAULT_FONT_SIZE
+  return isFontSize(next) ? next : now
+}
+
+// useTerminalLook is how the settings have terminals look, and the keys that change their text's size.
+export function useTerminalLook() {
+  const [fontSize, setFontSize] = usePref(FONT_SIZE_KEY, DEFAULT_FONT_SIZE, isFontSize)
+  const [scrollback] = usePref(SCROLLBACK_KEY, DEFAULT_SCROLLBACK, isScrollback)
+  const [screenReader] = usePref(SCREEN_READER_KEY, false, isScreenReader)
+  const [scale] = usePref(UI_SCALE_KEY, DEFAULT_UI_SCALE, isUIScale)
+  return { fontSize, scrollback, screenReader, zoom: zoomOf(scale), onZoom: (by: -1 | 0 | 1) => setFontSize(textSize(fontSize, by)) }
+}
+
+// MOST_COPIED is how much a program may put on the clipboard at once, in characters of base64.
+const MOST_COPIED = 1 << 20
+
+// copiedText is the text a program copies for the user (OSC 52: "c;" and the text in base64), or null: for one
+// that asks what the clipboard holds (never told), sends too much, or no text.
+export function copiedText(data: string): string | null {
+  const body = data.slice(data.indexOf(';') + 1)
+  if (!data.includes(';') || body === '?' || !body || body.length > MOST_COPIED) return null
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(binaryBytes(atob(body))) || null
+  } catch {
+    return null
+  }
 }
 
 // The window reports a program can ask for with CSI t (xterm.js answers those its options allow).
@@ -114,23 +172,15 @@ export function searchDecorations(): ISearchDecorationOptions | undefined {
   }
 }
 
-export const VIEW_KEY = 'forge-dash.terminals.view'
+// SHOWN_KEY keeps, for a reload, the terminal that this window's drawer shows.
+export const SHOWN_KEY = 'forge-dash.terminals.shown'
 
-export interface View {
-  panes: string[] // the terminal on screen (one: the Terminals page tiles many)
-  focus: number // always 0
-}
-
-export function loadView(): View {
+export function loadShown(): string | null {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? 'null') as View | null
-    if (saved && Array.isArray(saved.panes) && saved.panes.every((id) => typeof id === 'string') && Number.isInteger(saved.focus)) {
-      return { panes: saved.panes, focus: 0 } // the panel shows the first one still there
-    }
+    return sessionStorage.getItem(SHOWN_KEY)
   } catch {
-    // a damaged entry: start afresh
+    return null // storage refused
   }
-  return { panes: [], focus: 0 }
 }
 
 // projectFolders are the repositories forge's runs worked in, the most recent first.

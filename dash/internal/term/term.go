@@ -121,6 +121,8 @@ type Info struct {
 	Harness string `json:"harness,omitempty"`
 	// Name is the name the person gave the session.
 	Name string `json:"name,omitempty"`
+	// Nth tells it from the others with its title: 2, 3 and so on. None is the first.
+	Nth int `json:"nth,omitempty"`
 	// Said is the title the program gave its terminal, without the sign in front of it.
 	Said string `json:"said,omitempty"`
 	// Turn is whose turn it is, when the program says so or a command runs, and TurnSince since when.
@@ -128,7 +130,8 @@ type Info struct {
 	TurnSince *time.Time `json:"turn_since,omitempty"`
 	// Unseen: it has had something to say since the person was last in it.
 	Unseen bool `json:"unseen,omitempty"`
-	// Runs is the command that runs in the session's shell now, "npm run dev".
+	// Runs is the command that runs in the session's shell now, "npm run dev"; none when its own program is a
+	// harness.
 	Runs string `json:"runs,omitempty"`
 	// Folder is where the program is now, when it went elsewhere than Dir.
 	Folder string `json:"folder,omitempty"`
@@ -269,6 +272,7 @@ func (m *Manager) Open(req OpenRequest) (Info, error) {
 		return Info{}, err
 	}
 	s := newSession(m, spec, prog, m.opts.Scrollback)
+	s.nth = m.nth(s.title)
 	m.sessions[s.id] = s
 	m.order = append(m.order, s)
 	m.mu.Unlock()
@@ -285,6 +289,25 @@ func (m *Manager) Open(req OpenRequest) (Info, error) {
 		time.AfterFunc(promptDelay, func() { _ = s.Write(prompt) })
 	}
 	return s.Info(), nil
+}
+
+// nth is the lowest number that no session with the title has: 0 for the first of them, else 2 and on. A session
+// keeps its number when others end. Called with m.mu held.
+func (m *Manager) nth(title string) int {
+	taken := map[int]bool{}
+	for _, s := range m.order {
+		if s.title == title {
+			taken[max(s.nth, 1)] = true
+		}
+	}
+	n := 1
+	for taken[n] {
+		n++
+	}
+	if n == 1 {
+		return 0
+	}
+	return n
 }
 
 // ErrNotTyped says a line to type is not one line of printable characters.
@@ -458,6 +481,7 @@ type Session struct {
 	command []string
 	dir     string
 	real    string // dir with its links followed, as the system names it
+	nth     int    // its number among those of its title (Info.Nth)
 	opener  string
 	harness string
 	started time.Time
@@ -690,7 +714,7 @@ func (s *Session) Info() Info {
 	info := Info{
 		ID: s.id, Title: s.title, Command: slices.Clone(s.command), Dir: s.dir, Opener: s.opener,
 		Cols: s.cols, Rows: s.rows, Pid: s.prog.Pid(), Started: s.started, Running: !s.exited,
-		Attached: len(s.attached), Harness: s.harness, Name: s.name, Said: s.said, Turn: s.turn, Unseen: s.unseen, Runs: s.runs,
+		Attached: len(s.attached), Harness: s.harness, Name: s.name, Nth: s.nth, Said: s.said, Turn: s.turn, Unseen: s.unseen, Runs: s.runs,
 	}
 	if s.turn != "" {
 		since := s.turned

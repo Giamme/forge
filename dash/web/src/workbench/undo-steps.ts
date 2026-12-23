@@ -10,6 +10,7 @@ export interface Change {
   kind: ChangeKind
   label: string
   closed?: string[] // the panels a close took out
+  added?: string[] // the panels that came
 }
 
 const SIDES: Record<string, string> = { right: 'the detail pane', bottom: 'the drawer', left: 'the left dock', top: 'the top dock' }
@@ -29,7 +30,7 @@ export function describeChange(before: Map<string, Place>, after: Map<string, Pl
   const added = [...after.keys()].filter((id) => !before.has(id))
   const moved = [...after.keys()].filter((id) => before.has(id) && !same(before.get(id)!, after.get(id)!))
   if (gone.length) return { kind: 'close', label: gone.length === 1 ? `Closed ${titleOf(gone[0])}` : `Closed ${gone.length} panels`, closed: gone }
-  if (added.length) return { kind: 'add', label: added.length === 1 ? `Added ${titleOf(added[0])}` : `Added ${added.length} panels` }
+  if (added.length) return { kind: 'add', label: added.length === 1 ? `Added ${titleOf(added[0])}` : `Added ${added.length} panels`, added }
   if (!moved.length) return null
   // A move that only shifts its neighbours' places: name the panel whose group or side changed.
   const changed = moved.filter((id) => {
