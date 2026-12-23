@@ -101,6 +101,25 @@
   :root[data-pressed] :focus-visible:not(input, textarea) {
     outline: none;
   }
+  /* The ring of a table lies over the box it is seen through. One of its own went under the headings, which stay on top, and
+     out of sight where the table is wider or longer than its box. */
+  [data-slot='data-grid']:has(table:focus-visible) {
+    table {
+      outline: none;
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      z-index: 20;
+      border-radius: var(--fd-radius-small);
+      outline: var(--ring-line);
+      pointer-events: none;
+    }
+  }
+  :root[data-pressed] [data-slot='data-grid']::after {
+    outline: none;
+  }
   /* Bare words that open something, such as a link in a line, have round corners then too. */
   :where(a, button, summary):focus-visible {
     border-radius: var(--fd-radius-small);

@@ -273,7 +273,7 @@ export function DataGrid<T extends object>({
           tabIndex={0}
           onKeyDown={onKeyDown}
           onContextMenu={onContextMenu}
-          className="group/grid w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink outline-offset-[-2px]"
+          className="group/grid w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink"
           style={{ minWidth: widths.reduce((sum, size) => sum + size, 0) }}
         >
           <colgroup>
