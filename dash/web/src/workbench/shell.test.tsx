@@ -238,6 +238,24 @@ describe('the page header', () => {
     expect(document.querySelector('[data-slot=page-customized]')).toBeNull()
   })
 
+  it('has Undo in its menu, and Redo while there is something to do again', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/runs/all'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    act(() => m.store.addFromHeader('worktrees'))
+    const menu = async (item: RegExp) => {
+      await userEvent.click(screen.getByRole('button', { name: 'More for this page' }))
+      return screen.findByRole('menuitem', { name: item })
+    }
+    const undo = await menu(/^Undo: Added Worktrees/)
+    expect(undo).toHaveTextContent(/Ctrl Z$/)
+    expect(screen.queryByRole('menuitem', { name: /^Redo/ })).toBeNull()
+    await userEvent.click(undo)
+    expect(m.store.hasPanel('worktrees')).toBe(false)
+    await userEvent.click(await menu(/^Redo: Added Worktrees/))
+    expect(m.store.hasPanel('worktrees')).toBe(true)
+  })
+
   it('shows and hides the detail pane and the drawer', async () => {
     const m = renderShell()
     act(() => m.store.go('#/runs/all'))

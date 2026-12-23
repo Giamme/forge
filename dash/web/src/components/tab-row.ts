@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react'
 import { bringIntoStrip } from '@/workbench/tab-in-sight'
 
+// Before the row's end is reached, its last 28 pixels fade: the chosen tab stands clear of them.
+const FADE = 28
 const FADES = [
   'data-[more=start]:[mask-image:linear-gradient(to_left,black_calc(100%-28px),transparent)]',
   'data-[more=end]:[mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]',
@@ -16,13 +18,13 @@ export function useTabRow<T extends HTMLElement>(of: string) {
     const row = ref.current
     if (!row) return
     const fade = () => {
-      const before = row.scrollLeft > 1
-      const after = row.scrollLeft + row.clientWidth < row.scrollWidth - 1
+      const before = row.scrollLeft > 2
+      const after = row.scrollLeft + row.clientWidth < row.scrollWidth - 2
       row.dataset.more = before && after ? 'both' : before ? 'start' : after ? 'end' : ''
     }
     const settle = () => {
       const chosen = row.querySelector<HTMLElement>('[data-chosen]')
-      if (chosen) bringIntoStrip(row, chosen)
+      if (chosen) bringIntoStrip(row, chosen, FADE)
       fade()
     }
     const turn = (event: WheelEvent) => {

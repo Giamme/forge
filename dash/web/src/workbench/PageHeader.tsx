@@ -8,18 +8,12 @@
 // The page of an extension that is an app of its own has the app's name and icon first, then what its panel
 // says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
 // the page's menu there. One tab alone is no row of tabs.
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { Icon } from '@/components/icons'
+import { NameForm } from '@/components/name-form'
+import { useTabRow } from '@/components/tab-row'
 import { Tip } from '@/components/tooltip-button'
-import {
-  AlertDialog,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { AlertDialog, AlertDialogContent } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -32,8 +26,6 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { FieldError } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Glide } from '@/components/ui/glide'
 import { Kbd } from '@/components/ui/kbd'
 import { toast } from '@/components/ui/toast'
@@ -201,7 +193,15 @@ export function PageHeader() {
               <DropdownMenuItem disabled={!store.canUndo()} onClick={() => store.undo()}>
                 <Icon name="undo" size={14} />
                 <span className="min-w-0 truncate">{store.undoLabel() ? `Undo: ${store.undoLabel()}` : 'Undo'}</span>
+                <DropdownMenuShortcut>{shortcut({ kind: 'undo' })}</DropdownMenuShortcut>
               </DropdownMenuItem>
+              {store.canRedo() && (
+                <DropdownMenuItem onClick={() => store.redo()}>
+                  <Icon name="redo" size={14} />
+                  <span className="min-w-0 truncate">{`Redo: ${store.redoLabel()}`}</span>
+                  <DropdownMenuShortcut>{shortcut({ kind: 'redo' })}</DropdownMenuShortcut>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem disabled={!!r?.page.tiles && !store.tilesHere().length && !store.terminalView()?.follows} onClick={() => store.resetPage()}>
                 <Icon name="refresh" size={14} />
                 {r?.page.tiles ? store.resetWords().ask : 'Reset this page'}
@@ -319,35 +319,43 @@ function RegionToggle({ store, region, icon, label }: { store: WorkbenchStore; r
   )
 }
 
-// PageTabs are the tabs group's panels as the page's tabs. Those that do not fit are in More.
+// PageTabs are the tabs group's panels as the page's tabs. Without the room for all of them their row scrolls, and More
+// names those that are out of sight.
 function PageTabs({ store }: { store: WorkbenchStore }) {
   const r = store.resolved
-  const row = useRef<HTMLDivElement>(null)
   const [hidden, setHidden] = useState<string[]>([])
   const panels = store.tabPanels()
   const ids = panels.map((p) => p.id).join(' ')
+  const activePanel = store.api?.getGroup(store.tabsGroup ?? '')?.activePanel
+  const active = activePanel?.id
+  const { ref: row, className: scrolls } = useTabRow<HTMLDivElement>(`${active} ${ids}`)
   useEffect(() => {
     const el = row.current
     if (!el) return
     const measure = () => {
-      const right = el.getBoundingClientRect().right - 80 // room for More
-      const out = [...el.querySelectorAll<HTMLElement>('[data-tab]')].filter((tab) => tab.getBoundingClientRect().right > right && el.scrollWidth > el.clientWidth)
+      const { left, right } = el.getBoundingClientRect()
+      const out = [...el.querySelectorAll<HTMLElement>('[data-tab]')].filter((tab) => {
+        const box = tab.getBoundingClientRect()
+        return box.right > right + 1 || box.left < left - 1
+      })
       const next = out.map((tab) => tab.dataset.tab ?? '')
       setHidden((prev) => (prev.join(' ') === next.join(' ') ? prev : next))
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
-    return () => observer.disconnect()
-  }, [ids])
+    el.addEventListener('scroll', measure, { passive: true })
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', measure)
+    }
+  }, [ids, row])
   if (!r || !panels.length) return null
   // A page of one panel shows no tabs while it holds only that: Home, a list of all there is, an app's page.
   if (((r.page.build && !r.tabs.length) || r.page.tabs.length === 1 || r.app) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
   const defs = new Map(r.tabs.map((t) => [t.panel, t]))
   const own = panels.filter((p) => !registry.get(p.id) || !('extension' in (registry.get(p.id) ?? {})))
   const extension = panels.filter((p) => !own.includes(p))
-  const activePanel = store.api?.getGroup(store.tabsGroup ?? '')?.activePanel
-  const active = activePanel?.id
   const tab = (panelId: string) => {
     const def = defs.get(panelId)
     return <PageTabKey key={panelId} store={store} panelId={panelId} def={def} current={panelId === active} />
@@ -355,7 +363,7 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
   const more = panels.filter((p) => hidden.includes(p.id))
   return (
     <div data-slot="page-tabs-row" data-front={activePanel?.id} className="flex items-center px-2 pb-1.5">
-      <div ref={row} role="tablist" aria-label="Tabs of this page" data-slot="page-tabs" className="relative flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden p-0.5">
+      <div ref={row} role="tablist" aria-label="Tabs of this page" data-slot="page-tabs" className={cn(scrolls, 'flex min-w-0 flex-1 items-center gap-0.5 p-0.5')}>
         <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
         {own.map((p) => tab(p.id))}
         {own.length > 0 && extension.length > 0 && <span aria-hidden="true" className="mx-1.5 h-4 w-px flex-none bg-rule-2" />}
@@ -363,7 +371,7 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
       </div>
       {more.length > 0 && (
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`${more.length} more tabs`} />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="text-[13px]" aria-label={`${more.length} more tabs`} />}>
             More
             <Icon name="chev-d" size={12} />
           </DropdownMenuTrigger>
@@ -442,6 +450,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
       aria-selected={current}
       aria-current={current ? 'page' : undefined}
       data-tab={panelId}
+      data-chosen={current || undefined}
       draggable={!store.locked()}
       onDragStart={onDragStart}
       onDragEnd={() => {
@@ -521,58 +530,22 @@ function useItemName(store: WorkbenchStore): string | null {
 function SaveDialog({ open, store, onClose }: { open: boolean; store: WorkbenchStore; onClose: () => void }) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent>{open && <SaveForm store={store} onDone={onClose} />}</AlertDialogContent>
+      <AlertDialogContent>
+        {open && (
+          <NameForm
+            title="Save as a workspace"
+            about="This page as it is now, kept under a name in Workspaces. The page itself keeps its arrangement."
+            action="Save"
+            longest={NAME_MAX}
+            problem={(name) => store.nameProblem(name)}
+            onName={async (name) => {
+              await store.saveAsWorkspace(name)
+              toast.add({ title: `Saved ${name} as a workspace`, data: { lamp: 'green' } })
+            }}
+            onDone={onClose}
+          />
+        )}
+      </AlertDialogContent>
     </AlertDialog>
-  )
-}
-
-function SaveForm({ store, onDone }: { store: WorkbenchStore; onDone: () => void }) {
-  const [name, setName] = useState('')
-  const [problem, setProblem] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const wrong = store.nameProblem(name)
-    if (wrong) return setProblem(wrong)
-    setBusy(true)
-    try {
-      await store.saveAsWorkspace(name)
-      toast.add({ title: `Saved ${name.trim()} as a workspace`, data: { lamp: 'green' } })
-      onDone()
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error))
-      setBusy(false)
-    }
-  }
-  return (
-    <form onSubmit={(event) => void submit(event)} className="contents">
-      <AlertDialogBody>
-        <AlertDialogTitle>Save as a workspace</AlertDialogTitle>
-        <AlertDialogDescription>This page as it is now, kept under a name in Workspaces. The page itself keeps its arrangement.</AlertDialogDescription>
-        <label className="label-small text-muted-foreground" htmlFor="workspace-name">
-          Name
-        </label>
-        <Input
-          id="workspace-name"
-          autoFocus
-          value={name}
-          maxLength={NAME_MAX}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? 'workspace-name-problem' : undefined}
-          onChange={(event) => {
-            setName(event.target.value)
-            setProblem(null)
-          }}
-        />
-        {problem && <FieldError id="workspace-name-problem">{problem}</FieldError>}
-      </AlertDialogBody>
-      <AlertDialogFooter>
-        <span className="flex-1" />
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <Button type="submit" disabled={busy}>
-          Save
-        </Button>
-      </AlertDialogFooter>
-    </form>
   )
 }

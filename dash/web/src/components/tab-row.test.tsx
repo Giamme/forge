@@ -19,8 +19,13 @@ function Row({ tabs, chosen }: { tabs: number; chosen: number }) {
   )
 }
 
-// The page has no layout here: a tab is 100 wide, the row 250.
+// The page has no layout here: a tab is 100 wide, the row 250, and it scrolls no further than its tabs reach.
 function laidOut() {
+  let left = 0
+  vi.spyOn(Element.prototype, 'scrollLeft', 'get').mockImplementation(() => left)
+  vi.spyOn(Element.prototype, 'scrollLeft', 'set').mockImplementation(function (this: Element, to: number) {
+    left = Math.max(0, Math.min(to, this.scrollWidth - 250))
+  })
   const at = (element: HTMLElement) => Number(element.dataset.at ?? 0)
   vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
     return at(this) * TAB
@@ -39,7 +44,7 @@ describe('a row of tabs', () => {
     const row = screen.getByRole('tablist')
     expect(row).toHaveAttribute('data-more', 'end')
     rerender(<Row tabs={6} chosen={3} />)
-    expect(row.scrollLeft).toBe(150)
+    expect(row.scrollLeft).toBe(178) // the tab ends at 400, clear of the 28 that fade
     expect(row).toHaveAttribute('data-more', 'both')
     rerender(<Row tabs={6} chosen={5} />)
     expect(row.scrollLeft).toBe(350)

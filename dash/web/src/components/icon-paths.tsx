@@ -78,6 +78,7 @@ export const PATHS = {
   'chev-l': <path d="M15 6l-6 6 6 6" />,
   'chev-u': <path d="M6 15l6-6 6 6" />,
   undo: <><path d="M9 7L5 11l4 4" /><path d="M5 11h9a5 5 0 0 1 0 10h-2" /></>,
+  redo: <><path d="M15 7l4 4-4 4" /><path d="M19 11h-9a5 5 0 0 0 0 10h2" /></>,
   lock: <><rect x="5.5" y="11" width="13" height="9" rx="1.5" /><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" /></>,
   pin: <><path d="M9 4h6l-1 6 3 3H7l3-3z" /><path d="M12 13v7" /></>,
   save: <><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h7V4M8 20v-6h8v6" /></>,

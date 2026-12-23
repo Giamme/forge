@@ -3,10 +3,11 @@
 import { useEffect, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 
-// bringIntoStrip scrolls a strip of tabs just far enough to show one of them whole, or its start when it is wider.
-export function bringIntoStrip(strip: HTMLElement, tab: HTMLElement) {
-  const start = tab.offsetLeft
-  const end = start + tab.offsetWidth
+// bringIntoStrip scrolls a strip of tabs just far enough to show one of them whole, or its start when it is wider; beside
+// says how much of what lies on either side of it shows too.
+export function bringIntoStrip(strip: HTMLElement, tab: HTMLElement, beside = 0) {
+  const start = Math.max(tab.offsetLeft - beside, 0)
+  const end = tab.offsetLeft + tab.offsetWidth + beside
   if (end > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = end - strip.clientWidth
   if (start < strip.scrollLeft) strip.scrollLeft = start
 }
