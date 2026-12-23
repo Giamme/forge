@@ -9,6 +9,7 @@ import type { IconName } from '@/components/icons'
 import { manifestTitle } from '@/lib/extensions'
 import { address, format, match, type Address } from './address'
 import { wellFormed } from './address-items'
+import { LEAST_DRAWER } from './layouts'
 import { extensionOf, extensionPanelId, isExtensionPanel, registry, rendererOf, type ExtensionApp } from './registry'
 import type { Role, Scope } from './panels'
 
@@ -467,7 +468,7 @@ export function ensureRegion(api: DockviewApi, region: Region, size: number = RE
   const existing = api.getEdgeGroup(side)
   if (existing) return existing
   const room = region === 'drawer' ? Math.max(REGION_SIZE.drawer, Math.round(api.height * (1 - OVER_DRAWER))) : size
-  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: Math.min(size, room), minimumSize: region === 'drawer' ? 120 : 220 })
+  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: Math.min(size, room), minimumSize: region === 'drawer' ? LEAST_DRAWER : 220 })
   dock.setHeaderPosition('top')
   return dock
 }

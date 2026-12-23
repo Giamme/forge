@@ -184,7 +184,8 @@ function SessionLog({ run, name, step }: { run: RunDetail; name: string; step: E
   // The glass is for what an agent says: a log that never came, or was not kept, leaves the panel as it is.
   const silent = !!empty && !running && (!!transcript || !!live.error)
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    // In a tile too low for it the log ends where the field below it begins.
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       {transcript && live.error && <p className="m-0 px-3 pb-1 mono-meta text-warn-ink">The last read failed ({live.error}): this is what forge read before.</p>}
       {warning && <p className="m-0 px-3 pb-1 mono-meta text-warn-ink">{warning}</p>}
       <div

@@ -45,6 +45,7 @@ import {
   putBack,
   PAGE_BY_ID,
   REGION_SIDE,
+  REGION_SIZE,
   regionOf,
   resolve,
   SCOPE_OF_PAGE,
@@ -76,6 +77,7 @@ import {
 } from './saved-layouts'
 import { FLOATING, homesOf, withPopoutsHome } from './popouts'
 import { withWholeSizes } from './whole-sizes'
+import { DockSizes, docksOf, withLeastDrawer } from './dock-sizes'
 import { Selection } from './selection'
 import { describeChange, rearranged, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
@@ -260,6 +262,7 @@ export class WorkbenchStore {
   private madeFrom: string | undefined // the default of the page that the arrangement on now was made from
 
   private readonly prefs: PrefsStore
+  private readonly docks = new DockSizes()
   private version = 0
   private listeners = new Set<() => void>()
   private disposables: { dispose(): void }[] = []
@@ -1025,6 +1028,7 @@ export class WorkbenchStore {
 
   private closeDock(api: DockviewApi, side: DockSide) {
     const held = this.holdsKeys(side)
+    this.docks.note(api)
     api.setEdgeGroupVisible(side, false)
     if (held) this.giveKeysBack(side)
   }
@@ -1095,9 +1099,10 @@ export class WorkbenchStore {
           clearAll(api)
           const arrangement = migrated.arrangement as unknown as Record<string, unknown>
           for (const carried of [VERSION_KEY, TABS_KEY, DEFAULT_KEY]) delete arrangement[carried]
-          api.fromJSON(migrated.arrangement)
+          api.fromJSON(withLeastDrawer(migrated.arrangement))
           topHeaders(api)
           dropEmptyGroups(api)
+          this.docks.begin(api, docksOf(migrated.arrangement))
           skipped = migrated.skipped
           this.tabsGroup = this.tabsGroupOf(r, tabs)
           this.madeFrom = typeof from === 'string' ? from : undefined
@@ -1115,10 +1120,12 @@ export class WorkbenchStore {
         const layout = TEMPLATE_BY_ID[template]
         if (layout) buildTemplate(api, layout)
         topHeaders(api)
+        this.docks.begin(api, {})
         this.tabsGroup = null
         this.fill = own.id
       } else if (!restored) {
         this.tabsGroup = buildPage(api, r) // a workspace has no roles: empty
+        this.docks.begin(api, { right: { size: REGION_SIZE.detail, part: 0 }, bottom: { size: r.page.drawerSize ?? REGION_SIZE.drawer, part: 0 } })
         this.madeFrom = defaultOf(r) ?? undefined
         if (behind) this.keepRegions(shape as unknown as SerializedDockview)
       }
@@ -1193,11 +1200,19 @@ export class WorkbenchStore {
     })
   }
 
+  // resize gives the workbench the size of its box.
+  resize(width: number, height: number) {
+    if (this.api) this.docks.resize(this.api, width, height)
+  }
+
   // arrangement is the dock's shape now, as it is kept: panels popped out into windows of their own are
-  // where they came from, and the detail pane as a wide window has it.
+  // where they came from, the docks as large as a large window has them, and the detail pane as a wide one has it.
   arrangement(): SerializedDockview | null {
     const json = this.api && withPopoutsHome(this.api.toJSON(), this.tabsGroup)
-    if (json) withWholeSizes(json.grid)
+    if (json) {
+      withWholeSizes(json.grid)
+      this.docks.keep(this.api!, json)
+    }
     const pane = json?.edgeGroups?.right
     if (pane) pane.visible = this.paneShown.get(this.key) ?? pane.visible
     return json
@@ -1497,7 +1512,8 @@ export class WorkbenchStore {
     if (!api || this.key !== key) return
     this.loading = true
     try {
-      putBack(api, arrangement)
+      putBack(api, withLeastDrawer(arrangement))
+      this.docks.begin(api, docksOf(arrangement))
       this.tabsGroup = this.resolved && this.tabsGroupOf(this.resolved, tabs)
       for (const { id } of [...api.panels]) if (this.ended.has(id)) this.removeQuietly(id)
     } catch (error) {
@@ -2923,6 +2939,7 @@ export class WorkbenchStore {
     api.setEdgeGroupVisible(side, true)
     const group = api.getEdgeGroup(side)
     if (group?.isCollapsed()) group.expand()
+    this.docks.fit(api)
   }
 
   private hideEmptyDocks() {

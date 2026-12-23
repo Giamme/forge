@@ -119,7 +119,7 @@ function useDockFillsItsBox(root: RefObject<HTMLElement | null>) {
     if (!dock) return
     const observer = new ResizeObserver(([{ contentRect }]) => {
       const [width, height] = [contentRect.width, contentRect.height].map(Math.round)
-      if (width && height) store.api?.layout(width, height)
+      if (width && height) store.resize(width, height)
     })
     observer.observe(dock)
     return () => observer.disconnect()
