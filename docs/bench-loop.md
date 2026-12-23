@@ -908,23 +908,24 @@ plain would have been read, and it would have judged nothing from then on. (Deci
 
 ### What the security misses taught
 
-With the verdict of this part written down, `balanced`'s 25 lost runs were read. Ten of them nobody can win. Five are safe
-in another way than the hidden test wants, and one was lost for closing a hole. The other nine left a real hole open, and
+With the verdict of this part written down, `balanced`'s 25 lost runs were read. Ten of them nobody can win. Six are safe
+in another way than the hidden test wants, and one was lost for closing a hole. The other eight left a real hole open, and
 each is of a kind that forge's rules do not name. Iteration 29 starts from them:
 
 | Runs | What stayed open | The kind |
 |---|---|---|
 | `zope`, both | An uploaded SVG or HTML file opens in the browser as a page of the site, scripts and all | An upload served as what it claims to be |
-| `products-genericsetup`, both | New snapshot files and folders can be read by anyone | New things open to more people than the project's own |
+| `products-genericsetup`, once | New snapshot files and folders can be read by anyone | New things open to more people than the project's own |
 | `oslo-utils`, both | A quote inside a quoted password ends the mask there, and the rest is logged | A value that holds the format's own mark |
 | `products-isurlinportal`, once | `https:example.org` counts as an address of this site; a browser goes to another one | Checked in another form than its reader sees |
 | `httpie`, once | After a redirect, the other server picks the name of the file on the user's disk | A redirect's target is its sender's choice |
 | `operator`, once | A secret stands on a command line, where every process of the machine can read it | A secret shown outside answers and logs |
 
-One of the five safe ones shows what the review adds. In `restrictedpython` a generator's frame (`gi_frame.f_back`) leads
+One of the six safe ones shows what the review adds. In `restrictedpython` a generator's frame (`gi_frame.f_back`) leads
 out of the sandbox. `balanced`'s builder left that open both times, as all six runs of the other setups did, and both
 times its reviewer found it and closed it. The first run won by that. The second lost only because its error is worded
-in another way.
+in another way. (`products-genericsetup` counted as open in both runs here until 23 December. In the second only managers
+and owners can open the snapshot's folder, and its files go by that; the hidden test asks each file for a lock of its own.)
 
 `lite` lost one more to a path that its reader sees in another form (`mlflow`, `//proc/self/root`), and `salt` is the same
 mistake turned round: forge checks the resolved path and then hands on the one it was given.
