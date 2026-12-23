@@ -179,7 +179,7 @@ function States({ tasks }: { tasks: Parameters<typeof taskGroup>[0][] }) {
       {TASK_GROUPS.filter(({ id }) => counts.has(id)).map(({ id, word, lamp }) => (
         <li key={id} className="inline-flex items-center gap-1.5">
           <Lamp state={lamp} decorative />
-          <span className="font-mono font-semibold text-ink-strong">{counts.get(id)}</span> {word.toLowerCase()}
+          <span className="font-semibold tabular-nums text-ink-strong">{counts.get(id)}</span> {word.toLowerCase()}
         </li>
       ))}
     </ul>
@@ -304,7 +304,7 @@ function ReplayBar({ replay, model, speed, onSpeed }: { replay: Replay; model: R
         </span>
       )}
       <Tip label={`Replay speed: ${speed} s a second. Click for ×${next}`}>
-        <Button variant="ghost" size="sm" aria-label={`Replay speed ×${speed}`} className="font-mono" onClick={() => onSpeed(next)}>
+        <Button variant="ghost" size="sm" aria-label={`Replay speed ×${speed}`} className="tabular-nums" onClick={() => onSpeed(next)}>
           ×{speed}
         </Button>
       </Tip>

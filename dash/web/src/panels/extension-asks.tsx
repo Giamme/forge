@@ -54,7 +54,7 @@ function Lines({ lines }: { lines: readonly CardLine[] }) {
         <li key={line.key} className="flex flex-col gap-0.5 text-body text-pretty text-ink">
           {line.text}
           {/* A folder and a host are in the words already; a trigger has the command it runs, a model its license. */}
-          {(line.kind === 'trigger' || line.kind === 'model') && line.code && <span className="mono-meta wrap-anywhere text-muted-foreground">{line.code}</span>}
+          {(line.kind === 'trigger' || line.kind === 'model') && line.code && <span className="mono-code wrap-anywhere text-muted-foreground">{line.code}</span>}
         </li>
       ))}
     </ul>
@@ -68,7 +68,7 @@ function Programs({ lines, open }: { lines: readonly CardLine[]; open: boolean }
       {programs.map((line) => (
         <p key={line.key} className="m-0 text-body text-ink">
           {line.text}
-          {line.code && <code className="block mono-meta wrap-anywhere text-muted-foreground">{line.code}</code>}
+          {line.code && <code className="block mono-code wrap-anywhere text-muted-foreground">{line.code}</code>}
         </p>
       ))}
       <Commands title="Ask you first, each time" lines={changes} programs={programs} open={open} />
@@ -102,7 +102,7 @@ function Commands({ title, lines, programs, open }: { title: string; lines: read
               {line.tone === 'destructive' && <Badge variant="warn">deletes</Badge>}
             </span>
             {line.code && (
-              <code className="mono-meta leading-[19px] wrap-anywhere whitespace-pre-wrap text-ink-2" title={line.code}>
+              <code className="mono-code leading-[19px] wrap-anywhere whitespace-pre-wrap text-ink-2" title={line.code}>
                 {shortLine(line.code, programs)}
                 {line.text.endsWith('in an empty folder') && <span className="text-muted-foreground"> · in an empty folder</span>}
               </code>
@@ -173,7 +173,7 @@ export function ChangedLines({ lines }: { lines: readonly CardLine[] }) {
             <span className={cn(line.change === 'gone' && 'line-through')}>{line.text}</span>
             {line.tone === 'destructive' && <Badge variant="warn">deletes</Badge>}
           </span>
-          {line.code && <code className="mono-meta wrap-anywhere whitespace-pre-wrap text-ink-2">{line.code}</code>}
+          {line.code && <code className="mono-code wrap-anywhere whitespace-pre-wrap text-ink-2">{line.code}</code>}
         </li>
       ))}
     </ul>

@@ -1,4 +1,4 @@
-// shadcn's Kbd: a key or a shortcut, in mono on the field ground.
+// shadcn's Kbd: a key or a shortcut, small and quiet on the field ground.
 import type * as React from 'react'
 import { cn } from '@/lib/utils'
 
@@ -7,7 +7,7 @@ function Kbd({ className, ...props }: React.ComponentProps<'kbd'>) {
     <kbd
       data-slot="kbd"
       className={cn(
-        'pointer-events-none inline-flex h-[18px] items-center justify-center rounded-small border border-rule bg-field px-[5px] font-mono text-[11px] text-muted-foreground select-none',
+        'pointer-events-none inline-flex h-[18px] items-center justify-center rounded-small border border-rule bg-field px-[5px] font-sans text-[11px] text-muted-foreground select-none',
         className,
       )}
       {...props}

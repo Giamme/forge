@@ -3,8 +3,9 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Kbd } from '@/components/ui/kbd'
 import { Lamp } from './lamp'
+import { Brand, Mark } from './mark'
 import { ModelPlate, Plate } from './plate'
-import { Glass, Readout, ReadoutValue } from './readout'
+import { Clock, Stat, Stats } from './readout'
 import { Severity } from './severity'
 import { LAMP_STATES, LAMP_WORDS, stripLabel } from './states'
 import { Strip } from './strip'
@@ -46,9 +47,9 @@ describe('Lamp', () => {
       </>,
     )
     const lamps = container.querySelectorAll('[data-slot=lamp]')
-    expect(lamps[0]).toHaveClass('animate-pulse-lamp')
-    expect(lamps[1]).not.toHaveClass('animate-pulse-lamp')
-    expect(lamps[2]).not.toHaveClass('animate-pulse-lamp')
+    expect(lamps[0]).toHaveClass('lamp-live')
+    expect(lamps[1]).not.toHaveClass('lamp-live')
+    expect(lamps[2]).not.toHaveClass('lamp-live')
   })
 })
 
@@ -72,18 +73,37 @@ describe('Strip', () => {
   })
 })
 
-describe('Readout and Glass', () => {
-  it('shows a value and its unit on the glass', () => {
-    const { container } = render(
-      <Readout>
-        <ReadoutValue value="42" unit="runs" />
-        <Glass>7</Glass>
-      </Readout>,
+describe('Mark and Brand', () => {
+  it('is lit while runs are at work, and says nothing by itself', () => {
+    const { container, rerender } = render(<Mark lit />)
+    const mark = container.querySelector('[data-slot=mark]')!
+    expect(mark).toHaveAttribute('data-lit')
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    rerender(<Mark />)
+    expect(mark).not.toHaveAttribute('data-lit')
+  })
+
+  it("has the app's name beside it on a page without the bar", () => {
+    render(<Brand />)
+    expect(screen.getByText('Forge')).toBeInTheDocument()
+  })
+})
+
+describe('Clock and Stats', () => {
+  it('shows how long something has been at work', () => {
+    render(<Clock>1h31m</Clock>)
+    expect(screen.getByText('1h31m')).toHaveClass('mono-readout')
+  })
+
+  it('gives each number its label', () => {
+    render(
+      <Stats>
+        <Stat label="tasks" value={8} />
+        <Stat label="findings" value={0} title="Of the last review" />
+      </Stats>,
     )
-    const readout = container.querySelector('[data-slot=readout]')!
-    expect(readout).toHaveAttribute('data-glass')
-    expect(readout).toHaveTextContent('42runs7')
-    expect(container.querySelector('[data-slot=glass]')).toHaveAttribute('data-glass')
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['tasks', 'findings'])
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['8', '0'])
   })
 })
 
