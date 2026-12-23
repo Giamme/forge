@@ -303,19 +303,22 @@ function CommandDialog({
 
   // What has the focus as it opens: Cancel for what removes something, else the key that does what was asked, once its
   // command is there. Somebody who sent a message with Enter confirms it with Enter, and closes the dialog with it once
-  // the change has run; a key held down does nothing. One that nobody asked for has it on none of its keys (guarded).
+  // the change has run, nothing more can, or what comes next removes something. While a command runs no key has it, and
+  // a key held down does nothing. One that nobody asked for has it on none of its keys until one was pressed (guarded).
   const cancel = useRef<HTMLButtonElement>(null)
   const action = useRef<HTMLButtonElement>(null)
   const box = () => cancel.current?.closest<HTMLElement>('[role="alertdialog"]') ?? null
+  const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
   const ready = canRun && !ask.destructive && !ask.unasked
+  const noMore = !canRun && (refusal !== undefined || (!!dryState && ended(dryState) && !succeeded(dryState)))
+  const rests = (started || !ask.unasked) && (isOver || noMore || (canRun && !!ask.destructive))
   useEffect(() => {
     const doc = cancel.current?.ownerDocument
     if (!doc || (doc.activeElement !== box() && doc.activeElement !== doc.body)) return
-    if (isOver) cancel.current?.focus()
+    if (rests) cancel.current?.focus()
     else if (ready) action.current?.focus()
-  }, [ready, isOver])
+  }, [ready, rests])
 
-  const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
   // change changes the choice or the pick while nothing ran or was asked to run: the commands are prepared again with it.
   const fixed = started || confirming !== undefined
   const change = (set: () => void) => {

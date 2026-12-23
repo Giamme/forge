@@ -226,6 +226,39 @@ describe('the confirm dialog', () => {
     expect(copy).toHaveFocus()
   })
 
+  it('gives the keys to Close when what comes next removes something, or when nothing more can run', async () => {
+    const dry = command({ id: 'd1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --dry-run', copy: 'x', dry_run: true })
+    const real = command({ id: 'r1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --yes', copy: 'y', destructive: true })
+    const remove: Ask = { title: 'Delete this run?', action: 'Delete', destructive: true, dryRun: true, request: { kind: 'runs.rm', run: 'k1' } }
+    const routes = { 'POST /app/commands': (body: { dry_run?: boolean }) => (body.dry_run ? dry : real), 'POST /app/commands/d1/run': { ...dry, state: 'running' } }
+    const dryRun = async () => {
+      const h = await open(remove, routes)
+      const key = await screen.findByRole('button', { name: 'Dry run' })
+      await waitFor(() => expect(key).toBeEnabled())
+      key.focus()
+      fireEvent.click(key)
+      await waitFor(() => expect(runs(h)).toHaveLength(1))
+      h.event('command:d1', { ...dry, state: 'running' })
+      const close = await screen.findByRole('button', { name: 'Close' })
+      expect(close).not.toHaveFocus()
+      return { h, close }
+    }
+    const well = await dryRun()
+    well.h.event('command:d1', { ...dry, state: 'done', exit: 0, output: [] })
+    expect(await screen.findByRole('button', { name: 'Delete' })).toBeEnabled()
+    await waitFor(() => expect(well.close).toHaveFocus())
+    cleanup()
+
+    const badly = await dryRun()
+    badly.h.event('command:d1', { ...dry, state: 'failed', exit: 3, output: [{ stream: 'err', text: 'forge runs rm: it runs\n' }] })
+    await waitFor(() => expect(badly.close).toHaveFocus())
+    cleanup()
+
+    await open(threshold, { 'POST /app/commands': () => new Response('{"error":"gone","detail":"this run is gone"}', { status: 409 }) })
+    expect(await screen.findByText('this run is gone')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus())
+  })
+
   it('has what is on screen read again once a change ended, well or not, here or after the dialog was closed', async () => {
     await new Promise((resolve) => setTimeout(resolve, 60)) // what the changes of the tests before still have to tell
     const looks = vi.fn()
