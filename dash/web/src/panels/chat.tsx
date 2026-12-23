@@ -5,6 +5,7 @@
 // as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit on Describe.
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/lib/chat-desk'
 import { chatApi, chatTitle, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
@@ -99,12 +100,16 @@ const placeOf = (chat: string) => `talk\n${chat}`
 function Gone() {
   const store = useCommands()
   return (
-    <div className="flex flex-col items-start gap-2 px-3 py-3">
-      <Note>This chat is gone: it was removed, or forge&apos;s data folder moved.</Note>
-      <Button variant="outline" size="sm" className="ml-3" onClick={() => store.openChat(null)}>
-        New chat
-      </Button>
-    </div>
+    <Empty className="h-full">
+      <EmptyIcon name="chat" />
+      <EmptyTitle>This chat is gone</EmptyTitle>
+      <EmptyDescription>It was removed, or forge&apos;s data folder moved.</EmptyDescription>
+      <EmptyContent>
+        <Button variant="outline" onClick={() => store.openChat(null)}>
+          New chat
+        </Button>
+      </EmptyContent>
+    </Empty>
   )
 }
 

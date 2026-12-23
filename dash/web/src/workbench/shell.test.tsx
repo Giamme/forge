@@ -197,9 +197,9 @@ describe('the page header', () => {
     expect(within(steps).getAllByRole('button').map((b) => b.textContent)).toEqual(['1Describe', '2Plan', '3Approve'])
     expect(within(steps).getByRole('button', { name: /Describe/ }).closest('li')).toHaveAttribute('aria-current', 'step')
     expect(within(steps).getByRole('button', { name: /Plan/ })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(window.location.hash).toBe('#/new/chat')
-    expect(screen.getByRole('button', { name: 'Talk it through' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Talk it over' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows a panel added to New run as a tab after the steps, and a step is a click away again', async () => {
@@ -219,7 +219,7 @@ describe('the page header', () => {
     expect(describe().closest('li')).toHaveAttribute('aria-current', 'step')
     await userEvent.click(within(added).getByRole('tab', { name: 'Skills' }))
     expect(m.store.shows('skills')).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(m.store.shows('chat')).toBe(true)
     expect(within(added).getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'false')
   })

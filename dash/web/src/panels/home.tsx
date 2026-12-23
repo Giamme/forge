@@ -178,7 +178,7 @@ function VerdictWords({ verdict }: { verdict: Verdict | null }) {
 // WaysToStart is the feed with no run yet: three ways to start one.
 const WAYS: { href: string; icon: IconName; title: string; text: string }[] = [
   { href: '#/new/describe', icon: 'plus', title: 'Describe a goal', text: 'Write what the run should do; forge plans it and waits for your approval.' },
-  { href: '#/new/chat', icon: 'chat', title: 'Talk it through first', text: 'A model reads the repository with you and drafts the goal when you are ready.' },
+  { href: '#/new/chat', icon: 'chat', title: 'Talk it over first', text: 'A model reads the repository with you and drafts the goal when you are ready.' },
   { href: '#/terminals', icon: 'term', title: 'From your agent', text: 'In a terminal, your agent starts one with forge run. It shows here as it works.' },
 ]
 

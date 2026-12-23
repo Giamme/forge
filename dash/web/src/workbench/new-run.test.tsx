@@ -136,7 +136,7 @@ describe('the plan New run shows', () => {
     await userEvent.click(within(steps).getByRole('button', { name: /Describe/ }))
     expect(hash()).toBe('#/new/describe?plan=p1')
     expect(m.store.selection.getPlan()).toBe('p1')
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(hash()).toBe('#/new/chat?plan=p1')
     await userEvent.click(within(steps).getByRole('button', { name: /Approve/ }))
     expect(hash()).toBe('#/new/plan?plan=p1')

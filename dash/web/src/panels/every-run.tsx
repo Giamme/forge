@@ -110,6 +110,9 @@ export default function EveryRunPanel() {
           <div className="flex flex-wrap items-center gap-1.5">
             <StateBank runs={all} now={now} filter={filter} onChange={setFilter} />
             <FilterChips filter={filter} onChange={setFilter} />
+            <Button variant="ghost" size="sm" className="ml-auto" title="By repository, model, day and more" onClick={() => commands.openPanel('run-filters')}>
+              Filters
+            </Button>
           </div>
         </div>
       )}

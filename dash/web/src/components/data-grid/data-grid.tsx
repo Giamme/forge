@@ -31,6 +31,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import { zoomNow } from '@/theme/theme'
 import { columnHint, columnName, noRoom, type GridFeatures, type GridTable } from './grid'
@@ -702,32 +704,28 @@ function FilterRow<T extends object>({ table, columns, rest }: { table: GridTabl
         return (
           <td key={column.id} className="border-b border-rule px-1.5 pb-1.5">
             {kind === 'text' && (
-              <input
+              <Input
+                size="sm"
                 type="search"
                 aria-label={label}
                 placeholder="Filter"
                 value={value}
                 onChange={(event) => column.setFilterValue(event.target.value || undefined)}
-                className="h-6 w-full rounded-small border border-rule-2 bg-field px-1.5 text-[12px] text-ink placeholder:text-muted-foreground"
+                className="w-full"
               />
             )}
             {kind === 'select' && (
-              <select
-                aria-label={label}
-                value={value}
-                onChange={(event) => column.setFilterValue(event.target.value || undefined)}
-                className="h-6 w-full rounded-small border border-rule-2 bg-field px-1 text-[12px] text-ink"
-              >
-                <option value="">Any</option>
+              <NativeSelect wide size="sm" aria-label={label} value={value} onChange={(event) => column.setFilterValue(event.target.value || undefined)}>
+                <NativeSelectOption value="">Any</NativeSelectOption>
                 {[...new Set(table.getCoreRowModel().flatRows.map((row) => String(row.getValue(column.id) ?? '')))]
                   .filter(Boolean)
                   .sort()
                   .map((option) => (
-                    <option key={option} value={option}>
+                    <NativeSelectOption key={option} value={option}>
                       {option}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-              </select>
+              </NativeSelect>
             )}
           </td>
         )

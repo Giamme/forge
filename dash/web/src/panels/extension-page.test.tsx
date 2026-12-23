@@ -107,8 +107,8 @@ describe('the page of an extension', () => {
 
   it('says so when the address names no extension', async () => {
     const h = await showManage([extension()], { at: '#/extensions/manage/nope' })
-    expect(screen.getAllByText(/No extension is named/)[0]).toHaveTextContent('No extension is named nope here.')
-    fireEvent.click(screen.getAllByRole('link', { name: 'All extensions' })[0])
+    expect(screen.getByText(/No extension is named/)).toHaveTextContent('No extension is named nope here')
+    fireEvent.click(screen.getByRole('link', { name: 'All extensions' }))
     expect(h.store.address().path).toEqual(['extensions', 'manage'])
   })
 

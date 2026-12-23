@@ -17,7 +17,7 @@ export const AREA_EMPTY: Partial<Record<AreaId, AreaEmptyText>> = {
     text: 'A run is forge at work on a goal: it plans the tasks, does each in a worktree of its own and reviews them. Runs you start here, or your agent starts with forge run, show up here.',
     actions: [
       { label: 'Describe a goal', href: '#/new/describe', icon: 'plus' },
-      { label: 'Talk it through first', href: '#/new/chat', icon: 'chat' },
+      { label: 'Talk it over first', href: '#/new/chat', icon: 'chat' },
     ],
   },
   projects: {

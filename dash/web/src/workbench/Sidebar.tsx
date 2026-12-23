@@ -390,16 +390,6 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
   return (
     <>
       <SideRow href="#/runs/all" label="All runs" icon="list" current={r?.page.id === 'runs/all'} meta={all ? String(all.length) : undefined} />
-      <SideRow
-        href="#/runs/all"
-        label="Filter the runs"
-        icon="filter"
-        indent
-        onOpen={() => {
-          store.go('#/runs/all')
-          store.openPanel('run-filters')
-        }}
-      />
       {!all ? (
         <Say busy={runs.loading}>{runs.loading ? "Reading forge's runs." : 'No runs to list.'}</Say>
       ) : !all.length && !making.length ? (
@@ -461,7 +451,7 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   return (
     <>
       <SideRow href="#/new/describe" label="A new goal" icon="plus" current={r?.page.id === 'new' && r.tab?.id === 'describe' && !a.query.plan} />
-      <SideRow href="#/new/chat" label="Talk it through first" icon="chat" current={r?.page.id === 'new' && r.tab?.id === 'chat' && !a.query.chat} />
+      <SideRow href="#/new/chat" label="Talk it over first" icon="chat" current={r?.page.id === 'new' && r.tab?.id === 'chat' && !a.query.chat} />
       {settled && planned.length + unlisted.length > 0 && (
         <SideGroup id="new.plans" title="Plans" count={planned.length + unlisted.length}>
           {unlisted.map((plan) => (

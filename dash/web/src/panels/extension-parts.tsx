@@ -3,7 +3,8 @@
 import { useId, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { extensionIcon } from '@/lib/extension-icons'
 import type { Extension } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
@@ -60,14 +61,25 @@ export function Failure({ children }: { children: ReactNode }) {
 }
 
 // NoExtension stands in for a panel about one extension while there is none: the list is on its way, the
-// address names one that is not here, or, away from its page, none is picked yet.
-export function NoExtension({ here, what }: { here: ExtensionHere; what: string }) {
+// address names one that is not here, or, away from its page, none is picked yet. A panel beside the page
+// leaves it to the page to say that there is no such extension, and where all of them are.
+export function NoExtension({ here, what, beside = false }: { here: ExtensionHere; what: string; beside?: boolean }) {
   if (here.loading) return <Say busy>Reading the extensions.</Say>
+  if (here.slug && beside) return <Say>There is no such extension, so nothing to show here.</Say>
   if (here.slug)
     return (
-      <Say>
-        No extension is named <span className="mono-code text-ink">{here.slug}</span> here. <AddressLink href="#/extensions/manage">All extensions</AddressLink>
-      </Say>
+      <Empty className="h-full">
+        <EmptyIcon name="blocks" />
+        <EmptyTitle>
+          No extension is named <span className="mono-code">{here.slug}</span> here
+        </EmptyTitle>
+        <EmptyDescription>It was removed, or the address has a slip in it.</EmptyDescription>
+        <EmptyContent>
+          <AddressLink href="#/extensions/manage" className={cn(buttonVariants({ variant: 'outline' }), 'hover:no-underline')}>
+            All extensions
+          </AddressLink>
+        </EmptyContent>
+      </Empty>
     )
   if (!here.extensions.length) return <Say>There is no extension yet, so nothing to show here.</Say>
   return (

@@ -248,7 +248,7 @@ describe('the blocks of All runs and the filters', () => {
     expect(row('Failed')).toHaveTextContent('1')
     expect(row('Finished')).toHaveTextContent('1')
     expect(row('payments-api')).toHaveTextContent('3')
-    expect(within(screen.getByRole('combobox', { name: 'Model' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['any model', 'sonnet:high'])
+    expect(within(screen.getByRole('combobox', { name: 'Model' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Any', 'sonnet:high'])
   })
 
   it('opens with the filters the layout kept', async () => {

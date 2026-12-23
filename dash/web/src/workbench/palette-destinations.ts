@@ -160,7 +160,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
   // extensions and their panels, the workspaces, the settings sections.
   items.push(
     place({ id: 'new:describe', title: 'A new goal', icon: 'plus', address: '#/new/describe', words: 'new run describe start' }),
-    place({ id: 'new:chat', title: 'Talk it through first', icon: 'chat', address: '#/new/chat', words: 'new run chat plan' }),
+    place({ id: 'new:chat', title: 'Talk it over first', icon: 'chat', address: '#/new/chat', words: 'new run chat plan' }),
     place({ id: 'runs:all', title: 'All runs', icon: 'list', address: '#/runs/all', words: 'every run table' }),
     place({ id: 'runs:cloud', title: 'All runs · Cloud', icon: 'pulse', address: '#/runs/all/cloud', words: 'run cloud' }),
   )
