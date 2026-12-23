@@ -183,9 +183,9 @@ def contract():
     return module
 
 
-def new_program(repo, request: str) -> bool:
+def new_program(repo, request: str, at=None) -> bool:
     """Whether the request is for a whole program with much of it left open (forge-contract.py whole_program)."""
-    return bool(repo) and contract().whole_program(repo, request)
+    return bool(repo) and contract().whole_program(repo, request, at)
 
 
 # One implementer of a whole program is told so by its own rules (forge-contract.py). Of several each builds what its
@@ -207,7 +207,7 @@ def design_rule(piece: str) -> str:
             + '\n'.join('   ' + line for line in contract().DESIGN_RULES))
 
 
-def build_prompt(request: str, level: str | None, repo=None) -> str:
+def build_prompt(request: str, level: str | None, repo=None, at=None) -> str:
     rules = []
     if level:
         rules.append(f'Decomposition level: {LEVEL_GUIDANCE[level]} The counts are guidance, '
@@ -251,7 +251,7 @@ def build_prompt(request: str, level: str | None, repo=None) -> str:
         'An example that itself holds a fenced block goes inside a longer fence (four backticks): a fence '
         'left open hides the acceptance criteria.',
         design_rule('task'),
-        *([WHOLE_PROGRAM] if new_program(repo, request) else []),
+        *([WHOLE_PROGRAM] if new_program(repo, request, at) else []),
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
         'every task that touches it, so both sides build the same thing.',
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
@@ -356,7 +356,7 @@ def cmd_prompt(args) -> int:
     plan = plan_dir(args)
     request = read_text(args.goal_file, 'goal file')
     out = plan / 'planner.prompt'
-    text = build_prompt(request, args.level, args.repo)
+    text = build_prompt(request, args.level, args.repo, args.at)
     if args.refused_reply:
         text += refused_section(plan, args.refused_reply)
     write_atomic(out, text)
@@ -823,7 +823,8 @@ def cmd_one_task(args) -> int:
     if not title:
         die(f'goal file {args.goal_file} is empty')
     write_atomic(plan / 'tasks' / 'task' / 'prompt.md', one_task_prompt(request))
-    row = '\t'.join(['task', '-', args.difficulty or request_difficulty(request, new_program(args.repo, request)), '.', '-', '-', title])
+    tier = args.difficulty or request_difficulty(request, new_program(args.repo, request, args.at))
+    row = '\t'.join(['task', '-', tier, '.', '-', '-', title])
     write_atomic(plan / 'tasks.tsv', TSV_HEADER + '\n' + row + '\n')
     return 0
 
@@ -978,6 +979,7 @@ def main(argv=None) -> int:
     p.add_argument('--goal-file', required=True)
     p.add_argument('--level', choices=LEVELS)
     p.add_argument('--repo', metavar='DIR', help='the repository: one that holds no program yet changes what its implementers are told')
+    p.add_argument('--at', metavar='COMMIT', help='the commit the plan starts from, where that is not the checkout (plan --after)')
     p.add_argument('--refused-reply', metavar='FILE',
                    help='add why the reply in FILE was refused (P/planner.refused) and the reply, to be corrected')
     p.set_defaults(fn=cmd_prompt)
@@ -994,6 +996,7 @@ def main(argv=None) -> int:
     p.add_argument('--goal-file', required=True)
     p.add_argument('--repo', metavar='DIR',
                    help='the repository: in one that holds no program yet only a described service is a small request')
+    p.add_argument('--at', metavar='COMMIT', help='the commit the plan starts from, where that is not the checkout (plan --after)')
     p.add_argument('--difficulty', choices=DIFFICULTIES, help='default: by the size of the request')
     p.set_defaults(fn=cmd_one_task)
     p = sub.add_parser('node-prompt', help='write the prompt that asks a planner about one task of a plan')

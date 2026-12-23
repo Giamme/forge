@@ -2403,11 +2403,11 @@ do_task_body() (
   ft_qa="$(forge_fast_tier "$PLAN" qa)"
   # Read once per attempt: governs brief-change re-review (#209), the QA prompt, and qa_gate.
   qa_thr="$(qa_threshold_for "$PLAN" "$id")"
-  # A task that owns the whole repository is told nothing about files outside it and, where the repository holds no
-  # program yet and the task describes no service, that it asks for a whole program.
+  # A task that owns the whole repository is told nothing about files outside it and, where it starts from a repository
+  # that holds no program and describes no service, that it asks for a whole program.
   local whole=""
   [ "$(field "$T" "$id" files)" != . ] \
-    || whole="--whole-repo $(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --request "$tdir/prompt.md")"
+    || whole="--whole-repo $(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --at "$base" --request "$tdir/prompt.md")"
 
   if ! ensure_worktree "$REPO" "$wt" "$br" "$base" "$tdir" "$PLAN" "$id"; then
     echo ERROR > "$tdir/status"
@@ -4785,6 +4785,8 @@ do_auto() {
   PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
   # What `plan` refuses of --after is refused before the planner is paid for.
   plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"
+  # Whether there is a program yet is asked of the code the plan starts from.
+  local STARTS=(--repo "$REPO" ${CHAIN_BASE:+--at "$CHAIN_BASE"})
   [ -z "$DLEVEL" ] || PLAN_ARGS+=(--decompose-level "$DLEVEL")
   [ "$COLLAPSE" = 0 ] || PLAN_ARGS+=(--collapse-chains)
 
@@ -4800,7 +4802,7 @@ do_auto() {
 
   if [ "$decision" = one-task ]; then
     # 2. One task, no planner.
-    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" --repo "$REPO" ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
   else
     # 3. The planner: its spec, its preflight, its dispatch, its reply.
     local key val profile_planner="" profile_fast="" profile_action="" profile_lines
@@ -4842,7 +4844,7 @@ AUTO_PROFILE
     done
     note "auto: checking the planner ($PLANNER) before any model call"
     bash "$DISPATCH" doctor --spec "$PLANNER" --role planner ${fast_tier:+$fast_tier} >&2 || exit $?
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" --repo "$REPO" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
     forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
@@ -4855,7 +4857,7 @@ AUTO_PROFILE
       note "auto: the planner's reply was refused; asking the planner once more with the reason"
       cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
       cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
-      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" --repo "$REPO" ${DLEVEL:+--level "$DLEVEL"} \
+      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} \
         --refused-reply "$PLAN/planner.first.last" >/dev/null || exit $?
       forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
       if [ "$AUTO_RC" -ne 0 ]; then
@@ -4886,7 +4888,7 @@ AUTO_PROFILE
     cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
     cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
     forge_auto_unparse "$PLAN"
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" --repo "$REPO" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
     {
       printf '\n\n## Your plan was sent back\n\n'
       printf 'forge checked your plan and sent the items below back. Reply with the whole corrected plan, in the same format.\n\n'

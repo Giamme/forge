@@ -919,6 +919,16 @@ class DwarfRulesTests(unittest.TestCase):
             Path(tmp, 'sub').mkdir()
             git('add', '-f', 'app.py')
             self.assertTrue(contract.holds_program(Path(tmp, 'sub')), 'the whole repository counts, not the folder')
+            for name, holds in (('README.md', False), ('app.py', True)):
+                git('rm', '-q', '-f', '--cached', '-r', '--ignore-unmatch', '.')
+                Path(tmp, name).write_text('x\n')
+                git('add', '-f', name)
+                git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', name)
+                git('rm', '-q', '-f', name)     # a commit is asked for what it holds, not for what is there now
+                with self.subTest(at=name):
+                    self.assertEqual(contract.holds_program(Path(tmp, 'sub'), 'HEAD'), holds)
+                    self.assertEqual(run('new-program', '--repo', tmp, '--at', 'HEAD').stdout, '' if holds else '--new-program\n')
+            self.assertTrue(contract.holds_program(tmp, 'no-such-commit'), 'nor where there is no such commit')
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(contract.holds_program(tmp), 'where git does not answer nothing is said')
         self.assertEqual(run('dwarf', '--new-program').stdout, contract.dwarf_text(new_program=True))

@@ -314,6 +314,35 @@ class GateTests(AutoCase):
         for name in ('dwarf.input', 'qa.input'):
             self.assertNotIn('no program', (plan / 'tasks/a' / name).read_text())
 
+    def test_what_was_built_before_a_task_started_is_the_program(self):
+        # The checkout still holds notes alone, until the user takes the run in.
+        self.git('mv', 'base.txt', 'README.md')
+        self.git('commit', '-qm', 'notes')
+        _, first = self.auto('first', planner=None)
+        result = self.run_script('forge-parallel.sh', 'run', first)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('- The repository holds no program yet', (first / 'tasks/task/dwarf.input').read_text())
+        self.env['CONTENT'] = 'more'
+        result, plan = self.auto('second', '--after', first, planner=None)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'medium')])
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name in ('dwarf.input', 'qa.input'):
+            self.assertNotIn('no program', (plan / 'tasks/task' / name).read_text())
+        self.planner_says(reply(task('a')))
+        result, plan = self.auto('third', '--plan', 'always', '--after', first)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn('no program', (plan / 'planner.prompt').read_text())
+        # Neither is a later task of one plan told so, when it owns everything.
+        self.planner_says(reply(task('a'), task('b', deps=['a'], files=['.'])))
+        result, plan = self.auto('parts', '--plan', 'always', '--no-collapse')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name in ('dwarf.input', 'qa.input'):
+            self.assertNotIn('no program', (plan / 'tasks/b' / name).read_text())
+
     def test_a_large_goal_goes_to_the_planner_with_plan_auto(self):
         self.planner_says(reply(task('a'), task('b')))
         result, plan = self.auto('large', goal=self.goal(LARGE_GOAL))

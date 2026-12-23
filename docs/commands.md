@@ -1022,8 +1022,9 @@ and promised-later-work notes appear under "implementer guard notes".
 In a repository that holds no program yet (nothing but notes, settings and pictures, committed or not)
 the request asks for a whole program. There the dwarf is told to work out what the request leaves open
 for the people who will use it, in place of taking the plainest reading, and the reviewer that more than
-the request names is no finding. A task of a plan gets the same when it owns the whole repository. A
-request that brings the description of a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC) has said
+the request names is no finding. A task of a plan gets the same when it owns the whole repository and the
+commit it starts from holds no program; a plan made with `--after` starts from the work of the earlier one.
+A request that brings the description of a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC) has said
 what to build, so the usual rules hold for it, as they do where a file such as `openapi.yaml` lies at the
 top of the repository. For a front end to such a service, say what it should offer.
 

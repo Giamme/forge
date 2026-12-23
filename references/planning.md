@@ -52,10 +52,10 @@ turn a free-form reply into `tasks.tsv` by hand. A later `forge-parallel.sh auto
 `node-parse` are about one task of a plan that exists.
 
 ```bash
-python3 <skill_dir>/scripts/forge-planner.py prompt --plan "$PLAN" --goal-file goal.md [--level low|medium|high]
+python3 <skill_dir>/scripts/forge-planner.py prompt --plan "$PLAN" --goal-file goal.md [--level low|medium|high] [--repo DIR [--at COMMIT]]
 python3 <skill_dir>/scripts/forge-planner.py parse  --plan "$PLAN" --reply reply.txt
 python3 <skill_dir>/scripts/forge-planner.py gate     --plan "$PLAN" --goal-file goal.md
-python3 <skill_dir>/scripts/forge-planner.py one-task --plan "$PLAN" --goal-file goal.md [--difficulty medium]
+python3 <skill_dir>/scripts/forge-planner.py one-task --plan "$PLAN" --goal-file goal.md [--difficulty medium] [--repo DIR [--at COMMIT]]
 python3 <skill_dir>/scripts/forge-planner.py node-prompt --plan "$PLAN" --task ID [--start keep|fresh]
 python3 <skill_dir>/scripts/forge-planner.py node-parse  --plan "$PLAN" --task ID --reply reply.txt [--out FILE]
 ```
@@ -160,9 +160,10 @@ by `split_requirements` of `forge_jev/coverage.py`), the threshold and the rule 
 prompt followed by one acceptance criterion, and the request's first line as the title. Without
 `--difficulty` the task is `medium` when the request has at most 3,000 characters outside its code
 blocks, and `high` when it is larger. With `--repo` naming a repository that holds no program yet
-it is `high` at any size: there a few sentences ask for a whole program. A request that brings the
-description of a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC) has said what to build, and
-goes by its size there too.
+it is `high` at any size: there a few sentences ask for a whole program. `--at COMMIT` looks at that
+commit instead of the checkout, for a plan that follows another one; `prompt` takes both flags too. A
+request that brings the description of a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC) has said
+what to build, and goes by its size there too.
 
 **`node-prompt`** asks about one task of a plan that already exists: split it into subtasks
 inside its own files, or keep it whole and say why. It writes `tasks/<id>/split.prompt` and

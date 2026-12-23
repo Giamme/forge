@@ -485,9 +485,9 @@ So:
 - In a repository that holds no program yet, the implementer of a task that owns all of it (`files`
   `.`) is told to build a whole program and to work out what the task leaves open (`forge-contract.py
   dwarf --new-program`), unless its prompt brings the description of a service (OpenAPI, AsyncAPI, a
-  GraphQL schema or gRPC). With several tasks each implementer builds what its prompt says and no more,
-  so write there what the people who will use the program need. `forge-planner.py prompt --repo` tells
-  its planners the same.
+  GraphQL schema or gRPC). The commit that the task starts from counts, not your checkout. With several
+  tasks each implementer builds what its prompt says and no more, so write there what the people who will
+  use the program need. `forge-planner.py prompt --repo` tells its planners the same.
 - When a task has edges a reviewer could probe forever (timeouts, parsing, input formats), add
   an `## Out of scope` section to its `prompt.md`, one list item per case the task need not
   handle ("a `fetch` that ignores the abort signal beyond the race above", "how code spans

@@ -795,11 +795,12 @@ _SERVICE = re.compile(r'''^[^\w\n]*(?:(?:%s)["']?[ \t]*:[ \t]*["']?\d|'''
                       % '|'.join(_SERVICE_NAMES), re.MULTILINE)
 
 
-def holds_program(repo) -> bool:
-    """Whether the repository holds more than notes, pictures, and the settings and manifests of an empty project,
-    committed or not. The description of a service is more."""
-    out = subprocess.run(['git', '-C', str(repo), 'ls-files', '-z', '--full-name', '--cached', '--others',
-                          '--exclude-standard', ':/'], capture_output=True, check=False)
+def holds_program(repo, at=None) -> bool:
+    """Whether the repository holds more than notes, pictures, and the settings and manifests of an empty project:
+    in the commit `at`, or without one in the checkout, committed or not. The description of a service is more."""
+    names = ['ls-tree', '-r', '-z', '--name-only', '--full-tree', at] if at else \
+        ['ls-files', '-z', '--full-name', '--cached', '--others', '--exclude-standard', ':/']
+    out = subprocess.run(['git', '-C', str(repo), *names], capture_output=True, check=False)
     if out.returncode:
         return True
     for name in out.stdout.decode('utf-8', 'surrogateescape').lower().split('\0'):
@@ -813,10 +814,10 @@ def holds_program(repo) -> bool:
     return False
 
 
-def whole_program(repo, request: str = '') -> bool:
-    """Whether a request is for a whole program with much of it left open: the repository holds none yet, and the
-    request brings no description of a service."""
-    return not _SERVICE.search(request) and not holds_program(repo)
+def whole_program(repo, request: str = '', at=None) -> bool:
+    """Whether a request is for a whole program with much of it left open: the repository holds none yet (in the commit
+    `at`, where one is named), and the request brings no description of a service."""
+    return not _SERVICE.search(request) and not holds_program(repo, at)
 
 
 # --- parsing ---------------------------------------------------------------------
@@ -1456,6 +1457,7 @@ def _parser() -> argparse.ArgumentParser:
     new = sub.add_parser('new-program', help='print --new-program when the repository holds no program yet and the '
                                              'request brings no description of a service, else nothing')
     new.add_argument('--repo', required=True, metavar='DIR')
+    new.add_argument('--at', metavar='COMMIT', help='look at this commit, where the work starts, not at the checkout')
     new.add_argument('--request', metavar='FILE', help='the request (default: a request without such a description)')
     retro = sub.add_parser('retro', help='print the retro-note instruction for one role')
     retro.add_argument('--role', required=True, choices=RETRO_ROLES,
@@ -1507,7 +1509,8 @@ def main(argv=None) -> int:
         _emit(said_text(_read_text(args.message) or ''))
         return 0
     if args.command == 'new-program':
-        _emit('--new-program\n' if whole_program(args.repo, _read_text(args.request) or '' if args.request else '') else '')
+        request = _read_text(args.request) or '' if args.request else ''
+        _emit('--new-program\n' if whole_program(args.repo, request, args.at) else '')
         return 0
     if args.command == 'retro':
         _emit(retro_text(args.role))

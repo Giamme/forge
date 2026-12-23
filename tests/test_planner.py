@@ -413,6 +413,17 @@ class OneTaskTests(PlannerCase):
             prompt = (self.plan / 'planner.prompt').read_text()
             self.assertEqual('The repository holds no program yet' in prompt, difficulty == 'high')
             self.assertIn('nothing it does not ask for', prompt)     # of several implementers each builds its own part
+        # A plan that follows another one starts from a commit that the checkout doesn't have yet.
+        git = lambda *args: subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args], check=True)
+        git('commit', '-qm', 'the program')
+        git('rm', '-q', 'app.py')
+        for at, difficulty in ((['--at', 'HEAD'], 'medium'), ([], 'high')):
+            r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo, *at)
+            self.assertEqual('The repository holds no program yet' in (self.plan / 'planner.prompt').read_text(), difficulty == 'high')
+            r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo, *at)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], difficulty)
+            (self.plan / 'tasks.tsv').unlink()
 
     def test_a_described_service_is_as_large_as_the_words_around_it(self):
         repo = self.dir / 'repo'
