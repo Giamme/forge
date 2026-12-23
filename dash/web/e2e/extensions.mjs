@@ -376,14 +376,21 @@ try {
   // The index (#383): what each extension asks for, before an install.
   writeFileSync(env.FORGE_DASH_EXTENSIONS_INDEX, JSON.stringify({ version: 1, extensions: [
     { id: 'tagger', name: 'Tagger', about: 'Tags a recent commit.', repo: 'Giamme/forge', path: 'dash/skills/forge-extension/examples/tagger', commit: 'a'.repeat(40), license: 'MIT', permissions: { runs: 'read', programs: ['git'] }, changes: ['tag'] },
+    {
+      ...{ id: 'painter', name: 'Painter', about: 'Draws.', repo: 'Giamme/forge', path: 'dash/extensions/painter', commit: 'a'.repeat(40), license: 'MIT', permissions: {}, tools: 3 },
+      models: [{ id: 'small', title: 'Small painter', license: 'Apache-2.0', size: 3_900_000_000, hosts: ['models.invalid'], home: 'https://models.invalid/small', needs: ['gpu'], memory: 3900 }],
+      local: [{ id: 'comfyui', title: 'ComfyUI', about: 'Draws with the models you have there.', port: 8188, optional: true }],
+    },
   ] }))
   await manageList()
   await extensionList.getByRole('link', { name: /^From the index/ }).click()
   const indexed = page.getByRole('list', { name: 'What Tagger asks for' })
   await indexed.waitFor({ timeout: 10_000 })
   const indexViolations = await axeIn('[data-slot=extension-index]')
-  if (!(await indexed.textContent()).includes('before: tag') || indexViolations.length) fail(`the index: ${await indexed.textContent()} ${indexViolations.join('; ')}`)
-  else step('the index lists what each extension asks for before an install; axe finds nothing serious')
+  const painter = (await page.locator('[data-slot=extension-index] li').filter({ hasText: 'Painter' }).first().textContent()) ?? ''
+  const untold = ['Small painter, 3.9 GB', 'Apache-2.0', 'ComfyUI on this computer', 'Gets 3 tools'].filter((words) => !painter.includes(words))
+  if (!(await indexed.textContent()).includes('before: tag') || untold.length || indexViolations.length) fail(`the index: ${await indexed.textContent()} ${untold.join(', ')} ${indexViolations.join('; ')}`)
+  else step('the index lists what each extension asks for before an install, its models with size and license; axe finds nothing serious')
   if (shots) await page.screenshot({ path: join(shots, 'extension-index.png') })
   await page.locator('[data-slot=extension-index]').getByRole('button', { name: 'Close' }).click()
   await app('PUT', '/app/prefs/theme', 'dark')

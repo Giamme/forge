@@ -70,6 +70,72 @@ describe('a person who goes on before the answer comes', () => {
   })
 })
 
+it('takes each press of undo and redo in its turn, also those that come before the last is written', async () => {
+  const { world, studio } = await opened()
+  await studio.open('welcome.md')
+  const text = () => world.text('voice/welcome.md').split('\n').at(-2)
+  for (const said of ['Good morning.', 'Good evening.']) {
+    studio.edit('Edit the line', (script) => (script.items[0].text = said))
+    await studio.doc.flush()
+  }
+  const go = late(world, 'write')
+  const pressed = [true, true, false].map((undo) => studio.back(undo)) // Ctrl Z, Ctrl Z, Ctrl Shift Z
+  go()
+  await Promise.all(pressed)
+  expect([text(), studio.doc.script.items[0].text]).toEqual(['Kenzie: Good morning.', 'Good morning.'])
+  await studio.back(false)
+  expect(text()).toBe('Kenzie: Good evening.')
+})
+
+it('takes a step back in the script where undo was pressed, also when another is open by its turn', async () => {
+  const { world, studio } = await opened()
+  world.put('voice/closing.md', '# Closing\n\nOwen: We close at six.\n')
+  await studio.reload()
+  for (const [name, words] of [['closing', 'We close at eight.'], ['welcome', 'Good morning.'], ['welcome', 'Good evening.']]) {
+    await studio.open(`${name}.md`)
+    studio.edit('Edit the line', (script) => (script.items[0].text = words))
+    await studio.doc.flush()
+  }
+  const go = late(world, 'write')
+  const pressed = [studio.back(), studio.back()]
+  await studio.open('closing.md')
+  go()
+  await Promise.all(pressed)
+  expect([world.text('voice/welcome.md'), world.text('voice/closing.md')]).toEqual([FILES['voice/welcome.md'], '# Closing\n\nOwen: We close at eight.\n'])
+  expect([studio.doc.path, studio.hands]).toEqual(['closing.md', null])
+})
+
+it('leaves another project alone that is picked before the turn of a press has come', async () => {
+  const { world, studio } = await opened()
+  await studio.open('welcome.md')
+  studio.edit('Edit the line', (script) => (script.items[0].text = 'Good morning.'))
+  await studio.doc.flush()
+  const go = late(world, 'write')
+  const pressed = [studio.back(), studio.remove(studio.library.scripts[0])]
+  await studio.start({ ...SHOP, id: 'other' })
+  go()
+  await Promise.all(pressed)
+  expect([world.has('voice/welcome.md'), world.toasts]).toEqual([true, []])
+})
+
+it('deletes a sound once however often the key was pressed, and undo pressed at once brings that one back', async () => {
+  const { world, studio } = await opened()
+  world.put('voice/hello.ogg', 'a sound')
+  await studio.reload()
+  await studio.open('welcome.md')
+  studio.edit('Edit the line', (script) => (script.items[0].text = 'Good morning.'))
+  await studio.doc.flush()
+  studio.go('home')
+  const [sound] = studio.library.sounds
+  const go = late(world, 'remove')
+  const pressed = [studio.throwAway(sound), studio.throwAway(sound), studio.back()]
+  go()
+  await Promise.all(pressed)
+  expect([world.has('voice/hello.ogg'), studio.library.sounds.length]).toEqual([true, 1])
+  expect(world.text('voice/welcome.md')).toContain('Good morning.') // the step before it stays
+  expect(world.toasts.map(({ title }) => title)).toEqual(['hello.ogg is deleted'])
+})
+
 it('a person who waits is taken to the script that was made', async () => {
   const { studio } = await opened()
   expect(await studio.make()).toBe(true)
