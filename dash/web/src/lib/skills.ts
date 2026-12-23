@@ -5,8 +5,8 @@
 import { useCallback } from 'react'
 import type { Ask } from './ask'
 import { useForgeUI } from './forge-ui'
+import { useFresh } from './fresh'
 import { useKept } from './kept'
-import { useRead } from './live'
 import { usePref } from './prefs'
 import { arr, bool, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
 
@@ -114,12 +114,24 @@ export function useSkillsView(): { view: SkillsView | null; failure: string | nu
   return { view: module, failure }
 }
 
-export function useCatalogue(version: unknown) {
-  return useRead('/api/skills', Catalogue, version)
+// useCatalogue is the skills forge finds on this machine, and with a project those in its repository too. forge looks at
+// their folders again each time it is asked.
+export function useCatalogue(version: unknown, project = '') {
+  return useFresh(project ? `/api/skills?project=${encodeURIComponent(project)}` : '/api/skills', Catalogue, version)
+}
+
+const inRepo = (install: unknown) => {
+  const kinds = (install as { kinds?: unknown } | null)?.kinds
+  return Array.isArray(kinds) && kinds.length > 0 && kinds.every((kind) => kind === 'project')
+}
+
+// withoutRepo leaves out the skills that only a repository has: an agent of yours works in every repository.
+export function withoutRepo(catalogue: Catalogue): Catalogue {
+  return { ...catalogue, skills: catalogue.skills.filter(({ installs }) => !installs?.length || !installs.every(inRepo)) }
 }
 
 export function useMarket(version: unknown) {
-  return useRead('/api/skills/market', Market, version)
+  return useFresh('/api/skills/market', Market, version)
 }
 
 function isName(value: unknown): value is string {

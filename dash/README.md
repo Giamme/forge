@@ -75,7 +75,12 @@ get it and exits 127.
   workbench's place and gives the commands that fix it; while the data server is down, a banner over
   the workbench says why and when it tries again.
 - **Live updates** come on one websocket, `/app/ws`, on topics: `status`, `prefs`, `terminals`, the
-  run list and each run a page shows.
+  run list and each run a page shows. The rest a page reads once for each version it is about (`useRead` in
+  `web/src/lib/live.tsx`). What forge keeps in files that other programs change too (its settings, profiles, agents and
+  skills) is read with `useFresh` (`lib/fresh.ts`) instead: again when its page opens, when the person comes back to the
+  window or from a terminal, and after each change the app made. What runs add to as well (a project's findings and
+  memory, the counts of the list) has `progressOf` of its runs as its version (`lib/projects.ts`): a word that changes when
+  a task goes on or a review is in, so an answer is read again then and not at every heartbeat.
 - **What gets lost is asked for again** (`web/src/lib/again.ts`). A browser drops the requests that wait for a
   connection when the computer's network changes, those to this computer too, and tells nobody when it is over.
   A read, a setting and a panel's code are asked for again; an extension's page says what of it did not come
@@ -95,7 +100,9 @@ get it and exits 127.
   V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click opens a link. Settings
   has the text size and how many lines each terminal keeps.
 - **Settings** (theme, pages, terminals) are kept in `<config home>/forge/dash/prefs.json`, saved
-  workspaces in `layouts.json` beside it. Both reach every open window.
+  workspaces in `layouts.json` beside it. Both reach every open window. A new setting is a row of
+  `web/src/panels/setting-parts.tsx` on its page and a name in `web/src/lib/settings.ts`, which the
+  sidebar's filter and the setting's address go by.
 
 ## The workbench
 

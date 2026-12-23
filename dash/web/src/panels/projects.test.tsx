@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { diffURL } from '@/lib/diff'
+import { lookAgain } from '@/lib/fresh'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runDetail, runSummary } from '@/test/runs'
@@ -65,7 +66,7 @@ const FINDINGS = {
 
 const MEMORIES = {
   id: ID,
-  sources: [{ path: '/work/payments-api', root: true, ok: true, max_lines: 40, memory: [{ category: 'trap', lines: ['Refund keys are per merchant'] }] }],
+  sources: [{ path: '/work/payments-api', root: true, ok: true, max_lines: 40, memory: [{ category: 'trap', lines: [{ text: 'Refund keys are per merchant [payments/refunds.py]' }] }] }],
   differs: false,
   learnings: [
     { category: 'trap', key: 'refund-keys', text: 'Refund keys are per merchant [payments/refunds.py]', count: 3, states: { '/work/payments-api': 'in_memory' }, rows: [{ role: 'dwarf' }] },
@@ -78,16 +79,16 @@ function prepared(id: string, body: { kind: string }): CommandState {
   return { id, kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string, memories: unknown = MEMORIES) {
+async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string, memories: unknown = MEMORIES, findings: unknown = FINDINGS) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
     values,
     page,
     routes: {
-      '/api/projects': PROJECTS,
+      'GET /api/projects': PROJECTS,
       [`/api/projects/${ID}`]: { id: ID, name: 'payments-api', root: '/work/payments-api', exists: true, live: 1, checkouts: [{ path: '/work/payments-api', exists: true, runs: 4, root: true }], runs: [] },
-      [`/api/projects/${ID}/findings`]: FINDINGS,
-      [`/api/projects/${ID}/memories`]: memories,
+      [`GET /api/projects/${ID}/findings`]: findings, // an answer, or a function that gives the one of now
+      [`GET /api/projects/${ID}/memories`]: memories,
       'POST /app/commands': (body: Record<string, unknown>) => {
         bodies.push(body)
         return prepared(body.dry_run ? 'dry' : 'real', body as { kind: string })
@@ -190,6 +191,30 @@ describe('Findings', () => {
     expect(within(rows()[0]).getByText('Fixed')).toBeInTheDocument()
   })
 
+  it('counts what it lists: a shadow review’s findings only when they are asked for', async () => {
+    const shadow = finding('eeeeeeeeeeee', 'shadow', 'P2', 'The second reviewer saw this', { kind: 'shadow' })
+    await render(<FindingsPanel />, {}, undefined, MEMORIES, { ...FINDINGS, rows: [...FINDINGS.rows, shadow] })
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    const states = () => within(screen.getByRole('group', { name: 'State' })).getAllByRole('button').map((key) => key.textContent)
+    fireEvent.click(screen.getByRole('button', { name: /^All/ }))
+    expect(states()).toEqual(['All4', 'Open2', 'To file1', 'Fixed1', 'Dismissed1'])
+    expect(screen.getByText('4 of 4 shown')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Shadow reviews 1' }))
+    expect(states()).toEqual(['All5', 'Open2', 'To file1', 'Fixed1', 'Dismissed1', 'Shadow1'])
+    expect(screen.getByText('5 of 5 shown')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Shadow/ }))
+    expect(rows()).toHaveLength(1)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Shadow reviews 1' })) // no state holds only them now
+    expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(rows()).toHaveLength(4)
+  })
+
+  it('asks for no shadow reviews where there are none', async () => {
+    await render(<FindingsPanel />)
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    expect(screen.queryByRole('checkbox', { name: /Shadow reviews/ })).toBeNull()
+  })
+
   it('dismisses the picked findings with a reason, through forge findings dismiss', async () => {
     const { bodies } = await render(<FindingsPanel />)
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
@@ -246,6 +271,27 @@ describe('Findings, with the keys and on its own page', () => {
     expect(diff).toHaveBeenCalledWith({ run: 'k1', url: diffURL.execution('k1', 'qa-bbbbbbbbbbbb'), finding: 'qa-bbbbbbbbbbbb:0' })
   })
 
+  it('reads them again when a run of the project goes on, and when another program changed them', async () => {
+    let kept = FINDINGS
+    const { h } = await render(<FindingsPanel />, {}, undefined, MEMORIES, () => kept)
+    h.send('runs', RUNS)
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    const asked = () => h.fetch.mock.calls.filter(([path]) => path === `/api/projects/${ID}/findings`).length
+    const before = asked()
+    const [first, ...others] = RUNS.runs
+    const elsewhere = runSummary({ key: 'k9', goal: 'A site', repo: '/work/old-site', repo_root: '/work/old-site' })
+    h.send('runs', { runs: [{ ...first, updated: now }, ...others, elsewhere] }) // no task went on here
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(asked()).toBe(before)
+    kept = { ...FINDINGS, rows: [...FINDINGS.rows, finding('eeeeeeeeeeee', 'open', 'P2', 'The retry has no limit')] }
+    h.send('runs', { runs: [{ ...first, counts: { MERGED: 1 } }, ...others, elsewhere] })
+    expect(await screen.findByText('The retry has no limit')).toBeInTheDocument()
+    kept = FINDINGS // somebody dismissed it in a terminal
+    act(() => lookAgain())
+    await waitFor(() => expect(rows()).toHaveLength(2))
+  })
+
   it('asks for no project where the page is one’s own', async () => {
     await render(<FindingsPanel />)
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
@@ -270,6 +316,51 @@ describe('Memories', () => {
     expect(checks.getByText('For the planner and the dwarves')).toBeInTheDocument()
     expect(checks.getByText('Waits until a second run finds it too')).toBeInTheDocument()
     expect(checks.getByText('You added it')).toBeInTheDocument()
+  })
+
+  it('says of a learning that is not in memory.md now that nobody is told it', async () => {
+    const without = { ...MEMORIES, sources: [{ ...MEMORIES.sources[0], memory: [] }] }
+    await render(<MemoriesPanel />, {}, undefined, without)
+    const traps = within(await screen.findByRole('region', { name: 'Known traps' }))
+    expect(traps.getByText('Not in memory.md now: told again once an agent has worked here')).toBeInTheDocument()
+    expect(traps.queryByText('Told to the agents')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Written by hand' })).toBeNull()
+  })
+
+  it('keeps a line that somebody wrote into memory.md, which forge drops when it writes the file again', async () => {
+    const RESETS = 'The sandbox resets at midnight UTC [src/payments]'
+    const SIGNED = 'Webhooks are signed twice in staging'
+    const file = (texts: string[], learned = MEMORIES.learnings) => ({
+      ...MEMORIES,
+      sources: [{ ...MEMORIES.sources[0], memory: [{ category: 'trap', lines: [MEMORIES.learnings[0].text, ...texts].map((text) => ({ text })) }] }],
+      learnings: learned,
+    })
+    let kept = file([RESETS, SIGNED])
+    const { h, bodies } = await render(<MemoriesPanel />, {}, undefined, () => kept)
+    const lines = () => within(screen.getByRole('list', { name: 'Lines written by hand' })).getAllByRole('listitem')
+    await screen.findByRole('region', { name: 'Written by hand' })
+    expect(lines().map((line) => line.textContent)).toEqual([
+      'The sandbox resets at midnight UTCKeep itTold to the next agent, then droppedKnown trapsrc/payments',
+      'Webhooks are signed twice in stagingKeep itTold to the next agent, then droppedKnown trap',
+    ])
+    fireEvent.click(within(lines()[0]).getByRole('button', { name: 'Keep it' }))
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Keep this line?' }))
+    expect(bodies).toEqual([{ kind: 'memory.add', project: ID, category: 'trap', text: 'The sandbox resets at midnight UTC', paths: ['src/payments'] }])
+    const lists = () => h.fetch.mock.calls.filter(([path]) => path === '/api/projects').length
+    const before = lists()
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Keep it' })).toBeEnabled())
+    fireEvent.click(dialog.getByRole('button', { name: 'Keep it' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/real/run')).toBe(true))
+    // forge wrote the file again, with the line that is a learning now and without the other
+    kept = file([RESETS], [...MEMORIES.learnings, { category: 'trap', key: 'the-sandbox-resets', text: RESETS, count: 1, states: { '/work/payments-api': 'in_memory' }, rows: [{ role: 'person' }] }])
+    h.event('command:real', { ...prepared('real', { kind: 'memory.add' }), state: 'done', exit: 0 })
+    await waitFor(() => expect(lines()).toHaveLength(1))
+    expect(lines()[0]).toHaveTextContent('Webhooks are signed twice in staging')
+    expect(lines()[0]).toHaveTextContent('Not told any more: forge wrote the file again')
+    expect(within(screen.getByRole('list', { name: 'Learnings: Known traps' })).getByText('The sandbox resets at midnight UTC')).toBeInTheDocument()
+    await waitFor(() => expect(lists()).toBeGreaterThan(before)) // the list of projects counts what each one's memory holds
+    fireEvent.click(within(lines()[0]).getByRole('button', { name: 'Let it go' }))
+    expect(screen.queryByRole('region', { name: 'Written by hand' })).toBeNull()
   })
 
   it('keeps a learning half written, a new one and a changed one, while another page shows', async () => {

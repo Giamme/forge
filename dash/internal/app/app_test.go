@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +63,7 @@ func fakeForge(t *testing.T) forgeReader {
 	body := `#!/bin/sh
 case "$*" in
   "setup show --json") echo '{"agents":["claude"],"answers":{"models":"balanced"},"done":false}' ;;
-  "config profile list --json") echo '{"default":{"name":null,"level":null},"profiles":[{"name":"balanced","level":"builtin","default":false},{"name":"lite","level":"builtin","default":false}]}' ;;
+  "config profile list --json") echo '{"default":{"name":null,"level":null},"profiles":[{"name":"balanced","level":"builtin","default":false},{"name":"lite","level":"builtin","default":false,"problems":["routing: not an object"]}],"errors":["decide.json: not valid JSON"]}' ;;
   "config profile show balanced --json") echo '{"name":"balanced","body":{"routing":{"planner":"sonnet:high"}}}' ;;
   "config profile show lite --json") echo 'not json'; echo 'lite: no such profile' >&2; exit 2 ;;
   "models --json") echo '{"version":1,"models":[{"alias":"opus","usable":true}],"opencode":[]}' ;;
@@ -89,6 +90,7 @@ func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
 		} `json:"setup"`
 		Profiles struct {
 			Profiles []map[string]any `json:"profiles"`
+			Errors   []string         `json:"errors"`
 		} `json:"profiles"`
 		Models struct {
 			Models []map[string]any `json:"models"`
@@ -105,6 +107,9 @@ func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
 	}
 	if _, ok := got.Profiles.Profiles[1]["body"]; ok {
 		t.Errorf("lite, whose show failed, has a body: %v", got.Profiles.Profiles[1])
+	}
+	if problems, _ := got.Profiles.Profiles[1]["problems"].([]any); len(problems) != 1 || !slices.Equal(got.Profiles.Errors, []string{"decide.json: not valid JSON"}) {
+		t.Errorf("what forge says it cannot use: %s", data)
 	}
 
 	out, err := reader.read(context.Background(), ReadTimeout, "doctor")

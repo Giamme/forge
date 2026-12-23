@@ -129,6 +129,8 @@ def read(file: Path) -> dict:
         text = Path(file).read_text(encoding='utf-8')
     except OSError as exc:
         raise AgentError(f'{file}: cannot be read ({exc.strerror or exc})')
+    except UnicodeDecodeError:
+        raise AgentError(f'{file}: it is not UTF-8 text')
     agent = parse(text, str(file))
     agent['path'] = str(file)
     return agent
@@ -197,6 +199,21 @@ def catalogue(refresh: bool = False, repo=None) -> dict:
     if current is None:
         current = forge_skills.scan(repo=repo)
         forge_skills.keep(current)
+    return current
+
+
+def catalogue_now(repo=None) -> dict:
+    """The skills that are here now, which is what a person is told of an agent: the saved catalogue, scanned again when
+    a skill or a harness came, went or was written to since. A repository it does not cover is scanned for this answer
+    only, for a repository's agents may use its own skills."""
+    current = catalogue(repo=repo)
+    if repo and not forge_skills.covers(current, repo):
+        return forge_skills.scan(repo=repo)
+    if forge_skills.changed(current):
+        try:
+            return catalogue(refresh=True, repo=current.get('repo'))
+        except OSError:   # nowhere to save it: the one there is says most of it
+            pass
     return current
 
 

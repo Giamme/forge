@@ -68,6 +68,37 @@ class GroupingTests(unittest.TestCase):
         self.assertEqual([c['path'] for c in detail['checkouts']], [str(root), str(tmp / 'gone-worktree'), str(tmp / 'side')])
         self.assertEqual([c['exists'] for c in detail['checkouts']], [True, False, True])
 
+    def test_a_checkout_says_the_branch_it_is_on_now_and_one_that_is_gone_that_of_its_runs(self):
+        tmp = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        root = tmp / 'app'
+        root.mkdir()
+        git(root, 'init', '-q', '-b', 'main')
+        (root / 'f').write_text('1\n'); git(root, 'add', 'f'); git(root, 'commit', '-qm', 'base')
+        git(root, 'worktree', 'add', '-q', '-b', 'side', str(tmp / 'side'))
+        plans = []
+        for name, worktree in (('one', root), ('two', tmp / 'side'), ('three', tmp / 'gone')):
+            plans.append(plan_dir(tmp / 'runs', name, worktree))
+            F.write(plans[-1] / 'repo.identity', dict(root=str(root), worktree=str(worktree), branch='then'))
+        catalog = reader.Catalog(plans=plans, registry=False)
+        screen = P.Screen()
+        pid = P.project_id(str(root))
+
+        def branches():
+            return {os.path.basename(c['path']): c['branch'] for c in screen.detail(catalog, pid)['checkouts']}
+
+        self.assertEqual(branches(), {'app': 'main', 'side': 'side', 'gone': 'then'})
+        git(root, 'checkout', '-q', '-b', 'fix/refunds')
+        self.assertEqual(branches()['app'], 'fix/refunds')
+        self.assertEqual([s['branch'] for s in screen.memories(catalog, pid, lambda path: {'memory': []}, dict)['sources']],
+                         ['fix/refunds', 'side'])
+        git(root, 'checkout', '-q', '--detach')
+        self.assertIsNone(branches()['app'])
+        # Refs kept in git's other format: HEAD does not name the branch, so the run's word stays.
+        (root / '.git' / 'HEAD').write_text('ref: refs/heads/.invalid\n')
+        self.assertEqual(branches()['app'], 'then')
+        self.assertEqual([r['repo_branch'] for r in screen.detail(catalog, pid)['runs']], ['then'] * 3)
+
 
 class MemoryLinesTests(unittest.TestCase):
     def setUp(self):

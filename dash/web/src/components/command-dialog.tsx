@@ -37,6 +37,7 @@ import {
   type CommandState,
 } from '@/lib/commands'
 import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
+import { lookAgain } from '@/lib/fresh'
 import { useAppStatus } from '@/lib/live'
 import { useOnceQuiet, watchTyping } from '@/lib/unasked'
 import { useCopied } from '@/lib/use-copied'
@@ -120,6 +121,7 @@ function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string)
     })
     if (succeeded(state)) ask.onDone?.(state)
     ask.onEnd?.(state)
+    lookAgain()
     onEnd(id)
   }, [state, ask, id, onEnd])
   return null
@@ -228,6 +230,7 @@ function CommandDialog({
     if (!realState || !ended(realState) || endTold.current) return
     endTold.current = true
     ask.onEnd?.(realState)
+    lookAgain()
   }, [realState, ask])
 
   // The command the action key runs now: the dry run until it ran, then the change.

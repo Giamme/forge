@@ -2,9 +2,10 @@
 // or for a project's repository (GET /app/config[?project=ID], which runs it), with its value and where
 // it comes from, and what an edit of it runs: `forge config set KEY VALUE [--repo DIR]`, or `unset`.
 // Values that come from the environment the app started with are shown and never edited here.
+import { useFresh } from './fresh'
 import { usePref } from './prefs'
-import { useRead } from './live'
 import { arr, bool, nullable, obj, optional, rec, str, unknown, type Infer } from './shape'
+import { upper } from './words'
 
 const Gate = obj('gate', {
   mode: str,
@@ -13,18 +14,22 @@ const Gate = obj('gate', {
   model: optional(nullable(str)),
   skip: optional(nullable(str)),
   forced: optional(bool),
+  ready: optional(bool), // on or in shadow, with a provider that can be asked
 })
 
 const RepoFile = obj('repo file', { exists: bool, content: nullable(str), note: optional(str) })
 
 export const ConfigShow = obj('forge config', {
   registry: optional(obj('registry', { path: str, overridden: optional(bool), rows: arr(unknown) })),
-  decide: optional(obj('decide', { gates: rec(Gate), user_path: optional(nullable(str)), repo_path: optional(nullable(str)) })),
+  decide: optional(
+    obj('decide', { gates: rec(Gate), providers: optional(rec(unknown)), user_path: optional(nullable(str)), repo_path: optional(nullable(str)), errors: optional(arr(str)) }),
+  ),
   features: optional(rec(nullable(str))),
   profiles: optional(
     obj('profiles', {
       default: optional(nullable(obj('default profile', { name: nullable(str), level: nullable(str) }))),
-      profiles: arr(obj('profile', { name: str, level: str, shadowed: optional(arr(str)), default: optional(bool) })),
+      profiles: arr(obj('profile', { name: str, level: str, shadowed: optional(arr(str)), default: optional(bool), problems: optional(arr(str)) })),
+      errors: optional(arr(str)),
     }),
   ),
   repo: optional(obj('repo', { path: str, files: rec(RepoFile) })),
@@ -33,9 +38,30 @@ export const ConfigShow = obj('forge config', {
 })
 export type ConfigShow = Infer<typeof ConfigShow>
 
+// Unread is what forge could not take: a whole file, which then counts as empty, or a part of one.
+export interface Unread {
+  file: string | null
+  why: string
+  whole: boolean
+}
+
+// unreadOf reads what forge says it left out: "/home/me/.config/forge/decide.json: not valid JSON (…)".
+export function unreadOf(errors: string[]): Unread[] {
+  return [...new Set(errors)].map((error) => {
+    const [, file, said] = /^(.+?\.json): (.+)$/s.exec(error) ?? []
+    if (!file) return { file: null, why: upper(error), whole: false }
+    const slip = /^not valid JSON \((.*): line (\d+) column (\d+) \(char \d+\)\)$/s.exec(said)
+    if (slip) return { file, why: `Not valid JSON at line ${slip[2]}, column ${slip[3]}: ${slip[1]}.`, whole: true }
+    if (said.startsWith("'utf-8' codec")) return { file, why: 'It is not UTF-8 text.', whole: true }
+    // The rest names a key of the file first: "gates.drift.mode 'maybe' is not one of off, shadow, on".
+    if (!/^(not valid JSON|not a JSON object|\[Errno)/.test(said)) return { file, why: said, whole: false }
+    return { file, why: `${upper(said.replace(/^\[Errno \d+\] ([^:]+): .*$/s, '$1'))}.`, whole: true }
+  })
+}
+
 // useConfig is `forge config show --json`, for a project's repository or (no project) yours only.
 export function useConfig(project: string, version: unknown) {
-  return useRead(project ? `/app/config?project=${encodeURIComponent(project)}` : '/app/config', ConfigShow, version)
+  return useFresh(project ? `/app/config?project=${encodeURIComponent(project)}` : '/app/config', ConfigShow, version)
 }
 
 export function useConfigProject() {
@@ -165,6 +191,19 @@ const GATE_SAID: Record<Gate, Said> = {
 }
 const GATE_ORDER = Object.keys(GATE_SAID) as Gate[]
 
+// REPO_SETTINGS are the names of the settings a repository has of its own.
+export const REPO_SETTINGS = REPO_FILES.map((file) => REPO_SAID[file].title)
+
+// CONFIG_SETTINGS are the names the page gives these keys. Each is found by its key too: retro, repo.verify.
+export const CONFIG_SETTINGS: { name: string; also: string }[] = [
+  ...REPO_FILES.map((file) => ({ name: REPO_SAID[file].title, also: `repo.${file} repository` })),
+  { name: 'Profile', also: 'default profile' },
+  ...Object.entries(FEATURES).map(([key, { title }]) => ({ name: title, also: key })),
+  ...GATE_ORDER.map((gate) => ({ name: GATE_SAID[gate].title, also: `decide.gate.${gate}` })),
+  { name: 'Models forge can run', also: 'registry' },
+  { name: 'Run dataset', also: 'what forge learns from' },
+]
+
 export const MODES = [
   { value: 'off', label: 'Off' },
   { value: 'shadow', label: 'Shadow' },
@@ -252,10 +291,17 @@ export function rowsOf(show: ConfigShow, withRepo: boolean): ConfigRow[] {
       group: 'gate',
       edits: [
         { key, label: 'Mode', options: MODES, current: g.mode, unset: false },
-        { key: `${key}.provider`, label: 'Provider', current: g.provider ?? '', unset: false, hint: 'One forge decide knows: forge decide provider list' },
+        { key: `${key}.provider`, label: 'Provider', current: g.provider ?? '', unset: false },
         { key: `${key}.model`, label: 'Model', current: g.model ?? '', unset: false, hint: 'The provider’s own name for it' },
       ],
-      note: [g.skip ? `Skipped: ${g.skip}` : null, g.forced && g.mode === 'on' ? 'On without a passing replay (forced)' : null].filter(Boolean).join('. ') || undefined,
+      note:
+        [
+          g.skip ? `Skipped: ${g.skip}` : null,
+          g.ready === false && g.mode !== 'off' && !g.skip ? 'It does nothing yet: it has no provider to ask' : null,
+          g.forced && g.mode === 'on' ? 'On without a passing replay (forced)' : null,
+        ]
+          .filter(Boolean)
+          .join('. ') || undefined,
     })
   }
   if (show.registry) {
@@ -293,6 +339,40 @@ function missingModel(key: string, features: Record<string, string | null>): str
   const of = key === 'brief.model' ? 'brief' : key === 'summaries.model' ? 'summaries' : null
   if (!of || features[key] || (features[of] ?? 'off') === 'off') return undefined
   return of === 'brief' ? 'The brief is on and has no model: forge will not plan with it.' : 'Summaries are on and have no model: forge will not plan with them.'
+}
+
+// What a value may name: the models of forge's registry, and the providers a check can ask.
+export interface Known {
+  aliases: string[]
+  providers: string[]
+}
+
+export function knownOf(show: ConfigShow): Known {
+  const named = (show.registry?.rows ?? []).map((row) => (row as { alias?: unknown } | null)?.alias)
+  return {
+    aliases: [...new Set(named.filter((alias): alias is string => typeof alias === 'string'))],
+    providers: Object.keys(show.decide?.providers ?? {}),
+  }
+}
+
+export const isModelKey = (key: string) => key === 'brief.model' || key === 'summaries.model'
+export const isProviderKey = (key: string) => key.startsWith('decide.gate.') && key.endsWith('.provider')
+
+// problemOf says in a sentence why forge would not take a value, before it is asked; null when nothing is known
+// against it. forge itself has the last word.
+export function problemOf(key: string, value: string, { aliases }: Known): string | null {
+  if (value.startsWith('-')) return key === 'storage.warn-gb' ? 'Write a number of gigabytes over 0, or off.' : 'It cannot start with a dash.'
+  if (key === 'storage.warn-gb') {
+    const size = Number(value)
+    return value === 'off' || (size > 0 && Number.isFinite(size)) ? null : 'Write a number of gigabytes over 0, or off.'
+  }
+  if (key === 'repo.verify-subset') return /\{(files|changed)\}/.test(value) ? null : 'It has to hold {files} or {changed}.'
+  if (isModelKey(key)) {
+    const [alias] = value.split(':')
+    if (/\s/.test(value)) return 'A model is written without a space: opus:high.'
+    return aliases.length === 0 || aliases.includes(alias) ? null : `forge has no model called ${alias}.`
+  }
+  return null
 }
 
 // isSet: a row that is not as forge comes. What is only read (the registry, the dataset) never is.

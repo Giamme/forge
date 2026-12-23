@@ -238,6 +238,13 @@ def checkouts(project):
     return sorted(seen.values(), key=lambda c: (not c['root'], c['path']))
 
 
+def _on_branch(checkout):
+    """The checkout with the branch it is on now. One that is gone, or that cannot tell, keeps the branch its
+    runs started on."""
+    known, branch = repos.branch_now(checkout['path']) if checkout['exists'] else (False, None)
+    return dict(checkout, branch=branch) if known else checkout
+
+
 # ---- findings --------------------------------------------------------------------------------------
 
 def _listed(text):
@@ -588,7 +595,7 @@ class Screen:
         if p is None:
             return None
         return dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], live=p['live'], last=p['last'],
-                    path_only=p['path_only'], checkouts=checkouts(p), runs=p['runs'],
+                    path_only=p['path_only'], checkouts=[_on_branch(c) for c in checkouts(p)], runs=p['runs'],
                     memory_off_runs=sum(1 for r in p['runs'] if r.get('no_memory')))
 
     def _dataset_runs(self, p, hist, all_projects):
@@ -715,7 +722,7 @@ class Screen:
                     continue
                 stamp = tuple(_mtime(os.path.join(c['path'], '.forge', name)) for name in ('ledger.tsv', 'memory.md'))
                 got = self._cli(('memory', c['path'], stamp), lambda: learnings(c['path']), refresh, now)
-                sources.append(dict(path=c['path'], root=c['root'], branch=c['branch'], result=got))
+                sources.append(dict(path=c['path'], root=c['root'], branch=_on_branch(c)['branch'], result=got))
             hist = self._cli('history', history, refresh, now)
             merged = _merge_learnings(sources, p, hist, self._dataset_runs(p, hist, projects) if hist else set())
             texts = {s['path']: _memory_text(s['result']) for s in sources if s['result'] and s['result'].get('memory') is not None}
