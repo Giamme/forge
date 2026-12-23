@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { createEngine } from '@forge-ui-static/iso.js'
 import { execution, runDetail, runSummary, task } from '@/test/runs'
+import { BUILT_IN, colours } from '@/theme/palettes'
 import { createStage } from './load'
 
 const drawn = vi.hoisted(() => ({ frame: () => {} }))
@@ -338,10 +339,11 @@ describe('what lies over the stage', () => {
 
 describe('a block of a run', () => {
   const run = (...statuses) => runDetail({ tasks: statuses.map((status, i) => task({ id: `t${i}`, status })) })
-  const colours = (stage) => stage.debug().nodes.flatMap(({ id, col }) => (id.startsWith('t:') ? [col] : []))
+  const drawnIn = (stage) => stage.debug().nodes.flatMap(({ id, col }) => (id.startsWith('t:') ? [col] : []))
 
   it('has the colour of a state that it came to while its tab was behind another', async () => {
-    const lamps = { 'st-merged': '#2fae55', 'st-running': '#d8b000' }
+    const { 'lit-green': green, 'lit-amber': amber } = colours(BUILT_IN[0], 'light')
+    const lamps = { 'st-merged': green, 'st-running': amber }
     // Only what is in the page has a colour there.
     vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
       const color = (el.isConnected && lamps[el.className.split(' ').at(-1)]) || ''
@@ -365,7 +367,7 @@ describe('a block of a run', () => {
     stage.showRun(run('MERGED', 'RUNNING'))
     document.body.append(host)
     seen([{ isIntersecting: true }])
-    expect(colours(stage)).toEqual(['#2fae55', '#d8b000'])
+    expect(drawnIn(stage)).toEqual([green, amber])
     stage.dispose()
     host.remove()
   })
