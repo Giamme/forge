@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chord, isTyping } from '../../../internal/extensions/kit/controls.js'
+import { chord, isTyping, steady } from '../../../internal/extensions/kit/controls.js'
 
 let field
 let input
@@ -369,4 +369,23 @@ describe('a tree', () => {
     point(window, 'pointerup', 80)
     expect(told).toHaveBeenCalledExactlyOnceWith({ ids: ['foot'], to: 'title', where: 'after' })
   })
+})
+
+it('a key that is held does no more than gets done, and ends when it is let go', async () => {
+  let let_go = null
+  let done = 0
+  const work = () => new Promise((resolve) => (let_go = () => resolve(++done)))
+  const first = steady({ repeat: false }, work)
+  expect(await steady({ repeat: true }, work)).toBe(undefined)
+  let_go()
+  expect(await first).toBe(1)
+  // The next repeat goes on, and a press of its own always counts.
+  const next = steady({ repeat: true }, work)
+  const goOn = let_go
+  const own = steady({ repeat: false }, work)
+  goOn()
+  let_go()
+  expect(await Promise.all([next, own])).toEqual([2, 3])
+  await expect(steady({ repeat: false }, () => Promise.reject(new Error('no')))).rejects.toThrow('no')
+  expect(await steady({ repeat: true }, () => 'again')).toBe('again')
 })

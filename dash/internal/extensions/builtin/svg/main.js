@@ -1,7 +1,7 @@
 // SVG Studio's page: the project's drawings on a wall, one of them open on a canvas, and the ways to make a new one. A
 // drawing itself is doc/, its geometry geo/, a picture turned into one trace/; what shows and changes them here is
 // view/; the AI's tools are in background.js.
-import { chord, isTyping, undoes } from './~kit/controls.js'
+import { chord, isTyping, steady, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, render } from './~kit/html.js'
 import { nameOf } from './doc/library.js'
@@ -301,9 +301,11 @@ document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || busy() || (isTyping(event.target) && !undoes(event))) return undefined
   const keys = chord(event)
   const run = (work) => (event.preventDefault(), studio.attempt(work))
-  if (studio.place === 'gallery') return IN_GALLERY[keys] || KEYS[keys] ? run(IN_GALLERY[keys] ?? KEYS[keys]) : undefined
+  // A step back that is held goes on until it is let go, and no further.
+  if (KEYS[keys] && !(studio.place === 'edit' && canvas.pen.works)) return run(() => steady(event, KEYS[keys]))
+  if (studio.place === 'gallery') return IN_GALLERY[keys] ? run(IN_GALLERY[keys]) : undefined
   if (studio.place === 'make') {
-    if (IN_MAKING[keys] || KEYS[keys]) return run(IN_MAKING[keys] ?? KEYS[keys])
+    if (IN_MAKING[keys]) return run(IN_MAKING[keys])
     if (uses(event, keys)) return undefined
     return making.now.press(keys) && event.preventDefault()
   }
@@ -312,7 +314,6 @@ document.addEventListener('keydown', (event) => {
   if (!here && event.key === 'Escape') return canvas.el.focus({ preventScroll: true })
   if (!here && THEIRS.test(keys)) return undefined
   if (keys === 'F2' && !studio.readOnly) return run(rename)
-  if (KEYS[keys] && !canvas.pen.works) return run(KEYS[keys])
   if (press(studio, event)) event.preventDefault()
   return undefined
 })

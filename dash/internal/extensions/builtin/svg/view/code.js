@@ -1,6 +1,7 @@
 // code.js: the open drawing as its text, to read and to write in. What is typed shows on the canvas at once; while it
 // does not read, the last drawing that did stays, and the line that is wrong says why. The caret picks the element it is
 // in, and what is picked on the canvas is marked here.
+import { steady } from '../~kit/controls.js'
 import { html, render } from '../~kit/html.js'
 import { merge } from '../~kit/patch.js'
 import { layout } from '../doc/tidy.js'
@@ -209,7 +210,7 @@ export class Code {
       // The field takes back what was typed in it; before that come the drawing's own steps.
       const undo = name === 'z' && !event.shiftKey
       if (undo ? field.value !== this.base : this.undone) return
-      studio.attempt(() => studio.back(undo))
+      studio.attempt(() => steady(event, () => studio.back(undo)))
     } else return
     event.preventDefault()
     event.stopPropagation()

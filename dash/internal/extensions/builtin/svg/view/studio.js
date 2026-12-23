@@ -429,7 +429,9 @@ export class Studio {
     this.code?.leave()
     const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
     this.keep()
-    await this.reload()
+    // What it did to the open drawing shows; anything else is read again.
+    const only = doc && step?.files.every((file) => file.hunks && file.path === doc.path)
+    if (!only) await this.reload()
     this.stepping = null
     if (step && !doc) {
       const there = step.files.map((file) => (undo ? (file.from ?? file.path) : file.path)).filter((path) => this.library.entry(path))

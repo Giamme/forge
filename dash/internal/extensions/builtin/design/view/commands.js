@@ -1,6 +1,6 @@
 // commands.js: what a person can do to what is picked, by a key, the menu under the right button, the
 // palette or a control: each command once, with the words, the key and when it is there.
-import { chord } from '../~kit/controls.js'
+import { chord, steady, undoes } from '../~kit/controls.js'
 import { union } from '../~kit/snap.js'
 import { contentHeight, flowOf, holderOf, isFree, setSizing, shift } from '../doc/box.js'
 import { copyFrame, copyFrames, copyOf, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked } from '../doc/edit.js'
@@ -340,7 +340,7 @@ export function press(studio, event) {
   const keys = chord(event)
   const found = byKeys.get(keys)
   if (found && (found.pressed ?? found.when)(studio)) {
-    studio.attempt(() => found.run(studio))
+    studio.attempt(() => (undoes(event) ? steady(event, () => found.run(studio)) : found.run(studio)))
     return true
   }
   const tool = TOOLS.find((t) => t.keys === keys)

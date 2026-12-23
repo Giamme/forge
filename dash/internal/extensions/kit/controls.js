@@ -772,6 +772,19 @@ export const isWriting = () => !!field?.isConnected
 // is in the middle of a word there.
 export const undoes = (event) => /^Ctrl (Z|Y|Shift Z)$/.test(chord(event)) && !isWriting()
 
+// steady runs what a key does, and leaves out what a key that is held asks for while the last is still at work: it goes on
+// as fast as that gets done, and ends when the key is let go.
+let atWork = 0
+export async function steady(event, work) {
+  if (event.repeat && atWork) return undefined
+  atWork++
+  try {
+    return await work()
+  } finally {
+    atWork--
+  }
+}
+
 function toHsv([r, g, b]) {
   const [x, y, z] = [r / 255, g / 255, b / 255]
   const most = Math.max(x, y, z)

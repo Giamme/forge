@@ -304,8 +304,9 @@ describe('the words of a text', () => {
     await open(page('<text id="t" y="9">Harbour <tspan id="b" font-weight="700">Tea</tspan></text>'))
     studio.onpart = vi.fn()
     const [t, b] = ['t', 'b'].map((id) => studio.doc.drawing.byId(id).key)
-    editWords(studio.canvas, t, { at: b })
-    editWords(studio.canvas, t)
+    const canvas = { studio, ...studio.canvas }
+    editWords(canvas, t, { at: b })
+    editWords(canvas, t)
     expect(studio.onpart.mock.calls).toEqual([[1], [0]])
     expect(studio.editing).toBeFalsy()
   })
