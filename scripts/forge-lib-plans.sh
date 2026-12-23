@@ -33,6 +33,22 @@ plans_dir_empty() { # plans_dir_empty <dir>: true when it holds nothing at all
 
 plans_run_id() { basename "$1" | sed 's/^forge-//'; }
 
+# A run is named after its plan's folder, and its branches and worktrees after the run.
+plans_name_ok() { # plans_name_ok <run id>
+  [ -n "$1" ] && git check-ref-format "refs/heads/forge/$1-integration" >/dev/null 2>&1 &&
+    git check-ref-format "refs/heads/forge/$1/x" >/dev/null 2>&1
+}
+
+# Refuses (exit 3) a plan folder whose name git cannot use, before the planner is paid for: `run` would
+# only find it out once the plan is approved. A plan that has its run id already keeps it.
+plans_name_check() { # plans_name_check <plan dir>
+  local rid
+  [ ! -s "$1/run_id" ] || return 0
+  rid="$(plans_run_id "$1")"
+  plans_name_ok "$rid" ||
+    die "'$rid' (from '$1') cannot be part of a branch name, and a run's branches carry its plan folder's name; use a folder name of plain letters, digits, '-' and '_'" 3
+}
+
 plans_short() { printf '%s' "${1:0:7}"; }
 
 # What `run` would call this plan's worktree root: beside the repository, never in TMPDIR.
@@ -44,8 +60,7 @@ plans_wt_root_for() { # plans_wt_root_for <repo path as written in a plan> <run 
 plans_target_checks() { # plans_target_checks <repo> <new-plan> <run id> <wt root>
   local repo="$1" new="$2" rid="$3" wtr="$4"
   [ -n "$rid" ] || die "'$new' has no usable name: its run id is the directory name minus a leading 'forge-'" 3
-  git check-ref-format "refs/heads/forge/$rid-integration" >/dev/null 2>&1 &&
-    git check-ref-format "refs/heads/forge/$rid/x" >/dev/null 2>&1 ||
+  plans_name_ok "$rid" ||
     die "'$rid' (from '$new') cannot be part of a branch name; use a plan directory name of plain letters, digits, '-' and '_'" 3
   if [ -e "$new" ] || [ -L "$new" ]; then
     [ -d "$new" ] || die "'$new' exists and is not a directory" 3

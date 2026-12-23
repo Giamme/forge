@@ -4,10 +4,14 @@
 usage: forge run plan --repo DIR --goal-file FILE|- [--plan-dir DIR] [--detach] [auto flags...] [-- run flags...]
        forge run show PLAN_DIR [--log-lines N] [--planner-events N]
        forge run start PLAN_DIR [run flags...]
+       forge run verify PLAN_DIR [verify flags...]
+       forge run review PLAN_DIR [--qa SPEC] [review flags...]
+       forge run integrate PLAN_DIR --approved [--final-review SPEC] [integrate flags...]
        forge run discard PLAN_DIR
        forge run chat new|say|goal|show|stop|list|rm ...   (forge run chat --help)
 
-plan     Makes a new plan dir (by default <data home>/plans/<repo name>-<YYYYmmdd-HHMMSS>) and plans in it
+plan     Makes a new plan dir (by default <data home>/plans/<repo name>-<YYYYmmdd-HHMMSS>, the name in plain
+         letters, digits, `.`, `_` and `-`: the run's branches and worktrees are named after it) and plans in it
          with `forge-parallel.sh auto`, without --approved: the planner is the only model called, and auto
          stops at the approval table. Every flag but --repo, --goal-file, --plan-dir and --detach goes to
          auto as it is (--planner, --profile, --decompose-level, --plan, plan flags), and the run flags
@@ -23,6 +27,13 @@ start    Starts the run of a plan that waits for approval, detached: `forge-para
          output goes to <plan dir>/run-<epoch>.log and its exit code to run-<epoch>.done. The run registers
          itself as every run does, so forge-ui and the dashboard app list it. Prints the state (`started`)
          and exits 0 once the run is started.
+verify, review and integrate end a run, and need one that is over: `forge-parallel.sh verify` (the checks again,
+         on the run's own branch), `review` (one model reads everything the run changed) and `integrate` (the
+         work goes into the branch the repository is on, once it merges and its checks pass there). Each runs
+         detached, as start does, with its output in <plan dir>/<command>-<epoch>.log and its exit code in the
+         .done file beside it. One that is refused at once (another command works on the plan, the working
+         tree has changes of its own) says why on stderr and exits with its code; else the state is printed
+         and the exit code is 0. A run that stopped goes on with `forge handoff resume PLAN_DIR`.
 discard  Removes a plan dir that `forge run plan` made and that never ran, after stopping its planning
          when that still goes on. A plan that ran is kept: `forge runs rm` removes one.
 chat     Talks the run over with a model you choose before planning it (read-only in the repository), then
@@ -37,29 +48,33 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
                     deps, files, dwarf, qa, wave}], waves, start: {argv, line} (this command's start),
                     run_command: {argv, line} (what start runs)
         "started"   the run was started        run: {pid, log, done, exit, alive, at} (null when the plan
-                    was run some other way)
+                    was run some other way); after: {verify|review|integrate: {pid, log, done, exit, alive,
+                    at}}, the last of each this command started
   show also gives log (the last --log-lines lines of plan.log, 40 by default) while planning, failed or
   stopped, and planner_events (the planner's transcript, its last --planner-events events, 30 by default,
   read the way forge-ui reads one) in every state but started. A refusal (exit 3) adds error.
 
 Exit codes: 0 ok (plan: the plan waits for approval) | 2 usage, or a path that is not a plan dir |
   3 refused: the plan is not in the state the command needs (start: it does not wait for approval;
-  discard: it ran) | plan without --detach otherwise exits with auto's code (4 the planner failed or its
+  verify, review, integrate: it has no run yet; discard: it ran) | plan without --detach otherwise exits with auto's code (4 the planner failed or its
   reply was refused, 8 the planner stopped on an infrastructure failure: see forge-parallel.sh auto).
 """
 from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 
 _SCRIPTS = Path(__file__).resolve().parent
 if str(_SCRIPTS) not in sys.path:
@@ -76,6 +91,9 @@ LOG_LINES, PLANNER_EVENTS = 40, 30
 # The wrapper a detached command runs in: the command, then its exit code into the done file, atomically.
 WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$1"; exit "$rc"'
 OWN_FLAGS = ('--repo', '--goal-file', '--plan-dir', '--detach')
+AFTER = ('verify', 'review', 'integrate')   # what ends a run, each a command of forge-parallel.sh
+AT_ONCE = 2.0                     # seconds a command that ends a run is watched for a refusal before it is left to work
+NAME_MAX = 60                     # characters of a repository's name in its plan dirs' names
 
 
 class Usage(Exception):
@@ -193,6 +211,15 @@ def ran(plan: Path) -> bool:
     return False
 
 
+def launched(entry) -> dict | None:
+    """What start, or a command that ends a run, recorded of what it started, and how that stands now."""
+    if not isinstance(entry, dict):
+        return None
+    code = exit_code(entry.get('done', ''))
+    return dict(pid=entry.get('pid'), log=entry.get('log'), done=entry.get('done'), exit=code,
+                alive=code is None and alive(entry.get('pid')), at=entry.get('at'))
+
+
 def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> dict:
     """The plan's state (see the module doc)."""
     state = read_state(plan) or {}
@@ -205,12 +232,8 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
     run = state.get('run')
     if has_tasks and (run or ran(plan)):
         out['state'] = 'started'
-        if isinstance(run, dict):
-            code = exit_code(run.get('done', ''))
-            out['run'] = dict(pid=run.get('pid'), log=run.get('log'), done=run.get('done'), exit=code,
-                              alive=code is None and alive(run.get('pid')), at=run.get('at'))
-        else:
-            out['run'] = None
+        out['run'] = launched(run)
+        out['after'] = {verb: launched(entry) for verb, entry in (state.get('after') or {}).items() if verb in AFTER}
         return out
     code = exit_code(planning['done']) if planning.get('done') else None
     if has_tasks and (code in (None, 0)) and not (planning.get('pid') and code is None and alive(planning.get('pid'))):
@@ -319,10 +342,19 @@ def split_plan_args(argv):
     return own, auto, run
 
 
+def plain_name(name: str) -> str:
+    """A repository's name as its plan dirs carry it. A run is named after its plan's folder, and its branches
+    and worktrees after the run, so only what every one of them takes stays: `caffè & crème (v2)` gives
+    `caffe-creme-v2`, and a name with nothing left gives `repo`."""
+    plain = unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode('ascii')
+    plain = re.sub(r'\.{2,}', '.', re.sub(r'[^A-Za-z0-9._-]+', '-', plain))
+    return plain.strip('-._')[:NAME_MAX].rstrip('-._') or 'repo'
+
+
 def new_plan_dir(repo: Path) -> Path:
     stamp = time.strftime('%Y%m%d-%H%M%S')
     base = data_home() / 'plans'
-    name = repo.name or 'repo'
+    name = plain_name(repo.name)
     for n in range(1, 100):
         path = base / (f'{name}-{stamp}' if n == 1 else f'{name}-{stamp}-{n}')
         try:
@@ -424,6 +456,33 @@ def cmd_start(argv) -> int:
     return 0
 
 
+def cmd_after(verb: str, argv) -> int:
+    """verify, review, integrate: one forge-parallel.sh command on a run that is over, started as start starts a run."""
+    if not argv or argv[0].startswith('-'):
+        raise Usage(f'{verb} needs a plan dir: forge run {verb} PLAN_DIR [{verb} flags...]')
+    plan, extra = plan_dir(argv[0]), list(argv[1:])
+    if verb == 'integrate' and '--approved' not in extra:
+        raise Usage('integrate needs --approved: it merges the run\'s work into the branch your repository is on')
+    now = describe(plan, 0, 0)
+    if now['state'] != 'started':
+        raise Refused(f'the plan is {now["state"]}, and has no run to {verb}: nothing was started', now)
+    stamp = int(time.time())
+    log, done = plan / f'{verb}-{stamp}.log', plan / f'{verb}-{stamp}.done'
+    command = [str(PARALLEL), verb, str(plan), *extra]
+    pid = detach(command, plan, log, done)
+    state = read_state(plan) or dict(v=1)
+    after = state['after'] = state['after'] if isinstance(state.get('after'), dict) else {}
+    after[verb] = dict(pid=pid, log=str(log), done=str(done), at=stamp, argv=command)
+    write_state(plan, state)
+    deadline = time.time() + AT_ONCE
+    while (code := exit_code(done)) is None and time.time() < deadline:
+        time.sleep(0.05)
+    if code:
+        sys.stderr.write('\n'.join(tail(log, LOG_LINES)) + '\n')
+    print_json(describe(plan, 0, 0))
+    return code or 0
+
+
 def cmd_discard(argv) -> int:
     if len(argv) != 1 or argv[0].startswith('-'):
         raise Usage('discard needs a plan dir: forge run discard PLAN_DIR')
@@ -460,7 +519,8 @@ def print_json(value) -> None:
     sys.stdout.flush()
 
 
-COMMANDS = dict(plan=cmd_plan, show=cmd_show, start=cmd_start, discard=cmd_discard)
+COMMANDS = dict(plan=cmd_plan, show=cmd_show, start=cmd_start, discard=cmd_discard,
+                **{verb: functools.partial(cmd_after, verb) for verb in AFTER})
 
 
 def main(argv=None) -> int:
@@ -476,7 +536,7 @@ def main(argv=None) -> int:
         import forge_chat
         return forge_chat.main(rest)
     if command not in COMMANDS:
-        print(f'forge run: unknown command: {command} (plan, show, start, discard, chat)', file=sys.stderr)
+        print(f'forge run: unknown command: {command} (plan, show, start, verify, review, integrate, discard, chat)', file=sys.stderr)
         return 2
     if rest[:1] in (['-h'], ['--help']) and command != 'show':
         print(__doc__.strip())

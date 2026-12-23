@@ -61,6 +61,9 @@ class FrontDoorCase(auto.AutoCase):
         self.assertEqual(shown['state'], 'waiting', shown)
         return Path(shown['plan_dir']), shown
 
+    def head(self, ref='HEAD'):
+        return self.git('rev-parse', '--verify', ref).decode().strip()
+
     def ended(self, plan):
         return self.until(plan, lambda s: s['state'] == 'started' and s['run'] and s['run']['exit'] is not None,
                           'the run did not end')
@@ -185,6 +188,103 @@ class StartTests(FrontDoorCase):
         shown = self.show(plan)
         self.assertEqual((shown['state'], shown['run']), ('started', None))
         self.assertEqual(self.front('start', plan).returncode, 3)
+
+
+class PlainNameTests(FrontDoorCase):
+    def test_a_repository_of_any_name_can_be_planned_and_run(self):
+        # The run's id, branches and worktrees are named after the plan's folder: git takes no space or colon there.
+        self.repo = self.repo.rename(self.root / 'caff\u00e8 & cr\u00e8me (v2)')
+        plan, shown = self.planned(task('a'), task('b'))
+        self.assertTrue(plan.name.startswith('caffe-creme-v2-'), plan.name)
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        end = self.ended(plan)
+        self.assertEqual(end['run']['exit'], 0, Path(end['run']['log']).read_text())
+        self.assertTrue(self.head(f'forge/{shown["run_id"]}-integration'))
+
+    def test_a_plan_folder_git_cannot_name_is_refused_before_the_planner_is_called(self):
+        self.planner_says(reply(task('a')))
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), '--plan-dir', self.root / 'my plan', *PLAN_FLAGS)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn('cannot be part of a branch name', result.stderr)
+        self.assertEqual(self.calls(), [])
+
+
+class AfterTests(FrontDoorCase):
+    """verify, review and integrate, on a run that is over."""
+
+    def over(self):
+        plan, _ = self.planned(task('a'), task('b'), run_args=('--max-parallel', '2', '--verify', 'true'))
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        self.assertEqual(self.ended(plan)['run']['exit'], 0)
+        return plan
+
+    def after(self, plan, verb):
+        """What the command came to: its exit code and what it printed."""
+        end = self.until(plan, lambda s: s['after'][verb]['exit'] is not None, f'{verb} did not end')['after'][verb]
+        self.assertFalse(end['alive'])
+        return end['exit'], Path(end['log']).read_text()
+
+    def test_review_reads_the_whole_run_and_integrate_takes_it_in(self):
+        plan = self.over()
+        before = self.head()
+        result = self.front('review', plan, '--qa', 'opus')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(self.state(result)['after']), {'review'})
+        code, log = self.after(plan, 'review')
+        self.assertEqual(code, 0, log)
+        self.assertEqual((plan / 'final-review.verdict').read_text().strip(), 'PASS')
+        self.assertEqual(self.head(), before)
+
+        result = self.front('integrate', plan, '--approved')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual(code, 0, log)
+        self.assertTrue((self.repo / 'a.txt').exists() and (self.repo / 'b.txt').exists())
+        [kept] = plan.glob('integrate-*/integrate.result')
+        record = dict(line.split('=', 1) for line in kept.read_text().splitlines())
+        self.assertEqual((record['state'], record['parent'], record['commit']), ('merged', before, self.head()))
+        self.assertEqual(record['branch'], self.git('rev-parse', '--abbrev-ref', 'HEAD').decode().strip())
+
+    def test_verify_runs_the_checks_again(self):
+        plan = self.over()
+        (plan / 'verify_cmd').write_text('exit 9')
+        self.front('verify', plan)
+        code, log = self.after(plan, 'verify')
+        self.assertEqual(code, 5, log)
+        self.assertEqual((plan / 'verification.status').read_text().strip(), 'FAIL')
+
+    def test_what_is_refused_at_once_says_why(self):
+        plan = self.over()
+        (self.repo / 'mine.txt').write_text('not committed\n')
+        refused = self.front('integrate', plan, '--approved')
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn('working tree is dirty', refused.stderr)
+        self.assertIn('mine.txt', refused.stderr)
+        self.assertEqual(self.state(refused)['after']['integrate']['exit'], 2)
+
+    def test_a_conflict_is_recorded_with_its_files(self):
+        plan = self.over()
+        (self.repo / 'a.txt').write_text('mine\n')
+        self.git('add', 'a.txt')
+        self.git('commit', '-qm', 'mine')
+        self.front('integrate', plan, '--approved')
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual(code, 6, log)
+        [kept] = plan.glob('integrate-*/integrate.result')
+        self.assertIn('state=conflict', kept.read_text())
+        self.assertEqual((kept.parent / 'conflict.files').read_text().split(), ['a.txt'])
+
+    def test_a_plan_with_no_run_and_a_missing_approval_are_refused(self):
+        plan, _ = self.planned(task('a'), task('b'))
+        for verb in ('verify', 'review', 'integrate'):
+            with self.subTest(verb):
+                refused = self.front(verb, plan, *(('--approved',) if verb == 'integrate' else ()))
+                self.assertEqual(refused.returncode, 3, refused.stderr)
+                self.assertIn('no run to ' + verb, self.state(refused)['error'])
+        refused = self.front('integrate', plan)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn('--approved', refused.stderr)
+        self.assertFalse(list(plan.glob('integrate-*')))
 
 
 class DiscardTests(FrontDoorCase):

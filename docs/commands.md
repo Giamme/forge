@@ -22,7 +22,7 @@ also installs forge and drives its optional tools.
 | `forge agents list\|show\|create\|edit\|remove\|check` | named agents: sets of skills from the catalogue, with a mode (`isolated` or `additive`), roles, a fallback and optional instructions, kept for the user or in the repository's `.forge/agents/`. `list --json` (with `--check`, each agent's check; `--no-project` for yours only) and `create`/`edit`/`remove --json` are what forge-ui's Agents screen calls. See [named agents](skills-and-agents.md#named-agents-forge-agents) |
 | `forge update` | fast-forward a git checkout and refresh every harness installation; on an npm install it names the npm command instead. See [updating](install.md#updating-all-harness-installations) |
 | `forge version [--check]` | the installed version, and whether a newer release is out |
-| `forge run plan\|show\|start\|discard …` | plan a run and start it with no agent session: `plan` calls only the planner, stops at the approval table and prints it as JSON with the command that starts the run; `start` runs the approved plan detached; `discard` throws a plan away that never ran. Exit 0 ok, 2 usage, 3 refused. See [below](#forge-run) |
+| `forge run plan\|show\|start\|verify\|review\|integrate\|discard …` | plan a run and take it to its end with no agent session: `plan` calls only the planner, stops at the approval table and prints it as JSON with the command that starts the run; `start` runs the approved plan detached; `verify`, `review` and `integrate` run the checks again, have one model read the whole run and take the work into your branch, detached too; `discard` throws a plan away that never ran. Exit 0 ok, 2 usage, 3 refused. See [below](#forge-run) |
 | `forge run chat new\|say\|goal\|show\|stop\|list\|rm …` | talk a run over with a model you pick before planning it: each answer is one read-only dispatch in the repository, and `goal` has the model draft the goal for `forge run plan` from the talk. Exit 0 ok, 2 usage, 3 refused, 4 no answer. See [below](#forge-run-chat) |
 | `forge runs [--repo DIR \| --all] [--limit N] [--json]` | this repo's recent runs, newest first: run id, kind, age, task states, `N subtasks in M split task(s)` when tasks were split, verification and final review, goal, `after <run>` when the plan was chained, `waiting on <owner>: <id> (<age>)` for each [external step](../references/decompose.md#external-steps) waiting now (`waiting_on` in `--json`), and the run dir. Read-only; the same summaries forge-ui shows. A split task's sub-plan is part of its run and is not listed by itself |
 | `forge runs tree RUN_DIR [--json]` | a plan's tasks and, under each split task, its subtasks through every level: status, title, the decision (`split into N`, kept whole, `bounded`) and its reason, the limits of the run, and each sub-plan's directory. Read-only. See [Splitting a task into subtasks](decomposed-runs.md#splitting-a-task-into-subtasks) |
@@ -62,11 +62,15 @@ planner and stops there, you look at the table, and `start` runs it. The dashboa
 forge run plan --repo DIR --goal-file FILE|- [--plan-dir DIR] [--detach] [auto flags…] [-- run flags…]
 forge run show PLAN_DIR [--log-lines N] [--planner-events N]
 forge run start PLAN_DIR [run flags…]
+forge run verify PLAN_DIR [verify flags…]
+forge run review PLAN_DIR [--qa SPEC] [review flags…]
+forge run integrate PLAN_DIR --approved [--final-review SPEC] [integrate flags…]
 forge run discard PLAN_DIR
 ```
 
 - **`plan`** makes a new plan dir (`<data home>/plans/<repo name>-<YYYYmmdd-HHMMSS>`, or `--plan-dir`, which
-  must be new or empty and outside the repository) and plans in it with `auto`, never with `--approved`: the
+  must be new or empty and outside the repository; the run's branches and worktrees are named after it, so the
+  repository's name goes into it in plain letters, digits, `.`, `_` and `-`) and plans in it with `auto`, never with `--approved`: the
   planner is the only model called. Every other flag goes to `auto` as it is (`--planner`, `--profile`,
   `--decompose-level`, `--plan auto|always|never`, plan flags); the run flags after `--` are kept for `start`.
   The goal comes from FILE, or from stdin with `-`, and is kept verbatim as `request.md`. A small goal takes
@@ -81,6 +85,12 @@ forge run discard PLAN_DIR
   `run-<epoch>.log` in the plan dir and its exit code to `run-<epoch>.done`. The run registers itself as every
   run does, so forge-ui, `forge runs` and the dashboard app list it as they list a run started from a harness.
   It exits 0 once the run started; a second `start` of the same plan is refused.
+- **`verify`**, **`review`** and **`integrate`** end a run that is over: `forge-parallel.sh verify` (the checks
+  again, on the run's own branch), `review` (one model reads everything the run changed) and `integrate` (the
+  work goes into the branch the repository is on, once it merges and its checks pass there). Each runs detached,
+  as `start` does, with its output in `<command>-<epoch>.log` and its exit code in the `.done` file beside it. One
+  that is refused at once, because another command works on the plan or the working tree has changes of its own,
+  says why on stderr and exits with its code. A run that stopped goes on with `forge handoff resume PLAN_DIR`.
 - **`discard`** removes a plan dir that `plan` made and that never ran, after stopping its planning when that
   still goes on; a plan that `auto` registered leaves the registry through `forge runs rm --no-archive`. A plan
   that ran is kept: `forge runs rm` removes it, with an archive.
@@ -95,7 +105,7 @@ for a plan made another way), and by state:
 | `failed` | `auto` ended without a plan | `plan: {exit, log}` and `log` |
 | `stopped` | `auto` was stopped before it ended | `plan: {log}` and `log` |
 | `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
-| `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way |
+| `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way, and `after: {verify, review, integrate}`, the last of each that `forge run` started, with the same keys |
 
 Every state but `started` also gives `planner_events`: the planner's transcript, its last `--planner-events`
 events (30 by default), read the way forge-ui reads one. `discard` prints `{"plan_dir": …, "state": "discarded"}`. A refusal prints the plan's state with `error`
@@ -103,7 +113,7 @@ added. forge-ui's run summary marks a plan in the `waiting` state with `approval
 
 Exit codes: 0 ok (`plan`: the plan waits for approval) | 2 usage, or a path that is not a plan dir | 3 refused:
 the plan is not in the state the command needs (`start`: it does not wait for approval, or was started
-already; `discard`: it ran) | `plan` without `--detach` otherwise exits with `auto`'s code (4 the planner
+already; `verify`, `review`, `integrate`: it has no run yet; `discard`: it ran) | `plan` without `--detach` otherwise exits with `auto`'s code (4 the planner
 failed or its reply was refused, 8 the planner stopped on an infrastructure failure).
 
 ### `forge run chat`
