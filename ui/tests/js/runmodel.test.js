@@ -61,7 +61,7 @@ test('solo runs have no finish line', () => {
 
 test('task parts: one zone per attempt, dwarf → qa, an escalation labelled between attempts, shadow links', () => {
   const tp = RM.taskParts(run().tasks[0]);
-  assert.deepEqual(tp.zones.map(z => z.name), ['ATTEMPT 1', 'ATTEMPT 2']);
+  assert.deepEqual(tp.zones.map(z => z.name), ['Attempt 1', 'Attempt 2']);
   assert.ok(tp.links.some(l => l.kind === 'flow' && l.from === 'dwarf-1' && l.to === 'qa-1'));
   const esc = tp.links.find(l => l.kind === 'escalation');
   assert.ok(esc, 'escalation link');

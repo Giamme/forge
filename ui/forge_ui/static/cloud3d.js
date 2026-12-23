@@ -183,12 +183,11 @@ export function createCloud(E, host, cb = {}) {
     const key = el.key, w = LABEL_W, h = LABEL_H;
     t = E.sprite(w, h, 2, (x, s, C) => {
       const f = (EL.get(key) || el).f, r = f.run;
-      E.rr(x, s, 1, 1, w - 2, h - 2, 10); x.fillStyle = C.light ? 'rgba(250,250,249,.92)' : 'rgba(22,23,24,.9)'; x.fill();
+      E.rr(x, s, 1, 1, w - 2, h - 2, 10); x.globalAlpha = .94; x.fillStyle = C.bg; x.fill(); x.globalAlpha = 1;
       x.strokeStyle = E.statusHex(statusOf(f)); x.lineWidth = Math.max(1, 1.2 * s); x.stroke();
-      const g = E.fit(String(r.goal || 'Untitled run').split('\n')[0], w - 20, 26, 12.5, 2, 9);
+      const g = E.fitWords(String(r.goal || 'Untitled run').split('\n')[0], w - 20, 26, 12.5, 2, 9, 600);
       if (g) E.lines(x, s, g, 10, 5, C.inkHi, w - 20, 600);
-      E.font(x, 9.5, s); x.fillStyle = C.ink;
-      x.fillText(E.ellipsis(`${r.run_id || ''} · ${f.n} task${f.n > 1 ? 's' : ''} · ${(STATE_STATUS[f.state] || '').toLowerCase()}`, Math.floor((w - 20) / (9.5 * E.CW))), 10 * s, (h - 8) * s);
+      E.line(x, s, 9.5, `${f.n} task${f.n > 1 ? 's' : ''} · ${(STATE_STATUS[f.state] || '').toLowerCase()} · ${r.run_id || ''}`, 10, h - 8, C.ink, w - 20, 400);
     }, { screen: true, px: h });
     t.mesh.center.set(.5, -.12); t.mat.depthTest = false;
     labelG.add(t.mesh); LABELS.set(el.key, t);
@@ -226,12 +225,11 @@ export function createCloud(E, host, cb = {}) {
         const loop = E.noRay(E.loopL(pts, mat)); loop.computeLineDistances(); frameG.add(loop);
       }
       c.mat = mat;
-      const count = st.visible.filter(f => f.project === c.pid).length, text = `${p.name.toUpperCase()}  ${count}`;
-      const w = text.length * 9 + 26, t = E.sprite(w, 26, 3, (x, s, C) => {
-        E.rr(x, s, 1, 1, w - 2, 24, 12); x.fillStyle = C.light ? 'rgba(250,250,249,.92)' : 'rgba(22,23,24,.88)'; x.fill();
+      const name = E.heading(p.name, 600, .1), count = E.heading(st.visible.filter(f => f.project === c.pid).length, 500, .1);
+      const w = Math.ceil(12 * (name.em + count.em)) + 34, t = E.sprite(w, 26, 3, (x, s, C) => {
+        E.rr(x, s, 1, 1, w - 2, 24, 12); x.globalAlpha = .94; x.fillStyle = C.bg; x.fill(); x.globalAlpha = 1;
         x.strokeStyle = st.focus === c.pid ? C.acc : C.line; x.lineWidth = Math.max(1, s); x.stroke();
-        E.font(x, 12, s, 600); x.fillStyle = st.focus === c.pid ? C.accHi : C.inkHi; x.letterSpacing = `${(1.2 * s).toFixed(1)}px`;
-        x.fillText(text, 13 * s, 17 * s); x.letterSpacing = '0px';
+        name.draw(x, s, 12, 13, 17, st.focus === c.pid ? C.accHi : C.inkHi); count.draw(x, s, 12, 21 + 12 * name.em, 17, C.ink);
       }, { screen: true, px: 26 });
       const far = Math.SQRT1_2 * c.radius;
       const top = c.shape === 'lane' ? [c.lane[0] - 40, c.lane[1] + c.lane[3] / 2, 30] : st.layout === 'galaxy' ? [c.center[0] - far, c.center[1] - far, 40] : [c.center[0], c.center[1], (c.z1 || 0) + 120];
@@ -244,7 +242,7 @@ export function createCloud(E, host, cb = {}) {
       E.seg([[[0, y, z], [L.axis.length, y, z]], ...L.axis.ticks.map(k => [[k.x, y - 20, z], [k.x, y + 20, z]])], frameG, E.majorMat);
       for (const k of L.axis.ticks) {
         const d = new Date(k.t * 1000), text = L.axis.step < 86400 ? d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
-        const w = text.length * 8 + 14, t = E.sprite(w, 22, 3, (x, s, C) => { E.font(x, 11, s); x.fillStyle = C.ink; x.fillText(text, 7 * s, 15 * s); }, { screen: true, px: 20 });
+        const w = Math.ceil(text.length * 11 * E.advance(text)) + 14, t = E.sprite(w, 22, 3, (x, s, C) => E.line(x, s, 11, text, 7, 15, C.ink, w - 14), { screen: true, px: 20 });
         t.mesh.position.copy(W(k.x, y + 70, z)); t.mat.depthTest = false; labelG.add(t.mesh); projectLabels.push(t);
       }
     }
@@ -402,7 +400,7 @@ export function createCloud(E, host, cb = {}) {
       const must = el.key === st.sel || el.key === st.hover || (st.drag && st.drag.key === el.key);
       if (!must && (px < 44 || el.c.vis < .5)) continue;
       const p = E.project(el.cur[0], el.cur[1], el.cur[2] + el.size.h); if (!p.on) continue;
-      cands.push({ key: el.key, x: p.x, y: p.y - 6, w: LABEL_W + 8, h: LABEL_H + 4, pri: must ? 1e9 : px });
+      cands.push({ key: el.key, ...E.hung(p.x, p.y - 6, LABEL_W, LABEL_H), w: LABEL_W + 8, h: LABEL_H + 4, pri: must ? 1e9 : px });
     }
     const keep = new Set(CM.labelPick(cands, { max: 16 }));
     st.labels = [...keep];

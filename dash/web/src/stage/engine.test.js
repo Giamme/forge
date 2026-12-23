@@ -154,6 +154,88 @@ describe("a label's sharpness", () => {
   })
 })
 
+describe("a label's print", () => {
+  // pen is a canvas that notes what is written on it, each letter 7 wide at a size of 12
+  function pen() {
+    const written = []
+    const x = new Proxy({}, {
+      get: (own, name) => {
+        if (name === 'measureText') return (text) => ({ width: (text.length * 7 * parseFloat(own.font.split(' ')[1])) / 12 })
+        if (name === 'fillText') return (text) => written.push([text, own.font, own.letterSpacing])
+        return own[name] ?? (() => {})
+      },
+    })
+    return { x, written }
+  }
+
+  it("is in the page's own faces, a name as it is written", async () => {
+    const { x, written } = pen()
+    HTMLCanvasElement.prototype.getContext = () => x
+    document.body.append(host) // a style is read of what is on a page
+    host.style.setProperty('--stage-words', 'Inter')
+    host.style.setProperty('--stage-mono', 'JetBrains')
+    const own = await createEngine(host)
+    const name = own.heading('payments-api', 600)
+    expect(name.em).toBeCloseTo((12 * 7) / 12)
+    name.draw(x, 2, 12, 0, 0, 'red')
+    own.lines(x, 1, own.fitWords('Split the webhook handler', 300, 40, 12, 2, 9), 0, 0, 'red', 300)
+    own.lines(x, 1, own.fit('login', 300, 40, 12, 2, 9), 0, 0, 'red', 300)
+    expect(written).toEqual([
+      ['payments-api', '600 24.00px Inter', '0.00px'],
+      ['Split the webhook handler', '400 12.00px Inter', '0px'],
+      ['login', '400 12.00px JetBrains', '0px'],
+    ])
+    own.dispose()
+    host.remove()
+  })
+
+  it('is in monospace capitals, set wide, where the page names no face', () => {
+    const { x, written } = pen()
+    const name = engine.heading('payments-api', 600, 0.1)
+    expect(name.em).toBeCloseTo(12 * (engine.CW + 0.1))
+    name.draw(x, 1, 12, 0, 0, 'red')
+    expect(written).toEqual([['PAYMENTS-API', expect.stringMatching(/^600 12\.00px ui-monospace/), '1.20px']])
+  })
+})
+
+describe("a label of the screen's size", () => {
+  // where the label stands on the canvas of 800 by 600: its left edge and its foot, in pixels
+  function edges({ mesh }) {
+    mesh.updateWorldMatrix(true, false)
+    mesh.onBeforeRender()
+    const at = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).project(engine.camera)
+    const unit = (2 * Math.tan(THREE.MathUtils.degToRad(engine.camera.fov / 2))) / 600
+    return [((at.x + 1) / 2) * 800 - (mesh.center.x * mesh.scale.x) / unit, ((at.y + 1) / 2) * 600 - (mesh.center.y * mesh.scale.y) / unit]
+  }
+  // a tag of 81 by 22 shown 20 pixels high, hung over the point (x, y) of the page's middle
+  function tag(x, y) {
+    const t = engine.sprite(81, 22, 3, () => {}, { screen: true, px: 20 })
+    t.mesh.center.set(0.5, -0.2)
+    t.mesh.position.set(x, y, 0)
+    engine.scene.add(t.mesh)
+    return t
+  }
+
+  it("has a point for each of the screen's and stands on whole ones, wherever the view is", () => {
+    const t = tag(0.123, 0.456)
+    for (const distance of [9.7, 14.3, 20]) {
+      from(distance)
+      for (const edge of edges(t)) expect(edge).toBeCloseTo(Math.round(edge), 6)
+    }
+    send(t.tex)
+    expect(card.get(t.tex).size).toBe('74x20')
+  })
+
+  it('stays inside the edges while what it names is in view, and goes with it when that is gone', () => {
+    from(20)
+    const [left] = edges(tag(-6.4, 0))
+    expect(left).toBe(6)
+    const [right, top] = edges(tag(6.4, 4.9))
+    expect([right, top]).toEqual([800 - 74 - 6, 600 - 20 - 6])
+    expect(edges(tag(-9, 0))[0]).toBeLessThan(-74)
+  })
+})
+
 describe('a block', () => {
   // the shape as three.js makes it, one at a time
   function extruded(x, y, z, w, d, h, r) {
