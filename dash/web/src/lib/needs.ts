@@ -73,6 +73,26 @@ export function needsOf(runs: readonly RunSummary[], now: number, aside: Aside =
   return counts
 }
 
+// Items is what waits for you, in the order a list has it.
+export interface Items {
+  waiting: RunSummary[] // the runs with a task that asks something
+  stopped: RunSummary[] // the last one first
+  failed: Plan[]
+  plans: RunSummary[] // at their approval
+}
+
+// itemsOf sorts what waits for you, all of it or one kind.
+export function itemsOf(runs: readonly RunSummary[], now: number, aside: Aside, failed: readonly Plan[], only: Need | null = null): Items {
+  const has = (need: Need) => !only || only === need
+  const isPlan = new Set(failed.map((plan) => plan.key))
+  return {
+    waiting: runs.filter((run) => run.task_statuses.some((t) => waitsOnYou(t.status, only))),
+    stopped: has('stopped') ? runs.filter((run) => stoppedOnYou(run, now, aside) && !isPlan.has(run.key)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0)) : [],
+    failed: has('plan') ? [...failed] : [],
+    plans: has('plan') ? runs.filter((run) => waitsForApproval(run, now)) : [],
+  }
+}
+
 // inAll is how much waits for you in all.
 export function inAll(counts: Record<Need, number>): number {
   return Object.values(counts).reduce((sum, n) => sum + n, 0)

@@ -15,10 +15,11 @@ import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useRun, useRuns, useTopic } from '@/lib/live'
-import { PLAN_LOOKS, planHref, planTitle, useUnlistedPlans, type Plan } from '@/lib/plans'
+import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
+import { useSettled } from '@/lib/settled'
 import { SECTIONS, SETTING_WORDS, settingMatch } from '@/lib/settings'
 import { RUN_STATES, runState, taskLook } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
@@ -439,7 +440,9 @@ function PlanRow({ plan, store, current = false }: { plan: Plan; store: Workbenc
 function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const runs = useRuns()
   const unlisted = useUnlistedPlans().filter((plan) => planMatches(plan, filter))
+  const plans = usePlans()
   const chats = useChats()
+  const settled = useSettled(!runs.loading && !plans.loading && !chats.loading)
   const r = store.resolved
   const a = store.address()
   const planned = (runs.value?.runs ?? []).filter((run) => runState(run) === 'planned' && matches(filter, runTitle(run)))
@@ -448,7 +451,7 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
     <>
       <SideRow href="#/new/describe" label="A new goal" icon="plus" current={r?.page.id === 'new' && r.tab?.id === 'describe' && !a.query.plan} />
       <SideRow href="#/new/chat" label="Talk it through first" icon="chat" current={r?.page.id === 'new' && r.tab?.id === 'chat' && !a.query.chat} />
-      {planned.length + unlisted.length > 0 && (
+      {settled && planned.length + unlisted.length > 0 && (
         <SideGroup id="new.plans" title="Plans" count={planned.length + unlisted.length}>
           {unlisted.map((plan) => (
             <PlanRow key={plan.key} plan={plan} store={store} current={a.query.plan === plan.key} />
@@ -458,7 +461,7 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
           ))}
         </SideGroup>
       )}
-      {talks.length > 0 && (
+      {settled && talks.length > 0 && (
         <SideGroup id="new.chats" title="Chats" count={talks.length}>
           {talks.map((c) => (
             <SideRow

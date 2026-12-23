@@ -1,6 +1,7 @@
 // forge's data for the page, kept once for every panel. The run list and each run a panel shows come
 // live over the app's socket (internal/live): a topic's first message is the whole answer and later
-// ones the changes to it, which are applied so that what did not change keeps its identity. What a
+// ones the changes to it, which are applied so that what did not change keeps its identity. A topic one comes back
+// to starts from what it had last, until the app answers, so a page seen before shows at once. What a
 // panel reads on demand (a task, an execution, its checks) goes through one cache, so two panels that
 // ask for the same thing make one request; what was asked while forge's data server was not there yet
 // is asked again once it is. Every answer is checked against its shape (lib/forge.ts), and what does
@@ -85,6 +86,7 @@ function isUp(status: unknown): boolean {
 export interface ForgeDataOptions {
   get?: (path: string) => Promise<unknown>
   linger?: number // how long a topic nobody watches is kept, in ms
+  last?: number // of how many topics, once let go, the last answer is kept
   keep?: number // how many answers nobody watches are kept for a panel that comes back
   now?: () => number
 }
@@ -93,9 +95,11 @@ export class ForgeData {
   private readonly socket: Socket
   private readonly get: (path: string) => Promise<unknown>
   private readonly linger: number
+  private readonly most: number
   private readonly keep: number
   private readonly now: () => number
   private streams = new Map<string, Stream>()
+  private last = new Map<string, Live<unknown>>() // what topics nobody watches had last, the newest at the end
   private reads = new Map<string, Read>()
   private found = new Map<string, string[]>()
   private mismatchList: readonly Mismatch[] = []
@@ -108,13 +112,14 @@ export class ForgeData {
     this.socket = socket
     this.get = options.get ?? ((path) => api.get<unknown>(path))
     this.linger = options.linger ?? 1000
+    this.most = options.last ?? 12
     this.keep = options.keep ?? 64
     this.now = options.now ?? Date.now
   }
 
   // stream is a topic's answer as it stands.
   stream(topic: string): Live<unknown> {
-    return this.streams.get(topic)?.live ?? LOADING
+    return this.streams.get(topic)?.live ?? this.last.get(topic) ?? LOADING
   }
 
   // updatedAt is when the app last read the topic's data from forge, epoch ms.
@@ -127,8 +132,9 @@ export class ForgeData {
   watch(topic: string, shape: Shape<unknown>, listener: () => void): () => void {
     let stream = this.streams.get(topic)
     if (!stream) {
-      const created: Stream = { shape, live: LOADING, seq: 0, whole: false, asked: -Infinity, listeners: new Set(), stop: () => {} }
+      const created: Stream = { shape, live: this.last.get(topic) ?? LOADING, seq: 0, whole: false, asked: -Infinity, listeners: new Set(), stop: () => {} }
       this.streams.set(topic, created)
+      this.last.delete(topic)
       created.stop = this.socket.subscribe(topic, (data) => this.receive(topic, created, data))
       stream = created
     }
@@ -143,7 +149,17 @@ export class ForgeData {
         this.streams.delete(topic)
         mine.stop()
         this.note(topic, [])
+        this.keepLast(topic, mine.live)
       }, this.linger)
+    }
+  }
+
+  private keepLast(topic: string, live: Live<unknown>) {
+    if (live.value === undefined) return
+    this.last.set(topic, live)
+    for (const oldest of this.last.keys()) {
+      if (this.last.size <= this.most) break
+      this.last.delete(oldest)
     }
   }
 

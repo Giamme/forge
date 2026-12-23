@@ -124,7 +124,7 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
             </NativeSelect>
           </Setting>
         </div>
-        <WhoDoesWhat profile={profile} />
+        <WhoDoesWhat routing={profile?.routing} reading={!profiles.value && !profiles.error} />
         <section aria-label="While it runs" className="flex flex-col gap-2.5 border-t border-rule px-3 py-3">
           <h3 className="m-0 mb-0.5 text-item text-ink-strong">While it runs</h3>
           <Setting label="Tasks at once" htmlFor={`${id}-parallel`}>
@@ -173,13 +173,14 @@ function defaultLabel(profiles: ProfileChoice[] | undefined, routed: boolean): s
   return routed ? 'None: forge config routes the models' : 'Pick a profile'
 }
 
-// WhoDoesWhat is the chosen profile's routing: the dwarf and the QA of each difficulty.
-function WhoDoesWhat({ profile }: { profile: ProfileChoice | undefined }) {
-  const routing = profile?.routing
+// WhoDoesWhat is the chosen profile's routing: the dwarf and the QA of each difficulty. It has its place while forge
+// says the profiles.
+function WhoDoesWhat({ routing, reading }: { routing: ProfileChoice['routing']; reading: boolean }) {
   const head = 'text-[12px] text-muted-foreground'
-  if (!routing) return null
+  if (!routing && !reading) return null
+  const who = (specs: string[] | undefined) => <Spec spec={specs?.join(',')} empty={reading ? '' : undefined} />
   return (
-    <section aria-label="Who does what" className="flex flex-col gap-2.5 border-t border-rule px-3 py-3">
+    <section aria-label="Who does what" aria-busy={reading || undefined} className="flex flex-col gap-2.5 border-t border-rule px-3 py-3">
       <h3 className="m-0 flex items-baseline justify-between gap-2 text-item text-ink-strong">
         Who does what
         <a href="#/library/models/profiles" className="text-[12px] font-normal text-ink-2 no-underline hover:text-ink-strong hover:underline">
@@ -192,14 +193,14 @@ function WhoDoesWhat({ profile }: { profile: ProfileChoice | undefined }) {
         <span className={head}>QA</span>
         {TIERS.map((tier) => (
           <Fragment key={tier}>
-            <span className="text-[13px] text-ink-2">{TIER_NAME[tier]}</span>
+            <span className="text-[13px] leading-5 text-ink-2">{TIER_NAME[tier]}</span>
             <span>
               <span className="sr-only">dwarf </span>
-              <Spec spec={routing.dwarf?.[tier]?.join(',')} />
+              {who(routing?.dwarf?.[tier])}
             </span>
             <span>
               <span className="sr-only">QA </span>
-              <Spec spec={routing.qa?.[tier]?.join(',')} />
+              {who(routing?.qa?.[tier])}
             </span>
           </Fragment>
         ))}

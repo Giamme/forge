@@ -67,7 +67,8 @@ describe('Home', () => {
   it('lists the runs at work and the recent results, each a link to its page', async () => {
     const h = await renderPanel(<HomePanel />)
     h.send('runs', { runs: [runSummary(), finished({ final_review: 'PASS', verification_status: 'PASS' })] })
-    const work = screen.getByRole('region', { name: 'At work' })
+    h.send('run:k1', runDetail())
+    const work = await screen.findByRole('region', { name: 'At work' })
     const link = within(work).getByRole('link', { name: /Add auth/ })
     expect(link.getAttribute('href')).toBe('#/runs/k1/tasks')
     const recent = screen.getByRole('region', { name: 'Recent results' })
@@ -98,7 +99,7 @@ describe('Home', () => {
         ],
       }),
     )
-    const agents = screen.getByRole('list', { name: /At work in Add auth/ })
+    const agents = await screen.findByRole('list', { name: /At work in Add auth/ })
     const agent = within(agents).getByRole('link')
     expect(agent.getAttribute('href')).toBe('#/runs/k1/tasks?task=tests')
     expect(agent).toHaveTextContent(/tests.*Runs the tests 1m2\ds.*pytest -q/)
@@ -145,17 +146,33 @@ describe('Home', () => {
     const asks = runSummary({ key: 'k3', goal: 'Import the ledger', counts: { NEEDS_INPUT: 1 }, task_statuses: [{ id: 'csv', status: 'NEEDS_INPUT', difficulty: 'easy', title: 'CSV reader', accepted: false }] })
     const plan = runSummary({ key: 'k4', goal: 'Paginate the search', approval: 'waiting', updated: now() - 60, counts: { PENDING: 2 }, task_statuses: [] })
     h.send('runs', { runs: [asks, plan] })
-    const needs = screen.getByRole('region', { name: 'Needs you' })
-    expect(within(needs).getByText('CSV reader')).toBeInTheDocument()
+    h.send('run:k3', runDetail({ key: 'k3', goal: 'Import the ledger', tasks: [task({ id: 'csv', title: 'CSV reader', status: 'NEEDS_INPUT', needs_input: 'Which separator?' })] }))
+    const needs = await screen.findByRole('region', { name: 'Needs you' })
+    expect(within(needs).getByText('Which separator?')).toBeInTheDocument()
     const kinds = within(needs).getByRole('group', { name: 'What waits for you' })
     expect(within(kinds).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Questions 1', 'Plans 1'])
     await userEvent.click(within(kinds).getByRole('button', { name: 'Plans 1' }))
-    expect(within(needs).queryByText('CSV reader')).toBeNull()
+    expect(within(needs).queryByText('Which separator?')).toBeNull()
     expect(within(needs).getByText('Plan ready: Paginate the search')).toBeInTheDocument()
     // The last plan went: one kind is left, so all of it shows again.
     h.send('runs', { runs: [asks] })
     expect(within(needs).queryByRole('group')).toBeNull()
-    expect(within(needs).getByText('CSV reader')).toBeInTheDocument()
+    expect(within(needs).getByText('Which separator?')).toBeInTheDocument()
+  })
+
+  it('comes in one go once forge has said it all, under a composer that is there at once', async () => {
+    const asks = runSummary({ key: 'k3', goal: 'Import the ledger', counts: { NEEDS_INPUT: 1 }, task_statuses: [{ id: 'csv', status: 'NEEDS_INPUT', difficulty: 'easy', title: 'CSV reader', accepted: false }] })
+    const h = await renderPanel(<HomePanel />)
+    const blocks = () => screen.getAllByRole('region').map((block) => block.getAttribute('aria-label'))
+    h.send('runs', { runs: [asks, runSummary(), finished()] })
+    h.send('run:k1', runDetail())
+    expect(blocks()).toEqual(['Start a run'])
+    expect(screen.getByText("Reading forge's runs.")).toHaveAttribute('aria-busy', 'true')
+    h.send('run:k3', runDetail({ key: 'k3', tasks: [task({ id: 'csv', status: 'NEEDS_INPUT', needs_input: 'Which separator?' })] }))
+    await waitFor(() => expect(blocks()).toEqual(['Start a run', 'Needs you', 'Recent results', 'At work', 'How runs ended']))
+    // What comes later moves nothing out of sight.
+    h.send('runs', { runs: [asks, runSummary(), runSummary({ key: 'k9' }), finished()] })
+    expect(blocks()).toHaveLength(5)
   })
 
   it('draws how the runs of the last weeks ended; the keyboard reads a day and opens its runs', async () => {
@@ -169,7 +186,8 @@ describe('Home', () => {
         finished({ key: 'old', updated: now() - 60 * 24 * HOUR }),
       ],
     })
-    const chart = screen.getByRole('region', { name: 'How runs ended' })
+    h.send('run:c', runDetail({ key: 'c' }))
+    const chart = await screen.findByRole('region', { name: 'How runs ended' })
     expect(within(chart).getByRole('list', { name: 'How the runs of the last 4 weeks ended' })).toHaveTextContent('2 finished1 failed')
     const days = within(chart).getByRole('listbox', { name: 'Runs that ended, by day' })
     expect(within(days).getAllByRole('option')).toHaveLength(28)
@@ -194,6 +212,7 @@ describe('Home', () => {
       },
     })
     h.send('runs', { runs: [runSummary()] })
+    h.send('run:k1', runDetail())
     h.event('harnesses', report())
     const projects = await screen.findByRole('region', { name: 'Projects' })
     expect(within(projects).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/projects/all', '#/projects/p1', '#/projects/p2'])
@@ -211,6 +230,8 @@ describe('Home', () => {
     try {
       const h = await renderPanel(<HomePanel />)
       h.send('runs', { runs: [runSummary()] })
+      h.send('run:k1', runDetail())
+      await screen.findByRole('region', { name: 'Card A' })
       const names = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))
       expect(names.indexOf('Card A')).toBeLessThan(names.indexOf('Card B'))
       expect(names.indexOf('At work')).toBeLessThan(names.indexOf('Card A'))

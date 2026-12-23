@@ -178,7 +178,7 @@ const isString = (value: unknown): value is string => typeof value === 'string'
 // useChatModels are the models to offer, from forge's profiles: the planners first (a plan is what the
 // talk is for), then each dwarf and reviewer, each once. The chosen one is kept (pref chat.model, or for
 // an extension's chats one of its own); with none chosen, the plan's planner, or the profile's.
-export function useChatModels(extension?: string): { models: string[]; model: string; choose: (spec: string) => void } {
+export function useChatModels(extension?: string): { models: string[]; model: string; reading: boolean; choose: (spec: string) => void } {
   const profiles = useProfiles()
   const [draft] = useDraft()
   const [chosen, choose] = usePref<string>(extension ? `chat.model.${extension}` : 'chat.model', '', isString)
@@ -199,7 +199,7 @@ export function useChatModels(extension?: string): { models: string[]; model: st
   }
   const models = [...seen]
   const model = chosen && validSpec(chosen) ? chosen : (models[0] ?? '')
-  return { models, model, choose }
+  return { models, model, reading: !profiles.value && !profiles.error, choose }
 }
 
 // ---- reading a chat
