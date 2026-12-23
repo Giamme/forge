@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { listed } from './words'
+import { listed, upper } from './words'
+
+describe('upper', () => {
+  it('begins a sentence', () => {
+    expect(['', 'a', 'one of these'].map(upper)).toEqual(['', 'A', 'One of these'])
+  })
+})
 
 describe('listed', () => {
   it('reads as it would be said', () => {

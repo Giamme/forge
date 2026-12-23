@@ -25,6 +25,12 @@ export function applyTheme(choice: ThemeChoice, root: HTMLElement = document.doc
   }
 }
 
+// shownMode is the mode the page shows for a choice: itself, or the system's.
+export function shownMode(choice: ThemeChoice): 'dark' | 'light' {
+  if (choice !== 'system') return choice
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+}
+
 // useTheme is the chosen theme, applied to the page, and the function that changes it.
 export function useTheme(): [ThemeChoice, (choice: ThemeChoice) => void] {
   const [choice, setChoice] = usePref<ThemeChoice>('theme', initialChoice(), isThemeChoice)

@@ -3,6 +3,7 @@ name-clash rule, and the forge agents CLI."""
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -114,6 +115,40 @@ class ValidationTests(AgentHome):
         self.assertEqual(checked['errors'], [])
 
 
+class NowTests(AgentHome):
+    """What a person is told of an agent is about the skills that are here now, not those of the last scan."""
+
+    def test_the_list_and_the_check_miss_a_skill_that_was_deleted_since_the_scan(self):
+        name = forge_skills.scan(env=self.env, home=self.home)['skills'][0]['name']
+        done = self.cli('create', 'keeper', '--skill', name)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+        def errors():
+            listed = json.loads(self.cli('list', '--json', '--check').stdout)['agents'][0]['check']['errors']
+            return listed, self.cli('check', 'keeper').returncode, self.cli('show', 'keeper').returncode
+
+        self.assertEqual(errors(), ([], 0, 0))
+        for path in forge_skills.load(self.config / 'forge' / 'skills.json')['skills'][0]['paths']:
+            shutil.rmtree(path)
+        listed, checked, shown = errors()
+        self.assertIn(f'unknown skill {name}', listed[0])
+        self.assertEqual((checked, shown), (1, 1))
+
+    def test_a_repositorys_agent_may_use_a_skill_of_the_repository_which_the_saved_scan_does_not_cover(self):
+        skill(self.repo / '.claude' / 'skills' / 'tokens', 'tokens')
+        catalogue = str(ROOT / 'scripts' / 'forge-skills.py')
+        subprocess.run([sys.executable, catalogue, 'scan', '--no-project', '--quiet'], env=self.env, check=True, capture_output=True)
+        saved = self.config / 'forge' / 'skills.json'
+        before = saved.read_text()
+        self.assertEqual(self.cli('create', 'painter', '--level', 'repo', '--skill', 'tokens').returncode, 0)
+        agent = json.loads(self.cli('list', '--json', '--check').stdout)['agents'][0]
+        self.assertEqual((agent['check']['errors'], [s['name'] for s in agent['check']['skills']]), ([], ['tokens']))
+        self.assertEqual(self.cli('check', 'painter').returncode, 0)
+        shown = json.loads(self.cli('show', 'painter', '--json').stdout)
+        self.assertEqual(shown['check']['errors'], [])
+        self.assertEqual(saved.read_text(), before, 'what the saved catalogue covers is as it was')
+
+
 class LevelTests(AgentHome):
     def test_create_show_and_where_each_skill_is_installed(self):
         done = self.cli('create', 'ui', '--skill', 'impeccable', '--skill', 'make-interfaces-feel-better', '--role', 'dwarf')
@@ -223,6 +258,28 @@ class JsonTests(AgentHome):
         self.assertEqual((mine['repo'], mine['shadowed']), (None, []))
         self.assertEqual(sorted((a['name'], a['level']) for a in mine['agents']), [('ghost', 'user'), ('ui', 'user')])
         self.assertNotIn('check', mine['agents'][0], 'only with --check')
+
+    def test_one_file_that_cannot_be_read_hides_no_other_agent(self):
+        self.assertEqual(self.cli('create', 'ui', '--skill', 'impeccable').returncode, 0)
+        agents = self.config / 'forge' / 'agents'
+        (agents / 'latin.md').write_bytes('---\nname: latin\ndescription: caf\u00e9\n---\n'.encode('latin-1'))
+        (agents / 'plain.md').write_text('no header here\n')
+        done = self.cli('list', '--json', '--check', '--no-project')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        listed = {a['name']: a for a in json.loads(done.stdout)['agents']}
+        self.assertEqual(listed['ui']['check']['errors'], [])
+        self.assertIn('it is not UTF-8 text', listed['latin']['error'])
+        self.assertIn('no frontmatter', listed['plain']['error'])
+        self.assertEqual(self.cli('remove', 'latin', '--json').returncode, 0)
+        self.assertFalse((agents / 'latin.md').exists())
+
+    def test_instructions_that_are_not_utf_8_are_refused_in_words(self):
+        notes = self.root / 'notes.txt'
+        notes.write_bytes('caf\u00e9'.encode('latin-1'))
+        done = self.cli('create', 'ui', '--skill', 'impeccable', '--instructions-file', str(notes))
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn('it is not UTF-8 text', done.stderr)
+        self.assertNotIn('Traceback', done.stderr)
 
     def test_remove_with_json_says_which_agent_is_in_use_now(self):
         self.cli('create', 'ui', '--skill', 'impeccable')

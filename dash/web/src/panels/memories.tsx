@@ -18,22 +18,30 @@ import {
   CATEGORIES,
   CATEGORY_HEAD,
   CATEGORY_WORD,
+  isCategory,
   keyOf,
   LEARNING_LOOK,
   learningParts,
   learningState,
+  onlyInFile,
   ROLES,
+  sameLine,
   TOLD,
   useMemories,
   useProject,
   type Category,
+  type FileLine,
   type Learning,
+  type MemorySource,
   type ProjectRow,
 } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
 import { Bar, Choices, Foot, Label, Say } from './library-parts'
+import { MemoryLines } from './memory-lines'
 import { useProjectHere } from './use-project'
+
+const NO_LINES: FileLine[] = []
 
 export default function MemoriesPanel() {
   const { project, projects, loading, own } = useProjectHere()
@@ -43,11 +51,25 @@ export default function MemoriesPanel() {
 
 // projects, when given, are the ones to pick from: a project's own page has it in its header.
 function Memory({ project: { id }, projects }: { project: ProjectRow; projects: ProjectRow[] | undefined }) {
-  const [memories, changed] = useMemories(id)
+  const [memories, readAgain] = useMemories(id)
   const [detail] = useProject(id)
   const [category, setCategory] = useState<Category | 'all'>('all')
   const [adding, setAdding] = useKept(`memory:${id}:open`, false)
   const learnings = useMemo(() => memories.value?.learnings ?? [], [memories.value])
+  // What was written into the file by hand. forge writes the file again at each change made here, so what it held then is
+  // set aside, and stays on the page.
+  const written = useMemo(() => (memories.value ? onlyInFile(memories.value) : NO_LINES), [memories.value])
+  const [aside, setAside] = useKept<FileLine[]>(`memory:${id}:aside`, NO_LINES)
+  const lines = [...written, ...aside].filter((line, n, all) => all.findIndex((one) => sameLine(one, line)) === n)
+  const byHandHere = lines.filter((line) => category === 'all' || line.category === category).map((line) => ({ ...line, dropped: !written.some((one) => sameLine(one, line)) }))
+  const without = (gone?: FileLine) => {
+    const left = lines.filter((line) => !gone || !sameLine(line, gone))
+    setAside(left.length ? left : NO_LINES)
+  }
+  const changed = (gone?: FileLine) => {
+    without(gone)
+    readAgain()
+  }
   const onDisk = detail.value?.checkouts.some((c) => c.exists) ?? true
   const count = (c: Category | 'all') => (c === 'all' ? learnings.length : learnings.filter((l) => l.category === c).length)
   // A category forge adds later has its learnings listed under its own name.
@@ -79,7 +101,7 @@ function Memory({ project: { id }, projects }: { project: ProjectRow; projects: 
           <Say busy={memories.loading} alert={!!memories.error}>
             {memories.error ? `forge could not read the memories: ${memories.error}.` : 'Reading the memories.'}
           </Say>
-        ) : learnings.length === 0 ? (
+        ) : learnings.length === 0 && lines.length === 0 ? (
           <Empty>
             <EmptyIcon name="book" />
             <EmptyTitle>{onDisk ? 'Nothing learned here yet' : 'No checkout of this project is here'}</EmptyTitle>
@@ -89,18 +111,21 @@ function Memory({ project: { id }, projects }: { project: ProjectRow; projects: 
                 : 'Its memory is in the folder forge ran in, which is gone from this machine.'}
             </EmptyDescription>
           </Empty>
-        ) : kinds.length === 0 ? (
+        ) : kinds.length === 0 && byHandHere.length === 0 ? (
           <Say>Nothing of this kind.</Say>
         ) : (
-          kinds.map((kind) => (
-            <Kind key={kind} kind={kind}>
-              {learnings
-                .filter((l) => l.category === kind)
-                .map((learning) => (
-                  <LearningItem key={keyOf(learning)} project={id} learning={learning} onChanged={changed} editable={onDisk} />
-                ))}
-            </Kind>
-          ))
+          <>
+            {byHandHere.length > 0 && <MemoryLines project={id} lines={byHandHere} editable={onDisk} onKept={changed} onLetGo={without} />}
+            {kinds.map((kind) => (
+              <Kind key={kind} kind={kind}>
+                {learnings
+                  .filter((l) => l.category === kind)
+                  .map((learning) => (
+                    <LearningItem key={keyOf(learning)} project={id} learning={learning} sources={memories.value?.sources ?? []} onChanged={() => changed()} editable={onDisk} />
+                  ))}
+              </Kind>
+            ))}
+          </>
         )}
       </div>
       {memories.value && (
@@ -119,8 +144,6 @@ function Memory({ project: { id }, projects }: { project: ProjectRow; projects: 
     </div>
   )
 }
-
-const isCategory = (kind: string): kind is Category => (CATEGORIES as readonly string[]).includes(kind)
 
 function Kind({ kind, children }: { kind: string; children: React.ReactNode }) {
   const known = isCategory(kind)
@@ -143,10 +166,22 @@ function listed(words: string[]): string {
   return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 }
 
-function LearningItem({ project, learning, onChanged, editable }: { project: string; learning: Learning; onChanged: () => void; editable: boolean }) {
+function LearningItem({
+  project,
+  learning,
+  sources,
+  onChanged,
+  editable,
+}: {
+  project: string
+  learning: Learning
+  sources: MemorySource[]
+  onChanged: () => void
+  editable: boolean
+}) {
   const ask = useAsk()
   const now = useNow(60_000)
-  const state = learningState(learning)
+  const state = learningState(learning, sources)
   const look = LEARNING_LOOK[state] ?? { word: state, lamp: 'off' as const }
   const key = keyOf(learning)
   const { words, paths } = learningParts(learning.text)

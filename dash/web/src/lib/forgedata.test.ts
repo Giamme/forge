@@ -195,6 +195,31 @@ describe('ForgeData reads', () => {
     expect(data.mismatches()).toEqual([{ source: '/api/runs/k1/tasks/zz', problems: ['id: expected a string, got number'] }])
   })
 
+  it('refreshes an answer that was asked for before a time, and keeps it until the new one is there', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    data.refresh('/app/config', clock) // nobody asked for it yet: there is nothing to refresh
+    expect(pending).toHaveLength(0)
+    data.read('/app/config', Detail, 1)
+    clock += 100
+    data.refresh('/app/config', clock) // the answer on its way was asked for before
+    expect(pending).toHaveLength(2)
+    pending[1].resolve({ id: 'b' })
+    pending[0].resolve({ id: 'a' })
+    await Promise.resolve()
+    expect(data.readState('/app/config').value).toEqual({ id: 'b' })
+    data.refresh('/app/config', clock)
+    expect(pending).toHaveLength(2)
+    data.refresh('/app/config', clock + 1)
+    expect(pending).toHaveLength(3)
+    expect(data.readState('/app/config')).toEqual({ value: { id: 'b' }, loading: false })
+    pending[2].resolve({ id: 'c' })
+    await Promise.resolve()
+    expect(data.readState('/app/config').value).toEqual({ id: 'c' })
+    data.read('/app/config', Detail, 1) // the version it was read for is still the panel's
+    expect(pending).toHaveLength(3)
+  })
+
   it('tells when a read ended, well or not, to everyone who asked for it', async () => {
     const { pending, get } = answers()
     const data = store({ get })

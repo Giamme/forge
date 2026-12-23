@@ -4,7 +4,7 @@ import { PathName } from '@/components/forge/path-name'
 import { KeyValue } from '@/components/key-value'
 import { ScrollBox } from '@/components/scroll-pre'
 import { Progress } from '@/components/ui/progress'
-import { CATEGORIES, CATEGORY_HEAD, learningState, linesOf, ROLES, TOLD, useMemories, type Category, type MemorySource, type ProjectRow, type Role } from '@/lib/projects'
+import { CATEGORIES, CATEGORY_HEAD, linesOf, ROLES, TOLD, useMemories, type Category, type MemorySource, type ProjectRow, type Role } from '@/lib/projects'
 import { Say } from './library-parts'
 
 const ROLE_NAME: Record<Role, string> = { planner: 'Planner', dwarf: 'Dwarves', qa: 'Reviewers' }
@@ -30,8 +30,7 @@ export function MemoryPeek({ project }: { project: ProjectRow }) {
   const main = value.sources.find((source) => source.root) ?? value.sources[0]
   const lines = main ? linesOf(main) : 0
   const most = main?.max_lines ?? 0
-  const told = value.learnings.filter((learning) => learningState(learning) === 'in_memory')
-  const of = (category: Category) => told.filter((learning) => learning.category === category).length
+  const of = (category: Category) => (main?.memory ?? []).reduce((sum, part) => sum + (part.category === category ? part.lines.length : 0), 0)
   return (
     <ScrollBox label="The memory of this project" data-slot="memory-detail" className="flex h-full min-h-0 flex-col overflow-auto">
       <p className="m-0 px-3 pt-3 pb-2.5 text-[13px] leading-[19px] text-ink-2">
@@ -64,7 +63,7 @@ export function MemoryPeek({ project }: { project: ProjectRow }) {
       </section>
       {value.sources.length > 0 && (
         <section aria-label="Where it is kept" className="border-t border-rule px-3 py-2.5">
-          <h3 className="m-0 pb-1.5 label-small text-muted-foreground">Kept in</h3>
+          <h2 className="m-0 pb-1.5 label-small text-muted-foreground">Kept in</h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {value.sources.map((source) => (
               <li key={source.path} className="flex min-w-0 items-start gap-2">

@@ -37,9 +37,11 @@ import (
 //	runs.rm         dry_run?, archive?,         forge runs rm RUN_DIR --dry-run | --yes [--no-archive] [--worktrees] [--branches]
 //	                worktrees?, branches?
 //	handoff.note    text                        forge handoff note RUN_DIR TEXT
-//	profile.use     name                        forge config profile use NAME   (no run: the models every run uses)
+//	profile.use     name|none                   forge config profile use NAME|--none   (no run: the models every run uses)
 //	profile.create  name, body                  forge config profile create NAME --file -   (the body, a JSON
 //	                                            object, on stdin; forge checks every spec in it)
+//	profile.edit    name, body                  forge config profile edit NAME --file -     (the same, over one of yours)
+//	profile.rm      name                        forge config profile rm NAME
 //
 // Every control command but these ends with `--actor ui`; so does handoff.note. A delete (runs.rm
 // without dry_run) is prepared and run only after its dry run, with the same choices, ended well.
@@ -104,6 +106,7 @@ type request struct {
 	Worktrees bool            `json:"worktrees"`
 	Branches  bool            `json:"branches"`
 	Name      string          `json:"name"`
+	None      bool            `json:"none"`
 	Body      json.RawMessage `json:"body"`
 }
 
@@ -357,15 +360,36 @@ var kinds = map[string]kind{
 		}
 		return built{args: append([]string{"handoff", "note", run.Dir, note}, actorUI...)}, nil
 	}},
-	"profile.use": {fields: []string{"name"}, timeout: noteTimeout, build: func(q *request, _ Run) (built, error) {
-		if !profile.MatchString(q.Name) {
-			return built{}, invalid("name is not a profile's name")
+	"profile.use": {fields: []string{"name", "none"}, timeout: noteTimeout, build: func(q *request, _ Run) (built, error) {
+		if q.None {
+			if q.Name != "" {
+				return built{}, invalid("profile.use takes a name or none, not both")
+			}
+			return built{args: []string{"config", "profile", "use", "--none"}}, nil
 		}
-		return built{args: []string{"config", "profile", "use", q.Name}}, nil
+		return ofProfile(q, "use")
 	}},
-	"profile.create": {fields: []string{"name", "body"}, timeout: noteTimeout, build: func(q *request, _ Run) (built, error) {
-		if !profile.MatchString(q.Name) {
-			return built{}, invalid("name is not a profile's name")
+	"profile.create": {fields: []string{"name", "body"}, timeout: noteTimeout, build: saveProfile("create")},
+	"profile.edit":   {fields: []string{"name", "body"}, timeout: noteTimeout, build: saveProfile("edit")},
+	"profile.rm": {fields: []string{"name"}, timeout: noteTimeout, build: func(q *request, _ Run) (built, error) {
+		return ofProfile(q, "rm")
+	}},
+}
+
+// ofProfile is forge config profile VERB NAME.
+func ofProfile(q *request, verb string) (built, error) {
+	if !profile.MatchString(q.Name) {
+		return built{}, invalid("name is not a profile's name")
+	}
+	return built{args: []string{"config", "profile", verb, q.Name}}, nil
+}
+
+// saveProfile is forge config profile create or edit NAME --file -, with the body on stdin.
+func saveProfile(verb string) func(q *request, run Run) (built, error) {
+	return func(q *request, _ Run) (built, error) {
+		b, err := ofProfile(q, verb)
+		if err != nil {
+			return built{}, err
 		}
 		var body map[string]json.RawMessage
 		if len(q.Body) == 0 || json.Unmarshal(q.Body, &body) != nil || body == nil {
@@ -375,8 +399,8 @@ var kinds = map[string]kind{
 		if err != nil || len(compact) > maxProfile {
 			return built{}, invalid("body is longer than %d bytes", maxProfile)
 		}
-		return built{args: []string{"config", "profile", "create", q.Name, "--file", "-"}, input: string(compact)}, nil
-	}},
+		return built{args: append(b.args, "--file", "-"), input: string(compact)}, nil
+	}
 }
 
 // Kinds lists the kinds a request can name, for documentation and tests.

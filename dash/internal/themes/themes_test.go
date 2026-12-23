@@ -51,6 +51,30 @@ func TestCheckSaysWhatIsWrong(t *testing.T) {
 	}
 }
 
+// What is open at the end of a value takes the rules after it along, and a colour of five digits is none.
+func TestCheckRefusesWhatIsLeftOpen(t *testing.T) {
+	s := schema(t)
+	for value, good := range map[string]bool{
+		`"Inter, serif`: false, `"Bob's Font", serif`: true, `O'Neill`: false, "system-ui": true,
+	} {
+		if got := s.sharedProblem("font-sans", value) == ""; got != good {
+			t.Errorf("face %q: taken %v", value, got)
+		}
+	}
+	for value, good := range map[string]bool{
+		"0 6px 18px rgba(0, 0, 0, 0.3": false, "0 6px 18px rgba(0, 0, 0, 0.3)": true, "0 1px 0 )(": false, "none": true,
+	} {
+		if got := s.sharedProblem("shadow-pop", value) == ""; got != good {
+			t.Errorf("shadow %q: taken %v", value, got)
+		}
+	}
+	for value, good := range map[string]bool{"#123": true, "#1234": true, "#12345": false, "#123456": true, "#1234567": false, "rgb(1, 2)": false, "rgb(1 2 3 / 0.5)": true} {
+		if got := s.matches("colour", value); got != good {
+			t.Errorf("colour %q: taken %v", value, got)
+		}
+	}
+}
+
 func TestCheckWarnsOnLowContrast(t *testing.T) {
 	r := schema(t).Check([]byte(`{"forge_dash_theme": 2, "name": "Dim", "dark": {"ink": "#222222"}, "light": {}}`))
 	if !r.OK() {

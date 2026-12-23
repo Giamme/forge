@@ -358,6 +358,8 @@ def _print_decide(decide):
     for entry in decide.get('shadowed') or []:
         if isinstance(entry, dict):
             print('  shadowed: %s: repo %r, user %r' % (entry.get('key'), entry.get('repo'), entry.get('user')))
+    for error in decide.get('errors') or []:
+        print('  not read: %s' % error)
 
 
 def _print_features(features):
@@ -751,13 +753,15 @@ def show_profiles_repo(root):
 
 
 def profiles_payload(repo):
-    """The `profile list --json` object: the default in effect, and one row per winning profile."""
+    """The `profile list --json` object: the default in effect, one row per winning profile, each with
+    its problems (a run that uses such a profile stops), and why a file or a profile was skipped."""
     found = profiles.available(repo)
     name, level = profiles.default_name(repo)
+    providers = load_user()[0].get('providers')
     rows = [dict(name=profile_name, level=entry['level'], shadowed=list(entry['shadowed']),
-                 default=profile_name == name)
+                 default=profile_name == name, problems=profiles.problems(entry['body'], providers))
             for profile_name, entry in sorted(found.items())]
-    return dict(default=dict(name=name, level=level), profiles=rows)
+    return dict(default=dict(name=name, level=level), profiles=rows, errors=profiles.errors(repo))
 
 
 def profile_row_text(row):
@@ -766,7 +770,19 @@ def profile_row_text(row):
         text += ' default'
     if row['shadowed']:
         text += ' shadows %s' % ', '.join(row['shadowed'])
+    if row['problems']:
+        text += ' cannot be used: %s' % '; '.join(row['problems'])
     return text
+
+
+def profile_notes(payload):
+    """What the list itself does not show: a file or a profile that was skipped, a default that is not there."""
+    notes = list(payload['errors'])
+    default = payload['default']
+    if default['name'] and not any(row['default'] for row in payload['profiles']):
+        notes.append('the %s default_profile %r is not found: a run stops unless it names another'
+                     % (default['level'], default['name']))
+    return notes
 
 
 def profiles_text(payload, heading):
@@ -780,6 +796,8 @@ def profiles_text(payload, heading):
     for row in payload['profiles']:
         line = profile_row_text(row)
         lines.append(('  ' + line) if heading else line)
+    if heading:
+        lines += ['  note: %s' % note for note in profile_notes(payload)]
     return '\n'.join(lines)
 
 
@@ -1059,6 +1077,8 @@ def cmd_profile_list(args):
         text = profiles_text(payload, heading=False)
         if text:
             print(text)
+        for note in profile_notes(payload):
+            print('forge config: %s' % note, file=sys.stderr)
     return 0
 
 
