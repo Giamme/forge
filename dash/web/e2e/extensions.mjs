@@ -230,18 +230,19 @@ try {
   await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
   if ((await frameElement.getAttribute('sandbox')) !== 'allow-scripts allow-forms') fail('the frame is not sandboxed as Contract 2 says')
   const frame = await frameElement.contentFrame()
-  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame
-  // counts as a press there, and lets it open a link: so not before that.
-  const probed = async (frame, word) => {
+  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame,
+  // or into the window it is in, counts as a press there, and lets it open a link: so not before that.
+  const probed = async (frameOf, word) => {
     await page.locator('[data-slot=extension-status]', { hasText: new RegExp(`${word}$`) }).waitFor({ timeout: 60_000 }).then(
       () => step(`its status item shows: ${word}`),
       () => fail(`its status item is not in the status bar: ${word}`),
     )
-    await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
-    return frame.evaluate(() => window.probe)
+    const frame = await frameOf()
+    await frame?.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
+    return (await frame?.evaluate(() => window.probe)) ?? {}
   }
   const wrong = ([name, outcome]) => outcome !== (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')
-  const probe = await probed(frame, 'probe ran')
+  const probe = await probed(() => frame, 'probe ran')
   for (const [name, outcome] of Object.entries(probe)) {
     if (wrong([name, outcome])) fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
@@ -255,6 +256,16 @@ try {
   const runs = problems.find((p) => p.method === 'runs.list')
   if (!runs || runs.field !== '/permissions/runs' || !runs.fix) fail(`the refused runs.list is not among its problems: ${JSON.stringify(problems)}`)
   else step(`refusals listed: ${problems.map((p) => p.method).join(', ')}`)
+  // What is typed in a window goes into its panel, with no click in it first.
+  const typed = async (win, frame, where) => {
+    const heard = await until(async () => {
+      await win.keyboard.press('j')
+      return frame.evaluate(() => window.heard.includes('j'))
+    })
+    if (heard) step(`${where}, the panel gets what is typed, with no click in it first`)
+    else fail(`${where}, the panel does not get what is typed: ${await win.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
+  }
+  await typed(page, frame, 'opened from the palette')
   // A click in the frame lets it copy.
   await frame.click('#copy')
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
@@ -298,18 +309,21 @@ try {
   if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, 'ext-popout.png') })
   if (!window2) fail('the panel did not pop out')
   else {
-    const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
-    const innerFrame = await inner?.contentFrame()
-    const again = innerFrame ? await probed(innerFrame, 'probe ran again') : {}
+    let innerFrame = null
+    const again = await probed(async () => {
+      const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
+      return (innerFrame = await inner?.contentFrame())
+    }, 'probe ran again')
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
-    const heard = await until(async () => {
-      await window2.keyboard.press('j')
-      return innerFrame.evaluate(() => window.heard.includes('j'))
-    })
-    if (!heard) fail(`popped out, the panel does not get what is typed: ${await window2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
-    else step('what is typed in a window of its own goes into the panel, with no click in it first')
+    if (innerFrame) {
+      await typed(window2, innerFrame, 'popped out')
+      // As a slow browser has it now and then: the window gets the keyboard once its page has it already.
+      await window2.evaluate(() => window.focus())
+      await innerFrame.evaluate(() => (window.heard = []))
+      await typed(window2, innerFrame, 'popped out, and its window given the keyboard')
+    }
     if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 
