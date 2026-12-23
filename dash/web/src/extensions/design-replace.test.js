@@ -46,6 +46,17 @@ describe('words', () => {
   })
 })
 
+it('a layer whose name says no more than its kind has the first words in it beside that', async () => {
+  const card = (words) => `<article class="card" data-component="card"><h3>${words}</h3><p>Steeped slowly</p></article>`
+  const made = await studioOf({ home: [`<div><p>The first words of a box that has many</p></div>${card('Assam')}${card('Darjeeling')}<div aria-label="Baskets"><p>Two teas</p></div><p>Tea</p>`, ''] }, {}, { 'shop/components/card.html': '<!doctype html>\n<html lang="en"><head></head><body><article class="card"><h3>Tea</h3></article></body></html>\n' })
+  const layers = new Layers(made.studio, document.body.appendChild(document.createElement('div')))
+  layers.fresh()
+  layers.draw()
+  const rows = layers.el.querySelector('fd-tree').rows.slice(1).map(({ title, note }) => [title, note || ''])
+  expect(rows).toEqual([['Box', 'The first words o…'], ['card', 'Assam'], ['card', 'Darjeeling'], ['Baskets', ''], ['Tea', '']])
+  made.studio.close()
+})
+
 it('a person says them where layers are looked for', async () => {
   const layers = new Layers(on.studio, document.body.appendChild(document.createElement('div')))
   layers.fresh()

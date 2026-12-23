@@ -29,8 +29,12 @@ How a thing looks under the pointer or with the focus is a `state` in `change`, 
 
 ## Other sizes
 
-- The same page on a phone: `copy` with `size: "phone"` and `same_page: true`, then a rule for narrow windows
-  in the page's `css`: `@media (max-width: 640px) { … }`. One page then answers to both, as the product will.
+- The same page on a phone: `copy` with `size: "phone"` and `same_page: true`. A style you `change` on that frame holds up
+  to its width alone, and the answer says so; `sizes: "every"` has it hold on all of them. The first frame of a page
+  is the one for every size, and words, structure and new things are on all of its frames. One page then answers to
+  both, as the product will.
+- `check` names what has no room there. A row that squeezes what is in it, or goes past the page, becomes
+  `flex-direction: column` on that frame, and what says a width of its own in it `width: auto`.
 - A phone version that is another design has a page of its own: `copy` with `size: "phone"`, then change it.
 - On a phone: one column, things to press 44 px high, the main button within reach of the thumb, no hover.
 

@@ -71,7 +71,7 @@
   align-items: center;
   gap: 6px;
   color: var(--fd-ink-2);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   white-space: nowrap;
 }
 .label > button {
@@ -172,6 +172,7 @@
   font: 600 11px / 1 var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
+  transform-origin: 0 100%;
 }
 [data-kind="mark"] > .name {
   background: var(--theirs);
@@ -254,18 +255,105 @@
   left: -5px;
   cursor: nwse-resize;
 }
+/* Just outside a corner it is turned. */
+.handles > [data-turn] {
+  width: 18px;
+  height: 18px;
+}
+.handles > :is([data-turn="ne"], [data-turn="nw"]) {
+  top: -20px;
+}
+.handles > :is([data-turn="se"], [data-turn="sw"]) {
+  bottom: -20px;
+}
+.handles > :is([data-turn="ne"], [data-turn="se"]) {
+  right: -20px;
+}
+.handles > :is([data-turn="nw"], [data-turn="sw"]) {
+  left: -20px;
+}
 /* A thing a few pixels high or wide has them around it, so that a press on the thing means the thing. */
-.handles[data-low] > :is([data-side="n"], [data-side="ne"], [data-side="nw"]) {
+.handles[data-low] > :is([data-side="e"], [data-side="w"]) {
+  top: 0;
+  bottom: 0;
+}
+.handles[data-narrow] > :is([data-side="n"], [data-side="s"]) {
+  right: 0;
+  left: 0;
+}
+.handles[data-low] > :is([data-side="n"], [data-side="ne"], [data-side="nw"]),
+.handles[data-narrow] > [data-side="n"] {
   top: -9px;
 }
-.handles[data-low] > :is([data-side="s"], [data-side="se"], [data-side="sw"]) {
+.handles[data-low] > :is([data-side="s"], [data-side="se"], [data-side="sw"]),
+.handles[data-narrow] > [data-side="s"] {
   bottom: -9px;
 }
-.handles[data-narrow] > :is([data-side="e"], [data-side="ne"], [data-side="se"]) {
+.handles[data-narrow] > :is([data-side="e"], [data-side="ne"], [data-side="se"]),
+.handles[data-low] > [data-side="e"] {
   right: -9px;
 }
-.handles[data-narrow] > :is([data-side="w"], [data-side="nw"], [data-side="sw"]) {
+.handles[data-narrow] > :is([data-side="w"], [data-side="nw"], [data-side="sw"]),
+.handles[data-low] > [data-side="w"] {
   left: -9px;
+}
+/* Inside what is picked, while the pointer is over it: a bar in its padding on each side and in each gap, a dot by each
+   corner. The strip that a bar is of shows while one points at it, and all of them that go with a pull. */
+.gaps {
+  width: 0;
+  height: 0;
+}
+.inlay {
+  position: absolute;
+}
+.inlay:is([data-on], :has(> i:hover)),
+.gaps:has(i:hover) > .inlay {
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--measure) 55%, transparent) 0 1px, color-mix(in srgb, var(--measure) 10%, transparent) 1px 5px);
+}
+.inlay > i {
+  position: absolute;
+  display: grid;
+  width: 26px;
+  height: var(--deep);
+  place-items: center;
+  cursor: ns-resize;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+}
+.inlay[data-axis="x"] > i {
+  width: var(--deep);
+  height: 26px;
+  cursor: ew-resize;
+}
+.inlay > i::after {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  outline: 1px solid var(--fd-route-ink);
+  background: var(--measure);
+  content: "";
+}
+.inlay[data-axis="x"] > i::after {
+  width: 3px;
+  height: 16px;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border: 1.5px solid var(--pick);
+  border-radius: 50%;
+  background: var(--fd-route-ink);
+  cursor: nesw-resize;
+  pointer-events: auto;
+}
+.dot[data-way="down"] {
+  cursor: nwse-resize;
+}
+.dot::before {
+  position: absolute;
+  inset: -5px;
+  content: "";
 }
 .link-from {
   width: 14px;
@@ -285,6 +373,17 @@
 .insert {
   border-radius: 1px;
   background: var(--pick);
+}
+/* What holds a free thing: a dashed line to the side, or through the middle. */
+.tie {
+  opacity: 0.7;
+  border: 0 dashed var(--pick);
+}
+.tie[data-axis="x"] {
+  border-top-width: 1px;
+}
+.tie[data-axis="y"] {
+  border-left-width: 1px;
 }
 .rubber {
   border: 1px solid var(--pick);
@@ -391,6 +490,9 @@
 .rule {
   background: color-mix(in srgb, var(--measure) 75%, transparent);
 }
+.columns {
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--measure) 9%, transparent) 0 var(--wide), transparent var(--wide) var(--step));
+}
 .rule[data-axis="x"] {
   width: 1px;
 }
@@ -475,6 +577,86 @@ kbd {
   text-align: center;
 }
 
+/* ---- the bar over words that are chosen */
+.wording {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  pointer-events: auto;
+}
+.wording > .split {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--fd-rule);
+}
+/* Of the colour only its key: the words show it. */
+.wording > fd-color {
+  width: auto;
+  min-height: 0;
+  padding: 0 5px;
+  border: 0;
+  background: none;
+}
+.wording > fd-color > input {
+  display: none;
+}
+.held {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  background: var(--pick);
+  pointer-events: none;
+}
+.leading {
+  width: 260px;
+  padding: 8px;
+}
+.leading:popover-open {
+  display: grid;
+  gap: 6px;
+}
+.leading > .choices {
+  display: grid;
+  max-height: min(260px, 40vh);
+  margin: 0 -4px -4px;
+  padding: 2px 4px 4px;
+  overflow: auto;
+}
+.leading .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--fd-radius-key);
+  background: none;
+  color: var(--fd-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.leading .row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.leading .row:hover {
+  background: var(--fd-key);
+}
+.leading .row[aria-pressed="true"] {
+  background: var(--fd-key);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  color: var(--fd-ink-strong);
+}
+
 /* ---- what is said over the canvas */
 #strip {
   position: absolute;
@@ -544,6 +726,13 @@ kbd {
   flex: none;
   padding: var(--fd-space-2);
 }
+/* The first words in a box stand right behind its name. */
+#layers .fd-title:has(+ .fd-note) {
+  flex: 0 1 auto;
+}
+#layers .fd-note {
+  flex: 1 1 0;
+}
 .fd-section > * + .fd-props,
 .fd-section > * + .sides,
 .fd-section > * + fd-switch {
@@ -551,6 +740,10 @@ kbd {
 }
 .fd-section > h3 + * {
   margin-top: 0;
+}
+/* A part with nothing in it yet is its heading, and the key that adds something. */
+.fd-section:has(> h3:only-child) {
+  padding-bottom: 0;
 }
 .fd-pane-head > fd-icon {
   margin-right: 2px;
@@ -611,9 +804,19 @@ input.title:focus {
   gap: 6px;
   padding: 2px var(--fd-space-3) var(--fd-space-3);
 }
-.where > p {
+.fd-section + .where {
+  padding-top: var(--fd-space-3);
+  border-top: 1px solid var(--fd-rule);
+}
+.where > :is(p, fd-segmented, .chips) {
   grid-column: 1 / -1;
   margin: 0;
+}
+.where > .chips {
+  align-items: center;
+}
+.where > .chips > .fd-caption {
+  margin: 0 2px 0 0;
 }
 .fd-caption {
   margin: 4px 0 0;
@@ -698,6 +901,9 @@ fd-number[data-soft] > input {
   margin: 0;
   padding: 2px 6px 6px;
 }
+.typed {
+  padding: 0 6px 6px;
+}
 .choices {
   max-height: 300px;
   overflow: auto;
@@ -733,6 +939,159 @@ fd-number[data-soft] > input {
 .choice[aria-current="true"] {
   border-color: var(--fd-rule-2);
   background: var(--fd-key);
+}
+
+/* ---- what a box is painted with: a row for each, and what is said of one, beside the pane */
+.paint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 4px;
+}
+.paint + .paint {
+  margin-top: 4px;
+}
+.fd-section > .paint + .fd-props {
+  margin-top: 6px;
+}
+.paint > .fd-tool {
+  width: 24px;
+  height: 24px;
+}
+.paint-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px 0 4px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-ink);
+  font: 12px / 1.2 var(--fd-font-sans);
+  text-align: left;
+}
+button.paint-open {
+  cursor: pointer;
+}
+button.paint-open:hover {
+  border-color: var(--fd-rule-2);
+}
+.paint[data-open] > .paint-open {
+  border-color: var(--fd-rule-2);
+  background: var(--fd-key);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+}
+.paint-open > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paint-open > small {
+  color: var(--fd-muted);
+  font: 11px / 1 var(--fd-font-mono);
+}
+.paint-open > fd-icon {
+  display: grid;
+  width: 18px;
+  place-items: center;
+  color: var(--fd-muted);
+}
+.paint-swatch {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 3px;
+  background: repeating-conic-gradient(#d5d8de 0% 25%, #ffffff 0% 50%) 0 0 / 8px 8px;
+}
+.paint-swatch > i {
+  display: block;
+  height: 100%;
+}
+.paint-editor {
+  width: 256px;
+  padding: 10px;
+}
+.paint-editor:popover-open {
+  display: grid;
+  gap: 8px;
+}
+.paint-editor > header {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+.paint-editor > header > b {
+  flex: 1;
+  overflow: hidden;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.3 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paint-editor > header > .fd-tool {
+  width: 24px;
+  height: 24px;
+}
+.paint-editor > .line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.paint-editor > .line > fd-number {
+  width: 72px;
+}
+.paint-editor > .stop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 28px;
+  align-items: center;
+  gap: 6px;
+}
+.paint-editor > .fd-caption {
+  margin: 0;
+}
+.paint-editor > .choices {
+  margin: 0 -4px;
+}
+.paint-editor .fd-tools {
+  justify-content: space-between;
+}
+.paint-picture {
+  display: block;
+  width: 100%;
+  height: 108px;
+  padding: 6px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: repeating-conic-gradient(#d5d8de 0% 25%, #ffffff 0% 50%) 0 0 / 14px 14px;
+  cursor: pointer;
+}
+.paint-picture > i {
+  display: block;
+  height: 100%;
+}
+.paint-picture:hover {
+  border-color: var(--fd-rule-2);
+}
+.paint-gallery {
+  max-height: 320px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: auto;
+}
+.paint-gallery > .fd-caption {
+  margin: 0 0 6px;
+}
+.paint-gallery > .gallery + .fd-caption {
+  margin-top: 10px;
+}
+.paint-gallery .fd-card {
+  cursor: pointer;
 }
 
 /* Nine spots: where a row or a column places what it holds. */
@@ -773,6 +1132,11 @@ fd-number[data-soft] > input {
   width: 13px;
   height: 4px;
 }
+[data-way="none"] > .spot[aria-pressed="true"] > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
 .beside {
   display: grid;
   gap: 6px;
@@ -783,6 +1147,50 @@ fd-number[data-soft] > input {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+/* What a new frame can be: the shape of each size, its name and its pixels. */
+.lead {
+  padding: 0 var(--fd-space-3) var(--fd-space-3);
+}
+.shapes {
+  display: grid;
+  margin: 0 -8px;
+}
+.shapes > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: transparent;
+  color: var(--fd-ink);
+  font: 13px / 1.2 var(--fd-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.shapes > button:hover {
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
+}
+.shapes i {
+  display: grid;
+  flex: 0 0 18px;
+  height: 18px;
+  place-items: center;
+}
+.shapes b {
+  box-sizing: border-box;
+  border: 1.5px solid var(--fd-muted);
+  border-radius: 2px;
+}
+.shapes span {
+  flex: 1;
+}
+.shapes small {
+  color: var(--fd-muted);
+  font: 12px / 1.2 var(--fd-font-mono);
 }
 .chip {
   display: inline-flex;
@@ -817,6 +1225,10 @@ textarea:is(.source, .note) {
   color: var(--fd-ink);
   font: 12px / 1.45 var(--fd-font-sans);
   resize: vertical;
+}
+textarea.note {
+  max-height: 240px;
+  field-sizing: content;
 }
 textarea.source {
   font: 11px / 1.5 var(--fd-font-mono);
@@ -874,7 +1286,7 @@ textarea:is(.source, .note):focus {
   border-radius: var(--fd-radius-small);
   background: transparent;
   color: var(--fd-ink-strong);
-  font: 600 13px / 1 var(--fd-font-sans);
+  font: 600 13px / normal var(--fd-font-sans);
   text-align: left;
   cursor: pointer;
 }
@@ -992,6 +1404,11 @@ design-view {
 .part:hover:not(:disabled) > fd-icon {
   color: var(--fd-ink-strong);
 }
+/* What Enter puts in, while words to look for are typed. */
+.find:focus-within + .fd-scroll [data-first] {
+  outline: 1px solid var(--fd-ink-2);
+  outline-offset: -1px;
+}
 /* A typeface among the assets: its name, drawn in itself. */
 .faces {
   display: grid;
@@ -1070,15 +1487,123 @@ design-view {
   font: 12px / 1.3 var(--fd-font-sans);
 }
 .made > span {
+  flex: none;
+}
+.made > .fd-spacer {
   flex: 1;
 }
 .made b {
   color: var(--fd-ink-strong);
   font-weight: 600;
 }
+/* The name of what is there, as the key to put another in its place. */
+.swaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  min-width: 0;
+  height: 22px;
+  margin: -3px -2px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fd-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.swaps:hover:not(:disabled),
+.swaps[aria-expanded="true"] {
+  background: var(--fd-key);
+}
+.swaps > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.swap {
+  width: 268px;
+  padding: 10px;
+}
+.swap:popover-open {
+  display: grid;
+  gap: 8px;
+}
+.swap > header {
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.3 var(--fd-font-sans);
+}
+.swap > .choices {
+  max-height: min(380px, 60vh);
+  margin: -4px -6px;
+  padding: 4px 6px;
+  overflow: auto;
+}
+.swap .fd-caption {
+  margin: 0 0 4px;
+}
+.swap .icons + .fd-caption {
+  margin-top: 10px;
+}
+.swap :is(.icons > button, .fd-card) {
+  cursor: pointer;
+}
+.swap .icons > button[aria-pressed="true"] {
+  background: var(--fd-key);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  color: var(--fd-ink-strong);
+}
 .made > .fd-tools {
   flex-basis: 100%;
-  margin-left: -6px;
+  margin: 0 -4px 0 -6px;
+}
+/* What a copy can be: a list for each property of its component, and switches for what is on or off. */
+.choose {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 4px 0;
+}
+.choose > label {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.choose > label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.variants > .fd-card {
+  cursor: pointer;
+}
+.variants > .fd-card[aria-pressed="true"] > .fd-caption > b {
+  color: var(--fd-ink-strong);
+}
+.variants + .fd-caption {
+  margin-top: 8px;
+}
+.new-variant {
+  width: 248px;
+  padding: 12px;
+}
+.new-variant > form {
+  display: grid;
+  gap: 8px;
+}
+.new-variant b {
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.3 var(--fd-font-sans);
+}
+.new-variant .fd-caption {
+  margin: 0;
+}
+.new-variant .fd-key {
+  justify-self: end;
 }
 
 /* A token: what it looks like, its name, its value. */
@@ -1187,6 +1712,13 @@ input.plain:focus {
   overflow: visible;
   border-radius: 3px;
   background: var(--fd-module-2);
+}
+.sample[data-kind="paint"] {
+  width: 18px;
+  height: 18px;
+  margin: 3px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 3px;
 }
 .sample[data-kind="words"] {
   font-size: 13px;
@@ -1347,6 +1879,22 @@ input.plain:focus {
 .problem b + small:not(:last-child) {
   color: var(--fd-ink-2);
 }
+.fd-key.mend {
+  margin: 0 0 6px 18px;
+}
+/* A colour of what is picked, and how many things have it. */
+.recolor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 4px;
+  align-items: center;
+}
+.recolor > .fd-tool {
+  width: auto;
+  min-width: 28px;
+  padding: 0 6px;
+  font: 11px / 1 var(--fd-font-mono);
+}
 .more {
   padding: 4px 0;
   border: 0;
@@ -1443,6 +1991,7 @@ input.plain:focus {
   margin: 0 0 var(--fd-space-4);
   color: var(--fd-ink-2);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .cards {
   display: grid;
@@ -1514,6 +2063,7 @@ input.plain:focus {
   padding: 0 20px 40px;
   justify-items: center;
   text-align: center;
+  overflow-wrap: anywhere; /* a project may have a long name without a space */
 }
 .first > p {
   margin: 8px 0 0;
@@ -1582,11 +2132,10 @@ dialog h2 {
 .ask footer {
   display: flex;
   gap: 8px;
-  justify-content: flex-end;
 }
 .sizes {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
 }
 .sizes > label {

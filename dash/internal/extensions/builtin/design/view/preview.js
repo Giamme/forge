@@ -2,41 +2,44 @@
 // the assets, a board in the gallery. It is drawn once it comes into view.
 import { FrameView } from './frame.js'
 
-const seen = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) {
-    if (!isIntersecting) continue
-    seen.unobserve(target)
-    target.there = true
-    target.draw()
-  }
-})
+let looking = null
+const seen = () =>
+  (looking ??= new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue
+      looking.unobserve(target)
+      target.there = true
+      target.draw()
+    }
+  }))
 
 customElements.define(
   'design-view',
   class extends HTMLElement {
-    // what is {board, file, width, height, scheme, key}: with a key, the picture is of that element.
+    // what is {board, file, width, height, scheme, key, guise}: with a key, the picture is of that element, and guise is
+    // the variant that a component is seen as.
     set what(what) {
       this.of = what
       this.draw()
     }
     connectedCallback() {
       if (this.there) this.draw()
-      else seen.observe(this)
+      else seen().observe(this)
     }
     disconnectedCallback() {
-      seen.unobserve(this)
+      looking?.unobserve(this)
       this.view?.stop()
     }
     draw() {
       if (!this.there || !this.isConnected || !this.of?.board) return
-      const { board, file, width, height, scheme, key } = this.of
+      const { board, file, width, height, scheme, key, guise = null } = this.of
       if (!this.view) {
         this.host = this.appendChild(document.createElement('div'))
         this.view = new FrameView(this.host)
         // What an element throws past its page, a shadow, shows as well.
         this.host.toggleAttribute('data-open', !!key)
       }
-      this.view.draw(board, file, { width, height, scheme })
+      this.view.draw(board, file, { width, height, scheme, guise })
       // The page's ground goes on around it.
       if (key) this.style.background = getComputedStyle(this.view.paint).backgroundColor
       const box = (key && this.view.box(key)) || { x: 0, y: 0, width, height }

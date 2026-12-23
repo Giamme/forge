@@ -1,12 +1,15 @@
 // copies.js: what a person does with the board's components: make one of what is picked, edit it, and follow or
 // leave it with a copy. The assets, the inspector, the menu and the keys do it through here.
-import { html, nothing } from '../~kit/html.js'
+import { caps } from '../~kit/controls.js'
 import { alike, areAlike, plainest } from '../doc/alike.js'
 import { SIDE, slug, unique } from '../doc/board.js'
-import { componentsOf, copiesOf, detach, fileOf, nameIn, renameComponent, reset, titleOf } from '../doc/components.js'
-import { spotFor } from '../doc/edit.js'
+import { copiesOf, detach, renameComponent, reset, titleOf } from '../doc/components.js'
+import { isRoot, kindOf, rename as renameLayer, spotFor } from '../doc/edit.js'
+import { guiseIn, isWorn, sameGuise } from '../doc/guise.js'
+import { componentOf, nameIn } from '../doc/home.js'
 import { makeComponent } from '../doc/making.js'
 import { value } from '../doc/markup.js'
+import { guisesOf, variantsOf } from '../doc/variants.js'
 
 // canMake says that what is picked can become a component: one thing, or several of a page that are built alike.
 export function canMake({ items, picked }) {
@@ -24,7 +27,7 @@ export async function make(studio) {
   const more = kin.length ? 0 : alike(one.page, one.node).length
   const { value: title } = await bridge.ui.prompt({
     title: kin.length ? `Make these ${items.length} one component` : 'Make it a component',
-    text: `What dresses it goes to components.css, and ${kin.length ? 'all of them become its copies, each with its own words' : 'this one becomes its first copy'}.${more ? ` ${more} more on this page ${more > 1 ? 'are' : 'is'} built like it: pick ${more > 1 ? 'them' : 'it'} too, with Ctrl Alt A, for ${more > 1 ? 'them' : 'it'} to follow as well.` : ''}`,
+    text: `What dresses it goes to components.css, and ${kin.length ? 'all of them become its copies, each with its own words' : 'this one becomes its first copy'}.${more ? ` ${more} more on this page ${more > 1 ? 'are' : 'is'} built like it: pick ${more > 1 ? 'them' : 'it'} too, with ${caps('Ctrl Alt A').join(' ')}, for ${more > 1 ? 'them' : 'it'} to follow as well.` : ''}`,
     label: 'Its name',
     value: studio.nameFor(one),
     confirm: 'Make it',
@@ -39,24 +42,28 @@ const likeThese = ({ items }) => items.flatMap(({ frame, page, node }) => [node,
 export const hasAlike = (studio) => studio.items.some(({ page, node }) => node.parent && node !== page.body && alike(page, node).some((other) => !studio.items.some((item) => item.page === page && item.node === other)))
 export const pickAlike = (studio) => studio.pick(likeThese(studio))
 
-// edit shows a component on the board, as a frame of its own page, and picks it.
-export function edit(studio, name) {
+// edit shows a component on the board, in a frame of its own page, and picks it: as the variant that a copy is.
+export function edit(studio, name, copy = null) {
   const { board, canvas } = studio
-  const file = fileOf(name)
+  const { file, node } = componentOf(board, name)
   const there = board.frames.find((frame) => frame.file === file)
-  if (there) return studio.pick([{ frame: there.id }], { show: true })
-  // Its own frame is as large as it is on the board.
-  const size = sizesOf(studio, name)[0] ?? { width: 480, height: 320 }
-  studio.act(
-    `Show the component ${name}`,
-    (draft) => {
-      const id = unique(`component-${name}`.slice(0, 60), (taken) => draft.data.frames.some((frame) => frame.id === taken))
-      draft.addFrame({ id, title: titleOf(name), file, ...spotFor(draft, size), ...size })
-      return id
-    },
-    { pick: (id) => [{ frame: id }] },
-  )
-  return canvas.show(studio.picked[0])
+  if (there) studio.pick([{ frame: there.id, key: node.key }], { show: true })
+  else {
+    // Its own frame is as large as it is on the board.
+    const size = sizesOf(studio, name)[0] ?? { width: 480, height: 320 }
+    studio.act(
+      `Show the component ${name}`,
+      (draft) => {
+        const id = unique(`component-${name}`.slice(0, 60), (taken) => draft.data.frames.some((frame) => frame.id === taken))
+        draft.addFrame({ id, title: titleOf(name), file, ...spotFor(draft, size), ...size })
+        return id
+      },
+      { pick: (id) => [{ frame: id, key: node.key }] },
+    )
+    canvas.show({ frame: studio.picked[0].frame, key: null }) // what is in it is not drawn yet
+  }
+  const guise = copy && guiseIn(copy.node, variantsOf(board, name))
+  if (guise && guisesOf(board, name).some((one) => sameGuise(one, guise))) studio.setGuise({ name, ...guise })
 }
 
 // sizesOf are the sizes a component has where it stands on the board, in the order of the frames.
@@ -71,6 +78,16 @@ export function sizesOf({ board, canvas }, name) {
   )
 }
 
+// call gives an element the name that a person types. A component on its own page is renamed, and its copies with it.
+export function call(studio, { frame, file, key, page, node }, name) {
+  const title = name.trim()
+  if (!isRoot(page, node)) return studio.act(`Rename to ${title || kindOf(node)}`, (draft) => renameLayer(draft, file, key, title))
+  const [was, to] = [nameIn(file), slug(title, 40)]
+  if (!to || to === was) return studio.draw()
+  const work = (draft) => componentOf(draft, renameComponent(draft, was, title)).node.key
+  return studio.act(`Rename ${was} to ${to}`, work, { pick: (now) => [{ frame: frame.id, key: now }] })
+}
+
 export async function rename(studio, name) {
   const { board, bridge } = studio
   const { value: title } = await bridge.ui.prompt({ title: `Rename ${name}`, text: 'Its copies take the name over.', label: 'Its name', value: name, confirm: 'Rename' })
@@ -78,31 +95,12 @@ export async function rename(studio, name) {
   studio.act(`Rename ${name} to ${slug(title, 40)}`, (draft) => renameComponent(draft, name, title))
 }
 
-export function pickCopies(studio, name) {
-  const copies = copiesOf(studio.board, name)
-  const items = studio.board.frames.flatMap((frame) => copies.filter((copy) => copy.file === frame.file).map(({ key }) => ({ frame: frame.id, key })))
-  studio.pick(items, { show: true })
+// pickCopies picks the copies of a component on the frames, or those that are one of its variants.
+export function pickCopies(studio, name, guise = null) {
+  const { board } = studio
+  const copies = copiesOf(board, name).filter(({ file, key }) => !guise || isWorn(board.page(file).node(key), guise))
+  studio.pick(board.frames.flatMap((frame) => copies.filter((copy) => copy.file === frame.file).map(({ key }) => ({ frame: frame.id, key }))), { show: true })
 }
 
-export const follow = (studio, { file, key }, name) => studio.act(`Reset ${name}`, (draft) => reset(draft, file, key))
-export const leave = (studio, { file, key }, name) => studio.act(`Detach ${name}`, (draft) => detach(draft, file, key))
-
-// ofComponent is what the inspector says of a copy of a component, or of the component itself.
-export const ofComponent = (studio) => (one) => {
-  const name = value(one.node, 'data-component')
-  const own = nameIn(one.file)
-  if (!name && !own) return nothing
-  if (!name) {
-    const n = copiesOf(studio.board, own).length
-    return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span>${n === 1 ? 'One copy follows' : `${n} copies follow`} what you change here.</span></div>`
-  }
-  const there = componentsOf(studio.board).some((c) => c.name === name)
-  const key = (title, tip, run) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" data-tip=${tip} ?disabled=${studio.readOnly} @click=${() => studio.attempt(run)}>${title}</button>`
-  return html`<div class="made">
-    <fd-icon name="component" size="14"></fd-icon><span>A copy of <b>${name}</b>${there ? '' : ', which is gone'}</span>
-    <div class="fd-tools">
-      ${there ? html`${key('Edit', 'Edit the component: every copy follows', () => edit(studio, name))}${key('Reset', 'Say what the component does, and nothing of its own', () => follow(studio, one, name))}` : nothing}
-      ${key('Detach', 'Follow the component no more', () => leave(studio, one, name))}
-    </div>
-  </div>`
-}
+export const follow = (studio, items, name) => studio.act(`Reset ${name}`, (draft) => items.forEach(({ file, key }) => reset(draft, file, key)))
+export const leave = (studio, items, name) => studio.act(`Detach ${name}`, (draft) => items.forEach(({ file, key }) => detach(draft, file, key)))

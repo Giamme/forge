@@ -126,12 +126,47 @@ describe('a box among words and blocks', () => {
     expect(await around('h')).toBe('<div style="margin-top: 20px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 20px">')
     expect(await tag('p')).toBe('<p id="p" style="margin-top: 0; margin-bottom: 0">')
   })
-  it('does not take rows and cells out of their table', async () => {
-    await open('<table><tr id="r"><td id="t">Oolong</td></tr></table>')
-    for (const id of ['r', 't']) {
-      on.pick([id])
-      for (const what of ['group', 'layout', 'free']) expect(() => run(what)).toThrow('pick the table')
-    }
+  const KEY = { display: 'inline', lineHeight: '24px', paddingTop: '2px', paddingBottom: '2px', borderTopWidth: '1px', borderBottomWidth: '1px' }
+  it('leaves a key as high as its letters, and stands on the line as what is in it did', async () => {
+    await open('<p id="p">Press <kbd id="k">Ctrl</kbd> to go on, <a id="a" href="#">or not</a></p>', { k: { ...KEY, verticalAlign: '-3.2px' }, a: { display: 'inline', lineHeight: '24px' } }, { k: [40, 0, 50, 23], a: [140, 2, 40, 20] })
+    on.pick(['k'])
+    run('layout')
+    expect(await around('k')).toBe('<span style="vertical-align: -3.2px; display: inline-flex">')
+    expect(await tag('k')).toBe('<kbd id="k" style="line-height: normal">')
+    on.pick(['a'])
+    run('layout')
+    expect(await tag('a')).toBe('<a id="a" href="#">')
+  })
+  it('leaves the lines of a mark that goes over several of them as they are', async () => {
+    await open('<p id="p">Tea <mark id="k">of the day, and of the next one</mark> and more</p>', { k: { display: 'inline', lineHeight: '24px', backgroundColor: 'rgb(255, 255, 0)' } }, { k: [40, 0, 50, 48] })
+    on.pick(['k'])
+    run('layout')
+    expect(await tag('k')).toBe('<mark id="k">')
+  })
+  it('has a word that is lifted out of its line stay where it is, and a key as high as it is', async () => {
+    const word = { display: 'inline', lineHeight: '24px' }
+    await open('<p id="p">Tea <b id="b">of the day</b> and <kbd id="k">Ctrl</kbd></p>', { b: word, k: KEY }, { b: [40, 102, 50, 18], k: [140, 100, 50, 23] })
+    const { home } = on.said
+    // As a box of its own the word is as high as a line.
+    const lifted = { styles: { ...home.styles, b: { ...word, display: 'block', position: 'absolute', left: '0px', top: '0px' } }, boxes: { ...home.boxes, b: [0, 0, 50, 24] } }
+    Object.defineProperty(on.said, 'home', { get: () => (/absolute/.test(on.board.page('frames/home.html').text) ? lifted : home) })
+    on.pick(['b'])
+    run('free')
+    expect(await tag('b')).toBe('<b id="b" style="position: absolute; left: 40px; top: 99px; width: 50px">')
+    on.pick(['k'])
+    run('free')
+    expect(await tag('k')).toMatch(/line-height: normal/)
+  })
+  it.each([
+    ['the table', '<table><tr id="it"><td id="t">Oolong</td></tr></table>'],
+    ['the table', '<table><tr><td id="it">Oolong</td></tr></table>'],
+    ['the field', '<select><option id="it">Oolong</option></select>'],
+    ['the group', '<fieldset><legend id="it">Tea</legend></fieldset>'],
+    ['the box', '<details><summary id="it">More</summary></details>'],
+  ])('does not take a part out of what it stands in: pick %s', async (what, html) => {
+    await open(html)
+    on.pick(['it'])
+    for (const id of ['group', 'layout', 'free']) expect(() => run(id)).toThrow(`pick ${what}`)
   })
 })
 

@@ -7,29 +7,40 @@ import { contentHeight } from '../doc/box.js'
 import { looksOf, newBoard } from '../doc/begin.js'
 import { boardsOf, FOLDER, slug } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
-import { componentsOf, copiesOf, dropComponent, fits, markupOf, nameIn, renameComponent } from '../doc/components.js'
-import { addFrame, copyFrame, copyOf, GAP, inOrder, lockIn, locksOf, moveTo, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor, unlockIn } from '../doc/edit.js'
+import { listed } from '../doc/called.js'
+import { copiesOf, dropComponent, fits, markupOf, nameIn, renameComponent } from '../doc/components.js'
+import { addFrame, copyFrame, copyOf, GAP, inOrder, lockIn, locksOf, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor, unlockIn } from '../doc/edit.js'
 import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
+import { isHome, ownSize } from '../doc/framing.js'
+import { gridFor, gridOf, setGrid } from '../doc/grid.js'
 import { guidesOf, setGuides } from '../doc/guides.js'
+import { asked, calledGuise, each, guiseOf, isPlain, isWorn, sameGuise } from '../doc/guise.js'
+import { componentOf, markIn, rootOf } from '../doc/home.js'
 import { asksIcons, drawIcons, shortIcons } from '../doc/icons.js'
 import { libraryOf } from '../doc/library.js'
-import { linkSheet, SHEET, tokensFile } from '../doc/links.js'
+import { linkSheet, SHEET, sheetsFor, tokensFile } from '../doc/links.js'
+import { moveIn } from '../doc/looks.js'
 import { makeComponent } from '../doc/making.js'
 import { elements, inside, texts, walk } from '../doc/markup.js'
 import { notesOf, pin, reply, update } from '../doc/notes.js'
+import { saysReach } from '../doc/reach.js'
 import { replaceWords } from '../doc/replace.js'
-import { addCss } from '../doc/style.js'
+import { named, sheetOf } from '../doc/sizes.js'
+import { addCss, settle } from '../doc/style.js'
 import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
+import { canRename, dropVariant, guisesOf, renameVariant } from '../doc/variants.js'
 import { checkBoard, checkFrame, checkOther, hasDark } from '../view/check.js'
 import { bytesIn } from '../view/files.js'
 import { findIcons, icons } from '../~kit/lucide.js'
-import { change, idleRules, leftOut, linkTokens, mindRules, partsOf, place, unknownTokens } from './change.js'
-import { boardShot, frameShot, lightBlob } from './look.js'
-import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
+import { change, idleRules, leftOut, linkTokens, mindRules, partsOf, place, strayRules, unknownTokens, valuesOf } from './change.js'
+import { boardShot, frameShot, lightBlob, sheetShot } from './look.js'
+import { become, guiseSay, ruleFor, variantsSay, wanted, wantedComponent, wantedGuise } from './variants.js'
+import { pageSay, reaching, widthsSay } from './widths.js'
+import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const NEW = 'frames/new.html' // a page that has no file yet stands with the others
-const SIZES = { phone: [390, 844], tablet: [834, 1194], laptop: [1280, 800], desktop: [1440, 1024] }
+const MANY = 23 // variants of a component in one picture
 
 const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
 
@@ -56,8 +67,44 @@ export function toolsOf(desk, { picture }) {
     const frame = board.frame(id)
     if (!frame) return '' // a component's own page
     if (done?.grown.includes(id)) return `The frame is ${frame.height} px high now, to show all of its page.`
-    const height = contentHeight(view)
-    return height > frame.height ? `The page is ${height} px high and the frame shows ${frame.height} of it: set_frame with height "fit" shows it all.` : ''
+    const height = isHome(frame) ? (ownSize(frame, view)?.height ?? 0) : contentHeight(view)
+    // Of a slide the check says so.
+    return height > frame.height && !sheetOf(frame) ? `The page is ${height} px high and the frame shows ${frame.height} of it: set_frame with height "fit" shows it all.` : ''
+  }
+
+  // framesOf is what the frames that show a page are called.
+  const framesOf = ({ board }, file) => (nameIn(file) ? `component:${nameIn(file)}` : board.frames.filter((one) => one.file === file).map(({ id }) => id).join(' and ') || file)
+
+  // before is what a change of a page is told against: the variants that a component had, and what the board's sheets said.
+  const before = ({ board }, { file }) => ({ guises: nameIn(file) ? guisesOf(board, nameIn(file)) : [], sheets: [...board.texts.keys()].filter((path) => path.endsWith('.css')).map((path) => [path, board.text(path)]) })
+  // reachSay says how far a change goes beyond its frame: to the other pages that a sheet dresses, or to the copies of a
+  // component, and which variants that has since.
+  function reachSay({ board }, { file }, { guises, sheets }) {
+    const own = nameIn(file)
+    const changed = sheets.filter(([path, text]) => board.text(path) !== text).map(([path]) => path)
+    if (!own || !componentOf(board, own)) {
+      return changed.map((path) => {
+        if (path === SHEET) return `This is said in ${SHEET}, so it holds for every copy on the board.`
+        const others = board.frames.filter((one) => one.file !== file && sheetsFor(board, one.file).some((sheet) => sheet.path === path)).map(({ id }) => id)
+        return others.length ? `This is said in ${path}, so it holds on ${listed(others.length > 6 ? [...others.slice(0, 5), `${others.length - 5} more`] : others)} too.` : ''
+      })
+    }
+    const at = [...Map.groupBy(copiesOf(board, own), (copy) => copy.file)]
+    const n = at.reduce((sum, [, all]) => sum + all.length, 0)
+    const fresh = guisesOf(board, own).filter((guise) => !guises.some((one) => sameGuise(one, guise)))
+    return [
+      n ? `Its ${count(n, 'copy', 'copies')} ${n > 1 ? 'follow' : 'follows'}: ${at.map(([path, all]) => `${all.length} in ${framesOf({ board }, path)}`).join(', ')}.` : `It has no copy yet: write, with component "${own}", puts one.`,
+      fresh.length ? `New ${fresh.length > 1 ? 'variants' : 'variant'}: ${fresh.map(guiseSay).join('; ')}. write takes component "${own}" with variant "${guiseSay(fresh[0])}" for a copy that is one, and change takes variant for a copy that is there.` : '',
+    ]
+  }
+
+  // variantIn is the variant of a component that an AI names to delete it or to call it something else, and how many copies
+  // are it.
+  function variantIn({ board }, own, variant) {
+    if (!own) throw new Error('A variant is of a component: say component:<name> in frame.')
+    const guise = wantedGuise(board, own, variant)
+    if (isPlain(guise)) throw new Error(`Say which variant of ${own}: ${variantsSay(board, own) || 'it has none'}.`)
+    return { guise, worn: copiesOf(board, own).filter(({ file, key }) => isWorn(board.page(file).node(key), guise)).length }
   }
 
   // warnings say what of an AI's HTML and CSS came to nothing. text is all that it wrote, html what the page may not have
@@ -65,11 +112,14 @@ export function toolsOf(desk, { picture }) {
   async function warnings(sheet, frame, { text, html = '', css = '', lost = [] }) {
     const names = unknownTokens(sheet.board, text)
     const left = leftOut(html)
-    const idle = css ? idleRules(await sheet.draw(frame), css) : []
+    const own = nameIn(frame.file)
+    const stray = css && !own ? strayRules(sheet.board, css) : []
+    const idle = css ? idleRules(await sheet.draw(frame), css, own && componentOf(sheet.board, own)).filter((part) => !stray.some((one) => one.part === part)) : []
     const near = lost.length ? await icons() : null
     return [
       names.length ? `No token is called ${names.join(', ')}: set_tokens makes it.` : '',
       idle.length ? `Nothing on the page fits ${idle.slice(0, 8).join(', ')}${idle.length > 8 ? ` and ${idle.length - 8} more` : ''}: a slip, or for later?` : '',
+      stray.length ? `${stray.slice(0, 4).map(({ part }) => part).join(', ')} ${stray.length > 1 ? 'speak' : 'speaks'} of the component ${stray[0].name}, on ${frame.id} alone. Say it to component:${stray[0].name}, and every copy follows.` : '',
       ...lost.map((name) => `No icon is called ${name}, so its place is empty. ${findIcons(near, name).length ? `Near it are ${findIcons(near, name).slice(0, 5).join(', ')}` : 'The tool icons finds one'}: change takes attributes {"data-icon": "<name>"}.`),
       left.length ? `Left out: ${left.join(' and ')}. A frame runs nothing and links only the board's own files.` : '',
     ]
@@ -85,6 +135,36 @@ export function toolsOf(desk, { picture }) {
   const drawn = async (html = '') => (asksIcons(html) ? drawIcons(html, await icons()) : { html, lost: [] })
   // sourceOf is an element's HTML for an AI, without the lines of icons that have a name.
   const sourceOf = async (html) => (asksIcons(html) ? shortIcons(html, await icons()) : html)
+
+  // variantsShown is a component as it is and as each of its variants, side by side in one picture.
+  async function variantsShown(sheet, one, all, { scheme, state, scale }) {
+    const shots = []
+    const hidden = []
+    for (const guise of [null, ...all.slice(0, MANY)]) {
+      const view = await sheet.draw(one, { scheme, guise })
+      const { key } = rootOf(view.page)
+      const box = view.box(key)
+      const name = guise ? guiseSay(guise) : 'as it is'
+      if (!box?.width || !box.height) hidden.push(name)
+      else {
+        if (state) view.pretend(key, state)
+        try {
+          shots.push({ name: `${name}, ${Math.round(box.width)}×${Math.round(box.height)}`, canvas: await frameShot(view, { key, scale }) })
+        } finally {
+          if (state) view.pretend(key, null)
+        }
+      }
+    }
+    if (!shots.length) throw new Error('It cannot be seen: it is hidden, or has no size.')
+    const canvas = sheetShot(shots, { dark: scheme === 'dark' })
+    const says = [
+      `${one.id} as it is and as ${all.length > 1 ? 'each of its variants' : 'its variant'}, ${scheme}${state ? `, ${state}` : ''}: ${shots.map(({ name }) => name).join('; ')}.`,
+      hidden.length ? `Not to be seen: ${hidden.join('; ')}.` : '',
+      all.length > MANY ? `${all.length - MANY} more are not shown: say one in variant.` : '',
+      `The picture is ${canvas.width}×${canvas.height}; variant shows one alone.`,
+    ]
+    return { content: [says.filter(Boolean).join(' '), await picture(await lightBlob(canvas))] }
+  }
 
   return {
     async boards(_input, call) {
@@ -110,7 +190,8 @@ export function toolsOf(desk, { picture }) {
         const nodes = inOrder(page, keys)
         if (as === 'html') return cut(await sourceOf(element ? nodes.map((node) => outerOf(page, node)).join('\n') : page.text), 'Read one element, by element.')
         if (as === 'styles') return cut(nodes.slice(0, 6).map((node) => dressOf(view, node, { board: sheet.board })).join('\n\n'), 'Read fewer elements.')
-        const head = element ? '' : `${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one)].filter(Boolean).join(', ')}\n`
+        const own = nameIn(one.file) && variantsSay(sheet.board, nameIn(one.file))
+        const head = element ? '' : `${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one), pageSay(sheet.board, one)].filter(Boolean).join(', ')}\n${own ? `Its variants: ${own}. read as styles gives their rules, and look shows them side by side.\n` : ''}`
         return cut(head + nodes.map((node) => outline(view, node, { board: sheet.board, depth })).join('\n'), 'Read one element, by element.')
       })
     },
@@ -124,13 +205,15 @@ export function toolsOf(desk, { picture }) {
         for (const item of picked.items) {
           if (!sheet.board.frame(item.frame)) continue
           const frame = sheet.frame(item.frame)
+          const own = nameIn(frame.file)
+          const seen = own && item.variant && !isPlain(item.variant) ? `, seen as its variant ${guiseSay(item.variant)}, .${markIn(sheet.board, own) ?? own}${asked(item.variant)}` : ''
           if (!item.element) {
-            lines.push(`the frame ${frame.id} ${quoted(frame.title ?? frame.id)}, ${frame.width}×${frame.height}`)
+            lines.push(`the frame ${frame.id} ${quoted(frame.title ?? frame.id)}, ${frame.width}×${frame.height}${seen}`)
             continue
           }
           const view = await sheet.draw(frame)
           const [key] = view.find(item.element)
-          if (key) lines.push(`in ${frame.id}: ${lineOf(view, view.page.node(key), { board: sheet.board })}`, await sourceOf(outerOf(view.page, view.page.node(key))))
+          if (key) lines.push(`in ${frame.id}${seen}: ${lineOf(view, view.page.node(key), { board: sheet.board })}`, await sourceOf(outerOf(view.page, view.page.node(key))))
         }
         return cut(lines.join('\n'), 'Read one of them, by element.')
       })
@@ -170,7 +253,7 @@ export function toolsOf(desk, { picture }) {
         const kept = locked ? ` ${locked === 1 ? 'One place is locked by the user and stays' : `${locked} places are locked by the user and stay`}.` : ''
         if (!n) return `Nothing ${only ? 'there' : `on ${sheet.board.name}`} says ${quoted(words)}.${kept}`
         await sheet.commit(draft, title ?? `Say “${clip(instead, 24)}” instead of “${clip(words, 24)}”`, [])
-        const where = files.map(({ file, n: times }) => `${nameIn(file) ? `component:${nameIn(file)}` : sheet.board.frames.filter((one) => one.file === file).map(({ id }) => id).join(' and ') || file} ${times}`)
+        const where = files.map(({ file, n: times }) => `${framesOf(sheet, file)} ${times}`)
         return `${count(n, 'place')} ${n === 1 ? 'says' : 'say'} ${quoted(instead)} now: ${where.join(', ')}.${kept} Longer words may stick out: check tells.`
       })
     },
@@ -180,17 +263,16 @@ export function toolsOf(desk, { picture }) {
         const { html: whole, lost } = await drawn(html)
         const { parts, says } = await brought(sheet, NEW, partsOf(whole, css))
         mindRules(parts.css)
-        const [wide, high] = SIZES[size]
         const draft = sheet.board.draft()
-        const box = { width: width ?? wide, height: height ?? high }
+        const box = { width: width ?? named(size).width, height: height ?? named(size).height }
         const next = below ?? beside ? sheet.frame(below ?? beside, { placed: true }) : null
         const id = addFrame(draft, { title, ...box, x: 0, y: 0, note, html: parts.whole ? parts.html : undefined })
         const file = draft.data.frames.find((f) => f.id === id).file
         if (!parts.whole && parts.html) place(draft, file, null, 'inside', parts.html)
         if (parts.css) addCss(draft, file, parts.css)
         linkTokens(draft, file)
-        // Without a height it is as high as what it holds, and as its size at least.
-        if (height === undefined) box.height = Math.max(box.height, await sheet.heightIn(draft, id))
+        // Without a height it is as high as what it holds, and as its size at least; a slide is as high as a slide.
+        if (height === undefined && !sheetOf(box)) box.height = Math.max(box.height, await sheet.heightIn(draft, id))
         draft.set(id, { ...spotFor(sheet.board.draft(), box, next, { under: !!below }), height: box.height })
         if (start || sheet.board.frames.length === 0) draft.set(null, { start: id })
         await sheet.commit(draft, `New frame ${title}`, [{ frame: { id, file } }])
@@ -201,28 +283,32 @@ export function toolsOf(desk, { picture }) {
       })
     },
 
-    write({ board, frame, element, where = 'inside', html, component, css, title }, call) {
+    write({ board, frame, element, where = 'inside', html, component, variant, css, title }, call) {
       return desk.on(call, board, async (sheet) => {
         if ((html === undefined) === (component === undefined)) throw new Error('Give html, or component: one of the two.')
+        if (variant !== undefined && component === undefined) throw new Error('variant is of a component: say which one in component.')
         const one = sheet.frame(frame)
         const { board: now } = sheet
         const draft = now.draft()
         if (component !== undefined) {
-          const made = componentsOf(now).find((c) => c.name === component)
-          if (!made) throw new Error(`There is no component ${component}. ${componentsOf(now).length ? `The components are ${componentsOf(now).map((c) => c.name).join(', ')}.` : 'make_component makes one.'}`)
+          const made = wantedComponent(now, component)
+          component = made.name
           if (!fits(now, component, one.file)) throw new Error('A component cannot stand in itself.')
           html = markupOf(made)
         }
+        const as = variant === undefined ? [] : wanted(now, component, variant)
         const { html: whole, lost } = await drawn(html)
         const { parts, says } = await brought(sheet, one.file, partsOf(whole, css))
         mindRules(parts.css)
-        const words = title ?? (component ? `Add ${component}` : `${where === 'replace' ? 'Write' : 'Add to'} ${one.title || one.id}`)
+        const was = before(sheet, one)
+        const words = title ?? (component ? ['Add', component, variant === undefined ? '' : calledGuise(wantedGuise(now, component, variant)).toLowerCase()].filter(Boolean).join(' ') : `${where === 'replace' ? 'Write' : 'Add to'} ${one.title || one.id}`)
         let keys
         if (parts.whole) {
           if (where !== 'replace' || element) throw new Error('A whole page takes the place of the frame\'s: where "replace", and no element.')
           const page = now.page(one.file)
           if (page) sheet.mind(page, [page.body.key], { whole: true })
           draft.write(one.file, parts.html)
+          if (nameIn(one.file)) settle(draft, one.file)
           if (parts.css) addCss(draft, one.file, parts.css)
           keys = [draft.page(one.file).body.key]
         } else {
@@ -235,11 +321,14 @@ export function toolsOf(desk, { picture }) {
           keys = parts.html ? place(draft, one.file, key, where, parts.html) : (key ? removeAll(draft, one.file, [key]) : place(draft, one.file, null, 'replace', ''), [])
           if (parts.css) addCss(draft, one.file, parts.css)
         }
-        if (component !== undefined) linkSheet(draft, one.file, SHEET)
+        if (component !== undefined) {
+          linkSheet(draft, one.file, SHEET)
+          become(draft, one.file, keys[0], as)
+        }
         linkTokens(draft, one.file)
         const done = await sheet.commit(draft, words, [{ frame: one, keys }])
         if (!done) return 'Nothing changed: the frame said this already.'
-        return tell(sheet, one, keys, done, { more: [...says, ...(await warnings(sheet, one, { text: `${parts.html} ${parts.css}`, html: parts.whole ? '' : html, css: parts.css, lost }))] })
+        return tell(sheet, one, keys, done, { more: [...reachSay(sheet, one, was), ...says, ...(await warnings(sheet, one, { text: `${parts.html} ${parts.css}`, html: parts.whole ? '' : html, css: parts.css, lost }))] })
       })
     },
 
@@ -251,22 +340,27 @@ export function toolsOf(desk, { picture }) {
         const one = sheet.frame(frame)
         const { said, says } = await sheet.bring(one.file, (lead) => ({ changes: changes.map((item) => led(item, lead)), css: css && inCss(css, lead) }))
         const view = await sheet.draw(one)
+        const was = before(sheet, one)
         const draft = sheet.board.draft()
-        const touched = []
+        const [touched, styled] = [[], []]
+        const lost = new Map()
         for (const item of said.changes) {
           if (item.leads_to) sheet.frame(item.leads_to)
           const keys = sheet.keys(view, one, item.element)
           sheet.mind(view.page, keys, { whole: item.text !== undefined })
-          change(draft, view, one, keys, item.leads_to ? { ...item, leads_to: sheet.frame(item.leads_to).id } : item, sheet.board, library)
+          const at = item.style ? reaching(sheet.board, view, one, item.sizes) : view
+          if (item.style) styled.push({ keys, names: Object.keys(valuesOf(item.style)) })
+          change(draft, at, one, keys, item.leads_to ? { ...item, leads_to: sheet.frame(item.leads_to).id } : item, sheet.board, library, (name, things) => lost.set(name, [...(lost.get(name) ?? []), ...things]))
           touched.push(...keys)
         }
         if (css) addCss(draft, one.file, said.css)
         linkTokens(draft, one.file)
         const keys = [...new Set(touched)]
-        const words = title ?? (keys.length ? `Change ${called(view.page, keys)}` : `Style ${one.title || one.id}`)
+        const words = title ?? `${keys.length ? `Change ${called(view.page, keys)}` : `Style ${one.title || one.id}`}${draft.reach ? `, ${saysReach(draft.reach).toLowerCase()}` : ''}`
         const done = await sheet.commit(draft, words, [{ frame: one, keys }])
         if (!done) return 'Nothing changed: it was so already.'
-        return (await tell(sheet, one, keys, done, { each: true, more: [...says, ...(await warnings(sheet, one, { text: JSON.stringify(changes) + (css ?? ''), css }))] })) || 'Done.'
+        const widths = widthsSay(sheet.board, one, await sheet.draw(one), { styled, reach: draft.reach, text: css })
+        return (await tell(sheet, one, keys, done, { each: true, more: [...[...lost].map(([name, things]) => lostSay(name, things)), ...widths, ...reachSay(sheet, one, was), ...says, ...(await warnings(sheet, one, { text: JSON.stringify(changes) + (css ?? ''), css }))] })) || 'Done.'
       })
     },
 
@@ -287,7 +381,7 @@ export function toolsOf(desk, { picture }) {
         let made = keys
         if (into.file === from.file) {
           if (keys.some((key) => inside(parent, view.page.node(key)))) throw new Error('A thing cannot go into itself.')
-          moveTo(draft, from.file, keys, parent.key, index)
+          moveIn(draft, { file: from.file, view }, keys, parent.key, index)
         } else {
           made = unpack(draft, into.file, parent.key, index, pack(view, keys))
           removeAll(draft, from.file, keys)
@@ -311,25 +405,31 @@ export function toolsOf(desk, { picture }) {
           const done = await sheet.commit(draft, `Copy ${called(view.page, [key])}`, [{ frame: one, keys: made }])
           return tell(sheet, one, made, done)
         }
-        const [wide, high] = size ? SIZES[size] : [one.width, one.height]
-        const box = { width: width ?? wide, height: height ?? high }
-        const id = copyFrame(draft, one.id, { same, title: title ?? `${one.title || one.id}${size ? `, ${size}` : ' copy'}`, ...box, x: 0, y: 0 })
+        const like = size ? named(size) : one
+        const box = { width: width ?? like.width, height: height ?? like.height }
+        const id = copyFrame(draft, one.id, { same, title: title ?? `${one.title || one.id}${size ? `, ${like.title.toLowerCase()}` : ' copy'}`, ...box, x: 0, y: 0 })
         if (!same) unlockIn(draft, draft.data.frames.find((f) => f.id === id).file, null)
-        if (height === undefined) box.height = Math.max(box.height, await sheet.heightIn(draft, id))
+        if (height === undefined && !sheetOf(box)) box.height = Math.max(box.height, await sheet.heightIn(draft, id))
         draft.set(id, { ...spotFor(sheet.board.draft(), box, one), height: box.height })
         await sheet.commit(draft, `Copy ${one.title || one.id}`, [{ frame: { id } }])
         const made = sheet.frame(id)
         // At another size other things stick out, are cut off or too small.
         const view = await sheet.draw(made)
         const found = made.width === one.width ? [] : checkFrame(sheet.board, made, view)
-        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}, ${same ? `the same page as ${one.id}: a change of one is a change of both` : made.file}.`, found.length ? `The check says of it at this size:\n${problemsSay(found, new Map([[id, view]]), { most: 12 })}` : ''].filter(Boolean).join('\n')
+        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}, ${same ? pageSay(sheet.board, made) || `the same page as ${one.id}` : made.file}.${same ? ' Words, and what you put in, show in both.' : ''}`, found.length ? `The check says of it at this size:\n${problemsSay(found, new Map([[id, view]]), { most: 12 })}` : ''].filter(Boolean).join('\n')
       })
     },
 
-    remove({ board, frame, elements: selectors }, call) {
+    remove({ board, frame, elements: selectors, variant }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const own = selectors?.length ? null : sheet.component(frame)
+        if (variant !== undefined) {
+          const { guise, worn } = variantIn(sheet, own, variant)
+          dropVariant(draft, own, guise)
+          await sheet.commit(draft, `Delete the variant ${calledGuise(guise)}`, [], true)
+          return `${own} has no variant ${guiseSay(guise)} any more.${worn ? ` Its ${count(worn, 'copy', 'copies')} that ${worn > 1 ? 'were it are' : 'was it is'} as the component is.` : ''} undo brings it back.`
+        }
         if (own) {
           const n = copiesOf(sheet.board, own).length
           dropComponent(draft, own)
@@ -355,11 +455,19 @@ export function toolsOf(desk, { picture }) {
       })
     },
 
-    set_frame({ board, frame, title, note, x, y, width, height, guides, start }, call) {
+    set_frame({ board, frame, title, note, x, y, width, height, guides, grid, start, variant }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const own = frame === undefined ? null : sheet.component(frame)
-        const placed = [x, y, width, height, guides, start].some((one) => one !== undefined)
+        if (variant !== undefined) {
+          const { guise, worn } = variantIn(sheet, own, variant)
+          if (title === undefined) throw new Error('Say in title what the variant is to be called.')
+          if (!canRename(guise)) throw new Error(`${guiseSay(guise)} has no name of its own to change${each(guise).length > 1 ? ': name one of them' : ''}.`)
+          const to = guiseOf(renameVariant(draft, own, each(guise)[0], title))
+          await sheet.commit(draft, `Rename the variant ${calledGuise(guise)} to ${calledGuise(to)}`, [], true)
+          return `The variant ${guiseSay(guise)} of ${own} is ${guiseSay(to)} now${worn ? `, in its ${count(worn, 'copy', 'copies')} too` : ''}.`
+        }
+        const placed = [x, y, width, height, guides, grid, start].some((one) => one !== undefined)
         if (frame === undefined) {
           if (placed) throw new Error('Say which frame: without one, only the title and the note are set, of the board.')
           if (title !== undefined) draft.set(null, { name: title })
@@ -377,6 +485,7 @@ export function toolsOf(desk, { picture }) {
         if (note !== undefined) draft.set(one.id, { note: note.trim() || undefined })
         if (height !== undefined) setHeight(draft, one.id, height === 'fit' ? await sheet.heightIn(draft, one.id) : height)
         if (guides) setGuides(draft, one.id, { ...guidesOf(one), ...guides })
+        if (grid) setGrid(draft, one.id, grid.columns === 0 ? null : { ...(gridOf(one) ?? gridFor({ width: width ?? one.width })), ...grid })
         if (start) draft.set(null, { start: one.id })
         await sheet.commit(draft, `Set ${one.title || one.id}`)
         const now = sheet.frame(one.id)
@@ -458,7 +567,7 @@ export function toolsOf(desk, { picture }) {
         const now = refOf(page, page.node(key) ?? node)
         return [
           all && like.length ? `${made} is a component, and ${now} in ${one.id} with the ${like.length} built like it its first copies.` : `${made} is a component, and ${now} in ${one.id} its first copy.`,
-          `Put more with write, component "${made}". To change it, change the frame "component:${made}": every copy follows, and keeps its own words, icons, pictures and links.`,
+          `Put more with write, component "${made}". To change it, change the frame "component:${made}": every copy follows, and keeps its own words, icons, pictures and links. A rule there makes a variant, such as ${ruleFor(sheet.board, made)} { … }.`,
           !all && like.length ? `${like.length} more on the page ${like.length > 1 ? 'are' : 'is'} built like it. To have ${like.length > 1 ? 'them' : 'it'} follow too: undo, and make it again with alike true.` : '',
         ].filter(Boolean).join('\n')
       })
@@ -469,7 +578,7 @@ export function toolsOf(desk, { picture }) {
       return find.map((words) => `${words}: ${findIcons(all, words).slice(0, each).join(', ') || 'no icon is called that'}`).join('\n')
     },
 
-    look({ board, frame, element, scheme = 'light', state, scale }, call) {
+    look({ board, frame, element, scheme = 'light', state, scale, variant }, call) {
       return desk.on(call, board, async (sheet) => {
         const { frames } = sheet.board
         if (!frame) {
@@ -478,13 +587,19 @@ export function toolsOf(desk, { picture }) {
           return { content: [`The board ${sheet.board.name}, ${count(frames.length, 'frame')}, ${scheme}.`, await picture(await lightBlob(canvas))] }
         }
         const one = sheet.frame(frame)
-        const view = await sheet.draw(one, { scheme })
-        const key = element ? sheet.key(view, one, element) : null
+        const own = nameIn(one.file)
+        if (variant !== undefined && !own) throw new Error('A variant is of a component: look at component:<name>, or at a copy that is one.')
+        const all = own && variant === undefined && !element ? guisesOf(sheet.board, own) : []
+        if (all.length) return variantsShown(sheet, one, all, { scheme, state, scale })
+        const guise = variant === undefined ? null : wantedGuise(sheet.board, own, variant)
+        const view = await sheet.draw(one, { scheme, guise })
+        // A component is shown, and not the page it stands on.
+        const key = element ? sheet.key(view, one, element) : own ? (rootOf(view.page)?.key ?? null) : null
         if (state && !key) throw new Error('A state is of an element: say which.')
         if (state) view.pretend(key, state)
         try {
           const canvas = await frameShot(view, { key, scale })
-          const what = key ? `${element} in ${one.id}, ${boxOf(view, key)}` : `${one.id}, ${one.width}×${one.height}`
+          const what = `${key ? `${element ? `${element} in ` : ''}${one.id}, ${boxOf(view, key)}` : `${one.id}, ${one.width}×${one.height}`}${isPlain(guise) ? '' : `, as ${guiseSay(guise)}`}`
           const more = key ? '' : ` ${sizeSay(sheet, view, one)}`
           return { content: [`${what}, ${scheme}${state ? `, ${state}` : ''}. The picture is ${canvas.width}×${canvas.height}.${more}`.trim(), await picture(await lightBlob(canvas))] }
         } finally {

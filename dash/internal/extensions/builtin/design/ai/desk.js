@@ -4,15 +4,18 @@ import { at, Board, boardsOf, FOLDER } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
 import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
 import { addressOf, inOrder, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
+import { fitted, follows, freed, grows, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
 import { libraryOf, meant, pathIn } from '../doc/library.js'
 import { find } from '../doc/markup.js'
+import { apart } from '../doc/text.js'
+import { sweep } from '../doc/within.js'
 import { takeIn } from '../view/files.js'
 import { FrameView } from '../view/frame.js'
 import { loaded } from './look.js'
+import { COMPONENT, wantedComponent } from './variants.js'
 
 const IDLE = 300_000 // ms after which a board nobody asks for is put away
 const DRAWN = 40 // frames of a board kept drawn
-const COMPONENT = /^component:/ // a component's own page, as a frame that need not be on the board
 
 export class Desk {
   // host is the element the frames are drawn in.
@@ -118,9 +121,7 @@ class Sheet {
   frame(name, { placed = false } = {}) {
     const { frames } = this.board
     if (COMPONENT.test(name)) {
-      const own = name.replace(COMPONENT, '')
-      const one = componentsOf(this.board).find((c) => c.name === own)
-      if (!one) throw new Error(`There is no component ${own}. ${list(componentsOf(this.board).map((c) => c.name), 'The components are', 'The board has none yet')}`)
+      const { name: own } = wantedComponent(this.board, name)
       const frame = frames.find((f) => f.file === fileOf(own))
       if (!frame && placed) throw new Error(`The component ${own} has a page, but no frame on the board: this goes for frames.`)
       return frame ?? { id: name, title: `the component ${own}`, file: fileOf(own), x: 0, y: 0, width: 640, height: 480 }
@@ -131,8 +132,9 @@ class Sheet {
     throw new Error(`There is no frame ${name} on ${this.board.name}. ${list(frames.map((f) => f.id), 'The frames are', 'It has none yet: add_frame makes one')}`)
   }
 
-  // draw shows a frame as the board has it now, and waits for its pictures.
-  async draw(frame, { scheme = 'light' } = {}) {
+  // draw shows a frame as the board has it now, and waits for its pictures. guise is the variant that a component's page is
+  // shown as.
+  async draw(frame, { scheme = 'light', guise = null } = {}) {
     let view = this.views.get(frame.id)
     this.views.delete(frame.id)
     if (!view) {
@@ -148,7 +150,7 @@ class Sheet {
       this.views.delete(id)
     }
     Object.assign(view.host.style, { width: `${frame.width}px`, height: `${frame.height}px` })
-    view.draw(this.board, frame.file, { width: frame.width, height: frame.height, scheme })
+    view.draw(this.board, frame.file, { width: frame.width, height: frame.height, scheme, guise })
     if (!view.page) throw new Error(`${frame.file}, the page of ${frame.id}, is not in the board's folder: write makes it, with where "replace" and no element.`)
     await loaded(view)
     return view
@@ -227,24 +229,41 @@ class Sheet {
     }
   }
 
-  // heightIn is how high the page of a frame is once a draft holds.
-  async heightIn(draft, id) {
+  // seenIn is what one reads of a frame as it is drawn once a draft holds.
+  async seenIn(draft, id, read) {
     this.board.show(draft)
     try {
-      return contentHeight(await this.draw(this.board.frame(id)))
+      const frame = this.board.frame(id)
+      return read(await this.draw(frame), frame)
     } finally {
       this.board.show(null)
     }
   }
 
-  // grow makes the frames that show all of their page high enough to still do so once a draft holds. It
-  // answers those it made higher.
-  async grow(draft, files) {
+  // heightIn is how high the page of a frame is then; a component's frame, how high the component is.
+  heightIn = (draft, id) => this.seenIn(draft, id, (view, frame) => (isHome(frame) && ownSize(frame, view)?.height) || contentHeight(view))
+
+  // keepUp gives the frames of components that a draft changes the size that their components have by it, those that were as
+  // large as they were (doc/framing.js).
+  async keepUp(draft) {
+    const uses = (frame) => this.views.get(frame.id)?.uses?.map(([path]) => path) ?? null
+    for (const { frame, now, free } of follows(draft, this.board.frames, uses)) {
+      const sides = freed(sidesOf(frame, await this.draw(frame)), free)
+      const size = (sides.width || sides.height) && (await this.seenIn(draft, frame.id, (view) => fitted(now, sides, view)))
+      if (size) draft.set(frame.id, size)
+    }
+  }
+
+  // grow gives the frames that show all of their page the height that they need to go on doing so once a draft holds
+  // (doc/framing.js). It answers those it changed.
+  async grow(draft) {
     const grown = []
-    for (const frame of this.board.frames.filter((one) => files.has(one.file) && this.board.page(one.file))) {
-      if (contentHeight(await this.draw(frame)) > frame.height || !draft.data.frames.some((one) => one.id === frame.id && one.height === frame.height)) continue
-      const height = await this.heightIn(draft, frame.id)
-      if (height <= frame.height) continue
+    const uses = (frame) => this.views.get(frame.id)?.uses?.map(([path]) => path) ?? []
+    for (const { frame, now } of grows(draft, this.board.frames, uses)) {
+      if (!this.board.page(frame.file)) continue
+      const was = contentHeight(await this.draw(frame))
+      const height = longer(now, was, await this.heightIn(draft, frame.id))
+      if (!height) continue
       setHeight(draft, frame.id, height)
       grown.push(frame.id)
     }
@@ -257,7 +276,9 @@ class Sheet {
   async commit(draft, title, touched = [], all = false) {
     draft.assets.push(...this.come)
     refreshAll(draft)
-    const grown = await this.grow(draft, new Set(touched.map(({ frame }) => frame.file)))
+    sweep(draft)
+    await this.keepUp(draft)
+    const grown = await this.grow(draft)
     const done = this.board.commit(draft, { title: title.slice(0, 80), by: this.by })
     if (!done) return null
     this.come = []
@@ -292,15 +313,4 @@ function near(page, selector) {
   const asked = [...selector.matchAll(/[.#]?([a-zA-Z][\w-]*)/g)].map((m) => m[1].toLowerCase())
   const alike = (name) => asked.some((word) => Math.min(name.length, word.length) > 2 && (name.includes(word) || word.includes(name) || apart(name, word) < Math.min(3, word.length / 2)))
   return [...names].filter((name) => alike(name.slice(1).toLowerCase())).slice(0, 8)
-}
-
-// apart is how many letters two words differ by.
-function apart(a, b) {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-    row = next
-  }
-  return row[b.length]
 }

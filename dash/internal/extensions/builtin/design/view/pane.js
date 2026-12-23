@@ -6,8 +6,8 @@ import { componentsOf } from '../doc/components.js'
 import { notesOf } from '../doc/notes.js'
 import { command } from './commands.js'
 import { checkBoard, checkFrame, checkOther, hasDark } from './check.js'
-import { FrameView } from './frame.js'
 import { idle } from './soon.js'
+import { spareView } from './spare.js'
 
 const MOST = 40 // problems and steps shown
 
@@ -26,11 +26,7 @@ export class Pane {
   // other is a frame as it is in the scheme that the canvas does not show, drawn where nobody sees it.
   other(frame) {
     const { board, scheme } = this.studio
-    if (!this.spare) {
-      const host = document.body.appendChild(document.createElement('div'))
-      host.className = 'spare'
-      this.spare = new FrameView(host.appendChild(document.createElement('div')))
-    }
+    this.spare ??= spareView()
     this.spare.draw(board, frame.file, { width: frame.width, height: frame.height, scheme: scheme === 'dark' ? 'light' : 'dark' })
     return this.spare
   }
@@ -64,7 +60,10 @@ export class Pane {
     const { studio } = this
     const { board, readOnly } = studio
     if (!board) return nothing
-    const { left, found } = this.check()
+    const { left, found: all } = this.check()
+    // A board that somebody has only just begun has done nothing wrong.
+    const blank = all.length > 0 && all.every((one) => one.blank)
+    const found = blank ? [] : all
     const notes = notesOf(board).filter((note) => !note.done).length
     const { list, at } = board.steps
     const set = (name, title) => (event) => {
@@ -87,8 +86,8 @@ export class Pane {
           </div>
         </section>
         <section class="fd-section">
-          <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'amber' : 'green'}></fd-lamp>`}</h3>
-          ${found.length ? found.slice(0, this.shown ? 200 : 6).map((one) => this.problem(one)) : left ? nothing : html`<p class="fd-caption">Nothing sticks out, is hard to read or leads nowhere${hasDark(board) ? ', in the light and in the dark' : ''}.</p>`}
+          <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : blank ? nothing : html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'amber' : 'green'}></fd-lamp>`}</h3>
+          ${found.length ? found.slice(0, this.shown ? 200 : 6).map((one) => this.problem(one)) : left ? nothing : html`<p class="fd-caption">${blank ? 'As you draw, it says here what sticks out, is hard to read or leads nowhere.' : `Nothing sticks out, is hard to read or leads nowhere${hasDark(board) ? ', in the light and in the dark' : ''}.`}</p>`}
           ${found.length > 6 ? html`<button type="button" class="more" @click=${() => ((this.shown = !this.shown), studio.draw())}>${this.shown ? 'Fewer' : `${found.length - 6} more`}</button>` : nothing}
           ${found.length && !readOnly ? html`<div class="ways"><button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
         </section>
@@ -116,10 +115,11 @@ export class Pane {
       if (frame) studio.pick(one.keys.length ? one.keys.map((key) => ({ frame: frame.id, key })) : [{ frame: frame.id }], { show: true })
       else studio.draw()
     }
+    const { mend } = one
     return html`<button type="button" class="problem" @click=${go}>
       <fd-lamp state=${one.grave ? 'red' : 'amber'}></fd-lamp>
       <span><b>${one.title}${one.keys.length > 1 ? html` <i>× ${one.keys.length}</i>` : nothing}</b>${frame ? html`<small>${[one.name, frame.title || frame.id].filter(Boolean).join(', on ')}</small>` : nothing}<small>${one.text}</small></span>
-    </button>`
+    </button>${mend && !studio.readOnly ? html`<button type="button" class="fd-key mend" data-size="small" @click=${() => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, one.keys)))}>${mend.title}</button>` : nothing}`
   }
 
   // step is one thing that was done: a press goes back to the board as it was after it.

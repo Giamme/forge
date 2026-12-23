@@ -14,6 +14,7 @@ beforeEach(async () => {
   on.studio.canvas = {
     el: document.createElement('div'),
     viewOf: (id) => drawnFrame(on.board, id).view,
+    usesOf: () => null,
     show: vi.fn(),
     stage: { seen: () => ({ x: 0, y: 2000, width: 800, height: 600 }), world: ({ clientX, clientY }) => ({ x: clientX, y: clientY }) },
     at: () => ({}), // the pointer is over no page

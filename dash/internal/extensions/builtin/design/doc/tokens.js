@@ -30,12 +30,13 @@ export function switchOf(items) {
 
 const LENGTH = /^-?[\d.]+(px|rem|em|%|ch|vw|vh)$|^0$/
 const COLOUR = /^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(.*\)|transparent|currentcolor)$/i
-const isColour = (value) => COLOUR.test(value) || (/^[a-z]+$/i.test(value) && !/^(inherit|initial|unset|none|auto|normal|serif|monospace|bold|sans-serif)$/i.test(value) && typeof CSS !== 'undefined' && !!CSS.supports?.('color', value))
+export const isColour = (value) => COLOUR.test(value) || (/^[a-z]+$/i.test(value) && !/^(inherit|initial|unset|none|auto|normal|serif|monospace|bold|sans-serif)$/i.test(value) && typeof CSS !== 'undefined' && !!CSS.supports?.('color', value))
 
-// kindOf says what a token is for: color, space, radius, size (of type), font, weight, line, shadow, length,
-// time or other. The value says most of it, the name the rest.
+// kindOf says what a token is for: color, gradient (or a picture), space, radius, size (of type), font, weight, line,
+// shadow, length, time or other. The value says most of it, the name the rest.
 export function kindOf(name, value) {
   if (isColour(value)) return 'color'
+  if (/^((repeating-)?(linear|radial|conic)-gradient|url|image-set)\(/i.test(value)) return 'gradient'
   if (/shadow|elevation/.test(name)) return 'shadow'
   if (LENGTH.test(value) || /^(calc|clamp|min|max)\(/.test(value)) {
     if (/radius|round|corner/.test(name)) return 'radius'
@@ -88,6 +89,9 @@ export function resolve(tokens, value, scheme = 'light', depth = 0) {
     return said === undefined || depth > 8 ? whole : resolve(tokens, said, scheme, depth + 1)
   })
 }
+
+// paints says that a value is a token that stands for a gradient or a picture, where it could be a colour.
+export const paints = (tokens, value) => tokens.list.some(({ name, kind }) => kind === 'gradient' && value.replace(/\s/g, '') === `var(${name})`)
 
 // namesIn are the tokens that a value names.
 export const namesIn = (value) => [...String(value ?? '').matchAll(/var\(\s*(--[\w-]+)/g)].map(([, name]) => name)
