@@ -5,6 +5,9 @@ import { vi } from 'vitest'
 // serveFiles answers what a built-in extension fetches of its own files, from the disk.
 export const serveFiles = () => vi.stubGlobal('fetch', vi.fn(async (url) => new Response(readFileSync(fileURLToPath(url)))))
 
+// addressed is a path as an address says it, which is how the app gives a file's href.
+const addressed = (path) => path.split('/').map(encodeURIComponent).join('/')
+
 // A project's folder and an extension's store in memory, answering as the bridge does (lib/bridge-api.ts), for
 // the tests of the built-in extensions' own modules. With rooted, a declared folder is where it is in the project: the
 // file a.md of the folder notes is notes/a.md among all files; without it, the folder's paths are the only ones there are.
@@ -38,7 +41,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
           const name = whole.slice(root(folder).length)
           // Across the project a listing has files only, wherever they are.
           if (folder === '.') {
-            if (!kinds || kinds.some((kind) => name.toLowerCase().endsWith(`.${kind}`))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: name })
+            if (!kinds || kinds.some((kind) => name.toLowerCase().endsWith(`.${kind}`))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: addressed(name) })
             continue
           }
           const parts = name.slice(under.length).split('/')
@@ -46,7 +49,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
             const dir = under + parts.slice(0, i).join('/')
             if (i === 1 || deep) entries.set(dir, { path: dir, dir: true, modified: 1 })
           }
-          if (parts.length === 1 || deep) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: whole })
+          if (parts.length === 1 || deep) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: addressed(whole) })
         }
         return { entries: [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), truncated: false }
       },

@@ -1161,6 +1161,59 @@ class ReaderTests(unittest.TestCase):
             self.assertTrue(any('unknown retry source' in warning for warning in data['warnings']))
 
 
+class WholeRunTests(unittest.TestCase):
+    """Who reads every task of a run: its page, its environment, its files and its findings."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.plans = [F.make_plan(Path(tmp.name) / name) for name in ('one', 'two')]
+        self.catalog = Catalog(plans=self.plans, registry=False)
+        self.keys = [reader.run_key(plan) for plan in self.plans]
+
+    def together(self, read, calls):
+        """Makes each (name, key) call at once, `read` standing in for what reads the run."""
+        failed = []
+
+        def one(name, key):
+            try:
+                getattr(self.catalog, name)(key)
+            except Exception as error:
+                failed.append(error)
+        fakes = {name: lambda path, *a, **k: read(path) for name in ('detail', 'run_environment', 'files_detail', 'run_findings')}
+        with patch.multiple(reader, **fakes):
+            threads = [threading.Thread(target=one, args=call) for call in calls]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(20)
+        self.assertEqual(failed, [])
+
+    def test_those_of_one_run_take_turns(self):
+        """Side by side they get in each other's way: three panels on a run of 300 tasks took four times as long."""
+        lock, inside, most, reads = threading.Lock(), [], [], []
+
+        def read(path):
+            with lock:
+                inside.append(path)
+                most.append(len(inside))
+            time.sleep(.03)
+            with lock:
+                inside.remove(path)
+                reads.append(path)
+            return dict(path=str(path), repo=None)
+        self.together(read, [(name, self.keys[0]) for name in ('get', 'environment', 'files', 'findings') * 2])
+        self.assertEqual((len(reads), max(most)), (8, 1))
+
+    def test_one_run_does_not_wait_for_another(self):
+        both = threading.Barrier(2)
+
+        def read(path):
+            both.wait(10)                                  # only when the other is being read too
+            return dict(path=str(path), repo=None)
+        self.together(read, [('findings', key) for key in self.keys])
+
+
 class StopRecordTests(unittest.TestCase):
     """The run files a stop leaves: infra.txt, the pause keys, lateral.tsv, ledger.tsv, decision.md, decisions.tsv
     and max_attempts, as the plan's tasks and scheduler carry them."""

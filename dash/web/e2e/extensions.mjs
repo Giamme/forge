@@ -28,7 +28,7 @@ import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { lostOnTheWay } from './lost.mjs'
@@ -886,6 +886,10 @@ try {
     else step(`the starter in ${theme}, ${mode}`)
     if (shots) await page.screenshot({ path: join(shots, `starter-${theme}-${mode}.png`) })
   })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const behind = await oneStepBehind(starterFrame)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  if (behind) fail(`with less motion what an extension sets shows one step late, in ${behind} parts of its page`)
 
   // Floating, then in a window of its own: the runs are there each time.
   await tabOf('Starter runs').click()

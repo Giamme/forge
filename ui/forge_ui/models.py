@@ -26,6 +26,8 @@ _SIZE = 4096
 _PASS = ('PASS', 'MERGED')
 _TIERS = ('low', 'medium', 'high')
 _LOCK = threading.Lock()
+_ASKED = threading.Lock()
+_WAITING = [0]         # who asks for the facts now: one works them out, the others wait for it
 _RUNS = OrderedDict()  # realpath -> (signature, computed at, facts)
 # realpath -> the balanced profile's recommendation, or None when that file could not be read.
 # Kept for the process, including a failure: the next server picks up an edited file, not this one.
@@ -368,13 +370,14 @@ def _signature(summary, root):
             summary['final_review'], root)
 
 
-def _cached(path, summary, now, root):
+def _cached(path, summary, now, root, give_way):
     real = os.path.realpath(path)
     sig = _signature(summary, root)
     hit = _RUNS.get(real)
     if hit is not None and hit[0] == sig and not ('RUNNING' in summary['counts'] and now - hit[1] > _RUNNING_S):
         _RUNS.move_to_end(real)
         return hit[2]
+    give_way(lambda: _WAITING[0])
     facts = _facts(path, summary, root)
     _RUNS[real] = (sig, now, facts)
     _RUNS.move_to_end(real)
@@ -383,8 +386,20 @@ def _cached(path, summary, now, root):
     return facts
 
 
-def collect(found):
-    """Models: the facts of every run of `found` ((path, source) pairs), newest run first."""
+def collect(found, give_way=lambda waiting: None):
+    """Models: the facts of every run of `found` ((path, source) pairs), newest run first. `give_way` is called before
+    each run that is read, with what says how many requests wait for these facts: a first look at thousands of runs
+    takes a while, and the other pages are answered meanwhile."""
+    with _ASKED:
+        _WAITING[0] += 1
+    try:
+        return _collect(found, give_way)
+    finally:
+        with _ASKED:
+            _WAITING[0] -= 1
+
+
+def _collect(found, give_way):
     # One computation at a time: a cold cache reads every run once, not once per request.
     with _LOCK:
         now = time.time()
@@ -395,7 +410,7 @@ def collect(found):
             if len(tasks) + summary['task_count'] > _MAX_ROWS:
                 truncated = True
                 break
-            facts = _cached(path, summary, now, reader.repo_root(identity, summary['repo']))
+            facts = _cached(path, summary, now, reader.repo_root(identity, summary['repo']), give_way)
             tasks += facts['tasks']
             reviews += facts['reviews']
             warnings += facts['warnings']

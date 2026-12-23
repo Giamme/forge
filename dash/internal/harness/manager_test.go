@@ -353,16 +353,17 @@ func TestAnUpdateWaitsForWhatUsesItsHarness(t *testing.T) {
 func TestTheHistoryRecordsWhatEachCommandChanged(t *testing.T) {
 	r := newRig(t, nil)
 	r.m.Scan(context.Background())
+	// A record is kept first and told a moment later: waitFor waits for both.
 	waitFor := func(n int) []Record {
 		t.Helper()
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
-			if got := r.m.History(10); len(got) >= n {
+			if got := r.m.History(10); len(got) >= n && r.count(HistoryTopic) >= n {
 				return got
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
-		t.Fatalf("the history has %d records, want %d", len(r.m.History(10)), n)
+		t.Fatalf("the history has %d records and was told %d times, want %d", len(r.m.History(10)), r.count(HistoryTopic), n)
 		return nil
 	}
 
@@ -393,8 +394,8 @@ func TestTheHistoryRecordsWhatEachCommandChanged(t *testing.T) {
 	if got := r.m.History(10); len(got) != 4 {
 		t.Errorf("the history keeps %d records: the update cancelled before it ran is not one", len(got))
 	}
-	if r.count(HistoryTopic) < 4 {
-		t.Errorf("the history was published %d times", r.count(HistoryTopic))
+	if got := r.count(HistoryTopic); got != 4 {
+		t.Errorf("the history was told %d times, want once a record", got)
 	}
 	if got := failure(command.State{State: command.Failed, Exit: &exit}); got != "it exited 1" {
 		t.Errorf("a failure with no output: %q", got)
