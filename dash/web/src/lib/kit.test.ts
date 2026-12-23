@@ -396,6 +396,38 @@ describe("the kit's client", () => {
     input.remove()
   })
 
+  it('leaves a field its own keys, and a Mac all but those with Cmd', () => {
+    const box = make('<textarea></textarea><p tabindex="0">Here</p><div></div>')
+    const field = box.querySelector('textarea')!
+    const inside = document.createElement('input')
+    box.querySelector('div')!.attachShadow({ mode: 'open' }).append(inside)
+    // stays says that the kit leaves a key to the browser, and does not hand it to the app.
+    const stays = (key: string, more: KeyboardEventInit, el: Element = field) => {
+      const event = new KeyboardEvent('keydown', { key, ...more, bubbles: true, cancelable: true, composed: true })
+      el.dispatchEvent(event)
+      return !event.defaultPrevented
+    }
+    const ctrl = { ctrlKey: true }
+    for (const key of ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Insert', 'a', 'Z']) expect(stays(key, ctrl), key).toBe(true)
+    expect(stays('ArrowLeft', { ...ctrl, shiftKey: true }), 'a word is picked').toBe(true)
+    expect(stays('ArrowLeft', ctrl, inside), 'a field in a shadow').toBe(true)
+    expect(stays('\u044f', { ...ctrl, code: 'KeyZ' }), 'undo on a Russian keyboard').toBe(true)
+    expect(stays('k', ctrl), 'the palette').toBe(false)
+    expect(stays('b', ctrl), 'the sidebar').toBe(false)
+    expect(stays('ArrowRight', { altKey: true, shiftKey: true }), 'the next panel').toBe(false)
+    expect(stays('ArrowLeft', { ...ctrl, altKey: true, shiftKey: true }), 'a tab goes left').toBe(false)
+    expect(stays('ArrowLeft', ctrl, box.querySelector('p')!), 'outside of a field').toBe(false)
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    expect(stays('@', { altKey: true, code: 'KeyL' }), '@ on a German keyboard').toBe(true)
+    expect(stays('ArrowLeft', { altKey: true }), 'a word to the left').toBe(true)
+    expect(stays('k', ctrl), 'to the end of the line').toBe(true)
+    expect(stays('ArrowLeft', { metaKey: true }), 'the begin of the line').toBe(true)
+    expect(stays('k', { metaKey: true }), 'the palette on a Mac').toBe(false)
+    expect(stays('@', { altKey: true, code: 'KeyL' }, box.querySelector('p')!), 'outside of a field').toBe(false)
+    platform.mockRestore()
+    box.remove()
+  })
+
   it('has a field being typed in take its value before a key of the header is pressed', async () => {
     const box = make('<input value="4"><p tabindex="0">Here</p>')
     const input = box.querySelector('input')!
