@@ -235,6 +235,18 @@ iteration 28 on it is told to use 120 at most, and uses about that.
 
 Together the two take forge's own share of a security run from 18.4 s to 14.2 s on eight tasks of `dev2`.
 
+**What a session's time is.** Most of it is thinking. On the 31 security tasks of the
+[second unseen set](#on-a-second-set-of-unseen-tasks), per run:
+
+| Session | Requests to the model | Tool calls | Tokens written, and how many of them thinking | Time at the model |
+|---|---|---|---|---|
+| plain | 7.7 | 11.8 | 14,100, 75% | 111 s |
+| `balanced`, the implementer | 6.0 | 8.9 | 11,200, 79% | 89 s |
+| `balanced`, the reviewer | 4.9 | 4.2 | 5,300, 71% | 38 s |
+| the rules alone, one session | 5.9 | 8.3 | 10,600 | 84 s |
+
+So several commands in one call, or fewer of them, would save little. What shortens a run is less thinking.
+
 ## Security: where there is room to gain
 
 Web-Bench leaves little room: plain is near 89 there and the ceiling is near 93. SusVibes leaves a lot. Before the
@@ -1140,6 +1152,9 @@ One run of each setup per task.
 
 - **The price half of the goal holds** on tasks nobody had looked at. For a score that cannot be told from plain's,
   `balanced` takes about 0.7× the money and no more time, and `lite` a third of the money.
+- **Part of that price is the prompt cache.** forge's sessions keep it for five minutes, plain's for the hour that the CLI
+  uses on a subscription. Replayed with five minutes on both sides, as with an API key, `balanced` costs 0.85× plain (0.89×
+  on the web projects, 0.86× on the security tasks, 0.79× on the large changes), `lite` 0.42× and the rules alone 0.74×.
 - **On security tasks the time is saved in the tests, not in the thinking.** Of plain's 207 seconds there, 111 go to the model
   and 96 to the commands that it runs, mostly tests. `balanced` spends 126 seconds at the model, 1.14× as long, and 60 on
   commands and on forge's own work. On an idle machine tests take less time, so there the two would come out closer. On the
@@ -1529,6 +1544,8 @@ difference counts only when it is more than 2.5 times its standard error, not tw
 - **Load must not decide the time.** Tests take longer on a busy machine, and plain runs more of them, so load flatters
   forge. Where a group's wall time is within 1.1× plain's and its time at the model is not, a quiet round decides: twelve
   tasks of the group, taken by a seeded draw, once more with plain and `balanced` side by side and nothing else running.
+  A task weighs in the draw as much as it has runs in the test, so nine of the twelve small ones are security tasks. The
+  draw was fixed before any score or time of this set was looked at.
 
 This test is the loop's last for now, whichever way it comes out. That was decided while it ran, before any of its scores
 was looked at. So was what a later round starts from:
@@ -1598,7 +1615,8 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
-SusVibes, and iteration 11 0.94× and 0.98× (with sonnet:low as the builder 0.39× and 0.60×).
+SusVibes, and iteration 11 0.94× and 0.98× (with sonnet:low as the builder 0.39× and 0.60×). Iteration 28 costs 0.89× and
+0.86× on the second unseen set, and `lite` 0.36× and 0.48×.
 
 Dropped on the way: a second pass after the implementation that writes and runs its own acceptance check (+0.0 ± 1.3 at
 1.56× the cost and 1.72× the time on 6 projects), and the shortened review instructions above.

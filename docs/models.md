@@ -55,7 +55,8 @@ What it says:
 - **More effort did not help sonnet.** `sonnet:medium` cost more than `sonnet:low` and scored −5.9 ± 3.4 against `opus:low`.
 - **On tasks that nobody had looked at, the lead is a tie.** The 20 tasks above are ones that forge's rules were made on.
   On [64 others](bench-loop.md#the-verdict) (web projects, security tasks and large changes) `balanced` scored level with
-  plain for 0.70× the cost and 0.86× the time, and `lite` for 0.35× and 0.72×. What holds is the saving.
+  plain for 0.70× the cost and 0.86× the time, and `lite` for 0.35× and 0.72×. What holds is the saving. Part of it is
+  forge's shorter prompt cache: with an API key, where plain's is as short, the costs are 0.85× and 0.42×.
 
 The recommendation:
 
