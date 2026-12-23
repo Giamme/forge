@@ -102,7 +102,7 @@ class SetupTests(unittest.TestCase):
     def test_the_guided_pass_lists_each_clis_models_with_their_ids(self):
         rc, out = self.on_terminal([])
         self.assertEqual(rc, 0, out)
-        self.assertIn('opus (claude-opus-5-5)', out)
+        self.assertIn('opus (claude-opus-5-6)', out)
         self.assertRegex(out, r'codex\s+not found')
         self.assertNotIn('must not be called', out)
 
