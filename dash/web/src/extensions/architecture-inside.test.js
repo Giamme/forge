@@ -69,6 +69,7 @@ function wide(
 ): void {}
 const NAMES = LIST.map((one) => one.name)
 const slow = new Promise((go) => setTimeout(go))
+const format = (one: Money): string => FORMAT.format(one.cents / 100)
 `
     const { things } = await deepOf({ 'a.tsx': text }).one('a.tsx')
     expect(things.map(({ name, kind, sign }) => `${kind === 'component' ? 'function' : kind} ${name}${sign ?? ''}`)).toEqual([
@@ -84,6 +85,8 @@ const slow = new Promise((go) => setTimeout(go))
       // What only runs over a list is a value, and no function.
       'value NAMES',
       'value slow',
+      // What it calls has its name too.
+      'function format(one: Money): string',
     ])
   })
   it.each([
@@ -129,6 +132,18 @@ describe('who calls it', () => {
     // Where a file is all about one class its methods go by their own names.
     expect(await callers(files, 'src/store.ts', 'save')).toEqual(['src/shop.ts#Shop.sell:6 call'])
     expect(await callers(files, 'src/store.ts', 'drop')).toEqual(['src/shop.ts#clear:11 call'])
+  })
+  it('through a variable that says what it is, or was made as one', async () => {
+    const files = {
+      'src/store.ts': 'export class Store {\n  save(cart: string) {\n    return cart\n  }\n  drop() {}\n}\n',
+      'src/main.ts': "import { Store } from './store'\n\nconst store = new Store()\n\nexport function sell() {\n  return store.save('tea')\n}\n",
+      'src/store.test.ts': "import { Store } from './store'\n\nlet sut: Store\nbeforeEach(() => {\n  sut = new Store()\n})\nit('drops', () => {\n  sut.drop()\n})\n",
+    }
+    expect(await callers(files, 'src/store.ts', 'save')).toEqual(['src/main.ts#sell:6 call'])
+    expect((await callers(files, 'src/store.ts', 'drop')).map((one) => one.replace(/#.*:/, ':'))).toEqual(['src/store.test.ts:8 call'])
+    // In one file too, where another class has a method of that name.
+    const { things, uses } = await deepOf({ 'src/all.ts': 'class Shelf {\n  save() {}\n}\nclass Store {\n  save() {}\n}\nconst store = new Store()\nexport const sell = () => store.save()\n' }).one('src/all.ts')
+    expect(uses[things.findIndex(({ name }) => name === 'sell')].map(({ own, how }) => `${things[own].id} ${how}`)).toEqual(['store name', 'Store.save call'])
   })
   it('through an interface, where one class alone answers for it', async () => {
     const files = {

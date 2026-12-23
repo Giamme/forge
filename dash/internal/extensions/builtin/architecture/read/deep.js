@@ -148,7 +148,7 @@ export class Deep {
       const own = this.typeOf(one, SELF)
       return own === null ? at(-1, false) : this.member(one, own, name, far)
     }
-    if (!field) return this.member(one, holder, name, far)
+    if (!field) return this.member(one, holder, name, far, of)
     let there = { one, at: holder }
     for (const own of field.split('.')) {
       const type = this.fieldOf(there.one, there.at, own)
@@ -196,12 +196,19 @@ export class Deep {
     return { one: there, at: found.id ? there.places.get(found.id) : -1 }
   }
 
-  // member leads to what a class has, also when it has it from another, or in another file as in Go. A class without it
-  // stands for it.
-  member(one, holder, name, far) {
+  // member leads to what a class has, also when it has it from another, or in another file as in Go; of a value, by the
+  // name it is asked by, to what its class has: export const orders = new OrderStore(). One without it stands for it.
+  member(one, holder, name, far, asked = '') {
     const at = one.things.findIndex((thing) => thing.over === holder && (thing.name === name || thing.name === `#${name}` || thing.names?.includes(name)))
     if (at >= 0) return { path: one.path, id: one.things[at].id, sure: true }
     if (far < FAR) {
+      const held = asked && holder >= 0 && /^values?$/.test(one.things[holder].kind) ? typeIn(one, one.language, asked) : null
+      const kept = held && this.classOf(one, held, far + 1)
+      if (kept?.wants) return kept
+      if (kept && !(kept.one === one && kept.at === holder)) {
+        const own = this.member(kept.one, kept.at, name, far + 2)
+        if (own.wants || own.sure) return own
+      }
       const type = holder < 0 ? one.through?.name.split('.').pop() : one.things[holder].name
       const apart = this.state.mates?.get(dirOf(one.path))?.get(type)?.get(name)
       if (apart && apart !== one.path) return this.leads({ path: apart, name, of: type }, far + 1)

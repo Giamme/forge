@@ -1,10 +1,11 @@
 // story.js: how the project grew, in words and numbers, beside the film of it (film.js): on the left every stop of its
 // life, the one on the map with what changed there; on the right the project as it was then, or how one part grew.
 import { html, nothing, ref } from '../~kit/html.js'
+import { grownWords, lasting } from '../map/past.js'
 import { markOf } from './film.js'
 import { toTell } from './goal.js'
 import { pictureOf } from './pictures.js'
-import { broken, day, lasting, number, partKey, plural, sentence, talkKey } from './words.js'
+import { broken, day, number, partKey, plural, sentence, talkKey } from './words.js'
 
 const FEW = 8
 
@@ -19,7 +20,7 @@ export function story(studio, change) {
   return html`<div class="fd-scroll list" @keydown=${(event) => down(film, event)}>
     <header class="about">
       <p class="fd-line"><button type="button" class="fd-tool" aria-label="Back to the project as it is" data-tip="Back" data-keys="Escape" @click=${() => film.leave()}><fd-icon name="arrow-left" size="15"></fd-icon></button><b class="fd-grow">How it grew</b></p>
-      <h2>${ready ? grown(past, lasting(last.time - first.time)) : `${plural(line.length, 'commit')} in ${lasting(last.time - first.time)}`}</h2>
+      <h2>${ready ? grownWords(past) : `${plural(line.length, 'commit')} in ${lasting(last.time - first.time)}`}</h2>
       ${ready ? html`<p class="fd-caption">${plural(line.length, 'commit')}${stops.length < line.length ? `, shown at ${stops.length} of them` : ''}</p>` : nothing}
       ${ready ? html`<div class="keys">${talkKey(studio, 'Explain it', toTell(film), { variant: '' })}</div>` : nothing}
     </header>
@@ -43,13 +44,6 @@ export function story(studio, change) {
       </li>`
     })}</ol>
   </div>`
-}
-
-// grown says in one line how the whole became larger or smaller: by its files, or by its lines where those are as many.
-function grown(past, time) {
-  const [files, lines] = [past.files(''), past.lines('')].map((all) => [all[0], all.at(-1)])
-  const by = ([from, to], one) => `From ${number(from)} to ${plural(to, one)} in ${time}`
-  return files[0] !== files[1] ? by(files, 'file') : lines[0] !== lines[1] ? by(lines, 'line') : `As large as ${time} before`
 }
 
 // changes are what a stop did to the architecture, from the top.

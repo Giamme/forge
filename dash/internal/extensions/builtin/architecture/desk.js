@@ -3,9 +3,10 @@
 import { Atlas } from './map/atlas.js'
 import { Book } from './map/book.js'
 import { changesOf, headline, wordsOf } from './map/compare.js'
-import { tiesBoth } from './map/ties.js'
+import { Found } from './map/found.js'
 import { movesOf, Past } from './map/past.js'
 import { joinsOf, nowIn } from './map/things.js'
+import { tiesBoth } from './map/ties.js'
 import { turnsOf } from './map/together.js'
 import { Deep } from './read/deep.js'
 import { Git } from './read/git.js'
@@ -262,6 +263,13 @@ export class Desk {
       texts: (of, paths) => this.texts(of, paths),
       near: (of, folders) => this.near(of, folders),
     }))
+  }
+
+  // found are the ways through the code of a state that were followed so far (map/found.js).
+  found(state) {
+    const deep = this.deep(state)
+    if (state.found?.deep !== deep) state.found = new Found(deep)
+    return state.found
   }
 
   // insides reads what some files of a map hold, before and after, as the map takes it (map/things.js). With users it

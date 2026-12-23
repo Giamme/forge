@@ -4,12 +4,11 @@
 import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { FOLDER, idFor } from './map/book.js'
-import { nameOfThing, refOf } from './map/names.js'
-import { layerOf } from './map/rules.js'
 import { THINGS } from './map/sorts.js'
 import { fileOf } from './map/things.js'
-import { nameOfEnd, noteKey } from './map/told.js'
-import { baseOf, dirOf } from './read/resolve.js'
+import { nameOfEnd } from './map/told.js'
+import { aboutOf, openNow } from './view/about.js'
+import { Arrivals } from './view/arrive.js'
 import { Changes } from './view/changes.js'
 import { Code } from './view/code.js'
 import { chord, command, COMMANDS, press } from './view/commands.js'
@@ -26,13 +25,11 @@ import { meet } from './view/meet.js'
 import { menuOf, saves } from './view/menu.js'
 import { legend, strip, tip, tools, wayOf } from './view/over.js'
 import { Parts } from './view/parts.js'
-import { plainPictureOf } from './view/pictures.js'
 import { save } from './view/save.js'
 import { Small } from './view/small.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
 import { Theirs } from './view/theirs.js'
-import { wishOf } from './view/wish.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -71,7 +68,8 @@ const inspector = new Inspector(studio, $('right'))
 const code = new Code(studio, $('code'))
 const forms = new Forms(studio, $('form'))
 const small = new Small(studio, $('small'))
-const theirs = new Theirs(studio, { go: show, fits, seen: (ask) => visible && forge.bus.send({ topic: 'seen', data: { ask } }) })
+const arrivals = new Arrivals(studio, { scoped, find: (text) => lists.parts.look(text), say: (...what) => theirs.say(...what) })
+const theirs = new Theirs(studio, { go: (context) => arrivals.show(context), fits: (context) => arrivals.fits(context), seen: (ask) => visible && forge.bus.send({ topic: 'seen', data: { ask } }) })
 let visible = true
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
@@ -124,7 +122,7 @@ Object.assign(studio, {
   },
   // tab goes to one of the lists, which may be shut.
   tab(tab) {
-    if (!(tab in TABS)) return undefined
+    if (!Object.hasOwn(TABS, tab)) return undefined
     if (!sides[0].open) sides[0].set?.(true)
     if (tab !== 'flows') lists.flows.stop()
     if (tab !== 'health') studio.finding = null
@@ -441,7 +439,7 @@ const tell = soon(() => {
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = atlas ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
-  once('chat', { chat: 'architect', items: about() }, forge.chat.context)
+  once('chat', { chat: 'architect', items: aboutOf(studio) }, forge.chat.context)
   keepSoon()
   pickedSoon()
 }, 200)
@@ -449,44 +447,9 @@ const tell = soon(() => {
 // What the person has before them is kept for the AI's tools too, which may be asked from a terminal: the page they look
 // at says it.
 const pickedSoon = soon(() => {
-  const { project, compare, picked, road, change, finding, step, view, ref, film } = studio
-  if (!project || !studio.atlas || !visible) return
-  // Who stands together the map alone knows: the tools hear of the parts themselves.
-  const told = (id) => (studio.atlas.get(id)?.group ? studio.atlas.get(id).parts : [id])
-  const { here } = map
-  const at = studio.atlas.get(here)?.group ? studio.atlas.get(here).over : here
-  const two = compare && !film.first && { title: compare.title, from: compare.from, to: compare.to, ...(compare.direct && { direct: true }), ...(compare.run && { run: compare.run }), ...(compare.task && { task: compare.task }) }
-  once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: { ref: film.stop?.commit ?? ref, at, tab: view.tab, compare: two || null, parts: picked.flatMap(told).slice(0, 20), road: road && ![road.from, road.to].some((id) => studio.atlas.get(id)?.group) ? [road.from, road.to] : null, change, finding, ...(step && { flow: step.flow, step: step.step }) } }, forge.store.set)
+  const { project } = studio
+  if (project && studio.atlas && visible) once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: openNow(studio, map.here) }, forge.store.set)
 }, 300)
-
-// about is what the person has before them, for the Architect to read with their next message.
-function about() {
-  const { atlas, compare, picked, project, film } = studio
-  if (!atlas) return []
-  const list = (some) => some.slice(0, 12).map((one) => one.part).join(', ')
-  const items = [
-    film.shown
-      ? { id: 'past', title: compare.title, icon: 'history', text: `The Architecture page shows how ${project.name} grew, at one of ${film.past.stops.length} stops: ${film.first ? `its first code, at ${compare.to}` : `as it was at ${compare.to}, with what changed since the stop before, ${compare.from}. ${compare.headline}`}.` }
-      : compare
-        ? { id: 'compare', title: compare.title, icon: 'git-compare', text: `The Architecture page compares two versions of ${project.name}: from ${compare.from} (${compare.one}) to ${compare.now ? 'now, with what is not committed' : `${compare.to} (${compare.two})`}. ${compare.headline}. Its note is kept under the key ${noteKey(compare)}.` }
-        : { id: 'map', title: project.name, icon: 'waypoints', text: `The Architecture page shows the map of ${project.name}, ${studio.ref === 'now' ? 'as it is on the disk' : `at ${studio.ref}`}.` },
-  ]
-  for (const id of picked.filter((one) => one !== '').slice(0, 5)) {
-    const part = atlas.get(id)
-    if (part.kind === 'thing') {
-      const { uses, used } = studio.ties(id)
-      const names = (some) => (some ?? []).slice(0, 14).map((one) => `${one.thing ? nameOfThing(one.thing) : one.name || one.path} (${one.path}${one.thing ? `:${one.thing.line}` : ''})`).join(', ') || 'nothing'
-      items.push({ id, title: studio.nameOf(id), icon: 'code', text: `Picked: the ${THINGS[part.sort][0]} \`${studio.nameOf(id)}\` in ${part.path}, lines ${part.thing.line} to ${part.thing.end}. Uses: ${names(uses)}. Used by: ${names(used)}.` })
-      continue
-    }
-    items.push({ id, title: studio.nameOf(id), icon: plainPictureOf(atlas, id), text: `Picked: ${part.group ? `${part.parts.length} parts that the map shows together, as they have most to do with each other: ${part.first.slice(0, 40).join(', ')}` : `\`${part.path || project.name}\`, a ${part.kind}`}${part.files > 1 && !part.group ? ` of ${part.files} files` : ''}${layerOf(atlas, id) ? `, in the layer ${layerOf(atlas, id).title}` : ''}. Uses: ${list(atlas.neighbours(id, 'from')) || 'nothing'}. Used by: ${list(atlas.neighbours(id, 'to')) || 'nothing'}.` })
-  }
-  const road = studio.openRoad
-  if (road) items.push({ id: 'road', title: `${studio.nameOf(road.from)} → ${studio.nameOf(road.to)}`.slice(0, 80), icon: 'arrow-right', text: `Picked: what ${refOf(atlas, road.from)} uses of ${refOf(atlas, road.to)}:\n${road.links.slice(0, 20).flatMap((link) => (link.after.length ? link.after : link.before).slice(0, 2).map((use) => `${use.from}:${use.line}${use.names ? ` ${use.names.join(', ')}` : ''}`)).join('\n')}` })
-  const one = studio.openChange ?? studio.openFinding
-  if (one) items.push({ id: 'line', title: studio.openChange ? 'The open change' : 'The open finding', icon: studio.openChange ? 'git-compare' : 'activity', text: `Open: ${one.say.map((word) => (typeof word === 'string' ? word : (word.part ?? word.name ?? word.file))).join('')}${one.at.length ? `\n${one.at.slice(0, 20).map(({ path, line }) => `${path}:${line}`).join('\n')}` : ''}` })
-  return items.slice(0, 7).map((item) => ({ ...item, id: item.id.slice(0, 120), title: item.title.slice(0, 80), text: item.text.slice(0, 1100) }))
-}
 
 const run = (id) => {
   if (id === 'run') return studio.startRun()
@@ -550,39 +513,6 @@ for (const key of sides) {
 
 // ---- which project, and what in it
 
-// show goes to what the page was opened for (view/wish.js): a comparison, a run or one of its tasks, a pull request, and
-// in it a part, a road, a change, a finding, a flow, a file with its line, or a tab.
-async function show(context) {
-  if (!context) return
-  const wish = wishOf(context)
-  const { key: same, parts, road, compare, run: key, task, change, tab, find, found, file, flow, step } = wish
-  if (same && studio.compare && noteKey(studio.compare) === same) studio.tab('changes')
-  else if (compare) await studio.compareWith(compare)
-  else if (key) {
-    const id = `run ${key}${task ? ` ${task}` : ''}`
-    if (studio.compare?.id !== id) await studio.compareWith({ id, run: key, task })
-  } else if (!scoped && (wish.branch || wish.commit)) await studio.bring(wish)
-  if (!studio.atlas) return
-  if (tab in TABS) studio.tab(tab)
-  if (find) {
-    studio.seek()
-    lists.parts.look(find)
-  }
-  const at = (path) => studio.atlas.at(path) ?? path
-  if (road) studio.pickRoad(at(road[0]), at(road[1]), { show: true })
-  else if (parts.length) studio.pick(parts.map(at), { show: true })
-  if (change) studio.pickChange(change)
-  if (found) {
-    studio.tab('health')
-    studio.pickFinding(found)
-  }
-  if (flow) {
-    studio.tab('flows')
-    studio.pickStep(flow, step)
-  }
-  if (file) await showFile(file)
-}
-
 // ended tells of the last run that went against the architecture, once, with a key that goes there (background.js).
 const ended = () => studio.attempt(async () => {
   if (scoped || !visible || !studio.atlas) return
@@ -591,31 +521,6 @@ const ended = () => studio.attempt(async () => {
   await forge.store.remove({ key: 'ended', scope: 'project' })
   if (studio.compare?.run !== value.run) theirs.offer(value.title, { run: value.run }, 'rocket')
 })
-
-// fits says whether this page can show what a context names: a run's page keeps to its run.
-function fits({ run, compare, branch, commit, found, flow }) {
-  return !scoped || (!compare && !found && !flow && (run ? run === studio.home?.run : !branch && !commit))
-}
-
-// showFile goes to a file, or to one of its lines: 'path' or 'path:12'. For one the map does not show, such as a
-// picture, it goes to the folder it is in.
-async function showFile(file) {
-  const [, path, line] = /^(.+?)(?::(\d+))?(?:[:-]\d+)*$/.exec(file) ?? []
-  const states = (studio.compare ? [studio.compare.after, studio.compare.before] : [studio.state]).filter(Boolean)
-  if (studio.atlas.at(path) === null && states.some((state) => state.files.get(path)?.test)) studio.set({ tests: true })
-  const at = studio.atlas.at(path)
-  if (at !== null) {
-    if (!line || studio.atlas.get(at).kind !== 'file') studio.pick([at], { show: true })
-    // The line itself is what one came for; the map shows the function it is in.
-    else await studio.into(path, { line: Number(line) })
-    return line ? studio.peek({ path, line: Number(line) }) : undefined
-  }
-  if (!states.some((state) => state.paths.has(path))) return theirs.say(`There is no ${path} in this version of ${studio.project.name}`, 'info', { stays: true })
-  let folder = dirOf(path)
-  while (folder && studio.atlas.at(folder) === null) folder = dirOf(folder)
-  if (folder) studio.pick([studio.atlas.at(folder)], { show: true })
-  return theirs.say(`${baseOf(path)} has no place of its own on the map${folder ? `: this is ${studio.nameOf(studio.atlas.at(folder))}, where it is` : ''}`, 'info', { stays: true })
-}
 
 async function begin(project, context = null) {
   if (project?.id !== studio.project?.id || (!studio.atlas && !studio.problem)) {
@@ -639,7 +544,7 @@ async function begin(project, context = null) {
       first()
     }
   }
-  await show(context)
+  await arrivals.show(context)
   ended()
 }
 

@@ -348,8 +348,10 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
       const found = mates.get(own)?.get(name)
       if (found !== undefined) return toOwn(i, found, line, how)
       if (own >= 0) {
-        toOwn(i, own, line, how)
-        return inherit(i, things[own].bases, name, line, how)
+        // sut.save(order), where the file says let sut: OrderStore, or const sut = new OrderStore().
+        const held = /^values?$/.test(things[own].kind) ? types.get(type) : undefined
+        toOwn(i, own, line, held ? 'name' : how)
+        return held ? member(i, held, name, line, how) : inherit(i, things[own].bases, name, line, how)
       }
       return inherit(i, through.bases, name, line, how)
     }

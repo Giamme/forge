@@ -268,6 +268,27 @@ export function countsOf(atlas) {
   }))
 }
 
+// dayOf is the day of a time in seconds.
+export const dayOf = (time) => new Date(time * 1000).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
+
+// lasting is how long a stretch of time is, in one word that fits: days, weeks, months or years.
+export function lasting(seconds) {
+  const days = Math.max(1, Math.round(seconds / 86400))
+  if (days < 14) return many(days, 'day')
+  if (days < 60) return many(Math.round(days / 7), 'week')
+  if (days < 365 * 2) return many(Math.round(days / 30.44), 'month')
+  return many(Math.round(days / 365.25), 'year')
+}
+
+// grownWords says in one line how the whole became larger or smaller: by its files, or by its lines where those are as
+// many.
+export function grownWords(past) {
+  const time = lasting(past.stops.at(-1).time - past.stops[0].time)
+  const [files, lines] = [past.files(''), past.lines('')].map((all) => [all[0], all.at(-1)])
+  const by = ([from, to], one) => `From ${from.toLocaleString('en')} to ${many(to, one)} in ${time}`
+  return files[0] !== files[1] ? by(files, 'file') : lines[0] !== lines[1] ? by(lines, 'line') : `As large as ${time} before`
+}
+
 // storyOf says in a few words what happened at a stop: the parts that moved, came and went, what the project talks to
 // since then, who uses whom, and where nothing of that did, what grew the most: words, and {name}s that stand out.
 export function storyOf(past, i, atlas) {

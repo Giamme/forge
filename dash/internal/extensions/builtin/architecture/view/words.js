@@ -1,7 +1,8 @@
 // words.js: the small pieces the panes are written with: a sentence with its parts, the lines that prove it, numbers
 // and times.
 import { html, nothing } from '../~kit/html.js'
-import { labelOf, many, titleOf } from '../map/names.js'
+import { labelOf, titleOf } from '../map/names.js'
+import { dayOf as day } from '../map/past.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { pictureOf } from './pictures.js'
 
@@ -25,17 +26,7 @@ export const broken = (text) => text.split(/(?<=[^\s/])(?=\/)/).map((word, i) =>
 // within names who wrote something, as one says it within a sentence.
 export const within = (by) => (!by || by === 'Architect' ? 'the Architect' : by.replace(/^An? /, (one) => one.toLowerCase()))
 
-// day is the day of a time in seconds.
-export const day = (time) => new Date(time * 1000).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
-
-// lasting is how long a stretch of time is, in one word that fits: days, weeks, months or years.
-export function lasting(seconds) {
-  const days = Math.max(1, Math.round(seconds / 86400))
-  if (days < 14) return many(days, 'day')
-  if (days < 60) return many(Math.round(days / 7), 'week')
-  if (days < 365 * 2) return many(Math.round(days / 30.44), 'month')
-  return many(Math.round(days / 365.25), 'year')
-}
+export { day }
 
 // ago says when something was, from a time in seconds.
 export function ago(time, now = Date.now()) {

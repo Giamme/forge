@@ -502,11 +502,13 @@ describe('keys', () => {
 describe('what the page is opened for', () => {
   it('is what another page says of it, and nothing that is not of its kind', () => {
     const plain = (wish) => Object.fromEntries(Object.entries(wish).filter(([, value]) => value !== undefined))
-    expect(plain(wishOf(null))).toEqual({ step: 0, parts: [] })
-    expect(plain(wishOf({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', goal: 'Log in', status: 'done' }))).toEqual({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', step: 0, parts: [] })
-    expect(plain(wishOf({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi' }))).toEqual({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi', step: 0, parts: [] })
-    expect(plain(wishOf({ run: ['k1'], branch: {}, pull: '7', step: -1, title: 'x'.repeat(3000), parts: ['web', 3, {}], road: ['web'], file: 'web/a.js:12' }))).toEqual({ step: 0, parts: ['web'], file: 'web/a.js:12' })
-    expect(plain(wishOf({ part: 'web', road: ['web', 'core'] }))).toEqual({ step: 0, parts: ['web'], road: ['web', 'core'] })
+    expect(plain(wishOf(null))).toEqual({ parts: [] })
+    expect(plain(wishOf({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', goal: 'Log in', status: 'done' }))).toEqual({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', parts: [] })
+    expect(plain(wishOf({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi' }))).toEqual({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi', parts: [] })
+    expect(plain(wishOf({ run: ['k1'], branch: {}, pull: '7', step: -1, title: 'x'.repeat(3000), parts: ['web', 3, {}], road: ['web'], file: 'web/a.js:12' }))).toEqual({ parts: ['web'], file: 'web/a.js:12' })
+    expect(plain(wishOf({ part: 'web', road: ['web', 'core'] }))).toEqual({ parts: ['web'], road: ['web', 'core'] })
+    expect(plain(wishOf({ way: 'POST /orders', step: 2, reach: true, past: 'ab12', solid: false }))).toEqual({ way: 'POST /orders', step: 2, reach: true, past: 'ab12', solid: false, parts: [] })
+    expect(plain(wishOf({ way: 7, reach: false, past: 1, solid: 'yes' }))).toEqual({ parts: [] })
   })
   it('or two versions, called after what they are', () => {
     expect(wishOf({ compare: { from: 'v1', to: 'v2' } }).compare).toEqual({ id: 'two v1 v2', title: 'v2 against v1', icon: 'git-compare', from: 'v1', to: 'v2' })

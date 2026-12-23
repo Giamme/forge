@@ -95,7 +95,8 @@ describe('reading', () => {
     const said = await use('part', { path: 'website' })
     expect(said).toContain('## Website')
     expect(said).toContain('web/pages/cart.js:1 price')
-    expect(await use('part', { path: './core/price.js:2' })).toContain('- price :2')
+    expect(await use('part', { path: './core/price.js' })).toContain('- price :2')
+    expect(await use('part', { path: './core/price.js:2' })).toContain('## price')
     expect(await use('part', { path: 'PostgreSQL' })).toContain('Outside the project: database.')
   })
   it('tells how two are joined, or by which way one comes to the other', async () => {
@@ -251,7 +252,7 @@ describe('with the open map', () => {
     expect(await use('show', { parts: ['core', 'store'] })).toBe('The map is not open: the user has a key in the app that opens it there.')
     expect(call.ui.open).toHaveBeenCalledWith({ panel: 'map', context: { parts: ['core', 'store'] } })
     open = true
-    expect(await use('show', { link: { from: 'web', to: 'core' }, say: 'here' })).toBe('It is on the user’s map now.')
+    expect(await use('show', { link: { from: 'web', to: 'core' }, say: 'here' })).toBe('On the user’s map is now Website → core.')
     expect(sent.at(-1).data).toMatchObject({ title: 'here', where: { road: ['web', 'core'] } })
     await use('show', { flow: 'Buying', step: 9 })
     expect(sent.at(-1).data).toMatchObject({ title: 'shows step 2 of "Buying"', where: { flow: 'buy', step: 1 } })

@@ -29,6 +29,9 @@ export function doorsOf(atlas) {
   })
 }
 
+// doorOfThing is a function as such a place: a way can begin at any.
+export const doorOfThing = ({ path, thing }) => ({ id: `function ${path}#${thing.id}`, kind: 'function', text: nameOfThing(thing), path, line: thing.line, at: { path, id: thing.id, lines: null } })
+
 // aside are the places a project keeps for what is not its own work: what they do is told last.
 const ASIDE = /(^|\/)(examples?|samples?|demos?|scripts?|tools?|hack|deps|third_party|vendor|benches|benchmarks?|docs?|fixtures|playground|stories)\/|(^|\/)(?:build\.(?:rs|go|zig)|(?:run_?)?tests?\.\w+)$/i
 const VERBS = { POST: 6, PUT: 4, PATCH: 4, DELETE: 3, GET: 2 }
@@ -168,8 +171,7 @@ export class Found {
     this.tried = 0
     this.busy = false
   }
-  // way answers the flow that begins at a door, or at any function: { id, kind: 'function', text, path, at }, at being
-  // the place as read/walk.js takes it.
+  // way answers the flow that begins at a door; at of one that is a function is the place as read/walk.js takes it.
   async way(atlas, door, { anew = false } = {}) {
     if (this.known.has(door.id) && !anew) return this.known.get(door.id)
     const { deep } = this

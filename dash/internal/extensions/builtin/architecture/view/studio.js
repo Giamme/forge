@@ -2,8 +2,8 @@
 // it, what is picked, and how the map is looked at. The parts of the page draw from it and call it.
 import { changesOf, headline, placeOf } from '../map/compare.js'
 import { nowIn } from '../map/crowds.js'
-import { Felt, startsOf } from '../map/felt.js'
-import { doorsOf, Found } from '../map/found.js'
+import { Felt, startsIn, startsOf } from '../map/felt.js'
+import { doorOfThing, doorsOf } from '../map/found.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
@@ -623,12 +623,25 @@ export class Studio {
 
   // found works them out, of the state the map shows.
   get found() {
-    const deep = this.desk.deep(this.atlas.after)
-    if (this.ways?.deep !== deep) this.ways = new Found(deep)
-    return this.ways
+    return (this.ways = this.desk.found(this.atlas.after))
   }
-  // trail follows the code from where something comes in, or from any function, and opens the way as a flow.
-  async trail(door) {
+  // doorFor is where a way begins that somebody names: the address, the page, the command or the message that comes in, by
+  // its id or its text, or a function, 'path#name'; null where there is none.
+  async doorFor(named) {
+    const { atlas, desk } = this
+    const known = doorsOf(atlas).find((door) => door.id === named) ?? doorsOf(atlas).find((door) => door.text === named)
+    if (known) return known
+    const ref = named.replace(/^function /, '')
+    const file = atlas.at(fileOf(ref))
+    if (file === null || fileOf(ref) === ref || atlas.get(file).kind !== 'file') return null
+    await desk.look(atlas, [file])
+    const { one } = desk.sides(atlas, file)?.after ?? {}
+    const thing = one?.things.find(({ id }) => id === ref.slice(fileOf(ref).length + 1))
+    return thing ? doorOfThing({ path: one.path, thing }) : null
+  }
+  // trail follows the code from where something comes in, or from any function, and opens the way as a flow, all of it or
+  // at one of its steps.
+  async trail(door, step = -1) {
     const { desk, atlas } = this
     this.trailing = door
     this.draw()
@@ -636,7 +649,7 @@ export class Studio {
       const flow = await this.found.way(atlas, door)
       if (desk !== this.desk || this.trailing !== door) return
       this.view = { ...this.view, tab: 'flows' }
-      await this.pickStep(flow.id, -1)
+      await this.pickStep(flow.id, Math.min(step, flow.steps.length - 1))
     } finally {
       if (this.trailing === door) this.trailing = null
       this.draw()
@@ -683,7 +696,7 @@ export class Studio {
     if (id) await desk.look(this.atlas, [this.atlas.get(id).path])
     const { atlas } = this
     if (desk !== this.desk || felts !== this.felts || !atlas.get(id)) return
-    const felt = new Felt(atlas, desk.deep(atlas.after), id ? { of: id, starts: this.startsIn(id) } : startsOf(atlas, (path) => this.inside(path)))
+    const felt = new Felt(atlas, desk.deep(atlas.after), id ? { of: id, starts: this.startsAt(id) } : startsOf(atlas, (path) => this.inside(path)))
     felts.set(id, felt)
     const on = () => desk === this.desk && felts === this.felts && felts.get(id) === felt
     await felt.work(atlas, { on, news: () => on() && this.draw() })
@@ -691,12 +704,10 @@ export class Studio {
     if (this.radius === felt) this.spread()
     this.draw()
   }
-  // startsIn are the functions of a file or a class, or one function alone.
-  startsIn(id) {
-    const { path, kind, thing } = this.atlas.get(id)
-    const { one } = this.desk.sides(this.atlas, path).after
-    const within = (own) => own && (own.id === thing.id || within(one.things[own.over]))
-    return [...(kind === 'file' ? [{ path: one.path, id: '' }] : []), ...one.things.filter((own) => kind === 'file' || within(own)).map((own) => ({ path: one.path, id: own.id, thing: own }))]
+  startsAt(id) {
+    const { path, thing } = this.atlas.get(id)
+    const { one } = this.desk.sides(this.atlas, path)?.after ?? {}
+    return startsIn(one, thing ? one?.things.find((own) => own.id === thing.id) : null)
   }
   // reach shows on the map how far the comparison is felt, or what a change of a part would reach; asked again it does
   // no more.

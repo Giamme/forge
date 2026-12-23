@@ -298,12 +298,15 @@ function givesOf(text) {
 
 // saidOf is what a thing is called with, in its first lines, what the words over it say, and what it is made after.
 function saidOf(thing, { written, lines, text, starts, id }) {
-  // Its name may be the beginning of another word on the line.
+  // Its name may be the beginning of another word on the line, be its type's too, as in `Order Order(int id)`, or be
+  // called there, as in `const format = (one) => FORMAT.format(one)`: it is the first that is given something.
   const line = lines[thing.line - 1]
-  let place = line.length
-  for (let i = line.indexOf(thing.name); i >= 0; i = line.indexOf(thing.name, i + 1)) {
-    if (/[\w$]/.test(line[i - 1] ?? '') || /^[\w$]/.test(line.slice(i + thing.name.length))) continue
-    if (place === line.length || /^\s*[?!]?\s*(?:<[^()]*>)?\s*\(/.test(line.slice(i + thing.name.length))) place = i + thing.name.length
+  let [place, given] = [line.length, false]
+  for (let i = line.indexOf(thing.name); i >= 0 && !given; i = line.indexOf(thing.name, i + 1)) {
+    const after = line.slice(i + thing.name.length)
+    if (/[\w$]/.test(line[i - 1] ?? '') || /^[\w$]/.test(after)) continue
+    given = /^\s*(?:[?!]?\s*(?:<[^()]*>)?\s*\(|:(?!:)|=(?!=))/.test(after)
+    if (given || place === line.length) place = i + thing.name.length
   }
   const from = starts[thing.line - 1] + place
   let sign = ''

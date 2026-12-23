@@ -1,6 +1,6 @@
 ---
 name: forge-architecture
-description: Read a project's architecture before changing its code, and see what a change does to it, from the map that the Forge dashboard app draws of any repository. Its parts and what uses what with file and line, its layers and rules, circles, and two versions compared. Work through Architecture's tools while the app is open, or on docs/architecture/map.json without it. Use when asked how a project is built, what a branch or a run does to its architecture, to describe its parts, set layers or rules or write a flow; and before and after a change that touches more than one part.
+description: Read a project's architecture before changing its code, and see what a change does to it, from the map that the Forge dashboard app draws of any repository. Its parts and what uses what with file and line, what the code does from an address or a function on, who feels a change and which tests would notice, its layers and rules, circles, two versions compared, and how it grew. Work through Architecture's tools while the app is open, or on docs/architecture/map.json without it. Use when asked how a project is built or how something in it works, what a branch or a run does to its architecture, what is safe to change, to describe its parts, set layers or rules, or write a flow or a tour; and before and after a change that touches more than one part.
 allowed-tools: [Read, Write, Edit, Grep, Glob, "Bash(forge dash ext tools*)", "Bash(forge dash ext call architecture__*)"]
 ---
 
@@ -10,7 +10,7 @@ The person sees the project as a map in **Architecture**, an app inside the Forg
 
 | What | Where it comes from |
 |---|---|
-| The parts, what uses what, circles, what two versions differ in | Read from the code each time, at any commit. Nobody writes it down |
+| The parts, their functions, what uses what, circles, what two versions differ in | Read from the code each time, at any commit. Nobody writes it down |
 | What parts are for, their names, layers, rules, flows, links that no import shows, notes on changes | `docs/architecture/map.json`, a file of the repository |
 
 ## Two ways to work
@@ -38,8 +38,11 @@ and rules hold; what uses what you find in the imports yourself.
 ## Before you change code
 
 1. `architecture__overview`: the parts, the layers from the top, the rules. Put what you add where it belongs.
-2. `architecture__part` for what you are about to change. "Used by" is what can break.
-3. Before one part uses another that it did not use before, `architecture__links` says whether they are joined
+2. `architecture__part` for what you are about to change: a folder, a file, or a function as `path#name`. "Used by"
+   is who calls it.
+3. `architecture__reach of=path#name` before you change what others use. It says from which pages, addresses and
+   commands it is felt, and which tests call it.
+4. Before one part uses another that it did not use before, `architecture__links` says whether they are joined
    already, and in which direction. A link that goes up a layer or against a rule needs another way: move what both
    need down a layer, or hand it in from above.
 
@@ -50,11 +53,18 @@ and rules hold; what uses what you find in the imports yourself.
 done: a broken rule, a link against the layers, a new circle. If it has to stay, say so to the person, with the
 reason. Do not change a rule to make it fit, and do not accept a finding in their name.
 
+`architecture__reach` with the same names the tests that would notice, so run those first, and what you changed that
+no test comes to: write one, or say that there is none.
+
 ## When you are asked about the architecture
 
 - **How is it built?** `overview`, then `part` and `links` for what the question is about. Give the place of what you
   claim, as `path:line`. `look` gives you a picture of the map: from a shell it prints where it put it, so open that
   file. `show` brings a part, a link or a change onto the person's own map.
+- **How does something work?** `follow` with an address, a page, a command or a function tells what happens from there
+  on, each step with its line. It reads the text of the code and runs nothing, so open the file where a way ends early.
+- **What breaks if this changes?** `reach` with `of`. Name who feels it by what people do with it.
+- **Why is it like this?** `grew`: when a part came, when a circle closed, and at which commit.
 - **What does this change do?** `changes` with a `run`, a `branch`, or `from` and `to`. Say what it means, not what is
   in the list: what it moves, whether that is good, the smallest mend for what is not. `explain` keeps that as a note
   over the change, in three to eight sentences.
@@ -65,8 +75,9 @@ reason. Do not change a rule to make it fit, and do not accept a finding in thei
 - **Layers and rules.** Find them in the code before you write them. `set_layers` takes them from the top down and
   answers with each line that goes up: a few are mistakes, many mean that the layers are wrong. `set_rule` keeps
   something to one part (`only`, `to`) or two parts asunder (`from`, `never`), with a reason in `why`.
-- **How does something go through it?** `set_flow`: five to ten steps from part to part, each with a sentence and the
-  line that does it. The person plays it on the map.
+- **Write down how something goes through it.** `follow` first, then `set_flow`: five to ten steps from part to part,
+  each with a sentence and the line that does it. The person plays it on the map. A tour for somebody who is new is a
+  flow too, whose steps have `to` only.
 
 `undo` takes back your own last steps. What the person wrote is theirs: change it only when they ask.
 

@@ -3,6 +3,7 @@
 import { changesOf, headline } from '../map/compare.js'
 import { search } from '../map/find.js'
 import { isCalled } from '../map/names.js'
+import { nameOfEnd } from '../map/told.js'
 
 // partOf is the part a path or a name stands for: 'services/api', 'Orders', 'PostgreSQL'. '' and '.' are the project.
 export function partOf(atlas, name) {
@@ -118,7 +119,7 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct }
   }
   if (from || to) {
     const pair = { from: from ?? (await trunkFor(to)), to: to ?? 'now', ...(direct && { direct }) }
-    return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : pair.to} against ${pair.from}` }
+    return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : nameOfEnd(pair.to, pair.to)} against ${nameOfEnd(pair.from, pair.from)}` }
   }
   const open = (await openOf(call))?.compare
   if (open) return open

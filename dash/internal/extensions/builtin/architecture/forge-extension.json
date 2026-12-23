@@ -57,13 +57,14 @@
       "title": "Ask the Architect",
       "icon": "sparkles",
       "agent": "architect",
-      "hello": "Ask what a part is for, how one leads to another, or what a change means. It looks at the same map as you, and can write names, layers and rules on it: each is one step, and you can take it back.",
+      "hello": "Ask what a part is for, what happens when somebody does something, or what a change would reach. It looks at the same map as you, and can write names, layers and rules on it: each is one step, and you can take it back.",
       "starters": [
-        "Look through this project and say what each part is for",
-        "Propose layers for this project, and the rules that keep them",
-        "Follow what happens from the first click to the database, as a flow",
-        "What does the open comparison change, and is that good?",
-        "Which circle should be cut first, and how?"
+        "Show me around: make a tour of this project that I can play on the map",
+        "Look through this project and write on the map what each part is for",
+        "What happens when somebody uses the most important thing this does?",
+        "What does the open comparison change, who feels it, and is that good?",
+        "What is the most dangerous thing to change here, and why?",
+        "Propose layers for this project, and the rules that keep them"
       ]
     }
   ],
@@ -84,13 +85,13 @@
     },
     "part": {
       "title": "Read one part",
-      "description": "All about one folder, one file, or something outside the project: what it is for, what it uses and what uses it with the lines where, what it holds, the addresses it answers, the tables and settings it names, the rules it is under, and what is worth mending in it.",
+      "description": "All about one folder, one file, one function or class, or something outside the project: what it is for, what it uses and what uses it with the lines where, what it holds, the addresses it answers, the tables and settings it names, the rules it is under, and what is worth mending in it. Of a function it tells how it is called, each one it calls and each one that calls it.",
       "handler": "page",
       "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
-          "path": { "type": "string", "description": "A part, by its path or its name on the map: services/api, Orders, PostgreSQL", "minLength": 1, "maxLength": 1000 },
+          "path": { "type": "string", "description": "A part, by its path or its name on the map: services/api, Orders, PostgreSQL. A function or a class as path#name, such as src/store.ts#Store.save, by one of its lines as path:line, or by its name alone where only one is called so", "minLength": 1, "maxLength": 1000 },
           "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
         },
         "required": ["path"]
@@ -154,6 +155,49 @@
         }
       }
     },
+    "follow": {
+      "title": "Follow the code from a place",
+      "description": "What happens from a place on, step by step: from an address that is asked, a page that opens, a command, a message, a program that starts, or from any function. Each step is a function with the line that leads to it, the tables it reads and writes, and the systems it talks to; what a step calls stands under it. With nothing named it lists where something comes in. It is read from the code as it is written, so what a library calls, or what is handed over while the program runs, can be missing.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "description": "An address, a page, a command or a message, or a part of its name: POST /orders. Or a function, as path#name. Left out: the list of all places where something comes in", "minLength": 1, "maxLength": 1000 },
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+        }
+      }
+    },
+    "reach": {
+      "title": "See what a change reaches",
+      "description": "Who feels a change: the pages, addresses and commands that lead to what changed, each function that calls it and from how far, the tests that would notice, and what no test comes to. With of it tells what a change of one file, class or function would reach before anybody makes it: ask before you change something that others use. Else it tells what a run, a branch, or any two versions reach; with nothing named the comparison the user has open, else what is not committed yet, else the branch that is checked out.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "of": { "type": "string", "description": "What is to change: a function or a class as path#name, a file, or a small folder", "minLength": 1, "maxLength": 1000 },
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run, by its id: what it changes from where it began", "minLength": 1, "maxLength": 80 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+        }
+      }
+    },
+    "grew": {
+      "title": "Read how the project grew",
+      "description": "The life of the project in up to 24 stops, from its first code to now: what came and went at each, what it began to talk to, how large it was then, and where circles and broken rules came in. With a part it tells how that one grew. Good for why something is as it is, and for when it became so. The first time all stops are read, which can take half a minute.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "of": { "type": "string", "description": "One part, by its path; also one that is gone by now. Left out: the whole project", "minLength": 1, "maxLength": 1000 }
+        }
+      }
+    },
     "health": {
       "title": "Look for what is worth mending",
       "description": "Code that goes against a rule or the layers, parts that need each other in a circle, parts that most others lean on, files that change together with no link between them, very long files, files nothing uses, imports that lead nowhere. Each comes with why it matters, what would mend it, where it is, and its key for accept and show.",
@@ -169,24 +213,26 @@
     },
     "selection": {
       "title": "See what is picked",
-      "description": "What the user looks at on the map: the version or the comparison that is open, and the part, the link, the change, the finding or the step of a flow they picked. What they mean by \"this\" and \"here\".",
+      "description": "What the user looks at on the map: the version or the comparison that is open, or the stop in the life of the project, and the part, the function, the link, the change, the finding or the step of a flow they picked. What they mean by \"this\" and \"here\".",
       "handler": "page",
       "timeout": 300
     },
     "look": {
       "title": "Look at the map",
-      "description": "A picture of the map as the user sees it: the whole project, what stands around some parts, some parts by themselves with what joins them, the layers, a comparison, or a flow. Look after you change layers, and before you speak of the shape of something.",
+      "description": "A picture of the map as the user sees it: the whole project, what stands around some parts, what is in a file, some parts by themselves with what joins them, the layers, a comparison, how far a change is felt, or a flow; flat, or standing up in 3D. Look after you change layers, and before you speak of the shape of something.",
       "handler": "page",
       "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
-          "of": { "type": "array", "description": "The parts to have in the middle, by path or name. Left out: the whole project, or where the comparison changes something", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 12 },
+          "of": { "type": "array", "description": "The parts to have in the middle, by path or name, or functions, as path#name. Left out: the whole project, or where the comparison changes something", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 12 },
           "only": { "type": "array", "description": "Draw only these parts, and what joins them", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 24 },
+          "inside": { "type": "boolean", "description": "Of files: show the functions and types in them, and how those hang together" },
           "layers": { "type": "boolean", "description": "Draw the project by its layers, not by its folders" },
-          "lens": { "type": "string", "description": "Colour the parts by their language, by how often they change, by whether a test reaches them, or by their layer", "enum": ["language", "busy", "tests", "layer"] },
+          "lens": { "type": "string", "description": "Colour the parts by their language, by how often they change, by whether a test reaches them, by their layer, or by how near they are to a change: that of the comparison, or one of the part in of", "enum": ["language", "busy", "tests", "layer", "reach"] },
+          "solid": { "type": "string", "description": "Stand the map up in 3D, and what the height of a part says: how many lines it has, how much uses it, how often it changes, or nothing. In a comparison it says how much of it changed", "enum": ["lines", "used", "busy", "same"] },
           "health": { "type": "boolean", "description": "Mark circles and broken rules in red" },
-          "flow": { "type": "string", "description": "A flow, by its id or title", "minLength": 1, "maxLength": 200 },
+          "flow": { "type": "string", "description": "A flow, by its id or title. Or a place where something comes in, or a function, as follow takes it: the way the code takes from there", "minLength": 1, "maxLength": 1000 },
           "step": { "type": "integer", "description": "Which step of the flow, from 1", "minimum": 1, "maximum": 200 },
           "open": { "type": "boolean", "description": "The comparison that the user has open" },
           "show": { "type": "string", "description": "In a comparison: both versions over each other, or only one", "enum": ["both", "before", "after"] },
@@ -277,7 +323,7 @@
     },
     "set_flow": {
       "title": "Write a flow",
-      "description": "Writes how something goes through the project, step by step: a login, an order, a run. The user plays it on the map. Each step goes from one part to another, with a sentence on what happens and the line where it does. With the id of a flow it changes that one, and steps replace all its steps.",
+      "description": "Writes how something goes through the project, step by step: a login, an order, a run; or a tour from part to part for somebody who is new. The user plays it on the map. Each step goes from one part to another, with a sentence on what happens and the line where it does. With the id of a flow it changes that one, and steps replace all its steps.",
       "handler": "page",
       "timeout": 300,
       "input": {
@@ -294,14 +340,15 @@
             "items": {
               "type": "object",
               "properties": {
-                "from": { "type": "string", "description": "Where the step begins: the smallest part that does it, by path. Left out: from outside, such as a person or a clock", "minLength": 1, "maxLength": 1000 },
-                "to": { "type": "string", "description": "Where it goes: a part, or something outside such as PostgreSQL", "minLength": 1, "maxLength": 1000 },
+                "from": { "type": "string", "description": "Where the step begins: the smallest part that does it, by path, or a function as path#name. Left out: from outside, such as a person or a clock", "minLength": 1, "maxLength": 1000 },
+                "to": { "type": "string", "description": "Where it goes: a part, a function as path#name, or something outside such as PostgreSQL", "minLength": 1, "maxLength": 1000 },
                 "says": { "type": "string", "description": "What happens, in one plain sentence", "minLength": 1, "maxLength": 300 },
                 "where": { "type": "string", "description": "The line that does it, as path:line", "minLength": 1, "maxLength": 1000 }
               },
               "required": ["to", "says"]
             }
           },
+          "way": { "type": "string", "description": "Take the steps from the code: the place where something comes in, or the function, that follow was asked about. Steps of your own are taken instead of these", "minLength": 1, "maxLength": 1000 },
           "remove": { "type": "boolean", "description": "Delete the flow" }
         }
       },
@@ -390,18 +437,21 @@
     },
     "show": {
       "title": "Show something on the map",
-      "description": "Brings something onto the user's map: parts, the link between two, a comparison, the change of a file, a finding, or a step of a flow. Use it when you speak of something they should have before them. If the map is not open, they get a key that opens it there.",
+      "description": "Brings something onto the user's map: parts, functions, the link between two, a comparison, the change of a file, what a change reaches, a finding, a step of a flow, the way the code takes from a place, or the project as it was. Use it when you speak of something they should have before them. If the map is not open, they get a key that opens it there.",
       "handler": "page",
       "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
-          "parts": { "type": "array", "description": "Parts, by path or name", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 20 },
+          "parts": { "type": "array", "description": "Parts, by path or name, or functions, as path#name", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 20 },
           "link": { "type": "object", "description": "What one part uses of another", "properties": { "from": { "type": "string", "description": "The part that uses the other", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "description": "The part it uses", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] },
           "file": { "type": "string", "description": "A file and its line, as path:line", "minLength": 1, "maxLength": 1000 },
           "finding": { "type": "string", "description": "A finding, by its key", "minLength": 1, "maxLength": 2000 },
-          "flow": { "type": "string", "description": "A flow, by its id or title", "minLength": 1, "maxLength": 200 },
-          "step": { "type": "integer", "description": "Which step of the flow, from 1", "minimum": 1, "maximum": 200 },
+          "flow": { "type": "string", "description": "A flow, by its id or title. Or a place where something comes in, or a function, as follow takes it: the way the code takes from there", "minLength": 1, "maxLength": 1000 },
+          "step": { "type": "integer", "description": "Which step of the flow, from 1. Left out: the first, or all of the way where the flow comes from the code", "minimum": 1, "maximum": 200 },
+          "reach": { "type": "string", "description": "What a change of this would reach: a file, or a function as path#name. The word changes stands for the comparison", "minLength": 1, "maxLength": 1000 },
+          "past": { "type": "string", "description": "The project as it was, in how it grew: at a commit or a tag that grew tells, or start for its first code", "minLength": 1, "maxLength": 250 },
+          "solid": { "type": "boolean", "description": "Stand the map up in 3D, or with false lay it flat again" },
           "open": { "type": "boolean", "description": "In the comparison that the user has open" },
           "say": { "type": "string", "description": "What to say over the map, after your name: \"shows where the circle closes\"", "minLength": 1, "maxLength": 120 },
           "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
@@ -419,7 +469,7 @@
       "title": "Architect",
       "about": "Reads the project's architecture with you, and writes down what its parts are for",
       "file": "agents/architect.md",
-      "skills": ["skills/map", "skills/review", "skills/layers"]
+      "skills": ["skills/map", "skills/trace", "skills/review", "skills/layers"]
     }
   },
   "permissions": {

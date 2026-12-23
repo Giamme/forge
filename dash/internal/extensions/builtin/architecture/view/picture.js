@@ -7,11 +7,11 @@ import { sketch } from '../map/sketch.js'
 import { cameraOf, standsFor } from './camera.js'
 import { readColours } from './colours.js'
 import { font, widthOf } from './glyphs.js'
-import { heightsOf } from './heights.js'
+import { heightsOf, heightsOfFelt } from './heights.js'
 import { Painter } from './paint.js'
 import { Scene } from './scene.js'
 import { Solid } from './solid.js'
-import { againstOf, lensOf, marksOf, spotFor, wrongOf } from './spot.js'
+import { againstOf, lensOf, lensOfFelt, marksOf, spotFor, spotOfFelt, wrongOf } from './spot.js'
 
 // A sketch's cards are as wide as their names, in letters of one of these sizes.
 const CARD = { width: 138, most: 300, height: 42 }
@@ -34,9 +34,10 @@ export function around(atlas, ids) {
 //   changes  tell the two states of the atlas apart: 'both', 'before' or 'after'
 //   road, parts, one   what stays bright, as spotFor takes it
 //   flow, step   a flow, all of it or at one step, counted from 0
+//   felt     how far a change is felt (map/felt.js), which stays bright then, tinted and as high as it is near
 //   layers, lens, health, history   how the map is looked at
 //   solid    what the height of a part says, where the map is to stand up (heights.js)
-export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, solid = '', flow = null, step = null, colours = readColours(), ground = '', ...lit }) {
+export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, solid = '', flow = null, step = null, felt = null, colours = readColours(), ground = '', ...lit }) {
   const shown = only ? sketch(atlas, only) : atlas
   const painter = new (solid ? Solid : Painter)(canvas)
   const camera = cameraOf(solid ? standsFor(size.width / size.height) : {})
@@ -57,13 +58,13 @@ export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], 
         calm: true,
         mode: changes ? 'changes' : health ? 'health' : '',
         show: changes,
-        lit: only ? null : spotFor(atlas, scene.atlas, { ...lit, flow, step: flow?.steps[step] }),
+        lit: only ? null : felt ? spotOfFelt(atlas, scene.atlas, felt) : spotFor(atlas, scene.atlas, { ...lit, flow, step: flow?.steps[step] }),
         wrong: changes ? wrongOf(changesOf(atlas)) : null,
         picked: only ? [] : (lit.parts ?? []).flatMap((id) => scene.atlas.standing(id)),
-        lens: changes ? null : lensOf(atlas, lens, { colours, history }),
+        lens: felt ? lensOfFelt(felt, { colours }) : changes ? null : lensOf(atlas, lens, { colours, history }),
         ...(health ? marksOf(scene.atlas, findingsOf(atlas, history)) : scene.layers && !changes && { bad: againstOf(atlas) }),
         flow: flow && { flow, step },
-        heights: solid ? heightsOf(scene.atlas, changes ? 'changes' : solid, { history }) : null,
+        heights: !solid ? null : felt ? heightsOfFelt(felt) : heightsOf(scene.atlas, changes ? 'changes' : solid, { history }),
       },
     })
     return painter.cuts

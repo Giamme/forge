@@ -11,6 +11,7 @@ import { linesOf } from './things.js'
 const ORDER = ['page', 'route', 'rpc', 'command', 'take', 'start']
 // What runs, so that a test can notice it.
 const RUNS = new Set(['function', 'method', 'component', 'class', 'route', 'page', 'command', 'rpc', 'take'])
+export const runs = (thing) => RUNS.has(thing?.kind)
 
 // codeOf is what a thing says without its comments and its spaces: only that is felt.
 const codeOf = (one, thing) => {
@@ -54,6 +55,12 @@ export function startsOf(atlas, inside) {
     if (before) lines.set(path, changed)
   }
   return { starts, lines, also, some: [read, all] }
+}
+// startsIn are the places that a change of a file begins at, or of one thing in it with all it holds.
+export function startsIn(one, own = null) {
+  if (!one) return []
+  const within = (thing) => !own || (!!thing && (thing === own || within(one.things[thing.over])))
+  return [...(own ? [] : [{ path: one.path, id: '' }]), ...one.things.filter(within).map((thing) => ({ path: one.path, id: thing.id, thing }))]
 }
 // linesIn are the lines of a thing that changed; where only some went, the one that comes after them.
 function linesIn({ thing, was, diff }) {
@@ -115,7 +122,7 @@ export class Felt {
       .map(({ door, far }) => ({ id: door.id, door, far, was: compared && !this.had.has(`${door.kind} ${door.text}`) ? 'new' : '' }))
       .sort((a, b) => ORDER.indexOf(a.door.kind) - ORDER.indexOf(b.door.kind) || a.far - b.far || (a.door.text < b.door.text ? -1 : 1))
     this.tests = [...got.tests.values()].sort((a, b) => a.to.far - b.to.far || (a.path < b.path ? -1 : 1))
-    this.untold = starts.filter((start) => RUNS.has(start.thing?.kind) && !testsOf(got, start).size)
+    this.untold = starts.filter((start) => runs(start.thing) && !testsOf(got, start).size)
     this.far = new Map()
     this.links = new Set()
     const put = (id, far) => far < (this.far.get(id) ?? Infinity) && this.far.set(id, far)

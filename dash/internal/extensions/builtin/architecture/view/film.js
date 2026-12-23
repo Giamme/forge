@@ -3,6 +3,7 @@
 // shows all stops at once, each as high as the project was large.
 import { html, nothing } from '../~kit/html.js'
 import { countsOf, storyOf } from '../map/past.js'
+import { fileOf } from '../map/things.js'
 import { heightsOfPast } from './heights.js'
 import { Scene } from './scene.js'
 import { day, plural } from './words.js'
@@ -51,10 +52,12 @@ export class Film {
 
   // ---- going through it
 
-  // open reads the project's life and shows it from its beginning; what was read once is there at once.
-  async open({ play = !still() } = {}) {
+  // open reads the project's life and shows it from its beginning; what was read once is there at once. at is a commit to
+  // go to, true for the first: there it stays.
+  async open({ at = null, play = !at && !still() } = {}) {
     const { studio } = this
     const { desk, map, view } = studio
+    if (this.shown && at) return this.choose(this.stopAt(at))
     if (this.on || !studio.atlas || studio.home) return
     if (!studio.state) await studio.load()
     if (studio.early) return studio.note('The project is still read: how it grew can be looked at in a moment', 'info')
@@ -80,9 +83,18 @@ export class Film {
     }
     if (this.past !== past) return
     studio.opened = []
-    this.lost = back.picked.length ? back.picked : null
-    await this.go(play ? 0 : past.stops.length - 1)
+    // What was picked is followed through its life. That is told of files: what is in one, or only stands together, has none.
+    const ever = past.ever(this.how)
+    const mine = [...new Set(back.picked.map(fileOf))].filter((id) => ever.get(id))
+    this.lost = mine.length ? mine : null
+    await this.go(at ? this.stopAt(at) : play ? 0 : past.stops.length - 1)
     if (play && this.past === past) this.play()
+  }
+  // stopAt is the last stop that is not after a commit; one that is not of this life stands for its end.
+  stopAt(commit) {
+    const { line, stops } = this.past
+    const place = commit === true ? 0 : line.findIndex((one) => one.commit === commit)
+    return place < 0 ? stops.length - 1 : Math.max(0, stops.findLastIndex((stop) => stop.at <= place))
   }
   // leave goes back to the project as it is, and to where one was on it, or to another list of it; while it is still
   // read it reads no further.

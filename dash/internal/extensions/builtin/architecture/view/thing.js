@@ -2,7 +2,7 @@
 // what it is for, what it uses and what uses it, by their own names; of a file what is in it. The other end need not be
 // open on the map: a press goes there, and opens it.
 import { html, nothing } from '../~kit/html.js'
-import { doorsOf } from '../map/found.js'
+import { doorOfThing, doorsOf } from '../map/found.js'
 import { nameOfThing, thingLabel } from '../map/names.js'
 import { iconOfThing, THINGS } from '../map/sorts.js'
 import { linesOf } from '../map/things.js'
@@ -22,7 +22,6 @@ const DOORS = [
 const VERBS = { READ: 'reads', WRITE: 'writes' }
 // What runs can be followed (map/found.js).
 const WAYS = new Set(['function', 'method', 'component', 'class', 'route', 'page', 'command', 'rpc', 'take', 'start', 'test'])
-const doorOf = ({ path, thing }) => ({ id: `function ${path}#${thing.id}`, kind: 'function', text: nameOfThing(thing), path, line: thing.line, at: { path, id: thing.id, lines: null } })
 
 // followKey shows where an address, a page or a command leads: one that is written in a file at that place.
 export function followKey(studio, { path, kind, text }) {
@@ -89,7 +88,7 @@ export function thingPane(pane, id) {
       ${compare ? html`<p class="counts">${was ? html`<b data-was=${was}>${was}</b>${was === 'changed' ? html`<span>${sizes(part)}</span>` : nothing}` : html`<span class="fd-caption">Nothing in it changed.</span>`}</p>` : nothing}
       <div class="keys">
         <button type="button" class="fd-key" data-size="small" @click=${() => studio.read(id)}><fd-icon name=${was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${was === 'changed' ? 'See what changed' : 'Read it'}</button>
-        ${studio.home || was === 'gone' || !WAYS.has(thing.kind) ? nothing : html`<button type="button" class="fd-key" data-size="small" data-tip="Where it goes from here, step by step" @click=${() => studio.attempt(() => studio.trail(doorOf(part)))}><fd-icon name="route" size="14"></fd-icon>Follow it</button>`}
+        ${studio.home || was === 'gone' || !WAYS.has(thing.kind) ? nothing : html`<button type="button" class="fd-key" data-size="small" data-tip="Where it goes from here, step by step" @click=${() => studio.attempt(() => studio.trail(doorOfThing(part)))}><fd-icon name="route" size="14"></fd-icon>Follow it</button>`}
         ${was === 'gone' || !WAYS.has(thing.kind) ? nothing : reachKey(studio, id)}
         ${talkKey(studio, 'Explain it', `Explain \`${thing.of ? `${thing.of}.` : ''}${thing.name}\` in \`${path}:${thing.line}\` to me: what it does, step by step, and what to know before changing it.`)}
       </div>
