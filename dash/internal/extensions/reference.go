@@ -375,8 +375,11 @@ func cell(s string) string {
 }
 
 func quantity(name string, v int) string {
-	if name == "calls" {
+	switch name {
+	case "calls":
 		return fmt.Sprintf("%d calls at once per extension", v)
+	case "depth":
+		return fmt.Sprintf("parameters nest %d levels deep", v)
 	}
 	switch {
 	case v >= 1<<20 && v%(1<<20) == 0:

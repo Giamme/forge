@@ -355,7 +355,7 @@ export type ErrorKind = keyof typeof ERRORS
 
 // The limits: the calls not answered yet and the size of a message that a page sends, per frame; the storage, per
 // extension; the kept state, per panel. An answer has the limit of its method.
-export const LIMITS = { calls: 8, message: 1 << 20, storage: 5 << 20, state: 64 << 10 } as const
+export const LIMITS = { calls: 8, message: 1 << 20, depth: 200, storage: 5 << 20, state: 64 << 10 } as const
 
 const BY_NAME = new Map(METHODS.map((m) => [m.name, m]))
 

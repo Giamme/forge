@@ -1283,6 +1283,7 @@ What a page sends, what it keeps, and how many calls wait at once. What the app 
 | Limit | Value |
 |---|---|
 | calls | 8 calls at once per extension |
+| depth | parameters nest 200 levels deep |
 | message | 1 MB |
 | state | 64 KB |
 | storage | 5 MB |

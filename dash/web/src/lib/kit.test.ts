@@ -79,6 +79,18 @@ describe("the kit's client", () => {
     expect(await Promise.all(all)).toHaveLength(10)
   })
 
+  it('ends a call that cannot be sent, and goes on with the others', async () => {
+    calls.length = 0
+    // As many as are on their way at once, and one more: none of them keeps its place.
+    for (let i = 0; i < 9; i++) await expect(kit.forge.store.set({ key: 'k', value: () => i })).rejects.toMatchObject({ kind: 'invalid' })
+    const deep = Array.from({ length: 300 }).reduce((inner) => [inner], 'x')
+    await expect(kit.forge.state.set({ state: deep })).rejects.toMatchObject({ kind: 'invalid', message: 'the parameters of a state.set call nest over 200 levels deep' })
+    const done = kit.forge.store.keys()
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    answer(calls[0].id, { keys: [] })
+    expect(await done).toEqual({ keys: [] })
+  })
+
   it('rejects with the kind of error the app gave', async () => {
     const done = kit.forge.runs.list()
     await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('runs.list'))

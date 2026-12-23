@@ -15,6 +15,7 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { unfit } from './fit.js'
 import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
@@ -109,10 +110,7 @@ function receive(message) {
     return
   }
   if (message.id !== undefined && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id)
-    pending.delete(message.id)
-    heard.delete(message.id)
-    running--
+    const { resolve, reject } = over(message.id)
     pump()
     if (message.error) reject(new ForgeError(message.error.data?.kind ?? 'unavailable', message.error.message))
     else resolve(message.result)
@@ -151,8 +149,22 @@ function pump() {
   while (port && running < LIMITS.calls && queue.length) {
     const { id, method, params, within, transfer } = queue.shift()
     running++
-    port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }) }, transfer ?? [])
+    try {
+      port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }) }, transfer ?? [])
+    } catch (error) {
+      // What cannot be sent, such as a function, ends its own call and holds no place of another.
+      over(id).reject(new ForgeError('invalid', `the parameters of a ${method} call cannot be sent: ${error.message}`))
+    }
   }
+}
+
+// over takes a sent call off the list, for its answer: the next one has its place.
+function over(id) {
+  const call = pending.get(id)
+  pending.delete(id)
+  heard.delete(id)
+  running--
+  return call
 }
 
 // ---- what the app asks of the page: a live tool's call, the marks of a slot
@@ -185,19 +197,22 @@ async function answerApp({ id, method, params }) {
   const controller = new AbortController()
   asked.set(id, controller)
   try {
-    let result
+    let given
     // What the handler calls through this goes to the project the app asks for: the one the AI works in,
     // the one the rows are of.
-    const scoped = bridge((name, given, options) => call(name, given, { ...options, within: id }))
+    const scoped = bridge((name, asks, options) => call(name, asks, { ...options, within: id }))
     if (method === 'tool.call') {
       const run = await handlerOf('tool', params.tool)
       if (!run) throw new ForgeError('unavailable', `the background page answers no tool ${params.tool}`)
-      result = { content: contentOf(await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })) }
+      given = await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })
     } else if (method === 'piece.state') {
       const run = await handlerOf('piece', params.piece)
       if (!run) throw new ForgeError('unavailable', `the background page answers no piece ${params.piece}`)
-      result = { states: (await run(params.rows ?? [], { ...scoped, signal: controller.signal })) ?? [] }
+      given = await run(params.rows ?? [], { ...scoped, signal: controller.signal })
     } else throw new ForgeError('unavailable', `this kit answers no ${method}`)
+    const why = unfit(given, LIMITS)
+    if (why) throw new ForgeError('invalid', why === 'deep' ? `the answer nests over ${LIMITS.depth} levels deep` : 'the answer holds too much')
+    const result = method === 'tool.call' ? { content: contentOf(given) } : { states: given ?? [] }
     if (!controller.signal.aborted) port?.postMessage({ jsonrpc: '2.0', id, result })
   } catch (error) {
     if (!(error instanceof ForgeError)) console.error(error)
@@ -292,6 +307,10 @@ function fitSection() {
 function call(method, params = {}, { signal, within, transfer, parts } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new ForgeError('cancelled', 'the call was cancelled'))
+    // Bytes go beside the words: the app knows which methods take them.
+    const why = unfit(Object.values(params ?? {}).filter((one) => !ArrayBuffer.isView(one)), LIMITS)
+    if (why === 'deep') return reject(new ForgeError('invalid', `the parameters of a ${method} call nest over ${LIMITS.depth} levels deep`))
+    if (why) return reject(new ForgeError('too_large', `a ${method} call over 1 MB`))
     const id = ++next
     pending.set(id, { resolve, reject })
     if (parts) heard.set(id, parts)

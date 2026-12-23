@@ -608,6 +608,7 @@
   "limits": {
     "calls": 8,
     "message": 1048576,
+    "depth": 200,
     "storage": 5242880,
     "state": 65536
   }
