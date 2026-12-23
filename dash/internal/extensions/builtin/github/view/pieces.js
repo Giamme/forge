@@ -119,7 +119,7 @@ async function search() {
   try {
     const asked = { find, kind }
     const reader = await readers.of(forge)
-    const { items } = await reader.find(kind, toSearch(parseQuery(find), { slug: repo.slug, kind, state: null }))
+    const { items } = await reader.find(toSearch(parseQuery(find), { slug: repo.slug, kind, state: null }))
     found = { ...asked, items }
   } catch (error) {
     tell(troubleIn(error))

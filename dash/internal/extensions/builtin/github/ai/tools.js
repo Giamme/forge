@@ -5,7 +5,7 @@ import { linesOn } from '../hub/diff.js'
 import { Drafts, empty } from '../hub/draft.js'
 import { toSearch, parseQuery, fits } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
-import { STAGES, stageOf, waitsForMe } from '../hub/next.js'
+import { NO_WAITS, STAGES, stageOf, waitsForMe, withWaits } from '../hub/next.js'
 import { branchesFor } from '../hub/ties.js'
 import { ago, clip, listed, plural } from '../hub/words.js'
 import { changesText, checksText, conversation, cut, fileLine, milestoneText, rangesSay, rowOf, runOf } from './words.js'
@@ -62,18 +62,20 @@ export function toolsOf(readers, screen) {
   return {
     overview: on(async (reader) => {
       const repo = await reader.repo()
-      const [pulls, issues, stones, lone] = await Promise.all([reader.list('pr'), repo.issues ? reader.list('issue') : { items: [], total: 0 }, reader.milestones(), reader.lone().catch(() => [])])
+      const [pulls, issues, further, stones, lone] = await Promise.all([reader.list('pr'), repo.issues ? reader.list('issue') : { items: [], total: 0 }, reader.waits().catch(() => NO_WAITS), reader.milestones(), reader.lone().catch(() => [])])
       const { me } = pulls
       const rows = (items) => items.map((item) => rowOf(item, me)).join('\n')
-      const waits = waitsForMe({ pulls: pulls.items, issues: issues.items, me })
+      const open = withWaits(pulls.items, 'pr', further)
+      const waits = waitsForMe({ pulls: open, issues: withWaits(issues.items, 'issue', further), me })
       const yours = new Set(waits.map(({ item }) => item))
-      const stages = STAGES.map(({ id, title }) => [id === 'you' ? '' : title, pulls.items.filter((one) => !yours.has(one) && stageOf(one, me) === id)]).filter(([title, own]) => title && own.length)
+      const stages = STAGES.map(({ id, title }) => [id === 'you' ? '' : title, open.filter((one) => !yours.has(one) && stageOf(one, me) === id)]).filter(([title, own]) => title && own.length)
       return cut([
         `# ${repo.slug}${repo.about ? `: ${repo.about}` : ''}`,
         [`${repo.url}.`, me ? `The person is signed in as ${me} and ${repo.writes ? 'may write to it' : 'may not write to it'}.` : '', `Its main branch is ${repo.base}. Pull requests are merged by ${listed(repo.methods)}, usually ${repo.method}.`, repo.archived ? 'It is archived: nothing can change.' : ''].filter(Boolean).join(' '),
         `For the tools: host ${repo.host}, repo ${repo.slug}.`,
         `## What waits for ${me ?? 'the person'}\n\n${waits.length ? rows(waits.map(({ item }) => item)) : 'Nothing.'}`,
         ...stages.map(([title, own]) => `## Pull requests: ${title.toLowerCase()}\n\n${rows(own)}`),
+        pulls.next && `These are the ${pulls.items.length} pull requests changed last, of ${pulls.total}: list finds the others.`,
         `## Issues\n\n${plural(issues.total, 'open issue')}${issues.items.length ? `, the last changed:\n\n${rows(issues.items.filter((one) => !yours.has(one)).slice(0, 10))}` : '.'}`,
         stones.some(({ state }) => state === 'open') && `## Milestones\n\n${rows(stones.filter(({ state }) => state === 'open'))}`,
         lone.length && `## Finished runs of forge without a pull request\n\n${lone.map((run) => `${runOf(run)}, branch forge/${run.run_id}-integration`).join('\n')}`,
@@ -89,8 +91,10 @@ export function toolsOf(readers, screen) {
       const query = parseQuery(find)
       const repo = await reader.repo()
       const me = await reader.me()
-      const page = everywhere && find ? await reader.find(kind, toSearch(query, { slug: repo.slug, kind, state })) : await reader.list(kind, { state })
-      const items = everywhere && find ? page.items : page.items.filter((item) => fits(item, query, me))
+      const read = await reader.list(kind, { state })
+      const apps = new Set(read.items.filter(({ app }) => app).map(({ author }) => author.toLowerCase()))
+      const page = everywhere && find ? await reader.find(toSearch(query, { slug: repo.slug, kind, state, apps })) : read
+      const items = page === read ? page.items.filter((item) => fits(item, query, me)) : page.items
       const noun = kind === 'pr' ? 'pull request' : 'issue'
       if (!items.length) return `No ${state} ${noun} ${find ? `fits "${find}"${everywhere ? '' : ` among the ${plural(page.items.length, 'one')} changed last. With everywhere GitHub's own search looks through all of them, and in their texts`}` : 'is there'}.`
       const left = Math.max(0, items.length - most) + (page.next ? page.total - page.items.length : 0)

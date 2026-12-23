@@ -115,7 +115,7 @@ describe('the list', () => {
     await until(() => expect($$('.row-title b').map(words)).toEqual(['1.4 Checkout', '1.5 Search', '2.0']))
     await key(document.body, '1')
     window.page.type('zebra')
-    await until(() => expect(words($('#left'))).toContain('Ask GitHub’s own search'))
+    await until(() => expect(words($('#left'))).toContain('Look in the texts too'))
     expect($('.none fd-empty').getAttribute('heading')).toBe('Nothing here fits')
   })
 
@@ -123,12 +123,12 @@ describe('the list', () => {
     await open()
     await key(document.body, '2')
     window.page.type('radio')
-    await until(() => expect(words($('#left'))).toContain('Ask GitHub’s own search'))
-    press('Ask GitHub’s own search')
+    await until(() => expect(words($('#left'))).toContain('Look in the texts too'))
+    press('Look in the texts too')
     await until(() => expect($$('.row-title b').map(words)).toEqual(['The size picker cannot be reached with the Tab key']))
     window.page.type('radio waves')
-    await until(() => press('Ask GitHub’s own search'))
-    await until(() => expect($('.none fd-empty').getAttribute('description')).toBe('GitHub found nothing either.'))
+    await until(() => press('Look in the texts too'))
+    await until(() => expect($('.none fd-empty').getAttribute('description')).toBe('GitHub’s search found nothing either.'))
   })
 
   it('reads the closed ones when they are asked for, and more once it ends', async () => {
@@ -141,7 +141,8 @@ describe('the list', () => {
     await until(() => expect($$('.row-title b').map(words)).toContain('Order mails say when the lamp arrives'))
     window.page.state('open')
     await key(document.body, '2')
-    await until(() => expect($$('.row')).toHaveLength(50))
+    // Fifty that changed last, and two that wait for this person further down.
+    await until(() => expect($$('.row')).toHaveLength(52))
     press('Show more')
     await until(() => expect($$('.row')).toHaveLength(70))
   })

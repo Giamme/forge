@@ -79,7 +79,7 @@ export function checkOf(raw, i = 0) {
 const DECISION = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', REVIEW_REQUIRED: 'review' }
 const VERDICT = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', COMMENTED: 'comment', DISMISSED: 'dismissed', PENDING: 'pending' }
 
-const askedOf = (raw) => nodes(raw.reviewRequests).map((one) => one.requestedReviewer ?? one).map((one) => one.login || one.slug || one.name).filter(Boolean)
+const askedOf = (raw) => nodes(raw.reviewRequests).map(({ requestedReviewer: one }) => one?.login || one?.slug).filter(Boolean)
 
 // slugOf is the repository an address of GitHub's leads to: lantern/shop.
 const slugOf = (url) => /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\//.exec(url ?? '')?.[1] ?? null
@@ -94,8 +94,9 @@ function thing(one, at) {
 }
 const things = (list, at) => nodes(list).map((one) => thing(one, at))
 
+// The state of an issue has another name in an answer that holds pull requests too.
 const pullState = (raw) => (raw.state === 'MERGED' ? 'merged' : raw.state === 'CLOSED' ? 'closed' : raw.isDraft ? 'draft' : 'open')
-const issueState = (raw) => (raw.state === 'OPEN' ? 'open' : /NOT_PLANNED|DUPLICATE/.test(raw.stateReason ?? '') ? 'dropped' : 'closed')
+const issueState = (raw) => ((raw.state ?? raw.condition) === 'OPEN' ? 'open' : /NOT_PLANNED|DUPLICATE/.test(raw.stateReason ?? '') ? 'dropped' : 'closed')
 
 const common = (raw) => ({
   number: raw.number,
@@ -127,7 +128,8 @@ export function pullOf(raw) {
     minus: raw.deletions ?? 0,
     conflict: raw.mergeable === 'CONFLICTING',
     decision: DECISION[raw.reviewDecision] ?? null,
-    asked: askedOf(raw),
+    asked: askedOf(raw), // people and teams
+    team: nodes(raw.reviewRequests).some(({ requestedReviewer: one }) => one?.slug),
     verdicts: nodes(raw.latestOpinionatedReviews).map((one) => ({ who: loginOf(one.author), state: VERDICT[one.state] ?? 'comment' })),
     closes: closing.filter(({ away }) => !away).map(({ number }) => number),
     closesAway: closing.filter(({ away }) => away),
@@ -136,6 +138,9 @@ export function pullOf(raw) {
     auto: !!raw.autoMergeRequest,
   }
 }
+
+// itemOf is one that a search found, of either kind.
+export const itemOf = (raw) => (raw.__typename === 'Issue' ? issueOf(raw) : pullOf(raw))
 
 export function issueOf(raw) {
   return {

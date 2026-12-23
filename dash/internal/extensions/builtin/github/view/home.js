@@ -13,7 +13,7 @@ export function homePane(page) {
   const { repo, lists, me, lone } = desk
   if (!repo) return nothing
   const read = !!lists.pr.open
-  const [pulls, issues] = [lists.pr.open?.items ?? [], lists.issue.open?.items ?? []]
+  const [pulls, issues] = [desk.openOf('pr'), desk.openOf('issue')]
   const yours = waitsForMe({ pulls, issues, me })
   const others = pulls.filter((pull) => stageOf(pull, me) === 'ready' && pull.author !== me)
   const stones = (lists.milestone.open?.items ?? []).slice(0, MOST)
@@ -21,8 +21,8 @@ export function homePane(page) {
   return html`${headRow(page, html`<b>${repo.slug}</b>${repo.about ? html`<span class="about">${repo.about}</span>` : nothing}`, tool('external-link', 'Open it on GitHub', () => page.visit(repo.url), { size: 14 }))}
   <div class="home" tabindex="0"><div class="grid">
     <div>
-      ${part('What waits for you', yours.length, !read ? wait([70, 50, 62]) : yours.length ? rows(page, yours) : html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>`, yours.length > MOST + 1 ? [page.on('home all') ? 'Show fewer' : `Show all ${yours.length}`, () => page.flag('home all', !page.on('home all'))] : null)}
-      ${others.length ? part('Ready to merge', others.length, rows(page, others.map((item) => ({ item, why: listed(whyOf(item, me)) })))) : nothing}
+      ${part('What waits for you', yours.length && `${yours.length}${desk.waits.more ? '+' : ''}`, !read ? wait([70, 50, 62]) : yours.length ? rows(page, yours) : html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>`, yours.length > MOST + 1 ? [page.on('home all') ? 'Show fewer' : `Show all ${yours.length}`, () => page.flag('home all', !page.on('home all'))] : null)}
+      ${others.length ? part('Ready to merge', `${others.length}${lists.pr.open?.next ? '+' : ''}`, rows(page, others.map((item) => ({ item, why: listed(whyOf(item, me)) })))) : nothing}
       ${lone.length ? part('Runs without a pull request', lone.length, lone.slice(0, MOST).map((run) => finished(page, run))) : nothing}
     </div>
     <div>

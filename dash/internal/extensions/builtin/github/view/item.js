@@ -1,5 +1,6 @@
 // item.js: the reading pane: a pull request, an issue or a milestone, with its head and what is under it.
 import { html, live, nothing } from '../~kit/html.js'
+import { asks } from '../hub/next.js'
 import { due, plural } from '../hub/words.js'
 import { checksLamp, counted, delta, headRow, icon, key, label, mark, people, pill, tool, trouble, wait, when } from './bits.js'
 import { changesPane } from './changes.js'
@@ -65,7 +66,7 @@ function pullKeys(page, pull) {
   const { desk } = page
   if (desk.readOnly || (pull.state !== 'open' && pull.state !== 'draft')) return nothing
   const { lines = [], review } = desk.draftOf(pull)
-  const asked = pull.asked.includes(desk.me)
+  const asked = asks(pull, desk.me)
   const n = lines.length + (review?.text?.trim() ? 1 : 0)
   return html`${key(html`Review${counted(n)}`, (event) => page.openReview(event.currentTarget), { id: 'review-key', icon: 'eye', variant: asked || n ? 'primary' : undefined })}
     ${desk.repo.writes && pull.state === 'open' ? key('Merge', () => page.toMerge(pull), { icon: 'git-merge', variant: !asked && !n && pull.lamp !== 'red' && pull.lamp !== 'amber' && !pull.conflict && pull.decision !== 'changes' && pull.decision !== 'review' ? 'primary' : undefined }) : nothing}`

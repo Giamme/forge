@@ -3,6 +3,8 @@
 
 const TOKEN = /(-?)([a-z]+(?:-[a-z]+)?):(?:"([^"]*)"|(\S+))|"([^"]*)"|(\S+)/gi
 const KEYS = new Set(['is', 'state', 'author', 'label', 'assignee', 'milestone', 'review', 'review-requested', 'no', 'head', 'base', 'checks', 'status'])
+// What some of them can be. The others are names of the repository's.
+export const VALUES = { is: ['open', 'closed', 'draft', 'merged'], state: ['open', 'closed'], review: ['approved', 'required', 'changes_requested', 'none'], status: ['success', 'pending', 'failure'], checks: ['success', 'pending', 'failure'], no: ['label', 'milestone', 'assignee'] }
 
 // parseQuery answers {words, terms: [{key, value, not}], number}.
 export function parseQuery(text) {
@@ -15,7 +17,15 @@ export function parseQuery(text) {
   return query
 }
 
-const spaced = (value) => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '')}"` : value)
+// termAt is the term that a text ends in the middle of: {key, value, from}, where from is where its value begins.
+const TERM = /(?:^|\s)-?([a-z]+(?:-[a-z]+)?):(?:"([^"]*)|([^\s"]*))$/i
+export function termAt(text) {
+  const [, key, quoted, plain = ''] = TERM.exec(text) ?? []
+  if (!key || !KEYS.has(key.toLowerCase())) return null
+  return { key: key.toLowerCase(), value: quoted ?? plain, from: text.length - (quoted === undefined ? plain.length : quoted.length + 1) }
+}
+
+export const spaced = (value) => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '')}"` : value)
 export const termText = ({ key, value, not }) => `${not ? '-' : ''}${key}:${spaced(value)}`
 
 // textOf is a query as it is typed.
@@ -28,6 +38,12 @@ export function withTerm(query, term, { single = false } = {}) {
   const there = query.terms.some(same)
   const terms = query.terms.filter((one) => (single ? one.key !== term.key : !same(one)))
   return { ...query, terms: there ? terms : [...terms, { not: false, ...term }] }
+}
+
+// withTerms is the query with these values of a key, and no others of it. What is left out by it (-label:bug) stays.
+export function withTerms(query, key, values) {
+  const kept = query.terms.filter((one) => one.key !== key || one.not)
+  return { ...query, terms: [...kept, ...values.map((value) => ({ key, value, not: false }))] }
 }
 
 const LAMPS = { success: 'green', pending: 'amber', failure: 'red' }
@@ -50,9 +66,9 @@ export function fits(item, query, me) {
 function holds(item, { key, value }, me) {
   const wanted = value.toLowerCase()
   const isMe = (who) => who?.toLowerCase() === (wanted === '@me' ? me?.toLowerCase() : wanted)
-  if (key === 'author') return isMe(item.author)
+  if (key === 'author') return isMe(item.author) || wanted === `app/${item.author.toLowerCase()}`
   if (key === 'assignee') return item.people.some(isMe)
-  if (key === 'review-requested') return (item.asked ?? []).some(isMe)
+  if (key === 'review-requested') return (item.asked ?? []).some(isMe) || (!!item.wanted && (wanted === '@me' || wanted === me?.toLowerCase()))
   if (key === 'label') return item.labels.some(({ name }) => name.toLowerCase() === wanted)
   if (key === 'milestone') return item.milestone?.title.toLowerCase() === wanted
   if (key === 'head') return item.head?.toLowerCase() === wanted
@@ -64,9 +80,10 @@ function holds(item, { key, value }, me) {
   return true
 }
 
-// toSearch is the query for GitHub's own search, in one repository.
-export function toSearch(query, { slug, kind, state }) {
-  const own = query.terms.filter(({ key }) => key !== 'checks').map((term) => termText(term.key === 'checks' ? { ...term, key: 'status' } : term))
+// toSearch is the query for GitHub's own search, in one repository. apps are the authors that are apps: the search knows
+// them by another name.
+export function toSearch(query, { slug, kind, state, apps = new Set() }) {
+  const own = query.terms.map((term) => termText(term.key === 'checks' ? { ...term, key: 'status' } : term.key === 'author' && apps.has(term.value.toLowerCase()) ? { ...term, value: `app/${term.value}` } : term))
   const says = query.terms.some(({ key, value }) => key === 'state' || (key === 'is' && /^(open|closed|merged)$/i.test(value)))
   return [`repo:${slug}`, `is:${kind}`, !says && state ? `is:${state}` : '', ...own, ...query.words.map((word) => spaced(word)), query.number === null ? '' : String(query.number), 'sort:updated-desc'].filter(Boolean).join(' ').slice(0, 250)
 }

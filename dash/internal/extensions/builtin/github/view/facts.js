@@ -78,18 +78,31 @@ const person = ({ login, name }) => ({ id: login, words: `${login} ${name}`, sho
 const paper = ({ name, color, about }) => ({ id: name, words: `${name} ${about ?? ''}`, shows: html`${label({ name, color })}<span>${about ?? ''}</span>` })
 const stone = ({ title, due: day }) => ({ id: title, words: title, shows: html`${icon('milestone', 14)}<b>${title}</b><span>${due(day)}</span>` })
 
-// from opens the picker with what is known, and gives it the rest once it is read.
-function from(page, anchor, of, ask) {
+// from opens the picker with what is known of one sort (labels, people, milestones), and gives it the rest once it is
+// read. Where the repository has more than were read, GitHub looks for what is typed.
+function from(page, anchor, sort, of, ask) {
   const { desk, picker } = page
-  picker.open(anchor, { ...ask, options: desk.choices ? of(desk.choices) : [], empty: desk.choices ? ask.empty : 'Reading from GitHub' })
-  if (!desk.choices) {
-    desk.choose().then((choices) => {
-      if (picker.ask) picker.ask.empty = ask.empty
-      picker.offer(of(choices))
-    }, (error) => desk.fail(error))
-  }
+  const options = (choices) => choices[sort].flatMap(of)
+  const known = (choices) => ({ empty: ask.empty, find: choices.more[sort] ? async (words) => options(await desk.findChoices(words)) : null })
+  const { choices } = desk
+  picker.open(anchor, { ...ask, ...(choices ? known(choices) : { empty: 'Reading from GitHub' }), options: [...(ask.first ?? []), ...(choices ? options(choices) : [])] })
+  if (!choices) desk.choose().then((read) => picker.offer([...(ask.first ?? []), ...options(read)], known(read)), (error) => desk.fail(error))
 }
 
-export const pickPeople = (page, anchor, { title, picked, without, done }) => from(page, anchor, ({ people }) => people.filter(({ login }) => login !== without).map(person), { title, picked, many: true, empty: 'Nobody can be picked here', done })
-export const pickLabels = (page, anchor, { picked, done }) => from(page, anchor, ({ labels }) => labels.map(paper), { title: 'Labels', picked, many: true, empty: 'The repository has no labels', done })
-export const pickMilestone = (page, anchor, { picked, done }) => from(page, anchor, ({ milestones }) => milestones.map(stone), { title: 'Milestone', picked: picked ? [picked] : [], empty: 'There is no open milestone', done })
+export const pickPeople = (page, anchor, { title, picked, without, ...ask }) => from(page, anchor, 'people', (one) => (one.login === without ? [] : [person(one)]), { title, picked, many: true, empty: 'Nobody can be picked here', ...ask })
+export const pickLabels = (page, anchor, { picked, ...ask }) => from(page, anchor, 'labels', (one) => [paper(one)], { title: 'Labels', picked, many: true, empty: 'The repository has no labels', ...ask })
+export const pickMilestone = (page, anchor, { picked, ...ask }) => from(page, anchor, 'milestones', (one) => [stone(one)], { title: 'Milestone', picked: picked ? [picked] : [], empty: 'There is no open milestone', ...ask })
+
+// pickTerms picks what the list is narrowed by: the values of one of the search's keys. authors are those of the rows
+// that were read, who need not be among the people of the repository. The id of none is that nobody or nothing is there.
+export const NONE = ' none'
+export function pickTerms(page, anchor, key, { picked, authors = [], me, done }) {
+  const none = (words) => ({ id: NONE, words, shows: html`<b>${words}</b>` })
+  const mine = me ? [{ id: '@me', words: `me ${me}`, shows: html`${who(me, { small: true })}<b>Me</b><span>${me}</span>` }] : []
+  const typed = (login) => ({ id: login, words: login, shows: html`${who(login, { small: true })}<b>${login}</b>` })
+  const ask = { picked, align: 'end', done }
+  if (key === 'label') return pickLabels(page, anchor, { ...ask, title: 'With these labels', first: [none('No label')] })
+  if (key === 'milestone') return pickMilestone(page, anchor, { ...ask, picked: picked[0], title: 'In this milestone', first: [none('No milestone')] })
+  const others = authors.filter((login) => !page.desk.choices?.people.some((one) => one.login === login)).map(typed)
+  return pickPeople(page, anchor, { ...ask, title: key === 'author' ? 'Opened by' : 'Assigned to', without: me, many: false, own: typed, first: [...mine, ...(key === 'assignee' ? [none('Nobody')] : others)] })
+}

@@ -3,7 +3,7 @@
 // list ask for the same.
 import { Gh, Trouble, troubleIn } from '../hub/gh.js'
 import { keptOf } from '../hub/kept.js'
-import { between, findChoices, findIn, laid, longer, readBranches, readChanges, readChecks, readChoices, readEarlier, readFile, readIssue, readKind, readList, readLocal, readLog, readLone, readMilestone, readMilestones, readMore, readParts, readPull, readRepo } from '../hub/read.js'
+import { between, findChoices, findIn, laid, longer, readBranches, readChanges, readChecks, readChoices, readEarlier, readFile, readIssue, readKind, readList, readLocal, readLog, readLone, readMilestone, readMilestones, readMore, readParts, readPull, readRepo, readWaits } from '../hub/read.js'
 import { runsHere } from '../hub/ties.js'
 
 const YOUNG = 10_000 // ms a list is given again
@@ -58,8 +58,12 @@ class Reader {
   async list(kind, { state = 'open', after, age = YOUNG } = {}) {
     return readList(this.gh, await this.repo(), kind, { state, after, age })
   }
-  async find(kind, words) {
-    return findIn(this.gh, await this.repo(), kind, words)
+  async find(words) {
+    return findIn(this.gh, await this.repo(), words)
+  }
+  // waits is what waits for this person, looked for in all of the repository.
+  async waits() {
+    return readWaits(this.gh, await this.repo(), await this.me(), { age: YOUNG })
   }
   async me() {
     return (await this.list('pr', { age: SLOW })).me

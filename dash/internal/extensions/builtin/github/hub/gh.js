@@ -172,7 +172,7 @@ function dataOf(result) {
     if (result.code === 0) throw new Trouble('other', 'gh’s answer could not be read')
   }
   // An answer to a GraphQL question may lack a part the person may not see, and hold all the rest.
-  const part = data?.data && (data.data.repository || data.data.search) ? data.data : null
+  const part = data?.data && ['repository', 'search', 'asked'].some((name) => data.data[name]) ? data.data : null
   if (result.code !== 0 && !part) throw troubleOf(result)
   return part ?? data
 }

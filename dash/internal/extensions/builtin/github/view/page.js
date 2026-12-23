@@ -15,6 +15,7 @@ import { mergeNow, ready } from './merge.js'
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
 
 const SEEN = 40 // pull requests whose files keep their mark
+const PAUSE = 600 // ms after a letter before GitHub is asked for what is typed
 export const CHAT = 'maintainer'
 
 export class Page {
@@ -93,9 +94,23 @@ export class Page {
     this.draw()
     this.desk.need()
   }
+  // type narrows the list by what is typed. A list that was read in part does not know all that fits: GitHub's search is
+  // asked too, once the person pauses, unless they are in the middle of a term.
   type(text) {
-    this.desk.lists[this.desk.section].text = text
+    const { desk } = this
+    const list = desk.lists[desk.section]
+    list.text = text
     this.draw()
+    clearTimeout(this.finder)
+    if (list[list.state]?.next && text.trim().length > 1 && !/[a-z]:"?$/i.test(text)) this.finder = setTimeout(() => list === desk.lists[desk.section] && desk.find(), PAUSE)
+  }
+  // found is Enter in the field over the list: a number opens what has it, of other words GitHub's search is asked.
+  found() {
+    const { desk } = this
+    const { number, words, terms } = desk.lists[desk.section].query
+    clearTimeout(this.finder)
+    if (desk.section !== 'milestone' && number !== null && !words.length && !terms.length) this.openNumber(number)
+    else desk.find()
   }
   order(part) {
     Object.assign(this.desk.lists[this.desk.section], part)
@@ -127,8 +142,10 @@ export class Page {
   }
 
   // finding is a key in the field over the list: Down goes into what was found, Escape leaves the field once it is empty.
+  // While names are offered beside it, the keys are for those.
   finding(event) {
-    if (event.key !== 'ArrowDown' && event.key !== 'Escape') return
+    if (this.names.pressed(event)) return
+    if (event.key !== 'ArrowDown' && (event.key !== 'Escape' || event.target.value)) return
     event.preventDefault()
     if (event.key === 'ArrowDown') this.step(0)
     this.focus('rows')

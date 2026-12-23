@@ -5,8 +5,8 @@ import { Drafts, empty } from './draft.js'
 import { arrange, fits, parseQuery, toSearch } from './filter.js'
 import { Gh, nowhere, Trouble, troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
-import { stageOf, STAGES } from './next.js'
-import { findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo } from './read.js'
+import { NO_WAITS, stageOf, STAGES, withWaits } from './next.js'
+import { findChoices, findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo, readWaits } from './read.js'
 import { runsHere } from './ties.js'
 
 const YOUNG = 20_000 // ms: what was read of one thing is shown as it is, and not read again
@@ -37,9 +37,13 @@ class List {
     if (this.parsed?.text !== this.text) this.parsed = { text: this.text, query: parseQuery(this.text) }
     return this.parsed.query
   }
-  // page is what was read of the state that shows; found, what GitHub's search answered for what is typed.
+  // page is what shows is a part of: what GitHub's search answered for what is typed, or else what was read of the
+  // state that is picked.
   get page() {
-    return this.found?.text === this.text && this.found.state === this.state ? this.found : this[this.state]
+    return this.isFound ? this.found : this[this.state]
+  }
+  get isFound() {
+    return this.found?.text === this.text && this.found.state === this.state
   }
 }
 
@@ -52,7 +56,7 @@ export class Desk {
 
   clear(project) {
     this.turn++ // what is still being read is about another project
-    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, counts: {}, trouble: null, busy: false, at: 0, choices: null, runs: [], lone: [] })
+    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, counts: {}, trouble: null, busy: false, at: 0, choices: null, runs: [], lone: [], waits: NO_WAITS })
     this.lists = { pr: new List('pr'), issue: new List('issue'), milestone: new List('milestone') }
     this.section = 'pr'
     this.whole = new Map() // id -> what was read of it, with the time
@@ -164,8 +168,28 @@ export class Desk {
       list.trouble = null
       this.draw()
     })
+    reads.push(this.readWaits(repo, on))
     if (this.section === 'milestone' || !this.shown || this.lists.milestone.open) reads.push(this.readMilestones(repo, on))
     await Promise.all(reads)
+  }
+
+  // readWaits has what waits for this person looked for in all of the repository. Where that fails, the lists still show
+  // what they hold.
+  async readWaits(repo, on) {
+    try {
+      const me = this.me ?? (repo.host === 'github.com' ? '@me' : (await on(() => readList(this.gh, repo, 'pr'))).me)
+      this.waits = await on(() => readWaits(this.gh, repo, me))
+    } catch (error) {
+      if (error === LATE) throw error
+      return
+    }
+    for (const items of [this.waits.asked, this.waits.own, this.waits.todo]) this.learn({ items })
+    this.draw()
+  }
+
+  // openOf are the open ones that are known: those read of the list, and those that wait for this person further down.
+  openOf(kind) {
+    return withWaits(this.lists[kind].open?.items ?? [], kind, this.waits)
   }
 
   async readMilestones(repo, on) {
@@ -230,7 +254,7 @@ export class Desk {
     await this.fill(list, async (on) => {
       // A list from last time does not know where it ended.
       const after = page.next === 'more' ? null : page.next
-      const next = await on(() => (page.text === undefined ? readList(this.gh, this.repo, kind, { state: list.state, after, soon: true }) : findIn(this.gh, this.repo, kind, page.words, { after, soon: true })))
+      const next = await on(() => (page.text === undefined ? readList(this.gh, this.repo, kind, { state: list.state, after, soon: true }) : findIn(this.gh, this.repo, page.words, { after, soon: true })))
       this.learn(next)
       const had = new Set(page.items.map(({ number }) => number))
       Object.assign(page, { items: [...page.items, ...next.items.filter(({ number }) => !had.has(number))], next: next.next, total: next.total, deep: true })
@@ -241,22 +265,28 @@ export class Desk {
   async find(kind = this.section) {
     const list = this.lists[kind]
     if (!this.repo || kind === 'milestone' || !list.text.trim()) return
-    const words = toSearch(list.query, { slug: this.repo.slug, kind, state: list.state })
+    const apps = new Set([...this.known.values()].filter(({ app }) => app).map(({ author }) => author.toLowerCase()))
+    const words = toSearch(list.query, { slug: this.repo.slug, kind, state: list.state, apps })
     const { text, state } = list
     list.trouble = null
     await this.fill(list, async (on) => {
-      const page = await on(() => findIn(this.gh, this.repo, kind, words, { soon: true }))
+      const page = await on(() => findIn(this.gh, this.repo, words, { soon: true }))
       list.found = this.learn({ ...page, text, state, words, at: Date.now() })
     })
   }
 
-  // rows is the list that shows: {groups, count, all}. What GitHub's search found is not looked through again:
-  // it may have found the words in a text.
+  // rows is the list that shows: {groups, count}. What GitHub's search found is not looked through again: it may have
+  // found the words in a text. What fits among those that were read stays beside it: the search knows whole words only.
   rows(kind = this.section) {
     const list = this.lists[kind]
-    const items = list.page?.items ?? []
-    const shown = list.page && list.page === list.found ? items : items.filter((item) => (kind === 'milestone' ? item.title.toLowerCase().includes(list.text.trim().toLowerCase()) : fits(item, list.query, this.me)))
-    if (kind === 'milestone') return { groups: shown.length ? [{ id: 'all', title: '', items: shown }] : [], count: shown.length }
+    const items = list.state === 'open' ? this.openOf(kind) : (list[list.state]?.items ?? [])
+    if (kind === 'milestone') {
+      const named = items.filter(({ title }) => title.toLowerCase().includes(list.text.trim().toLowerCase()))
+      return { groups: named.length ? [{ id: 'all', title: '', items: named }] : [], count: named.length }
+    }
+    const fit = items.filter((item) => fits(item, list.query, this.me))
+    const had = new Set(fit.map(({ number }) => number))
+    const shown = list.isFound ? [...fit, ...list.found.items.filter(({ number }) => !had.has(number))] : fit
     const group = list.state === 'closed' && list.group === 'next' ? 'none' : list.group
     return { groups: arrange(shown, { sort: list.sort, group, stages: STAGES, stage: (pull) => stageOf(pull, this.me) }), count: shown.length }
   }
@@ -341,7 +371,7 @@ export class Desk {
     const { gh, repo } = this
     const parts = readParts(gh, repo, kind, number, { soon: true }) // what is asked last goes first: the thing itself
     const item = await on(() => (kind === 'pr' ? readPull : readIssue)(gh, repo, number, { soon: true }))
-    entry.item = entry.item ? renewed(entry.item, item) : item
+    entry.item = { ...(entry.item ? renewed(entry.item, item) : item), wanted: !!this.row({ kind, number })?.wanted }
     this.draw()
     await Promise.all(Object.entries(parts).map(async ([name, part]) => {
       const [got, wrong] = await on(() => part.then((answer) => [answer, null], (error) => [null, troubleIn(error)]))
@@ -404,6 +434,18 @@ export class Desk {
     this.choices = await this.on(() => readChoices(this.gh, this.repo, { age: LONG, soon: true }))
     this.draw()
     return this.choices
+  }
+
+  // findChoices looks for more of them by a part of their name, where the repository has more than were read, and keeps
+  // what it finds among them.
+  async findChoices(words) {
+    const found = await this.on(() => findChoices(this.gh, this.repo, words, { age: LONG, soon: true }))
+    const ids = { labels: 'name', people: 'login', milestones: 'title' }
+    for (const [sort, id] of Object.entries(ids)) {
+      const had = new Set(this.choices?.[sort].map((one) => one[id]))
+      this.choices?.[sort].push(...found[sort].filter((one) => !had.has(one[id])))
+    }
+    return found
   }
 
   // ---- changing

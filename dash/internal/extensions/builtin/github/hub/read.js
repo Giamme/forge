@@ -2,7 +2,7 @@
 // shapes.js. gh is a Gh (gh.js); repo is what repoOf made.
 import { parseDiff, patchOf } from './diff.js'
 import { Trouble } from './gh.js'
-import { branchOf, checkOf, choicesOf, eventsOf, issueOf, localBranches, milestoneOf, moreOf, nodes, pullOf, repoOf, saidOf, wholeIssue, wholePull } from './shapes.js'
+import { branchOf, checkOf, choicesOf, eventsOf, issueOf, itemOf, localBranches, milestoneOf, moreOf, nodes, pullOf, repoOf, saidOf, wholeIssue, wholePull } from './shapes.js'
 import { loneRuns } from './ties.js'
 
 const where = ({ host, owner, name }) => ({ host, owner, name })
@@ -10,10 +10,7 @@ const SIZES = [100, 25, 5, 1] // things asked for at once: fewer where an answer
 const MOST_FILES = 3000 // GitHub tells of no more
 const MOST_PAGES = 20 // of what is read whole: threads, checks, events
 
-const LISTS = {
-  pr: { list: 'prs', find: 'prs-find', shape: pullOf },
-  issue: { list: 'issues', find: 'issues-find', shape: issueOf },
-}
+const LISTS = { pr: { list: 'prs', shape: pullOf }, issue: { list: 'issues', shape: issueOf } }
 
 export const readRepo = async (gh, options) => repoOf(await gh.read('repo', {}, { soon: true, ...options }))
 
@@ -27,11 +24,20 @@ export async function readList(gh, repo, kind, { state = 'open', after = null, .
   return { ...pageOf(repository[state], repository[state].totalCount, shape), me: viewer?.login ?? null, counts }
 }
 
-// findIn asks GitHub's own search, which looks in the texts too.
-export async function findIn(gh, repo, kind, words, { after = null, ...options } = {}) {
-  const { find, shape } = LISTS[kind]
-  const { search } = await gh.read(find, { host: repo.host, words, after: after ?? 'null' }, options)
-  return pageOf(search, search.issueCount, shape)
+// findIn asks GitHub's own search, which looks in the texts too. words are what toSearch (filter.js) makes.
+export async function findIn(gh, repo, words, { after = null, ...options } = {}) {
+  const { search } = await gh.read('find', { host: repo.host, words, after: after ?? 'null' }, options)
+  return pageOf(search, search.issueCount, itemOf)
+}
+
+// readWaits looks through all of the repository for what may stand far down its lists: the open pull requests that
+// somebody, or a team of theirs, was asked to review, those they opened, and the issues they have. GitHub's search hears
+// late of what was merged or closed a moment ago.
+export async function readWaits(gh, repo, me, options) {
+  const all = (is) => `repo:${repo.slug} is:open is:${is}:${me}`
+  const answer = await gh.read('waits', { host: repo.host, asked: all('pr review-requested'), own: all('pr author'), todo: all('issue assignee') }, options)
+  const [asked, own, todo] = [answer.asked, answer.own, answer.todo].map((found) => nodes(found).map(itemOf).filter(({ state }) => state === 'open' || state === 'draft'))
+  return { asked, own, todo, more: [answer.asked, answer.own, answer.todo].some((found) => found.issueCount > nodes(found).length) }
 }
 
 const there = (one, what) => {
