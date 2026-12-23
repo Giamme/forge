@@ -60,6 +60,15 @@ describe('migrate', () => {
     expect(JSON.stringify(before)).toBe(copy)
   })
 
+  it('draws each panel and its tab the way the app does, whatever the arrangement says', () => {
+    const odd = arrangement()
+    for (const state of Object.values(odd.panels)) Object.assign(state, { renderer: { a: null }, tabComponent: 'constructor' })
+    for (const state of Object.values(migrate(odd, 1, {}, undefined, true)!.arrangement.panels)) {
+      expect(state).not.toHaveProperty('renderer')
+      expect(state).not.toHaveProperty('tabComponent')
+    }
+  })
+
   it('takes a current arrangement as it is, and refuses what is not one', () => {
     const migrated = migrate(arrangement(), 1)!
     expect(migrated.skipped).toEqual(['old-map', 'gone']) // no renames at version 1: old-map is unknown

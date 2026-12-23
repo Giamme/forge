@@ -178,6 +178,7 @@ export function migrate(
       state.id = placeholder
       state.contentComponent = 'gone'
       state.title = typeof state.title === 'string' && state.title ? state.title : name
+      own(state, 'gone')
       state.params = { was: name }
       panels[placeholder] = state
       continue
@@ -188,7 +189,7 @@ export function migrate(
     }
     state.id = name
     if (state.contentComponent) state.contentComponent = registry.component(name)
-    if (rendererOf(registry.component(name)) === 'always') state.renderer = 'always'
+    own(state, registry.component(name))
     // A panel takes its kind's title as it is now; an instance keeps its own (a terminal's name).
     const def = registry.get(name)
     if (def && !(def.instances && typeof state.title === 'string')) state.title = def.title
@@ -222,6 +223,14 @@ export function migrate(
   visit(arrangement.popoutGroups)
   visit(arrangement.edgeGroups)
   return { arrangement, skipped }
+}
+
+// own gives a panel what is the app's to say, not the arrangement's: how its body is kept, and what draws its tab. With
+// a name dockview cannot read there, the panel stays empty, or the window hangs.
+function own(state: SerializedDockview['panels'][string], component: string) {
+  if (rendererOf(component) === 'always') state.renderer = 'always'
+  else delete state.renderer
+  delete state.tabComponent
 }
 
 // goneId is the id of the gone panel that holds the place of a panel named name.
