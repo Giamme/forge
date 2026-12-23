@@ -142,12 +142,12 @@ func modelProblems(m *Manifest, fsys fs.FS, root string, add adder) {
 		}
 	}
 	if all > MaxModels {
-		add("/models", fmt.Sprintf("the models come to %s", sizeText(all)), fmt.Sprintf("%s at most for one extension", sizeText(MaxModels)))
+		add("/models", fmt.Sprintf("the models come to %s", SizeText(all)), fmt.Sprintf("%s at most for one extension", SizeText(MaxModels)))
 	}
 }
 
-// sizeText writes bytes for people: 1.7 GB, 26 MB, 12 KB.
-func sizeText(n int64) string {
+// SizeText writes bytes for people: 1.7 GB, 26 MB, 12 KB.
+func SizeText(n int64) string {
 	switch {
 	case n >= 1e9:
 		return strings.Replace(fmt.Sprintf("%.1f GB", float64(n)/1e9), ".0 GB", " GB", 1)
