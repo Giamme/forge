@@ -172,6 +172,18 @@ describe('a terminal stream', () => {
     expect(wire.bytes() === 'echo hi\rls\r').toBe(true)
   })
 
+  it('keeps the order of what is typed as it opens', () => {
+    const terminal = stream()
+    terminal.start()
+    const wire = Wire.last()
+    terminal.input('a')
+    wire.readyState = 1 // open, and not greeted yet
+    terminal.input('b')
+    wire.hello(0)
+    terminal.input('c')
+    expect(wire.bytes()).toBe('abc')
+  })
+
   it('says its size and how the page shows it, once each, and again to a new socket', () => {
     const terminal = stream()
     terminal.start()

@@ -21,6 +21,7 @@ import { copyFromProgram, copyText } from '@/lib/clipboard'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
 import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
+import { takesTyped } from '@/workbench/type-ahead'
 import { pointOf, type Point } from '@/workbench/use-pieces'
 import { followBox, noteDrawn, watchSight } from './terminal-box'
 import {
@@ -264,8 +265,10 @@ export function TerminalView({
 
     element.addEventListener('focusin', focused)
     stream.start()
+    const leaveTyped = takesTyped(session.id, element, (text, pasted) => (pasted ? term.paste(text) : stream.input(text)))
 
     return () => {
+      leaveTyped()
       element.removeEventListener('focusin', focused)
       element.removeEventListener('mousedown', pressed, true)
       element.removeEventListener('mouseup', pressed, true)

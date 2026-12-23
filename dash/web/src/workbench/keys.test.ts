@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chordFor, describe as describeChord, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, type Command } from './keys'
+import { chordFor, describe as describeChord, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, type Command } from './keys'
 
 function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement | null, mac = false) {
   const event = new KeyboardEvent('keydown', {
@@ -27,6 +27,11 @@ describe('the keymap', () => {
       const pair = KEYMAP.filter(([, c]) => JSON.stringify(c) === command).map(([chord]) => chord)
       expect(pair.some((c) => c.ctrl && !c.alt) && pair.some((c) => c.alt && c.shift && !c.ctrl), command).toBe(true)
     }
+  })
+
+  it('goes on while a key is held down only with what goes a step at a time', () => {
+    const on = KEYMAP.map(([, command]) => command).filter(goesOn)
+    expect([...new Set(on.map(({ kind }) => kind))].sort()).toEqual(['focus', 'move', 'next-tab', 'previous-tab', 'redo', 'undo', 'zoom'])
   })
 
   it('goes to the seven areas and the first two views on Ctrl 1 to 9, and on Alt Shift 1 to 9', () => {

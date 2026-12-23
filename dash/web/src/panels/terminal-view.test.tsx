@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TerminalInfo } from '@/lib/terminals'
+import { startToType } from '@/workbench/type-ahead'
 import { TerminalView, type TerminalHandle, type TerminalViewProps } from './terminal-view'
 
 const xterm = vi.hoisted(() => {
@@ -208,6 +209,19 @@ describe('a terminal view', () => {
     expect(wire.sent).toContainEqual({ type: 'ack', offset: 2 })
     act(() => term.data.forEach((handler) => handler('ls\r')))
     expect(wire.sent).toContain('ls\r')
+  })
+
+  it('takes what was typed for it while it started, in order, a paste as one', async () => {
+    vi.stubGlobal('fetch', async () => Response.json(SESSION))
+    const started = startToType({})
+    fireEvent.keyDown(document.body, { key: 'l' })
+    fireEvent.paste(document.body, { clipboardData: { getData: () => 'some words' } })
+    await started
+    const { wire, term } = view()
+    fireEvent.keyDown(document.body, { key: 's' })
+    expect(wire.sent.filter((sent) => typeof sent === 'string')).toEqual(['l', 's'])
+    expect(term.pasted).toEqual(['some words'])
+    fireEvent.pointerDown(document.body)
   })
 
   // A line taller than the face's own leaves a gap in every upright line, box and bar a program draws.

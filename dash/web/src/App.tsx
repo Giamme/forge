@@ -44,7 +44,8 @@ import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
-import { aboutPanel, heldByDialog, match } from '@/workbench/keys'
+import { aboutPanel, goesOn, heldByDialog, match } from '@/workbench/keys'
+import { markHere } from '@/workbench/mark-here'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
 import { TerminalAsks } from '@/panels/terminal-asks'
@@ -149,6 +150,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
       if (event.key === 'Tab') root.dataset.keyboard ??= 'tab'
       const command = match(event)
       if (!command) {
+        if (markHere(event)) return
         // An extension's key: never one of the app's (lib/extension-contributions.ts), never in a dialog.
         const own = extensionCommandFor(event)
         if (!own || heldByDialog(event.target)) return
@@ -162,6 +164,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
       // With nothing of the page's to undo, the key is the browser's.
       if ((command.kind === 'undo' && !store.canUndo()) || (command.kind === 'redo' && !store.canRedo())) return
       event.preventDefault()
+      if (event.repeat && !goesOn(command)) return
       root.dataset.keyboard = 'on'
       store.run(command)
       if (event.view && event.view !== window && !aboutPanel(command)) comeForward(event.view)

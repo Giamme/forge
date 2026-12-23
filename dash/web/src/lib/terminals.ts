@@ -265,7 +265,7 @@ export class TerminalStream {
   input(data: string | Bytes) {
     const bytes = typeof data === 'string' ? this.encoder.encode(data) : data
     if (bytes.length === 0) return
-    if (this.isOpen()) {
+    if (this.isOpen() && !this.pending.length) {
       this.sendBytes(bytes)
     } else if (this.pendingBytes + bytes.length <= MAX_PENDING) {
       this.pending.push(bytes.slice())

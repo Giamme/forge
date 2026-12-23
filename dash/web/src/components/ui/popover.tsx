@@ -1,7 +1,9 @@
 // shadcn's Popover (Base UI build), as Forge's raised card: the menu's ground and pop shadow, anchored
 // to what opened it. Unlike a menu it holds any controls (board 3's layouts and panels); Escape and a
 // click outside close it, and the focus returns to its trigger.
+import { useCallback, useRef } from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
+import { takeKeys } from '@/lib/dialog-keys'
 import { KeysGoHome } from '@/lib/keys-home'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
@@ -21,8 +23,19 @@ function PopoverContent({
   side = 'bottom',
   sideOffset = 4,
   anchor,
+  ref,
+  initialFocus,
   ...props
 }: PopoverPrimitive.Popup.Props & Pick<PopoverPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'>) {
+  const popup = useRef<HTMLDivElement | null>(null)
+  const hold = useCallback(
+    (element: HTMLDivElement | null) => {
+      popup.current = element
+      if (typeof ref === 'function') ref(element)
+      else if (ref) ref.current = element
+    },
+    [ref],
+  )
   return (
     <PopoverPrimitive.Portal container={usePopupHome()}>
       <KeysGoHome />
@@ -33,6 +46,8 @@ function PopoverContent({
             'z-50 flex max-h-(--available-height) w-72 origin-(--transform-origin) flex-col overflow-y-auto rounded-panel border border-rule-2 bg-module-2 text-ink-strong shadow-pop outline-none opens',
             className,
           )}
+          ref={hold}
+          initialFocus={(how) => takeKeys(popup.current, initialFocus, how)}
           {...props}
         />
       </PopoverPrimitive.Positioner>

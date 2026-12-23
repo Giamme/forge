@@ -5,24 +5,34 @@
 import * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { useFinalFocus } from '@/lib/frame-focus'
+import { DialogOpen, useDialogKeys } from '@/lib/dialog-keys'
 import { KeysGoHome } from '@/lib/keys-home'
 import { useHeld } from '@/lib/unasked'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
 function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  return (
+    <DialogOpen value={!!props.open}>
+      <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+    </DialogOpen>
+  )
 }
 
 function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
   return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
 }
 
-function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
-  const backTo = useFinalFocus(finalFocus)
-  const inside = React.useRef<HTMLDivElement>(null) // the popup itself may have a ref of the caller's
-  const held = useHeld(guarded, () => inside.current?.ownerDocument.defaultView)
+interface AlertDialogContentProps extends Omit<AlertDialogPrimitive.Popup.Props, 'ref'> {
+  guarded?: boolean
+  ref?: React.RefObject<HTMLDivElement | null>
+}
+
+function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ref, ...props }: AlertDialogContentProps) {
+  const own = React.useRef<HTMLDivElement>(null)
+  const popup = ref ?? own // who opens it may want the box too
+  const keys = useDialogKeys(popup, guarded ? popup : initialFocus, finalFocus)
+  const held = useHeld(guarded, () => popup.current?.ownerDocument.defaultView)
   return (
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>
       <KeysGoHome />
@@ -36,12 +46,12 @@ function AlertDialogContent({ className, children, initialFocus, finalFocus, gua
           'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none opens',
           className,
         )}
-        initialFocus={guarded ? () => inside.current?.parentElement ?? null : initialFocus}
-        finalFocus={backTo}
+        ref={popup}
+        {...keys}
         {...props}
       >
         {guarded ? (
-          <div ref={inside} className="contents" inert={held}>
+          <div className="contents" inert={held}>
             {children}
           </div>
         ) : (

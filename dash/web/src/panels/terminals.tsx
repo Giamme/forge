@@ -29,7 +29,8 @@ import { keysFree, onPanelFocus } from '@/workbench/panel-focus'
 import type { PanelProps } from '@/workbench/panels'
 import { PointMenu } from '@/workbench/PieceMenu'
 import { didNotStart, launchFrom } from '@/workbench/terminal-for'
-import { startTerminal, type TerminalLaunch } from '@/workbench/tiles'
+import type { TerminalLaunch } from '@/workbench/tiles'
+import { startToType } from '@/workbench/type-ahead'
 import { pointOf, type Point } from '@/workbench/use-pieces'
 import { useNoTerminal } from '@/workbench/use-tile'
 import { TerminalEntries } from './terminal-entries'
@@ -117,7 +118,7 @@ export default function TerminalsPanel({ api }: PanelProps) {
   const open = (launch: TerminalLaunch, instead?: TerminalInfo) => {
     const size = shown ? handles.current.get(shown)?.size() : undefined
     const free = keysFree()
-    startTerminal(launch, { cols: size?.cols, rows: size?.rows }).then((info) => {
+    startToType(launch, { cols: size?.cols, rows: size?.rows }).then((info) => {
       setPending((all) => [...all, info])
       show(info.id, free())
       if (instead) void closeTerminal(instead.id).catch(() => undefined)
