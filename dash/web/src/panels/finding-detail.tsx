@@ -199,11 +199,11 @@ function Share({ of, n, on, title, onClick, children }: { of: number; n: number;
         aria-pressed={on}
         title={title}
         onClick={onClick}
-        className={cn('flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-small px-1.5 py-1 text-left hover:bg-key-hover', on && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+        className={cn('flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-small px-1.5 py-1 text-left hover:bg-key-hover', on && 'tile-on')}
       >
         <span className="flex w-full min-w-0 items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center">{children}</span>
-          <span className="flex-none font-mono text-[12.5px] text-ink-strong">{n}</span>
+          <span className="flex-none tabular-nums text-ink-strong">{n}</span>
         </span>
         <i aria-hidden="true" className="block h-1 rounded-r-full bg-muted-foreground/70" style={{ width: `${Math.max(2, of * 100)}%` }} />
       </button>

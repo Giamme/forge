@@ -37,7 +37,7 @@ export function Rate({ rate, few }: { rate: Interval & { k: number; n: number };
   }
   return (
     <span className="flex items-center gap-2" title={`${rate.k} of ${rate.n} passed (${p}%); 95% interval ${lo}% to ${hi}%`}>
-      <span className="w-9 flex-none mono-value text-ink-strong">{p}%</span>
+      <span className="w-9 flex-none text-[13px] tabular-nums text-ink-strong">{p}%</span>
       <Track rate={rate} className="max-w-[260px]" />
       <span className="mono-meta whitespace-nowrap text-muted-foreground">
         {lo} to {hi}
@@ -59,7 +59,7 @@ export function Share({ rate, few, what }: { rate: Interval & { k: number; n: nu
     )
   return (
     <span className="inline-flex items-baseline justify-end gap-1.5" title={`${rate.k} of ${rate.n} ${what}; 95% interval ${pct(rate.lo)} to ${pct(rate.hi)}`}>
-      <span className="mono-value text-ink">{pct(rate.p)}</span>
+      <span className="text-[13px] tabular-nums text-ink">{pct(rate.p)}</span>
       <span className="mono-meta text-muted-foreground">{count}</span>
     </span>
   )
@@ -75,7 +75,7 @@ export function Split({ pass, fail, other }: { pass: number; fail: number; other
       <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-1/5 max-w-[160px] min-w-[40px] flex-none overflow-hidden rounded-[2px] bg-rule">
         <span className="bg-plate" style={{ width: `${(100 * pass) / total}%` }} />
       </span>
-      <span className="flex-none mono-value text-ink">{pass}</span>
+      <span className="flex-none text-[13px] tabular-nums text-ink">{pass}</span>
       <span className="min-w-0 truncate mono-meta whitespace-nowrap text-muted-foreground">
         pass · {fail} fail{other ? ` · ${other} other` : ''}
       </span>
@@ -95,7 +95,7 @@ export function Alias({ alias, efforts }: { alias: string; efforts?: string[] })
 
 export function Num({ children, title, muted }: { children: ReactNode; title?: string; muted?: boolean }) {
   return (
-    <span title={title} className={cn('mono-value', muted ? 'text-muted-foreground' : 'text-ink')}>
+    <span title={title} className={cn('text-[13px] tabular-nums', muted ? 'text-muted-foreground' : 'text-ink')}>
       {children}
     </span>
   )

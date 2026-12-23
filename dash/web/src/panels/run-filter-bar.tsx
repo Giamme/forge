@@ -37,7 +37,7 @@ export function StateBank({ runs, now, filter, onChange }: FilterBarProps & { ru
   )
 }
 
-const Count = ({ n }: { n: number }) => <span className="font-mono text-[11px] text-muted-foreground">{n}</span>
+const Count = ({ n }: { n: number }) => <span className="mono-meta text-muted-foreground">{n}</span>
 
 // FilterChips are the filters that are on beside a single state, each with the key that takes it off.
 export function FilterChips({ filter, onChange }: FilterBarProps) {

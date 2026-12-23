@@ -52,7 +52,7 @@ export function Choices<T extends string>({
       {options.map((option) => (
         <ToggleGroupItem key={option.value} value={option.value}>
           {option.label}
-          {option.count !== undefined && <span className="ml-1 font-mono text-[11px] text-muted-foreground">{option.count}</span>}
+          {option.count !== undefined && <span className="ml-1 mono-meta text-muted-foreground">{option.count}</span>}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

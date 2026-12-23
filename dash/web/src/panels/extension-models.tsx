@@ -145,7 +145,7 @@ export function KeptModels() {
                 {m.state !== 'ready' && ` · ${PHASES[m.state].word}`}
               </span>
             </span>
-            <span className="flex-none text-right mono-value text-ink-strong">{sizeText(m.have)}</span>
+            <span className="flex-none text-right text-[13px] tabular-nums text-ink-strong">{sizeText(m.have)}</span>
             <Button size="sm" variant="ghost" disabled={list.read_only} title={list.read_only ? 'The app is read-only.' : undefined} aria-label={`Delete ${m.title}`} onClick={() => void remove(m)}>
               Delete
             </Button>
