@@ -11,9 +11,10 @@ import (
 
 // The extensions' models and large files over HTTP:
 //
-//	GET  /app/extensions/models      {models, unused: {files, bytes}, read_only}: the models of the
-//	                                 extensions that are on, with what of them is here, and what the
-//	                                 store keeps that no extension names any more
+//	GET  /app/extensions/models      {models, unused: {files, bytes}, memory, read_only}: the models of
+//	                                 the extensions that are on, with what of them is here, what the
+//	                                 store keeps that no extension names any more, and the computer's
+//	                                 memory in GB
 //	POST /app/extensions/models      {key, model, do}: get, pause or remove one; {do: "clean"} deletes
 //	                                 what no extension names
 //	GET  /app/extensions/own-files   {own: [{id, extension, name, files, bytes}], read_only}: what each
@@ -31,7 +32,7 @@ const ModelsTopic = "extension-models"
 func (s *Server) listModels(w http.ResponseWriter, _ *http.Request) {
 	files, bytes := s.opts.Extensions.UnusedModels()
 	writeJSON(w, http.StatusOK, map[string]any{"models": s.opts.Extensions.Models(),
-		"unused": map[string]int64{"files": int64(files), "bytes": bytes}, "read_only": s.readOnly()})
+		"unused": map[string]int64{"files": int64(files), "bytes": bytes}, "memory": extensions.ComputerMemory(), "read_only": s.readOnly()})
 }
 
 func (s *Server) changeModel(w http.ResponseWriter, r *http.Request) {

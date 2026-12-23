@@ -219,7 +219,8 @@ try {
   // From the header's button: keys typed before the palette's field has the focus are lost (macOS).
   await page.getByRole('button', { name: /^Search or go to/ }).click()
   await page.getByRole('combobox', { name: 'Search or run a command' }).fill('Open the Probe panel')
-  await page.waitForTimeout(300)
+  // A slow computer lists the extensions a while after the app is there, and Enter starts a run with those words until then.
+  await page.locator('[role=option][data-highlighted]', { hasText: 'Hostile' }).waitFor()
   await page.keyboard.press('Enter')
   const frameElement = await page.waitForSelector('iframe[data-slot=extension-frame]')
   // Its panel has a page of its own, at an address of its own: the frame must not move the app off it.
@@ -435,7 +436,7 @@ try {
   await page.getByRole('textbox', { name: 'E2E token' }).fill('e2e-s3cr3t')
   if (shots) await page.screenshot({ path: join(shots, 'extension-secret.png') })
   await page.getByRole('button', { name: 'Keep it' }).click()
-  await secrets.getByText(/^kept · sent in Authorization/).waitFor({ timeout: 10_000 })
+  await secrets.getByText(/^Kept · sent in Authorization/).waitFor({ timeout: 10_000 })
   const secretsFile = join(dirs.state, 'forge', 'dash', 'extensions', 'starter', 'secrets.json')
   const listedSecret = JSON.stringify((await app('GET', '/app/extensions')).body)
   if (!existsSync(secretsFile) || !readFileSync(secretsFile, 'utf8').includes('e2e-s3cr3t')) fail(`the secret is not in ${secretsFile}`)
@@ -986,6 +987,14 @@ try {
   await put('theme', 'dark')
   await page.keyboard.press('Escape')
   await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+
+  // A press is heard though the icon that it fell on has turned into another before it ends.
+  const tool = galleryFrame.getByRole('button', { name: 'Frame', exact: true })
+  await tool.evaluate((el) => el.addEventListener('click', () => (window.toolHeard = true), { once: true }))
+  await pressOn(page, tool, 1, () => tool.evaluate((el) => el.replaceChildren(...[...el.children].map((icon) => icon.cloneNode(true)))))
+  if (await galleryFrame.waitForFunction(() => window.toolHeard, null, { timeout: 5_000, polling: 100 }).then(() => true, () => false)) step('a press on a key is heard, though its icon turns into another meanwhile')
+  else fail('a press on a key was lost, as its icon turned into another before the mouse let go')
+
   // A press that Chrome gave to the app (workbench/stray-press.ts) is done in the page all the same.
   for (const split of [false, true]) {
     const what = split ? 'a press whose way down went to the app and whose way up came to the page' : 'a press in a page that went to the app'
@@ -1126,7 +1135,7 @@ try {
   // beside the app's.
   const before = await page.evaluate(() => window.location.hash)
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Workspaces' }).click()
-  const fromExtensions = page.getByRole('complementary', { name: 'Workspaces sidebar' }).getByRole('region', { name: 'From extensions' })
+  const fromExtensions = page.getByRole('complementary', { name: 'Workspaces sidebar' }).getByRole('group', { name: 'From extensions' })
   await fromExtensions.getByRole('link', { name: /Starter side by side/ }).click({ timeout: 10_000 })
   const laidOut = await page
     .waitForFunction(() => document.querySelector('iframe[title="Starter runs, Starter"]') && document.querySelector('[data-slot=runs-panel]'), null, { timeout: 10_000 })
@@ -1297,7 +1306,7 @@ try {
   }
 
   // The same run has a note of GitHub's, for its work has no pull request: a press leads to the form that opens one.
-  const [pulls] = await notesOf('github', (n) => n.opens?.context?.branch === work)
+  const pulls = await until(async () => (await notesOf('github', (n) => n.opens?.context?.branch === work))[0])
   if (githubPanels !== 0 || !pulls) fail(`GitHub on a run that is finished: ${githubPanels} panels open, the bell has ${JSON.stringify((await notesOf('github')).map((n) => n.title))}`)
   else {
     await page.getByRole('button', { name: /^Notifications/ }).click()
@@ -1426,12 +1435,28 @@ async function appStarter(page, axeIn, shots) {
   if (entry?.state !== 'consent' || entry.problems?.length) return fail(`the app starter: ${JSON.stringify(entry)}`)
   await app('POST', '/app/extensions/allow', { key: entry.key, digest: entry.digest })
   // A click on its tile, and its page has the keyboard, as an app of its own would.
+  const address = () => page.evaluate(() => window.location.hash)
+  const before = await address()
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Team notes' }).click({ timeout: 15_000 })
   const element = page.locator('iframe[title="Notes, Team notes"]')
   await element.waitFor({ timeout: 15_000 })
   const typing = await page.waitForFunction(() => document.activeElement?.getAttribute('title'), null, { timeout: 10_000, polling: 100 }).then((h) => h.jsonValue(), () => 'nothing')
   if (typing !== 'Notes, Team notes') fail(`after a click on its tile the keyboard is with ${typing}, not with its page`)
   else step('a click on an extension’s tile gives its page the keyboard')
+  // Which hands the app its keys, Back and Forward among them, and leaves the browser its own, such as Ctrl F.
+  const [cmd, back, forward] = process.platform === 'darwin' ? ['Meta', 'Meta+BracketLeft', 'Meta+BracketRight'] : ['Control', 'Alt+ArrowLeft', 'Alt+ArrowRight']
+  const its = await address()
+  const first = await (await element.elementHandle()).contentFrame()
+  await first.evaluate(() => window.addEventListener('keydown', ({ code, defaultPrevented }) => (window.last = [code, defaultPrevented])))
+  await page.keyboard.press(`${cmd}+f`)
+  const find = await until(() => first.evaluate(() => window.last?.[0] === 'KeyF' && window.last))
+  await page.keyboard.press(back)
+  const went = await until(async () => (await address()) === before)
+  await page.keyboard.press(forward)
+  const came = went && (await until(async () => (await address()) === its))
+  if (!find || find[1] || !came) fail(`on an extension’s page: ${cmd} F ${JSON.stringify(find)}, ${back} ${went}, ${forward} ${came}, at ${await address()}`)
+  else step('from an extension’s page the keys for Back and Forward go to the app, and Ctrl F stays with the browser')
+  await element.waitFor({ timeout: 15_000 })
   const frame = await (await element.elementHandle()).contentFrame()
   const rows = () => frame.evaluate(() => [...document.querySelectorAll('.fd-tree-row, fd-tree [role=treeitem]')].map((row) => row.textContent.trim()))
   const file = (name) => join(projectDir, 'notes', `${name}.md`)
@@ -1470,6 +1495,24 @@ async function appStarter(page, axeIn, shots) {
   const redone = await holds('How it ships', '# How it ships')
   if (code !== 0 || !listed || !undone || !redone) fail(`the app starter's tool: exit ${code}, listed ${listed} (${await rows()}), undone ${undone}, redone ${redone}: ${answer}`)
   else step('a note an AI writes with its tool shows on the page, which takes it back and writes it again')
+
+  // Without the room for all its words the header stays one row: the words give way, and each key keeps its name.
+  const size = page.viewportSize()
+  const heads = []
+  for (const width of [900, 640, 480]) {
+    await page.setViewportSize({ width, height: size.height })
+    await page.waitForTimeout(300)
+    heads.push(
+      await page.evaluate(() => {
+        const row = document.querySelector('[data-slot=page-header] > [data-window-drag]')
+        return row.scrollWidth <= row.clientWidth + 1 && row.clientHeight < 60
+      }),
+    )
+  }
+  const keyed = await page.getByRole('button', { name: 'New note', exact: true }).isVisible()
+  await page.setViewportSize(size)
+  if (heads.includes(false) || !keyed) fail(`the header of an extension's page in a narrow window: one row ${heads}, its key ${keyed}`)
+  else step('in a window of 900, 640 and 480 pixels the header of an extension stays one row, with its keys')
 
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
@@ -1522,4 +1565,6 @@ async function appStarter(page, axeIn, shots) {
   if (!(await holds('From anywhere', /^# From anywhere/))) fail('the app starter: “New note” of Ctrl K made none')
   else step('Ctrl K begins a new note from another page of the app')
   await app('POST', '/app/extensions/disable', { key: entry.key })
+  // Its page says so once the app has heard of it: what a later step opens before that is put on a page that goes.
+  await page.getByText('Team notes is turned off').waitFor()
 }

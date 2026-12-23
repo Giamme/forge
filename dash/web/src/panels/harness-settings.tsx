@@ -3,6 +3,7 @@
 // for your key or runs by itself once nothing uses its harness (G3, G4).
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -15,13 +16,12 @@ import { listed } from '@/lib/words'
 import { checkedText, harnessLamp } from './harness-logic'
 import { TextLink } from './home-parts'
 import { LaunchFolder } from './launch-folder'
-import { Say } from './library-parts'
 import { OpenSession } from './open-session'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 
 export default function HarnessSettingsPanel() {
   const report = useHarnesses()
-  if (!report) return <Say busy>Looking for harnesses.</Say>
+  if (!report) return <Say aria-busy="true">Looking for the harnesses.</Say>
   return (
     <SettingsColumn slot="harness-settings" data-scroll-key="harness-settings">
       <Sessions report={report} />
@@ -81,7 +81,7 @@ function HarnessRow({ found, readOnly }: { found: Found; readOnly: boolean }) {
       was="its own default"
     >
       <NativeSelect aria-label={`Model of a new ${found.id} session`} className={cn('max-w-[240px]', picked && 'font-mono')} value={picked} onChange={(event) => setModel(found.id, event.target.value)}>
-        <NativeSelectOption value="">its own default</NativeSelectOption>
+        <NativeSelectOption value="">Its own default</NativeSelectOption>
         {rows.map((row) => (
           <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>
             {row.alias}

@@ -18,6 +18,7 @@ import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
+import { keysAgain } from '@/lib/pressed'
 import { openTerminal, showTerminal } from '@/lib/terminals'
 import type { AskFunction } from '@/lib/ask'
 import { actResult, askAction, askControl } from '@/lib/extension-act'
@@ -33,6 +34,7 @@ import { appMethods, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
 import { isPanelId } from './panels'
 import { keysFree } from './panel-focus'
+import { frameChords, type Chord } from './keys'
 import { extensionPanelId, isExtensionPanel, registry, type ExtensionPanelDef } from './registry'
 import { leaveFrame, leaveInline } from './frame-tab'
 import { openFileWith, openPageWith } from './press-piece'
@@ -102,6 +104,7 @@ export interface HelloParams {
   settings: Record<string, unknown>
   capabilities: readonly string[]
   read_only: boolean
+  keys: Chord[]
   context?: unknown
   from?: string
   piece?: Pick<FramePiece, 'id' | 'slot' | 'kind' | 'fit'>
@@ -120,6 +123,9 @@ function panelOf(env: FrameEnv): DockviewPanelApi {
   return env.api
 }
 
+// appKeys are the keys a page hands on: the app's own, and those that extensions have for their commands.
+export const appKeys = (): Chord[] => [...frameChords(), ...registry.commands().flatMap(({ chord }) => chord ?? [])]
+
 // helloParams is the hello: nothing secret, and the picked project and run only with runs granted.
 export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
   const e = env.extension()
@@ -133,6 +139,7 @@ export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
     settings: e?.settings ?? {},
     capabilities: e?.manifest?.capabilities ?? [],
     read_only: env.readOnly?.() ?? false,
+    keys: appKeys(),
   }
   if (nonce) hello.nonce = nonce
   if (env.piece) {
@@ -207,6 +214,13 @@ function pageOf(extension: string, panel: string): ExtensionPanelDef | undefined
   const def = registry.get(extensionPanelId(extension, panel))
   return isExtensionPanel(def) && def.extensionKey && !def.chat ? def : undefined
 }
+
+// openersNow is all that ui.openers answers from, as text: once it differs, every frame hears openers.changed.
+export const openersNow = () =>
+  JSON.stringify([
+    registry.panels().flatMap((p) => (isExtensionPanel(p) ? [[p.id, p.title, p.icon, p.extensionName]] : [])),
+    listedExtensions().flatMap((e) => (e.state === 'on' && e.manifest?.app?.opens ? [[e.id, e.manifest.app.opens]] : [])),
+  ])
 
 // openAcross opens a page of another extension, about the same project. The page hears whose words the context is:
 // <extension>/<page>.
@@ -520,6 +534,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
       // A Tab at either end of the page goes on through the app's page, from where the frame shows.
       if (key === 'Tab' && !ctrl && !alt && !meta) {
         const dock = env.store.api
+        keysAgain(frame.ownerDocument)
         return { handled: env.piece ? leaveInline(frame, shift) : !!dock && leaveFrame(dock, frame, shift) }
       }
       const event = new KeyboardEvent('keydown', {

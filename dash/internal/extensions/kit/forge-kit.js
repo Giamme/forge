@@ -15,6 +15,8 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { comeIn } from './come-in.js'
+import { mendDrags } from './drags.js'
 import { unfit } from './fit.js'
 import { toBlob } from './picture.js'
 
@@ -81,7 +83,24 @@ export function applyTheme(theme) {
   }
   if (theme.mode === 'dark' || theme.mode === 'light') root.dataset.theme = theme.mode
   if (typeof theme.palette === 'string') root.dataset.palette = theme.palette
+  if (theme.scale > 0) scale = theme.scale
 }
+
+// What the app itself draws this page smaller by: 1 where the browser hands the interface size on.
+let scale = 1
+
+// dots says how many dots of the screen a px of this page is. A canvas is sharp with that many for each of its px:
+// canvas.width = Math.round(canvas.clientWidth * dots()). Look again on theme.changed: the interface size may be another.
+export const dots = () => (window.devicePixelRatio || 1) * scale
+
+// countDots says how many dots of the screen a px of this page is: less than one at the app's usual interface size. Words
+// stand in the middle of their line where it is made of whole dots, which the stylesheet counts with this.
+function countDots() {
+  const dots = window.devicePixelRatio || 1
+  document.documentElement.style.setProperty('--fd-zoom', String(+dots.toFixed(4)))
+  window.matchMedia?.(`(resolution: ${dots}dppx)`)?.addEventListener?.('change', countDots, { once: true })
+}
+countDots()
 
 // ---- the bridge
 
@@ -118,6 +137,7 @@ function receive(message) {
   }
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
+    if (message.method === 'keys.changed') appKeys = message.params.keys
     if (message.method === 'press.passed') passPress(message.params)
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
@@ -329,12 +349,18 @@ const ready = connect().then(({ hello, port: given }) => {
   port = given
   port.onmessage = (event) => receive(event.data)
   applyTheme(hello.theme)
+  appKeys = hello.keys ?? appKeys
   unseen = hello.panel === 'background'
   pump()
   flushProblems()
   if (hello.piece?.fit) fitSection()
   return hello
 })
+
+// What a page opens with, where the app has it at hand. A program, the network, a model or the person takes a while: the
+// page shows meanwhile, and says what it waits for.
+const AT_HAND = /^(runs\.(list|get)|(project|selection|scope|state|settings)\.get|store\.(get|keys)|files\.(list|read))$/
+comeIn(() => !port || [...pending.values()].some(({ method }) => AT_HAND.test(method)))
 
 // fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
 // told, up to a section's most, and past it the page scrolls.
@@ -362,7 +388,7 @@ function call(method, params = {}, { signal, within, transfer, parts } = {}) {
     if (why === 'deep') return reject(new ForgeError('invalid', `the parameters of a ${method} call nest over ${LIMITS.depth} levels deep`))
     if (why) return reject(new ForgeError('too_large', `a ${method} call over 1 MB`))
     const id = ++next
-    pending.set(id, { resolve, reject, from: new Error() })
+    pending.set(id, { resolve, reject, method, from: new Error() })
     if (parts) heard.set(id, parts)
     queue.push({ id, method, params, within, transfer })
     signal?.addEventListener('abort', () => {
@@ -625,7 +651,8 @@ import(${JSON.stringify(url)}).then(
 }
 
 // forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
-// reads it, with ranges. forge.models.device() says what this frame can run one on.
+// reads it, with ranges. forge.models.device() says what this frame can run one on, and how many GB of memory the
+// computer has: a page cannot ask how much its graphics card has.
 forge.models.open = async (id) => {
   const { models } = await forge.models.list()
   const model = models.find((m) => m.id === id)
@@ -640,6 +667,7 @@ forge.models.device = async () => {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
   const { vendor, architecture, description } = adapter.info ?? {}
+  const { memory } = await forge.models.list().catch(() => ({})) // the app may be away: the card is there all the same
   return {
     gpu: true,
     wasm: true,
@@ -648,30 +676,53 @@ forge.models.device = async () => {
     half: adapter.features.has('shader-f16'),
     buffer: adapter.limits.maxBufferSize,
     binding: adapter.limits.maxStorageBufferBindingSize,
+    ...(memory && { memory }),
   }
 }
 
 // ---- keys
 
-// A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys); those of the
-// clipboard stay with the page. In a field so does all that writes there, edits or goes through its text, as in the
-// app's own fields.
-const CLIPBOARD = /^([cvx]|Insert)$/i
-const EDITING = /^([acvxyz]|Insert|Backspace|Delete|Home|End|Arrow.+)$/i
+// WebKit on Linux, which draws the app's own window there, does not know the name of Tab when Shift is held with it. It
+// has it before anything hears of the key.
+window.addEventListener(
+  'keydown',
+  (event) => event.key === 'Unidentified' && event.code === 'Tab' && Object.defineProperty(event, 'key', { value: 'Tab' }),
+  { capture: true },
+)
 
-function staysHere(event) {
-  const { key, code, altKey } = event
-  const name = /^[ -~]/.test(key) ? key : /^Key([A-Z])$/.exec(code)?.[1] // by its place, on a Greek or a Russian keyboard
+// A chord with Ctrl, Alt or Meta that the page let through goes to the app when that has a use for it (Ctrl K, the layout
+// keys). Every other stays with the browser: it copies, reloads and finds with them and, on a Mac, quits.
+let appKeys = [{ code: 'KeyK', ctrl: true }] // until the hello says which
+
+// writes says whether a press is of the key of a letter or sign: by its place where the keyboard writes another alphabet.
+const writes = ({ key, code }, letter, place) => (/^[!-~]$/.test(key) ? key.toLowerCase() === letter : code === place)
+
+function isAppKey(event) {
+  const { code, ctrlKey, metaKey, altKey, shiftKey } = event
   const at = event.composedPath()[0]
-  if (!(at instanceof HTMLElement) || !(at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return !altKey && CLIPBOARD.test(name)
-  // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
-  if (/^(Mac|iP)/.test(navigator.platform) && !event.metaKey) return true
-  return !altKey && EDITING.test(name)
+  if (at instanceof HTMLElement && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) {
+    // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
+    if (/^(Mac|iP)/.test(navigator.platform) && !metaKey) return false
+    // Its steps back are its own, and in a text with a format of its own so are all keys but the palette's.
+    if (!altKey && (writes(event, 'z', 'KeyZ') || writes(event, 'y', 'KeyY'))) return false
+    if (at.isContentEditable && code !== 'KeyK') return false
+  }
+  return appKeys.some(
+    (chord) =>
+      (chord.letter ? writes(event, chord.letter, chord.code) : code === chord.code) &&
+      !!chord.ctrl === (ctrlKey || metaKey) &&
+      !!chord.alt === altKey &&
+      (!!chord.shift === shiftKey || chord.letter === '+'),
+  )
 }
 
 window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
-  if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key) || staysHere(event)) return
+  if (!isAppKey(event)) {
+    // With Ctrl S the browser would keep the page as a file, and that is not what one wants to save here.
+    if (!event.altKey && !event.shiftKey && writes(event, 's', 'KeyS')) event.preventDefault()
+    return
+  }
   event.preventDefault()
   const { key, code, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta, repeat } = event
   call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
@@ -729,6 +780,7 @@ function tabbables(from) {
 function enterFocus(from) {
   const stops = tabbables()
   const target = from === 'end' ? stops[stops.length - 1] : stops[0]
+  delete document.documentElement.dataset.fdPressed // it came with a key, in the app's page
   target?.focus()
 }
 
@@ -817,12 +869,19 @@ window.addEventListener('keydown', (event) => {
   call('ui.key', { key: 'Tab', code: event.code, ctrl: false, alt: false, shift: event.shiftKey, meta: false }).catch(() => {})
 })
 
+mendDrags(window)
+
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.
 // That one has it again once the page does, unless the person let go of it: with Tab, or with a press beside it, which
 // puts the keyboard where it lands.
 let had = null
 document.addEventListener('focusin', ({ target }) => (had = { el: target, ring: target.matches(':focus-visible') }))
 window.addEventListener('pointerdown', ({ target }) => (had = had?.el.contains(target) ? had : null), { capture: true })
+// From a press until the next key the ring of the keyboard stays away (forge-kit.css), and from the start on too: the app
+// gives a page the keys as somebody goes to it, mostly with a press.
+document.documentElement.dataset.fdPressed = ''
+window.addEventListener('pointerdown', () => (document.documentElement.dataset.fdPressed = ''), { capture: true })
+window.addEventListener('keydown', () => delete document.documentElement.dataset.fdPressed, { capture: true })
 document.addEventListener('focusout', () =>
   setTimeout(() => {
     if (document.hasFocus() && document.activeElement === document.body) had = null

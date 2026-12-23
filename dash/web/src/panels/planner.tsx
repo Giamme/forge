@@ -7,16 +7,16 @@ import { useMemo, useRef } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { LogRow } from '@/components/forge/log-row'
 import { Spec } from '@/components/forge/spec'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { useFollowEnd } from '@/lib/follow-end'
 import { plannerLines, plannerOf, usePlan, type Plan } from '@/lib/plans'
 import { duration, useNow } from '@/lib/time'
 import { usePickedPlan } from '@/workbench/context'
-import { Note } from './controls-parts'
 
 export default function PlannerPanel() {
   const [key] = usePickedPlan()
-  if (!key) return <Note>When you plan a goal, what the planner reads and decides shows here, as it works.</Note>
+  if (!key) return <Say>When you plan a goal, what the planner reads and decides shows here, as it works.</Say>
   return <PlannerView key={key} planKey={key} />
 }
 
@@ -32,8 +32,8 @@ const HEADS: Record<Plan['state'], { lamp: LampState; word: string }> = {
 function PlannerView({ planKey }: { planKey: string }) {
   const live = usePlan(planKey)
   const plan = live.value
-  if (live.error === 'not found') return <Note>This plan is gone: it was discarded, or its folder was removed.</Note>
-  if (!plan) return <Note busy={live.loading}>{live.error ? `forge could not read the plan: ${live.error}.` : 'Reading the plan.'}</Note>
+  if (live.error === 'not found') return <Say>This plan is gone: it was discarded, or its folder was removed.</Say>
+  if (!plan) return <Reading what="the plan" error={live.error} />
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Head plan={plan} />

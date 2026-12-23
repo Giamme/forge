@@ -118,6 +118,24 @@ describe('an extension that is an app of its own', () => {
     expect(m.saved.has('page.ext.design')).toBe(false) // a page that was only a placeholder is not kept
   })
 
+  it('keeps its page’s name and icon while it is off, and one that nothing knows is named in words', () => {
+    registry.setLayouts([]) // the list has been read
+    const m = renderShell('#/extensions/design/canvas')
+    // Its page has tabs once it holds another panel beside its own.
+    const tab = (id: string) => {
+      act(() => void m.api.addPanel({ id: 'findings', component: 'findings', title: 'Findings', position: { referencePanel: id } }))
+      return within(screen.getByRole('tablist')).getAllByRole('tab')[0]
+    }
+    act(() => syncPanels([extension({ state: 'off' }, { ...MANIFEST, panels: [{ ...MANIFEST.panels![0], icon: 'palette' }] })]))
+    const known = tab('ext.design.canvas')
+    expect(known.textContent).toBe('Canvas')
+    expect(known.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('kit:palette')
+    act(() => m.store.go('#/extensions/other/kit-gallery'))
+    const unknown = tab('ext.other.kit-gallery')
+    expect(unknown.textContent).toBe('Kit gallery')
+    expect(unknown.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('blocks')
+  })
+
   it('opens at its bare address, also one that came before the extensions’ list', () => {
     mounted = mountWorkbench({}, [], '#/extensions/design')
     const m = mounted

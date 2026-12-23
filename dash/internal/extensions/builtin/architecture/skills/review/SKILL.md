@@ -14,9 +14,10 @@ whether the next person will be glad of it.
    "Look at these first" comes first.
 2. What it set out to do: the goal of the run, or the commits of the branch. Every new part and link should follow
    from that. One that does not is what to ask about.
-3. `part` for each new part, and `links` for each new link that surprises you. Then the few files that carry the
+3. `reach` with the same: who feels it, which tests would notice, and what changed that no test comes to.
+4. `part` for each new part, and `links` for each new link that surprises you. Then the few files that carry the
    change.
-4. `look` at the comparison. Is the green in one place, or all over the map?
+5. `look` at the comparison. Is the green in one place, or all over the map?
 
 ## Judge
 
@@ -29,6 +30,7 @@ whether the next person will be glad of it.
   called "utils", "common" or "helpers" will collect what nobody wanted to place.
 - **Something went away.** A link less is a gain, and worth a word.
 - **It changes many parts for one purpose.** Then what belongs together stands apart.
+- **Many feel it and no test comes to it.** Name the one function that matters most, and the smallest test for it.
 - **It adds what the code does not show**: a queue, a table that two programs write, an address that another
   repository calls. Name it.
 

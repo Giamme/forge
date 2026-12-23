@@ -3,7 +3,7 @@
 // panel. Closing the tile takes the terminal off the view and leaves it running; ending it is in the
 // tile's menu and asks first while it runs. A tile whose terminal ended offers Start again, from the
 // launch record the tile keeps.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -18,6 +18,18 @@ import { isLaunch, launchOf, type TerminalLaunch } from '@/workbench/tiles'
 import { useTerminalLook } from './terminal-parts'
 import { TerminalView, type TerminalHandle } from './terminal-view'
 
+// useInUse says whether the tile is the one in use of all on the page.
+function useInUse(api: PanelProps['api']): boolean {
+  const follow = useCallback(
+    (changed: () => void) => {
+      const following = api?.onDidActiveChange(changed)
+      return () => following?.dispose()
+    },
+    [api],
+  )
+  return useSyncExternalStore(follow, () => api?.isActive ?? true)
+}
+
 export default function TerminalTile({ instance, api }: PanelProps) {
   const store = useWorkbench()
   const list = useTopic<TerminalList>('terminals')
@@ -26,6 +38,7 @@ export default function TerminalTile({ instance, api }: PanelProps) {
   const handle = useRef<TerminalHandle>(null)
   const restart = useRef<HTMLButtonElement>(null)
   const panel = api?.id
+  const inUse = useInUse(api)
   const id = instance?.key
   const session = id ? sessionOf(list, id) : undefined
   const launch: TerminalLaunch | undefined = isLaunch(instance?.params.launch) ? instance.params.launch : session ? launchOf(session) : undefined
@@ -66,7 +79,8 @@ export default function TerminalTile({ instance, api }: PanelProps) {
           <EmptyDescription>It ended, and the app no longer keeps it.</EmptyDescription>
           <EmptyContent>
             {launch && (
-              <Button ref={restart} onClick={again}>
+              // Where several have ended, the bright key is the one of the tile in use.
+              <Button ref={restart} variant={inUse || gone.length < 2 ? 'default' : 'outline'} onClick={again}>
                 Start again
               </Button>
             )}

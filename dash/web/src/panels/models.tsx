@@ -7,6 +7,8 @@ import { useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Reading, Say } from '@/components/say'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import {
   compact,
   DIFFICULTY_WORD,
@@ -19,8 +21,7 @@ import {
 } from '@/lib/models'
 import { duration } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
-import { Say } from './library-parts'
-import { Alias, Filters, Loading, Num, Observational, Rate, Share } from './models-parts'
+import { Alias, Filters, Num, Observational, Rate, Share } from './models-parts'
 
 export default function ModelsPanel() {
   const { board, facts, failure, saved, setSaved } = useModelBoard()
@@ -30,10 +31,18 @@ export default function ModelsPanel() {
   const columns = useMemo(() => implementerColumns(board?.facts ?? null, board?.lead.byDifficulty), [board])
   const table = useDataGrid({ id: 'implementers', columns, data: board?.lead.implementers ?? [], getRowId: (row) => row.alias })
 
-  if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  if (!board) return <Reading what="what each model did" error={facts.error} failure={failure} />
   const { choices, lead } = board
   const t = lead.totals
-  const nothing = !board.facts.tasks.length && !board.facts.reviews.length
+  // With nothing counted yet there is nothing to filter either.
+  if (!board.facts.tasks.length && !board.facts.reviews.length)
+    return (
+      <Empty data-slot="models" className="h-full">
+        <EmptyIcon name="chipset" />
+        <EmptyTitle>No model has worked here yet</EmptyTitle>
+        <EmptyDescription>Once a run has done a task, this page says how each model did: how often its first try passed its review, at which difficulty, and how long it took.</EmptyDescription>
+      </Empty>
+    )
 
   return (
     <div data-slot="models" className="flex h-full min-h-0 flex-col">
@@ -43,24 +52,20 @@ export default function ModelsPanel() {
         onChange={setSaved}
         counted={`${t.tasks} of ${t.allTasks} ${t.allTasks === 1 ? 'task' : 'tasks'} · ${t.attempts} ${t.attempts === 1 ? 'try' : 'tries'} · ${t.runs} ${t.runs === 1 ? 'run' : 'runs'}`}
       >
-        {!nothing && <GridColumnsMenu table={table} id="implementers" />}
+        <GridColumnsMenu table={table} id="implementers" />
       </Filters>
       <div className="min-h-0 flex-1">
-        {nothing ? (
-          <Say>No attempts or reviews to count yet: a run's tasks record them as they go.</Say>
-        ) : (
-          <DataGrid
-            table={table}
-            label="Implementers"
-            selected={picked || null}
-            onSelect={(alias) => setPicked(alias)}
-            onActivate={(row) => {
-              setPicked(row.alias)
-              commands.openPanel('model')
-            }}
-            empty={<Say>No attempt with a recorded model matches these filters.</Say>}
-          />
-        )}
+        <DataGrid
+          table={table}
+          label="Implementers"
+          selected={picked || null}
+          onSelect={(alias) => setPicked(alias)}
+          onActivate={(row) => {
+            setPicked(row.alias)
+            commands.openPanel('model')
+          }}
+          empty={<Say>No try with a recorded model matches these filters.</Say>}
+        />
       </div>
       <Observational caveats={lead.caveats} />
     </div>

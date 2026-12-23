@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import type { LampState } from '@/components/forge/states'
 import { Strip } from '@/components/forge/strip'
+import { Reading } from '@/components/say'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -29,7 +30,6 @@ import {
 } from '@/lib/verification'
 import { usePickToDraw } from '@/workbench/context'
 import { EnvironmentBanner } from './environment-banner'
-import { Say } from './library-parts'
 
 const LANE: Record<string, { lamp: LampState; word: string }> = {
   waiting: { lamp: 'off', word: 'Waiting' },
@@ -42,14 +42,19 @@ const LANE: Record<string, { lamp: LampState; word: string }> = {
   interrupted: { lamp: 'hollow-red', word: 'Interrupted' },
 }
 
+// How the checks ended other than with a pass or a fail.
+const OTHER: Record<string, { lamp: LampState; word: string }> = {
+  INTERRUPTED: { lamp: 'hollow-amber', word: 'Stopped' },
+  UNVERIFIED: { lamp: 'off', word: 'No checks to run' },
+}
+
 export default function VerificationPanel() {
   const [picked] = usePickToDraw()
   const live = useRun(picked.run)
   const verify = useVerifyView()
   const run = live.value
-  if (!run) return <Say busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Say>
-  if (verify.failure) return <Say alert>forge-ui's verification view did not load: {verify.failure}.</Say>
-  if (!verify.module) return <Say busy>Loading forge-ui's verification view.</Say>
+  if (!run) return <Reading what="the run" error={live.error} />
+  if (!verify.module) return <Reading what="the checks" failure={verify.failure} />
   return <RunVerification run={run} view={verify.module} />
 }
 
@@ -77,7 +82,7 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
       ? { lamp: 'red' as const, word: 'Failed' }
       : model.passed
         ? { lamp: 'green' as const, word: 'Passed' }
-        : { lamp: 'off' as const, word: v.status ?? 'Not run' }
+        : (OTHER[v.status ?? ''] ?? { lamp: 'off' as const, word: 'Not run' })
   const fresh = model.groups.reduce((n, g) => n + g.fresh, 0)
   const known = model.groups.reduce((n, g) => n + g.known, 0)
   return (
@@ -319,7 +324,7 @@ function LogTail({ path, view, follow, version, label }: { path: string; view: V
   const lines = log.value ? view.tailLines(log.value) : []
   const { log: following } = useFollowEnd(box, path, lines.length, lines.length > 0)
   if (!log.value) {
-    return <p className="m-0 mono-meta text-muted-foreground" aria-busy={log.loading}>{log.error ? `forge-ui could not read this log: ${log.error}.` : 'Reading the log.'}</p>
+    return <Reading what="the log" error={log.error} className="p-0" />
   }
   if (!lines.length) return <p className="m-0 mono-meta text-muted-foreground">Nothing in this log yet.</p>
   return (
@@ -357,9 +362,7 @@ function LogAround({ run, view, lane, line }: { run: RunDetail; view: VerifyView
   }
   if (!got) {
     return (
-      <p className="m-0 mt-1.5 ml-5 mono-meta text-muted-foreground" aria-busy={lines.loading}>
-        {lines.error ? `forge-ui could not read the log: ${lines.error}.` : 'Reading the log.'}
-      </p>
+      <Reading what="the log" error={lines.error} className="mt-1.5 ml-5 p-0" />
     )
   }
   if (!got.lines.length) return <p className="m-0 mt-1.5 ml-5 mono-meta text-muted-foreground">The log ends before line {line}.</p>

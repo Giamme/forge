@@ -5,10 +5,13 @@ import { html, render } from '../../../internal/extensions/kit/html.js'
 import { ICONS } from '../../../internal/extensions/kit/icons.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
-import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
+import { Book, tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
+import { beside, bowed, piece } from '../../../internal/extensions/builtin/architecture/view/bows.js'
 import { changesOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
 import { findingsOf } from '../../../internal/extensions/builtin/architecture/map/health.js'
+import { cameraOf } from '../../../internal/extensions/builtin/architecture/view/camera.js'
 import { chord, command, COMMANDS, press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
+import { dots, drawnAt } from '../../../internal/extensions/builtin/architecture/view/dots.js'
 import { Fields } from '../../../internal/extensions/builtin/architecture/view/fields.js'
 import { flowText } from '../../../internal/extensions/builtin/architecture/view/flows.js'
 import { Forms } from '../../../internal/extensions/builtin/architecture/view/forms.js'
@@ -23,12 +26,13 @@ import { Parts } from '../../../internal/extensions/builtin/architecture/view/pa
 import { SvgPen } from '../../../internal/extensions/builtin/architecture/view/pen.js'
 import { around } from '../../../internal/extensions/builtin/architecture/view/picture.js'
 import { known, learn, look, pictureOf, plainPictureOf } from '../../../internal/extensions/builtin/architecture/view/pictures.js'
-import { architectureOf, mermaidOf, svgOf } from '../../../internal/extensions/builtin/architecture/view/save.js'
+import { architectureOf, mermaidOf, save, svgOf } from '../../../internal/extensions/builtin/architecture/view/save.js'
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
 import { lensOf, marksOf, spotFor, wrongOf } from '../../../internal/extensions/builtin/architecture/view/spot.js'
 import { Theirs } from '../../../internal/extensions/builtin/architecture/view/theirs.js'
 import { wishOf } from '../../../internal/extensions/builtin/architecture/view/wish.js'
 import { address, ago, evidence, within } from '../../../internal/extensions/builtin/architecture/view/words.js'
+import { fakeBridge } from './fake-bridge.js'
 import { readProject } from './read-project.js'
 
 const FILES = {
@@ -50,7 +54,7 @@ const BOOK = {
 const atlasOf = (files = FILES, book = BOOK, more = {}) => new Atlas({ after: readProject(files), name: 'shop', book: tidy(book), ...more })
 const inside = (outer, inner) => inner.x >= outer.x - 1e-6 && inner.y >= outer.y - 1e-6 && inner.x + inner.width <= outer.x + outer.width + 1e-6 && inner.y + inner.height <= outer.y + outer.height + 1e-6
 
-const COLOURS = { dark: true, sans: 'sans-serif', mono: 'monospace', ...Object.fromEntries('desk module module2 key field rule rule2 strong ink ink2 muted green amber red add addInk del delInk warnInk chart1 chart2 chart3 chart4 chart5 chart6 ground road street uses used usesInk usedInk newLine goneLine'.split(' ').map((name, i) => [name, `#${String(100000 + i * 7919).slice(0, 6)}`])) }
+const COLOURS = { dark: true, sans: 'sans-serif', mono: 'monospace', ...Object.fromEntries('desk module module2 key field rule rule2 strong ink ink2 muted green amber red add addInk del delInk warnInk chart1 chart2 chart3 chart4 chart5 chart6 ground road street uses used usesInk usedInk newLine goneLine stageLine'.split(' ').map((name, i) => [name, `#${String(100000 + i * 7919).slice(0, 6)}`])) }
 
 beforeAll(() => {
   // What a canvas gives the pen that writes SVG, and jsdom lacks: the width of words, a colour's parts, shapes.
@@ -196,13 +200,77 @@ describe('what is lit', () => {
   })
 })
 
+describe('a flow on the map', () => {
+  const [from, side, to] = [[0, 100], [200, 0], [400, 100]]
+  const card = (x, y, width = 40, height = 40) => ({ x, y, width, height })
+  it('goes behind the cards it only passes, right from their sides on', () => {
+    expect(beside(from, side, to, [])).toEqual([[0, 1]])
+    // Under the bow, within the room it takes, and far away.
+    expect(beside(from, side, to, [card(180, 90), card(900, 900)])).toEqual([[0, 1]])
+    const at = bowed(from, side, to)
+    const [first, last] = beside(from, side, to, [card(180, 30)])
+    expect([first[0], last[1]]).toEqual([0, 1])
+    expect([at(first[1])[0], at(last[0])[0]]).toEqual([180, 220])
+    // Two that lie over each other are one gap, and one at its very beginning leaves no piece there.
+    expect(beside(from, side, to, [card(180, 30), card(200, 30)]).map(([a, b]) => [at(a)[0], at(b)[0]].map(Math.round))).toEqual([[0, 180], [240, 400]])
+    expect(beside(from, side, to, [card(-10, 60, 60, 60)]).map(([a, b]) => [at(a)[0], at(b)[0]].map(Math.round))).toEqual([[50, 400]])
+    // Straight up as well, where it never comes nearer to a side.
+    expect(beside([10, 0], [10, 50], [10, 100], [card(0, 40, 20, 20)])).toEqual([[0, 0.4], [0.6, 1]])
+  })
+  it('is the same bow in its pieces', () => {
+    const at = bowed(from, side, to)
+    const [start, pull, end] = piece(from, side, to, 0.25, 0.75)
+    expect([start, end]).toEqual([at(0.25), at(0.75)])
+    for (const share of [0.2, 0.5, 0.9]) bowed(start, pull, end)(share).forEach((value, k) => expect(value).toBeCloseTo(at(0.25 + share / 2)[k], 9))
+  })
+  it('strikes out no name, and its numbers keep off each other', () => {
+    const files = { 'a/a.js': "import '../b/b.js'\nimport '../c/c.js'", 'b/b.js': "import '../c/c.js'", 'c/c.js': '' }
+    const scene = new Scene(atlasOf(files, {}))
+    const size = { width: 700, height: 900 }
+    const at = scene.view([''], { x: 0, y: 0, ...size })
+    const pen = new SvgPen(size, COLOURS)
+    const [bows, numbers] = [[], []]
+    const { quadraticCurveTo, fillText } = pen
+    let last = null
+    pen.moveTo = function (x, y) { last = [x, y]; return SvgPen.prototype.moveTo.call(this, x, y) }
+    pen.quadraticCurveTo = function (...way) { if (this.lineWidth > 1) bows.push([last, way.slice(0, 2), way.slice(2)]); return quadraticCurveTo.apply(this, way) }
+    pen.fillText = function (text, x, y) { if (this.textAlign === 'center') numbers.push([x, y]); return fillText.call(this, text, x, y) }
+    const flow = { steps: [{ to: 'a' }, { from: 'a', to: 'c' }, { from: 'a', to: 'b' }, { from: 'b', to: 'c' }] }
+    const painter = new Painter({ width: 0, height: 0 }, pen)
+    painter.draw({ scene, at, size, scale: 1, colours: COLOURS, look: { picked: [], lit: null, mode: '', marks: new Map(), calm: true, flow: { flow, step: null } } })
+    expect(bows.length).toBeGreaterThanOrEqual(3)
+    const cards = [...painter.closed.values()]
+    expect(cards).toHaveLength(3)
+    for (const bow of bows) for (let i = 1; i < 40; i++) {
+      const [x, y] = bowed(...bow)(i / 40)
+      expect(cards.some((one) => x > one.x + 1 && x < one.x + one.width - 1 && y > one.y + 1 && y < one.y + one.height - 1)).toBe(false)
+    }
+    expect(numbers).toHaveLength(4)
+    for (const [i, [x, y]] of numbers.entries()) for (const [a, b] of numbers.slice(i + 1)) expect(Math.hypot(a - x, b - y)).toBeGreaterThan(18)
+  })
+})
+
+describe('the dots of a canvas', () => {
+  it('are as many as the screen has where the app itself draws the page smaller, as WebKit has it', () => {
+    vi.stubGlobal('devicePixelRatio', 2)
+    expect(dots()).toBe(2)
+    drawnAt({ scale: 0.9 })
+    expect(dots()).toBeCloseTo(1.8)
+    // An app from before says nothing of it.
+    drawnAt({})
+    expect(dots()).toBe(2)
+    vi.stubGlobal('devicePixelRatio', undefined)
+    expect(dots()).toBe(1)
+  })
+})
+
 describe('taken along', () => {
   const atlas = atlasOf()
   const scene = new Scene(atlas)
   const size = { width: 900, height: 600 }
   const at = scene.view([''], { x: 0, y: 0, ...size })
   const box = (id) => Object.fromEntries(Object.entries(scene.at(id)).map(([key, value]) => [key, value * at.zoom + (at[key] ?? 0)]))
-  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at }, box }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), calm: true }) }
+  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at }, camera: cameraOf(), frame: box }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), calm: true }) }
   it('as Mermaid: parts in their layers, systems as stores', () => {
     const said = mermaidOf(studio)
     expect(said).toContain('```mermaid\nflowchart TD\n  subgraph l1["Pages"]\n')
@@ -227,6 +295,14 @@ describe('taken along', () => {
     const [width, height] = ['width', 'height'].map((side) => Number(page.documentElement.getAttribute(side)))
     expect([width, height].map(Math.round)).toEqual([Math.min(size.width, Math.ceil(box('').width + 48)), Math.min(size.height, Math.ceil(box('').height + 48))])
     expect(width * height).toBeLessThan(size.width * size.height)
+  })
+  it('as bytes, for the app takes no text of more than a million letters', async () => {
+    const files = []
+    const asked = { ...studio, map: { ...studio.map, here: '' }, forge: { ui: { save: (file) => files.push(file) } }, give: (what) => what.run() }
+    for (const what of ['svg', 'text']) await save(asked, what)
+    expect(files.map((file) => Object.keys(file))).toEqual([['name', 'data'], ['name', 'data']])
+    expect(files.map(({ name }) => name)).toEqual(['shop-architecture.svg', 'shop-architecture.md'])
+    expect(files.map(({ data }) => new TextDecoder().decode(data))).toEqual([svgOf(studio), architectureOf(studio)])
   })
   it('names what a closed folder holds, the largest first, and how many more there are', () => {
     const files = { 'z.js': '', ...Object.fromEntries(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].map((name, i) => [`app/${name}.js`, 'let a\n'.repeat(20 - i)])) }
@@ -267,7 +343,7 @@ describe('words', () => {
     expect(address('ANY /cart')).toBe('/cart')
   })
   it('list the lines that prove something, a file’s own together, and open them', () => {
-    const studio = { peek: vi.fn(), draw: vi.fn(), whole: null }
+    const studio = { atlas: {}, peek: vi.fn(), draw: vi.fn(), whole: vi.fn() }
     const at = document.createElement('div')
     const all = [{ path: 'a/x.js', line: 3, names: ['one'] }, { path: 'a/x.js', line: 9, names: ['two'] }, { path: 'a/x.js', line: 9 }, ...Array.from({ length: 14 }, (_, i) => ({ path: `b/${i}.js`, line: 1 }))]
     render(evidence(studio, all, { side: 'after' }), at)
@@ -277,7 +353,11 @@ describe('words', () => {
     expect(studio.peek).toHaveBeenCalledWith({ path: 'a/x.js', line: 3, side: 'after' })
     expect(at.querySelector('.more').textContent).toBe('3 more')
     at.querySelector('.more').click()
-    expect(studio.whole).toBe(all)
+    render(evidence(studio, all, { side: 'after' }), at)
+    expect([at.querySelectorAll('li').length, at.querySelector('.more')]).toEqual([15, null])
+    // The keys of the page go on working.
+    command('whole').run(studio)
+    expect(studio.whole).toHaveBeenCalled()
   })
   it('have an icon the kit knows', () => {
     const kinds = ['rule', 'cycle', 'system', 'part', 'link', 'moved', 'route', 'table', 'package', 'setting', 'size', 'small']
@@ -476,16 +556,57 @@ describe('keys', () => {
     expect(press(studio, key('x'))).toBe(false)
     expect(command('undo').when({ ...studio, readOnly: true })).toBe(false)
   })
+  it('are there on a keyboard with other letters, by their places, and by what they write where that says it', () => {
+    const run = vi.fn()
+    const studio = { atlas: atlasOf(), picked: [], map: { zoomIn: () => run('nearer') }, view: {}, attempt: (work) => work(), set: (view) => run(JSON.stringify(view)), tab: (id) => run(id) }
+    const seen = (event) => {
+      run.mockClear()
+      return [press(studio, event), run.mock.calls[0]?.[0]]
+    }
+    // Russian, Arabic: the letters say nothing here. French: the digits come with Shift.
+    expect(seen(key('е', { code: 'KeyT' }))).toEqual([true, '{"tests":true}'])
+    expect(seen(key('ف', { code: 'KeyT' }))).toEqual([true, '{"tests":true}'])
+    expect(seen(key('&', { code: 'Digit1' }))).toEqual([true, 'parts'])
+    expect(seen(key('é', { code: 'Digit2' }))).toEqual([true, 'changes'])
+    // Czech: the key of the 1 writes +, which is a key of its own. Dvorak: a letter is what it says, not where it is.
+    expect(seen(key('+', { code: 'Digit1' }))).toEqual([true, 'nearer'])
+    expect(seen(key('y', { code: 'KeyT' }))).toEqual([false, undefined])
+    expect(seen(key('.', { code: 'KeyE' }))).toEqual([false, undefined])
+    expect(seen(key('&', { code: 'Digit7', shiftKey: true }))).toEqual([false, undefined])
+  })
+  it('take back each step they are pressed for, however quickly, and end when a held one is let go', async () => {
+    const { bridge } = fakeBridge()
+    const book = await Book.open(bridge)
+    const told = []
+    const studio = { atlas: atlasOf(), desk: { book }, picked: [], view: {}, attempt: (work) => work(), undo: () => book.undo(), redo: () => book.redo(), tell: (step, word) => told.push(step && `${word} ${step.title}`) }
+    const [undo, redo] = [key('z', { ctrlKey: true }), key('Z', { ctrlKey: true, shiftKey: true })]
+    // All that waits is written, and told.
+    const done = () => book.next(() => {}).then(() => new Promise((next) => setTimeout(next)))
+    for (const name of ['A', 'B', 'C', 'D']) void book.change({ title: name, edits: [[['parts', 'web', 'title'], name]] })
+    // None of them is written yet, so there is nothing to take back as far as the keys in the header know.
+    expect(command('undo').when(studio)).toBe(false)
+    expect([undo, undo, redo].map((one) => press(studio, one))).toEqual([true, true, true])
+    // The same key again while the last is still at work, because it is held.
+    for (let i = 0; i < 20; i++) expect(press(studio, { ...redo, repeat: true })).toBe(true)
+    await done()
+    expect(told).toEqual(['Undone D', 'Undone C', 'Done again C'])
+    expect(book.data.parts.web.title).toBe('C')
+    press(studio, { ...redo, repeat: true })
+    await done()
+    expect([told.at(-1), book.data.parts.web.title]).toEqual(['Done again D', 'D'])
+  })
 })
 
 describe('what the page is opened for', () => {
   it('is what another page says of it, and nothing that is not of its kind', () => {
     const plain = (wish) => Object.fromEntries(Object.entries(wish).filter(([, value]) => value !== undefined))
-    expect(plain(wishOf(null))).toEqual({ step: 0, parts: [] })
-    expect(plain(wishOf({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', goal: 'Log in', status: 'done' }))).toEqual({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', step: 0, parts: [] })
-    expect(plain(wishOf({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi' }))).toEqual({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi', step: 0, parts: [] })
-    expect(plain(wishOf({ run: ['k1'], branch: {}, pull: '7', step: -1, title: 'x'.repeat(3000), parts: ['web', 3, {}], road: ['web'], file: 'web/a.js:12' }))).toEqual({ step: 0, parts: ['web'], file: 'web/a.js:12' })
-    expect(plain(wishOf({ part: 'web', road: ['web', 'core'] }))).toEqual({ step: 0, parts: ['web'], road: ['web', 'core'] })
+    expect(plain(wishOf(null))).toEqual({ parts: [] })
+    expect(plain(wishOf({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', goal: 'Log in', status: 'done' }))).toEqual({ run: 'k1', task: 'login', branch: 'forge/r1-integration', base: 'main', parts: [] })
+    expect(plain(wishOf({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi' }))).toEqual({ branch: 'feat/x', base: 'main', commit: 'ab12', pull: 7, title: 'Say hi', parts: [] })
+    expect(plain(wishOf({ run: ['k1'], branch: {}, pull: '7', step: -1, title: 'x'.repeat(3000), parts: ['web', 3, {}], road: ['web'], file: 'web/a.js:12' }))).toEqual({ parts: ['web'], file: 'web/a.js:12' })
+    expect(plain(wishOf({ part: 'web', road: ['web', 'core'] }))).toEqual({ parts: ['web'], road: ['web', 'core'] })
+    expect(plain(wishOf({ way: 'POST /orders', step: 2, reach: true, past: 'ab12', solid: false }))).toEqual({ way: 'POST /orders', step: 2, reach: true, past: 'ab12', solid: false, parts: [] })
+    expect(plain(wishOf({ way: 7, reach: false, past: 1, solid: 'yes' }))).toEqual({ parts: [] })
   })
   it('or two versions, called after what they are', () => {
     expect(wishOf({ compare: { from: 'v1', to: 'v2' } }).compare).toEqual({ id: 'two v1 v2', title: 'v2 against v1', icon: 'git-compare', from: 'v1', to: 'v2' })

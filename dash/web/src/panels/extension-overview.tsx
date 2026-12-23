@@ -4,7 +4,9 @@
 // permission, each program by its full path and each action by its command line. Read-only mode changes nothing.
 import { useId, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -22,6 +24,7 @@ import { useExtensionProblems } from '@/lib/extension-problems'
 import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { extensionsOff } from '@/lib/extensions-off'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
+import { begun } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { useApps, usePanels } from '@/workbench/registry'
@@ -30,7 +33,7 @@ import { ExtensionLocal } from './extension-local'
 import { ExtensionModels } from './extension-models'
 import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extension-options'
 import { ExtensionOwnFiles } from './extension-own-files'
-import { ExtensionPlate, Failure, NoExtension, Section } from './extension-parts'
+import { ExtensionPlate, NoExtension, Section } from './extension-parts'
 import { WhereItShows } from './extension-places'
 import { ProblemKeys, ProblemList } from './extension-problem-list'
 import { opensOn, STATES, trustOf, waitsForOk } from './extension-words'
@@ -76,7 +79,7 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
   const has = (values: object | undefined) => Object.keys(values ?? {}).length > 0
   return (
     <div data-slot="extension-page" data-scroll-key={`extension:${e.key}`} className="@container h-full overflow-auto">
-      <div className="flex max-w-[1120px] flex-col gap-7 px-4 pt-4 pb-6">
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-7 px-4 pt-4 pb-6">
         <Head extension={e} building={building} busy={busy} off={off} run={(path) => void run(path, { key: e.key, project: scope })} failure={failure} />
         {waitsForOk(e) && <Card extension={e} busy={busy} off={off} onAllow={() => void run('/app/extensions/allow', { key: e.key, project: scope, digest: e.digest })} />}
         {problems.count > 0 && (
@@ -118,7 +121,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="m-0 text-panel text-ink-strong">{e.name}</h2>
           {e.version && <Badge>{e.version}</Badge>}
-          <Badge variant="label">{trustOf(e)}</Badge>
+          <Badge variant="label">{begun(trustOf(e))}</Badge>
         </div>
         {e.about && <p className="m-0 max-w-[76ch] text-body text-pretty text-ink-2">{e.about}</p>}
         <p className="m-0 flex items-center gap-2 text-body text-ink">
@@ -149,8 +152,8 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
           </p>
         )}
         {e.origin && <Origin extension={e} off={off} />}
-        {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground">{e.dir}</p>}
-        <Failure>{failure}</Failure>
+        {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground"><PathWords text={e.dir} /></p>}
+        <Problem text={failure} />
       </div>
       {(e.state === 'on' || e.state === 'off') && (
         <div className="flex flex-none items-center gap-2">
@@ -268,8 +271,7 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
       <p className="m-0 text-body text-ink-2">
         From{' '}
         <span className="mono-code wrap-anywhere text-ink">
-          {origin.repo}
-          {origin.path ? `/${origin.path}` : ''}
+          <PathWords text={origin.path ? `${origin.repo}/${origin.path}` : origin.repo} />
         </span>
         {origin.ref && !pinned(origin.ref) ? (
           <>
@@ -321,7 +323,7 @@ function Remove({ extension: e, busy, off, onRemove }: { extension: Extension; b
                 ? 'Its folder is deleted, with everything the AI wrote there, and so is your OK.'
                 : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays on this computer: Settings, Storage lists its files.'}
             </AlertDialogDescription>
-            {e.dir && <code className="wrap-anywhere mono-code text-ink-2">{e.dir}</code>}
+            {e.dir && <code className="wrap-anywhere mono-code text-ink-2"><PathWords text={e.dir} /></code>}
           </AlertDialogBody>
           <AlertDialogFooter>
             <Button

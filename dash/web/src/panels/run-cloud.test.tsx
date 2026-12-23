@@ -117,7 +117,7 @@ describe('Run cloud', () => {
     const card = screen.getByRole('complementary', { name: 'Picked run' })
     expect(within(card).getByRole('heading', { name: 'Export invoices as CSV' })).toBeInTheDocument()
     expect(within(card).getByText('2 of 2 done')).toBeInTheDocument()
-    expect(props().inset).toMatchObject({ r: 324 })
+    expect(props().inset).toMatchObject([{ r: 324, b: 0 }])
     await userEvent.click(within(card).getByRole('button', { name: 'Go to it' }))
     expect(cloud.focusRun).toHaveBeenCalledWith('k2')
     // Put back the run the user moved, with an undo.

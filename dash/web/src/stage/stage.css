@@ -39,7 +39,13 @@
   --sev-p2: var(--fd-sev-p2);
   --sev-p3: var(--fd-sev-p3);
 
-  /* the stage's own, forge-ui's colours in the app's tokens */
+  /* the stage's own: the app's faces and inks for its print, and forge-ui's colours in the app's tokens */
+  --stage-mono: var(--fd-font-mono);
+  --stage-words: var(--fd-font-sans);
+  --stage-ink: var(--fd-ink-2);
+  --stage-ink-high: var(--fd-ink);
+  --stage-rule: var(--fd-rule-2);
+  --stage-label: var(--fd-module);
   --stage-bg: var(--fd-stage-bg);
   --stage-accent: var(--lamp-amber);
   --stage-body: var(--fd-stage-body);

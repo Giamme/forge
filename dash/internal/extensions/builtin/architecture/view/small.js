@@ -1,4 +1,5 @@
 // small.js: the small map in the corner: the whole project, and where in it one is. A press or a drag goes there.
+import { dots } from './dots.js'
 
 const ROOM = 5
 
@@ -10,10 +11,8 @@ export class Small {
     const go = (event) => {
       const at = this.at(event)
       const { map } = studio
-      const [x, y] = map.middle
-      const { zoom } = map.stage.at
       map.halt({ hand: true })
-      map.stage.set({ x: x - at.x * zoom, y: y - at.y * zoom })
+      map.centre({ ...at, z: map.heightAt(at.x, at.y) })
     }
     canvas.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || !studio.scene) return
@@ -49,43 +48,62 @@ export class Small {
 
   draw() {
     const { studio, canvas, ctx } = this
-    const { scene, view, map } = studio
-    // With the whole project in view it would say nothing.
-    const away = !scene || !view.minimap || this.sees()
+    const { scene, view, map, film } = studio
+    // With the whole project in view it would say nothing, and in a film that takes the view along it is in the way.
+    const away = !scene || !view.minimap || this.sees() || (film.shown && film.leads)
     canvas.toggleAttribute('data-away', away)
     if (away || !canvas.clientWidth) return
     const { colours } = map
-    const scale = window.devicePixelRatio || 1
+    const scale = dots()
     const { unit, x, y, w, h } = this.frame
     if (canvas.width !== Math.round(w * scale)) Object.assign(canvas, { width: Math.round(w * scale), height: Math.round(h * scale) })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, w, h)
-    const changes = !!studio.compare
+    const changes = !!studio.compare && !film.shown
     for (const id of scene.atlas.root.parts) {
       const part = scene.atlas.get(id)
       const box = scene.at(id)
-      ctx.fillStyle = changes && part.was ? { new: colours.addInk, gone: colours.delInk, changed: colours.amber }[part.was] : colours.rule2
+      ctx.fillStyle = (changes || film.shown) && part.was ? { new: colours.addInk, gone: colours.delInk, changed: changes ? colours.amber : colours.rule2 }[part.was] : colours.rule2
       ctx.globalAlpha = !changes ? 1 : !part.was ? 0.5 : part.was === 'changed' ? 0.55 : 0.9
       ctx.beginPath()
       ctx.roundRect(x + box.x * unit, y + box.y * unit, Math.max(2, box.width * unit), Math.max(1.5, box.height * unit), 1.5)
       ctx.fill()
     }
     ctx.globalAlpha = 1
-    const seen = map.stage.seen()
-    const [width, height] = [Math.max(7, seen.width * unit), Math.max(6, seen.height * unit)]
-    const [cx, cy] = [x + (seen.x + seen.width / 2) * unit, y + (seen.y + seen.height / 2) * unit]
-    ctx.beginPath()
-    ctx.roundRect(Math.max(1, cx - width / 2), Math.max(1, cy - height / 2), Math.min(width, w - 2), Math.min(height, h - 2), 2)
     ctx.lineWidth = 1.5
+    ctx.lineJoin = 'round'
     ctx.strokeStyle = colours.uses
+    ctx.beginPath()
+    const seen = this.window
+    if (map.camera.flat) {
+      const [[left, top], , [right, bottom]] = seen
+      const [width, height] = [Math.max(7, (right - left) * unit), Math.max(6, (bottom - top) * unit)]
+      const [cx, cy] = [x + ((left + right) / 2) * unit, y + ((top + bottom) / 2) * unit]
+      ctx.roundRect(Math.max(1, cx - width / 2), Math.max(1, cy - height / 2), Math.min(width, w - 2), Math.min(height, h - 2), 2)
+    } else {
+      // From the side one sees a piece of the sheet that leans.
+      seen.forEach(([px, py], i) => ctx[i ? 'lineTo' : 'moveTo'](x + px * unit, y + py * unit))
+      ctx.closePath()
+    }
     ctx.stroke()
+  }
+
+  // window is what one sees of the sheet: the places of the view's four corners on it.
+  get window() {
+    const { map } = this.studio
+    const { width, height } = map.size
+    return [[0, 0], [width, 0], [width, height], [0, height]].map(([px, py]) => map.take(px, py))
   }
 
   // sees tells whether the map shows all, or nearly.
   sees() {
     const { map, scene } = this.studio
     const { width, height } = scene.whole
-    const seen = map.stage.seen()
-    return seen.width >= width * 0.96 && seen.height >= height * 0.9 && seen.x < width * 0.1 && seen.y < height * 0.1
+    if (!map.camera.flat) {
+      const all = map.frame('')
+      return all.x > -all.width * 0.06 && all.y > -all.height * 0.06 && all.x + all.width < map.size.width + all.width * 0.06 && all.y + all.height < map.size.height + all.height * 0.06
+    }
+    const [[left, top], , [right, bottom]] = this.window
+    return right - left >= width * 0.96 && bottom - top >= height * 0.9 && left < width * 0.1 && top < height * 0.1
   }
 }

@@ -3,6 +3,7 @@
 // session, for you to send; for an AI elsewhere they can be copied.
 import { useState } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { problemsLine, typeInto } from '@/lib/extension-drafts'
 import { placeOf, problemsText, type ExtensionProblems } from '@/lib/extension-problems'
@@ -36,11 +37,7 @@ export function ProblemKeys({ extension: e, problems, building, readOnly }: { ex
           Typed into {building?.title}: press Enter there to send them.
         </span>
       )}
-      {sent.error && (
-        <span role="alert" className="text-[12px] text-alert-ink">
-          {sent.error}
-        </span>
-      )}
+      <Problem small text={sent.error} />
       {building && (
         <Button size="sm" variant="outline" disabled={readOnly} title={`Types them into ${building.title}; you send them`} onClick={() => void send()}>
           Send to the AI

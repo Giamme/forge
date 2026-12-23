@@ -29,11 +29,16 @@ await forge.models.get({ model: 'tracer' })           // from a click: the app a
 forge.on('models.changed', ({ models }) => draw(models)) // how far it is
 const model = await forge.models.open('tracer')       // throws until it is ready
 const weights = await fetch(model.file('model.onnx')) // with ranges, so a large file can be read in parts
-const device = await forge.models.device()            // { gpu, name, half, buffer, binding, reason }
+const device = await forge.models.device()            // { gpu, name, half, buffer, binding, reason, memory }
 ```
 
 - WebGPU works in the page itself, not in a worker of a frame. WebAssembly runs on one thread: there is no
   shared memory in a frame. Yield to the page between steps (`await new Promise(requestAnimationFrame)`).
+- macOS and Windows take the graphics card away from who keeps it busy for seconds at once. Submit work in portions of
+  about 50 ms, two ahead, and time them (`queue.onSubmittedWorkDone`): one card needs ten times as long as another.
+- `device.memory` is the computer's, in GB. With 8 or less, a model of more than 2 GB takes turns with what else it
+  needs on the card, or a smaller one is offered. Listen to `device.lost` and to `uncapturederror`: a picture or a text
+  that was made without memory is wrong, and nothing else says so.
 - Say it with `forge.jobs.start({ title })`: one job runs at a time in the app, and another is told `busy`. Stop
   within a step when `jobs.stop` comes. Show what is done so far.
 - Free what the model holds when it has been idle for some minutes, and when the page is hidden for long.

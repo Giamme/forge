@@ -34,12 +34,16 @@ import (
 //	control.decide  task, reason,               forge control retry PLAN ID --decide CHOICE|--dwarf SPEC --reason=TEXT --approved
 //	                choice|files|dwarf,         (files: paths no task declares, --decide files+=PATH,PATH)
 //	                go_on?
-//	control.accept  task, reason, go_on?        forge control accept PLAN ID --reason=TEXT --approved
+//	control.accept  task, reason, go_on?        forge control accept PLAN ID --reason=TEXT --approved   (tasks in
+//	                                            place of task: one command for each)
+//	                                            (these four with --wait: forge says when a run at work refuses them)
 //	control.steer   task, text, now?            forge control steer PLAN ID --file - [--now]  (the text on stdin)
 //	control.done    task, evidence, go_on?      forge control done PLAN ID --evidence=TEXT   (an external step)
 //	group.retry     group, tasks?, retry?,      forge group retry PLAN GID [--tasks ID,ID]   (one review for several
 //	                go_on?                      tasks: tasks are the ones that have to change after it. retry: then
 //	                                            forge control retry PLAN ID for each, before the run goes on)
+//	group.alone     group, go_on?               forge group set PLAN GID --review task   (each of its tasks gets a
+//	                                            review of its own instead)
 //	runs.rm         dry_run?, archive?,         forge runs rm RUN_DIR --dry-run | --yes [--no-archive] [--worktrees] [--branches]
 //	                worktrees?, branches?
 //	handoff.note    text                        forge handoff note RUN_DIR TEXT
@@ -53,7 +57,8 @@ import (
 // without dry_run) is prepared and run only after its dry run, with the same choices, ended well.
 //
 // go_on (with take_over?) is for a run that stopped: once the command ended well, a second one goes on
-// with the run (goOn). In a live run its scheduler does that by itself.
+// with the run (goOn). In a live run its scheduler does that by itself. A run at its checks takes no request: with
+// stop_checks they are stopped first (stopChecks), and the run that goes on has them again at its end.
 
 const (
 	controlTimeout = 2 * time.Minute  // forge-ui allows 60 s; a pin's model check alone can take that long
@@ -89,43 +94,45 @@ var (
 	anyRun  = []string{"plan", "solo"}
 	roles   = []string{"dwarf", "qa"}
 	actorUI = []string{"--actor", "ui"}
+	waited  = append([]string{"--wait"}, actorUI...) // of a request that a run at work takes or refuses
 )
 
 // request is a request's fields. Each kind reads only its own; parse refuses any other.
 type request struct {
-	Kind      string          `json:"kind"`
-	Run       string          `json:"run"`
-	Task      string          `json:"task"`
-	Group     string          `json:"group"`
-	Tasks     []string        `json:"tasks"`
-	Retry     []string        `json:"retry"`
-	Key       string          `json:"key"`
-	Value     string          `json:"value"`
-	Tier      string          `json:"tier"`
-	Dwarf     *string         `json:"dwarf"`
-	QA        *string         `json:"qa"`
-	Agent     string          `json:"agent"`
-	Role      *string         `json:"role"`
-	Spec      string          `json:"spec"`
-	Force     []string        `json:"force"`
-	Drop      []string        `json:"drop"`
-	Block     []string        `json:"block"`
-	Clear     bool            `json:"clear"`
-	Text      string          `json:"text"`
-	Choice    *string         `json:"choice"`
-	Files     []string        `json:"files"`
-	Reason    string          `json:"reason"`
-	Evidence  string          `json:"evidence"`
-	Now       bool            `json:"now"`
-	GoOn      bool            `json:"go_on"`
-	TakeOver  bool            `json:"take_over"`
-	DryRun    bool            `json:"dry_run"`
-	Archive   *bool           `json:"archive"`
-	Worktrees bool            `json:"worktrees"`
-	Branches  bool            `json:"branches"`
-	Name      string          `json:"name"`
-	None      bool            `json:"none"`
-	Body      json.RawMessage `json:"body"`
+	Kind       string          `json:"kind"`
+	Run        string          `json:"run"`
+	Task       string          `json:"task"`
+	Group      string          `json:"group"`
+	Tasks      []string        `json:"tasks"`
+	Retry      []string        `json:"retry"`
+	Key        string          `json:"key"`
+	Value      string          `json:"value"`
+	Tier       string          `json:"tier"`
+	Dwarf      *string         `json:"dwarf"`
+	QA         *string         `json:"qa"`
+	Agent      string          `json:"agent"`
+	Role       *string         `json:"role"`
+	Spec       string          `json:"spec"`
+	Force      []string        `json:"force"`
+	Drop       []string        `json:"drop"`
+	Block      []string        `json:"block"`
+	Clear      bool            `json:"clear"`
+	Text       string          `json:"text"`
+	Choice     *string         `json:"choice"`
+	Files      []string        `json:"files"`
+	Reason     string          `json:"reason"`
+	Evidence   string          `json:"evidence"`
+	Now        bool            `json:"now"`
+	GoOn       bool            `json:"go_on"`
+	TakeOver   bool            `json:"take_over"`
+	StopChecks bool            `json:"stop_checks"`
+	DryRun     bool            `json:"dry_run"`
+	Archive    *bool           `json:"archive"`
+	Worktrees  bool            `json:"worktrees"`
+	Branches   bool            `json:"branches"`
+	Name       string          `json:"name"`
+	None       bool            `json:"none"`
+	Body       json.RawMessage `json:"body"`
 }
 
 // built is a command's arguments after the program, the text for its stdin, and its dry-run gate.
@@ -248,7 +255,7 @@ var kinds = map[string]kind{
 		}
 		return built{args: append([]string{"control", "unpin", run.Dir, task}, actorUI...)}, nil
 	}},
-	"control.retry": {fields: []string{"task", "dwarf", "text", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.retry": {fields: []string{"task", "dwarf", "text", "go_on", "take_over", "stop_checks"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -262,15 +269,15 @@ var kinds = map[string]kind{
 			args = append(args, "--dwarf", spec)
 		}
 		if q.Text == "" {
-			return built{args: append(args, actorUI...)}, nil
+			return built{args: append(args, waited...)}, nil
 		}
 		text, err := message(q.Text)
 		if err != nil {
 			return built{}, err
 		}
-		return built{args: append(append(args, "--steer-file", "-"), actorUI...), input: text}, nil
+		return built{args: append(append(args, "--steer-file", "-"), waited...), input: text}, nil
 	}},
-	"control.answer": {fields: []string{"task", "text", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.answer": {fields: []string{"task", "text", "go_on", "take_over", "stop_checks"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -279,9 +286,9 @@ var kinds = map[string]kind{
 		if err != nil {
 			return built{}, err
 		}
-		return built{args: append([]string{"control", "retry", run.Dir, task, "--answer-file", "-"}, actorUI...), input: text}, nil
+		return built{args: append([]string{"control", "retry", run.Dir, task, "--answer-file", "-"}, waited...), input: text}, nil
 	}},
-	"control.decide": {fields: []string{"task", "choice", "files", "dwarf", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.decide": {fields: []string{"task", "choice", "files", "dwarf", "reason", "go_on", "take_over", "stop_checks"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -314,18 +321,30 @@ var kinds = map[string]kind{
 		if err != nil {
 			return built{}, err
 		}
-		return built{args: append(append(args, "--reason="+reason, "--approved"), actorUI...)}, nil
+		return built{args: append(append(args, "--reason="+reason, "--approved"), waited...)}, nil
 	}},
-	"control.accept": {fields: []string{"task", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
-		task, err := taskOf(q)
-		if err != nil {
+	"control.accept": {fields: []string{"task", "tasks", "reason", "go_on", "take_over", "stop_checks"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		tasks := q.Tasks
+		if len(tasks) == 0 {
+			task, err := taskOf(q)
+			if err != nil {
+				return built{}, err
+			}
+			tasks = []string{task}
+		} else if q.Task != "" {
+			return built{}, invalid("give task or tasks, not both")
+		} else if err := taskIDs("tasks", tasks); err != nil {
 			return built{}, err
 		}
 		reason, err := reasonOf(q.Reason)
 		if err != nil {
 			return built{}, err
 		}
-		return built{args: append([]string{"control", "accept", run.Dir, task, "--reason=" + reason, "--approved"}, actorUI...)}, nil
+		var steps [][]string
+		for _, task := range tasks {
+			steps = append(steps, append([]string{"control", "accept", run.Dir, task, "--reason=" + reason, "--approved"}, waited...))
+		}
+		return built{args: steps[0], then: steps[1:]}, nil
 	}},
 	"control.steer": {fields: []string{"task", "text", "now"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
@@ -342,7 +361,7 @@ var kinds = map[string]kind{
 		}
 		return built{args: append(args, actorUI...), input: text}, nil
 	}},
-	"control.done": {fields: []string{"task", "evidence", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.done": {fields: []string{"task", "evidence", "go_on", "take_over", "stop_checks"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -358,7 +377,7 @@ var kinds = map[string]kind{
 		}
 		return built{args: append([]string{"control", "done", run.Dir, task, "--evidence=" + evidence}, actorUI...)}, nil
 	}},
-	"group.retry": {fields: []string{"group", "tasks", "retry", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"group.retry": {fields: []string{"group", "tasks", "retry", "go_on", "take_over", "stop_checks"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		if !groupID.MatchString(q.Group) {
 			return built{}, invalid("group must be the id of one of the plan's groups")
 		}
@@ -374,6 +393,12 @@ var kinds = map[string]kind{
 		}
 		then, err := retries(run.Dir, q.Retry)
 		return built{args: args, then: then}, err
+	}},
+	"group.alone": {fields: []string{"group", "go_on", "take_over", "stop_checks"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		if !groupID.MatchString(q.Group) {
+			return built{}, invalid("group must be the id of one of the plan's groups")
+		}
+		return built{args: []string{"group", "set", run.Dir, q.Group, "--review", "task"}}, nil
 	}},
 	"runs.rm": {fields: []string{"dry_run", "archive", "worktrees", "branches"}, runs: anyRun, timeout: deleteTimeout,
 		build: func(q *request, run Run) (built, error) {
@@ -520,6 +545,12 @@ func goOn(dir string, takeOver bool) []string {
 	return args
 }
 
+// stopChecks are the arguments of the command that ends the checks of a run, or whatever else of forge's works on it
+// while none of its tasks does.
+func stopChecks(dir string) []string {
+	return append([]string{"control", "stop", dir, "--now"}, actorUI...)
+}
+
 // retries are the commands that make each of these tasks ready for another try.
 func retries(dir string, tasks []string) ([][]string, error) {
 	if err := taskIDs("retry", tasks); err != nil {
@@ -527,7 +558,7 @@ func retries(dir string, tasks []string) ([][]string, error) {
 	}
 	var steps [][]string
 	for _, task := range tasks {
-		steps = append(steps, append([]string{"control", "retry", dir, task}, actorUI...))
+		steps = append(steps, append([]string{"control", "retry", dir, task}, waited...))
 	}
 	return steps, nil
 }

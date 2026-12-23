@@ -8,9 +8,11 @@ import { Clamp } from '@/components/clamp'
 import { Fold } from '@/components/fold'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
+import { PathWords } from '@/components/forge/path-words'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { Said } from '@/components/said'
+import { Reading, Say } from '@/components/say'
 import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -51,12 +53,12 @@ import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-s
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital, tryName } from '@/lib/transcript'
-import { ended } from '@/lib/words'
+import { begun, ended } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { PieceSections } from '@/workbench/PieceSections'
 import { usePlaced } from '@/workbench/use-pieces'
-import { Bank, Labelled, Note, SetField, Spec, Why } from './controls-parts'
+import { Bank, Labelled, SetField, Spec, Why } from './controls-parts'
 import { OneModel } from './one-model'
 import { RunChain } from './chain-parts'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
@@ -69,14 +71,14 @@ export default function TaskControlsPanel() {
   const [picked] = usePickToDraw()
   const data = useControls(picked.run)
   const run = data.run.value
-  if (!run) return <Note busy={data.run.loading}>{data.run.error ? `forge could not read this run: ${data.run.error}.` : 'Reading the run.'}</Note>
+  if (!run) return <Reading what="the run" error={data.run.error} />
   const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToShow(run)
   return (
     <div data-slot="task-controls" className="h-full min-h-0 overflow-auto">
       {task ? (
         <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} controls={data.controls.value} again={data.again} />
       ) : picked.task ? (
-        <Note>{picked.task} is not a task of this plan: a subtask is changed in its own plan.</Note>
+        <Say>{picked.task} is not a task of this plan: a subtask is changed in its own plan.</Say>
       ) : (
         <RunPage run={run} />
       )}
@@ -99,7 +101,7 @@ function RunPage({ run }: { run: RunDetail }) {
   const now = useNow(60_000) / 1000
   const totals = totalsOf(run, now)
   const more = beyondGoal(run)
-  if (!run.tasks.length) return <Note>This run has no task yet: they come with its plan.</Note>
+  if (!run.tasks.length) return <Say>This run has no task yet: they come with its plan.</Say>
   return (
     <div data-slot="details-run">
       <div className="flex flex-col gap-3 p-3">
@@ -147,7 +149,8 @@ function TaskPage({ run, task, controls, again }: Props) {
   const time = taskTime(task, now)
   const found = lastReview(detail)
   const done = isDone(task.status)
-  const changed = tries.length > (task.stopped?.why === 'empty' ? 1 : 0) // the last try of an empty one left nothing to see
+  // The last try of one that ended empty left nothing to see, and so did one with nothing to change.
+  const changed = done ? task.status !== 'NOCHANGES' && !task.unchanged : tries.length > (task.stopped?.why === 'empty' ? 1 : 0)
   const removed = controls?.removed
   const see = (finding: string | null = null, url = diffURL.task(run.key, task.id)) => {
     selection.pickDiff({ run: run.key, url, finding })
@@ -175,7 +178,7 @@ function TaskPage({ run, task, controls, again }: Props) {
         </Told>
         <TaskWays run={run} task={task} onDone={again} />
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-          {done && (
+          {done && changed && (
             <Button size="sm" variant="outline" onClick={() => see()}>
               See its changes
             </Button>
@@ -335,7 +338,7 @@ function Asked({ task }: { task: Task }) {
       <div>
         {task.files.length > 0 && (
           <KeyValue name="Files">
-            {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink-2">{task.files.join(', ')}</span>}
+            {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={task.files.join(', ')} /></span>}
           </KeyValue>
         )}
         {task.deps.length > 0 && (
@@ -343,10 +346,10 @@ function Asked({ task }: { task: Task }) {
             <span className="mono-code wrap-anywhere text-ink-2">{task.deps.join(', ')}</span>
           </KeyValue>
         )}
-        {task.difficulty && <KeyValue name="Difficulty">{task.difficulty}</KeyValue>}
+        {task.difficulty && <KeyValue name="Difficulty">{begun(task.difficulty)}</KeyValue>}
         {task.branch && (
           <KeyValue name="Branch">
-            <span className="mono-code wrap-anywhere text-ink-2">{task.branch}</span>
+            <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={task.branch} /></span>
           </KeyValue>
         )}
         {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}
@@ -544,8 +547,8 @@ function AgentPicker({
   return (
     <Labelled label={role === 'dwarf' ? 'Agent of its dwarf' : 'Agent of its reviewer'} htmlFor={field}>
       <NativeSelect id={field} size="sm" value={value} onChange={(event) => pick(event.target.value)}>
-        <NativeSelectOption value="inherit">the plan's ({state.plan ?? 'none'})</NativeSelectOption>
-        <NativeSelectOption value="none">none</NativeSelectOption>
+        <NativeSelectOption value="inherit">The plan's ({state.plan ?? 'none'})</NativeSelectOption>
+        <NativeSelectOption value="none">None</NativeSelectOption>
         {value !== 'inherit' && value !== 'none' && !offered.some((a) => a.name === value) && (
           <NativeSelectOption value={value}>{value} (kept in the plan)</NativeSelectOption>
         )}
@@ -564,9 +567,9 @@ function AgentPicker({
 }
 
 const ROLE_CHOICES: { value: '' | Role; text: string }[] = [
-  { value: '', text: 'both' },
-  { value: 'dwarf', text: 'the dwarf' },
-  { value: 'qa', text: 'the reviewer' },
+  { value: '', text: 'Both' },
+  { value: 'dwarf', text: 'The dwarf' },
+  { value: 'qa', text: 'The reviewer' },
 ]
 
 function Skills({ controls, run, task, change }: PartProps) {

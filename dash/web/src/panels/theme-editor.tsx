@@ -3,6 +3,7 @@
 // until Save, each step can be undone, and the mode and the theme that were on come back when it closes.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -159,11 +160,7 @@ export function ThemeEditor({
             onChange={(e) => change({ ...theme, name: e.target.value }, 'name')}
             className="w-56"
           />
-          {problem && (
-            <span id={nameId} role="alert" className="text-[12px] text-alert-ink">
-              {problem}
-            </span>
-          )}
+          <Problem small id={nameId} text={problem} />
           <span className="flex-1" />
           <Tip label="Take the last change back">
             <Button type="button" variant="ghost" size="sm" disabled={draft.past.length === 0} onClick={() => onChange(undone(draft))}>

@@ -12,11 +12,20 @@ import { useActivity } from '@/lib/extension-activity'
 import { usePanelFace, type HeaderKey } from '@/lib/panel-face'
 import { cn } from '@/lib/utils'
 
+// Where the header has no room for them, the words of a key that has an icon give way (head-room.ts).
+const GUEST = { key: 'relative in-[[data-short~=guests]]:px-2', words: 'in-[[data-short~=guests]]:sr-only' }
+const MAIN = { key: 'relative in-[[data-short~=main]]:px-2', words: 'in-[[data-short~=main]]:sr-only' }
+
 export function HeaderKeys({ panel, quiet = false }: { panel: string | undefined; quiet?: boolean }) {
   const face = usePanelFace(panel)
   if (!face?.keys.length) return null
   return (
-    <div role="group" aria-label={`Keys of ${face.extension}`} data-slot="header-keys" className="flex flex-none items-center gap-1">
+    <div
+      role="group"
+      aria-label={`Keys of ${face.extension}`}
+      data-slot="header-keys"
+      className="flex flex-none items-center gap-1 in-[[data-short~=rows]]:order-1 in-[[data-short~=rows]]:shrink in-[[data-short~=rows]]:basis-full in-[[data-short~=rows]]:flex-wrap"
+    >
       {face.keys.map((key) => (
         <Key key={key.id} def={key} quiet={quiet} press={(item) => face.press(key.id, item)} focus={face.focus} />
       ))}
@@ -31,17 +40,20 @@ export function HeaderKeys({ panel, quiet = false }: { panel: string | undefined
 function Key({ def, quiet, press, focus }: { def: HeaderKey; quiet: boolean; press(item?: string): void; focus(): void }) {
   const picked = useRef(false)
   const words = def.label && !quiet
-  const look = def.primary && !quiet ? 'default' : words ? 'outline' : 'ghost'
+  const main = def.primary && !quiet
+  const look = main ? 'default' : words ? 'outline' : 'ghost'
+  const short = words && def.icon ? (main ? MAIN : GUEST) : undefined
   const face = (
     <>
       {def.icon && <Icon name={def.icon} size={words ? 14 : 16} />}
-      {(words || !def.icon) && (def.label ?? def.title)}
+      {(words || !def.icon) && <span className={short?.words}>{def.label ?? def.title}</span>}
       {def.menu && words && <Icon name="chev-d" size={12} />}
     </>
   )
   const props = {
     variant: look,
     size: def.icon && !words ? 'icon-sm' : 'sm',
+    className: short?.key,
     disabled: def.disabled,
     'aria-label': def.title,
     ...(def.on === undefined ? {} : { 'aria-pressed': def.on }),

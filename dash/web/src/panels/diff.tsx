@@ -11,6 +11,7 @@ import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Said } from '@/components/said'
+import { Reading, Say } from '@/components/say'
 import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -50,12 +51,13 @@ import { useRead, useRun } from '@/lib/live'
 import { said } from '@/lib/results'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { useDiffPick, usePickToDraw, useSelection } from '@/workbench/context'
 import { OpenWith } from '@/workbench/OpenWith'
 import { PieceKeys } from '@/workbench/Pieces'
 import type { DiffPick } from '@/workbench/selection'
 import { usePlaced } from '@/workbench/use-pieces'
-import { Bar, Choices, Say } from './library-parts'
+import { Bar, Choices } from './library-parts'
 
 // A diff of more rows than this draws only the rows in view.
 const VIRTUAL_OVER = 600
@@ -67,7 +69,7 @@ export default function DiffPanel() {
   const [pick] = useDiffPick()
   const live = useRun(picked.run)
   const run = live.value
-  if (!run) return <Say busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Say>
+  if (!run) return <Reading what="the run" error={live.error} />
   const mine = pick && pick.run === run.key ? pick : null
   const url = mine?.url ?? defaultDiff(run, picked.task)
   if (!url) return <Say>This run has no task yet, so there is no diff.</Say>
@@ -80,6 +82,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const where = whereOf(url, run)
   const detail = useMemo(() => live.value && inFolders(live.value), [live.value])
   const show = (next: string) => selection.pickDiff({ run: run.key, url: next })
+  const some = !!detail?.available && detail.files.length + detail.findings.length > 0
   // Which tasks changed each file of the whole.
   const [touched] = useRead(where?.kind === 'run' ? `/api/runs/${run.key}/files` : null, FilesAnswer, run.updated)
   const authors = useMemo<Authors | null>(() => {
@@ -97,7 +100,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   if (instead) return <RunDiff key={instead} run={run} url={diffURL.task(run.key, instead)} pick={null} picked={instead} />
   return (
     <div data-slot="diff" className="flex h-full min-h-0 flex-col [container-type:inline-size]">
-      <Sources run={run} url={url} where={where} detail={detail} picked={picked} at={detail?.available ? at : NOWHERE} steps={steps} onShow={show} />
+      <Sources run={run} url={url} where={where} detail={detail} picked={picked} at={some ? at : NOWHERE} steps={steps} onShow={show} />
       {review?.outdated && (
         <p className="m-0 border-b border-rule px-3 py-1.5 mono-meta text-warn-ink">
           {review.merged_since.length
@@ -106,10 +109,8 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
         </p>
       )}
       {!detail ? (
-        <Say busy={live.loading} alert={!!live.error}>
-          {live.error ? `forge-ui could not read this diff: ${live.error}.` : 'Reading the diff.'}
-        </Say>
-      ) : !detail.available ? (
+        <Reading what="the diff" error={live.error} />
+      ) : !some ? (
         <NoDiff run={run} detail={detail} task={where?.task ?? null} onShow={show} />
       ) : (
         <DiffView key={url} url={url} detail={detail} authors={authors} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} onAt={setAt} ref={steps} />
@@ -293,7 +294,7 @@ function Stepper({ what, at, of, keys, onStep }: { what: string; at: number; of:
   const many = of === 1 ? what : `${what}s`
   return (
     <span role="group" aria-label={`The ${what}s of this diff`} className="inline-flex flex-none items-center">
-      <span className="mr-1 mono-meta text-muted-foreground">{at < 0 ? `${of} ${many}` : `${what} ${at + 1} of ${of}`}</span>
+      <span className="mr-1 mono-meta text-muted-foreground">{at < 0 ? `${of} ${many}` : `${upper(what)} ${at + 1} of ${of}`}</span>
       <Tip label={`Previous ${what}`} shortcut={keys[0]}>
         <Button variant="ghost" size="icon-sm" disabled={at === 0} aria-label={`Previous ${what}`} onClick={() => onStep(-1)}>
           <Icon name="chev-l" size={13} />
@@ -503,7 +504,6 @@ function DiffView({ url, detail, authors, pick, onReached, onAt, ref }: DiffView
             </div>
           </div>
         )}
-        {!files.length && !model.findings.length && <Say>This diff changes nothing.</Say>}
         {cut && <p className="m-0 px-3 py-1.5 text-body text-warn-ink">{cut}</p>}
         {files.length > 1 && model.odd.length > 0 && <OddFiles files={files} odd={model.odd} onGo={goFile} />}
         {virtual ? (
@@ -781,7 +781,7 @@ function FileHead({ file, authors, count, current, first, folded, onFold }: { fi
           ))}
         </span>
       )}
-      {words && <span className="mono-meta text-muted-foreground">{words}</span>}
+      {words && <span className="mono-meta text-muted-foreground">{upper(words)}</span>}
       {count > 0 && <span className="mono-meta text-muted-foreground">{count === 1 ? '1 finding' : `${count} findings`}</span>}
       <Counts additions={file.additions} deletions={file.deletions} />
     </div>

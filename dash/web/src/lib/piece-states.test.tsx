@@ -165,6 +165,43 @@ describe('the state of a piece', () => {
     expect(result.current[0]?.text).toBe('done')
   })
 
+  it('is asked for again soon when a question failed, and stays as it was meanwhile', async () => {
+    const { page, out } = setUp({ out: () => ({ text: 'live' }) })
+    const { result } = row([out], run('k1'))
+    await pass(40)
+    page.says('out', () => {
+      throw new Error('it is only starting')
+    })
+    act(() => page.changed())
+    await pass(40)
+    expect([page.asked.length, result.current[0]?.text]).toEqual([2, 'live'])
+    await pass(1_100)
+    expect([page.asked.length, result.current[0]?.text]).toEqual([3, 'live'])
+    page.says('out', () => ({ text: 'gone' }))
+    await pass(3_100)
+    expect([page.asked.length, result.current[0]?.text]).toEqual([4, 'gone'])
+    await pass(29_000) // an answer is kept as long as any
+    expect(page.asked).toHaveLength(4)
+  })
+
+  it('shows nothing once the page says no each time, and is asked for as often as any then', async () => {
+    const { page, out } = setUp({ out: () => ({ text: 'live' }) })
+    const { result } = row([out], run('k1'))
+    await pass(40)
+    page.says('out', () => {
+      throw new Error('it is broken')
+    })
+    act(() => page.changed())
+    await pass(4_300) // at once, after one second, and after three
+    expect([page.asked.length, result.current[0]?.text]).toEqual([4, 'live'])
+    await pass(9_100)
+    expect([page.asked.length, result.current[0]]).toEqual([5, null])
+    await pass(29_000)
+    expect(page.asked).toHaveLength(5)
+    await pass(1_200)
+    expect(page.asked).toHaveLength(6)
+  })
+
   it('shows nothing when the page says null, says no, or says what no mark can show', async () => {
     const { page, out } = setUp({ out: ({ run }) => (run === 'k1' ? null : { lamp: 'pink', text: { a: 1 }, title: 7, hidden: 'yes', disabled: true }) })
     const one = row([out], run('k1'))
@@ -178,9 +215,8 @@ describe('the state of a piece', () => {
     act(() => page.changed())
     await pass(40)
     expect(one.result.current).toEqual([null])
-    // It is asked again later, as any answer is.
     page.says('out', () => ({ text: 'back' }))
-    await pass(30_100)
+    await pass(1_100)
     expect(one.result.current[0]?.text).toBe('back')
   })
 

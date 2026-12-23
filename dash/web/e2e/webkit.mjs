@@ -1,0 +1,276 @@
+// The app in WebKit (#470): the engine that draws the app's own window on macOS and Linux (WebView2, Chrome's engine, draws
+// it on Windows). The other passes drive Chrome, where none of these showed: the tabs of the detail pane were not drawn, an
+// extension's page filled nine tenths of its panel, and Design stayed an empty page. So this one looks at what a person
+// would miss at once: on every page each panel has something in it, each tab and each key of the header is where a pointer
+// finds it, each built-in extension draws its page up to the far corner of its panel, and a terminal answers. It speaks to
+// the engine's own WebDriver: Playwright brings a WebKit of its own, not the one that draws the window.
+//
+//   npm run e2e:webkit              after `make -C dash`
+//
+// Linux needs WebKitWebDriver (Ubuntu's package webkitgtk-webdriver, webkit2gtk-driver before 26.04) and a display
+// (xvfb-run); macOS needs Safari's driver let on, once: sudo safaridriver --enable. FORGE_DASH_E2E_BIN names another
+// binary, FORGE_DASH_E2E_SHOTS a folder for a picture of each page.
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const mac = process.platform === 'darwin'
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', 'forge-dash')
+const python = process.env.PYTHON || 'python3'
+const shots = process.env.FORGE_DASH_E2E_SHOTS
+const started = Date.now()
+const failures = []
+const step = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s] ${text}`)
+const fail = (text) => {
+  failures.push(text)
+  console.error(`  FAIL ${text}`)
+}
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+// until asks until there is an answer, ten seconds unless it is given more.
+const until = async (ask, seconds = 10) => {
+  for (const end = Date.now() + seconds * 1000; ; await wait(100)) {
+    const answer = await ask()
+    if (answer || Date.now() > end) return answer
+  }
+}
+
+if (!existsSync(bin)) {
+  console.error(`No forge-dash at ${bin}: build it with \`make -C dash\`, or name one in FORGE_DASH_E2E_BIN.`)
+  process.exit(2)
+}
+
+// --- A machine of its own, as the other passes make it: its folders, three demo runs, and programs that answer in the
+// place of gh, claude and codex, so that nothing is asked of a service or a model. ---
+const box = realpathSync(mkdtempSync(join(tmpdir(), 'forge-dash-webkit-')))
+const dirs = Object.fromEntries(['home', 'config', 'state', 'data', 'cache', 'runs', 'bin', 'shop'].map((name) => [name, join(box, name)]))
+for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true })
+const env = {
+  ...process.env,
+  HOME: dirs.home,
+  XDG_CONFIG_HOME: dirs.config,
+  XDG_STATE_HOME: dirs.state,
+  XDG_DATA_HOME: dirs.data,
+  XDG_CACHE_HOME: dirs.cache,
+  PATH: `${dirs.bin}${delimiter}${process.env.PATH}`,
+  FORGE_RUN_REGISTRY: 'on',
+  FORGE_DASH_FORGE: root,
+  FORGE_DASH_PORT: '0',
+  FORGE_DASH_EXTENSIONS_INDEX: join(box, 'extension-index.json'),
+}
+for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 'FORGE_DASH_READONLY', 'FORGE_DASH_BIN']) delete env[name]
+const run = (program, args, options) => {
+  const { status, stdout, stderr, error } = spawnSync(program, args, { env, encoding: 'utf8', timeout: 300_000, ...options })
+  if (status !== 0) throw new Error(`${program} ${args.join(' ')}: ${error ?? `${stdout}\n${stderr}`}`)
+  return stdout
+}
+step('making its machine')
+const runDirs = run(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3']).split('\n').filter(Boolean)
+mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
+writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the WebKit pass's demo runs\n${runDirs.join('\n')}\n`)
+writeFileSync(join(runDirs[0], 'repo'), `${dirs.shop}\n`)
+writeFileSync(join(runDirs[0], 'repo.identity'), JSON.stringify({ root: dirs.shop, branch: 'fix/login' }))
+mkdirSync(join(dirs.config, 'forge', 'dash'), { recursive: true })
+writeFileSync(join(dirs.config, 'forge', 'dash', 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'off', 'setup.done': true, 'terminal.shell': '/bin/sh' }))
+run('go', ['build', '-o', join(dirs.bin, 'gh'), './web/e2e/fakegh'], { cwd: join(root, 'dash'), env: { ...env, HOME: process.env.HOME, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME ?? '' } })
+for (const name of ['claude', 'codex']) {
+  writeFileSync(join(dirs.bin, name), '#!/bin/sh\necho "0.0.0 (the WebKit pass)"\n')
+  chmodSync(join(dirs.bin, name), 0o755)
+}
+
+step(`starting ${bin}`)
+const link = run(bin, ['open', '--no-browser'], { cwd: root }).match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)?.[0]
+if (!link) throw new Error('forge-dash open printed no link')
+const app = async (method, path, body) => {
+  const headers = { 'X-Forge-Dash-Token': new URL(link).searchParams.get('token'), 'Content-Type': 'application/json' }
+  return (await fetch(new URL(link).origin + path, { method, headers, body: body && JSON.stringify(body) })).json()
+}
+
+// --- The engine's driver, one window, and a person's hands in it. ---
+async function openWebKit() {
+  const port = await new Promise((done) => {
+    const server = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => done(port))
+    })
+  })
+  const driver = mac
+    ? spawn('safaridriver', ['-p', String(port)], { stdio: 'ignore' })
+    : spawn('WebKitWebDriver', [`--port=${port}`], { stdio: 'ignore', env: { ...process.env, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' } })
+  const gone = new Promise((_, stop) => driver.once('error', (error) => stop(new Error(`the engine's driver did not start: ${error.message}`))))
+  const call = async (method, path, body) => {
+    const answer = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+    const { value } = await answer.json()
+    if (value?.error) throw new Error(`${method} ${path.replace(/^\/session\/[^/]+/, '')}: ${value.error}: ${value.message}`.slice(0, 400))
+    return value
+  }
+  await Promise.race([gone, until(() => call('GET', '/status').then(() => true, () => false))])
+  // The browser that comes with the engine; the driver starts no other. The one for GTK 4 takes no pointer from it.
+  const libraries = mac ? [] : readdirSync('/usr/lib', { withFileTypes: true }).filter((one) => one.isDirectory() && one.name.endsWith('-linux-gnu'))
+  const browser = libraries.map((one) => join('/usr/lib', one.name, 'webkit2gtk-4.1', 'MiniBrowser')).find(existsSync)
+  const session = () =>
+    call('POST', '/session', { capabilities: { alwaysMatch: mac ? { browserName: 'safari' } : { 'webkitgtk:browserOptions': { binary: browser, args: ['--automation'] } } } })
+  // On a machine that was only just made, Safari's first start can take longer than the half minute that its driver waits.
+  const { sessionId, capabilities } = await session().catch(session).catch(session)
+  const at = `/session/${sessionId}`
+  const script = (body, ...args) => call('POST', `${at}/execute/sync`, { script: body, args })
+  const pointer = (...actions) => call('POST', `${at}/actions`, { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions }] })
+  const to = (x, y) => ({ type: 'pointerMove', duration: 40, x: Math.round(x), y: Math.round(y), origin: 'viewport' })
+  return {
+    name: `${capabilities.browserName} ${capabilities.browserVersion}`,
+    script,
+    open: (url) => call('POST', `${at}/url`, { url }),
+    size: (width, height) => call('POST', `${at}/window/rect`, { width, height }),
+    into: (frame) => call('POST', `${at}/frame`, { id: frame }),
+    move: (x, y) => pointer(to(x, y)),
+    click: (x, y) => pointer(to(x, y), { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 30 }, { type: 'pointerUp', button: 0 }),
+    type: (words) =>
+      call('POST', `${at}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions: [...words].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]) }] }),
+    picture: async (name) => shots && writeFileSync(join(shots, `${name}.png`), Buffer.from(await call('GET', `${at}/screenshot`), 'base64')),
+    close: () => call('DELETE', at).catch(() => {}).then(() => driver.kill()),
+  }
+}
+
+// What a person would miss on the page of now. A pointer finds a tab or a key where the thing at its middle is its own.
+const MISSED = `
+  const shows = (e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('[inert]')
+  const said = (e) => (e.getAttribute('aria-label') || e.textContent).trim().replace(/\\s+/g, ' ').slice(0, 40)
+  const missed = [...document.querySelectorAll('[data-slot=panel-error]')].map((e) => 'a panel stopped: ' + said(e))
+  for (const e of document.querySelectorAll('.dv-content-container')) {
+    const { left, top, width, height } = e.getBoundingClientRect()
+    if (!shows(e) || width < 40 || height < 40) continue
+    // An extension's panel is drawn in a layer of its own, over the place that is kept for it.
+    const body = document.elementFromPoint(left + width / 2, top + height / 2)?.closest('.dv-render-overlay') ?? e
+    if (!body.innerText.trim() && !body.querySelector('canvas, svg, iframe, input')) missed.push('an empty panel in ' + (said(e.closest('.dv-groupview')?.querySelector('.dv-active-tab') ?? e) || 'a group without a name'))
+  }
+  let found = 0
+  for (const e of document.querySelectorAll('.dv-tab, [data-slot=page-tabs] [role=tab], [data-slot=page-header] button, [data-slot=area-bar] a, [data-slot=area-bar] button')) {
+    if (!shows(e)) continue
+    const box = e.getBoundingClientRect()
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+    // Scrolled out of its row: the row's own keys lead there.
+    const row = e.closest('.dv-tabs-container, [role=tablist]')?.getBoundingClientRect()
+    if (row && (x < row.left || x > row.right)) continue
+    const there = document.elementFromPoint(x, y)
+    if (box.height < 12 || !there || !(e.contains(there) || there.contains(e))) missed.push('no pointer finds ' + (said(e) || e.outerHTML.slice(0, 80)) + ' (' + [x, y, box.width, box.height].map(Math.round) + ')')
+    else found++
+  }
+  if (document.documentElement.scrollWidth > innerWidth + 1) missed.push('the page is wider than its window')
+  return { missed: [...new Set(missed)], found }`
+const STILL_COMING = `return !document.querySelector('[data-slot=page-header]') || [...document.querySelectorAll('[aria-busy=true]')].some((e) => e.checkVisibility({ visibilityProperty: true }))`
+
+let webkit
+try {
+  if (shots) mkdirSync(shots, { recursive: true })
+  webkit = await openWebKit()
+  step(`the engine is ${webkit.name}`)
+  await webkit.size(1440, 960)
+  await webkit.open(link)
+  if (!(await until(() => webkit.script(`return !!document.querySelector('[data-slot=page-header]')`), 30))) throw new Error('the app did not start')
+  await webkit.script(`window.wrong = []
+    addEventListener('error', (e) => window.wrong.push(e.message + ' at ' + (e.filename ?? '').split('/').pop() + ':' + e.lineno))
+    addEventListener('unhandledrejection', (e) => window.wrong.push('a promise: ' + (e.reason?.message ?? e.reason)))`)
+  const settled = async () => {
+    await wait(300)
+    await until(async () => !(await webkit.script(STILL_COMING)))
+  }
+  const go = async (address) => {
+    await webkit.script('location.hash = arguments[0]', address)
+    await settled()
+    const at = await webkit.script('return location.hash') // what is not there leads elsewhere
+    if (!at.startsWith(address)) fail(`${address} led to ${at}`)
+  }
+  // What is missed at once can still come: a list takes a moment to fill. What is missed after three seconds is.
+  const look = async (name) => {
+    let seen
+    await until(async () => !(seen = await webkit.script(MISSED)).missed.length, 3)
+    for (const one of seen.missed) fail(`${name}: ${one}`)
+    if (!seen.missed.length) step(`${name}: every panel has something in it, and a pointer finds its ${seen.found} tabs and keys`)
+    await webkit.picture(name.replaceAll(' ', '-'))
+  }
+  const press = async (css, words = '') => {
+    const spot = await until(() => webkit.script(`const e = [...document.querySelectorAll(arguments[0])].find((e) => e.checkVisibility({ visibilityProperty: true }) && e.textContent.includes(arguments[1]))
+      if (!e) return null
+      const { left, top, width, height } = e.getBoundingClientRect()
+      return [left + width / 2, top + height / 2]`, css, words))
+    if (!spot) throw new Error(`nothing to press at ${css} ${words}`)
+    await webkit.click(...spot)
+  }
+
+  const [{ key: run }] = (await until(async () => (await app('GET', '/api/runs')).runs?.length && (await app('GET', '/api/runs')), 30)).runs
+  const project = (await app('GET', '/api/projects')).projects?.find((one) => one.root === dirs.shop)?.id
+  const pages = {
+    home: '#/home', runs: '#/runs/all', 'a run': `#/runs/${run}/tasks`, 'a run’s map': `#/runs/${run}/map`, 'a run’s changes': `#/runs/${run}/changes`,
+    'new run': '#/new/describe', projects: '#/projects/all', 'a project': `#/projects/${project}`, models: '#/library/models', skills: '#/library/skills',
+    agents: '#/library/agents', harnesses: '#/library/harnesses', extensions: '#/extensions/manage', workspaces: '#/workspaces', settings: '#/settings',
+  }
+  for (const [name, address] of Object.entries(pages)) {
+    await go(address)
+    await look(name)
+  }
+
+  // --- Each built-in extension: its page has words, no error, and ends where its panel ends. The pointer at the panel's far
+  // corner has to be at the page's far corner: a page that is drawn too small, or laid out for another size, is not there. ---
+  await app('PUT', '/app/prefs/projects.picked', project)
+  for (const { id, key, digest } of (await app('GET', '/app/extensions')).extensions.filter((one) => one.key.startsWith('built-in:'))) {
+    await app('POST', '/app/extensions/allow', { key, digest })
+    await press(`[data-slot=bar-tile][data-app="${id}"]`)
+    await settled()
+    const largest = `return [...document.querySelectorAll('[data-slot=extension-frame][data-extension="${id}"]')].sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0]`
+    const frame = await until(() => webkit.script(largest), 15)
+    if (!frame) {
+      fail(`${id}: its page did not come`)
+      continue
+    }
+    const inside = async (ask) => {
+      await webkit.into(await webkit.script(largest))
+      try {
+        return await ask()
+      } finally {
+        await webkit.into(null)
+      }
+    }
+    const words = await until(() => inside(() => webkit.script(`const words = document.body?.innerText.trim() ?? ''; return words.length > 40 && !document.querySelector('[aria-busy=true]') && words`)), 20)
+    if (!words) fail(`${id}: its page has next to nothing on it`)
+    await inside(() => webkit.script(`addEventListener('pointermove', (e) => (window.pointerWas = [innerWidth - e.clientX, innerHeight - e.clientY]), true)`))
+    const [right, bottom, scale] = await webkit.script(`const e = arguments[0], { right, bottom, width } = e.getBoundingClientRect(); return [right, bottom, width / e.offsetWidth]`, await webkit.script(largest))
+    const off = 14
+    await webkit.move(right - off - 30, bottom - off - 30)
+    await webkit.move(right - off, bottom - off)
+    const was = await until(() => inside(() => webkit.script('return window.pointerWas ?? null')), 3)
+    if (!was || was.some((far) => far < 0 || far > (off / Math.min(scale, 1)) * 1.4 + 2)) fail(`${id}: ${off} pixels from its panel's far corner, the pointer is ${was ? `${was.map(Math.round)} pixels from` : 'not on'} its page's`)
+    else if (words) step(`${id}: its page has words and fills its panel`)
+    await look(id)
+  }
+
+  // --- A terminal draws and answers. ---
+  await go('#/terminals')
+  await look('terminals')
+  await press('button', 'New terminal')
+  await press('.xterm')
+  await wait(500) // the shell's prompt
+  await webkit.type('echo webkit-$((40+2))\uE007')
+  const answered = await until(() => webkit.script(`return [...document.querySelectorAll('.xterm-rows > div')].some((row) => row.textContent.trim() === 'webkit-42')`))
+  if (answered) step('a terminal draws and answers')
+  else fail(`the terminal did not answer: ${await webkit.script(`return [...document.querySelectorAll('.xterm-rows > div')].map((row) => row.textContent.trim()).filter(Boolean).join(' | ')`)}`)
+  await look('a terminal')
+
+  // That a size is told a frame later than it could be is no error, though the engine says it as one.
+  for (const wrong of await webkit.script('return window.wrong')) if (!wrong.startsWith('ResizeObserver loop')) fail(`an error on the page: ${wrong}`)
+} catch (error) {
+  fail(`the pass stopped: ${error.stack ?? error}`)
+  await webkit?.picture('failure').catch(() => {})
+} finally {
+  await webkit?.close()
+  spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
+}
+
+step(failures.length ? `${failures.length} failure(s)` : 'passed')
+if (failures.length) {
+  console.error(`\nThe pass failed; its folder is kept: ${box}`)
+  process.exit(1)
+}
+rmSync(box, { recursive: true, force: true })

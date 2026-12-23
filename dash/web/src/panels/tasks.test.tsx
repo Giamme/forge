@@ -201,6 +201,6 @@ describe('Tasks', () => {
     m.send('run:k1', runDetail({ tasks: [], waves: [] }))
     expect(screen.getByText('No tasks yet')).toBeInTheDocument()
     m.event('run:k1', { seq: 9, at: Date.now(), error: 'forge-ui answered 500' })
-    expect(screen.getByText('forge could not read this run: forge-ui answered 500.')).toBeInTheDocument()
+    expect(screen.getByText('forge could not read the run: forge-ui answered 500.')).toBeInTheDocument()
   })
 })

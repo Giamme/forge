@@ -3,7 +3,9 @@
 // they take.
 import { CommandLine } from '@/components/command-line'
 import { PathName } from '@/components/forge/path-name'
+import { PathWords } from '@/components/forge/path-words'
 import { KeyValue } from '@/components/key-value'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { useWorktrees, useWorktreesView, type WorktreeRow, type WorktreesView } from '@/lib/housekeeping'
 import { useAppStatus, useRuns } from '@/lib/live'
@@ -14,7 +16,7 @@ import { useCommands } from '@/workbench/context'
 import { runHref } from '@/workbench/pages'
 import { terminalFor } from '@/workbench/terminal-for'
 import { AddressLink } from './home-parts'
-import { Copy, Say } from './library-parts'
+import { Copy } from './library-parts'
 import { usePickedWorktree } from './use-project'
 import { worktreeName } from './worktree-name'
 import { WorktreeState } from './worktree-parts'
@@ -23,13 +25,7 @@ export function WorktreePeek({ project }: { project: ProjectRow }) {
   const { view, failure } = useWorktreesView()
   const { live } = useWorktrees(0)
   const [picked] = usePickedWorktree()
-  if (!view || !live.value) {
-    return (
-      <Say busy={!failure && !live.error} alert={!!failure || !!live.error}>
-        {failure ? `Could not load forge-ui's worktree rules: ${failure}` : live.error ? `Could not read the worktrees: ${live.error}` : 'Reading the worktrees.'}
-      </Say>
-    )
-  }
+  if (!view || !live.value) return <Reading what="the worktrees" error={live.error} failure={failure} />
   const rows = live.value.rows.filter((row) => sameFolder(row.repo, project.root))
   const row = rows.find((r) => r.path === picked)
   return row ? <WorktreeDetail view={view} row={row} /> : <States view={view} rows={rows} />
@@ -46,7 +42,7 @@ function WorktreeDetail({ view, row }: { view: WorktreesView; row: WorktreeRow }
     <div data-slot="worktree-detail" className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         <section aria-label="The worktree" className="flex flex-col gap-1.5 p-3">
-          <h2 className="m-0 text-[15px] leading-5 font-semibold break-words text-ink-strong">{worktreeName(row)}</h2>
+          <h2 className="m-0 font-mono text-panel wrap-anywhere text-ink-strong">{worktreeName(row)}</h2>
           <WorktreeState view={view} row={row} />
           <p className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">
             {view.removable(row) ? 'Its work is over: it can go. Tick it in the list.' : why && why !== view.label(row.status) ? `It cannot go: ${why}.` : null}
@@ -64,7 +60,7 @@ function WorktreeDetail({ view, row }: { view: WorktreesView; row: WorktreeRow }
           </KeyValue>
           {row.branch && (
             <KeyValue name="Branch">
-              <span className="min-w-0 font-mono text-[12.5px] wrap-anywhere">{row.branch}</span>
+              <span className="min-w-0 font-mono text-[12.5px] wrap-anywhere"><PathWords text={row.branch} /></span>
               {row.merged && <span className="text-[12.5px] text-muted-foreground">merged</span>}
             </KeyValue>
           )}

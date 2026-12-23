@@ -6,6 +6,8 @@ import { useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Reading, Say } from '@/components/say'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import {
   effortsOf,
   pct,
@@ -19,8 +21,8 @@ import {
   type ReviewerRow,
 } from '@/lib/models'
 import { useCommands } from '@/workbench/context'
-import { Foot, Say } from './library-parts'
-import { Alias, Loading, Num, Split } from './models-parts'
+import { Foot } from './library-parts'
+import { Alias, Num, Split } from './models-parts'
 
 const SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const
 
@@ -33,7 +35,15 @@ export default function ReviewersPanel() {
   const columns = useMemo(() => (board ? reviewerColumns(board.stats, board.facts, outcomes.value ?? null) : []), [board, outcomes.value])
   const table = useDataGrid({ id: 'reviewers', columns, data: rows, getRowId: (row) => row.alias })
 
-  if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  if (!board) return <Reading what="what each model did" error={facts.error} failure={failure} />
+  if (!board.facts.reviews.length)
+    return (
+      <Empty data-slot="reviewers" className="h-full">
+        <EmptyIcon name="check" />
+        <EmptyTitle>No review yet</EmptyTitle>
+        <EmptyDescription>A second model reads what each task changed. How each reviewer judged, how much it found and whether its word held up shows here.</EmptyDescription>
+      </Empty>
+    )
   const reviewed = rows.reduce((n, r) => n + r.reviews.total, 0)
   const filtered = saved.project !== '' || saved.difficulty !== '' || saved.days !== 0 || saved.exploratoryOnly
 
@@ -49,15 +59,15 @@ export default function ReviewersPanel() {
             setPicked(row.alias)
             commands.openPanel('model')
           }}
-          empty={<Say>{board.facts.reviews.length ? 'No review with a recorded model matches these filters.' : 'No review to count yet.'}</Say>}
+          empty={<Say>No review with a recorded model matches these filters.</Say>}
         />
       </div>
       <Foot>
         <span>
           {reviewed} {reviewed === 1 ? 'review' : 'reviews'}
         </span>
-        <span>{filtered ? 'counted with the filters of the Models panel' : 'every review forge knows'}</span>
-        {outcomes.error && <span>how passed work held up is not known: forge could not read its dataset</span>}
+        <span>{filtered ? 'Counted with the filters of the Models panel' : 'Every review forge knows'}</span>
+        {outcomes.error && <span>How passed work held up is not known: forge could not read its dataset</span>}
         <span className="flex-1" />
         <span className="-my-1">
           <GridColumnsMenu table={table} id="reviewers" />

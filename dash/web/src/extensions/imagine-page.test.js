@@ -1,6 +1,6 @@
 // The page of Imagine from its own main.js: what it shows, and what a person does on it with the pointer and the keys.
 import { readFileSync } from 'node:fs'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { drawing, imagineWorld, Painter, until, written } from './imagine-world.js'
 import { $, $$, button, drawn, key, press, stage, type, words } from './page-app.js'
@@ -107,6 +107,33 @@ describe('drawing', () => {
     await until(() => expect(app.badge).toBeNull())
   })
 
+  it('shows what was asked for, unless one has gone on elsewhere before the answer came', async () => {
+    const { background } = studio
+    const { ask } = background
+    let answered
+    onTestFinished(() => void (background.ask = ask))
+    background.ask = async (what, data) => {
+      const answer = await ask.call(background, what, data)
+      if (what === 'draw') await new Promise((done) => (answered = done))
+      return answer
+    }
+    for (const [from, on] of [['public/img', null], ['public/img', 'site']]) {
+      press(entry(from))
+      const before = studio.library.pictures.length
+      await type(area(), 'A green cup')
+      await key(area(), 'Enter')
+      await until(() => expect(answered).toBeDefined())
+      if (on) press(entry(on))
+      answered()
+      answered = undefined
+      await until(() => expect(studio.library.pictures.length).toBe(before + studio.draft.count))
+      await until(() => expect(studio.orders).toEqual([]))
+      expect([studio.place, studio.folder]).toEqual(on ? ['files', on] : ['made', null])
+    }
+    press(entry('Made here'))
+    await drawn()
+  })
+
   it('stops when one says so', async () => {
     painter.hold = (_words, step, signal) => step === 1 && new Promise((done) => signal.addEventListener('abort', done))
     const before = cells().length
@@ -166,6 +193,11 @@ describe('how it is drawn', () => {
     await drawn()
     await change($('.shapes-pop fd-number[label="W"]'), 700)
     expect(words($$('.pill')[1])).toBe('704 × 640')
+    // One that is larger than any of the shapes needs more of the card.
+    expect($('.shapes-pop .fd-caption')).toBeNull()
+    await change($('.shapes-pop fd-number[label="W"]'), 1920)
+    await change($('.shapes-pop fd-number[label="H"]'), 1088)
+    expect(words($('.shapes-pop .fd-caption'))).toBe('So large, it needs about 8 GB of the graphics card’s memory.')
   })
 })
 
@@ -307,6 +339,26 @@ describe('the pictures of the project', () => {
     await until(() => expect(cells()).toHaveLength(3))
   })
 
+  it('may not be all of them, and the page says so', async () => {
+    const { list } = world.bridge.files
+    const listed = async (does) => {
+      world.bridge.files.list = does
+      await studio.reload(false)
+      await drawn()
+    }
+    onTestFinished(() => listed(list))
+    const said = () => named('#left .fd-caption').filter((text) => text.includes('missing here') || text.includes('can be listed') || text.includes('no pictures yet'))
+    studio.go('files')
+    expect(said()).toEqual([])
+    await listed(async (what) => ({ ...(await list(what)), truncated: true }))
+    expect(said()).toEqual(['The project has more pictures than can be listed: these are 3 of them.'])
+    await listed(async () => ({ entries: [], truncated: true, late: true }))
+    const missing = 'This project takes long to look through: some of its pictures may be missing here.'
+    expect(said()).toEqual([missing])
+    const nothing = $('#wall fd-empty')
+    expect([nothing.getAttribute('heading'), nothing.getAttribute('description')]).toEqual(['No pictures found', missing])
+  })
+
   it('get another name, which keeps the ending when none is written', async () => {
     studio.open('site/logo.png')
     await drawn()
@@ -330,7 +382,14 @@ describe('what can draw', () => {
       await drawn()
     }
     await stands('missing', 'The model is not on this computer.')
-    expect(words($('.getting p'))).toBe('Pictures are drawn on this computer, by a model that takes 3.9 GB of the graphics card’s memory. Nothing you write is sent anywhere.')
+    expect(words($('.getting p'))).toBe('Pictures are drawn on this computer, by a model that takes 4 to 6 GB of the graphics card’s memory. Nothing you write is sent anywhere.')
+    // On a computer with little memory its two halves take turns on the card.
+    world.memory = 8
+    await studio.model.load()
+    await drawn()
+    expect(words($('.getting p'))).toContain('by a model that takes 2 to 4 GB of the graphics card’s memory.')
+    world.memory = 16
+    await studio.model.load()
     expect([drawKey(), button('Bonsai')]).toEqual([undefined, undefined])
     expect(button('Not ready').dataset.tip).toBe('What draws it')
     press('Get the model, 3.9 GB')

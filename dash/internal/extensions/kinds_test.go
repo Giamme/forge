@@ -3,7 +3,6 @@ package extensions
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/url"
 	"os"
 	"os/exec"
@@ -332,15 +331,115 @@ func TestAWatchedProjectTellsOfItsKinds(t *testing.T) {
 	}
 }
 
+// A look at a large project takes long, and it rests for longer after that. Who comes back to the app's window, or has an
+// extension write there, does not wait for its end.
+func TestAWatchedProjectThatRestsIsLookedAtWhenSomethingMayHaveChanged(t *testing.T) {
+	changes := make(chan FilesChange, 16)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(c FilesChange) { changes <- c }
+	e := l.on("drawing", drawing, "index.html")
+	answer, cerr := l.call(e.Key, "files.watch", `{"folder": "."}`)
+	if cerr != nil {
+		t.Fatal(cerr)
+	}
+	topic := answer.Result.(map[string]any)["topic"].(string)
+	rest := func() {
+		l.m.mu.Lock()
+		defer l.m.mu.Unlock()
+		for _, w := range l.m.watches {
+			w.next = time.Now().Add(time.Hour)
+		}
+	}
+	told := func(within time.Duration) string {
+		select {
+		case c := <-changes:
+			return strings.Join(c.Paths, ",")
+		case <-time.After(within):
+			return ""
+		}
+	}
+	rest()
+	put(t, filepath.Join(l.project, "icons", "a.svg"), square)
+	l.m.Heard("runs")
+	if paths := told(3 * WatchEvery); paths != "" {
+		t.Fatalf("told of %s while it rested", paths)
+	}
+	l.m.Heard(topic)
+	if paths := told(10 * time.Second); paths != "icons/a.svg" {
+		t.Fatalf("a page listens again, and was told of %q", paths)
+	}
+	rest()
+	if _, cerr := l.call(e.Key, "files.write", `{"folder": ".", "path": "icons/b.svg", "text": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"}`); cerr != nil {
+		t.Fatal(cerr)
+	}
+	if paths := told(10 * time.Second); paths != "icons/b.svg" {
+		t.Fatalf("an extension wrote there, and the pages were told of %q", paths)
+	}
+}
+
+func TestALookThatTakesLongerRestsLonger(t *testing.T) {
+	for took, rest := range map[time.Duration]time.Duration{
+		5 * time.Millisecond:   projectEvery,
+		200 * time.Millisecond: 5 * time.Second,
+		time.Second:            10 * time.Second,
+		5 * time.Second:        50 * time.Second,
+	} {
+		if got := restAfter(took); got != rest {
+			t.Errorf("after a look of %v it rests %v, not %v", took, got, rest)
+		}
+	}
+}
+
 func TestAListingGoesOnWithNoGit(t *testing.T) {
 	root := t.TempDir()
 	put(t, filepath.Join(root, "a.svg"), square)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if names, err := gitFiles(ctx, root, []string{"svg"}); err == nil {
+	if names, err := gitFiles(ctx, root, []string{"svg"}, "--cached"); err == nil {
 		t.Fatalf("git answered %v", names)
 	}
-	if entries, _ := listKinds(context.Background(), root, "~project/", "", []string{"svg"}); len(entries) != 1 || errors.Is(ctx.Err(), nil) {
-		t.Fatalf("listed %+v", entries)
+	if found := listKinds(context.Background(), root, "~project/", "", []string{"svg"}); len(found.entries) != 1 || found.late {
+		t.Fatalf("listed %+v", found)
+	}
+}
+
+// In a project that takes too long to look through, what git has is listed, and the page is told that there may be more.
+// Of a watched one, nothing is said to be gone that is there.
+func TestAListingThatTakesTooLongIsNoEmptyOne(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("drawing", drawing, "index.html")
+	put(t, filepath.Join(l.project, "icons", "known.svg"), square)
+	tracked(t, l.project)
+	put(t, filepath.Join(l.project, "icons", "new.svg"), square)
+	list := func(want string, late bool) {
+		t.Helper()
+		answer, cerr := l.call(e.Key, "files.list", `{"folder": "."}`)
+		if cerr != nil {
+			t.Fatal(cerr)
+		}
+		got := resultOf[struct {
+			Truncated bool `json:"truncated"`
+			Late      bool `json:"late"`
+		}](t, answer)
+		if paths := pathsOf(t, answer); paths != want || got.Truncated != late || got.Late != late {
+			t.Fatalf("listed %s: %+v", paths, got)
+		}
+	}
+	list("icons/known.svg,icons/new.svg", false)
+	w := &folderWatch{root: l.project, kinds: []string{"svg"}}
+	w.look(t.Context())
+
+	before := lookFor
+	lookFor = 0 // over from the start, also where the clock moves in steps (Windows)
+	t.Cleanup(func() { lookFor = before })
+	list("icons/known.svg", true)
+	if paths := w.look(t.Context()); len(paths) > 0 {
+		t.Fatalf("told of %v, where nothing changed", paths)
+	}
+	if err := os.Remove(filepath.Join(l.project, "icons", "new.svg")); err != nil {
+		t.Fatal(err)
+	}
+	if paths := w.look(t.Context()); strings.Join(paths, ",") != "icons/new.svg" {
+		t.Fatalf("told of %v, not of the one that went", paths)
 	}
 }

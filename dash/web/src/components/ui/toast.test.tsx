@@ -7,27 +7,44 @@ import { toast, Toaster } from './toast'
 
 afterEach(() => vi.restoreAllMocks())
 
-it('stands above a message box in its corner, also one that comes later, and in the corner when there is none', async () => {
+it('sits on the middle of the status bar, and above a message box it would lie over, also one that comes later', async () => {
   const boxes: Record<string, [left: number, top: number, width: number, height: number]> = {
-    'toast-viewport': [1260, 860, 324, 100],
-    composer: [1320, 880, 270, 88],
+    'status-bar': [288, 976, 1296, 24],
+    'toast-viewport': [774, 970, 324, 28],
+    composer: [300, 880, 800, 100],
+    beside: [1200, 880, 380, 100],
+    edge: [300, 880, 800, 97],
   }
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     return new DOMRect(...(boxes[this.dataset.slot ?? ''] ?? [0, 0, 0, 0]))
   })
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(360)
   vi.stubGlobal('innerHeight', 1000)
-  const { rerender } = render(<Toaster />)
+  vi.stubGlobal('innerWidth', 1600)
+  const { rerender } = render(
+    <Toaster>
+      <footer data-slot="status-bar" />
+    </Toaster>,
+  )
   act(() => void toast.add({ title: 'A run finished' }))
   const notices = (await screen.findByText('A run finished')).closest<HTMLElement>('[data-slot=toast-viewport]')!
   expect(notices.style.bottom).toBe('')
-  // A chat opens beside the page while the notice is up.
+  expect(parseFloat(notices.style.left)).toBeCloseTo(288 / 0.9)
+  expect(parseFloat(notices.style.right)).toBeCloseTo((1600 - 288 - 1296) / 0.9)
+  // Neither one that is elsewhere, nor one of which it covers the edge alone.
+  rerender(<Toaster>{<div ref={messageBox} data-slot="beside" />}</Toaster>)
+  expect(notices.style.bottom).toBe('')
+  rerender(<Toaster>{<p ref={messageBox} data-slot="edge" />}</Toaster>)
+  expect(notices.style.bottom).toBe('')
+  // A chat opens on the page while the notice is up.
   rerender(<Toaster>{<div ref={messageBox} data-slot="composer" />}</Toaster>)
   expect(parseFloat(notices.style.bottom)).toBeCloseTo((1000 - 880 + 8) / 0.9)
   act(() => void toast.add({ title: 'Another finished' }))
   expect(parseFloat(notices.style.bottom)).toBeCloseTo((1000 - 880 + 8) / 0.9)
+  // Without a status bar it is on the window's edge.
   rerender(<Toaster />)
   expect(notices.style.bottom).toBe('')
+  expect(notices.style.left).toBe('')
   vi.unstubAllGlobals()
 })
 

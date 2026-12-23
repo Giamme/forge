@@ -10,6 +10,7 @@ import { Severity } from '@/components/forge/severity'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Toggle } from '@/components/ui/toggle'
@@ -82,12 +83,15 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
   return (
     <span ref={cell} className="@container relative flex min-w-0 items-center gap-2">
       <Lamp state={state.lamp} label={state.word} />
-      <span className="max-w-[60%] flex-none truncate font-mono text-[13px] text-ink-strong">{id}</span>
-      {line && line !== id && (
-        <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground" title={line}>
-          {line}
-        </span>
-      )}
+      {/* The name comes first. With less than eight letters of room the title wraps out of sight, as the cell is one line high. */}
+      <span className="flex h-5 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden text-[13px] leading-5">
+        <span className="max-w-full flex-none truncate font-mono text-ink-strong">{id}</span>
+        {line && line !== id && (
+          <span className="min-w-0 flex-[1_1_8ch] truncate text-muted-foreground" title={line}>
+            {line}
+          </span>
+        )}
+      </span>
       <RowPieces placed={placed} beside={NAME} className="ml-auto" />
     </span>
   )
@@ -102,8 +106,11 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
   const { lamp } = taskLook(task)
   const names = words.tasks?.map((t) => t.id).join(', ')
   const whole = [[words.text, names].filter(Boolean).join(' '), words.code, words.detail, words.quiet].filter(Boolean).join('. ')
+  // The command a task runs comes last, in the room that is left. With less than twelve letters of room it
+  // wraps out of sight, as the cell is one line high: a command cut to its first letters says nothing.
+  const withCommand = words.code && !words.quiet && 'h-5 flex-wrap overflow-hidden'
   return (
-    <span className="flex min-w-0 items-baseline gap-1.5 text-[13px] leading-5" title={whole}>
+    <span className={cn('flex min-w-0 items-baseline gap-x-1.5 text-[13px] leading-5', withCommand)} title={whole}>
       <span className={cn('flex-none', lamp === 'red' ? 'text-alert-ink' : TONE[words.tone])}>{words.text}</span>{' '}
       {words.tasks && (
         <span className="min-w-0 truncate mono-code text-ink">
@@ -120,8 +127,8 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
         <span className="min-w-0 truncate mono-meta text-warn-ink">{words.quiet}</span>
       ) : (
         <>
-          {words.code && <span className="min-w-0 truncate mono-code text-muted-foreground">{words.code}</span>}{' '}
-          {words.detail && <span className={cn('mono-meta text-muted-foreground', words.code ? 'flex-none' : 'min-w-0 truncate')}>{words.detail}</span>}
+          {words.detail && <span className={cn('mono-meta text-muted-foreground', words.code ? 'flex-none' : 'min-w-0 truncate')}>{words.detail}</span>}{' '}
+          {words.code && <span className="min-w-0 flex-[1_1_12ch] truncate mono-code text-muted-foreground">{words.code}</span>}
         </>
       )}
     </span>
@@ -373,9 +380,7 @@ export default function TasksPanel() {
       {run && <EnvironmentBanner run={run} />}
       <div className="min-h-0 flex-1">
         {!run ? (
-          <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={live.loading}>
-            {live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}
-          </p>
+          <Reading what="the run" error={live.error} />
         ) : (
           <DataGrid
             table={table}

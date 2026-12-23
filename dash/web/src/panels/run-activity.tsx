@@ -86,7 +86,8 @@ export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDa
           onBlur={() => setShown(null)}
           onKeyDown={onKeyDown}
           onPointerLeave={(event) => event.currentTarget !== document.activeElement && setShown(null)}
-          className="flex items-end rounded-small border-b border-rule-2 outline-offset-4"
+          // The line under the days is one of its own: as a border it would go round the corners, which are the ring's.
+          className="relative flex items-end rounded-small pb-px outline-offset-4 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-rule-2"
           style={{ height: plot + 1 }}
         >
           {list.map((d, i) => (
@@ -123,7 +124,7 @@ export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDa
           {list.map((d, i) => (
             // A label each week, counted back from today, which has the last one.
             <span key={d.key} className="relative h-4 min-w-0 flex-1">
-              {i === days - 1 ? <span className="absolute right-0 whitespace-nowrap">today</span> : (days - 1 - i) % 7 === 0 ? <span className="absolute left-0 whitespace-nowrap">{shortDay(d.at)}</span> : null}
+              {i === days - 1 ? <span className="absolute right-0 whitespace-nowrap">Today</span> : (days - 1 - i) % 7 === 0 ? <span className="absolute left-0 whitespace-nowrap">{shortDay(d.at)}</span> : null}
             </span>
           ))}
         </div>

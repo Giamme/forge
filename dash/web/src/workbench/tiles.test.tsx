@@ -488,7 +488,7 @@ describe('a tile', () => {
     const { m, send } = await renderTile([info('g1', { title: 'zsh' }), info('g2', { title: 'zsh' })], { 'POST /app/terminals': () => (++n === 2 ? info('g3', { title: 'zsh' }) : full()) })
     send(list([]))
     await userEvent.click(screen.getByRole('button', { name: 'Start all 2 again' }))
-    await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: 'The terminal did not start', description: '16 terminals are open: close one first' })))
+    await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: 'The terminal did not start', description: '16 terminals are open: close one first.' })))
     expect(m.api.panels.map((panel) => panel.id).sort()).toEqual([tileId('g2'), tileId('g3')])
   })
 

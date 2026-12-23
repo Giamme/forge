@@ -4,14 +4,16 @@
 // in the Task panel, the changes made so far in Change log. Every change is a `forge control` command the dialog shows
 // before it runs; once it ran, the controls are read again.
 import type { ReactNode } from 'react'
+import { Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
-import { useAsk } from '@/lib/ask'
+import { askOfAct, askToHold } from '@/lib/acts'
+import { useAsk, type Ask } from '@/lib/ask'
 import type { CommandRequest } from '@/lib/commands'
 import { blocking, countOf, finished, LEVELS, list, minutesOf, parallelOf, runLevel, secondsOf, TIER_NAME, TIERS, useAgentList, useControls, type Level } from '@/lib/controls'
 import type { Controls, RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { usePickToDraw } from '@/workbench/context'
-import { Bank, ControlsGate, Note, SetValue, Specs } from './controls-parts'
+import { Bank, ControlsGate, SetValue, Specs } from './controls-parts'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote, SwitchRow } from './setting-parts'
 import { TierEditor } from './tier-editor'
 
@@ -22,7 +24,7 @@ export default function ControlsPanel() {
     <ControlsGate data={data}>
       {(controls, run) =>
         finished(controls) ? (
-          <Note>Every task of this run is merged: there is nothing left to change.</Note>
+          <Say>Every task of this run is merged: there is nothing left to change.</Say>
         ) : (
           <SettingsColumn slot="controls">
             <RunControls controls={controls} run={run} again={data.again} />
@@ -39,18 +41,17 @@ interface Props {
   again: () => void
 }
 
-type Change = (request: CommandRequest, title: string, text: string, action?: string, done?: () => void, destructive?: boolean) => void
+type Change = (request: CommandRequest, title: string, text: string, action?: string, done?: () => void) => void
 
 // RunControls are the groups of Controls, for a run that is not finished.
 export function RunControls({ controls, run, again }: Props) {
   const ask = useAsk()
-  const change: Change = (request, title, text, action = 'Apply', done, destructive) =>
+  const change: Change = (request, title, text, action = 'Apply', done) =>
     ask({
       title,
       text,
       action,
       request,
-      destructive,
       closeOnDone: true,
       onDone: () => {
         done?.()
@@ -59,7 +60,7 @@ export function RunControls({ controls, run, again }: Props) {
     })
   return (
     <>
-      {controls.live && <AtWork controls={controls} run={run} change={change} />}
+      {controls.live && <AtWork controls={controls} run={run} onAsk={(made) => made && ask({ ...made, onDone: again })} />}
       <Rules controls={controls} run={run} change={change} />
       <NotStarted controls={controls} run={run} change={change} />
     </>
@@ -73,7 +74,7 @@ interface Part {
 }
 
 // AtWork is what one can do with a run that runs: pause it, let it end once its tasks at work are done, or cut it off.
-function AtWork({ controls, run, change }: Part) {
+function AtWork({ controls, run, onAsk }: Pick<Props, 'controls' | 'run'> & { onAsk: (ask: Ask | null) => void }) {
   const { drained, stopping } = controls.run
   const key = run.key
   const row = (id: string, label: string, about: string, children?: ReactNode) => (
@@ -95,7 +96,7 @@ function AtWork({ controls, run, change }: Part) {
               'pause',
               'Paused',
               'Tasks at work finish. Nothing new starts until you let the run go on.',
-              <Button size="sm" variant="outline" onClick={() => change({ kind: 'control.resume', run: key }, 'Let the run go on?', 'Tasks that wait start again as there is room for them.', 'Go on')}>
+              <Button size="sm" variant="outline" onClick={() => onAsk(askOfAct({ do: 'carry-on' }, run))}>
                 Go on
               </Button>,
             )
@@ -103,11 +104,7 @@ function AtWork({ controls, run, change }: Part) {
               'pause',
               'Pause',
               'Tasks at work finish. Nothing new starts until you let the run go on.',
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => change({ kind: 'control.drain', run: key }, 'Pause the run?', 'Its tasks at work finish, and nothing new starts until you let it go on.', 'Pause')}
-              >
+              <Button size="sm" variant="outline" onClick={() => onAsk(askToHold('pause', run))}>
                 Pause
               </Button>,
             ))}
@@ -117,13 +114,7 @@ function AtWork({ controls, run, change }: Part) {
             'stop',
             'Stop after the tasks at work',
             'They finish, then the run ends. You can go on with it later.',
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                change({ kind: 'control.stop', run: key }, 'Stop the run once its tasks at work are done?', 'Nothing new starts, and the run ends without its checks unless every task is merged by then. You can go on with it later.', 'Stop')
-              }
-            >
+            <Button size="sm" variant="outline" onClick={() => onAsk(askToHold('stop', run))}>
               Stop
             </Button>,
           )}
@@ -131,20 +122,7 @@ function AtWork({ controls, run, change }: Part) {
         'stop-now',
         'Stop now',
         'Tasks at work are cut off. What they did so far stays in their worktrees.',
-        <Button
-          size="sm"
-          variant="destructive"
-          onClick={() =>
-            change(
-              { kind: 'control.stop', run: key, now: true },
-              'Stop the run now?',
-              'Its tasks at work are cut off, as with Ctrl C, and the run ends without its checks. You can go on with it later.',
-              'Stop now',
-              undefined,
-              true,
-            )
-          }
-        >
+        <Button size="sm" variant="destructive" onClick={() => onAsk(askToHold('stop-now', run))}>
           Stop now
         </Button>,
       )}

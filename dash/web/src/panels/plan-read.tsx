@@ -5,6 +5,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { Markdown } from '@/components/forge/markdown'
 import { PathName } from '@/components/forge/path-name'
 import { Spec } from '@/components/forge/spec'
+import { Reading, Say } from '@/components/say'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { filesText, TaskDetail, type PlanGroup, type RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
@@ -198,10 +199,10 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
           <Told title="What its dwarf is told">
             {told?.prompt ? (
               <Markdown text={told.prompt} className="text-[13px] leading-[1.6] text-ink-2" />
+            ) : told ? (
+              <Say className="p-0">Nothing beyond its title.</Say>
             ) : (
-              <p className="m-0 text-[13px] text-muted-foreground" aria-busy={detail.loading || undefined}>
-                {told ? 'Nothing beyond its title.' : detail.error ? `forge could not read it: ${detail.error}.` : 'Reading it.'}
-              </p>
+              <Reading what="it" error={detail.error} className="p-0" />
             )}
           </Told>
         </div>

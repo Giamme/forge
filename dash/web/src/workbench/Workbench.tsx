@@ -1,7 +1,7 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
-import { DockviewReact, type DockviewApi, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { DockviewReact, type DockviewApi, type DockviewTheme, type DroptargetOverlayModel, type IDockviewPanelProps } from 'dockview-react'
 import { watchTheme } from '@/lib/bridge-theme'
 import { keysStay } from '@/lib/keys-stay'
 import { zoomNow } from '@/theme/theme'
@@ -43,6 +43,9 @@ const THEME: DockviewTheme = {
   dndOverlayMounting: 'absolute',
   dndPanelOverlay: 'group',
 }
+
+// At the edge of the page a panel lands along its whole side, and has about a third of it beside the others.
+const EDGES: DroptargetOverlayModel = { size: { type: 'percentage', value: 33 }, activationSize: { type: 'pixels', value: 10 } }
 
 // The space between two panels is the theme's own (its gutter, as around them), which dockview wants as a number.
 const gutter = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fd-gutter')) || 8
@@ -116,7 +119,7 @@ function useDockFillsItsBox(root: RefObject<HTMLElement | null>) {
     if (!dock) return
     const observer = new ResizeObserver(([{ contentRect }]) => {
       const [width, height] = [contentRect.width, contentRect.height].map(Math.round)
-      if (width && height) store.api?.layout(width, height)
+      if (width && height) store.resize(width, height)
     })
     observer.observe(dock)
     return () => observer.disconnect()
@@ -176,6 +179,7 @@ export function Workbench() {
         popoutUrl="/popout.html"
         floatingGroupBounds="boundedWithinViewport"
         floatingGroupDragHandle="tabbar"
+        dndEdges={EDGES}
         tabGroupAccent="off"
         singleTabMode="default"
         // The browser scrolls a row of tabs. dockview's own bar writes the place back that it reads, which WebKit rounds:

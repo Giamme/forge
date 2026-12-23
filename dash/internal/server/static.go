@@ -66,12 +66,8 @@ func readFile(files fs.FS, name string) ([]byte, error) {
 	return fs.ReadFile(files, name)
 }
 
-const notBuiltPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>forge dashboard</title>
-<style>body{margin:0;background:#0d110f;color:#bac3bd;font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
-main{max-width:34rem;padding:2rem}h1{color:#f1f3ef;font-size:18px;margin:0 0 .5rem}code{font-family:ui-monospace,monospace;color:#ece8d9}</style>
-</head><body><main><h1>The page is not built into this binary</h1>
-<p>This forge-dash was built without its front end. Build both with <code>make -C dash</code> in a forge
-checkout (it needs Go and Node), then run <code>forge dash open</code> again.</p></main></body></html>`
+var notBuiltPage = plainPage("The page is not built into this binary", htmlEscape("This forge-dash was built without its front end. "+
+	"Build both with `make -C dash` in a forge checkout (it needs Go and Node), then run `forge dash open` again."))
 
 // devProxy sends the page's requests, the dev server's own websocket included, to Vite, which serves
 // the source with hot reload. Only for development: `forge-dash serve --dev http://127.0.0.1:5173`.

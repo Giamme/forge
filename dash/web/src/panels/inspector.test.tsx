@@ -94,7 +94,7 @@ describe('Inspector', () => {
     expect(screen.getByText('tests passed')).toBeInTheDocument()
     expect(await screen.findByText('pytest -q')).toBeInTheDocument()
     expect(screen.getByText('Dwarf · exit 1 · 30 passed · 2 failed · 12s')).toBeInTheDocument()
-    expect(screen.getByText('pytest -q tests/test_tokens.py').parentElement).toHaveTextContent('not run')
+    expect(screen.getByText('pytest -q tests/test_tokens.py').parentElement).toHaveTextContent('Not run')
   })
 
   it('counts what a review left for the user to decide', async () => {
@@ -109,7 +109,8 @@ describe('Inspector', () => {
   it("says so when forge cannot give a task's details", async () => {
     const m = await renderPanel(<InspectorPanel />, { values: { selection: { run: 'k1', task: 'token-model' } } })
     m.send('run:k1', run())
-    expect(await screen.findAllByText('Could not read them: not found.', {}, { timeout: 2000 })).toHaveLength(2) // findings and checks
+    expect(await screen.findByText('forge could not read the findings: not found.', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(await screen.findByText('forge could not read the checks: not found.')).toBeInTheDocument()
   })
 
   it("shows the run's totals, settings and final review on the Run tab, until another task is picked", async () => {
@@ -118,7 +119,7 @@ describe('Inspector', () => {
     const totals = [...screen.getByLabelText('Run totals').querySelectorAll('[data-slot=stat]')].map((stat) => [stat.querySelector('dd')?.textContent, stat.querySelector('dt')?.textContent])
     expect(totals.slice(0, 3)).toEqual([['2', 'tasks'], ['4', 'tries'], ['0', 'findings']])
     expect(screen.getByText('Time limit').parentElement).toHaveTextContent('45 min')
-    expect(screen.getByText('Sent back').parentElement).toHaveTextContent('for findings from P2 up')
+    expect(screen.getByText('Sent back').parentElement).toHaveTextContent('For findings from P2 up')
     expect(screen.getByText('No final review yet.')).toBeInTheDocument()
     act(() => m.store.selection.pickTask('tests'))
     expect(screen.getByRole('tab', { name: 'Task', selected: true })).toBeInTheDocument()

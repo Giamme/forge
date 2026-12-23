@@ -72,7 +72,7 @@ export function WhereItShows({ extension: e }: { extension: Extension }) {
                           onChange={(event) => setHidden(withPiece(hidden, e.id, p.name, event.target.checked))}
                           className="accent-route"
                         />
-                        {shown ? 'shown' : 'hidden'}
+                        {shown ? 'Shown' : 'Hidden'}
                       </label>
                       {on && shown && p.opens && (
                         <Button variant="ghost" size="sm" aria-label={`Open ${p.title}`} onClick={() => commands.openPanel(p.opens!)}>

@@ -7,6 +7,8 @@ import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useRun } from '@/lib/live'
+import { taskLook } from '@/lib/status'
 import { namesOf } from '@/lib/terminal-names'
 import { terminalLamp } from '@/lib/terminals'
 import { Launcher } from '@/panels/terminal-launcher'
@@ -39,6 +41,28 @@ export function TileTitle({ api, title, launch, className }: { api: DockviewPane
       </span>{' '}
       {about && (
         <span data-slot="tile-about" title={[about, dir].filter(Boolean).join('\n')} className="ml-1 min-w-0 truncate text-[12px] text-muted-foreground">
+          {about}
+        </span>
+      )}
+    </>
+  )
+}
+
+// TaskTileTitle is the tab of a task's session in a view that follows a run: the task's lamp, its name, and in quieter
+// ink what it is about. The bar under it leaves the name and the lamp to it (session.tsx).
+export function TaskTileTitle({ api, run, task, className }: { api: DockviewPanelApi; run: string; task: string; className?: string }) {
+  const found = useRun(run).value?.tasks.find((t) => t.id === task)
+  const look = found ? taskLook(found) : ({ lamp: 'off', word: 'gone' } as const)
+  const about = found && found.title !== task ? found.title : ''
+  const shown = useTabName<HTMLSpanElement>([task, about].filter(Boolean).join(' '), api)
+  return (
+    <>
+      <Lamp state={look.lamp} label={look.word} className="mr-1" />
+      <span ref={shown} className={className}>
+        {task}
+      </span>{' '}
+      {about && (
+        <span data-slot="tile-about" title={about} className="ml-1 min-w-0 truncate text-[12px] text-muted-foreground">
           {about}
         </span>
       )}

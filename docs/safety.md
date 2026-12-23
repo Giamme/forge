@@ -12,6 +12,9 @@ What forge never does to your branch and working tree, what it refuses to run on
   branches and the `forge/<run-id>-integration` branch — branches forge created for itself.
   Never your branch, never a push. Your branch and working tree are untouched for the whole
   run.
+- The repository's commit hooks (`pre-commit`, `commit-msg`, `prepare-commit-msg`, `pre-merge-commit`)
+  do not run on the commits and merges forge makes, and those of a run are not signed: see
+  [commit hooks and signatures](#commit-hooks-and-signatures).
 - Bypass flags are never added on forge's own initiative. `--yolo-dwarf` / `--yolo-qa` remove
   whatever fence forge put around a role, so that choice is always explicit and visible. How
   much fence there is without them depends on the harness: forge sets an OS sandbox only on
@@ -60,6 +63,27 @@ uncommitted change in a solo run) only when it is small and is what the findings
 `--no-review-fixes` turns it off.
 None of that stops a shell command from writing elsewhere on your machine. If you need that, run
 the harness inside its own sandbox (a container, or the harness's sandbox setting).
+
+## Commit hooks and signatures
+
+A run commits each attempt and merges each task by itself, on its own branches and in its own worktrees, for the
+review and the checks to judge. That is a record forge keeps, not a commit a person makes, so what your repository sets
+up for those stays out of it:
+
+- **Commit hooks do not run.** A worktree may lack what they call (`node_modules`), a `commit-msg` hook would
+  refuse forge's own messages, and one that formats files (black, Prettier, lint-staged) would change them after the
+  reviewer's diff was taken. A hook kept in the repository (`.husky/pre-commit`) could also be one the task has just
+  written. `plan` names the hooks it finds. **What they check goes unchecked unless your check command runs it**:
+  `--verify 'npm test && npx eslint .'`, or `pre-commit run --all-files` in `.forge/verify`.
+- **Commits are not signed**, whatever `commit.gpgsign` says: a signature would say that you made them, and could
+  ask for a passphrase while nobody is there. The one that `integrate` makes on your own branch is yours, and is
+  signed when you sign your commits. If git cannot make it, nothing changes in your branch and the reason is in
+  `integrate-*/merge.log`; in the dashboard, "Open a terminal" has the merge typed for you.
+- **`post-checkout` does run** in every new worktree, for it may be what sets one up. If it fails, forge goes on.
+- **Merges are in your name**, or in forge's where git knows none for you.
+
+`FORGE_COMMIT_HOOKS=on` in forge's environment leaves hooks and signatures to git, as for any commit. A commit that a
+hook then refuses fails its task (`ERROR`), with the hook's words in `tasks/<id>/commit.out`.
 
 ## Preconditions
 

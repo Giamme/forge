@@ -25,7 +25,7 @@ import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
 import { takesTyped } from '@/workbench/type-ahead'
 import { pointOf, type Point } from '@/workbench/use-pieces'
-import { followBox, noteDrawn, watchSight } from './terminal-box'
+import { followBox, hasRoom, noteDrawn, watchSight } from './terminal-box'
 import {
   binaryBytes,
   copiedText,
@@ -284,13 +284,20 @@ export function TerminalView({
     const scheme = window.matchMedia?.('(prefers-color-scheme: light)')
     scheme?.addEventListener('change', retheme)
 
+    // What is selected has a quieter shade while the keys are elsewhere, as in the terminal's own menu. When they come
+    // back, xterm draws no line again but the cursor's, and the words would keep it.
+    const shaded = () => {
+      if (term.hasSelection()) term.refresh(0, term.rows - 1)
+    }
     element.addEventListener('focusin', focused)
+    element.addEventListener('focusin', shaded)
     stream.start()
     const leaveTyped = takesTyped(session.id, element, (text, pasted) => (pasted ? term.paste(text) : stream.input(text)))
 
     return () => {
       leaveTyped()
       element.removeEventListener('focusin', focused)
+      element.removeEventListener('focusin', shaded)
       element.removeEventListener('mousedown', pressed, true)
       element.removeEventListener('mouseup', pressed, true)
       scheme?.removeEventListener('change', retheme)
@@ -311,7 +318,7 @@ export function TerminalView({
     current.term.options.fontSize = fontSize
     current.term.options.scrollback = scrollback
     current.term.options.screenReaderMode = screenReader
-    if ((host.current?.clientWidth ?? 0) > 0) current.fit.fit()
+    if (host.current && hasRoom(host.current)) current.fit.fit()
   }, [fontSize, scrollback, screenReader])
 
   useEffect(() => {
@@ -340,7 +347,12 @@ export function TerminalView({
   const copied = (text: string | undefined) => {
     if (text) void copyText(text).catch(() => setNotice('The clipboard refused the text'))
   }
-  const copy = () => copied(parts.current?.term.getSelection())
+  // As with its key: outside a Mac nothing is selected afterwards, so that the next Ctrl C stops the program.
+  const copy = () => {
+    const term = parts.current?.term
+    copied(term?.getSelection())
+    if (platform() !== 'mac') term?.clearSelection()
+  }
   const paste = () => {
     const read = navigator.clipboard?.readText?.() ?? Promise.reject(new Error('no clipboard'))
     read.then(

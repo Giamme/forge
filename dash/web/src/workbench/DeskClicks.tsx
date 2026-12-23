@@ -60,7 +60,7 @@ export function DeskClicks({ children, ...props }: HTMLAttributes<HTMLDivElement
   const onDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as Element
     const gap = target.closest('.dv-sash')
-    if (gap && store.api) return evenOut(store.api, gap)
+    if (gap && store.api) return evenOut(store.api, gap, store.resolved?.page.drawerSize)
     const at = target.closest('button') ? null : panelAt(store.api, target)
     if (at) store.toggleMaximize(at.panel)
   }

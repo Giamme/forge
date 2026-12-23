@@ -4,6 +4,8 @@
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { useModels, useSharedScan } from '@/lib/model-scan'
 import { choicesOf } from '@/lib/profile-draft'
 import { lackOf, profileWords, standingOf, type Lack } from '@/lib/profile-words'
@@ -40,16 +42,14 @@ export function ModelStep({ setup, onHarnesses }: { setup: { value?: Setup; erro
       <StepHead title="Which models do the work?" state={`${current} ${profiles.length}`}>A profile names the models that write, check and plan, by how hard a task is. A run uses the default one unless you pick another.</StepHead>
       {setup.error && !setup.value && (
         <div className="flex flex-col items-start gap-2.5">
-          <p role="alert" className="m-0 text-body text-alert-ink">{`forge's profiles could not be read: ${setup.error}`}</p>
+          <Problem text={`forge's profiles could not be read: ${setup.error}`} />
           <Button size="sm" variant="outline" onClick={setup.again}>
             Try again
           </Button>
         </div>
       )}
       {!setup.error && !setup.value && (
-        <p aria-busy="true" className="m-0 text-body text-muted-foreground">
-          Reading forge's profiles.
-        </p>
+        <Reading what="the profiles" className="p-0" />
       )}
       {setup.value && (
         <>

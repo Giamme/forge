@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { duplicate, remove, rename } from '../../../extensions/model/doc/acts.js'
 import { comesBack, openMenuOf } from '../../../extensions/model/view/keyboard.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
-import { Wall } from '../../../extensions/model/view/wall.js'
+import { ago, Wall } from '../../../extensions/model/view/wall.js'
 import { project, serve } from './model-kit.js'
 
 const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
@@ -65,6 +65,13 @@ describe('the models by hand', () => {
     hand(el.querySelector('h2'))
     expect(studio.marked.size).toBe(0)
   })
+})
+
+it('the age of a model is counted from its file’s time, which comes in milliseconds', () => {
+  const now = Date.UTC(2026, 11, 23, 16)
+  const [minute, day] = [60_000, 86_400_000]
+  expect([0, 20 * minute, 5 * 60 * minute, 3 * day, 90 * day].map((gone) => ago(now - gone, now))).toEqual(['just now', '20 min ago', '5 h ago', '3 d ago', '3 mo ago'])
+  expect(ago(Date.now() - 5 * 60 * minute)).toBe('5 h ago')
 })
 
 describe('what moves on the first page', () => {

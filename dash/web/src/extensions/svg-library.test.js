@@ -41,6 +41,24 @@ describe('a project’s drawings', () => {
     expect(library.entry('web/icons/new.svg')).not.toBeNull()
   })
 
+  it('may not be all of them, and then it says why', async () => {
+    const { bridge } = fakeBridge(files)
+    const { list } = bridge.files
+    const library = new Library(bridge)
+    const listed = (more) => (bridge.files.list = async (what) => ({ ...(await list(what)), ...more }))
+    await library.load()
+    expect(library.missing).toBe('')
+    listed({ truncated: true })
+    await library.load()
+    expect(library.missing).toBe('The project has more drawings than can be listed: these are the first 6.')
+    listed({ truncated: true, late: true })
+    await library.load()
+    expect(library.missing).toBe('This project takes long to look through: some of its files may be missing here.')
+    listed({})
+    await library.load()
+    expect(library.missing).toBe('')
+  })
+
   it('are read once, and again when the file changes', async () => {
     const { bridge, put, log } = fakeBridge(files)
     const library = new Library(bridge)

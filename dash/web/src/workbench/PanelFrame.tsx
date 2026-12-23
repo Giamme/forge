@@ -3,6 +3,7 @@
 // selected run, the run itself.
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
+import { Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useRun } from '@/lib/live'
@@ -14,15 +15,23 @@ import { instanceOf } from './registry'
 
 export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: ComponentType<PanelProps>; api?: DockviewPanelApi; params?: Record<string, unknown> }) {
   useLeastHeight(def, api)
+  // What is said in the panel's place calls it what its tab does: on a run's page Map, not Run map.
+  const named = { ...def, title: useCommands().nameOf(api?.id ?? def.id) }
   // An instance (Z19) is told its own key and parameters.
   const key = def.instances && api ? instanceOf(api.id)?.key : undefined
   const instance = key && api ? { id: api.id, key, params: params ?? {} } : undefined
   return (
-    <PanelBoundary def={def}>
+    <PanelBoundary def={named}>
       <KeptScroll panel={api?.id ?? def.id}>
-        <Suspense fallback={<div data-slot="panel-loading" className="h-full" aria-busy="true" />}>
+        <Suspense
+          fallback={
+            <Say data-slot="panel-loading" aria-busy="true">
+              Opening {named.title}.
+            </Say>
+          }
+        >
           {def.needsRun ? (
-            <RunGate def={def}>
+            <RunGate def={named}>
               <Body def={def} instance={instance} api={api} />
             </RunGate>
           ) : (

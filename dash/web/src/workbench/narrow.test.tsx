@@ -72,7 +72,7 @@ describe('the narrow window', () => {
     expect(m.saved.has('sidebar.hidden')).toBe(false) // the wide window's choice is left alone
 
     // a choice: a row that goes elsewhere
-    await userEvent.click(screen.getByRole('link', { name: /Filter the runs/ }))
+    await userEvent.click(screen.getByRole('link', { name: /^All runs/ }))
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Runs sidebar' })).toBeNull())
 
     // a click beside it, and Esc

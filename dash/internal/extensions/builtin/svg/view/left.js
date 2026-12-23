@@ -8,7 +8,7 @@ const PICKED = 20
 
 // whereIs is where the person is now. {} is the gallery with everything in it.
 export function whereIs({ doc, nodes, shelf, canvas }) {
-  if (doc) return { open: doc.path, picked: nodes.slice(0, PICKED).map((node) => selectorOf(doc.drawing, node)), view: canvas.stage.at }
+  if (doc) return { open: doc.path, picked: nodes.slice(0, PICKED).map((node) => selectorOf(doc.drawing, node)), view: canvas.stage.place }
   return shelf.kind === 'folder' ? { folder: shelf.path } : {}
 }
 
@@ -27,6 +27,6 @@ export async function goBack(studio, at) {
   const doc = await studio.open(at.open)
   if (studio.doc !== doc) return // they went somewhere else meanwhile
   studio.now()
-  canvas.stage.set(at.view)
+  canvas.back(at.view)
   studio.pick(at.picked.flatMap((selector) => find(doc.drawing, selector)).map((node) => node.key))
 }

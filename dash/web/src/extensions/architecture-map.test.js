@@ -5,7 +5,7 @@ import { Atlas, LIBRARIES } from '../../../internal/extensions/builtin/architect
 import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
 import { score, search } from '../../../internal/extensions/builtin/architecture/map/find.js'
 import { layered } from '../../../internal/extensions/builtin/architecture/map/layered.js'
-import { aboutOf, isCalled, labelOf, many, packOf, titleOf } from '../../../internal/extensions/builtin/architecture/map/names.js'
+import { aboutOf, briefly, isCalled, labelOf, many, packOf, titleOf } from '../../../internal/extensions/builtin/architecture/map/names.js'
 import { layerOf } from '../../../internal/extensions/builtin/architecture/map/rules.js'
 import { aroundOf, glanceOf, sketch } from '../../../internal/extensions/builtin/architecture/map/sketch.js'
 import { iconOf, languagesOf, sortOf } from '../../../internal/extensions/builtin/architecture/map/sorts.js'
@@ -97,7 +97,7 @@ describe('what is outside', () => {
   it('is a part beside the project’s own, with the files that use it', () => {
     const [postgres] = atlasOf(SHOP).outside()
     expect(postgres).toMatchObject({ id: 'system:postgres', title: 'PostgreSQL', sort: 'database', was: '' })
-    expect(postgres.at.map(({ path, line }) => `${path}:${line}`)).toEqual(['store/db/index.ts:1', 'store/db/fast.ts:1'])
+    expect(postgres.at.map(({ path, line }) => `${path}:${line}`)).toEqual(['store/db/fast.ts:1', 'store/db/index.ts:1'])
   })
 })
 
@@ -113,6 +113,14 @@ describe('names', () => {
     expect([labelOf(twins, 'core/teas.ts'), isCalled(twins, 'core/teas.ts', 'Teas.ts'), isCalled(twins, 'core/teas.ts', 'prices/teas.ts'), isCalled(twins, 'web/a.ts', 'web')]).toEqual(['teas.ts', true, true, false])
     expect(many(1, 'file')).toBe('1 file')
     expect(many(1240, 'file')).toBe('1,240 files')
+  })
+  it('say by its number a letter that does not show or turns the others around, so that no file looks like another', () => {
+    const atlas = atlasOf({ ...SHOP, 'web/src/logo\u202egpj.ts': '' })
+    expect([titleOf(atlas, 'web/src/logo\u202egpj.ts'), labelOf(atlas, 'web/src/logo\u202egpj.ts')]).toEqual(['logo<U+202E>gpj.ts', 'logo<U+202E>gpj.ts'])
+  })
+  it('says its name in fewer letters where a card has no room: without what those beside it begin with too', () => {
+    const skills = new Atlas({ after: readProject({ 'skills/forge-design/a.js': '', 'skills/forge-design/b.js': '', 'skills/forge-review.py': '', 'skills/forge-voice.js': '', 'skills/plan.js': '', 'web/a-b.js': '', 'web/c.js': '' }), book: tidy({ parts: { 'skills/forge-voice.js': { title: 'What it says' } } }) })
+    expect(['skills/forge-design', 'skills/forge-review.py', 'skills/plan.js', 'skills/forge-voice.js', 'web/a-b.js'].map((id) => briefly(skills, id))).toEqual([['…design'], ['forge-review', '…review'], ['plan'], [], ['a-b']])
   })
   it('are said of joined folders by either path', () => {
     const atlas = atlasOf(SHOP, { book: { parts: { core: { title: 'Prices' }, 'core/src': { about: 'x' } } } })

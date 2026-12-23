@@ -6,6 +6,7 @@ import { newestOf, useHarnesses, useHarnessUsage, useSkipped, type Found, type U
 import { useProjectNow, useProjects, type ProjectNow, type ProjectRow } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { begun } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { harnessLamp, usePicked, usesText } from './harness-logic'
 import { AddressLink, More, ROW, Section } from './home-parts'
@@ -101,7 +102,7 @@ function HarnessLink({ found, update, uses }: { found: Found; update?: string; u
       <span className="font-semibold text-ink-strong">{found.id}</span>
       <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{found.version ?? ''}</span>
       {uses.length > 0 && <span className="flex-none text-[12px] text-ink-2">{usesText(uses)}</span>}
-      {!well && <span className="flex-none text-[12px] text-warn-ink">{look.word}</span>}
+      {!well && <span className="flex-none text-[12px] text-warn-ink">{begun(look.word)}</span>}
       {update && (
         <span className="flex-none rounded-small border border-rule-2 bg-key px-1.5 text-[12px] leading-5 text-ink-strong">
           Update to {update}

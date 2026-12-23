@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { AgainKey } from '@/components/again-key'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsk } from '@/lib/ask'
@@ -21,10 +22,10 @@ import {
   type MarketEntry,
   type SkillsView,
 } from '@/lib/skills'
-import { ago, useNow } from '@/lib/time'
+import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
-import { Bar, Foot, Say } from './library-parts'
+import { Bar, Foot } from './library-parts'
 import { installAsk, updateAsk } from './skill-asks'
 
 const ANEW = '/api/skills/market?refresh=1' // the index as it is now, not the copy that forge keeps for an hour
@@ -50,13 +51,7 @@ export default function SkillMarketPanel() {
   const ask = useAsk()
   const now = useNow(60_000)
 
-  if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
-  if (!view || !market.value)
-    return (
-      <Say busy={market.loading} alert={!!market.error}>
-        {market.error ? `forge could not read the marketplace: ${market.error}.` : 'Reading the marketplace index.'}
-      </Say>
-    )
+  if (!view || !market.value) return <Reading what="the marketplace" error={market.error} failure={failure} />
   const m = market.value
   const failed = index.error ?? m.error
   const shown = view.filterMarket(m.skills, text)
@@ -105,7 +100,7 @@ export default function SkillMarketPanel() {
       <Foot>
         <span>
           {m.skills.length} {m.skills.length === 1 ? 'skill' : 'skills'} in the index
-          {typeof m.fetched === 'number' ? `, read ${ago(now - m.fetched * 1000)}` : ''}
+          {typeof m.fetched === 'number' ? `, read ${agoSaid(now - m.fetched * 1000)}` : ''}
           {m.cached ? ' (kept for an hour)' : ''}
         </span>
         {index.again && <span>Reading it again</span>}
@@ -123,7 +118,7 @@ function Card({ entry, view, picked, onOpen, onPress }: { entry: MarketEntry; vi
   return (
     <li
       aria-label={entry.name}
-      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 hover:bg-key', picked ? 'border-route bg-key' : 'border-rule')}
+      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 transition-[background-color] hover:bg-key-hover', picked ? 'border-route bg-key' : 'border-rule')}
     >
       <span className="flex min-h-key-small items-center gap-2">
         <button type="button" aria-pressed={picked} onClick={onOpen} className="min-w-0 flex-1 cursor-pointer truncate rounded-small text-left font-mono text-[13px] font-semibold text-ink-strong after:absolute after:inset-0" title={entry.name}>

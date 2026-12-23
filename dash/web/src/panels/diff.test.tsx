@@ -1,7 +1,7 @@
 // The diff (E8): each finding under the line it names, the keys that move between files and findings,
 // the sources, a long diff drawn only where it shows, and a finding in the inspector opening the diff
 // at its line.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { syncPanels, type Extension } from '@/lib/extensions'
@@ -79,7 +79,7 @@ describe('Diff', () => {
     expect(files().map((b) => b.textContent)).toEqual(['reader.py2+4−1', 'test_reader.py1+3'])
     expect(within(screen.getByRole('list', { name: 'In ui/tests' })).getByRole('button')).toHaveAttribute('title', 'ui/tests/test_reader.py')
     expect(within(files()[0]).getByLabelText('2 findings')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'ui/tests/test_reader.py' }).parentElement).toHaveTextContent('new file')
+    expect(screen.getByRole('heading', { name: 'ui/tests/test_reader.py' }).parentElement).toHaveTextContent('New file')
   })
 
   it('draws a letter that does not show by its number, underlines one that looks like another, and says which files have some', async () => {
@@ -153,7 +153,7 @@ describe('Diff', () => {
     expect(files().map((b) => b.textContent)).toEqual(['data.json+1,200', 'reader.py1+4−1', 'run.sh'])
     expect(document.querySelectorAll('[data-sign]')).toHaveLength(9)
     expect(screen.getByRole('button', { name: 'ui/data.json' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('heading', { name: 'ui/run.sh' }).parentElement).toHaveTextContent('ui/run.shmade executable')
+    expect(screen.getByRole('heading', { name: 'ui/run.sh' }).parentElement).toHaveTextContent('ui/run.shMade executable')
     expect(screen.queryByRole('button', { name: 'ui/run.sh' })).toBeNull() // it has no lines to fold
     // Folded by hand, a file keeps what its reviewer said.
     await userEvent.click(screen.getByRole('button', { name: 'ui/reader.py' }))
@@ -168,15 +168,15 @@ describe('Diff', () => {
     await open({ [TASK_DIFF]: diffDetail() })
     const inFiles = within(await screen.findByRole('group', { name: 'The files of this diff' }))
     const inFindings = within(screen.getByRole('group', { name: 'The findings of this diff' }))
-    expect(inFiles.getByText('file 1 of 2')).toBeInTheDocument()
+    expect(inFiles.getByText('File 1 of 2')).toBeInTheDocument()
     expect(inFiles.getByRole('button', { name: 'Previous file' })).toBeDisabled()
     expect(inFindings.getByText('4 findings')).toBeInTheDocument() // none is picked yet
     await userEvent.click(inFiles.getByRole('button', { name: 'Next file' }))
-    expect(inFiles.getByText('file 2 of 2')).toBeInTheDocument()
+    expect(inFiles.getByText('File 2 of 2')).toBeInTheDocument()
     expect(inFiles.getByRole('button', { name: 'Next file' })).toBeDisabled()
     expect(currentFile()).toMatch(/^test_reader\.py/)
     await userEvent.click(inFindings.getByRole('button', { name: 'Next finding' }))
-    expect(inFindings.getByText(/^finding \d of 4$/)).toBeInTheDocument()
+    expect(inFindings.getByText(/^Finding \d of 4$/)).toBeInTheDocument()
     expect(currentFinding()).toBe('qa-2:3') // the first one from the file in view
   })
 
@@ -331,6 +331,18 @@ describe('Diff', () => {
     await userEvent.click(screen.getByRole('button', { name: "Show token-model's changes" }))
     expect(await screen.findByRole('region', { name: /^Diff of/ })).toBeInTheDocument()
     expect(h.saved.get('diff')).toEqual({ run: 'k1', url: TASK_DIFF })
+  })
+
+  it('says of a task that changed no file that it did not, with the changes that merged last', async () => {
+    const mine = '/api/runs/k1/tasks/docs/diff'
+    const source = { kind: 'task', id: 'docs', which: 'current', execution: null, attempt: 1, file: 'tasks/docs/changes.diff' }
+    const h = await open({ [mine]: diffDetail({ source, files: [], findings: [], bytes: 0 }), [TASK_DIFF]: diffDetail() }, { url: mine })
+    expect(await screen.findByText('No file changed')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: "Show token-model's changes" }))
+    expect(await screen.findByText(/^File 1 of/)).toBeInTheDocument()
+    act(() => h.store.selection.pickDiff({ run: 'k1', url: mine }))
+    expect(await screen.findByText('No file changed')).toBeInTheDocument()
+    expect(screen.queryByText(/^File 1 of/)).toBeNull() // that was the other one's place
   })
 
   it('draws only the lines in view of a long diff', async () => {

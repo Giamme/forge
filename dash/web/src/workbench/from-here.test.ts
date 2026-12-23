@@ -49,7 +49,7 @@ describe('what a person waits for', () => {
     way.failed('It is not there', 'no space left')
     expect(notices()).toMatchObject([
       { title: 'It is there', actionProps: { children: 'Show' } },
-      { title: 'It is not there', description: 'no space left', data: { lamp: 'red' } },
+      { title: 'It is not there', description: 'No space left.', data: { lamp: 'red' } },
     ])
     notices()[0].actionProps!.onClick!(undefined as never)
     expect(on).toHaveBeenCalledTimes(1)
