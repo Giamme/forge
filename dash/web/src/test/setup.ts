@@ -7,6 +7,9 @@ import { forgetKept } from '@/lib/kept'
 if (typeof window !== 'undefined') {
   afterEach(() => {
     cleanup()
+    // What still waits to give the keys to something (go-to-need.ts, type-ahead.ts) ends at a press: its timers would run
+    // on when the page is gone.
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     forgetKept()
     window.localStorage.clear()
     document.documentElement.removeAttribute('data-theme')
