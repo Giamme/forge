@@ -82,8 +82,9 @@ def project_id(root):
     return '%08x' % h
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def parsed_finding(first_line):
-    """The finding `forge issues` parses from a first line ({file, text, ...}), else None.
+    """The finding `forge issues` parses from a first line ({file, text, ...}), else None. Kept, so never changed.
     The canonical `[P1][CONFIRMED] path:line — text` form first, then the other forms forge issues reads from a
     known_issues.md (`parse_known`), so a tolerated finding written another way still finds its entry."""
     module = issues_module()
@@ -443,6 +444,18 @@ def _slug_of(ident):
         return ''
 
 
+def _carried(ident, slug, rows, entries):
+    """`entries` with what was recorded of these rows before the repository was called `slug` (forge_findings.store
+    `carried`): `forge issues` moves it for the runs that are here, not for the rows only the dataset has. Read only."""
+    if not ident:
+        return entries
+    try:
+        found = [(parsed['file'], parsed['text']) for parsed in (parsed_finding(_first_of(row)) for row in rows) if parsed]
+        return record_modules().store.carried(ident, slug, found, keep=False)[0]
+    except Exception:
+        return entries
+
+
 def _issues_call(issues, path, online):
     """issues(path, online=...) when the callable takes `online`, else issues(path) (it knows one way to ask)."""
     try:
@@ -582,6 +595,7 @@ class Screen:
             return sum(1 for row in rows if not row['superseded'])
         ident, entries = record
         slug = _slug_of(ident) if ident and entries else ''
+        entries = _carried(ident, slug, rows, entries) if entries else entries
         count = 0
         for row in rows:
             entry = entries.get(self._record_fp(slug, row)) if entries else None
@@ -681,6 +695,7 @@ class Screen:
             slug = (listing or {}).get('repo') if listing is not None else None
             if not isinstance(slug, str):
                 slug = _slug_of(ident) if (ident and listing is None) else ''
+            entries = _carried(ident, slug, rows, entries) if entries else entries
             tags = {}                                      # the default ones, by file
             for row in rows:
                 issue = issue_for(index, row, dirs.get(row['run']))

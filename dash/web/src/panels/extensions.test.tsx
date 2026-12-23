@@ -86,7 +86,9 @@ describe('from the index', () => {
     })
     const asks = await screen.findByRole('list', { name: 'What Tagger asks for' })
     expect(asks).toHaveTextContent('git')
-    expect(asks).toHaveTextContent('Asks you first, with its exact command, before: tag')
+    expect(asks).toHaveTextContent('Run git, with no command but those on its card')
+    expect(asks).toHaveTextContent('Ask you first, with its exact command, before: tag')
+    expect(screen.getByText('Nothing: it shows its panels and nothing else')).toBeInTheDocument() // the other one
     expect(screen.getByText(/Giamme\/forge\/examples\/tagger at ccccccc · MIT/)).toBeInTheDocument()
     expect(screen.getByText('installed')).toBeInTheDocument()
     expect(screen.queryByLabelText('Find in the index')).toBeNull() // two need no field to find one
@@ -95,6 +97,26 @@ describe('from the index', () => {
     await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tagger']))
     h.list([extension({ state: 'on' }), extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' })])
     expect(screen.getByRole('region', { name: 'Tagger asks to' })).toBeInTheDocument()
+  })
+
+  it('shows what a model weighs and its license before the install, the programs it talks to and its tools, and the examples last', async () => {
+    const IMAGINE = {
+      ...{ id: 'imagine', name: 'Imagine', about: 'Draws.', repo: 'Giamme/forge', path: 'dash/extensions/imagine', commit, license: 'MIT', permissions: { runs: 'read' }, capabilities: ['own-files'], tools: 14 },
+      models: [{ id: 'bonsai', title: 'Bonsai Image 4B', license: 'Apache-2.0', size: 3_867_865_900, hosts: ['huggingface.co'], home: 'https://huggingface.co/bonsai', needs: ['gpu'], memory: 3900 }],
+      local: [{ id: 'comfyui', title: 'ComfyUI', about: 'Draws with the models you have there.', port: 8188, optional: true }],
+    }
+    await showManage([], { at, routes: { 'GET /app/extensions/index': index([{ ...TAGGER, tags: ['git', 'example'] }, IMAGINE]) } })
+    const asks = await screen.findByRole('list', { name: 'What Imagine asks for' })
+    expect(asks).toHaveTextContent('Keep up to 2 GB of files of its own on this computer')
+    const entry = asks.closest<HTMLElement>('dl')!.closest('li')!
+    expect(entry).toHaveTextContent('Bonsai Image 4B, 3.9 GB')
+    expect(entry).toHaveTextContent('Apache-2.0 · needs a graphics card the browser can use (WebGPU) · takes about 3.9 GB of memory while it works · from huggingface.co')
+    expect(within(entry).getByRole('link', { name: 'About the model' })).toHaveAttribute('href', 'https://huggingface.co/bonsai')
+    expect(entry).toHaveTextContent('ComfyUI on this computer, while you run it. It works without it, too')
+    expect(entry).toHaveTextContent('Gets 14 tools')
+    const examples = screen.getByRole('region', { name: 'Examples to learn from' })
+    expect(within(examples).getByText('Tagger')).toBeInTheDocument()
+    expect(entry.compareDocumentPosition(examples)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('says in a notice that one is installed, or why not, to somebody who is on another page by then', async () => {
