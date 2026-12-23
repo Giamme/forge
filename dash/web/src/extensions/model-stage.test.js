@@ -186,6 +186,21 @@ it('draws what moves at half the size where that takes long, and whole once it s
   expect(stage.slow).toBe(false) // whole pictures are quick again
 })
 
+it('learns nothing from the first picture of a model, which has all of it to hand to the card', async () => {
+  const { stage, painter, frame, still, drew } = await opened({ soft: true })
+  painter.programs = 5 // those that it needs were made for the wall's small pictures
+  frame()
+  expect(drew()).toEqual(['whole'])
+  frame(900)
+  expect([stage.slow, stage.heavy]).toEqual([false, false])
+  still()
+  expect(drew()).toEqual(['finer', 'finer', 'finer'])
+  stage.turn(9, 0)
+  frame()
+  frame(900)
+  expect([stage.slow, stage.heavy]).toEqual([true, true])
+})
+
 it('gets no finer where one picture takes a quarter of a second', async () => {
   const slow = await opened({ soft: true })
   slow.still()
