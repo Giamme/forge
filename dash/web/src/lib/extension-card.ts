@@ -84,6 +84,7 @@ const CAPABILITIES: Record<string, string> = {
   'pointer-lock': 'Hold the pointer inside its page while you drag or look around',
   clipboard: 'Copy pictures and other data to the clipboard, and read it when you paste',
   'large-files': 'Read and write files of up to 512 MB in its folders',
+  sound: 'Play sound by itself, also when its page is not open',
 }
 
 // The kinds of piece, as the card names them.

@@ -1,8 +1,8 @@
 // doc.js: a drawing that is open: what it says now, what its file says, and what others write in it meanwhile. The
 // editor and the AI's tools both change a drawing through here, so that it is written and taken back the same way.
 import { diff, patch } from '../~kit/patch.js'
+import { touches } from '../~kit/steps.js'
 import { Draft, Drawing } from './drawing.js'
-import { touches } from './steps.js'
 
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const PAST = 40 // drawings kept as they were
