@@ -26,7 +26,7 @@ import { Parts } from '../../../internal/extensions/builtin/architecture/view/pa
 import { SvgPen } from '../../../internal/extensions/builtin/architecture/view/pen.js'
 import { around } from '../../../internal/extensions/builtin/architecture/view/picture.js'
 import { known, learn, look, pictureOf, plainPictureOf } from '../../../internal/extensions/builtin/architecture/view/pictures.js'
-import { architectureOf, mermaidOf, svgOf } from '../../../internal/extensions/builtin/architecture/view/save.js'
+import { architectureOf, mermaidOf, save, svgOf } from '../../../internal/extensions/builtin/architecture/view/save.js'
 import { Scene } from '../../../internal/extensions/builtin/architecture/view/scene.js'
 import { lensOf, marksOf, spotFor, wrongOf } from '../../../internal/extensions/builtin/architecture/view/spot.js'
 import { Theirs } from '../../../internal/extensions/builtin/architecture/view/theirs.js'
@@ -295,6 +295,14 @@ describe('taken along', () => {
     const [width, height] = ['width', 'height'].map((side) => Number(page.documentElement.getAttribute(side)))
     expect([width, height].map(Math.round)).toEqual([Math.min(size.width, Math.ceil(box('').width + 48)), Math.min(size.height, Math.ceil(box('').height + 48))])
     expect(width * height).toBeLessThan(size.width * size.height)
+  })
+  it('as bytes, for the app takes no text of more than a million letters', async () => {
+    const files = []
+    const asked = { ...studio, map: { ...studio.map, here: '' }, forge: { ui: { save: (file) => files.push(file) } }, give: (what) => what.run() }
+    for (const what of ['svg', 'text']) await save(asked, what)
+    expect(files.map((file) => Object.keys(file))).toEqual([['name', 'data'], ['name', 'data']])
+    expect(files.map(({ name }) => name)).toEqual(['shop-architecture.svg', 'shop-architecture.md'])
+    expect(files.map(({ data }) => new TextDecoder().decode(data))).toEqual([svgOf(studio), architectureOf(studio)])
   })
   it('names what a closed folder holds, the largest first, and how many more there are', () => {
     const files = { 'z.js': '', ...Object.fromEntries(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].map((name, i) => [`app/${name}.js`, 'let a\n'.repeat(20 - i)])) }

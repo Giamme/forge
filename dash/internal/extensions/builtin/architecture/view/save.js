@@ -14,8 +14,9 @@ const slug = (words) => words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 // save gives the person what they asked for: png, svg, mermaid, text, changes or flow.
 export async function save(studio, what) {
   if (what === 'mermaid') return studio.copy(mermaidOf(studio, studio.map.here))
-  const file = await fileOf(studio, what)
-  return studio.give({ ready: `${file.name} is ready`, key: 'Save it', icon: 'download', run: () => studio.forge.ui.save(file) })
+  const { name, text, data } = await fileOf(studio, what)
+  // As bytes: the app takes a text of up to a million letters only, and the map of a large project is longer as SVG.
+  return studio.give({ ready: `${name} is ready`, key: 'Save it', icon: 'download', run: () => studio.forge.ui.save({ name, data: data ?? new TextEncoder().encode(text) }) })
 }
 
 async function fileOf(studio, what) {
